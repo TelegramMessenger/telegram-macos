@@ -92,3 +92,13 @@ test "a link reveals its row when the page is on screen" {
     handle("appeared")
     expectCall("ui.reveal", args: ["badgeEnabled"], count: 1)
 }
+
+test "the device tone resolves its exact cloud file and forgets removed files" {
+    set(prefs: ["tone": "cloud.9007199254740993", "cloud": [
+        ["id": "cloud.9007199254740992", "fileName": "Other.mp3"], ["id": "cloud.9007199254740993", "fileName": "Two.Words.m4a"]]])
+    expect(deviceToneTitle() == "Two.Words")
+    set(prefs: [...prefs, "cloud": [], "file": ["fileName": "Stale.mp3"]])
+    expect(deviceToneTitle() == "Default")
+    set(prefs: ["tone": "cloud.7", "file": ["fileName": "Legacy.mp3"]])
+    expect(deviceToneTitle() == "Legacy")
+}

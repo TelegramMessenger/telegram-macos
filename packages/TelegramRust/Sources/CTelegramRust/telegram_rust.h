@@ -86,6 +86,7 @@ uint32_t telegram_sound_rate_finish(uint64_t id, const uint8_t *_Nonnull input, 
 TELEGRAM_RUST_ANSWER(telegram_sound_levels_open);
 uint32_t telegram_sound_levels_add(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_sound_levels_trim(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_story_waveform_add(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_sound_levels_peaks);
 TELEGRAM_RUST_ANSWER(telegram_sound_levels_waveform);
 TelegramRustAnswer telegram_sound_waveform(uint64_t id, const void *_Nonnull input, size_t count);
@@ -434,6 +435,8 @@ TELEGRAM_RUST_ANSWER(telegram_chart_columns_read);
 TELEGRAM_RUST_FILL(telegram_gift_background_render);
 TELEGRAM_RUST_ANSWER(telegram_formula_font);
 TELEGRAM_RUST_ANSWER(telegram_formula_draw);
+TELEGRAM_RUST_FILL(telegram_formula_raster);
+TELEGRAM_RUST_ANSWER(telegram_clipboard_latin1);
 TELEGRAM_RUST_ANSWER(telegram_design_review);
 TELEGRAM_RUST_ANSWER(telegram_screen_examples_scan);
 TELEGRAM_RUST_ANSWER(telegram_screen_examples_index_new);
@@ -559,6 +562,7 @@ TelegramRustAnswer telegram_language_sentences(uint64_t id, const char *_Nonnull
 uint32_t telegram_storage_rows_order(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_wav_pcm_decode);
 TELEGRAM_RUST_FILL(telegram_wav_pcm_copy);
+uint32_t telegram_plugin_composer_choice(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_language_hypotheses(uint64_t id, const char *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
 #endif

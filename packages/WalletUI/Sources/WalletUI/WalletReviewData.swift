@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -121,7 +120,7 @@ extension LoomAppDataAccountBackend {
         case .sendToCounterparty(let inputPeerId, let inputAddress):
             let address = (inputAddress ?? "")
             guard let id = Int64((inputPeerId ?? "")) else { return slot.sendToCounterparty(nil, addressText: address) }
-            slot.actionsDisposable.add((engine.data.get(EngineItem.Peer.Peer(id: PeerId(id))) |> deliverOnMainQueue).start(next: { [weak slot] peer in
+            slot.actionsDisposable.add((engine.data.get(EngineItem.Peer.Peer(id: EnginePeer.Id(id))) |> deliverOnMainQueue).start(next: { [weak slot] peer in
                 slot?.sendToCounterparty(peer, addressText: address)
             }))
         case .gramInfo(let inputFromRow): slot.showWhatsGram(fromRow: inputFromRow, call: call)

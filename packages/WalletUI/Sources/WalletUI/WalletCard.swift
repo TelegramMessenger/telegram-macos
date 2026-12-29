@@ -8,7 +8,6 @@ import LoomTelegramAPI
 import LoomUI
 import FoundationUtils; import Colors
 import InlineStickerLayer
-import Postbox
 import TelegramCore
 import TelegramEngineBackend
 import SwiftSignalKit
@@ -460,12 +459,12 @@ public func preloadWalletPeerCard(context: any AccountContextProtocol, card: Wal
 
 @available(macOS 10.15, *)
 final class WalletCardMedia {
-    private let card: WalletCardSession, context: any AccountContextProtocol, wallet: WalletContext, id: PeerId, name: String
+    private let card: WalletCardSession, context: any AccountContextProtocol, wallet: WalletContext, id: EnginePeer.Id, name: String
     private let current = Atomic<String?>(value: nil)
     var address: String? { current.with { $0 } }
 
-    init(card: WalletCardSession, context: any AccountContextProtocol, wallet: WalletContext, peer: Peer) {
-        (self.card, self.context, self.wallet, id, name) = (card, context, wallet, peer.id, peer.displayTitle)
+    init(card: WalletCardSession, context: any AccountContextProtocol, wallet: WalletContext, peer: EnginePeer) {
+        (self.card, self.context, self.wallet, id, name) = (card, context, wallet, peer.id, peer._asPeer().displayTitle)
         card.stickerMode = .play
     }
 

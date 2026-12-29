@@ -97,13 +97,12 @@ final class NotificationExceptions {
         let context = self.context, visibility = HiddenChatsContext.context(for: context.account).visibility
         let exceptions = peerIds.get() |> mapToSignal { [list] peerIds -> Signal<[Exception], NoError> in
             if peerIds.isEmpty { return .single([]) }
-            let key: PostboxViewKey = .peerNotificationSettings(peerIds: Set(peerIds))
+            let settings = context.engine.storedPeerNotificationSettings(Set(peerIds))
             let peers = context.engine.data.subscribe(EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
-            return combineLatest(context.account.postbox.combinedView(keys: [key]), peers, list.get(), visibility) |> map { view, peers, list, visibility in
-                let settings = (view.views[key] as? PeerNotificationSettingsView)?.notificationSettings
+            return combineLatest(settings, peers, list.get(), visibility) |> map { settings, peers, list, visibility in
                 return peerIds.compactMap { id in
                     guard id != context.peerId, visibility.isVisible(id), let peer = peers[id].flatMap({ $0 }) ?? list?.peers[id], !peer.isDeleted else { return nil }
-                    return (settings?[id] as? TelegramPeerNotificationSettings ?? list?.settings[id]).map { Exception(peer: peer, settings: $0) }
+                    return (settings[id] ?? list?.settings[id]).map { Exception(peer: peer, settings: $0) }
                 }
             }
         }
@@ -151,7 +150,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         category == "stories" ? \.privateChats.storySettings.sound : settings(category).appending(path: \.sound)
     }
 
-    private var global: Signal<Global, NoError> { globalNotificationSettings(postbox: context.account.postbox) }
+    private var global: Signal<Global, NoError> { context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()) |> map { $0._asGlobalNotificationSettings() } }
     private var inApp: Signal<InAppNotificationSettings, NoError> { appNotificationSettings(accountManager: context.sharedContext.accountManager) }
     var authorization: Signal<NotificationAuthorizationStatus, NoError> { Signal<NotificationAuthorizationStatus, NoError>.single(.authorized) |> then(AppActions.perform(.notificationAuthorizationStatus, context) ?? .complete()) |> distinctUntilChanged }
     private var maxSaved: Signal<Int, NoError> {
@@ -380,10 +379,6 @@ extension NotificationPage {
         }
     }
     static func cloud(_ sounds: [NotificationSoundList.NotificationSound]?) -> Value { sounds.map { .list($0.map { NotificationTones.file($0.file) }) } ?? .null }
-    static func file(_ sound: PeerMessageSound, _ list: NotificationSoundList?) -> Value {
-        guard case let .cloud(id) = sound, let file = list?.sounds.first(where: { $0.file.fileId.id == id }) else { return .null }
-        return NotificationTones.file(file.file)
-    }
     static func exception(_ exception: NotificationExceptions.Exception) -> Value {
         let settings = exception.settings, story = settings.storySettings
         return ["kind": .string(kind(exception.peer)), "mute": .string(mute(settings.muteState).name), "sound": .string(NotificationTones.id(settings.messageSound)), "previews": .string("\(settings.displayPreviews)"),
@@ -394,7 +389,7 @@ extension NotificationPage {
         let tags = settings.totalUnreadCountIncludeTags
         return ["loaded": true, "authorization": .string("\(authorization)"), "accountCount": .int(accountCount), "allAccounts": .bool(settings.notifyAllAccounts), "enabled": .bool(settings.enabled),
                 "previews": .bool(settings.displayPreviews), "tone": .string(NotificationTones.id(settings.tone)), "toneLegacy": NotificationTones.legacy(settings.tone, saved: list?.sounds),
-                "file": file(settings.tone, list), "attention": .bool(settings.requestUserAttention), "showNotificationsOutOfFocus": .bool(settings.showNotificationsOutOfFocus),
+                "cloud": cloud(list?.sounds), "attention": .bool(settings.requestUserAttention), "showNotificationsOutOfFocus": .bool(settings.showNotificationsOutOfFocus),
                 "inAppSounds": .bool(state.inAppSounds), "badge": .bool(settings.badgeEnabled), "unreadTags": .list((tags.contains(.group) ? ["group"] : []) + (tags.contains(.channel) ? ["channel"] : [])),
                 "unreadCountCategory": .string("\(settings.totalUnreadCountDisplayCategory)"), "contactsJoined": .bool(global.contactsJoined),
                 "session": state.session.map { ["acceptsSecretChats": .bool($0.flags.contains(.acceptsSecretChats)), "acceptsIncomingCalls": .bool($0.flags.contains(.acceptsIncomingCalls))] } ?? .null,
@@ -404,30 +399,30 @@ extension NotificationPage {
     static func reactions(_ settings: PeerReactionNotificationSettings, _ inApp: InAppNotificationSettings, _ list: NotificationSoundList?) -> Value {
         ["loaded": true, "messages": .string("\(settings.messages)"), "hideSender": .string("\(settings.hideSender)"), "sound": .string(NotificationTones.id(settings.sound)),
          "soundLegacy": NotificationTones.legacy(settings.sound, saved: list?.sounds), "appTone": .string(NotificationTones.id(inApp.tone)),
-         "appToneLegacy": NotificationTones.legacy(inApp.tone, saved: list?.sounds), "defaultCloud": defaultCloud, "file": file(settings.sound, list)]
+         "appToneLegacy": NotificationTones.legacy(inApp.tone, saved: list?.sounds), "defaultCloud": defaultCloud, "cloud": cloud(list?.sounds)]
     }
     static func category(_ category: String, _ global: Global, _ appTone: PeerMessageSound, _ list: NotificationSoundList?, _ exceptions: [NotificationExceptions.Exception], loaded: Bool, automatic: [EnginePeer]) -> Value {
         let settings = global[keyPath: self.settings(category)], story = settings.storySettings, sound = global[keyPath: self.sound(category)]
-        func peer(_ peer: EnginePeer) -> [String: Value] { ["id": .string("\(peer.id.toInt64())"), "title": .string(peer._asPeer().displayTitle)] }
+        func peer(_ peer: EnginePeer) -> LoomRecord { LoomPeerRecord.name(peer).merging(["id": .string("\(peer.id.toInt64())")]) }
         return ["ready": true, "loaded": .bool(loaded), "category": .string(category), "now": .int(Int(PeerMuteRules.serverNow())), "enabled": .bool(settings.enabled),
                 "storyMute": .string("\(story.mute)"), "hideSender": .string("\(story.hideSender)"), "displayPreviews": .bool(settings.displayPreviews), "tone": .string(NotificationTones.id(sound)),
                 "toneLegacy": NotificationTones.legacy(sound, saved: list?.sounds), "appTone": .string(NotificationTones.id(appTone)), "appToneLegacy": NotificationTones.legacy(appTone, saved: list?.sounds),
-                "defaultCloud": defaultCloud, "file": file(sound, list), "automatic": .list(automatic.map { .record(LoomRecord(peer($0))) }),
+                "defaultCloud": defaultCloud, "cloud": cloud(list?.sounds), "automatic": .list(automatic.map { .record(peer($0)) }),
                 "exceptions": .list(exceptions.map { exception in
                     let settings = exception.settings, mute = mute(settings.muteState)
-                    return .record(LoomRecord(peer(exception.peer).merging([
+                    return .record(peer(exception.peer).merging([
                         "kind": .string(kind(exception.peer)), "mute": .string(mute.name), "muteUntil": mute.until.map(Value.integer) ?? .null, "tone": .string(NotificationTones.id(settings.messageSound)),
                         "previews": .string("\(settings.displayPreviews)"), "hideSender": .string("\(settings.storySettings.hideSender)"), "storyMute": .string("\(settings.storySettings.mute)"),
-                        "storySound": .string(NotificationTones.id(settings.storySettings.sound))]) { $1 }))
+                        "storySound": .string(NotificationTones.id(settings.storySettings.sound))]))
                 })]
     }
     static func exception(_ category: String, _ settings: TelegramPeerNotificationSettings, _ global: Global, _ appTone: PeerMessageSound, _ sounds: [NotificationSoundList.NotificationSound]?, maxSaved: Int) -> Value {
         let inherited = global[keyPath: self.settings(category)], mute = mute(settings.muteState), categoryTone = global[keyPath: sound(category)]
-        let tone = category == "stories" ? settings.storySettings.sound : settings.messageSound
+        func tone(_ sound: PeerMessageSound) -> Value { ["id": .string(NotificationTones.id(sound)), "legacy": NotificationTones.legacy(sound, saved: sounds)] }
         return ["ready": true, "now": .int(Int(PeerMuteRules.serverNow())), "mute": .string(mute.name), "muteUntil": mute.until.map(Value.integer) ?? .null, "storyMute": .string("\(settings.storySettings.mute)"),
                 "enabled": .bool(inherited.enabled), "categoryStoryMute": .string("\(inherited.storySettings.mute)"), "displayPreviews": .string("\(settings.displayPreviews)"),
                 "hideSender": .string("\(settings.storySettings.hideSender)"), "categoryDisplayPreviews": .bool(inherited.displayPreviews), "categoryHideSender": .string("\(inherited.storySettings.hideSender)"),
-                "tone": .string(NotificationTones.id(tone)), "toneLegacy": NotificationTones.legacy(tone, saved: sounds), "categoryTone": .string(NotificationTones.id(categoryTone)),
+                "messageSound": tone(settings.messageSound), "storySound": tone(settings.storySettings.sound), "categoryTone": .string(NotificationTones.id(categoryTone)),
                 "categoryToneLegacy": NotificationTones.legacy(categoryTone, saved: sounds), "defaultCloud": defaultCloud, "appTone": .string(NotificationTones.id(appTone)),
                 "appToneLegacy": NotificationTones.legacy(appTone, saved: sounds), "maxSaved": .int(maxSaved), "cloud": cloud(sounds)]
     }

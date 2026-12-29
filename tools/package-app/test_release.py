@@ -128,6 +128,8 @@ class ReleaseTests(unittest.TestCase):
         good = [("Telegram", launcher, 0o755), ("Telegram.bin", binary, 0o755)]
         cases = [
             (good[1:], "regular Linux entry point Telegram"),
+            ([("Telegram", ("Telegram/missing",), 0o755), good[1]], "regular Linux entry point Telegram"),
+            (good + [("Telegram.bin", ("Telegram/missing",), 0o755)], "regular Linux entry point Telegram.bin"),
             ([("resources/Telegram", launcher, 0o755), good[1]], "regular Linux entry point Telegram"),
             ([("Telegram", None, 0o755), good[1]], "regular Linux entry point Telegram"),
             ([("Telegram", ("Telegram/missing",), 0o755), good[1]], "regular Linux entry point Telegram"),

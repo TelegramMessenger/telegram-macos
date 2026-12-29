@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -23,14 +22,14 @@ public func widgetWalletAvailable(_ context: any AccountContextProtocol) -> Bool
 }
 
 @available(macOS 10.15, *)
-public func openWidgetWallet<Failure: WalletWidgetFailure>(context: any AccountContextProtocol, message: Message, call: WalletWidgetCall, complete: @escaping (Result<String?, Failure>) -> Void) {
+public func openWidgetWallet<Failure: WalletWidgetFailure>(context: any AccountContextProtocol, message: EngineMessage, call: WalletWidgetCall, complete: @escaping (Result<String?, Failure>) -> Void) {
     let bot: TelegramUser?
-    if let id = message.inlineBotAttribute?.peerId {
+    if let id = message._asMessage().inlineBotAttribute?.peerId {
         bot = message.peers[id] as? TelegramUser
     } else if let author = message.forwardInfo?.author as? TelegramUser, author.botInfo != nil {
         bot = author
     } else {
-        bot = message.author as? TelegramUser
+        bot = message.author?._asPeer() as? TelegramUser
     }
     guard let bot else { complete(.failure(.notAllowed)); return }
     let messageId = message.id

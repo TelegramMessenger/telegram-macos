@@ -312,6 +312,7 @@ loom_bridge::border! {
     fill telegram_sound_levels_add = levels_add;
     fill telegram_sound_levels_trim = levels_trim;
     fill telegram_sound_captions_convert = captions_convert;
+    fill telegram_story_waveform_add = telegram_sound::story_waveform_wire;
 }
 
 #[cfg(test)]

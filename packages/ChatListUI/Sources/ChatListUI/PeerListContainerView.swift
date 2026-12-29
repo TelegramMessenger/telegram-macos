@@ -70,19 +70,11 @@ public final class PeerListPane: LoomScreenLibrary {
     func releaseSearch(_ key: String) { search.removeValue(forKey: key) }
 
     var folderSidebarWindowControlsInset: CGFloat? {
-        didSet {
-            if oldValue != folderSidebarWindowControlsInset {
-                updateLayout(frame.size)
-            }
-        }
+        didSet { if oldValue != folderSidebarWindowControlsInset { updateLayout(frame.size) } }
     }
 
     var windowButtonsInset: CGFloat = 0 {
-        didSet {
-            if oldValue != windowButtonsInset {
-                updateLayout(frame.size)
-            }
-        }
+        didSet { if oldValue != windowButtonsInset { updateLayout(frame.size) } }
     }
 
     let shell = ChatListShell()
@@ -92,12 +84,7 @@ public final class PeerListPane: LoomScreenLibrary {
     public var layoutBottomOverlay: ((CGFloat) -> NSRect?)?
 
     public var contentBottomInset: CGFloat = 0 {
-        didSet {
-            guard contentBottomInset != oldValue else {
-                return
-            }
-            updateBottomControls(size: frame.size)
-        }
+        didSet { if contentBottomInset != oldValue { updateBottomControls(size: frame.size) } }
     }
 
     private var header: LoomEmbeddedScreen?
@@ -467,24 +454,35 @@ public final class PeerListPane: LoomScreenLibrary {
         shell.dock(size, inset: contentBottomInset, downloads: pendingDownloads?.state.isEmpty == false, undo: pendingRemovalUndo != nil)
     }
 
-    private var pendingRemovalUndo: (toast: PendingChatRemovalToast, context: any AccountContextProtocol, undo: () -> Void)?
+    private var pendingRemovalUndo: (toast: PendingChatRemovalToast, context: any AccountContextProtocol, window: ObjectIdentifier, undo: () -> Void)?
     private var pendingDownloads: (state: DownloadsSummary.State, context: any AccountContextProtocol, open: () -> Void)?
     private var downloadsChanged = false
-    private static var closeRemovalNotice: (() -> Void)?
-    private static weak var listInView: PeerListPane?
+    private var closeRemovalNotice: (() -> Void)?
+    private static var removalPanes: [() -> PeerListPane?] = []
+    private var matchingPanes: [PeerListPane] {
+        guard let pending = pendingRemovalUndo else { return [] }
+        return Self.removalPanes.compactMap { $0() }.filter {
+            $0.pendingRemovalUndo?.window == pending.window && $0.pendingRemovalUndo?.context.account.id == pending.context.account.id
+        }
+    }
     private var undoChanged = false
 
     private var inSight: Bool { page?.loomView?.hostWindow != nil }
 
-    func cameIntoSight() { Self.listInView = self; Self.closeRemovalNotice?() }
+    func cameIntoSight() { matchingPanes.forEach { $0.dismissRemovalNotice() } }
+    private func dismissRemovalNotice() { closeRemovalNotice?(); closeRemovalNotice = nil }
 
     public func updateRemovalUndo(_ toast: PendingChatRemovalToast?, context: any AccountContextProtocol, undo: @escaping () -> Void, animated: Bool) {
-        pendingRemovalUndo = toast.map { ($0, context, undo) }
+        dismissRemovalNotice()
+        Self.removalPanes.removeAll { $0() == nil || $0() === self }
+        let window = context.window
+        pendingRemovalUndo = toast.map { ($0, context, ObjectIdentifier(window), undo) }
+        if toast != nil { Self.removalPanes.append { [weak self] in self } }
         undoChanged = true
-        Self.closeRemovalNotice?()
+        if inSight { cameIntoSight() }
         Queue.mainQueue().justDispatch { [weak self] in
-            guard let self, let toast, !self.inSight, Self.listInView?.inSight != true || Self.listInView?.pendingRemovalUndo == nil, self.pendingRemovalUndo?.toast == toast else { return }
-            Self.closeRemovalNotice = LoomAppUI.toast(toast.text, button: translate(key: "Chat.UndoManager.Undo", []), seconds: toast.duration, for: context.window) { _ in undo() }
+            guard let self, let toast, self.pendingRemovalUndo?.toast == toast, !self.matchingPanes.contains(where: { $0.inSight || $0.closeRemovalNotice != nil }) else { return }
+            self.closeRemovalNotice = LoomAppUI.toast(toast.text, button: translate(key: "Chat.UndoManager.Undo", []), seconds: toast.duration, for: window) { _ in undo() }
         }
         updateBottomControls(size: frame.size, move: animated ? "dock" : "")
     }

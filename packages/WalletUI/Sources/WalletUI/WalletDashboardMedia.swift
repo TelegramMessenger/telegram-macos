@@ -1,7 +1,6 @@
 import Foundation; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramContext
 import SceneEffects
 import TelegramTheme
@@ -136,7 +135,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     private func publish() {
-        avatars.update(peers)
+        updateAvatars()
         media.grid.update(state.walletState?.collectibles.items ?? [])
         publisher.send(.null)
         collectables.update(state: state.walletState ?? walletContext.stateValue)
@@ -404,14 +403,13 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         return transactions.first { $0.presentationId == presentationId }
     }
 
-    private var peers: [Peer] {
-        (state.walletState?.transactions.items ?? []).compactMap { transaction in
+    private func updateAvatars() {
+        avatars.update((state.walletState?.transactions.items ?? []).compactMap { transaction in
             switch walletTransactionHidingPeer(transaction, visibility: state.hiddenChats).peer {
-            case let .user(peer, _, _): return peer._asPeer()
-            case let .channel(peer, _, _): return peer._asPeer()
+            case let .user(peer, _, _), let .channel(peer, _, _): return peer._asPeer()
             default: return nil
             }
-        }
+        })
     }
 
     func morphSource(_ id: String, call: LoomCall) -> LoomModalSource? {

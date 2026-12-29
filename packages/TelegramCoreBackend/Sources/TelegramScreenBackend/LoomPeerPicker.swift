@@ -157,7 +157,7 @@ final class PeerPickerSession: LoomBoundLibrary {
                 let q = showsStrangers ? req : ""
                 let filtered = items.filter { item in
                     guard case let .peer(peer, _, _, _, _, _) = item else { return true }
-                    return vis.allowsActivity(from: peer.id) || vis.showsAsStranger(peer, query: q)
+                    return vis.allowsActivity(from: peer.id) || vis.showsAsStranger(peer.id, addressName: peer.addressName, query: q)
                 }
                 return (self?.encodeItems(filtered, query: req, updated: updated) ?? .null, updated)
             }

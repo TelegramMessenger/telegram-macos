@@ -902,3 +902,44 @@ test "keys outside the settings search and Return without a word open nothing" {
     expect(state("marked") == "7")
     expectCall("account.openSetting", args: ["7", nil], count: 1)
 }
+
+test "account badges use the same status facts for the small row and the large cover" {
+    expect(statusWidth([:], false) == 0 && statusWidth(["verificationIcon": true], true) == 0)
+    expect(statusWidth(["premium": true], false) == 16 && statusWidth(["premium": true], true) == 20)
+    expect(statusWidth(["verified": true, "emojiStatusId": "7"], false) == 34)
+    expect(statusWidth(["verified": true, "emojiStatus": true], true) == 38)
+    expect(statusWidth(["fake": true], false) == 36 && statusWidth(["scam": true], true) == 40)
+    expect(statusWidth(["markWidth": 24], true) == 24)
+}
+
+test "settings search announces each focus change once and tracks the editor independently" {
+    handle("searchFocusChanged", args: [true, true, false])
+    handle("searchFocusChanged", args: [true, true, true])
+    handle("searchFocusChanged", args: [true, false, true])
+    expect(state("searching") && !state("searchFade") && !state("hasResponder"))
+    expectCall("settingsRoot.search", args: [true, "", true], count: 1)
+    expectCall("settingsRoot.searchResponder", count: 2)
+    handle("searchFocusChanged", args: [false, false, true])
+    expect(!state("searching") && state("searchFade"))
+    expectCall("settingsRoot.search", args: [false, "", false], count: 1)
+}
+
+test "clicking a section opens it and navigation marks its row through nested pages" {
+    set(data: ["ready": true])
+    tap("notifications")
+    expectCall("settingsRoot.openScreen", args: ["settings.notifications"])
+    set(destination: ["screen": "settings.notifications"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == "notifications")
+    set(destination: ["screen": "settings.notificationsound"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == "notifications")
+    tap("appearance")
+    expectCall("settingsRoot.openScreen", args: ["settings.appearance"])
+    set(destination: ["screen": "settings.appearance"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == "appearance")
+    set(destination: nil)
+    handle("change", args: ["destination"])
+    expect(state("selected") == "")
+}

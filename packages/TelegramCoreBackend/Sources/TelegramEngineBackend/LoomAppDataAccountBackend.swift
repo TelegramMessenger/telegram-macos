@@ -414,7 +414,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
             let local = engine.contacts.searchTypedPeers(query)
             let remote = Signal<([EnginePeer], Bool), NoError>.single(([], false)) |> then(engine.contacts.searchRemotePeers(query: query.lowercased()) |> map { (($0 + $1).map(\.peer), true) })
-            let me = engine.data.get(EngineItem.Peer.Peer(id: accountPeerId))
+            let me = engine.data.storedPeer(accountPeerId)
             var username = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if username.hasPrefix("@") { username.removeFirst() }
             return combineLatest(local, remote, me, hooks.visibility) |> map { matches, remote, me, visibility in
@@ -1590,7 +1590,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
     private func cloudMessage(_ peerId: PeerId, _ id: Int) -> MessageId { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: id)) }
     private func usernamePeer<E>(_ id: PeerId, _ missing: E) -> Signal<(EnginePeer, AddressNameDomain), E> {
-        return engine.data.get(EngineItem.Peer.Peer(id: id)) |> castError(E.self) |> mapToSignal { [accountPeerId = engine.account.peerId] peer -> Signal<(EnginePeer, AddressNameDomain), E> in
+        return engine.data.storedPeer(id) |> castError(E.self) |> mapToSignal { [accountPeerId = engine.account.peerId] peer -> Signal<(EnginePeer, AddressNameDomain), E> in
             guard let peer else { return .fail(missing) }
             if peer.id == accountPeerId { return .single((peer, .account)) }
             if case let .user(user) = peer, user.botInfo != nil { return .single((peer, .bot(peer.id))) }
@@ -1627,7 +1627,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .removeManagingBot: engine.peers.removeChatManagingBot(chatId: id)
         case .openPeer: hooks.openPeer(id, call)
         case .openBotApp:
-            _ = (engine.data.get(EngineItem.Peer.Peer(id: id)) |> deliverOnMainQueue).startStandalone(next: { [open = hooks.openMiniApp] peer in
+            _ = (engine.data.storedPeer(id) |> deliverOnMainQueue).startStandalone(next: { [open = hooks.openMiniApp] peer in
                 if case let .user(bot)? = peer, bot.botInfo != nil { _ = open(.user(bot)) }
             })
         case .openMessage(_, let inputId): hooks.openMessage(cloudMessage(id, inputId), call)

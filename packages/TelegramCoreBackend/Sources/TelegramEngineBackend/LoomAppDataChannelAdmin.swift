@@ -24,6 +24,16 @@ extension LoomAppDataAccountBackend {
         }
     }
 
+    public func communityAdmin(_ id: EnginePeer.Id, member: EnginePeer.Id, wasAdmin: Bool) -> Signal<ChannelParticipantAdminInfo?, UpdateChannelAdminRightsError> {
+        engine.data.get(EngineItem.Peer.Peer(id: id)) |> castError(UpdateChannelAdminRightsError.self) |> mapToSignal { [engine] peer in
+            guard case .community? = peer else { return .fail(.generic) }
+            return engine.peers.fetchChannelParticipant(peerId: id, participantId: member) |> castError(UpdateChannelAdminRightsError.self) |> mapToSignal { participant in
+                guard case let .member(found, _, current, _, _, _)? = participant else { return participant == nil && !wasAdmin ? .single(nil) : .fail(.generic) }
+                return found == member && wasAdmin == (current != nil) ? .single(current) : .fail(.generic)
+            }
+        }
+    }
+
     func channelAdminInfo(_ peerId: EnginePeer.Id, adminId: EnginePeer.Id) -> AppDataSignal {
         let accountPeerId = engine.account.peerId
         let cached = engine.data.get(EngineItem.Peer.CachedData(id: peerId))

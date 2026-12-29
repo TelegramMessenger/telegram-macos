@@ -62,14 +62,6 @@ extension TelegramLoomPlugins {
         #endif
     }
 
-    static func link(_ url: String, context: AccountContext) -> Bool {
-        guard url.hasPrefix("tg://plugin"), let service = existing(context) else { return false }
-        if url.hasPrefix("tg://plugins") { return service.interface.openCatalogLink(url) }
-        guard url.hasPrefix("tg://plugin?"), let (item, input) = service.runtime.link(url) else { return false }
-        service.interface.confirmLink(item, context: input)
-        return true
-    }
-
     static func addonTool(_ name: String, _ params: [String: Any], context: AccountContext, completion: @escaping ([String: Any]) -> Void) {
         guard LoomPlatform.supportsUntrustedContent else {
             completion(["ok": false, "error": "Add-ons need macOS 10.15 or later", "kind": "unavailable"])
@@ -178,42 +170,7 @@ extension TelegramLoomPlugins {
 
     static func refreshHooks() {
         let points = service?.runtime.activePoints ?? []
-        ChatPluginHooks.messageMenu = points.contains(.messageMenu) ? { context, message in
-            existing(context)?.menu(.messageMenu(pluginMessage(message))) ?? []
-        } : nil
-        let chatMenu: ((any AccountContextProtocol, EnginePeer.Id) -> [ContextMenuItem])? =
-            points.isDisjoint(with: [.chatMenu, .sidePanel, .floatingPanel, .chatListBadge, .page, .modal]) ? nil : { context, peer in
-                guard let service = existing(context) else { return [] }
-                let peer = pluginPeer(peer)
-                return service.menu(.chatMenu(peer)) + service.menu(.sidePanel(peer)) + service.menu(.floatingPanel(peer)) +
-                    service.menu(.chatListBadge(peer)) + service.menu(.page(peer)) + service.menu(.modal(peer))
-            }
-        ChatPluginHooks.chatMenu = chatMenu
-        ChatListPluginHooks.menu = chatMenu
-        ChatPluginHooks.header = points.contains(.chatHeader) ? { context, peerId, peer in
-            existing(context)?.interface.header(for: pluginPeer(peerId), kind: pluginChatKind(peer.map(EnginePeer.init))).map { LoomViewSlot($0) }
-        } : nil
-        ChatPluginHooks.hasSidePanel = points.contains(.sidePanel) ? { context, peer in
-            existing(context)?.hasSidePanel(pluginPeer(peer)) ?? false
-        } : nil
-        ChatPluginHooks.toggleSidePanel = { context, peer, view, id in
-            existing(context)?.toggleSidePanel(pluginPeer(peer), anchor: view.interactionView(id: id, capturesSnapshot: false) ?? view)
-        }
-        ChatPluginHooks.inputAccessory = points.contains(.chatInputAccessory) ? { context, peer, prefix in
-            existing(context)?.interface.inputAccessory(for: pluginPeer(peer), prefix: prefix).map { (LoomViewSlot($0.view), $0.updatePrefix, $0.isActive, $0.close) }
-        } : nil
-        ChatPluginHooks.command = points.contains(.command) ? { context, peer, text in
-            guard let service = existing(context), let (item, input) = service.runtime.command(text, peer: pluginPeer(peer)) else { return false }
-            service.interface.present(item, context: input)
-            return true
-        } : nil
-        ChatListPluginHooks.headerMenu = { context in
-            ChatListPluginHooks.headerMenuItems(existing(context)?.chatListMenuGroups() ?? [])
-        }
-        ChatListPluginHooks.hasBadges = points.contains(.chatListBadge) ? { existing($0) != nil } : nil
-        ChatListPluginHooks.badge = points.contains(.chatListBadge) ? { context, peer in
-            existing(context)?.interface.badge(for: pluginPeer(peer))
-        } : nil
+        refreshChatHooks(points)
         let hasOverlays = points.contains(.overlay)
         LoomScreenOverlayHooks.didAppear = hasOverlays ? { controller in
             guard controller.isLoaded(), let id = overlayScreenId(controller), let overlays = service?.interface.overlays,
@@ -324,9 +281,7 @@ extension TelegramLoomPlugins {
     private static func connect(_ account: TelegramLoomPluginAccount, to application: AuthorizedApplicationContext, root: URL, preparedStudio: AssistantStudio.Prepared) {
         let context = application.context, runtime = account.runtime, interface = account.interface
         runtime.appLibraries = { telegramLoomLibraries }
-        runtime.composerBackend = { [weak context] in
-            context.map { LoomTelegramComposerBackend(engine: $0.engine) }
-        }
+        runtime.composerBackend = { [weak context] in context?.engine }
         runtime.botTransport = LoomPluginBotHTTP(initData: { [weak context] bot, complete in
             guard let context else {
                 complete(nil)
@@ -516,30 +471,6 @@ extension TelegramLoomPlugins {
 
     static func keepsPluginPage(_ navigation: LoomNavigationHost) -> Bool {
         PluginMount.binding(navigation.controller)?.page?.keepsInNavigation == true
-    }
-
-    static func closeDock(_ context: AccountContext) {
-        existing(context)?.interface.panels.closeDocked()
-    }
-
-    static func retargetDock(_ context: AccountContext, peer: EnginePeer.Id) -> Bool {
-        existing(context)?.interface.panels.retargetDocked(.sidePanel(pluginPeer(peer))) ?? false
-    }
-
-    static func pluginChatKind(_ peer: EnginePeer?) -> LoomPluginChatKind? {
-        switch peer {
-        case let .user(user):
-            return user.botInfo != nil ? .bots : .users
-        case .legacyGroup:
-            return .groups
-        case let .channel(channel):
-            if case .group = channel.info {
-                return .groups
-            }
-            return .channels
-        default:
-            return nil
-        }
     }
 }
 
@@ -736,56 +667,6 @@ private extension TelegramLoomPluginAccount {
         interface.overlays.showContext(target, peer: peer, in: view)
     }
 
-    func hasSidePanel(_ peer: LoomPluginPeer) -> Bool {
-        !runtime.contributions(.sidePanel(peer)).isEmpty
-    }
-
-    func toggleSidePanel(_ peer: LoomPluginPeer, anchor: PlatformHost) {
-        let context = LoomPluginContext.sidePanel(peer)
-        let contributions = runtime.contributions(context)
-        let rows = menuRows(contributions)
-        let items = (rows.asList ?? []).compactMap { row -> LoomPluginContribution? in
-            guard case let .record(fields) = row, let index = fields["id"]?.asInt, contributions.indices.contains(index) else { return nil }
-            return contributions[index]
-        }
-        if interface.closeDockedPanel(of: items) {
-            return
-        }
-        if items.count == 1, let item = items.first {
-            interface.present(item, context: context)
-            return
-        }
-        guard let event = Platform.current.input.currentEvent, !items.isEmpty else { return }
-        LoomMenuHost.show("plugin.contributions.menu", bundle: LoomPluginInterface.settingsBundle, data: .list(contributions.map { .string($0.title) }), event: event, for: anchor) { [weak self] _, args in
-            guard let index = args.first?.asInt, contributions.indices.contains(index) else { return }
-            self?.interface.present(contributions[index], context: context)
-        }
-    }
-
-    func chatListMenuGroups() -> [ChatListPluginMenuGroup] {
-        interface.chatListMenuGroups().map { group in
-            let entry = { (item: LoomPluginContribution) in
-                ChatListPluginMenuEntry(title: item.title, open: { [weak self] in self?.interface.openChatListMenu(item) })
-            }
-            return ChatListPluginMenuGroup(items: group.items.map(entry), more: group.more.map(entry), moreTitle: L.plugins.chatListMenuMore(group.pluginName))
-        }
-    }
-
-    func menu(_ context: LoomPluginContext) -> [ContextMenuItem] {
-        let items = runtime.contributions(context)
-        return menuItems(menuRows(items), items, context)
-    }
-
-    private func menuRows(_ items: [LoomPluginContribution]) -> Value {
-        LoomMenuHost.rows("plugin.contributions.menu", bundle: LoomPluginInterface.settingsBundle, data: .list(items.map { .string($0.title) }), handler: "rows")
-    }
-
-    private func menuItems(_ rows: Value, _ items: [LoomPluginContribution], _ context: LoomPluginContext) -> [ContextMenuItem] {
-        LoomMenuHost.items(rows) { [weak self] id in
-            guard let index = id.asInt, items.indices.contains(index) else { return }
-            self?.interface.present(items[index], context: context)
-        }
-    }
 }
 
 final class PluginMount: LoomScreenLibrary {

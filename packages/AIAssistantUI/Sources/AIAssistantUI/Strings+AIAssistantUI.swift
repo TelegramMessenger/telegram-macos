@@ -178,6 +178,10 @@ enum L {
         static var blockedAssistant: String { Localization.translate(key: "Lockdown.Blocked.Assistant", hash: 0xa284c7dd4d3ffb22) }
     }
 
+    enum selectPeers {
+        static var titleSelectChat: String { Localization.translate(key: "SelectPeers.Title.SelectChat", hash: 0xb2e7d657397e4a08) }
+    }
+
     enum voiceOver {
         static var aiAssistantStartNewChat: String { Localization.translate(key: "VoiceOver.AIAssistant.StartNewChat", hash: 0x936386bcabe438b0) }
     }

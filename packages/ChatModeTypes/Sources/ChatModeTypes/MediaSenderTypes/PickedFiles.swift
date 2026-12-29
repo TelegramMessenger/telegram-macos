@@ -17,29 +17,28 @@ public enum FileChecks {
         return PickedFile(url: url, size: Int64(clamping: answer[1...].reversed().reduce(UInt64(0)) { $0 << 8 | UInt64($1) }), isFolder: answer[0] == 1)
     }
 
-    fileprivate enum Step { case waiting, running, over }
-    fileprivate static let places = DispatchSemaphore(value: 4)
+    fileprivate static let checks: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 4
+        return queue
+    }()
 }
 
 public func pickedFiles(_ urls: [URL], temporaryDropRoot: URL? = nil) -> Signal<[PickedFile?], NoError> {
     Signal { subscriber in
-        let step = Atomic(value: FileChecks.Step.waiting), leave = { if step.swap(.over) == .running { FileChecks.places.signal() } }
-        Thread.detachNewThread {
-            FileChecks.places.wait()
-            guard step.modify({ $0 == .waiting ? .running : $0 }) == .running else {
-                FileChecks.places.signal()
-                return
-            }
-            defer { leave() }
+        let work = BlockOperation()
+        work.addExecutionBlock { [weak work] in
             var files: [PickedFile?] = []
             for url in urls {
-                guard step.with({ $0 == .running }) else { return }
+                guard work?.isCancelled == false else { return }
                 files.append(FileChecks.look(url).flatMap { moved($0, in: temporaryDropRoot) })
             }
+            guard work?.isCancelled == false else { return }
             subscriber.putNext(files)
             subscriber.putCompletion()
         }
-        return ActionDisposable(action: leave)
+        FileChecks.checks.addOperation(work)
+        return ActionDisposable { work.cancel() }
     }
 }
 

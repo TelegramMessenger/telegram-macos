@@ -157,8 +157,7 @@ extension BusinessPage {
 
     private var refresh: Signal<Never, NoError> { context.engine.peers.fetchAndUpdateCachedPeerData(peerId: context.peerId) |> ignoreValues }
     private func save<Setting: Equatable>(_ mine: Setting, _ merge: @escaping (Versions<Setting>) -> Setting, over saved: Signal<Setting, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
-        let seen = opened as? Setting
-        Self.save({ now in seen.map { merge(Versions(mine: mine, seen: $0, now: now)) } ?? mine }, over: refresh |> map { _ -> Setting in } |> then(saved), refresh: refresh, call, by: send)
+        Self.save({ [seen = opened as? Setting] now in seen.map { merge(Versions(mine: mine, seen: $0, now: now)) } ?? mine }, over: refresh |> map { _ -> Setting in } |> then(saved), refresh: refresh, call, by: send)
     }
     private func save<Setting: Equatable>(_ draft: Value, _ read: (LoomRecord) -> Setting?, _ merge: @escaping (Versions<Setting>) -> Setting?, over saved: Signal<Setting?, NoError>, _ call: LoomCall, by send: @escaping (Setting?) -> Signal<Never, NoError>) {
         let mine = Self.record(draft).flatMap(read), seen = opened as? Setting
@@ -175,7 +174,7 @@ extension BusinessPage {
             guard let value = value(old) else { return call.fail("changed") }
             let answer = send(value) |> then(refresh) |> map { _ -> Setting in } |> then(saved |> take(1)) |> deliverOnMainQueue
             let request = answer.start(next: { $0 == value || $0 != old ? call.reply() : call.fail("refused") })
-            call.onCancel { request.dispose(); _ = send(old).start() }
+            call.onCancel { request.dispose(); _ = refresh.startStandalone() }
         }).dispose)
     }
 }

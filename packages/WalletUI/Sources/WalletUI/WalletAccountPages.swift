@@ -4,7 +4,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -42,7 +41,7 @@ func openWalletGiftValue(_ gift: StarGift.UniqueGift, context: any AccountContex
     })
 }
 
-func walletOwnerAvatar(_ context: any AccountContextProtocol, _ peer: Peer) -> Signal<LoomPixelImage?, NoError> {
+func walletOwnerAvatar(_ context: any AccountContextProtocol, _ peer: TelegramUser) -> Signal<LoomPixelImage?, NoError> {
     peerAvatarImage(account: context.account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil),
                     displayDimensions: CGSize(width: 88, height: 88), font: .medium(40), genCap: true, synchronousLoad: false) |> map { $0.0 }
 }

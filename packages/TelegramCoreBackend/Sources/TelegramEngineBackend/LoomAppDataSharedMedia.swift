@@ -82,14 +82,12 @@ public extension TelegramEngine {
     }
     func mediaDownloadSettings() -> Signal<AutomaticMediaDownloadSettings, NoError> { automaticDownloadSettings(postbox: account.postbox) }
     func discardUnsentMedia(_ id: MessageId) {
-        let messages = self.messages
-        _ = account.postbox.transaction { messages.deleteMessages(transaction: $0, ids: [id]) }.start()
+        _ = account.postbox.transaction { [messages] in messages.deleteMessages(transaction: $0, ids: [id]) }.start()
     }
     func enableSensitiveMedia() { _ = updateRemoteContentSettingsConfiguration(postbox: account.postbox, network: account.network, sensitiveContentEnabled: true).start() }
     func profileMessages(_ ids: [MessageId]) -> Signal<[Message], NoError> { account.postbox.messagesAtIds(ids) }
     func hasSavedMessages() -> Signal<Bool, NoError> {
-        let key: PostboxViewKey = .savedMessagesIndex(peerId: account.peerId)
-        return account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? MessageHistorySavedMessagesIndexView)?.items.isEmpty == false }
+        storedView(.savedMessagesIndex(peerId: account.peerId), \MessageHistorySavedMessagesIndexView.items, default: []) |> map { !$0.isEmpty }
     }
     func hasMediaHistory(location: ChatLocationInput, tag: HistoryViewInputTag?) -> Signal<(Bool, Bool), NoError> {
         account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(location, count: 3, tag: tag) |> map { view, _, _ in (!view.entries.isEmpty, view.isLoading) }
@@ -110,8 +108,7 @@ public extension TelegramEngine {
         })) |> map { values in Dictionary(uniqueKeysWithValues: values.map { ($0.key.tag, $0.value.flatMap(Int32.init) ?? 0) }) }
     }
     func peerStoryStats(peerIds: Set<PeerId>) -> Signal<[PeerId: PeerStoryStats], NoError> {
-        let stats = PostboxViewKey.peerStoryStats(peerIds: peerIds)
-        return loomProfileViews(keys: [stats]) |> map { ($0.views[stats] as? PeerStoryStatsView)?.storyStats ?? [:] }
+        storedView(.peerStoryStats(peerIds: peerIds), \PeerStoryStatsView.storyStats, default: [:])
     }
     func peerInputActivitiesMap(peerId: PeerId) -> Signal<[PeerId: PeerInputActivity], NoError> {
         account.peerInputActivities(peerId: .init(peerId: peerId, category: .global))

@@ -49,8 +49,7 @@ final class StartChatWindowsTests: XCTestCase {
         AppActions.perform(.chatListOpenPeerInNewWindow, main, Self.friend)
         XCTAssertNil(app.chats.context(peerId: Self.friend, accountId: id))
 
-        let presenter = ShownWindows()
-        LoomPresentedWindow.presenter = presenter
+        let presenter = ShownWindows(); LoomPresentedWindow.presenter = presenter
         AppActions.perform(.chatListOpenPeerInNewWindow, main, Self.friend)
         let own = try XCTUnwrap(app.chats.context(peerId: Self.friend, accountId: id)), window = try XCTUnwrap(own.hostWindow as? PortableWindow)
         XCTAssertFalse(window === start.window)
@@ -85,9 +84,10 @@ final class StartChatWindowsTests: XCTestCase {
         }
         AppQuit.asking { quits += 1 }
         XCTAssertTrue(quits == 2 && questions.count == 2, "nothing is unsaved")
-        LoomAsk.presentProvider = ask
-
         try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
+        XCTAssertTrue(wait { questions.count == 3 })
+        questions.last?.1(["button": "cancel"])
+        LoomAsk.presentProvider = ask
 
         let draft = LoomScreenModal(try LoomScreenController(.binary(LoomCompiler.compile("meta holdsInput = true\non close() {}\nRect()").encoded()), environment: main.loomUI))
         XCTAssertTrue(LoomScreens.present(draft, for: window, style: .overlay.animated(false)))
@@ -116,8 +116,7 @@ final class StartChatWindowsTests: XCTestCase {
         let shown = { boxes.map { $0.modal.map { !$0.isClosing && !$0.rootView.view.isHidden } ?? false } }
         let covers = { windows.map { LoomModals.controllers(in: $0).filter { shared.lock.isLockScreen($0) }.count } }
         XCTAssertEqual(covers(), [0, 0])
-        let viewer = Hosts.current.galleryWindow(window.frame, title: "", on: nil)
-        viewer.makeKeyAndOrderFront(nil)
+        let viewer = Hosts.current.galleryWindow(window.frame, title: "", on: nil); viewer.makeKeyAndOrderFront(nil)
         XCTAssertTrue(wait { viewer.perform(shortcut: "lock_passcode") == .invoked })
         XCTAssertTrue(wait { covers() == [1, 1] && shared.lock.state.isPasscodeLocked }, "the lock screen covers \(covers())")
         XCTAssertFalse(opensSettings())
@@ -126,6 +125,7 @@ final class StartChatWindowsTests: XCTestCase {
         shared.lock.lock()
         XCTAssertFalse(Self.wait(1) { covers() != [1, 1] || shown() != [false, false, false] }, "a second signal adds nothing, and nothing typed is seen over the lock")
         shared.lock.update { $0.isPasscodeLocked = true }
+        AppQuit.asking { XCTFail("quit with a locked draft") }
         windows.forEach { (LoomModals.controllers(in: $0).last as? LoomScreenModal)?.screen.onResult?(.bool(true)) }
         XCTAssertTrue(wait { !shared.lock.state.isPasscodeLocked && shown() == [false, true, true] }, "what was typed or chosen is there again: \(shown())")
     }

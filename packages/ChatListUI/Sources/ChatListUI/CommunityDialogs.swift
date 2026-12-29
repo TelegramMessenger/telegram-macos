@@ -175,7 +175,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             })
         }
         return combineLatest(queue: .mainQueue(), peers, messages, visibility) |> map { [weak self] peers, page, visibility in
-            let contacts = peers.filter { visibility.isVisible($0.id) }, matches = page.result?.messages.filter { visibility.isVisible($0) } ?? []
+            let contacts = peers.filter { visibility.isVisible($0.id) }, matches = page.result?.messages.filter { visibility.isVisible($0.id.peerId) } ?? []
             let images = contacts.map { $0._asPeer() } + matches.compactMap { $0.peers[$0.id.peerId] }
             let names = contacts.map { peer -> Value in ["id": .peerKey(peer.id), "title": .string(peer._asPeer().displayTitle), "avatar": .string(peer.id.avatarName)] }
             return LoomAppDataUpdate(["peers": .list(names), "messages": .list(matches.compactMap { self?.message($0) }), "loading": .bool(page.loading),

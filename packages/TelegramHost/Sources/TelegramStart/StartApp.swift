@@ -46,17 +46,14 @@ final class StartApp {
     private let stamp = AppStamp()
     private let signInDissolve = SignInDissolve()
     private let screenSigner: LoomOverrideSigner
-    private var memory: MemoryPressureMonitor?
-    private var presence: AccountPresence?
+    private var memory: MemoryPressureMonitor?, presence: AccountPresence?
     private lazy var spotlights = SpotlightAccounts(isLocked: { [shared] in shared.lock.refusesChanges })
     private lazy var searchRequests = SpotlightRequests(context: { [weak self] in self?.context })
-    private var signIn: SignIn?
+    private var signIn: SignIn?, session: StartContext?
     private var isSaved = false
-    private var session: StartContext?
     private(set) var context: StartContext?
-    private var restricted: RestrictedAccountPage?
+    private var restricted: RestrictedAccountPage?, notifications: StartNotifications?
     private(set) var main: MainWindow?
-    private var notifications: StartNotifications?
     #if DEBUG
     private var everyPage: StartPages?
     #endif
@@ -141,6 +138,7 @@ final class StartApp {
     }
 
     private func openArrivals() {
+        if let quit = waitingQuit, !shared.lock.state.isLocked { waitingQuit = nil; leave(openWindows, then: quit) }
         guard !shared.lock.state.isPasscodeLocked, context != nil || signIn != nil && shared.openAccounts.state?.primary == nil else { return }
         if let (link, startsInteractively) = waitingLink {
             if let context {
@@ -214,10 +212,7 @@ final class StartApp {
         notifications = StartNotifications(shared, window: window)
     }
 
-    private func hideContent(_ hidden: Bool) {
-        main?.hide(hidden)
-        restricted?.hide(hidden)
-    }
+    private func hideContent(_ hidden: Bool) { main?.hide(hidden); restricted?.hide(hidden) }
 
     private func show(_ account: Account?, restricted isRestricted: Bool, first screen: String?, state: [String: Value]) {
         main?.saveChat(until: .now() + Self.savingTime)
@@ -274,10 +269,16 @@ final class StartApp {
     }
 
     private var openWindows: ArraySlice<(HandlerWindow, LoomNavigationHost)> {
-        shared.lock.state.isLocked ? [] : [(window, pages)] + chats.contexts.map { ($0.window, $0.bindings.rootNavigation()) }
+        [(window, pages)] + chats.contexts.map { ($0.window, $0.bindings.rootNavigation()) }
     }
 
+    private var waitingQuit: (() -> Void)?
     private func leave(_ windows: ArraySlice<(HandlerWindow, LoomNavigationHost)>, then quit: @escaping () -> Void) {
+        if shared.lock.state.isLocked {
+            if windows.contains(where: { window, pages in pages.asksWhenReplaced || LoomModals.controllers(in: window).contains { $0.holdsInput && !shared.lock.isLockScreen($0) } }) { waitingQuit = quit }
+            else { quit() }
+            return
+        }
         let window = windows.first?.0 ?? window, next = { [weak self] in
             guard let self, !windows.isEmpty else {
                 AppQuit.isAgreed = self?.shared.lock.state.isLocked == false
@@ -285,7 +286,7 @@ final class StartApp {
             }
             leave(windows.dropFirst(), then: quit)
         }
-        guard windows.first?.1.asksBeforeClosing(window, then: next) ?? (!shared.lock.state.isLocked && shared.asksBeforeStoppingExport(in: window, then: next)) else { return next() }
+        guard windows.first?.1.asksBeforeClosing(window, then: next) ?? shared.asksBeforeStoppingExport(in: window, then: next) else { return next() }
         window.deminiaturize(nil)
         window.makeKeyAndOrderFront(nil)
     }
@@ -298,8 +299,7 @@ final class StartApp {
         ChatUnfinishedEdits.store()
         PendingChatRemovals.commitAll()
         for queue in [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue] {
-            written.enter()
-            queue.async { queue.justDispatch { written.leave() } }
+            written.enter(); queue.async { queue.justDispatch { written.leave() } }
         }
         _ = written.wait(timeout: deadline)
     }

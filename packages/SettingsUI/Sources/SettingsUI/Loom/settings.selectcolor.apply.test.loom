@@ -1,0 +1,109 @@
+test "purchase checks the name gift first and only a newly worn matching status gift second" {
+    expect(giftScope("1", ["owner": "2"], ["id": "7", "owner": "2"], "gift:7", true) == "name")
+    expect(giftScope("1", ["host": "1"], nil, "", false) == "name")
+    expect(giftScope("1", ["owner": "1"], ["id": "7", "host": "2"], "gift:7:99", true) == "profile")
+    expect(giftScope("1", nil, ["id": "7", "host": "1"], "gift:7", true) == "")
+    expect(giftScope("1", nil, ["id": "7", "owner": "2", "host": "1"], "gift:7", true) == "profile")
+    expect(giftScope("1", nil, ["id": "7"], "gift:7", false) == "")
+    expect(giftScope("1", nil, ["id": "7"], "gift:8", true) == "")
+    expect(giftScope("1", nil, ["id": "7"], "emoji:7", true) == "")
+}
+
+test "apply checks target identity before purchase, then premium or available boost status" {
+    expect(permission(true, true, false, true, true, "name") == "none")
+    expect(permission(false, true, false, true, true, "") == "none")
+    expect(permission(true, false, true, false, false, "profile") == "gift")
+    expect(permission(true, false, true, false, true, "") == "none")
+    expect(permission(true, false, true, true, false, "") == "save")
+    handle("apply", args: [true, true, true, false, false, "", true, true])
+    expect(result == ["action": "save", "status": "none", "statusFirst": true, "wallpaper": false, "pack": false])
+    handle("apply", args: [true, false, true, true, false, "", true, true])
+    expect(result == ["action": "save", "status": "none", "statusFirst": false, "wallpaper": true, "pack": false])
+    handle("apply", args: [false, false, false, false, false, "", false, false])
+    expect(result == ["action": "none", "status": "none", "statusFirst": false, "wallpaper": false, "pack": false])
+    handle("apply", args: [false, false, false, false, true, "", true, true])
+    expect(result == ["action": "save", "status": "none", "statusFirst": false, "wallpaper": true, "pack": true])
+}
+
+test "unchanged fields follow the latest peer and explicit clears override it" {
+    handle("colors", args: [["nameColor": "0", "nameIcon": "7", "savedIcon": "7"], ["profileColor": "0", "profileIcon": "1", "savedIcon": "1"], ["nameIcon": "8", "profileColor": "2", "profileIcon": "2"], true, true])
+    expect(result == ["draftName": false, "nameIcon": "8", "profileColor": "2", "profileIcon": "2"])
+    handle("colors", args: [["nameColor": "3", "nameIcon": "", "savedIcon": "7"], ["profileColor": "", "profileIcon": "", "savedIcon": "1"], ["nameIcon": "8", "profileColor": "2", "profileIcon": "2"], false, false])
+    expect(result == ["draftName": true, "nameIcon": "", "profileColor": "", "profileIcon": ""])
+    handle("colors", args: [["nameColor": "", "nameIcon": "7", "savedIcon": "7"], ["profileColor": "6", "profileIcon": "55", "savedIcon": "1"], ["nameIcon": "8", "profileColor": "2", "profileIcon": "2"], false, false])
+    expect(result == ["draftName": false, "nameIcon": "8", "profileColor": "6", "profileIcon": "55"])
+}
+
+test "payment forms reuse the header gift and preserve attribute order, rarity and currency" {
+    handle("offerDetails", args: [["gift": ["attributes": [
+        ["id": "model", "value": "Bird", "rarity": "epic"], ["id": "pattern", "value": "Leaf", "rarity": 0],
+        ["id": "backdrop", "value": "Sky", "rarity": 25]], "value": ["amount": 1250, "currency": "USD"]]]])
+    expect(result == ["attributes": [["kind": "model", "name": "Bird", "tier": "epic"],
+        ["kind": "pattern", "name": "Leaf", "permille": 0], ["kind": "backdrop", "name": "Sky", "permille": 25]], "value": ["amount": 1250, "currency": "USD"]])
+    handle("offerDetails", args: [["gift": ["attributes": []]]])
+    expect(result == ["attributes": [], "value": nil])
+}
+
+test "a purchase returns matching tabs to wearable gifts and replaces only received status gifts" {
+    handle("purchased", args: ["9", "8", "7", true])
+    expect(result == ["collection": false, "name": false, "status": false])
+    handle("purchased", args: ["9", "9", "7", false])
+    expect(result == ["collection": true, "name": true, "status": false])
+    handle("purchased", args: ["9", "8", "9", false])
+    expect(result == ["collection": true, "name": false, "status": false])
+    handle("purchased", args: ["9", "9", "9", true])
+    expect(result == ["collection": true, "name": true, "status": true])
+}
+
+test "inventory loads color gifts on Name and wearable gifts only on eligible profiles" {
+    handle("inventory", args: ["account", "name", true, false])
+    expect(result == "name")
+    handle("inventory", args: ["account", "profile", true, false])
+    expect(result == nil)
+    handle("inventory", args: ["account", "profile", true, true])
+    expect(result == "profile")
+    handle("inventory", args: ["account", "profile", false, false])
+    expect(result == "profile")
+    handle("inventory", args: ["group", "profile", false, true])
+    expect(result == nil)
+    handle("inventory", args: ["channel", "name", false, true])
+    expect(result == nil)
+}
+
+test "supergroups and groups share their appearance rules even when they are channels" {
+    handle("peerKind", args: [false, false, false])
+    expect(result == "account")
+    handle("peerKind", args: [false, false, true])
+    expect(result == "channel")
+    handle("peerKind", args: [false, true, true])
+    expect(result == "group")
+    handle("peerKind", args: [true, false, false])
+    expect(result == "group")
+}
+
+test "purchase offers require an exchange listing and default to an accepted currency" {
+    handle("prepareOffer", args: [true, true, true, true])
+    expect(result == nil)
+    handle("prepareOffer", args: [false, false, true, false])
+    expect(result == nil)
+    handle("prepareOffer", args: [false, true, false, false])
+    expect(result == nil)
+    handle("prepareOffer", args: [false, true, true, false])
+    expect(result == "stars")
+    handle("prepareOffer", args: [false, true, true, true])
+    expect(result == "ton")
+}
+
+test "status writes clear and set emoji on eligible peers and require the matching owned collectible" {
+    expect(statusWrite(["changed": false]) == "none")
+    expect(statusWrite(["changed": true, "status": ""]) == "failed")
+    expect(statusWrite(["changed": true, "ownUser": true, "status": ""]) == "accountEmoji")
+    expect(statusWrite(["changed": true, "channel": true, "status": "emoji:7:10"]) == "channelEmoji")
+    expect(statusWrite(["changed": true, "ownUser": true, "status": "emoji:7"]) == "accountEmoji")
+    expect(statusWrite(["changed": true, "channel": true, "status": ""]) == "channelEmoji")
+    expect(statusWrite(["changed": true, "ownUser": true, "peer": "5", "status": "gift:9", "gift": ["id": "9", "host": "5"]]) == "accountGift")
+    expect(statusWrite(["changed": true, "channel": true, "peer": "5", "status": "gift:9:20", "gift": ["id": "9", "owner": "5"]]) == "channelGift")
+    expect(statusWrite(["changed": true, "ownUser": true, "peer": "5", "status": "gift:9", "gift": ["id": "9", "owner": "6", "host": "5"]]) == "failed")
+    expect(statusWrite(["changed": true, "ownUser": true, "peer": "5", "status": "gift:9", "gift": ["id": "8", "owner": "5"]]) == "failed")
+    expect(statusWrite(["changed": true, "channel": true, "peer": "5", "status": "gift:9"]) == "failed")
+}

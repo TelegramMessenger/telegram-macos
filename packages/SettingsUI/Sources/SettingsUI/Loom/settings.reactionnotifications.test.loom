@@ -39,3 +39,11 @@ test "the sound row names the saved tone inherited from this device" {
     set(appSounds: ["cloud": [["id": "cloud.7", "fileName": "Night.m4a", "voice": false]]], settings: ["loaded": true, "messages": "contacts", "hideSender": "show", "sound": "default", "appTone": "cloud.7", "defaultCloud": "", "file": nil])
     expect(element("sound").text == "Sound Default (Night)")
 }
+
+test "a saved reaction tone uses its own file even if the device tone differs" {
+    set(settings: ["sound": "cloud.4", "cloud": [["id": "cloud.8", "fileName": "Device.m4a"], ["id": "cloud.4", "fileName": "Reaction.m4a"]],
+        "appTone": "cloud.8", "defaultCloud": "cloud.0"])
+    expect(soundTitle() == "Reaction")
+    set(settings: [...settings, "sound": "default"])
+    expect(soundTitle() == "Default (Device)")
+}

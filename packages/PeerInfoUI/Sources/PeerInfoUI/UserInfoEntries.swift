@@ -932,7 +932,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 private extension UserInfoArguments {
     func widgetRow(_ widget: BotProfileWidget, _ entry: PeerInfoEntry, _ size: NSSize) -> HostedRowItem {
         let row = (peer as? TelegramUser).flatMap { user in
-            PeerInfoUIHooks.makeBotProfileWidgetRow(size, entry.stableId.hashValue, context, user, widget) { peerId, toChat, postId, action in
+            PeerInfoBotProfileWidgetRowItem(size, stableId: entry.stableId.hashValue, context: context, peer: user, widget: widget) { peerId, toChat, postId, action in
                 guard toChat else { return self.peerInfo(peerId) }
                 confirmLockdownChatNavigation(context: self.context, peerId: peerId) {
                     if let chat = (LoomScreens.controller("chat.screen", context: self.context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": action as Any]) as? LoomScreenController) {

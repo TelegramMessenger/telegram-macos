@@ -57,8 +57,12 @@ public enum AppData {
         }
     }
 
-    public static func install(_ libraries: LoomLibraries, transferAddress: @escaping (String) -> String? = { _ in nil }, appendShortcut: @escaping (String, String) -> Value = { _, _ in .null },
+    public static func install(_ libraries: LoomLibraries, deviceModel: @escaping () -> String = { Platform.current.application.deviceModelName }, transferAddress: @escaping (String) -> String? = { _ in nil }, appendShortcut: @escaping (String, String) -> Value = { _, _ in .null },
                                sidebarSymbol: @escaping (String, Double, Double, String) -> Value = { _, _, _, _ in .null }, backend: @escaping (LoomCall, LoomAppDataScope) -> (any LoomAppDataBackend)?) {
+        libraries.implementSource("device.systemName") { _, _, update in
+            update(.string(deviceModel()))
+            return {}
+        }
         LoomAppData.installTokenizer(libraries, settingsSearchWordTokens)
         LoomAppData.install(libraries, transferAddress: transferAddress, qrMatrix: { QRCode.matrix($0, level: "Q", scale: System.backingScale) },
                             formatPhone: { number in AppLinks.shared.current.map { formatPhoneNumber(context: $0, number: number) } ?? formatPhoneNumber(number) }, linkRuns: { text in

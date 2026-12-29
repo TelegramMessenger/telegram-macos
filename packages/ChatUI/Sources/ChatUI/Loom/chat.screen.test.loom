@@ -3164,6 +3164,19 @@ test "Placing the screen moves the composer's rows and glass with it, and leaves
     expect(composerDoc.top == 60 && composerParts[0].y == 70 && glass.members[0].y == 60)
 }
 
+test "The glass press follows the active voice, video or stop icon" {
+    set(composerDoc: ["on": true, "w": 400, "h": 52])
+    set(composerParts: [["key": "send", "kind": "sendcluster", "role": "send", "x": 348, "y": 0, "w": 40, "h": 40, "o": 1, "st": [:]]])
+    handle("sendUpdate", args: [["text": false], ["animated": false], 1])
+    expect(element("send.icon").exists && element("send.icon").frame == element("send.voice.tap").frame)
+    handle("sendFlags", args: [["video": true], false])
+    expect(sendControl.c.voice.video && element("send.icon").frame == element("send.voice.tap").frame)
+    handle("sendUpdate", args: [["canStop": true], ["animated": false], 2])
+    expect(element("send.stop.tap").exists && element("send.icon").frame == element("send.stop.tap").frame)
+    handle("sendUpdate", args: [["text": true], ["animated": true, "window": true, "normal": true], 3])
+    expect(!element("send.icon").exists)
+}
+
 test "Typing sends the control from the microphone to the send button and retires the microphone" {
     set(composerDoc: ["on": true, "w": 400, "h": 52])
     set(composerParts: [["key": "send", "kind": "sendcluster", "role": "send", "x": 348, "y": 0, "w": 40, "h": 40, "o": 1, "st": [:]]])

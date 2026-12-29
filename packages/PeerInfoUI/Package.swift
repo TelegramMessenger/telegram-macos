@@ -9,6 +9,7 @@ let macOnlyTests = ["PeerInfoAvatarUploadWindowTests.swift", "PeerInfoHostedLaye
 let full = !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
+    ("HTMLBubbles", "../HTMLBubbles"),
     ("HostedRows", "../HostedRows"),
     ("TelegramTheme", "../TelegramTheme"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),

@@ -463,7 +463,6 @@ final class AccountPagesTests: AccountPageTestCase {
             context.bindings.rootNavigation().close(animated: false)
         }
     }
-
     func testAChatRemovedWhileAWindowOfOneColumnShowsAChatOffersUndoInIt() throws {
         let context = try context, window = Self.start.window, removals = PendingChatRemovals.get(context), provider = LoomToast.presentProvider
         var notices: [ToastRequest] = [], closed = 0, hidden: Set<PeerId> = []
@@ -481,13 +480,14 @@ final class AccountPagesTests: AccountPageTestCase {
         removals.schedule(peerId: Self.channel, text: "Chat deleted", commit: { .complete() })
         XCTAssertTrue(Self.wait { notices.count == 2 })
         let shown = closed
+        PeerListPane().cameIntoSight()
+        XCTAssertEqual(closed, shown)
         context.bindings.rootNavigation().close(animated: false)
         XCTAssertTrue(Self.wait { closed > shown }, "back on the chat list only its own countdown stays")
         MainShellCore<StartContext>.owner(of: context.bindings.mainController())?.chatList.navigationController?.push(ChatListSession(context, modal: false, mode: .folder(.archive)).makePage(), false)
         removals.schedule(peerId: Self.bob, text: "Chat deleted", commit: { .complete() })
         XCTAssertFalse(Self.wait(1) { notices.count > 2 }, "the list in sight counts down itself, the one under it too")
     }
-
     func testAFileDroppedOnARowBehindAnOpenWindowGoesNowhereAndANoticeIsNotInItsWay() throws {
         let context = try context, window = Self.start.window, file = Self.folder.appendingPathComponent("plan.txt"), row = "cp" + text(Self.group) + "."
         let rows = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())?.chatList.loomRows)

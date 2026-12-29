@@ -10,6 +10,8 @@ import TelegramUtils
 import AccountResetSupport
 import InAppSettings
 import LoomCore
+import LoomTools
+import LoomUpdates
 import LoomTelegramAPI
 
 #if DEBUG
@@ -29,7 +31,7 @@ public enum DeveloperLoomTools {
     public static var showsInGeneralSettings = false
     public static var openMockups: (() -> Void)?
     public static var resetOverrides: (() -> Void)?
-    public static var resetPermissions: (() -> Void)?
+    fileprivate static var recheckPermissions: (() -> Void)?
     public static var recordingEnabled = false { didSet { if !recordingEnabled { stopRecording?() } } }
     public static var stopRecording: (() -> Void)?
     public static var inspector: (() -> (enabled: Bool, input: Bool))?
@@ -79,7 +81,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
                 "loomTools": .bool(DeveloperLoomTools.showsDeveloper),
                 "loomMockups": .bool(DeveloperLoomTools.openMockups != nil),
                 "loomOverrides": .bool(DeveloperLoomTools.resetOverrides != nil),
-                "loomPermissions": .bool(DeveloperLoomTools.resetPermissions != nil),
+                "loomPermissions": .bool(DeveloperLoomTools.recheckPermissions != nil),
                 "recording": .bool(DeveloperLoomTools.recordingEnabled),
                 "inspector": inspector.map { Value.record(["enabled": .bool($0.enabled), "input": .bool($0.input)]) } ?? .null,
                 "loomUpdates": updates.map { status in .record([
@@ -142,7 +144,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         case .developerMockups: DeveloperLoomTools.openMockups?()
         case .developerWorkspace: LoomDeveloperWindow.open(context: context)
         case .developerOverrides: DeveloperLoomTools.resetOverrides?()
-        case .developerPermissions: DeveloperLoomTools.resetPermissions?()
+        case .developerPermissions: DeveloperLoomTools.resetPermissions()
         case .developerCrash: fatalError()
         case .developerAccount(let testing): context.sharedContext.beginNewAuth(testingEnvironment: testing)
         case .developerUpdates(let texts): context.engine.addSampleUpdates(texts.compactMap(\.asString))
@@ -321,4 +323,146 @@ private func layerMemorySnapshot() -> Value {
     #else
     return .record(["footprint": footprint, "groups": .list([])])
     #endif
+}
+
+extension DeveloperLoomTools {
+    private struct Capability: Hashable {
+        let kind: String
+        let id: String
+
+        var triggers: Bool { kind != "store" }
+
+        var order: Int {
+            ["read", "write", "links", "navigate", "app", "store"].firstIndex(of: kind) ?? 6
+        }
+    }
+
+    private final class Approval {
+        let source: String
+        let capabilities: Set<Capability>
+
+        init(source: String, capabilities: Set<Capability>) {
+            self.source = source
+            self.capabilities = capabilities
+        }
+    }
+
+    private static let engineLibraries: Set<String> = ["audio", "events", "finder", "format", "g3d", "inbox", "journal", "mock", "motion", "p2d", "scroll", "text", "time", "ui"]
+    private static let navigation: Set<String> = ["ui.push", "ui.open", "finder.open"]
+    private static let webLibraries: Set<String> = ["webApp", "webGame", "webTransfer", "webpage", "website"]
+    private static let webWords = ["url", "link", "fetch", "http", "web"]
+    private static let persistedKey = "LoomEditorPermissions.v1"
+    private static let approvals = NSMapTable<AnyObject, Approval>.weakToStrongObjects()
+    private static var session = Set<String>()
+
+    public static func installPermissions(present: @escaping (LoomConsentSubject, [String: Value], @escaping () -> Void) -> Void, recheck: @escaping () -> Void) {
+        recheckPermissions = recheck
+        LoomEditorConsent.installed = LoomEditorConsent(check: check, review: { editor, document, source, approved in
+            let found = capabilities(document)
+            let required = Set(found.filter(\.triggers))
+            let configuration = editor.configuration
+            let state: [String: Value] = [
+                "origin": .string(configuration.title + " · " + origin(configuration)),
+                "grants": .list(found.map { .record(["kind": .string($0.kind), "id": .string($0.id)]) }),
+            ]
+            present(editor, state) {
+                approve(key(source, required), consentKey: configuration.consentKey)
+                approved()
+            }
+        })
+    }
+
+    private static func capabilities(_ document: Document) -> [Capability] {
+        var found = Set<Capability>()
+        var features = Set<String>()
+        for name in document.functions {
+            guard let dot = name.firstIndex(of: ".") else { continue }
+            let library = String(name[..<dot])
+            if let source = TelegramReadSource(rawValue: name) {
+                let permission = source.permission.rawValue
+                found.insert(Capability(kind: "read", id: permission.hasSuffix(".read") ? String(permission.dropLast(".read".count)) : permission))
+            } else if let operation = TelegramWriteOperation(rawValue: name) {
+                found.insert(Capability(kind: "write", id: operation.permission.rawValue))
+            } else if library == "store" {
+                found.insert(Capability(kind: "store", id: "store"))
+            } else if navigation.contains(name) {
+                found.insert(Capability(kind: "navigate", id: "navigate"))
+            } else if engineLibraries.contains(library) {
+                continue
+            } else if library == "navigate" {
+                found.insert(name == "navigate.link" ? Capability(kind: "links", id: "links") : Capability(kind: "navigate", id: "navigate"))
+            } else if webLibraries.contains(library) || webWords.contains(where: name.lowercased().contains) {
+                found.insert(Capability(kind: "links", id: "links"))
+            } else {
+                features.insert(library)
+            }
+        }
+        if !features.isEmpty {
+            found.insert(Capability(kind: "app", id: features.sorted().joined(separator: ", ")))
+        }
+        return found.sorted { ($0.order, $0.id) < ($1.order, $1.id) }
+    }
+
+    private static func check(_ editor: LoomConsentSubject, _ document: Document, _ source: String) -> LoomEditorConsentState {
+        let found = Set(capabilities(document))
+        let required = found.filter(\.triggers)
+        let configuration = editor.configuration
+        if required.isEmpty || configuration.trustedSource == source || isApproved(key(source, required), consentKey: configuration.consentKey) {
+            approvals.setObject(Approval(source: source, capabilities: found), forKey: editor)
+            return .allowed
+        }
+        if let previous = approvals.object(forKey: editor), required.isSubset(of: previous.capabilities), isEdit(of: previous.source, source) {
+            approvals.setObject(Approval(source: source, capabilities: previous.capabilities.union(found)), forKey: editor)
+            return .allowed
+        }
+        return .blocked(title: L.loomDeveloper.consentBlockedTitle, detail: L.loomDeveloper.consentBlockedDetail)
+    }
+
+    private static func origin(_ configuration: LoomEditorConfiguration) -> String {
+        if configuration.consentKey != nil { return L.loomDeveloper.consentOriginDemo(LoomDemoCatalog.repository) }
+        if configuration.trustedSource != nil { return L.loomDeveloper.consentOriginScreen }
+        return L.loomDeveloper.consentOriginTyped
+    }
+
+    private static func key(_ source: String, _ capabilities: Set<Capability>) -> String {
+        LoomUpdateFormat.sha256(Data(source.utf8)) + "|" + capabilities.sorted { ($0.order, $0.id) < ($1.order, $1.id) }.map { $0.kind + ":" + $0.id }.joined(separator: ",")
+    }
+
+    private static func isApproved(_ key: String, consentKey: String?) -> Bool {
+        session.contains(key) || consentKey.map { persisted[$0] == key } == true
+    }
+
+    private static func approve(_ key: String, consentKey: String?) {
+        if let consentKey {
+            var values = persisted
+            values[consentKey] = key
+            UserDefaults.settings.set(values, forKey: persistedKey)
+        } else {
+            session.insert(key)
+        }
+    }
+
+    private static var persisted: [String: String] {
+        UserDefaults.settings.dictionary(forKey: persistedKey) as? [String: String] ?? [:]
+    }
+
+    private static func isEdit(of old: String, _ new: String) -> Bool {
+        let before = Array(old.utf16)
+        let after = Array(new.utf16)
+        let limit = min(before.count, after.count)
+        var prefix = 0
+        while prefix < limit, before[prefix] == after[prefix] { prefix += 1 }
+        var suffix = 0
+        while suffix < limit - prefix, before[before.count - 1 - suffix] == after[after.count - 1 - suffix] { suffix += 1 }
+        let changed = max(before.count, after.count) - prefix - suffix
+        return changed <= max(400, before.count / 4)
+    }
+
+    fileprivate static func resetPermissions() {
+        guard let recheckPermissions else { return }
+        session.removeAll()
+        approvals.removeAllObjects()
+        UserDefaults.settings.removeObject(forKey: persistedKey)
+        recheckPermissions()
+    }
 }

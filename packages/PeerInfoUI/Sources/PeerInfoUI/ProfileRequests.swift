@@ -25,7 +25,7 @@ final class PeerInfoRequests: LoomBoundLibrary, LoomPageBackend {
         case let .historyVisibility(value): return answer(value) { id in
             backend.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: id), TelegramEngine.EngineData.Item.Peer.CachedData(id: id)) |> map { peer, cached in
                 let data = cached as? CachedChannelData, channel = peer?._asPeer() as? TelegramChannel
-                return LoomAppDataUpdate(["visible": .bool(data?.flags.contains(.preHistoryEnabled) ?? false), "title": .string(channel?.title ?? ""), "linked": .bool(LoomAppDataAccountBackend.discussionPeerId(data) != nil), "canUnlink": .bool(channel?.adminRights != nil && channel?.hasPermission(.pinMessages) == true)])
+                return LoomAppDataUpdate(["visible": data.map { .bool($0.flags.contains(.preHistoryEnabled)) } ?? (id.namespace == Namespaces.Peer.CloudGroup ? .bool(false) : .null), "title": .string(channel?.title ?? ""), "linked": .bool(LoomAppDataAccountBackend.discussionPeerId(data) != nil), "canUnlink": .bool(channel?.adminRights != nil && channel?.hasPermission(.pinMessages) == true)])
             } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
         case let .groupsInCommon(value): return answer(value) { id in

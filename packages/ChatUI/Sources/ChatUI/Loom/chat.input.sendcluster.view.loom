@@ -74,14 +74,14 @@ func sendClusterSchedules(modifiers) = contains(modifiers, "option")
 func sendClusterSendLabel(editing, dictating) = editing || dictating ? l10n("VoiceOver.Common.Done") : l10n("VoiceOver.MessageContextSend")
 func sendClusterVoiceLabel(video) = video ? l10n("VoiceOver.Chat.RecordModeVideoMessage") : l10n("VoiceOver.Chat.RecordModeVoiceMessage")
 
-component ChatInputSendClusterSlot(c, p, name) {
+component ChatInputSendClusterSlot(c, p, name, iconId = nil) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 content
             }
                 .frame(width: p.w, height: p.h)
-                .id(name + ".press")
+                .id(p.on && iconId != nil ? iconId : name + ".press")
         }
             .frame(width: p.w, height: p.h)
             .keyframes(scale: p.bs, times: p.bt, duration: p.bd, curve: "linear", since: p.bsince)
@@ -182,7 +182,7 @@ component ChatInputSendClusterPart(key, st) {
             }
         }
         if vo.built {
-            ChatInputSendClusterSlot(c: c, p: vo, name: idp + "voice") {
+            ChatInputSendClusterSlot(c: c, p: vo, name: idp + "voice", iconId: idp + "icon") {
                 if vo.on {
                     ChatIconTarget() {
                         ZStack(alignment: .topLeading) {
@@ -209,7 +209,7 @@ component ChatInputSendClusterPart(key, st) {
                 .onHover { if !hovering || (vo.on && !c.assistant) { ui.tooltip(idp + "voice", vo.video ? l10n("App.Tooltip.VideoRecord") : l10n("App.Tooltip.VoiceRecord"), ["alignment": "left", "hovering": hovering]) } }
         }
         if stopPart.built {
-            ChatInputSendClusterSlot(c: c, p: stopPart, name: idp + "stop") {
+            ChatInputSendClusterSlot(c: c, p: stopPart, name: idp + "stop", iconId: idp + "icon") {
                 ZStack(alignment: .topLeading) {
                     ChatInputStopGlyph(p: stopPart, idp: idp)
                 }

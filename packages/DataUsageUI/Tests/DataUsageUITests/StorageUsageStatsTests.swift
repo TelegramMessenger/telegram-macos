@@ -1,20 +1,19 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import DataUsageUI
 
 final class StorageUsageStatsTests: XCTestCase {
-    private let first = MessageId(peerId: PeerId(1), namespace: 0, id: 1), another = MessageId(peerId: PeerId(1), namespace: 0, id: 2), second = MessageId(peerId: PeerId(2), namespace: 0, id: 1)
+    private let first = EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: 0, id: 1), another = EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: 0, id: 2), second = EngineMessage.Id(peerId: EnginePeer.Id(2), namespace: 0, id: 1)
 
-    private func selecting(_ messages: Set<MessageId>) -> StorageUsageSnapshot {
+    private func selecting(_ messages: Set<EngineMessage.Id>) -> StorageUsageSnapshot {
         var snapshot = StorageUsageSnapshot()
         (snapshot.editing, snapshot.selectedPeers, snapshot.selectedMessages) = (true, Set(messages.map(\.peerId)), messages)
         return snapshot
     }
 
     func testClearingOneFilePreservesSelectedChatsAndRemainingFiles() {
-        let unchecked = MessageId(peerId: first.peerId, namespace: 0, id: 3)
+        let unchecked = EngineMessage.Id(peerId: first.peerId, namespace: 0, id: 3)
         var snapshot = selecting([first, another, second])
         for message in [first, unchecked] {
             snapshot.clearMessage(message)

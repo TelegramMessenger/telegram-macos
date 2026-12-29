@@ -98,7 +98,7 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
         fields["dark"] = .bool(presentation.dark)
         fields["parent"] = .string(colors.parent.rawValue)
         fields["fontSize"] = .double(Double(presentation.fontSize))
-        fields["fixedFontSize"] = .bool(LoomSkinHost.chat?.fontSize != nil)
+        fields["skinFontSize"] = LoomSkinHost.chat?.fontSize.map { .double(Double($0)) }
         fields["activeParent"] = .string(active.colors.parent.rawValue)
         fields["activeCloud"] = active.cloudTheme.map { .string(LoomThemeThumbnails.cloudKey($0)) } ?? .null
         fields["customAccent"] = .bool(active.colors.accent != active.colors.basicAccent)
@@ -437,24 +437,19 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
         let dock: [Value] = []
         #endif
 
+        func accent(_ accent: PaletteAccentColor) -> LoomRecord {
+            ["color": Self.argb(accent.accent.argb), "messages": .list((accent.messages ?? []).map { Self.argb($0.argb) })]
+        }
         func cloudRecord(_ cloud: TelegramTheme) -> Value {
             let key = LoomThemeThumbnails.cloudKey(cloud)
-            return .record([
-                "id": .string(key), "title": .string(cloud.title), "creator": .bool(cloud.isCreator),
-                "hasSettings": cloud.settings == nil ? .null : .bool(true), "hasFile": .bool(cloud.file != nil),
-                "cached": cloud.settings == nil ? .bool(thumbnails.hasThumbnail(key)) : .null,
-                "installed": cloud.settings == nil ? .bool(thumbnails.installSource(key) != nil) : .null,
-            ])
-        }
-
-        func cloudSettings(_ cloud: TelegramTheme) -> Value? {
-            guard let settings = cloud.settings else { return nil }
-            return .record([
-                "id": .string(LoomThemeThumbnails.cloudKey(cloud)), "title": .string(cloud.title),
-                "settings": .list(settings.map { setting in
-                    .record(["base": .int(Int(setting.baseTheme.rawValue)), "color": Self.argb(setting.accent.accent.argb), "messages": .list((setting.accent.messages ?? []).map { Self.argb($0.argb) })])
-                }),
-            ])
+            let variants = cloud.settings.map { settings in Value.list(settings.map { setting in
+                var fields = accent(setting.accent)
+                fields["base"] = .int(Int(setting.baseTheme.rawValue))
+                return .record(fields)
+            }) }
+            return ["id": .string(key), "title": .string(cloud.title), "creator": .bool(cloud.isCreator), "settings": variants ?? .null,
+                    "hasFile": .bool(cloud.file != nil), "cached": cloud.settings == nil ? .bool(thumbnails.hasThumbnail(key)) : .null,
+                    "installed": cloud.settings == nil ? .bool(thumbnails.installSource(key) != nil) : .null]
         }
 
         let current = TelegramSkins.shared.accent(of: theme.colors)
@@ -467,19 +462,17 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
             "localThemes": .record(localThemes),
             "thumbnailPalettes": thumbnails.palettes(sources),
             "cloudThemes": .list(snapshot.cloudThemes.map(cloudRecord)),
-            "cloudSettings": .list(snapshot.cloudThemes.compactMap(cloudSettings)),
             "presentationTheme": currentTheme.map(cloudRecord) ?? .null,
-            "presentationSettings": currentTheme.flatMap(cloudSettings) ?? .null,
             "triedMonochrome": .bool(MonochromeThemeIntroStore.tried),
             "paletteName": .string(colors.name),
             "accentRevision": .int(accentRevision),
-            "paletteAccents": .list(colors.accentList.map { .record(["color": Self.argb($0.accent.argb), "messages": .list(($0.messages ?? []).map { Self.argb($0.argb) })]) }),
+            "paletteAccents": .list(colors.accentList.map { .record(accent($0)) }),
             "accentBubbles": .bool(theme.bubbled),
             "currentAccent": Self.argb(current.argb),
             "nameColors": nameColors,
             "saturation": .double(settings.contentFilter.saturation),
             "tint": settings.contentFilter.tint.map { .int(Int($0)) } ?? .null,
-            "families": .list(ThemeFontFamily.allCases.filter(\.isAvailable).map { .string($0.rawValue) }),
+            "fontFamilies": .list(ThemeFontFamily.allCases.map { ["id": .string($0.rawValue), "available": .bool($0.isAvailable)] }),
             "fontFamily": .string(settings.fontFamily.rawValue),
             "systemBased": .bool(snapshot.autoNight.systemBased),
             "scheduled": .bool(snapshot.autoNight.schedule != nil),

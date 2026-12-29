@@ -13,6 +13,7 @@ state appSounds = ["cloud": nil] from notifications.sounds(["kind": "app"])
 state focus = ""
 
 on appear() { if focus != "" { ui.reveal(focus) } }
+func soundTitle() = tones.categoryTitle(settings.sound, settings.soundLegacy, settings, appSounds.cloud)
 func fromItem(id, key) = settings.messages == id ? ["title": l10n(key), "id": id, "icon": "menu_check_selected"] : ["title": l10n(key), "id": id]
 func fromMenu() = [fromItem("everyone", "NotificationSettings.Reactions.Everyone"), fromItem("contacts", "NotificationSettings.Reactions.Contacts")]
 
@@ -34,5 +35,5 @@ SettingsPage(ready: settings.loaded, sections: [
          "value": settings.messages == "everyone" ? l10n("NotificationSettings.Reactions.Everyone") : l10n("NotificationSettings.Reactions.Contacts")]]],
     ["hidden": settings.messages == "nobody", "header": l10n("NotificationSettings.Options"), "rows": [
         ["kind": "switch", "id": "showSender", "title": l10n("NotificationSettings.Category.ShowSender"), "on": settings.hideSender != "hide"],
-        ["kind": "value", "id": "sound", "title": l10n("NotificationSettings.Category.Sound"), "value": tones.categoryTitle(settings.sound, settings.soundLegacy, settings, appSounds.cloud)]]]
+        ["kind": "value", "id": "sound", "title": l10n("NotificationSettings.Category.Sound"), "value": soundTitle()]]]
 ])

@@ -21,7 +21,7 @@ public func walletTonAddressActions(context: any AccountContextProtocol, walletC
             case .restoring, .wallet:
                 var native: [String: Any] = ["wallet": walletContext]
                 if let owner {
-                    native["peer"] = owner.peer._asPeer()
+                    native["peer"] = owner.peer
                     native["publicKey"] = owner.publicKey
                     native["completed"] = walletOpenRecipientChat(context: context, window: window, peerId: owner.peer.id)
                 }

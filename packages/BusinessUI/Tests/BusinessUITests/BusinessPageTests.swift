@@ -84,10 +84,10 @@ final class BusinessPageTests: XCTestCase {
 
     func testASettingIsSavedOnlyWhenTheServerKeepsIt() {
         func save(_ value: String?, server: String, cancels: Bool = false) -> (answer: String?, sent: [String], local: String) {
-            var local = "old", sent: [String] = [], answer: String?
+            var local = "old", sent: [String] = [], answer: String?, pending = cancels
             let token = LoomCallToken { answer = (try? $0.get()) == nil ? "refused" : "saved" }
             BusinessPage.save({ _ in value }, over: Signal { $0.putNext(local); $0.putCompletion(); return EmptyDisposable }, refresh: Signal { subscriber in
-                if !cancels { local = server; subscriber.putCompletion() }
+                if pending { pending = false } else { local = server; subscriber.putCompletion() }
                 return EmptyDisposable
             }, LoomCall(token: token) { _, _ in }) { value in
                 Signal { local = value; sent.append(value); $0.putCompletion(); return EmptyDisposable }
@@ -98,7 +98,8 @@ final class BusinessPageTests: XCTestCase {
         XCTAssertEqual(save("new", server: "new").answer, "saved")
         XCTAssertEqual(save("new ", server: "new").answer, "saved")
         XCTAssertEqual(save("new", server: "old").answer, "refused")
-        XCTAssert(save("new", server: "new", cancels: true) == (nil, ["new", "old"], "old"))
+        XCTAssert(save("new", server: "old", cancels: true) == (nil, ["new"], "old"))
+        XCTAssert(save("new", server: "other", cancels: true) == (nil, ["new"], "other"))
         XCTAssert(save(nil, server: "new") == ("refused", [], "old"))
     }
 }

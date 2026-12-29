@@ -5,6 +5,7 @@ import InputDataUI
 import LoomUI
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import TelegramContext
 import TelegramUtils
 
@@ -21,11 +22,9 @@ func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConn
     guard let icon, icon.size > 0, icon.size <= 2 * 1024 * 1024, icon.mimeType.lowercased().hasPrefix("image/") else {
         return .single(nil)
     }
-    let mediaBox = context.account.postbox.mediaBox
-    let resource = WebFileReferenceMediaResource(url: icon.url, size: Int64(icon.size), accessHash: icon.accessHash)
-    return mediaBox.resourceData(resource)
-    |> filter { $0.complete }
-    |> take(1)
+    let resources = context.engine.resources
+    let resource = EngineMediaResource(WebFileReferenceMediaResource(url: icon.url, size: Int64(icon.size), accessHash: icon.accessHash))
+    return resources.completeData(resource)
     |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
     |> map { data -> WalletDecodedAppIcon? in
         guard let value = data.read(), value.count <= 2 * 1024 * 1024, let image = isolatedCGImage(data: value, maxPixelSize: 256) else {
@@ -33,7 +32,7 @@ func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConn
         }
         return WalletDecodedAppIcon(data: value, image: image)
     }
-    |> whileFetching(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .image, reference: .standalone(resource: resource), statsCategory: .image))
+    |> whileFetching(resources.fetchStandalone(resource, content: .image, stats: .image))
 }
 
 public final class WalletAppIcons: LoomBoundLibrary {

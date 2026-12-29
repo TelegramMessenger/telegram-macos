@@ -47,7 +47,7 @@ private struct UnsentEdit: Codable {
     }
 
     func edit(_ transaction: Transaction) -> ChatEditState? {
-        transaction.getMessage(message).map { ChatEditState(message: $0, state: text, disableUrlPreview: hidesLinkOf, linkBelowMessage: isLinkBelow, largeMedia: isMediaLarge) }.flatMap { $0.changesText ? $0 : nil }
+        transaction.getMessage(message).map { ChatEditState(message: $0, state: text, disableUrlPreview: hidesLinkOf, linkBelowMessage: isLinkBelow, largeMedia: isMediaLarge) }.flatMap { $0.changesDraft ? $0 : nil }
     }
 }
 

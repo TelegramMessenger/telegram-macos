@@ -9,6 +9,12 @@ func loomMessageCounterStartId(after cursorId: MessageId.Id?) -> MessageId.Id? {
 }
 
 extension TelegramEngine.EngineData {
+    public func peerAndContact(_ id: EnginePeer.Id) -> Signal<(EnginePeer?, Bool), NoError> { get(Item.Peer.Peer(id: id), Item.Peer.IsContact(id: id)) }
+
+    public func storedPeer(_ id: EnginePeer.Id) -> Signal<EnginePeer?, NoError> {
+        get(Item.Peer.Peer(id: id))
+    }
+
     package func loomReadStoredPeers(_ ids: [PeerId]) -> Signal<[EnginePeer], NoError> {
         guard !ids.isEmpty else { return .single([]) }
         let items = ids.map { Item.Peer.Peer(id: $0) }
@@ -104,8 +110,7 @@ extension TelegramEngine {
         data.subscribe(EngineDataList(tags.map { EngineData.Item.Messages.MessageCount(peerId: peerId, threadId: nil, tag: $0) })) |> map { $0.map { $0.map { Int32(clamping: $0) } } }
     }
     func loomReadMessageCounterStats(_ keys: Set<MessageCounterKey>) -> Signal<[MessageCounterKey: MessageCounterStats], NoError> {
-        let key: PostboxViewKey = .messageCounterStats(keys: keys)
-        return account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? MessageCounterStatsView)?.stats ?? [:] }
+        storedView(.messageCounterStats(keys: keys), \MessageCounterStatsView.stats, default: [:])
     }
     func loomReadMessageCounterPage(_ counterKey: MessageCounterKey, cursorId: MessageId.Id?, count: Int) -> Signal<([Message], Bool), NoError> {
         guard let startId = loomMessageCounterStartId(after: cursorId) else { return .single(([], false)) }
@@ -258,6 +263,11 @@ private func scanUnreadIncoming(_ transaction: Transaction, chat: LoomUnreadChat
 
 extension TelegramEngine {
     func storedStoryId(_ id: StoryId) -> Signal<StoryId?, NoError> { account.postbox.transaction { $0.getStory(id: id)?.get(Stories.StoredItem.self) == nil ? nil : id } }
-    func loomProfileViews(keys: [PostboxViewKey]) -> Signal<CombinedView, NoError> { account.postbox.combinedView(keys: keys) }
+    func storedView<View: PostboxView, T>(_ key: PostboxViewKey, _ field: KeyPath<View, T>, default fallback: T) -> Signal<T, NoError> {
+        account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? View)?[keyPath: field] ?? fallback }
+    }
+    public func storedPeerNotificationSettings(_ ids: Set<EnginePeer.Id>) -> Signal<[EnginePeer.Id: TelegramPeerNotificationSettings], NoError> {
+        storedView(.peerNotificationSettings(peerIds: ids), \PeerNotificationSettingsView.notificationSettings, default: [:]) |> map { $0.compactMapValues { $0 as? TelegramPeerNotificationSettings } }
+    }
     public func loomProfileView(peerId: PeerId) -> Signal<PeerView, NoError> { account.postbox.peerView(id: peerId) }
 }

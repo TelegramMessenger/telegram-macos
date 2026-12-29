@@ -95,7 +95,6 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
         case let .setInputMode(mode): save { $0.with(\.mode, mode == "always" ? .always : mode == "pushToTalk" ? .pushToTalk : .none) }
         case let .setNoiseSuppression(enabled): save { $0.with(\.noiseSuppression, enabled) }
         case let .setGroupCaptions(enabled): captions?.setEnabled(enabled, remember: true)
-        case .resetGroupLink: call.resetListenerLink()
         default: return false
         }
         return true
@@ -103,6 +102,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
 
     public func write(_ write: LoomWriteRequest, _ request: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch write.operation {
+        case .resetGroupLink: request.complete(call.resetSpeakerLink(), value: Value.bool)
         case .endGroup: request.complete(call.sharedContext.endGroupCall(terminate: true))
         case .revokeGroupKey:
             guard let streamPeer else { request.fail("peer"); break }

@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 public struct HiddenChatsArchiveState: Equatable {
@@ -17,11 +16,11 @@ public struct HiddenChatsArchiveState: Equatable {
 public struct HiddenChatsVisibility: Equatable {
     public static let privateFolderId: Int32 = -0x4853
 
-    public var hiddenPeerIds: Set<PeerId>
-    public var privatePeerIds: Set<PeerId>?
+    public var hiddenPeerIds: Set<EnginePeer.Id>
+    public var privatePeerIds: Set<EnginePeer.Id>?
     public var addHintDismissed: Bool
 
-    public init(hiddenPeerIds: Set<PeerId>, privatePeerIds: Set<PeerId>?, addHintDismissed: Bool = false) {
+    public init(hiddenPeerIds: Set<EnginePeer.Id>, privatePeerIds: Set<EnginePeer.Id>?, addHintDismissed: Bool = false) {
         self.hiddenPeerIds = hiddenPeerIds
         self.privatePeerIds = privatePeerIds
         self.addHintDismissed = addHintDismissed
@@ -35,29 +34,25 @@ public struct HiddenChatsVisibility: Equatable {
         return self.privatePeerIds != nil
     }
 
-    public func isVisible(_ peerId: PeerId) -> Bool {
+    public func isVisible(_ peerId: EnginePeer.Id) -> Bool {
         if let privatePeerIds = self.privatePeerIds {
             return privatePeerIds.contains(peerId)
         }
         return !self.hiddenPeerIds.contains(peerId)
     }
 
-    public func isVisible(_ message: Message) -> Bool {
-        return self.isVisible(message.id.peerId)
-    }
-
     public func isVisible(_ message: EngineMessage) -> Bool {
         return self.isVisible(message.id.peerId)
     }
 
-    public func allowsActivity(from peerId: PeerId) -> Bool {
+    public func allowsActivity(from peerId: EnginePeer.Id) -> Bool {
         if !self.hiddenPeerIds.contains(peerId) {
             return true
         }
         return self.privatePeerIds?.contains(peerId) ?? false
     }
 
-    public func allowsActivity(from message: Message) -> Bool {
+    public func allowsActivity(from message: EngineMessage) -> Bool {
         guard self.allowsActivity(from: message.id.peerId) else {
             return false
         }
@@ -67,12 +62,12 @@ public struct HiddenChatsVisibility: Equatable {
         return true
     }
 
-    public func opensWithoutHistory(_ peerId: PeerId) -> Bool {
+    public func opensWithoutHistory(_ peerId: EnginePeer.Id) -> Bool {
         return !self.allowsActivity(from: peerId)
     }
 
-    public func showsAsStranger(_ peer: Peer, query: String) -> Bool {
-        guard !self.isPrivate, self.hiddenPeerIds.contains(peer.id), let addressName = peer.addressName else {
+    public func showsAsStranger(_ id: EnginePeer.Id, addressName: String?, query: String) -> Bool {
+        guard !self.isPrivate, self.hiddenPeerIds.contains(id), let addressName else {
             return false
         }
         var username = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

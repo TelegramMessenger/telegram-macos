@@ -516,11 +516,14 @@ public final class LoomPluginInterface {
         return Self.view("plugin.badge", theme: theme(), state: ["title": .string(label)], size: CGSize(width: 70, height: 16))
     }
 
-    public func confirmLink(_ item: LoomPluginContribution, context: LoomPluginContext) {
-        guard let plugin = runtime.registry.record(item.pluginID) else { return }
+    public func openLink(_ url: String) -> Bool {
+        if url.hasPrefix("tg://plugins") { return openCatalogLink(url) }
+        guard url.hasPrefix("tg://plugin?"), let (item, context) = runtime.link(url),
+              let plugin = runtime.registry.record(item.pluginID) else { return false }
         confirm(heading: format("OpenTitle", plugin.manifest.name), detail: item.title, primary: localize("Plugins.Open")) { [weak self] answer in
             if answer { self?.present(item, context: context) }
         }
+        return true
     }
 
     public func dismiss() {

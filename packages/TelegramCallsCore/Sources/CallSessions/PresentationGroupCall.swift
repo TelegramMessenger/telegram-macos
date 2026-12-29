@@ -1503,8 +1503,13 @@ open class GroupCallSession {
             requestCall(movingFromBroadcastToRtc: true)
         }
     }
-    public func resetListenerLink() {
-        self.participantsContext?.resetInviteLinks()
+    public func resetSpeakerLink() -> Signal<Bool, RevokeConferenceInviteLinkError> {
+        guard let reference = participantsContext?.reference else { return .fail(.generic) }
+        return engine.calls.groupCallInviteLinks(reference: reference, isConference: true) |> castError(RevokeConferenceInviteLinkError.self)
+        |> mapToSignal { [engine] links -> Signal<Bool, RevokeConferenceInviteLinkError> in
+            guard let link = links?.speakerLink, !link.isEmpty else { return .fail(.generic) }
+            return engine.calls.revokeConferenceInviteLink(reference: reference, link: link) |> map { $0.speakerLink.map { !$0.isEmpty && $0 != link } ?? false }
+        } |> timeout(20, queue: .mainQueue(), alternate: .fail(.generic))
     }
     
     public func reconnect(as peerId: PeerId) {
@@ -1961,25 +1966,16 @@ open class GroupCallSession {
     }
     
     public var inviteLinks: Signal<GroupCallInviteLinks?, NoError> {
-        let engine = self.engine
-        let initialCall = self.initialCall
-        let isConference = self.isConference
-
-        return self.state
-        |> map { $0.myPeerId }
-        |> distinctUntilChanged
-        |> mapToSignal { [weak self] _ -> Signal<GroupCallInviteLinks?, NoError> in
+        let engine = self.engine, initialCall = self.initialCall, isConference = self.isConference
+        return state |> map { $0.myPeerId } |> distinctUntilChanged |> mapToSignal { [weak self] _ -> Signal<GroupCallInviteLinks?, NoError> in
             guard let self else { return .complete() }
-            return self.internalStatePromise.get()
-            |> filter { $0.callInfo != nil }
-            |> mapToSignal { state -> Signal<GroupCallInviteLinks?, NoError> in
-                guard let callInfo = state.callInfo else { return .complete() }
-                let reference = initialCall?.reference ?? .id(id: callInfo.id, accessHash: callInfo.accessHash)
-                return engine.calls.groupCallInviteLinks(reference: reference, isConference: isConference)
+            return internalStatePromise.get() |> filter { $0.callInfo != nil } |> mapToSignal { state -> Signal<GroupCallInviteLinks?, NoError> in
+                guard let info = state.callInfo else { return .complete() }
+                return engine.calls.groupCallInviteLinks(reference: initialCall?.reference ?? .id(id: info.id, accessHash: info.accessHash), isConference: isConference)
             }
         }
     }
-    
+
     private var currentMyAudioLevelTimestamp: Double = 0.0
     private var isSendingTyping: Bool = false
 

@@ -376,5 +376,5 @@ public func urlPreviewStateForChatInterfacePresentationState(_ chatPresentationI
 private func hiddenChatsMessageFilter(_ context: any AccountContextProtocol, peerId: PeerId) -> (Message) -> Bool {
     let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
     guard hiddenChatsContext.current.opensWithoutHistory(peerId) else { return { _ in true } }
-    return { hiddenChatsContext.isVisibleWithoutHistory($0, floor: .max) }
+    return { hiddenChatsContext.isVisibleWithoutHistory($0.id, timestamp: $0.timestamp, floor: .max) }
 }

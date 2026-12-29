@@ -1,3 +1,4 @@
+import HiddenChats
 import InputDataUI
 import Postbox
 import SwiftSignalKit
@@ -85,20 +86,24 @@ func shareObserveDelivery(_ deliveries: [ShareRecipientDelivery], context: any A
         let failed = outcomes.filter(\.failed)
         guard !failed.isEmpty else { return }
         _ = context.engine.messages.deleteMessagesInteractively(messageIds: failed.map(\.id), type: .forEveryone).startStandalone()
-        let refusal = shareRefusal(failed)
-        _ = (context.engine.data.get(EngineDataList(refusal.peerIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> deliverOnMainQueue).startStandalone(next: { peers in
+        let lookup = EngineDataMap(Set(failed.map(\.id.peerId)).map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))
+        _ = (context.engine.data.get(lookup) |> deliverOnMainQueue).startStandalone(next: { peers in
+            guard let visibility = HiddenChatsContext.context(for: context.account).currentIfLoaded else { return }
+            let refusal = shareRefusal(failed, visible: visibility.isVisible)
+            guard !refusal.peerIds.isEmpty else { return }
             let text: String
             switch refusal.reason {
             case .slowmodeActive: text = L.chat.sendMessageSlowmodeError
             case .flood: text = L.chat.sendMessageErrorFlood
             default: text = L.share.incompleteDelivery
             }
-            LoomAppUI.info(text, title: peers.compactMap { $0?.debugDisplayTitle }.joined(separator: ", "), for: context.window)
+            LoomAppUI.info(text, title: refusal.peerIds.compactMap { (peers[$0] ?? nil)?.debugDisplayTitle }.joined(separator: ", "), for: context.window)
         })
     })
 }
 
-func shareRefusal(_ failed: [ShareMessageDeliveryOutcome]) -> (peerIds: [PeerId], reason: PendingMessageFailureReason?) {
+func shareRefusal(_ outcomes: [ShareMessageDeliveryOutcome], visible: (PeerId) -> Bool) -> (peerIds: [PeerId], reason: PendingMessageFailureReason?) {
+    let failed = outcomes.filter { visible($0.id.peerId) }
     var seen = Set<PeerId>()
     let peerIds = failed.map(\.id.peerId).filter { seen.insert($0).inserted }
     let reason = failed.first?.failureReason
@@ -106,14 +111,5 @@ func shareRefusal(_ failed: [ShareMessageDeliveryOutcome]) -> (peerIds: [PeerId]
 }
 
 func shareFirstResult<Value, Failure>(_ signal: Signal<Value, Failure>, or fallback: Value) -> Signal<Value, Failure> {
-    Signal { subscriber in
-        var received = false
-        return (signal |> take(1) |> deliverOnMainQueue).start(next: {
-            received = true
-            subscriber.putNext($0)
-        }, error: subscriber.putError, completed: {
-            if !received { subscriber.putNext(fallback) }
-            subscriber.putCompletion()
-        })
-    }
+    signal |> then(.single(fallback)) |> take(1) |> deliverOnMainQueue
 }

@@ -27,7 +27,7 @@ extension ChatServiceContent {
                             LoomAppUI.toast(L.chat.serviceItemWalletUnavailable, for: context.window)
                             return
                         }
-                        hooks.walletContext(context)?.openChatTonConnectRequest(sessionId: sessionId, messageId: messageId)
+                        hooks.walletContext(context)?.openTonConnectRequest(sessionId: sessionId, messageId: messageId)
                     }
                 })
                 composer.add(link: link, for: NSMakeRange(0, composer.length), color: grayTextColor)

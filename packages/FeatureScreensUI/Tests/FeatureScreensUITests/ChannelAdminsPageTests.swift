@@ -24,7 +24,7 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
         }
     }
 
-    private final class Server: OfflineServer {
+    final class Server: OfflineServer {
         let answer = Atomic<Data?>(value: nil), saved = Atomic<[Data]>(value: [])
 
         override func add(_ request: NetworkEngineRequest) -> Disposable {

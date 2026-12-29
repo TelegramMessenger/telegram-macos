@@ -32,13 +32,10 @@ extension ChatHistoryMediaModeTests {
             for _ in 0 ..< 9 { answer.signal() }
             (FileChecks.look, ChatFilePicks.patience, context.playbackWindow) = (look, patience, nil)
         }
-        func paste(_ names: String...) {
-            chat.showPreviewSender(names.map { URL(fileURLWithPath: "/" + $0, isDirectory: false) }, false, nil)
-        }
+        func paste(_ names: String...) { chat.showPreviewSender(names.map { URL(fileURLWithPath: "/" + $0, isDirectory: false) }, false, nil) }
 
         ChatFilePicks.patience = 60
-        paste("slow", "a")
-        paste("b")
+        paste("slow", "a"); paste("b")
         runMain { looked.with { $0 } == 2 }
         XCTAssertEqual(opened, [])
         XCTAssertTrue(chat.holdsSending())
@@ -47,12 +44,16 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(opened, ["slow a", "b"])
         XCTAssertEqual(looked.with { $0 }, 3)
 
-        for _ in 0 ..< 5 {
+        for count in 4 ... 8 {
             paste("slow")
+            if count < 8 { runMain { looked.with { $0 } == count } }
+            else { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)) }
+            XCTAssertEqual(looked.with { $0 }, min(count, 7))
             XCTAssertTrue(chat.filePicks.cancel())
             XCTAssertFalse(chat.holdsSending())
         }
         XCTAssertFalse(chat.filePicks.cancel())
+        for _ in 0 ..< 4 { answer.signal() }
         paste("c")
         runMain { opened.count == 3 }
         paste("slow")
@@ -60,8 +61,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertFalse(chat.filePicks.cancel())
 
         ChatFilePicks.patience = 0.05
-        paste("slow")
-        paste("d")
+        paste("slow"); paste("d")
         runMain { opened.count == 4 }
         XCTAssertEqual(opened.last, "d")
         let reply = MessageId(peerId: chat.peerId, namespace: Namespaces.Message.Cloud, id: 1)

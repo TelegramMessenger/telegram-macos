@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramEngineBackend
 import WalletContext
@@ -48,7 +47,7 @@ final class WalletRecordsTests: XCTestCase {
         func party(_ peer: WalletContext.Transaction.Peer) -> Value {
             .record(Backend.walletParty(peer))
         }
-        let ann = EnginePeer(.sample(5, "Ann"))
+        let ann = EnginePeer.user(.sample(5, "Ann"))
         XCTAssertEqual(party(.user(ann, address: "a", domain: "ann.ton")),
                        ["kind": "user", "address": "a", "name": "Ann", "avatar": "peer:5", "peerId": .peerKey(ann.id)])
         XCTAssertEqual(party(.address("a", domain: " ann.ton ")), ["kind": "address", "address": "a", "domain": "ann.ton"])

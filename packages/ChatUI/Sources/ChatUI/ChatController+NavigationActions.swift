@@ -57,7 +57,7 @@ extension ChatController {
             if let floor = self?.chatInteraction.hiddenChatsFloor, let controller = controller as? APChatController {
                 let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
                 controller.messageFilter = { message in
-                    return hiddenChatsContext.isVisibleWithoutHistory(message, floor: floor)
+                    return hiddenChatsContext.isVisibleWithoutHistory(message.id, timestamp: message.timestamp, floor: floor)
                 }
             }
             self?.showInlineAudioPlayer(controller)

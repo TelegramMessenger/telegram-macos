@@ -1,5 +1,6 @@
 import Foundation
 import PathRaster
+import TelegramRust
 
 extension PlatformFormulaDrawing {
     public func raster(scale: CGFloat, color: PlatformColor) -> PlatformImage? {
@@ -36,30 +37,23 @@ private struct FormulaCanvas {
     init(width: Int, height: Int, scale: CGFloat, color: PlatformColor) { (self.width, self.height, self.scale, self.color) = (width, height, scale, color) }
 
     func pixels() -> PlatformPixels? {
-        let c = color.components.map(Float.init), ink = SIMD4(c[0], c[1], c[2], 1) * c[3] * 255
-        var coverage = PathCoverage(width: width, height: height, lines: 4)
-        guard coverage.take(shapes, isEvenOdd: false) <= remainingWork / 16 else { return nil }
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        coverage.forEachRow { row, columns, values in
-            for column in columns where values[column] > 0 {
-                let pixel = ink * min(1, values[column]) + 0.5, place = (row * width + column) * 4
-                for channel in 0..<4 { bytes[place + channel] = UInt8(pixel[channel]) }
-            }
+        var input = [UInt8](), points = 0, maskBytes = 0
+        guard shapes.count <= 1 << 20, letters.count <= 65_536 else { return nil }
+        for word in [width, height, remainingWork, shapes.count, letters.count] { guard let number = UInt32(exactly: word) else { return nil }; input.append(littleEndian: number) }
+        for value in color.components { input.append(littleEndian: Float(value).bitPattern) }
+        for contour in shapes {
+            points += contour.count; guard points <= 1 << 20 else { return nil }
+            input.append(littleEndian: UInt32(contour.count))
+            for point in contour { input.append(littleEndian: point.x.bitPattern); input.append(littleEndian: point.y.bitPattern) }
         }
         for mask in letters {
-            for row in max(0, mask.y)..<max(0, mask.y, min(height, mask.y + mask.height)) {
-                for column in max(0, mask.x)..<max(0, mask.x, min(width, mask.x + mask.width)) {
-                    let index = (row - mask.y) * mask.width + column - mask.x, place = (row * width + column) * 4
-                    let cover = Float(mask.bytes[mask.isRGBA ? index * 4 + 3 : index]) / 255
-                    guard cover > 0 else { continue }
-                    let remaining = 1 - (mask.isRGBA ? cover : c[3] * cover)
-                    for channel in 0..<4 {
-                        let source = mask.isRGBA ? Float(mask.bytes[index * 4 + channel]) : ink[channel] * cover
-                        bytes[place + channel] = UInt8(min(255, source + Float(bytes[place + channel]) * remaining + 0.5))
-                    }
-                }
-            }
+            maskBytes += mask.bytes.count
+            guard maskBytes <= 64 * 1024 * 1024, let w = UInt32(exactly: mask.width), let h = UInt32(exactly: mask.height) else { return nil }
+            input.append(littleEndian: Int64(mask.x)); input.append(littleEndian: Int64(mask.y)); input.append(littleEndian: w); input.append(littleEndian: h); input.append(littleEndian: UInt32(mask.isRGBA ? 1 : 0))
+            input.append(contentsOf: mask.bytes)
         }
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        guard telegram_formula_raster(0, input, input.count, &bytes, bytes.count) == TELEGRAM_RUST_DONE else { return nil }
         return PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: color.space)
     }
 

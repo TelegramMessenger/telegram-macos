@@ -308,6 +308,6 @@ extension ChatController {
             }
         }
         guard let floor = chatInteraction.hiddenChatsFloor else { return result |> distinctUntilChanged }
-        return result |> map { $0?.message.map { hiddenChats.isVisibleWithoutHistory($0, floor: floor) } == true ? $0 : nil } |> distinctUntilChanged
+        return result |> map { $0?.message.map { hiddenChats.isVisibleWithoutHistory($0.id, timestamp: $0.timestamp, floor: floor) } == true ? $0 : nil } |> distinctUntilChanged
     }
 }

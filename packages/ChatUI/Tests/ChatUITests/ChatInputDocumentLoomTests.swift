@@ -131,40 +131,40 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
 
     func testPressingComposerButtonsPressesTheirOwnGlass() throws {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        try XCTSkipIf(session?["CGSSessionScreenIsLocked"] as? Bool == true, "login session is locked")
+        try XCTSkipIf((CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true, "login session is locked")
         UITestBootstrap.install()
         let (window, content) = makeWindow(NSSize(width: 600, height: 300), styleMask: [.titled]); defer { window.close() }
-        let root = Flipped(frame: NSRect(x: 0, y: 248, width: 600, height: 52)); content.addSubview(root)
-        let host = try makeHost(frame: root.frame, in: content), rootGlass = ChatInputRootGlassLoomHost(chatTheme: theme); rootGlass.attach(to: host)
-        func iconButton(_ role: String) -> ChatInputPartScreen {
-            let p = ChatInputPartScreen(kind: "iconbutton", state: ["s": .record(LoomRecord(["icon": .string(role), "iw": .int(24), "ih": .int(24), "tap": .bool(true), "press": .int(1), "role": .string(role)]))], images: nil)
-            p.role = role; host.attach(p, animated: false); return p
-        }
-        let frames: [ChatInputRootGlassLoomHost.Slot: NSRect] = [.attach: NSRect(x: 10, y: 6, width: 40, height: 40), .voice: NSRect(x: 550, y: 6, width: 40, height: 40)]
-        let attach = iconButton("attach"), sendButton = iconButton("send")
-        host.place(["glass": .slot(root.bounds), "attach": .slot(frames[.attach]!), "send": .slot(frames[.voice]!)]); host.sync(); host.view.updateNow()
-        rootGlass.apply("layout", ["root": ["attachGlass": ChatInputRootPlanner.rectValue(frames[.attach]!), "voiceGlass": ChatInputRootPlanner.rectValue(frames[.voice]!)], "motion": ["duration": 0, "curve": "easeOut"]])
-        host.sync(); host.view.updateNow()
-        func glass(_ slot: ChatInputRootGlassLoomHost.Slot) throws -> CATransform3D {
-            XCTAssertNotEqual(try XCTUnwrap(host.view.visualStyle(ofElement: slot.id)).backdrop, .null)
-            let layer = try XCTUnwrap(host.view.attachmentLayer(id: slot.id)), press = layer.animation(forKey: LoomGlassTouch.key) as? CABasicAnimation
-            var pose = CATransform3DConcat(layer.transform, (press?.toValue as? NSValue)?.caTransform3DValue ?? CATransform3DIdentity)
+        let bar = NSRect(x: 0, y: 248, width: 600, height: 52), host = try makeHost(frame: bar, in: content)
+        let rootGlass = ChatInputRootGlassLoomHost(chatTheme: theme)
+        let attach = ChatInputPartScreen(kind: "iconbutton", state: ["s": ["icon": "attach", "iw": 24, "ih": 24, "tap": true, "press": 1, "role": "attach"]], images: nil)
+        let send = ChatInputPartScreen(kind: "sendcluster", state: [:], images: nil)
+        rootGlass.attach(to: host); attach.attach(to: host, role: "attach"); send.attach(to: host, role: "send")
+        let left = NSRect(x: 10, y: 6, width: 40, height: 40), right = NSRect(x: 550, y: 6, width: 40, height: 40)
+        host.place(["glass": .slot(NSRect(origin: .zero, size: bar.size)), "attach": .slot(left), "send": .slot(right)]); host.sync(); host.view.updateNow()
+        host.drive("sendUpdate", [["text": false], ["animated": false, "window": true, "normal": true], 0])
+        rootGlass.apply("layout", ["root": ["attachGlass": ChatInputRootPlanner.rectValue(left), "voiceGlass": ChatInputRootPlanner.rectValue(right)], "motion": ["duration": 0, "curve": "easeOut"]])
+        func pose(_ layer: CALayer) -> CATransform3D {
+            if let pane = layer.rustGlassLayer, let member = pane.surface?.hostedGlass { return member.pressTransform ?? pane.pressTransform ?? CATransform3DIdentity }
+            var pose = CATransform3DConcat(layer.transform, ((layer.animation(forKey: LoomGlassTouch.key) as? CABasicAnimation)?.toValue as? NSValue)?.caTransform3DValue ?? CATransform3DIdentity)
             pose.m41 += layer.bounds.width * (0.5 - layer.anchorPoint.x) * (pose.m11 - 1)
+            pose.m42 += layer.bounds.height * (0.5 - layer.anchorPoint.y) * (pose.m22 - 1)
             return pose
         }
-        for (part, slot) in [(attach, ChatInputRootGlassLoomHost.Slot.attach), (sendButton, .voice)] {
-            let f = frames[slot]!, center = NSPoint(x: f.midX, y: f.midY)
-            let p: (NSPoint) -> NSPoint = { host.view.convert(NSPoint(x: $0.x, y: $0.y + host.composerFrame.minY), to: nil) }
-            XCTAssertTrue(CATransform3DIsIdentity(try glass(slot)))
-            try sendMouse(.leftMouseDown, to: host.view, location: p(center), window: window)
-            XCTAssertEqual(try glass(slot).m11, 1 + 4 / 40, accuracy: 0.001)
-            try sendMouse(.leftMouseDragged, to: host.view, location: p(NSPoint(x: center.x + 1, y: center.y)), window: window)
-            XCTAssertGreaterThan(try glass(slot).m41, 0)
+        for (part, slot, f, video) in [(attach, ChatInputRootGlassLoomHost.Slot.attach, left, false), (send, .voice, right, false), (send, .voice, right, true)] {
+            if video { host.drive("sendFlags", [["video": true], false]) }
+            host.sync(); host.view.updateNow()
+            XCTAssertNotEqual(try XCTUnwrap(host.view.visualStyle(ofElement: slot.id)).backdrop, .null)
+            let glass = try XCTUnwrap(host.view.attachmentLayer(id: slot.id)), center = NSPoint(x: f.midX, y: f.midY + host.composerFrame.minY)
+            func mouse(_ type: NSEvent.EventType, _ dx: CGFloat = 0) throws { try sendMouse(type, to: host.view, location: host.view.convert(NSPoint(x: center.x + dx, y: center.y), to: nil), window: window) }
+            XCTAssertTrue(CATransform3DIsIdentity(pose(glass)))
+            try mouse(.leftMouseDown); XCTAssertEqual(pose(glass).m11, 1 + 4 / 40, accuracy: 0.001)
+            try mouse(.leftMouseDragged, 1); XCTAssertGreaterThan(pose(glass).m41, 0)
             let layers = [part.prefix + "box", part.prefix + "button"].flatMap { host.view.attachmentLayers(id: $0) }
             XCTAssertTrue(!layers.isEmpty && layers.allSatisfy { CATransform3DIsIdentity($0.transform) })
-            try sendMouse(.leftMouseUp, to: host.view, location: p(center), window: window)
-            XCTAssertTrue(CATransform3DIsIdentity(try glass(slot)))
+            let icons = host.view.attachmentLayers(id: part.prefix + (video ? "glyph.video" : "glyph.voice"))
+            if slot == .voice { XCTAssertEqual(icons.count, video ? 1 : 2) }
+            for icon in icons { XCTAssertTrue(CATransform3DEqualToTransform(pose(icon), pose(glass))) }
+            try mouse(.leftMouseUp); XCTAssertTrue(CATransform3DIsIdentity(pose(glass)))
         }
         withExtendedLifetime(rootGlass) {}
     }

@@ -194,7 +194,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
             })
             return { subscription.dispose() }
         }
-        emit(LoomAppDataUpdate(record(prepared == nil ? "loading" : "ready")))
+        emit(LoomAppDataUpdate(record(finished: false)))
         guard prepared == nil else { return {} }
         let load = cloudThemePresentation(context, cloud, editing: false)
         |> deliverOn(Queue(name: "ThemePreview.Preparation"))
@@ -202,7 +202,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
         let subscription = load.start(next: { [weak self] value in
             guard let self else { return }
             self.prepared = value
-            emit(LoomAppDataUpdate(self.record(value == nil ? "failed" : "ready")))
+            emit(LoomAppDataUpdate(self.record(finished: true)))
         })
         return { subscription.dispose() }
     }
@@ -242,7 +242,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
 
     static func edited(_ value: String, since opened: String) -> String? { value == opened ? nil : value }
 
-    private func record(_ status: String) -> Value {
+    private func record(finished: Bool) -> Value {
         let value = prepared ?? fallback
         let wallpaper: Value
         pattern = nil
@@ -256,7 +256,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
                          "rotation": rotation.map { .int(Int($0)) } ?? .null, "intensity": intensity.map { .int(Int($0)) } ?? .null]
         case .plain, .tiled: wallpaper = .record([:])
         }
-        return ["status": .string(status), "imagePrefix": .string(prefix), "revision": .int(prepared == nil ? 0 : 1),
+        return ["prepared": .bool(prepared != nil), "finished": .bool(finished), "imagePrefix": .string(prefix),
                 "wallpaper": wallpaper, "chatBackground": .int(Int(value.colors.chatBackground.rgb)), "slug": .string(cloud.slug),
                 "linkPrefix": .string(context.meUrlPrefix), "glass": .bool(System.liquidGlass)]
     }

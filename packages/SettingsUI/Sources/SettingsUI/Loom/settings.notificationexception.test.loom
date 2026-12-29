@@ -185,3 +185,16 @@ test "a chosen alert or preview counts as unsaved until it is put back or saved"
     handle("pick", args: ["modern.1"])
     expect(hasDraft())
 }
+
+test "story and message exceptions select their own tone and preserve an unsaved choice" {
+    set(settings: ["ready": true, "messageSound": ["id": "cloud.8", "legacy": ["category": "modern", "index": 2, "saved": false]],
+        "storySound": ["id": "cloud.9", "legacy": ["category": "modern", "index": 4, "saved": true]],
+        "cloud": [["id": "cloud.9"], ["id": "cloud.7"]]])
+    expect(savedTone() == "modern.2" && selected() == "modern.2")
+    set(stories: true)
+    expect(savedTone() == "cloud.9" && selected() == "cloud.9")
+    set(sound: "cloud.7")
+    expect(selected() == "cloud.7" && hasDraft())
+    set(sound: "cloud.9")
+    expect(!hasDraft())
+}

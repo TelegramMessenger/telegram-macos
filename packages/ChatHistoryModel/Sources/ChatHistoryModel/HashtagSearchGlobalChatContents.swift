@@ -7,7 +7,7 @@ import HiddenChats
 
 private func hashtagSearchVisibleResult(_ result: (SearchMessagesResult, SearchMessagesState), account: Account) -> (SearchMessagesResult, SearchMessagesState) {
     let visibility = HiddenChatsContext.context(for: account).current
-    let messages = result.0.messages.filter { visibility.isVisible($0) }
+    let messages = result.0.messages.filter { visibility.isVisible($0.id.peerId) }
     guard messages.count != result.0.messages.count else { return result }
     let removed = Int32(result.0.messages.count - messages.count)
     return (SearchMessagesResult(messages: messages, readStates: result.0.readStates, threadInfo: result.0.threadInfo, totalCount: max(0, result.0.totalCount - removed), completed: result.0.completed), result.1)

@@ -68,8 +68,8 @@ public struct ChatHeaderInputs {
             header.isGeneralTopicClosed = isGeneralTopicClosed
             header.translateState = translate.map(ChatPresentationInterfaceState.TranslateState.init)
             header.sendAsPeers = sendAsPeers
-            header.peer = isDisguised ? hiddenChatsStrangerPeer(peer) : peer
-            header.mainPeer = isDisguised ? hiddenChatsStrangerPeer(mainPeer) : mainPeer
+            header.peer = isDisguised ? (peer as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? peer : peer
+            header.mainPeer = isDisguised ? (mainPeer as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? mainPeer : mainPeer
             switch mode {
             case .scheduled:
                 header.canPinMessage = isOwnChat

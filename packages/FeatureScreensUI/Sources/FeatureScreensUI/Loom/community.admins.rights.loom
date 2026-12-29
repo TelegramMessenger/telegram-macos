@@ -57,7 +57,7 @@ func changes() = ["changeInfo": changed("changeInfo"), "manageLinkedPeers": chan
 func save(value) {
     phase = "updating"
     try {
-        await peers.setCommunityAdmin(communityId, editor.id, value)
+        await peers.setCommunityAdmin(communityId, editor.id, value, editor.role == "admin")
         received(nil)
     } catch error { received(adminRightsError(error, true)) }
 }

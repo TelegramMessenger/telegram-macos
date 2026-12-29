@@ -741,14 +741,8 @@ extension LoomDeveloperWorkspace: LoomWorkspaceEditing {
         case let .item(.copyToolSetup, client): _ = LoomDeveloperMCPLaunch.copy(client)
         case .operation(.addToClaude):
             let result = LoomDeveloperMCPLaunch.addToClaudeDesktop()
-            LoomDeveloperMCPLaunch.claudeAdded = result == .added || result == .alreadyAdded
             workspace.publish()
-            switch result {
-            case .added: workspace.showToast("setupAdded")
-            case .alreadyAdded: workspace.showToast("setupAlreadyAdded")
-            case .notInstalled: workspace.showToast("setupMissing")
-            case .unreadable, .failed: workspace.showToast("setupFailed")
-            }
+            workspace.showToast(result.feedback.toast)
         #else
         case .setToolsEnabled, .item(.removeTool, _), .item(.copyToolSetup, _), .operation(.addToClaude): break
         #endif

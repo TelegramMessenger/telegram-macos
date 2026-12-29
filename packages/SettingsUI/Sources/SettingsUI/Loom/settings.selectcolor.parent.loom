@@ -4,6 +4,7 @@ meta doneState = "bar"
 meta closable = "canClose"
 requires account
 
+import account
 import navigate
 import selectColor
 import time
@@ -16,6 +17,8 @@ state canClose = true
 state bar = ["title": "Modal.Apply", "enabled": true, "loading": false]
 state offer = nil
 state buyCurrency = "stars"
+state stars = nil from account.stars()
+state ton = nil from account.ton()
 
 func applyBar() = ["title": "Modal.Apply", "enabled": true, "loading": saving]
 
@@ -62,8 +65,9 @@ async func askToBuy(loaded) {
     let answer = await ui.ask(purchase.buyAsk(loaded, buyCurrency))
     offer = nil
     if answer.ok {
-        let confirmed = await selectColor.confirmBuy(buyCurrency)
-        if confirmed { await payConfirmed() }
+        let topUp = purchase.topUp(loaded, buyCurrency, stars, ton)
+        if topUp != nil { ui.open(topUp.screen, topUp.args, "modal") }
+        else if await selectColor.confirmBuy(buyCurrency) { await payConfirmed() }
     }
 }
 

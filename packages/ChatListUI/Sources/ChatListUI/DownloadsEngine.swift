@@ -94,7 +94,7 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
         let entries = combineLatest(queue: .mainQueue(), downloadEntries, backend.visibility) |> mapToSignal { [self] lists, visibility -> Signal<([Value], [Value]), NoError> in
             var messages: [String: Message] = [:], rows: [Signal<Value, NoError>] = []
             func append(_ message: Message, active: Bool) {
-                guard visibility.isVisible(message), let file = message.file else { return }
+                guard visibility.isVisible(message.id.peerId), let file = message.file else { return }
                 let key = LoomMediaImages.key(message.id), id = "\(active ? "d" : "r")\(key)_\(file.fileId.id)"
                 messages[id] = message
                 let fields: [String: Value] = [

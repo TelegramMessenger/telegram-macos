@@ -15,6 +15,55 @@ public struct SettingsAgentAccent: Equatable {
 }
 
 public enum SettingsAgentAppearance {
+    public static func snapshot(context: any AccountContextProtocol) -> Signal<[String: Any], NoError> {
+        let accountManager = context.sharedContext.accountManager
+        return combineLatest(autoNightSettings(accountManager: accountManager) |> take(1), themeSettingsView(accountManager: accountManager) |> take(1), Self.themes(context: context)) |> deliverOnMainQueue |> map { night, settings, themes -> [String: Any] in
+            let mode = night.systemBased ? "system" : night.schedule != nil ? "scheduled" : settings.defaultIsDark ? "night" : "day"
+            var result: [String: Any] = [
+                "mode": mode, "dark_now": theme.colors.isDark, "font_size": Int(settings.fontSize),
+                "font_sizes": Array(11 ... 18), "bubbles": settings.bubbled,
+                "theme": themes.first(where: \.selected)?.id ?? NSNull(),
+                "night_theme": themes.first(where: \.nightSelected)?.id ?? NSNull(),
+                "night_themes": Self.nightThemeIds,
+                "wallpaper": Self.currentWallpaper,
+                "accent_color": String(format: "#%06X", theme.colors.accent.rgb),
+                "accents": Self.accents().enumerated().map { ["index": $0, "color": $1.color, "selected": $1.selected] as [String: Any] },
+                "themes": themes.map { item -> [String: Any] in
+                    var entry: [String: Any] = ["id": item.id, "name": item.name]
+                    if let dark = item.dark { entry["dark"] = dark }
+                    if let link = item.link { entry["link"] = link }
+                    if item.mine { entry["mine"] = true }
+                    if item.selected { entry["selected"] = true }
+                    return entry
+                },
+            ]
+            if !night.systemBased, case let .timeSensitive(from, to)? = night.schedule {
+                result["night_from"] = Int(from)
+                result["night_to"] = Int(to)
+            }
+            return result
+        }
+    }
+
+    public static func update(context: any AccountContextProtocol, mode: String?, fontSize: Int?, bubbles: Bool?) -> Signal<Void, NoError> {
+        let accountManager = context.sharedContext.accountManager
+        var update: Signal<Void, NoError> = .single(())
+        if let mode {
+            update = update |> then(updateAutoNightSettingsInteractively(accountManager: accountManager) { $0.with(\.systemBased, mode == "system").with(\.schedule, nil) })
+            if mode != "system" {
+                let dark = mode == "night"
+                update = update |> then(updateThemeInteractivetly(accountManager: accountManager) { $0.withUpdatedToDefault(dark: dark).withUpdatedDefaultIsDark(dark) })
+            }
+        }
+        if fontSize != nil || bubbles != nil {
+            update = update |> then(updateThemeInteractivetly(accountManager: accountManager) { settings in
+                let sized = fontSize.map { settings.withUpdatedFontSize(CGFloat($0)) } ?? settings
+                return bubbles.map { sized.withUpdatedBubbled($0) } ?? sized
+            })
+        }
+        return update |> reduceLeft(value: (), f: { _, _ in () })
+    }
+
     private static var accentList: [PaletteAccentColor] {
         takesAccent ? theme.colors.accentList : []
     }

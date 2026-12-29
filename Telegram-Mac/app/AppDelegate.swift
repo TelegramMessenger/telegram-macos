@@ -1011,7 +1011,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }
             if let context = self.currentApplicationContext?.context {
                 pendingURL = nil
-                if TelegramLoomPlugins.link(url, context: context) { return }
+                if TelegramLoomPlugins.existing(context)?.interface.openLink(url) == true { return }
                 if context.appConfiguration.getGeneralValue("dev", orElse: 0) == 1,
                    let components = URLComponents(string: url), components.scheme == "tg", components.host == "voxelclash",
                    let gameLink = components.queryItems?.first(where: { $0.name == "url" })?.value,

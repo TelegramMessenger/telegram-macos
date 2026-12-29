@@ -26,6 +26,7 @@ test "the speaker link is revoked after a yes" {
     tap("resetLink")
     expectCall("ui.ask", count: 1)
     expectCall("calls.resetGroupLink", args: [], count: 1)
+    expectCall("ui.toast", count: 1)
 }
 
 test "push to talk shows the modes and the shortcut" {
@@ -139,6 +140,16 @@ test "a typed title is sent once, when the settings close" {
     expectCall("calls.setGroupTitle", count: 0)
     handle("willDisappear", args: [])
     expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
+}
+
+test "a refused speaker link reset can be retried" {
+    scenario("resetFailed")
+    tap("resetLink")
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(state("pending") == "")
+    tap("resetLink")
+    expectCall("calls.resetGroupLink", count: 2)
 }
 
 test "Return in the name of the recording asks to start it and keeps the window and the name" {

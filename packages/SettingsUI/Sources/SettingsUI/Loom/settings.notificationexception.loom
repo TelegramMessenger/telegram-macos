@@ -53,12 +53,16 @@ func savedPreviewsOn() {
     let inherited = stories ? settings.categoryHideSender != "hide" : settings.categoryDisplayPreviews
     return setting == "default" ? inherited : setting == "show"
 }
+func savedTone() {
+    let tone = stories ? settings.storySound : settings.messageSound
+    return tone == nil ? tones.selectedId(settings.tone, settings.toneLegacy) : tones.selectedId(tone.id, tone.legacy)
+}
 func selected() {
-    let id = sound != "" ? sound : tones.selectedId(settings.tone, settings.toneLegacy)
+    let id = sound != "" ? sound : savedTone()
     return tones.missingCloud(id, settings.cloud, awaitingUpload) ? "default" : id
 }
 func hasDraft() = (mute != "" && mute != savedMute()) || (previews != "" && (previews == "on") != savedPreviewsOn()) ||
-    (sound != "" && sound != tones.selectedId(settings.tone, settings.toneLegacy))
+    (sound != "" && sound != savedTone())
 func canAdd() = count(settings.cloud) < settings.maxSaved
 
 on change(slot) {

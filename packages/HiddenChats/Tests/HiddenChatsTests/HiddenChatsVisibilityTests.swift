@@ -1,10 +1,9 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import HiddenChats
 
-private func peerId(_ value: Int64) -> PeerId {
-    PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(value))
+private func peerId(_ value: Int64) -> EnginePeer.Id {
+    EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(value))
 }
 
 private func user(_ value: Int64, username: String?) -> TelegramUser {
@@ -33,12 +32,12 @@ final class HiddenChatsVisibilityTests: XCTestCase {
     func testAHiddenUserLooksLikeAStrangerFromFourLettersOfTheUsername() {
         let hidden = HiddenChatsVisibility(hiddenPeerIds: [peerId(1)], privatePeerIds: nil)
         let alice = user(1, username: "AliceSmith")
-        XCTAssertTrue(hidden.showsAsStranger(alice, query: "  @Alic\n"))
-        XCTAssertTrue(hidden.showsAsStranger(alice, query: "alicesmith"))
-        XCTAssertFalse(hidden.showsAsStranger(alice, query: "@ali"))
-        XCTAssertFalse(hidden.showsAsStranger(alice, query: "smith"))
-        XCTAssertFalse(hidden.showsAsStranger(user(1, username: nil), query: "alice"))
-        XCTAssertFalse(hidden.showsAsStranger(user(2, username: "AliceSmith"), query: "alice"))
-        XCTAssertFalse(HiddenChatsVisibility(hiddenPeerIds: [peerId(1)], privatePeerIds: []).showsAsStranger(alice, query: "alice"))
+        XCTAssertTrue(hidden.showsAsStranger(alice.id, addressName: alice.addressName, query: "  @Alic\n"))
+        XCTAssertTrue(hidden.showsAsStranger(alice.id, addressName: alice.addressName, query: "alicesmith"))
+        XCTAssertFalse(hidden.showsAsStranger(alice.id, addressName: alice.addressName, query: "@ali"))
+        XCTAssertFalse(hidden.showsAsStranger(alice.id, addressName: alice.addressName, query: "smith"))
+        XCTAssertFalse(hidden.showsAsStranger(peerId(1), addressName: user(1, username: nil).addressName, query: "alice"))
+        XCTAssertFalse(hidden.showsAsStranger(peerId(2), addressName: user(2, username: "AliceSmith").addressName, query: "alice"))
+        XCTAssertFalse(HiddenChatsVisibility(hiddenPeerIds: [peerId(1)], privatePeerIds: []).showsAsStranger(alice.id, addressName: alice.addressName, query: "alice"))
     }
 }

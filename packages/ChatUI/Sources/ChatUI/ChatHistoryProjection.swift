@@ -167,7 +167,7 @@ final class ChatHistoryProjector {
             hiddenChats.noteMainSession(peerId: peerId, floor: floor, latest: latest)
             hiddenChats.noteMainMessages(session.map(\.id))
         }
-        let shown = view.entries.filter { hiddenChats.isVisibleWithoutHistory($0.message, floor: floor) }
+        let shown = view.entries.filter { hiddenChats.isVisibleWithoutHistory($0.message.id, timestamp: $0.message.timestamp, floor: floor) }
         let ids = Set(shown.map(\.message.id)), earliest = view.entries.first?.index
         let older = main.filter { message in !ids.contains(message.id) && earliest.map { message.index < $0 } != false }.map {
             MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
@@ -239,7 +239,7 @@ final class ChatHistoryProjector {
 extension HiddenChatsContext {
     func withoutHiddenReply(_ message: Message, floor: Int32) -> Message {
         guard let reply = message.replyAttribute,
-              message.associatedMessages[reply.messageId].map({ isVisibleWithoutHistory($0, floor: floor) }) != true else { return message }
+              message.associatedMessages[reply.messageId].map({ isVisibleWithoutHistory($0.id, timestamp: $0.timestamp, floor: floor) }) != true else { return message }
         return message.withUpdatedAttributes(message.attributes.filter { !($0 is ReplyMessageAttribute) && !($0 is QuotedReplyMessageAttribute) })
     }
 }

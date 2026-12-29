@@ -18,7 +18,6 @@ SIGNER = Path(__file__).resolve().parents[2] / "buildbox/ed25519-sign.swift"
 PROGRAMS = {"Telegram.exe": "windows", "Telegram.bin": "linux"}
 PE_MACHINES = {0x8664: "x64", 0xAA64: "arm64"}
 ELF_MACHINES = {62: "x64", 183: "arm64"}
-UNKNOWN_HARDLINK = object()
 FEED = """<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
 <channel>
@@ -57,8 +56,6 @@ def tar_path(parts):
 def linux_entrypoint_problem(archive, entries, root):
     for name in ("Telegram", "Telegram.bin"):
         member = entries.get((root, name))
-        if member is UNKNOWN_HARDLINK:
-            return f"does not contain a regular Linux entry point {name}"
         if member is None:
             return f"does not contain a regular Linux entry point {name}"
         if not member.mode & stat.S_IXUSR:
@@ -112,7 +109,7 @@ def beginnings(path, wanted):
                     entries[canonical] = member
                 elif member.islnk():
                     target = None if member.linkname.startswith("/") else tar_path(member.linkname.split("/"))
-                    entries[canonical] = entries.get(target, UNKNOWN_HARDLINK)
+                    entries[canonical] = entries.get(target)
                 else:
                     entries[canonical] = None
             if len(parts) == 2 and parts[1] in wanted and member.isfile():

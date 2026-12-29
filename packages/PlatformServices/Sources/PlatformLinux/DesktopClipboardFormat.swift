@@ -1,5 +1,5 @@
 import Foundation
-import PlatformServices
+import PlatformServices; import TelegramRust
 
 public struct DesktopClipboardContent: Equatable {
     public let format: String
@@ -131,8 +131,8 @@ enum DesktopClipboardFormat {
     static func text(_ data: Data, format: String) -> String? {
         if let encoding = charset(format, data: data) {
             if encoding == .isoLatin1 {
-                let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
-                return data[..<end].reduce(into: "") { $0.unicodeScalars.append(UnicodeScalar($1)) }
+                let bytes = [UInt8](data)
+                return telegram_clipboard_latin1(0, bytes, bytes.count).bytes.map { String(decoding: $0, as: UTF8.self) }
             }
             guard data.count.isMultiple(of: 2) else { return nil }
             var end = data.endIndex

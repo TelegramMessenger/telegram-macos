@@ -184,8 +184,8 @@ func installLocalAgentHooks() {
         guard LoomScreens.present("payments.checkout", context: context, native: ["source": BotPaymentInvoiceSource.message(input.0), "invoice": input.1]) != nil else { return }
         focusAgentWindow(context)
     }
-    AppActions.register(.localAgentAppAppearance) { context, _ in localAgentAppAppearance(context) }
-    AppActions.register(.localAgentSetAppAppearance) { localAgentSetAppAppearance($0, mode: $1.0, fontSize: $1.1, bubbles: $1.2) }
+    AppActions.register(.localAgentAppAppearance) { context, _ in SettingsAgentAppearance.snapshot(context: context) }
+    AppActions.register(.localAgentSetAppAppearance) { SettingsAgentAppearance.update(context: $0, mode: $1.0, fontSize: $1.1, bubbles: $1.2) }
     AppActions.register(.localAgentExportChatHtml, localAgentExportChatHtml)
     AppActions.register(.localAgentSetAppAccent) { context, index in
         (Signal<Void, NoError>.single(()) |> deliverOnMainQueue) |> mapToSignal { _ in SettingsAgentAppearance.applyAccent(context: context, index: index) }
@@ -474,58 +474,6 @@ private func localAgentUpdateStatus() -> Signal<[String: Any], NoError> {
     }
 }
 #endif
-
-private func localAgentAppAppearance(_ context: any AccountContextProtocol) -> Signal<[String: Any], NoError> {
-    let accountManager = context.sharedContext.accountManager
-    let combined = combineLatest(autoNightSettings(accountManager: accountManager) |> take(1), themeSettingsView(accountManager: accountManager) |> take(1), SettingsAgentAppearance.themes(context: context))
-    return (combined |> deliverOnMainQueue) |> map { night, settings, themes -> [String: Any] in
-        let mode = night.systemBased ? "system" : night.schedule != nil ? "scheduled" : settings.defaultIsDark ? "night" : "day"
-        var result: [String: Any] = [
-            "mode": mode, "dark_now": theme.colors.isDark, "font_size": Int(settings.fontSize),
-            "font_sizes": Array(11 ... 18), "bubbles": settings.bubbled,
-            "theme": themes.first(where: \.selected).map { $0.id } ?? NSNull(),
-            "night_theme": themes.first(where: \.nightSelected).map { $0.id } ?? NSNull(),
-            "night_themes": SettingsAgentAppearance.nightThemeIds,
-            "wallpaper": SettingsAgentAppearance.currentWallpaper,
-            "accent_color": String(format: "#%06X", theme.colors.accent.rgb),
-            "accents": SettingsAgentAppearance.accents().enumerated().map { ["index": $0, "color": $1.color, "selected": $1.selected] as [String: Any] },
-            "themes": themes.map { item -> [String: Any] in
-                var entry: [String: Any] = ["id": item.id, "name": item.name]
-                if let dark = item.dark { entry["dark"] = dark }
-                if let link = item.link { entry["link"] = link }
-                if item.mine { entry["mine"] = true }
-                if item.selected { entry["selected"] = true }
-                return entry
-            },
-        ]
-        if !night.systemBased, case let .timeSensitive(from, to)? = night.schedule {
-            result["night_from"] = Int(from)
-            result["night_to"] = Int(to)
-        }
-        return result
-    }
-}
-
-private func localAgentSetAppAppearance(_ context: any AccountContextProtocol, mode: String?, fontSize: Int?, bubbles: Bool?) -> Signal<Void, NoError> {
-    let accountManager = context.sharedContext.accountManager
-    var update: Signal<Void, NoError> = .single(())
-    if let mode {
-        update = update |> then(updateAutoNightSettingsInteractively(accountManager: accountManager) { $0.with(\.systemBased, mode == "system").with(\.schedule, nil) })
-        if mode != "system" {
-            let dark = mode == "night"
-            update = update |> then(updateThemeInteractivetly(accountManager: accountManager) { $0.withUpdatedToDefault(dark: dark).withUpdatedDefaultIsDark(dark) })
-        }
-    }
-    if fontSize != nil || bubbles != nil {
-        update = update |> then(updateThemeInteractivetly(accountManager: accountManager) { settings in
-            var settings = settings
-            if let fontSize { settings = settings.withUpdatedFontSize(CGFloat(fontSize)) }
-            if let bubbles { settings = settings.withUpdatedBubbled(bubbles) }
-            return settings
-        })
-    }
-    return update |> reduceLeft(value: (), f: { _, _ in () })
-}
 
 private func localAgentAppearanceCommand(_ context: any AccountContextProtocol, command: LocalAgentAppearanceCommand) -> Signal<LocalAgentAppearanceOutcome, NoError> {
     return (Signal<Void, NoError>.single(()) |> deliverOnMainQueue) |> mapToSignal { _ -> Signal<LocalAgentAppearanceOutcome, NoError> in
@@ -923,11 +871,15 @@ func deactivateFloatingAssistant() {
     agentBackgroundContexts.removeAll()
 }
 
-func openAIAssistantChat(_ context: AccountContext, animated: Bool = true) {
-    openAIAssistantChat(context, contents: AIAssistantChatContents.shared(context: context), animated: animated)
-}
-
-func openAIAssistantChat(_ context: AccountContext, contents: AIAssistantChatContents, animated: Bool = true, initialAction: ChatInitialAction? = nil) {
+func openAIAssistantChat(_ context: AccountContext, contents selected: AIAssistantChatContents? = nil, animated: Bool = true, draft: String? = nil) {
+    let contents = selected ?? AIAssistantChatContents.shared(context: context)
+    let initialAction = draft.map { ChatInitialAction.inputText(text: ChatTextInputState(inputText: $0), behavior: .automatic) }
+    defer {
+        if draft != nil {
+            context.window.makeKeyAndOrderFront(nil)
+            context.window.applyResponderIfNeeded()
+        }
+    }
     let navigation = context.bindings.rootNavigation()
     if let current = ChatController.binding(navigation.controller), current.mode.customChatContents === contents {
         if let initialAction {
@@ -955,15 +907,6 @@ private func watchAIAssistantPush(_ navigation: LoomNavigationHost, controller: 
         let currentConversation = (ChatController.binding(current)?.mode.customChatContents as? AIAssistantChatContents)?.conversationId
         Logger.shared.log("AIAssistant", "open \(conversation): not shown after 3 s, waiting for [\(chat.pendingReadyInputs.joined(separator: ", "))], current \(type(of: current))\(currentConversation.map { " (conversation \($0))" } ?? ""), key window \(NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "none")")
     }
-}
-
-func openAIAssistantSettings(_ context: AccountContext, initialProvider: String? = nil) {
-    var state: [String: Value] = [:]
-    if let initialProvider {
-        state["provider"] = .string(initialProvider)
-        state["providerEdited"] = .bool(true)
-    }
-    LoomScreens.open("ai.settings", context: context, state: state, presentation: .push)
 }
 
 private var agentDownloadFetches: [MessageId: Disposable] = [:]
@@ -1855,12 +1798,6 @@ func installAIAssistantHooks() {
         }
         return nil
     }
-    AIAssistantChatContents.pickChat = { context, window, completion in
-        guard let context = context as? AccountContext else { return }
-        _ = (LoomPeerPicker.present(window: window, context: context, title: L.selectPeers.titleSelectChat, source: .chats(settings: [.contacts, .remote, .groups, .channels, .bots]), limit: 1) |> deliverOnMainQueue).start(next: {
-            if let peerId = $0.first { completion(peerId) }
-        })
-    }
     AIAssistantChatContents.focusMessage = { context, messageId in
         guard let context = context as? AccountContext else { return }
         focusAgentMessage(context, messageId: messageId)
@@ -1903,13 +1840,7 @@ func installAIAssistantHooks() {
         }
         return nil
     }
-    AIAssistantChats.open = { openAIAssistantChat($0.concrete, contents: $1, animated: $2) }
-    AIAssistantChats.openWithDraft = { context, contents, text in
-        let context = context.concrete
-        openAIAssistantChat(context, contents: contents, animated: true, initialAction: .inputText(text: ChatTextInputState(inputText: text), behavior: .automatic))
-        context.window.makeKeyAndOrderFront(nil)
-        context.window.applyResponderIfNeeded()
-    }
+    AIAssistantChats.open = { openAIAssistantChat($0.concrete, contents: $1, animated: $2, draft: $3) }
     AIAssistantChats.editImage = { context, url, done in
         guard let context = context as? AccountContext else { return }
         isolatedEditorImage(contentsOf: url) { image in
@@ -1925,11 +1856,6 @@ func installAIAssistantHooks() {
         UNUserNotifications.current?.add(PlatformNotificationRequest(identifier: "ai-assistant-\(context.account.id.int64)-\(conversation)", title: isLocked ? appName : title,
                                                                      body: isLocked ? L.notification.lockedPreview : body, soundName: PlatformNotificationRequest.defaultSoundName,
                                                                      userInfo: ["accountId": context.account.id.int64, "ai.conversation": Int(conversation)]))
-    }
-    AIAssistantChats.openSettings = { openAIAssistantSettings($0.concrete, initialProvider: $1) }
-    AIAssistantChats.openLockdownSettings = {
-        AIFloatingAssistant.closeAll()
-        LoomScreens.open("settings.lockdown", context: $0.concrete, presentation: .push)
     }
     AIAssistantChats.installProject = { context, files in
         guard let context = context as? AccountContext else { return }
@@ -1955,7 +1881,7 @@ func installAIAssistantHooks() {
     AppActions.register(.chatListOpenAIAssistant) { openAIAssistantChat($0.concrete, animated: $1) }
     AppActions.register(.chatListAIAssistantMenuItems) { context, _ in
         [
-            ContextMenuItem(L.localAgent.hooksInstallAssistantSettings, handler: { openAIAssistantSettings(context.concrete) }, itemImage: MenuAnimation.menu_gear.rawValue),
+            ContextMenuItem(L.localAgent.hooksInstallAssistantSettings, handler: { AIAssistantLoomScreens.openSettings(context) }, itemImage: MenuAnimation.menu_gear.rawValue),
             ContextMenuItem(L.localAgent.hooksInstallClearHistory, handler: { AIAssistantChatContents.shared(context: context).clearHistory() }, itemImage: MenuAnimation.menu_clear_history.rawValue),
         ]
     }
@@ -2282,15 +2208,10 @@ enum LoomAgentScreens {
     private static var preparedFor: [String: String]?
     private static var waiting: [(String?) -> Void]?
 
-    private static let bundledSources: [String: URL] = {
-        let screens = LoomScreenCatalog.bundledScreens().filter { $0.url.pathExtension == "loom" }
-        return Dictionary(screens.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
-    }()
-
     static let sources = LoomSourceCatalog()
 
     static func screens() -> [String: URL] {
-        var listed = (bundledSources.isEmpty ? baseline : bundledSources).filter { !LocalAgentActionDispatcher.isLockedScreen($0.key) }
+        var listed = (LoomScreenCatalog.bundledSources.isEmpty ? baseline : LoomScreenCatalog.bundledSources).filter { !LocalAgentActionDispatcher.isLockedScreen($0.key) }
         for id in sources.moduleIDs where sources.lockReason(of: id) == nil { listed[id] = sources.url(of: id) }
         return listed
     }
@@ -2301,8 +2222,8 @@ enum LoomAgentScreens {
         DispatchQueue.global(qos: .utility).async {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
             let changed = Set(names.filter { $0.hasSuffix(".loom") && !LoomOverrideWatcher.isTemplate($0) && $0 != "components.loom" }.map { String($0.dropLast(".loom".count)) })
-            guard bundledSources.isEmpty else {
-                sources.update(screens: bundledSources)
+            guard LoomScreenCatalog.bundledSources.isEmpty else {
+                sources.update(screens: LoomScreenCatalog.bundledSources)
                 let parts = changed.filter { sources.isModule($0) }
                 if !parts.isEmpty { LoomOverrideWatcher.shared(directory).notify(parts) }
                 return
@@ -2464,7 +2385,7 @@ enum LoomAgentScreens {
 
     static func prepare(_ completion: @escaping (String?) -> Void) {
         let served = LoomUpdater.shared?.store.servedHashes ?? [:]
-        guard bundledSources.isEmpty, baseline.isEmpty || preparedFor != served else { completion(nil); return }
+        guard LoomScreenCatalog.bundledSources.isEmpty, baseline.isEmpty || preparedFor != served else { completion(nil); return }
         guard let sources = loomScreenUpdates.baseline else { completion("This Telegram build has no screen sources to change; update Telegram."); return }
         if waiting != nil { waiting?.append(completion); return }
         waiting = [completion]

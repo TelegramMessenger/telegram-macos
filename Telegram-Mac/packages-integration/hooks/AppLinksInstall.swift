@@ -13,14 +13,13 @@ import WalletContext
 import WalletUI
 
 func installAppLinks() {
-    var links = AppLinks(window: { mainWindow })
+    var links = AppLinks(window: { mainWindow }, handlesPluginLinks: true)
     links.accounts = {
         var accounts: [AccountContext] = []
         appDelegate?.enumerateAccountContexts { accounts.append($0) }
         return accounts
     }
     if #available(macOS 10.15, *) { links.wallet = AppWalletLinks() }
-    links.plugin = { TelegramLoomPlugins.link($0, context: $1.concrete) }
     links.loginCode = { appDelegate?.applyExternalLoginCode($0) }
     links.isClosed = { $0.isExternal && appDelegate?.supportAccountContextValue?.chats.isOpen($0) != true }
     installLinks(links)
@@ -91,7 +90,7 @@ private extension LinkResolver {
                             LoomModals.closeAll(in: window)
                             context.pushChat(user.id)
                         }
-                        LoomScreens.present("wallet.send", context: context, state: ["initialAmount": amount.map { .int(Int($0)) } ?? .null], native: ["wallet": walletContext, "peer": user, "completed": completed], window: window)
+                        LoomScreens.present("wallet.send", context: context, state: ["initialAmount": amount.map { .int(Int($0)) } ?? .null], native: ["wallet": walletContext, "peer": EnginePeer.user(user), "completed": completed], window: window)
                     })
                 }
             }

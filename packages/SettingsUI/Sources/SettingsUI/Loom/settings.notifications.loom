@@ -33,6 +33,10 @@ on open(id) {
 
 func onOff(on) = on ? l10n("NotificationSettings.On") : l10n("NotificationSettings.Off")
 func storiesValue(mute) = mute == "default" ? l10n("NotificationSettings.TopChats") : onOff(mute == "unmuted")
+func deviceToneTitle() {
+    let id = tones.selectedId(prefs.tone, prefs.toneLegacy)
+    return tones.title(id, prefs.cloud == nil ? prefs.file : tones.toneFile(id, prefs.cloud))
+}
 func exceptionCount(category) = count(prefs.exceptions, e => exceptions.belongsToCategory(e.kind, category) && exceptions.messageConfigured(e.mute, e.sound, e.previews))
 func inFocus() = !prefs.showNotificationsOutOfFocus
 func storyExceptions() = count(prefs.exceptions, e => exceptions.storiesConfigured(e.kind, e.storyMute, e.storyHideSender, e.storySound))
@@ -114,7 +118,7 @@ SettingsPage(ready: prefs.loaded, sections: [
     ["header": l10n("NotificationSettings.ThisDevice.Header"), "footer": l10n("NotificationSettings.ThisDevice.Info"), "rows": [
         ["kind": "switch", "id": "enabled", "title": l10n("NotificationSettings.ToggleNotifications"), "on": prefs.enabled],
         ["kind": "switch", "id": "messagePreviews", "title": l10n("NotificationSettings.ThisDevice.ShowMessageText"), "on": prefs.previews],
-        ["kind": "value", "id": "tone", "title": l10n("NotificationSettings.ThisDevice.DefaultSound"), "value": tones.title(tones.selectedId(prefs.tone, prefs.toneLegacy), prefs.file)],
+        ["kind": "value", "id": "tone", "title": l10n("NotificationSettings.ThisDevice.DefaultSound"), "value": deviceToneTitle()],
         ["kind": "switch", "id": "bounce", "title": l10n("NotificationSettings.BounceDockIcon"), "on": prefs.attention]]],
     ["header": l10n("NotificationSettings.SnoofHeader"), "footer": inFocus() ? l10n("NotificationSettings.Snoof.On") : l10n("NotificationSettings.Snoof.Off"), "rows": [
         ["kind": "switch", "id": "snoof", "title": l10n("NotificationSettings.Snoof"), "on": inFocus()]]],

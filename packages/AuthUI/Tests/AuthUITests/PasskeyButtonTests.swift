@@ -12,7 +12,6 @@ import NetworkPrimitives
 import PlatformWindows
 #endif
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -95,8 +94,7 @@ final class PasskeyButtonTests: XCTestCase {
         stops.forEach { $0() }
         (stops, backend) = ([], nil)
         Platform.install(platform)
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 

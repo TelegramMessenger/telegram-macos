@@ -19,6 +19,28 @@ protocol LoomDeveloperPairingPrompt: AnyObject {
 }
 
 public final class LoomDeveloperTools {
+    public static func install(in libraries: LoomLibraries) {
+        libraries.implementSource("aiTools.state") { _, _, update in
+            let tools = Self.shared
+            update(tools.state)
+            return tools.observe { update(tools.state) }
+        }
+        libraries.implementAction("aiTools.setEnabled") { args, _ in Self.shared.setEnabled(args.first?.isTruthy ?? false) }
+        libraries.implementAsync("aiTools.remove") { args, call in
+            guard let name = args.first?.asString else { return call.reply() }
+            do {
+                try Self.shared.remove(name)
+                call.reply()
+            } catch {
+                call.fail(.string(error.localizedDescription))
+            }
+        }
+        libraries.implementAction("aiTools.copySetup") { args, _ in if let client = args.first?.asString { _ = LoomDeveloperMCPLaunch.copy(client) } }
+        libraries.implementAsync("aiTools.addToClaude") { _, call in
+            call.reply(.string(LoomDeveloperMCPLaunch.addToClaudeDesktop().feedback.code))
+        }
+    }
+
     public static let shared = LoomDeveloperTools()
 
     struct BridgeFactory {

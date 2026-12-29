@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import InputDataUI
 import LoomCore
@@ -7,7 +8,7 @@ import SwiftSignalKit
 import PlatformServices; import FoundationUtils
 
 @available(macOS 10.15, *)
-public final class WalletChatCardView {
+public final class WalletChatCardView: ChatWalletCardView {
     private static let document = try? LoomScreenSource.bundled(id: "wallet.chatCard", bundle: .module).bundledDocument()
 
     public var onDiamondLanding: ((CGFloat) -> Void)?

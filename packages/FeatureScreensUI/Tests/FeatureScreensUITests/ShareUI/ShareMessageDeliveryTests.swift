@@ -47,9 +47,13 @@ final class ShareMessageDeliveryTests: XCTestCase {
             ShareMessageDeliveryOutcome(id: id(Int32(peer), peer: peer), failed: failed, failureReason: reason)
         }
         let five = [outcome(1, false), outcome(2, true, .flood), outcome(3, false), outcome(4, true, .slowmodeActive), outcome(2, true, .flood)]
-        let refusal = shareRefusal(five.filter(\.failed))
+        let failures = five.filter(\.failed), refusal = shareRefusal(failures) { _ in true }
         XCTAssertEqual(refusal.peerIds, [five[1].id.peerId, five[3].id.peerId])
         XCTAssertNil(refusal.reason)
-        XCTAssertEqual(shareRefusal([five[1], five[4]]).reason, .flood)
+        XCTAssertEqual(shareRefusal([five[1], five[4]]) { _ in true }.reason, .flood)
+        let visible = shareRefusal(failures) { $0 == five[1].id.peerId }
+        XCTAssertEqual(visible.peerIds, [five[1].id.peerId])
+        XCTAssertEqual(visible.reason, .flood)
+        XCTAssertTrue(shareRefusal(failures) { _ in false }.peerIds.isEmpty)
     }
 }

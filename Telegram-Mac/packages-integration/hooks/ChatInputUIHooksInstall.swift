@@ -2,6 +2,7 @@ import ChatCore
 import ChatMessageContent
 import SceneEffects
 import WalletUI
+import TelegramCore
 import WalletContext
 import InputDataUI
 import TelegramContext
@@ -40,7 +41,7 @@ func installChatInputUIHooks() {
         let modal: ModalPresentable?
         switch recipient {
         case let .peer(peer):
-            modal = LoomScreens.modal("wallet.send", context: context, native: ["wallet": walletContext, "peer": peer, "animation": animation as Any, "willStart": willStart as Any, "completed": completed])
+            modal = LoomScreens.modal("wallet.send", context: context, native: ["wallet": walletContext, "peer": EnginePeer.user(peer), "animation": animation as Any, "willStart": willStart as Any, "completed": completed])
         case let .address(address):
             modal = LoomScreens.modal(WalletLoomScreens.transferScreen(address), context: context, state: ["initialAddress": .string(address)], native: ["wallet": walletContext])
         }
@@ -48,13 +49,7 @@ func installChatInputUIHooks() {
             presentation.end()
             return
         }
-        controller.analyticsContext = origin
-        (controller as? LoomScreenModal)?.screen.analyticsContext = origin
-        let onDeinit = controller.onDeinit
-        controller.onDeinit = {
-            onDeinit?()
-            presentation.end()
-        }
+        controller.adoptAnalyticsPresentation(origin, presentation: presentation)
         LoomScreens.present(controller, for: context.window, source: region.map { .region($0) } ?? .automatic)
     }
 }

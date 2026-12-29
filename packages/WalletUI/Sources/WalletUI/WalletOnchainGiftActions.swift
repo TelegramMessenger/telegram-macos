@@ -61,7 +61,7 @@ private enum OnchainGiftWalletError: Error {
 }
 
 @available(macOS 10.15, *)
-public func canManageOnchainGift(peerId: PeerId, gift: StarGift.UniqueGift, walletAddress: String?) -> Bool {
+public func canManageOnchainGift(peerId: EnginePeer.Id, gift: StarGift.UniqueGift, walletAddress: String?) -> Bool {
     if gift.isMySale || (gift.usesOnchainSale && gift.owner?.peerId == peerId) {
         return true
     }
@@ -423,7 +423,7 @@ public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window
 }
 
 @available(macOS 10.15, *)
-public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, messageId: MessageId, decision: StarGiftOnchainOfferDecision) {
+public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, messageId: EngineMessage.Id, decision: StarGiftOnchainOfferDecision) {
     let window = context.window
     if case .accept = decision, walletRestrictsTrading {
         showGiftNotice("offerUnavailable", context: context, for: window)
@@ -504,7 +504,7 @@ private func performGiftOfferTransfer(
     decision: StarGiftOnchainOfferDecision?,
     feeBasisPoints: Int32? = nil,
     offerId: Int64? = nil,
-    messageId: MessageId? = nil,
+    messageId: EngineMessage.Id? = nil,
     isStillAvailable: Signal<Bool, NoError> = .single(true),
     fundingForm: StarGiftOnchainOfferFundingForm? = nil,
     forgetIntent: (() -> Void)? = nil,
@@ -673,7 +673,7 @@ private func showGiftOfferWalletError(_ error: WalletContext.WalletError, contex
 
 private extension TelegramEngine {
     func recentWalletGiftOfferHistory(account: Account) -> Signal<MessageHistoryView, NoError> {
-        let telegram = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000))
+        let telegram = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000))
         return account.postbox.aroundMessageHistoryViewForLocation(
             .peer(peerId: telegram, threadId: nil), anchor: .upperBound,
             ignoreMessagesInTimestampRange: nil, ignoreMessageIds: [], count: 20, trackHoles: false, clipHoles: false,

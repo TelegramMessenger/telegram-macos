@@ -185,7 +185,7 @@ public final class AIFloatingAssistant {
         } else {
             contents = chats.contents(chats.store.chatConversation(peer: peer.id.toInt64(), title: peer.displayTitle).id)
             contents.companion = peer
-            AIAssistantChats.open?(context, contents, true)
+            AIAssistantChats.open?(context, contents, true, nil)
         }
         chats.shortcuts.run(shortcut, contents: contents, focus: quote)
     }

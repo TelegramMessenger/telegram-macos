@@ -1,10 +1,7 @@
 import AppWiring
 import ChatModeTypes
 import FeatureNavigation
-import InputDataUI
 import Foundation
-import LoomCore
-import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -13,18 +10,16 @@ import XCTest
 
 final class ShareFilesTests: WiringTestCase {
     private let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
-    private var openings: [ChatOpening] = []
-    private var folderOfFiles: URL!
+    private var openings: [ChatOpening] = [], folderOfFiles: URL!
 
     override func setUpWithError() throws {
-        try super.setUpWithError()
-        folderOfFiles = try folder()
+        try super.setUpWithError(); folderOfFiles = try folder()
         AppActions.register(.chatOpen) { [unowned self] _, opening in openings.append(opening) }
         watch("share.modal")
     }
 
     override func tearDownWithError() throws {
-        AppActions.unregister(.chatOpen)
+        AppActions.unregister(.chatOpen); AppActions.unregister(.featureFileSizeLimitExceed)
         try super.tearDownWithError()
     }
 
@@ -41,27 +36,23 @@ final class ShareFilesTests: WiringTestCase {
     }
 
     func testTheShareWindowOpensWithTheFilesAndNothingIsOpenedOrSentByIt() throws {
-        let files = [try file("a.txt"), try file("b.png")]
-        let share = try shareWindow(files)
+        let files = [try file("a.txt"), try file("b.png")], share = try shareWindow(files)
         settle()
         XCTAssertEqual(OpenedScreen.opened.count, 1)
         XCTAssertEqual(share.urls, files)
         XCTAssertEqual(share.messagesCount, 2)
         XCTAssertFalse(share.multipleSelection || share.mutableSelection || share.hasInteraction)
         XCTAssertEqual(share.limit, 1)
-        XCTAssertEqual(openings.count, 0)
-        XCTAssertEqual(sent.count, 0)
+        XCTAssertEqual([openings.count, sent.count], [0, 0])
     }
 
     func testNoFileOpensNoWindow() throws {
         XCTAssertFalse(ShareFilesObject.present([], in: try account()))
-        settle()
-        XCTAssertEqual(OpenedScreen.opened.count, 0)
+        settle(); XCTAssertEqual(OpenedScreen.opened.count, 0)
     }
 
     func testChoosingAChatOpensItWithTheFilesWaitingForTheSendButton() throws {
-        let files = [try file("a.txt"), folderOfFiles.appendingPathComponent("gone.png")]
-        let share = try shareWindow(files)
+        let files = [try file("a.txt"), folderOfFiles.appendingPathComponent("gone.png")], share = try shareWindow(files)
         var finished = false
         _ = share.perform(to: [chat, PeerId(7)], threadId: nil).start(completed: { finished = true })
         waitUntil("The chat opens") { finished && openings.count == 1 }
@@ -70,6 +61,15 @@ final class ShareFilesTests: WiringTestCase {
         XCTAssertEqual(sent.count, 0)
     }
 
+    func testRejectedFilesKeepThePickerOpen() throws {
+        AppActions.register(.featureFileSizeLimitExceed) { _, size in size <= 1 }
+        for url in [folderOfFiles.appendingPathComponent("gone.txt"), try file("large")] {
+            var error: String?
+            _ = ShareFilesObject(try account(), urls: [url]).perform(to: [chat], threadId: nil).start(error: { error = $0 }, completed: { XCTFail("closed") })
+            waitUntil("the file is refused") { error?.isEmpty == false }
+            XCTAssertTrue(openings.isEmpty && sent.isEmpty)
+        }
+    }
     func testOnlyChatsThatTakeFilesAreOffered() throws {
         func channel(flags: TelegramChannelFlags = [], banned: TelegramChatBannedRightsFlags = []) -> TelegramChannel {
             TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member,

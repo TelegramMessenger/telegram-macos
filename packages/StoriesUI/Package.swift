@@ -13,7 +13,7 @@ let creationPackages = ["InputView", "SharedCore", "TelegramRust", "TelegramThem
 let rules: [Target] = [
     .target(name: "StoryViewerPolicy"),
     .testTarget(name: "StoryViewerPolicyTests", dependencies: ["StoryViewerPolicy"]),
-    .target(name: "StoryRules", dependencies: [.product(name: "LoomCore", package: "Loom"), "PlatformServices"]),
+    .target(name: "StoryRules", dependencies: [.product(name: "LoomCore", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "StoryRulesTests", dependencies: ["StoryRules", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
                 linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
 ]
@@ -26,7 +26,7 @@ let creation: [Target] = [
         "StoryCreation", .product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
     ] + (["InputView", "SharedCore", "TelegramUtils"] + (portableOnly ? [] : ["LoomAppKit"])).map { .product(name: $0, package: $0) }, exclude: portableOnly ? macOnlyTests : []),
 ]
-let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")]
+let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")]
 
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let whole = !portableOnly || !engine.isEmpty
@@ -76,6 +76,6 @@ let package = Package(
     name: "StoriesUI",
     platforms: portableOnly ? nil : [.macOS(.v10_13)],
     products: whole ? [.library(name: "StoriesUI", targets: ["StoriesUI"])] : [],
-    dependencies: shared + (whole ? systemPackages + (["LoomTelegram", "InputView", "TelegramCoreBackend", "TelegramRust"] + screenPackages).map { .package(name: $0, path: "../" + $0) } : []),
+    dependencies: shared + (whole ? systemPackages + (["LoomTelegram", "InputView", "TelegramCoreBackend"] + screenPackages).map { .package(name: $0, path: "../" + $0) } : []),
     targets: rules + (whole ? creation + screens : [])
 )

@@ -145,8 +145,7 @@ on open(id) {
     if id == "modePushToTalk" { calls.setInputMode("pushToTalk") }
     if pending == "" && id == "resetLink" {
         if (await ui.ask(mergeRecord(removals.inviteLink(true, false), ["palette": "call"]))).ok {
-            calls.resetGroupLink()
-            ui.toast(l10n("VoiceChat.Settings.ResetLink.Success"))
+            emit("perform", "resetLink")
         }
     }
     if pending == "" && id == "revokeKey" { if (await ui.ask(["title": l10n("VoiceChat.RTMP.Revoke"), "text": l10n("VoiceChat.RTMP.Revoke.Info"), "ok": l10n("Alert.Yes"), "cancel": l10n("Alert.NO"), "palette": "call"])).ok { emit("revokeKey") } }
@@ -182,7 +181,10 @@ on perform(id) {
         pending = id
         try {
             if id == "end" { await calls.endGroup() }
-            else { await rtmp.revokeGroupKey() }
+            else if id == "resetLink" {
+                if (await calls.resetGroupLink()) == true { ui.toast(l10n("VoiceChat.Settings.ResetLink.Success")) }
+                else { ui.info(l10n("UnknownError")) }
+            } else { await rtmp.revokeGroupKey() }
             pending = ""
         } catch err {
             pending = ""
@@ -312,7 +314,7 @@ FormPage(ready: call.ready, sections: [
     ["hidden": call.isStream, "header": l10n("VoiceChat.Settings.Performance.Header"), "footer": l10n("VoiceChat.Settings.Performance.Desc"), "rows": [
         ["kind": "switch", "id": "noise", "title": l10n("VoiceChat.Settings.NoiseSuppression"), "on": call.noise]]],
     ["hidden": !isCreator() || call.isStream, "rows": [
-        ["kind": "action", "id": "resetLink", "title": l10n("VoiceChat.Settings.ResetLink")],
+        ["kind": "action", "id": "resetLink", "pending": pending == "resetLink", "title": l10n("VoiceChat.Settings.ResetLink")],
         ["kind": "action", "id": "end", "pending": pending == "end", "title": l10n("VoiceChat.Settings.End"), "color": "red"]]],
     ["hidden": !isCreator() || !call.isStream || credentials == nil, "header": l10n("VoiceChat.Settings.RTMP"), "footer": l10n("VoiceChat.RTMP.Info"), "rows": [
         ["kind": "credential", "id": "server-url", "title": l10n("VoiceChat.RTMP.ServerURL")],

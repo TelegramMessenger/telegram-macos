@@ -1054,7 +1054,7 @@ public class ChatListRowItem: ChatListRow {
                     if let removeFilterId { applySearchPeerFolderClickUpdate(context: context, filterId: removeFilterId, isIncluded: true, stateSignal: folderStateSignal |> map { $0.map { ($0.0, $0.1.listed) } }) }
                 case "clearHistory":
                     select(.clearHistory)
-                    if let mainPeer = peer, let resolvedPeer { clearHistory(context: context, peer: resolvedPeer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll, useLoomCaption: true) }
+                    if let mainPeer = peer, let resolvedPeer { clearHistory(context: context, peer: EnginePeer(resolvedPeer), mainPeer: EnginePeer(mainPeer), canDeleteForAll: canDeleteForAll, useLoomCaption: true) }
                 case let action:
                     runCommon(action)
                 }

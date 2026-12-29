@@ -23,22 +23,15 @@ extension StarGift.UniqueGift {
 }
 
 enum SelectColorStatusUpdate {
-    static func request(context: any AccountContextProtocol, peer: EnginePeer, status: PeerEmojiStatus?, gift: StarGift.UniqueGift?) -> Signal<Never, SelectColorSaveError> {
-        guard status != peer.emojiStatus else { return .complete() }
+    static func request(_ action: String?, context: any AccountContextProtocol, peer: EnginePeer, status: PeerEmojiStatus?, gift: StarGift.UniqueGift?) -> Signal<Never, SelectColorSaveError> {
         let engine = context.engine
-        let isAccount = peer.id == context.peerId && peer._asPeer() is TelegramUser
-        let isChannel = peer._asPeer() is TelegramChannel
-        guard isAccount || isChannel else { return .fail(.generic) }
-        guard let status else {
-            return isAccount
-                ? (engine.accountData.setEmojiStatusWithResult(file: nil, expirationDate: nil) |> mapError { _ in .generic })
-                : (engine.peers.updatePeerEmojiStatus(peerId: peer.id, fileId: nil, expirationDate: nil) |> mapError { _ in .generic })
-        }
-        switch status.content {
-        case let .emoji(fileId):
-            if isChannel {
-                return engine.peers.updatePeerEmojiStatus(peerId: peer.id, fileId: fileId, expirationDate: status.expirationDate) |> mapError { _ in .generic }
-            }
+        switch action {
+        case "none": return .complete()
+        case "channelEmoji":
+            return engine.peers.updatePeerEmojiStatus(peerId: peer.id, fileId: status?.fileId, expirationDate: status?.expirationDate) |> mapError { _ in .generic }
+        case "accountEmoji":
+            guard let status else { return engine.accountData.setEmojiStatusWithResult(file: nil, expirationDate: nil) |> mapError { _ in .generic } }
+            let fileId = status.fileId
             return context.inlinePacksContext.load(fileId: fileId)
                 |> then(.single(nil))
                 |> take(1)
@@ -47,11 +40,13 @@ enum SelectColorStatusUpdate {
                     guard let file, file.fileId.id == fileId, file.isCustomEmoji else { return .fail(.generic) }
                     return engine.accountData.setEmojiStatusWithResult(file: file, expirationDate: status.expirationDate) |> mapError { _ in .generic }
                 }
-        case let .starGift(id, _, _, _, _, _, _, _, _):
-            guard let gift, gift.id == id, (gift.owner?.peerId ?? gift.hostPeerId) == peer.id else { return .fail(.generic) }
-            return isAccount
-                ? (engine.accountData.setStarGiftStatusWithResult(starGift: gift, expirationDate: status.expirationDate) |> mapError { _ in .generic })
-                : (engine.peers.updatePeerStarGiftStatus(peerId: peer.id, starGift: gift, expirationDate: status.expirationDate) |> mapError { _ in .generic })
+        case "accountGift":
+            guard let gift else { return .fail(.generic) }
+            return engine.accountData.setStarGiftStatusWithResult(starGift: gift, expirationDate: status?.expirationDate) |> mapError { _ in .generic }
+        case "channelGift":
+            guard let gift else { return .fail(.generic) }
+            return engine.peers.updatePeerStarGiftStatus(peerId: peer.id, starGift: gift, expirationDate: status?.expirationDate) |> mapError { _ in .generic }
+        default: return .fail(.generic)
         }
     }
 }

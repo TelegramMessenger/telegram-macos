@@ -12,7 +12,6 @@ import InputDataUI
 import LoomCore
 import AppAnalytics
 import ChatModeTypes
-import HostedRows
 import TelegramMedia
 
 public protocol PeerInfoStoryMediaController: PeerMediaMyStoriesPage {
@@ -33,7 +32,6 @@ public enum PeerInfoUIHooks {
     public static var addBotAsMember: (any AccountContextProtocol, Peer, Peer, @escaping (PeerId) -> Void, @escaping (String) -> Void) -> Void = { _, _, _, _, _ in }
 
     public static var openForum: (PeerId, Bool, any AccountContextProtocol) -> Void = { _, _, _ in }
-    public static var makeBotProfileWidgetRow: (NSSize, AnyHashable, any AccountContextProtocol, TelegramUser, BotProfileWidget, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> HostedRowItem? = { _, _, _, _, _, _ in nil }
 
     public static func install() {
         MediaPlayerAudioFeatureHooks.install { MediaPlayerAudioFeatureTap() }

@@ -71,6 +71,7 @@ mod text_runs;
 mod studio_rank;
 mod compact_stream;
 mod caption_offsets;
+mod clipboard_latin;
 mod agent_markup;
 mod linux_mime;
 mod canvas_strokes;
@@ -103,6 +104,8 @@ mod gift_background;
 mod formulas;
 mod storage_order;
 mod wav_pcm;
+mod formula_raster;
+mod plugin_contrast;
 mod draft_format;
 mod draft_marks;
 mod page_tables;
@@ -340,6 +343,8 @@ loom_bridge::border! {
     fill telegram_text_emoji_ranges = text_runs::emoji_ranges;
     fill telegram_widget_menu_ascii_titles = telegram_widget_render_wire::ascii_menu_title_wire;
     fill telegram_caption_offsets = caption_offsets::map;
+    fill telegram_formula_raster = formula_raster::raster;
+    fill telegram_plugin_composer_choice = plugin_contrast::map;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
     fill telegram_message_preview_conceal = message_preview::conceal;
@@ -363,6 +368,7 @@ loom_bridge::border! {
     answer telegram_sticker_key_paths = sticker::key_paths;
     answer telegram_formula_font = formulas::font;
     answer telegram_formula_draw = formulas::draw;
+    answer telegram_clipboard_latin1 = clipboard_latin::decode;
 }
 
 mod design_review;

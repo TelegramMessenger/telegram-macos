@@ -148,3 +148,27 @@ test "An audience changed on another device is shown instead of the own one, and
     expectCall("ui.info", args: ["The audience of this story was changed on another device, so your changes were not saved. Review it and try again."], count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "The picker applies only its changes to the latest Close Friends" {
+    scenario("audience")
+    handle("editAudience", args: ["friends"])
+    handle("peoplePicked", args: [["alice", "bob"]])
+    expectCall("stories.saveAudience", args: ["friends", ["chris", "bob"]], count: 1)
+}
+
+test "Unchanged selections need no replacement after a remote change" {
+    scenario("audience")
+    handle("editAudience", args: ["friends"])
+    set(account: ["friends": [["id": "chris"]], "hidden": [:]])
+    handle("peoplePicked", args: [["alice"]])
+    expectCall("stories.friendsAudience", count: 1)
+    expectCall("stories.saveAudience", count: 0)
+}
+
+test "A removal uses the membership shown when the picker opened" {
+    scenario("audience")
+    set(account: ["friends": [["id": "chris"]], "hidden": [:]])
+    handle("editAudience", args: ["friends"])
+    handle("peoplePicked", args: [["bob"]])
+    expectCall("stories.saveAudience", args: ["friends", ["bob"]], count: 1)
+}

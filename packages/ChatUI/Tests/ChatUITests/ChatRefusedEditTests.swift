@@ -25,9 +25,7 @@ private final class EditRequests {
 
     private let info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)
 
-    func answer(_ error: String) {
-        for request in held.swap([]) { refuse(request, error) }
-    }
+    func answer(_ error: String) { held.swap([]).forEach { refuse($0, error) } }
 
     func refuse(_ request: NetworkEngineRequest, _ error: String = "MESSAGE_EDIT_TIME_EXPIRED") {
         request.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: error), info: info)))
@@ -45,16 +43,11 @@ private extension OpenChat {
         chat.chatInteraction.beginEditingMessage(write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id)) })
     }
 
-    func write(_ text: String) {
-        chat.chatInteraction.update { $0.updatedInterfaceState { state in
-            state.editState == nil ? state.withUpdatedInputState(ChatTextInputState(inputText: text)) : state.updatedEditState { $0?.withUpdated(state: ChatTextInputState(inputText: text)) }
-        } }
-    }
+    func write(_ text: String) { chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(.init(inputText: text)) } } }
 
     func submit(_ id: Int32, _ text: String, to requests: EditRequests) {
         let sent = requests.held.with { $0.count }
-        begin(id)
-        write(text)
+        begin(id); write(text)
         chat.chatInteraction.sendMessage(false, nil, nil)
         XCTAssertNil(edited)
         XCTAssertTrue(reach { requests.held.with { $0.count } == sent + 1 })
@@ -70,8 +63,7 @@ private extension OpenChat {
         var isEmpty = false
         let watch = (context.account.pendingUpdateMessageManager.updatingMessageMedia |> deliverOnMainQueue).start(next: { isEmpty = $0.isEmpty })
         XCTAssertTrue(reach { isEmpty })
-        watch.dispose()
-        settle()
+        watch.dispose(); settle()
     }
 }
 
@@ -343,18 +335,26 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnEditKeepsItsLinkPreviewAboveInAnotherChatAndAfterARestart() throws {
-        let (chat, requests) = try openLink(), account = chat.context.peerId, edits = RefusedEdits()
-        for peer in [boris, anna] {
-            chat.close()
-            chat.open(peer)
+        let (chat, requests) = try openLink(), account = chat.context.peerId, interaction = chat.chat.chatInteraction
+        func restored() -> ChatInterfaceState? {
+            let edits = RefusedEdits()
+            edits.restore(account, from: chat.context.account.postbox)
+            XCTAssertTrue(chat.reach { edits.next(in: interaction.editPlace, over: .init()) != nil })
+            return edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: account)?.reopened(in: .init())
         }
+        for peer in [boris, anna] { chat.close(); chat.open(peer) }
         XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
-        chat.write("read https://example.org/rig")
+        for below in [true, false] {
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(below).withUpdatedLargeMedia(below ? nil : true) } }
+            ChatUnfinishedEdits.store()
+            let draft = try XCTUnwrap(restored()?.editState)
+            XCTAssertEqual(draft.linkBelowMessage, below)
+            XCTAssertEqual(draft.largeMedia, below ? nil : true)
+        }
+        interaction.update { $0.updatedInterfaceState { $0.withUpdatedLargeMedia(nil).withUpdatedInputState(.init(inputText: "read https://example.org/rig")) } }
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { requests.held.with { $0.first?.payload[6] } == 1 })
-        edits.restore(account, from: chat.context.account.postbox)
-        XCTAssertTrue(chat.reach { edits.next(in: chat.chat.chatInteraction.editPlace, over: .init()) != nil })
-        XCTAssertEqual(edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: account)?.reopened(in: .init()).effectiveLinkBelowMessage, false)
+        XCTAssertEqual(restored()?.effectiveLinkBelowMessage, false)
     }
 
     func testAnEditShowsNoPageOfARemovedLink() throws {

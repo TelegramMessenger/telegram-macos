@@ -5,8 +5,6 @@ import Foundation
 import InputDataUI
 import InputView
 import Localization
-import LoomCore
-import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -17,10 +15,7 @@ import TelegramUtils
 public final class ShareFilesObject: ShareChatPicker {
     public let urls: [URL]
 
-    public init(_ context: any AccountContextProtocol, urls: [URL]) {
-        self.urls = urls
-        super.init(context, limit: 1)
-    }
+    public init(_ context: any AccountContextProtocol, urls: [URL]) { self.urls = urls; super.init(context, limit: 1) }
 
     public override var multipleSelection: Bool { false }
     public override var mutableSelection: Bool { false }
@@ -32,11 +27,15 @@ public final class ShareFilesObject: ShareChatPicker {
 
     public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
         guard let peerId = peerIds.first else { return .complete() }
-        return Signal { [context, urls] subscriber in
+        return pickedFiles(urls) |> deliverOnMainQueue |> castError(String.self) |> mapToSignal { [context, urls] files in
+            let read = files.compactMap { $0 }.filter { !$0.isEmpty }
+            if read.isEmpty { return .fail(refusedFilesTexts(Array(zip(urls, files))).joined(separator: "\n")) }
+            guard read.contains(where: { AppActions.perform(.featureFileSizeLimitExceed, context, $0.size) != false }) else {
+                return .fail(translate(key: "App.MaxFileSizeNew", [String.prettySized(with: context.limit(.uploadBytes), afterDot: 0, round: true)]))
+            }
             context.openChat(.peer(peerId), action: .files(list: urls.map(\.path), behavior: .automatic))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(.mainQueue())
+            return .complete()
+        }
     }
 
     @discardableResult

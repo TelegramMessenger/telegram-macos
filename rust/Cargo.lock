@@ -614,6 +614,13 @@ name = "telegram-folder-badges"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-formula-raster"
+version = "0.1.0"
+dependencies = [
+ "path-raster",
+]
+
+[[package]]
 name = "telegram-formulas"
 version = "0.1.0"
 dependencies = [
@@ -1046,6 +1053,7 @@ dependencies = [
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
+ "telegram-clipboard-format",
  "telegram-clipboard-pictures",
  "telegram-compact-rows",
  "telegram-currency-format",
@@ -1064,6 +1072,7 @@ dependencies = [
  "telegram-export-archive",
  "telegram-export-text",
  "telegram-folder-badges",
+ "telegram-formula-raster",
  "telegram-formulas",
  "telegram-frame-pixels",
  "telegram-frost-mask",
@@ -1105,6 +1114,7 @@ dependencies = [
  "telegram-picture-filters",
  "telegram-pixel-buffer",
  "telegram-plain-pictures",
+ "telegram-plugin-composer",
  "telegram-png-pixels",
  "telegram-png-writer",
  "telegram-poll-rules",

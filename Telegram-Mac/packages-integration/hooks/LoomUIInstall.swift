@@ -27,9 +27,7 @@ private var loomScreenOverrides: URL? {
     }
     return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("Telegram Loom Screens")
     #else
-    var flavour = Bundle.main.infoDictionary?["TGLoomFlavour"] as? String ?? "app"
-    if flavour.isEmpty || !flavour.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) { flavour = "app" }
-    return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("Telegram Loom Customizations", isDirectory: true).appendingPathComponent(flavour, isDirectory: true)
+    return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first.map(AppStamp().customizations(in:))
     #endif
 }
 

@@ -197,12 +197,12 @@ public final class ChatEditState: ValueEquatable {
         )
     }
 
-    public var hasUnsavedChanges: Bool {
-        let opened = ChatEditState(message: message)
-        return editMedia != .keep || invertMedia != opened.invertMedia || changesText
-            || linkBelowMessage != opened.linkBelowMessage || largeMedia != opened.largeMedia
+    var changesDraft: Bool {
+        let preview = message.webpagePreviewAttribute
+        return changesText || linkBelowMessage == (preview?.leadingPreview ?? false) || largeMedia != preview?.forceLargeMedia
             || (disableUrlPreview != nil && message.media.contains { $0 is TelegramMediaWebpage })
     }
+    public var hasUnsavedChanges: Bool { editMedia != .keep || invertMedia != message.invertMedia || changesDraft }
 
     public func withUpdatedMedia(_ media: Media, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
         if media === originalMedia, self.editedData == nil, editedData == nil { return self }
@@ -247,7 +247,7 @@ public enum ChatUnfinishedEdits {
     }
 
     public static func store() {
-        for kept in all.with({ $0 }) where kept.edit.edit.changesText { kept.postbox.map { RefusedEdits.shared.keep(kept.edit, in: $0) } }
+        for kept in all.with({ $0 }) where kept.edit.edit.changesDraft { kept.postbox.map { RefusedEdits.shared.keep(kept.edit, in: $0) } }
     }
 }
 

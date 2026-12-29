@@ -188,7 +188,7 @@ final class AuthorizedApplicationContext: NSObject {
             guard let chat = ChatController.binding(context.bindings.rootNavigation().controller), panes.hasSelectedChat,
                   peer == nil || peer == TelegramLoomPlugins.pluginPeer(chat.chatInteraction.peerId) else { return false }
             loomPluginDock = TelegramLoomPluginDockPane(content) { [weak self] in
-                if let self { TelegramLoomPlugins.closeDock(self.context) }
+                if let self { TelegramLoomPlugins.existing(self.context)?.interface.panels.closeDocked() }
             }
             loomPluginDockOwner = chat.page
         } else {
@@ -206,12 +206,13 @@ final class AuthorizedApplicationContext: NSObject {
             split.setTrailing(pane: loomPluginDock, width: 320, minimumLeadingWidth: .greatestFiniteMagnitude, animated: animated, overlayWhenNarrow: true, replacementIsPop: replacementIsPop, owner: owner)
             return true
         }
-        if panes.hasSelectedChat, let chat = ChatController.binding(root), TelegramLoomPlugins.retargetDock(context, peer: chat.chatInteraction.peerId) {
+        let panels = TelegramLoomPlugins.existing(context)?.interface.panels
+        if panes.hasSelectedChat, let chat = ChatController.binding(root), panels?.retargetDocked(.sidePanel(TelegramLoomPlugins.pluginPeer(chat.chatInteraction.peerId))) == true {
             loomPluginDockOwner = chat.page
             split.setTrailing(pane: loomPluginDock, width: 320, minimumLeadingWidth: .greatestFiniteMagnitude, animated: animated, overlayWhenNarrow: true, replacementIsPop: replacementIsPop, owner: root)
             return true
         }
-        TelegramLoomPlugins.closeDock(context)
+        panels?.closeDocked()
         return self.loomPluginDock == nil
     }
 

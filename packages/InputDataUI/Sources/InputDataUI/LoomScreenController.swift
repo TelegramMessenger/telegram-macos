@@ -444,6 +444,11 @@ extension LoomView {
     }
 }
 public enum LoomScreenCatalog {
+    public static let bundledSources: [String: URL] = Dictionary(
+        bundledScreens().filter { $0.url.pathExtension == "loom" }.map { ($0.id, $0.url) },
+        uniquingKeysWith: { first, _ in first }
+    )
+
     static func bundles(in root: URL) -> [URL] {
         let files = try? FileManager.default.contentsOfDirectory(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
         return (files ?? []).filter { ["bundle", "resources"].contains($0.pathExtension) }
@@ -1135,8 +1140,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if let height = (sizingSection ?? sizingTab)?.listHeight { return height > 0 ? height + max(0, (contentBarFrame(.zero)?.maxY ?? 0) - LoomModals.metric("headerHeight", screen: screenId)) : 0 }
         let measure = meta["measureOutsideScrollState"]?.asString.flatMap { loomView?.value(of: $0) }
         guard let loomView, let scroll = measure?.asString.flatMap({ loomView.element(id: $0) }).flatMap({ $0.kind == .scroll ? $0 : nil }) ?? loomView.firstScroll() else { return 0 }
-        let content = scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom
-        return content + (measure?.isTruthy == true ? max(0, loomView.bounds.height - scroll.frame.height) : 0)
+        let outside = measure?.isTruthy == true ? loomView.heightOutside(scroll) : 0
+        return outside + scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom
     }
     open override func viewDidResized(_ size: NSSize) {
         super.viewDidResized(size)

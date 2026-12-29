@@ -146,8 +146,6 @@ public class FastSettings {
     
     public static func checkSendingAbility(for event: PlatformInputEvent) -> Bool { event.isReturn(withCommand: sendingType == .cmdEnter) }
     
-    /// What one account chose about a chat: two accounts can be in the same chat. A choice stored before
-    /// the account was part of the key goes to the account that asks for it first, and the old key goes.
     private static func chatKey(_ name: String, account: PeerId) -> String {
         let defaults = UserDefaults.settings, key = "\(name)_\(account.toInt64())"
         if let old = defaults.object(forKey: name) {
@@ -217,7 +215,6 @@ public class FastSettings {
     private static var chosenScale: Int? { UserDefaults.settings.object(forKey: scaleKey) as? Int }
     private static let desktopScale = Atomic(value: 100)
 
-    /// The scale of a person who has chosen none: the desktop's "Large Text", in the steps of the app's own scale.
     public static func followDesktopTextScale(_ factor: Double) {
         let percent = factor.isFinite ? Int((min(max(factor, 0.5), 2) * 20).rounded()) * 5 : 100
         _ = desktopScale.swap(percent)

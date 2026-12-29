@@ -1,6 +1,6 @@
+import TelegramCore
 import Foundation; import PlatformServices
 import TelegramContext
-import Postbox
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -60,7 +60,7 @@ final class WalletLoomPublisher {
 
 @available(macOS 10.15, *)
 extension LoomLibraries {
-    static func walletNavigation(context: any AccountContextProtocol, wallet: WalletContext, peer: Peer, media: WalletCardMedia) -> LoomLibraries {
+    static func walletNavigation(context: any AccountContextProtocol, wallet: WalletContext, peer: EnginePeer, media: WalletCardMedia) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         libraries.bind.app.openWallet { _ in showWallet(context: context, walletContext: wallet, for: context.window) }
         libraries.bind.app.walletSend { _ in showWalletSendMoney(context: context, walletContext: wallet, peer: peer) }

@@ -15,21 +15,23 @@ state preview = ["status": "loading", "wallpaper": nil, "slug": "", "linkPrefix"
 
 func themeLink(preview) = preview.linkPrefix + "addtheme/" + preview.slug
 
+func previewStatus() = preview.prepared == nil ? preview.status : preview.prepared ? "ready" : preview.finished ? "failed" : "loading"
+func previewRevision() = preview.revision ?? (preview.prepared ? 1 : 0)
 func rgbHex(rgb) = "#" + padStart(hex(rgb), 6, "0")
-func previewImageName(mode) = "\(preview.imagePrefix)\(mode):\(preview.revision)"
+func previewImageName(mode) = "\(preview.imagePrefix)\(mode):\(previewRevision())"
 
 func shownChat() = [bubbled, chatPreview.sample()]
 
 on change(name) {
     if name == "preview" { ui.publish(shownChat()) }
-    if name == "preview" && preview.status == "failed" {
+    if name == "preview" && previewStatus() == "failed" {
         ui.done()
         ui.info(l10n("UnknownError"))
     }
 }
 
 on apply() {
-    if preview.status == "ready" {
+    if previewStatus() == "ready" {
         account.applyThemePreview(bubbled)
         ui.done()
     }

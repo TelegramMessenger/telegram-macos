@@ -85,7 +85,7 @@ public func hiddenChatsVisibleHistory(context: any AccountContextProtocol, peerI
     |> map { view, main -> [Message] in
         var ids = Set<MessageId>()
         return (view.0.entries.map(\.message) + main.filter { threadId == nil || $0.threadId == threadId }).filter { message in
-            return hiddenChatsContext.isVisibleWithoutHistory(message, floor: floor) && ids.insert(message.id).inserted
+            return hiddenChatsContext.isVisibleWithoutHistory(message.id, timestamp: message.timestamp, floor: floor) && ids.insert(message.id).inserted
         }
     }
 }

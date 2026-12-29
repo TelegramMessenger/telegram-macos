@@ -87,10 +87,10 @@ extension AIAssistantChats {
 
     public func share(text: String, to id: Int32, comment: String) {
         let contents = self.contents(id)
-        if comment.isEmpty, let openWithDraft = AIAssistantChats.openWithDraft {
+        if comment.isEmpty, let present = AIAssistantChats.open {
             select(id)
             changed()
-            openWithDraft(context, contents, text)
+            present(context, contents, true, text)
             return
         }
         open(id)

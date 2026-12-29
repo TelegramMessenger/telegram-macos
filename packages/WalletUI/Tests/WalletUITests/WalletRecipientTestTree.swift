@@ -3,7 +3,6 @@ import LoomCompiler
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import TelegramCore
 import WalletContext
 @testable import WalletUI
@@ -28,8 +27,8 @@ struct WalletRecipientTestTree {
     let ids: [String]
     let texts: [String]
 
-    var peers: [PeerId] {
-        return ids.filter { $0.hasPrefix("peer.") }.compactMap { Int64($0.dropFirst(5)) }.map { PeerId($0) }
+    var peers: [EnginePeer.Id] {
+        return ids.filter { $0.hasPrefix("peer.") }.compactMap { Int64($0.dropFirst(5)) }.map { EnginePeer.Id($0) }
     }
 
     init(_ state: RecipientFixture, query: String? = nil, strings: [String: String] = [:]) throws {

@@ -100,6 +100,11 @@ func selectedSection() = destination.ownProfile ? accountProfileRow() : destinat
     : (sections[destination.screen] ?? (startsWith(destination.screen, "business.") ? "business" : parentSection()))
 
 
+func statusWidth(peer, big) {
+    let mark = nameMark.presentation(nameMark.mask([...peer, "emojiStatus": peer.emojiStatus ?? (peer.emojiStatusId != nil)], false))
+    return peer.markWidth ?? (mark.shown ? (big ? mark.bigWidth : mark.smallWidth) : 0)
+}
+
 func statusImage(peer, big) {
     let flags = "\(peer.premium == true ? 1 : 0)-\(peer.verified == true ? 1 : 0)-\(peer.scam == true ? 1 : 0)-\(peer.fake == true ? 1 : 0)"
     let emoji = "\(peer.emojiStatusId ?? "")-\(peer.emojiStatusExpiry ?? "")"
@@ -331,6 +336,19 @@ on scrollUp(clicks, support) {
         settingsRoot.open("scrollToTop")
     }
 }
+on searchFocusChanged(focused, responder, animated) {
+    if hasResponder != responder {
+        hasResponder = responder
+        settingsRoot.searchResponder(responder)
+    }
+    if searching != focused {
+        searchFade = animated
+        searching = focused
+        marked = ""
+        ui.structuralAnimation(focused ? 0 : 0.2)
+        settingsRoot.search(focused, query, responder)
+    }
+}
 on searchEscape(focused, hasQuery, editor, back) {
     let action = data.modal || back ? (editor || focused || searching || hasQuery ? "searchClearAndDismiss" : nil)
         : editor ? "searchClearAndDismiss" : !focused ? "searchFocus" : hasQuery ? "searchDismiss" : nil
@@ -557,15 +575,16 @@ component SectionRow(id, title, image, active = "", value = "", trailing = "", a
 
 component AccountRow(a, isCurrent = false) {
     let trust = nameMark.trust(a)
+    let markWidth = statusWidth(a, false)
     let name = a.user == nil ? a.title : people.shortName(a.user)
     let title = a.testing ? name + " [🤖]" : name
     RowSurface(variant: .account) {
         Avatar(image: a.avatar, size: 28)
         HStack(spacing: 0, alignment: .top) {
             ListRowTitle(text: title).lineLimit(1)
-            if a.markWidth > 0 {
-                Media(statusImage(a, false)).frame(width: a.markWidth, height: 16)
-                    .margin(leading: 2, trailing: 25 - 2 - a.markWidth).offsetY(1).id("account-status:\(a.id)")
+            if markWidth > 0 {
+                Media(statusImage(a, false)).frame(width: markWidth, height: 16)
+                    .margin(leading: 2, trailing: 25 - 2 - markWidth).offsetY(1).id("account-status:\(a.id)")
             }
         }.margin(leading: 10)
         Spacer()
@@ -588,22 +607,23 @@ component AccountHeader(header) {
     let active = selected == headerId
     let details = contactDetails(header)
     let title = people.longName(header.user)
-    let mark = header.markWidth > 0
+    let markWidth = statusWidth(header, true)
+    let mark = markWidth > 0
     AccountCover(active: active, rounded: roundedCards(), story: hasStory, next: "icon.headerNext") {
         slot title(role, aligned) {
             HStack(spacing: 0, alignment: .top) {
                 Label(text: title, role: role, tone: active ? "onAccent" : "primary").lineLimit(1).margin(top: mark && aligned != true ? 6 : 0).accessibility(role: "none").id("info-name")
                 if mark {
                     let image = statusImage(header, true) + (active ? ":selected" : "")
-                    let trailing = 45 - 3 - header.markWidth
+                    let trailing = 45 - 3 - markWidth
                     let bounce = statusBounce
                     let bounceScale = bounce > 0 ? [0.1, 0.183, 0.3636, 0.5662, 0.7467, 0.8854, 0.9785, 1.0318, 1.0549, 1.0581, 1.0501, 1.0375, 1.0245, 1.0135, 1.0053, 1.0001, 0.9973, 0.9962, 0.9963, 0.997, 0.9978, 0.9986, 0.9993, 0.9998, 1] : []
                     if header.premium {
-                        Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).pressOpacity(1)
+                        Media(image).frame(width: markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).pressOpacity(1)
                             .onTap { emit("open", "info-status") }.accessibility(statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), role: "button")
                             .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
                     } else {
-                        Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3)
+                        Media(image).frame(width: markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3)
                             .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
                     }
                 }
@@ -825,7 +845,7 @@ component SettingsHeader() {
     SettingsRootHeader(title: l10n("AccountViewController.Title"), hasCover: data.header != nil, modal: data.modal, sidebar: sidebar, smooth: backingScale == 1, searching: searching || query != "", scrolled: settingsOffset > 0) {
         BorderedSearchInput(text: $query)
             .frame(height: 30).fillWidth().id("search")
-            .onChange { settingsRoot.search(searching, newValue, hasResponder) }
+            .onChange { emit("cancelSettingsSearch") }
             .onChange(of: query) {
                 marked = ""
                 if searching && query != "" && searchInput.items != nil && searchInput.recentIds == nil {
@@ -833,19 +853,7 @@ component SettingsHeader() {
                     resultRounds = resultRounds + 1
                 }
             }
-            .onFocus {
-                if hasResponder != responder {
-                    hasResponder = responder
-                    settingsRoot.searchResponder(responder)
-                }
-                if searching != focused {
-                    searchFade = animated
-                    searching = focused
-                    marked = ""
-                    ui.structuralAnimation(focused ? 0 : 0.2)
-                    settingsRoot.search(focused, query, responder)
-                }
-            }
+            .onFocus { emit("searchFocusChanged", focused, responder, animated) }
     }
 }
 

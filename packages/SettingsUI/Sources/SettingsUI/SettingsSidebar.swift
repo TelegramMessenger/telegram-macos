@@ -66,7 +66,8 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             data.pollNotificationStatus.set(false)
             screen.window?.removeAllHandlers(for: screen)
             root.viewWillDisappear()
-        case "focus": _ = root.focusSearch(animated: true, text: args.first?.asString)
+        case "focus": root.focusSearch(text: args.first?.asString)
+        case "cancelSettingsSearch": data.searchRequest.set(nil)
         case "scroll": screen.handle("scrollUp", [.int(Platform.current.input.currentEvent?.clickCount ?? 0), .bool(context.isSupport)], directInput: true)
         default: break
         }
@@ -80,10 +81,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         return navigation
     }
     let images: SettingsRootImages
-    private var isSearching = false
     private let searchKeyboard = SettingsSearchKeyboard()
     private let sidebarDisposable = MetaDisposable()
-    private var folders: Value = .null
     private lazy var backing = PlatformWindowWatch([.scale]) { [weak self] _ in self?.updateBackingScale() }
     private var headerVideo: TelegramMediaImage.VideoRepresentation?
     private var statusEffectSeq = 0
@@ -163,7 +162,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         screen.layers = { [weak self] element in
             self?.videoLayer(element) ?? self?.statusLayer(element)
         }
-        screen.set("folders", folders)
         self.screen = screen
         updateBackingScale()
     }
@@ -177,9 +175,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             ])
         }
         sidebarDisposable.set((preferences |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] folders in
-            guard let self else { return }
-            self.folders = folders
-            self.screen?.set("folders", folders)
+            self?.screen?.set("folders", folders)
         }))
     }
 
@@ -233,13 +229,10 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         return view.searchField(for: element)
     }
 
-    func focusSearch(animated: Bool, text: String? = nil) -> Bool {
-        guard let field = searchField else { return false }
-        screen?.set("searchAnimated", .bool(animated))
-        defer { screen?.set("searchAnimated", .bool(true)) }
-        field.change(state: .focus, animated: animated)
+    func focusSearch(text: String? = nil) {
+        guard let field = searchField else { return }
+        field.change(state: .focus, animated: true)
         if let text { field.setString(text) }
-        return true
     }
 
     func handleEscape() -> KeyHandlerResult {
@@ -266,8 +259,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     func search(focused: Bool) {
         data.searchRequest.set(nil)
-        guard focused != isSearching else { return }
-        isSearching = focused
         if focused {
             Analytics.shared.screens.showStandalone(.settingsSearch, owner: self, context: screen?.analyticsContext)
         } else {
@@ -293,9 +284,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     deinit {
         sidebarDisposable.dispose()
         peerPhotosDisposable.dispose()
-        if isSearching {
-            Analytics.shared.screens.hideStandalone(owner: self)
-        }
+        Analytics.shared.screens.hideStandalone(owner: self)
         for disposable in unreadDisposables.values {
             disposable.dispose()
         }
@@ -395,7 +384,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         case "developer":
             LoomScreens.open("settings.developer", context: context, presentation: .push)
         case "searchFocus":
-            _ = focusSearch(animated: true)
+            focusSearch()
         case "searchDismiss":
             searchField?.cancel(true)
         case "searchClearAndDismiss":
@@ -425,7 +414,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
     }
 
-    private func peerFields(_ peer: Peer, account: Account, big: Bool) -> [String: Value] {
+    private func peerFields(_ peer: Peer, account: Account) -> [String: Value] {
         let id = account.id.int64
         images.avatars(for: account).update([peer])
         let status = peer.emojiStatus
@@ -435,7 +424,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "emojiStatusId": status.map { .string(String($0.fileId)) } ?? .null,
             "emojiStatusExpiry": status?.expirationDate.map { .int(Int($0)) } ?? .null,
             "statusKey": .string("\(id):\(peer.id.toInt64())"),
-            "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, big, left: false)?.width ?? 0)),
         ]
         if case let .starGift(giftId, _, _, _, _, innerColor, _, _, _)? = status?.content {
             fields["emojiStatusGiftId"] = .string(String(giftId))
@@ -450,7 +438,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     private func headerRecord(_ peer: TelegramUser) -> Value {
-        var fields = peerFields(peer, account: context.account, big: true)
+        var fields = peerFields(peer, account: context.account)
         fields["emojiStatus"] = .bool(peer.emojiStatus != nil)
         fields["video"] = .string(headerVideo?.resource.id.stringRepresentation ?? "")
         fields["story"] = storyRecord()
@@ -460,7 +448,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     private func accountRecord(_ info: AccountWithInfo) -> Value {
         let id = info.account.id.int64
-        var fields = peerFields(info.peer, account: info.account, big: false)
+        var fields = peerFields(info.peer, account: info.account)
         if unreadDisposables[id] == nil {
             unreadDisposables[id] = (AppActions.perform(.featureAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
                 self?.setUnreadCount(count, account: id)

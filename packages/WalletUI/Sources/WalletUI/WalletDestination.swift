@@ -1,7 +1,6 @@
 import AppAnalytics
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 import TelegramUtils
 import TelegramContext
@@ -52,7 +51,7 @@ public final class WalletDestination: LoomBoundLibrary {
         return walletUIWindow(context, modal)
     }
 
-    func openSendStep(_ address: String?, _ publicKey: Data?, _ peer: Peer?, _ isTypedRecipient: Bool, amount: Int64?, comment: String?) {
+    func openSendStep(_ address: String?, _ publicKey: Data?, _ peer: EnginePeer?, _ isTypedRecipient: Bool, amount: Int64?, comment: String?) {
         guard sendPage == nil, let modal else {
             return
         }
@@ -93,7 +92,7 @@ public final class WalletDestination: LoomBoundLibrary {
 
     func open(_ address: String?, _ key: Data?, _ peer: EnginePeer?, _ typed: Bool, _ amount: Int64?, _ comment: String?) {
         switch mode {
-        case .transfer: openSendStep(address, key, peer?._asPeer(), typed, amount: amount, comment: comment)
+        case .transfer: openSendStep(address, key, peer, typed, amount: amount, comment: comment)
         case let .collectible(item): if let address { openCollectiblePreview(address, peer, item) }
         }
     }

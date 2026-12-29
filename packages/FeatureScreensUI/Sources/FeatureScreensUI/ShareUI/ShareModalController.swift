@@ -199,7 +199,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
 
     func strangers(_ remote: [RenderedPeer], query: String) -> [RenderedPeer] {
         let hidden = HiddenChatsContext.context(for: context.account).current
-        return remote.filter { $0.peer.map { hidden.showsAsStranger($0, query: query) && canDisplaySharePeer(hiddenChatsStrangerPeer($0), share: share) } ?? false }
+        return remote.filter { $0.peer.map { hidden.showsAsStranger($0.id, addressName: $0.addressName, query: query) && canDisplaySharePeer(($0 as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? $0, share: share) } ?? false }
     }
 
     private func requirePremium(_ peerId: PeerId, _ text: String, _ button: String) {

@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -10,7 +9,7 @@ import WalletContext
 
 @available(macOS 10.15, *)
 final class WalletLookup {
-    private typealias Results = (peers: [EnginePeer], addresses: [PeerId: String]?)
+    private typealias Results = (peers: [EnginePeer], addresses: [EnginePeer.Id: String]?)
     private typealias Destination = WalletContext.ResolvedTransferRecipient
     private let engine: TelegramEngine
     private let visibility: Signal<LoomTelegramReadVisibility, NoError>
@@ -19,7 +18,7 @@ final class WalletLookup {
     private let lifetime = DisposableSet(), search = MetaDisposable(), selection = MetaDisposable()
     private var recent: Results = ([], nil), local: Results = ([], nil), remote: Results = ([], nil)
     private var query = "", pendingLocal = false, pendingRemote = false, resolving = false, canDeposit = false
-    private var destination: Destination?, owner: EnginePeer?, publicKey: Data?, selecting: PeerId?
+    private var destination: Destination?, owner: EnginePeer?, publicKey: Data?, selecting: EnginePeer.Id?
 
     init(_ engine: TelegramEngine, _ visibility: Signal<LoomTelegramReadVisibility, NoError>, _ host: WalletDestination, _ emit: @escaping (LoomAppDataUpdate) -> Void) {
         (self.engine, self.visibility, self.host, self.emit) = (engine, visibility, host, emit)
@@ -54,10 +53,10 @@ final class WalletLookup {
             guard !candidates.isEmpty else { return .single(([], [:])) }
             return engine.wallet.getUserAddresses(userIds: candidates.map(\.id), force: false)
             |> map { entries -> Results in
-                var found: [PeerId: String] = [:]
+                var found: [EnginePeer.Id: String] = [:]
                 for entry in entries {
                     let address = entry.address.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if let id = entry.userId as PeerId?, !address.isEmpty { found[id] = address }
+                    if let id = entry.userId as EnginePeer.Id?, !address.isEmpty { found[id] = address }
                 }
                 return (candidates, found)
             } |> `catch` { _ in Signal<Results, NoError>.single((candidates, nil)) }
@@ -172,7 +171,7 @@ final class WalletLookup {
 
 @available(macOS 10.15, *)
 extension TelegramEngine {
-    func transferTarget(_ id: PeerId) -> Signal<(address: String, key: Data?)?, NoError> {
+    func transferTarget(_ id: EnginePeer.Id) -> Signal<(address: String, key: Data?)?, NoError> {
         wallet.getUserAddresses(userIds: [id], force: true)
         |> `catch` { _ in Signal<[WalletUserAddress], NoError>.single([]) }
         |> map { entries in
@@ -188,7 +187,7 @@ extension TelegramEngine {
         |> `catch` { _ in Signal<[WalletUserAddress], NoError>.single([]) }
         |> mapToSignal { [data] entries -> Signal<(EnginePeer?, Data?), NoError> in
             guard let match = entries.first(where: { WalletContext.transferAddress(from: $0.address) == key }),
-                  let id = match.userId as PeerId? else { return .single((nil, nil)) }
+                  let id = match.userId as EnginePeer.Id? else { return .single((nil, nil)) }
             return data.get(EngineItem.Peer.Peer(id: id)) |> map { ($0, match.publicKey.isEmpty ? nil : match.publicKey) }
         }
     }

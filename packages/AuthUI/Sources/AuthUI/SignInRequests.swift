@@ -10,6 +10,7 @@ import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
@@ -93,9 +94,9 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
     private let stepRequestDisposable = MetaDisposable()
     private var passkeyAvailabilityRequested = false
 
-    private let stateView = Promise<PostboxStateView>()
+    private let stateView = Promise<UnauthorizedAccountStateContents>()
     private var account: UnauthorizedAccount {
-        didSet { stateView.set(account.postbox.stateView()) }
+        didSet { stateView.set(signInContents(engine)) }
     }
     private var engine: TelegramEngineUnauthorized { .init(account: account) }
 
@@ -144,7 +145,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
             "proxyConnection": "updating", "languageTitle": "", "languageCode": "", "currentLanguage": "",
             "prompt": ["id": 0, "kind": "", "value": ""],
         ]
-        self.stateView.set(account.postbox.stateView())
+        self.stateView.set(signInContents(engine))
         for step in ["phone", "code", "password", "email", "emailSetup", "word", "awaitingReset", "signup", "qr"] {
             stepStates[step] = ValuePromise<Value>(.record(["ready": .bool(false)]), ignoreRepeated: true)
         }
@@ -174,8 +175,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
             if ["code", "password", "email", "word"].contains(step) {
                 bindSecret(step: step, call: call)
             }
-            let sub = (promise.get() |> deliverOnMainQueue).start(next: { emit($0) })
-            return { sub.dispose() }
+            return (promise.get() |> deliverOnMainQueue).start(next: emit).dispose
         default:
             emit(.null)
             return {}
@@ -324,10 +324,9 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
         }
         let signal = combineLatest(queue: .mainQueue(), stateView.get(), unauthorizedConfiguration(accountManager: accountManager) |> take(1), getCountries)
         let account = self.account
-        subscriptions.add(signal.start(next: { [weak self] view, configuration, countries in
-            let value = view.state as? UnauthorizedAccountState ?? UnauthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: account.masterDatacenterId, contents: .empty)
+        subscriptions.add(signal.start(next: { [weak self] contents, configuration, countries in
             self?.updateState {
-                $0.state = value.contents
+                $0.state = contents
                 $0.qrEnabled = configuration.qr != .disabled
                 $0.countries = countries
             }

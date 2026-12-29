@@ -40,6 +40,7 @@ state pickedAlbums = []
 state albumPeer = ""
 state expanded = false
 state pending = ""
+state openedAudience = []
 state hiddenFromPicker = []
 state header = ""
 state button = ["title": "Modal.Done", "enabled": false]
@@ -168,6 +169,7 @@ on editAudience(id) {
 
 on pick(id, ids) {
     pending = id
+    openedAudience = ids
     hiddenFromPicker = filter(ids, peer => hidden(peer))
     ui.publish(["title": pickerTitle(id), "ids": visible(ids)])
 }
@@ -190,6 +192,8 @@ on peoplePicked(ids) {
     if pending != "" && !startsWith(pending, "save.") && pending != "loadBlocked" {
         let list = pending
         pending = ""
+        let opened = openedAudience
+        openedAudience = []
         let hiddenPeople = hiddenFromPicker
         hiddenFromPicker = []
         if ids != nil {
@@ -197,11 +201,18 @@ on peoplePicked(ids) {
             if list == "friends" || list == "blocked" {
                 pending = "save." + list
                 try {
-                    await stories.saveAudience(list, updated)
                     if list == "friends" {
-                        privacy.selected = list
-                        emit("preferences")
-                    }
+                        let current = await stories.friendsAudience()
+                        if current == nil { ui.info(l10n("UnknownError")) } else {
+                            let kept = filter(current, id => !contains(opened, id) || contains(updated, id))
+                            let added = filter(updated, id => !contains(opened, id) && !contains(current, id))
+                            if count(kept) != count(current) || count(added) > 0 {
+                                await stories.saveAudience(list, kept + added)
+                            }
+                            privacy.selected = list
+                            emit("preferences")
+                        }
+                    } else { await stories.saveAudience(list, updated) }
                 } catch err {
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }
                 }

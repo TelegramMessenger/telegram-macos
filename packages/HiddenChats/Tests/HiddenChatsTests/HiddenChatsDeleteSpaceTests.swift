@@ -1,5 +1,4 @@
 import AccountTestSupport
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -23,12 +22,12 @@ final class HiddenChatsDeleteSpaceTests: XCTestCase {
         try self.store.prepare()
         try self.store.adoptUniformSlots()
         let postbox = try OfflineAccount.database(at: self.root.appendingPathComponent("postbox").path)
-        self.context = HiddenChatsContext(accountId: AccountRecordId(rawValue: 7), userId: PeerId(1), postbox: postbox, account: nil)
+        self.context = HiddenChatsContext(accountId: AccountRecordId(rawValue: 7), userId: EnginePeer.Id(1), postbox: postbox, account: nil)
     }
 
     override func tearDown() {
         self.context = nil
-        Postbox.sharedQueue.sync {}
+        OfflineAccount.drainDatabaseQueue()
         try? FileManager.default.removeItem(at: self.root)
     }
 
@@ -42,7 +41,7 @@ final class HiddenChatsDeleteSpaceTests: XCTestCase {
     private func enterSpaceWithHiddenChats() throws -> HiddenSpaceSlot {
         let slot = try self.store.create(phrase: self.phrase, avoiding: []).slot
         self.context.enterPrivate(slot: slot)
-        finish(self.context.hide([PeerId(2), PeerId(3)]))
+        finish(self.context.hide([EnginePeer.Id(2), EnginePeer.Id(3)]))
         self.context.dismissAddHint()
         XCTAssertEqual(slot.readPaddedSealedFile(name: self.list, label: self.label)?.count, 16)
         XCTAssertTrue(HiddenChatsEntry.shared.occupiedSlots.contains(slot.index))

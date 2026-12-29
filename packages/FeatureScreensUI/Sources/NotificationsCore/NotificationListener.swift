@@ -80,9 +80,9 @@ public final class NotificationListener {
             return (batches |> mergeNotificationBatches { $0 |> mapToSignal { messages, reactions -> Signal<([NotificationSource], InAppNotificationSettings), NoError> in
                 return combineLatest(settings, HiddenChatsContext.context(for: account).currentWhenLoaded) |> map { inAppSettings, hiddenChats in
                     let msgs:[NotificationSource] = messages.filter { $0.2 || $0.0.first?.wasScheduled ?? true }.filter {
-                        $0.0.first.map { hiddenChats.allowsActivity(from: $0) } ?? true
+                        $0.0.first.map { hiddenChats.allowsActivity(from: EngineMessage($0)) } ?? true
                     }.map { return .messages($0.0, $0.1, $0.3) }
-                    return (msgs + reactions.filter { hiddenChats.allowsActivity(from: $0.messages[0]) }, inAppSettings)
+                    return (msgs + reactions.filter { hiddenChats.allowsActivity(from: EngineMessage($0.messages[0])) }, inAppSettings)
                 }
             } |> mapToSignal { sources, inAppSettings -> Signal<([NotificationSource], [MessageId: LoomPixelImage], InAppNotificationSettings, Bool), NoError> in
                 return notificationPhotos(screenLocked: screenLocked) {

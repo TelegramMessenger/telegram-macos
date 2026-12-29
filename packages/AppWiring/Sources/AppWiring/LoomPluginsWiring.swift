@@ -1,9 +1,12 @@
+import ChatCore
+import ChatListUI
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
 import LoomCore
 import LoomPlugins
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -174,11 +177,109 @@ public enum TelegramLoomPlugins {
         }
     }
 
+    public static func refreshChatHooks(_ points: Set<LoomPluginPoint>) {
+        ChatPluginHooks.messageMenu = points.contains(.messageMenu) ? { context, message in
+            existing(context)?.menu(.messageMenu(pluginMessage(message))) ?? []
+        } : nil
+        let chatMenu: ((any AccountContextProtocol, PeerId) -> [ContextMenuItem])? =
+            points.isDisjoint(with: [.chatMenu, .sidePanel, .floatingPanel, .chatListBadge, .page, .modal]) ? nil : { context, peer in
+                guard let service = existing(context) else { return [] }
+                let peer = pluginPeer(peer)
+                let menus: [LoomPluginContext] = [.chatMenu(peer), .sidePanel(peer), .floatingPanel(peer), .chatListBadge(peer), .page(peer), .modal(peer)]
+                return menus.flatMap(service.menu)
+            }
+        ChatPluginHooks.chatMenu = chatMenu
+        ChatListPluginHooks.menu = chatMenu
+        ChatPluginHooks.header = points.contains(.chatHeader) ? { context, peerId, peer in
+            existing(context)?.interface.header(for: pluginPeer(peerId), kind: pluginChatKind(peer)).map { LoomViewSlot($0) }
+        } : nil
+        ChatPluginHooks.hasSidePanel = points.contains(.sidePanel) ? { context, peer in
+            existing(context)?.runtime.contributions(.sidePanel(pluginPeer(peer))).isEmpty == false
+        } : nil
+        ChatPluginHooks.toggleSidePanel = { context, peer, view, id in
+            existing(context)?.toggleSidePanel(pluginPeer(peer), anchor: view.interactionView(id: id, capturesSnapshot: false) ?? view)
+        }
+        ChatPluginHooks.inputAccessory = points.contains(.chatInputAccessory) ? { context, peer, prefix in
+            existing(context)?.interface.inputAccessory(for: pluginPeer(peer), prefix: prefix).map { (LoomViewSlot($0.view), $0.updatePrefix, $0.isActive, $0.close) }
+        } : nil
+        ChatPluginHooks.command = points.contains(.command) ? { context, peer, text in
+            guard let service = existing(context), let (item, input) = service.runtime.command(text, peer: pluginPeer(peer)) else { return false }
+            service.interface.present(item, context: input)
+            return true
+        } : nil
+        ChatListPluginHooks.headerMenu = { context in
+            ChatListPluginHooks.headerMenuItems(existing(context)?.chatListMenuGroups() ?? [])
+        }
+        ChatListPluginHooks.hasBadges = points.contains(.chatListBadge) ? { existing($0) != nil } : nil
+        ChatListPluginHooks.badge = points.contains(.chatListBadge) ? { context, peer in
+            existing(context)?.interface.badge(for: pluginPeer(peer))
+        } : nil
+    }
+
+    private static func pluginChatKind(_ peer: Peer?) -> LoomPluginChatKind? {
+        switch peer {
+        case let user as TelegramUser:
+            return user.botInfo != nil ? .bots : .users
+        case is TelegramGroup:
+            return .groups
+        case let channel as TelegramChannel:
+            if case .group = channel.info {
+                return .groups
+            }
+            return .channels
+        default:
+            return nil
+        }
+    }
+
     public static func pluginPeer(_ id: PeerId) -> LoomPluginPeer {
         LoomPluginPeer(namespace: id.namespace._internalGetInt32Value(), id: id.id._internalGetInt64Value())
     }
 
     public static func pluginMessage(_ id: MessageId) -> LoomPluginMessage {
         LoomPluginMessage(peer: pluginPeer(id.peerId), namespace: id.namespace, id: id.id)
+    }
+}
+
+private extension TelegramLoomPluginAccount {
+    func toggleSidePanel(_ peer: LoomPluginPeer, anchor: PlatformHost) {
+        let context = LoomPluginContext.sidePanel(peer)
+        let contributions = runtime.contributions(context)
+        let rows = menuRows(contributions)
+        let items = (rows.asList ?? []).compactMap { row -> LoomPluginContribution? in
+            guard case let .record(fields) = row, let index = fields["id"]?.asInt, contributions.indices.contains(index) else { return nil }
+            return contributions[index]
+        }
+        if interface.closeDockedPanel(of: items) { return }
+        if items.count == 1, let item = items.first {
+            interface.present(item, context: context)
+            return
+        }
+        guard let event = Platform.current.input.currentEvent, !items.isEmpty else { return }
+        LoomMenuHost.show("plugin.contributions.menu", bundle: LoomPluginInterface.settingsBundle, data: .list(contributions.map { .string($0.title) }), event: event, for: anchor) { [weak self] _, args in
+            guard let index = args.first?.asInt, contributions.indices.contains(index) else { return }
+            self?.interface.present(contributions[index], context: context)
+        }
+    }
+
+    func chatListMenuGroups() -> [ChatListPluginMenuGroup] {
+        interface.chatListMenuGroups().map { group in
+            let entry = { (item: LoomPluginContribution) in
+                ChatListPluginMenuEntry(title: item.title, open: { [weak self] in self?.interface.openChatListMenu(item) })
+            }
+            return ChatListPluginMenuGroup(items: group.items.map(entry), more: group.more.map(entry), moreTitle: L.plugins.chatListMenuMore(group.pluginName))
+        }
+    }
+
+    func menu(_ context: LoomPluginContext) -> [ContextMenuItem] {
+        let items = runtime.contributions(context)
+        return LoomMenuHost.items(menuRows(items)) { [weak self] id in
+            guard let index = id.asInt, items.indices.contains(index) else { return }
+            self?.interface.present(items[index], context: context)
+        }
+    }
+
+    private func menuRows(_ items: [LoomPluginContribution]) -> Value {
+        LoomMenuHost.rows("plugin.contributions.menu", bundle: LoomPluginInterface.settingsBundle, data: .list(items.map { .string($0.title) }), handler: "rows")
     }
 }

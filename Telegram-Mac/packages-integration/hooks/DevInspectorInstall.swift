@@ -9,6 +9,7 @@ import InputDataUI
 import LoomCore
 import LoomTools
 import LoomUI
+import TelegramEngineBackend
 import SettingsUI
 import SwiftSignalKit
 import TelegramCore
@@ -260,17 +261,12 @@ enum DevInspector {
         return ["png": png.base64EncodedString(), "width": image.width, "height": image.height, "scale": scale]
     }
 
+    private static let peerNamespaces = ["user": Namespaces.Peer.CloudUser, "group": Namespaces.Peer.CloudGroup, "channel": Namespaces.Peer.CloudChannel]
+
     private static func parsePeer(_ text: String) -> EnginePeer.Id? {
-        let parts = text.split(separator: ":").map(String.init)
-        if parts.count == 2, let value = Int64(parts[1]) {
-            let namespace: EnginePeer.Id.Namespace
-            switch parts[0] {
-            case "user": namespace = Namespaces.Peer.CloudUser
-            case "group": namespace = Namespaces.Peer.CloudGroup
-            case "channel": namespace = Namespaces.Peer.CloudChannel
-            default: return nil
-            }
-            return EnginePeer.Id(namespace: namespace, id: EnginePeer.Id.Id._internalFromInt64Value(value))
+        let parts = text.split(separator: ":")
+        if parts.count == 2, let value = Int64(parts[1]), let namespace = peerNamespaces[String(parts[0])] {
+            return EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(value))
         }
         return Int64(text).map { EnginePeer.Id($0) }
     }
@@ -307,7 +303,7 @@ enum DevInspector {
             chat.toggleSelection()
         } else if lower.hasPrefix("profile:") {
             let peerId = try peer(String(route.dropFirst(8)))
-            peerDisposable.set((context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { peer in
+            peerDisposable.set((context.engine.data.storedPeer(peerId) |> deliverOnMainQueue).start(next: { peer in
                 guard let peer else { return }
                 context.bindings.rootNavigation().push(PeerInfoSession(context: context, peer: peer._asPeer()).makePage())
             }))

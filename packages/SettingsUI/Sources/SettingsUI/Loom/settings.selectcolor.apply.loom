@@ -1,0 +1,55 @@
+state result = nil
+
+func matchesStatus(status, gift) = gift != nil && split(status, ":")[0] == "gift" && split(status, ":")[1] == gift.id
+func giftOwner(gift) = gift.owner ?? gift.host
+func giftScope(peer, nameGift, statusGift, status, changed) = nameGift != nil && nameGift.owner != peer ? "name"
+    : changed && matchesStatus(status, statusGift) && giftOwner(statusGift) != peer ? "profile" : ""
+
+func permission(account, paged, ownUser, premium, boost, gift) = (paged || account) && !ownUser ? "none"
+    : gift != "" ? "gift" : (account ? paged || premium : boost) ? "save" : "none"
+
+on gift(peer, nameGift, statusGift, status, changed) {
+    result = giftScope(peer, nameGift, statusGift, status, changed)
+}
+
+func statusWrite(facts) {
+    let endpoint = facts.ownUser ? "account" : facts.channel ? "channel" : ""
+    return !facts.changed ? "none" : endpoint == "" ? "failed"
+        : facts.status == "" || startsWith(facts.status, "emoji:") ? endpoint + "Emoji"
+        : matchesStatus(facts.status, facts.gift) && giftOwner(facts.gift) == facts.peer ? endpoint + "Gift" : "failed"
+}
+
+on apply(account, paged, ownUser, premium, boost, gift, wallpaper, pack, status) {
+    result = ["action": permission(account, paged, ownUser, premium, boost, gift),
+              "status": statusWrite(status), "statusFirst": account && paged, "wallpaper": !paged && wallpaper, "pack": !account && pack]
+}
+
+on colors(name, profile, fresh, sameName, sameProfile) {
+    result = ["draftName": name.nameColor != "" && !sameName,
+              "nameIcon": name.nameIcon == name.savedIcon ? fresh.nameIcon : name.nameIcon,
+              "profileColor": sameProfile ? fresh.profileColor : profile.profileColor,
+              "profileIcon": profile.profileIcon == profile.savedIcon ? fresh.profileIcon : profile.profileIcon]
+}
+
+func offerAttribute(a) = mergeRecord(["kind": a.id, "name": a.value], a.rarity == str(a.rarity) ? ["tier": a.rarity] : ["permille": a.rarity])
+on prepareOffer(onchain, collection, priced, onlyTon) {
+    result = !onchain && collection && priced ? (onlyTon ? "ton" : "stars") : nil
+}
+
+on offerDetails(header) {
+    result = ["attributes": map(header.gift.attributes ?? [], a => offerAttribute(a)), "value": header.gift.value]
+}
+
+on purchased(id, name, status, received) {
+    result = ["collection": name == id || status == id, "name": name == id, "status": status == id && received]
+}
+
+on peerKind(group, supergroup, channel) {
+    result = group || supergroup ? "group" : channel ? "channel" : "account"
+}
+
+on inventory(source, tab, own, premium) {
+    result = source != "account" ? nil : tab == "name" ? "name" : !own || premium ? "profile" : nil
+}
+
+Spacer()

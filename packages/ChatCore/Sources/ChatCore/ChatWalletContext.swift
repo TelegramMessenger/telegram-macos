@@ -71,5 +71,5 @@ public protocol ChatWalletContext: AnyObject {
     var chatFiatRateState: Signal<ChatWalletFiatRate?, NoError> { get }
     var chatTransferSnapshot: ChatWalletTransferSnapshot { get }
     var chatTransferState: Signal<ChatWalletTransferSnapshot, NoError> { get }
-    func openChatTonConnectRequest(sessionId: Int64, messageId: MessageId)
+    func openTonConnectRequest(sessionId: Int64, messageId: MessageId)
 }

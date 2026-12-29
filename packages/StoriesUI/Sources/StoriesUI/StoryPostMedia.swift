@@ -15,6 +15,7 @@ import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
 
+import TelegramEngineBackend
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
@@ -52,9 +53,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     private var storedFriends: Signal<[EnginePeer], NoError> { context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.CloseFriends()) }
 
     public init(context: any AccountContextProtocol, presentation: TelegramPresentationTheme, reason: StoryPrivacyReason) {
-        self.context = context
-        self.presentation = presentation
-        self.reason = reason
+        (self.context, self.presentation, self.reason) = (context, presentation, reason)
     }
 
     deinit { close() }
@@ -85,10 +84,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     }
 
     private var story: StoryContentItem? {
-        switch reason {
-        case let .settings(story), let .share(story): return story
-        default: return nil
-        }
+        switch reason { case let .settings(story), let .share(story): story; default: nil }
     }
 
     private var mode: String {
@@ -148,14 +144,10 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         guard let screen, case let .record(value) = value else { return }
         if value["emoji"]?.isTruthy == true, let view = screen.loomView { return showEmoji(view: view) }
         guard let title = value["title"]?.asString, let ids = value["ids"]?.asList else { return }
-        let peers = Set(ids.compactMap { Int64($0.text).map { PeerId($0) } })
+        let peers = Set(peerIds(ids))
         let pick = LoomPeerPicker.present(window: bestWindow(context, screen), context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]), selectedPeerIds: peers, presentation: presentation)
-        var replied = false
-        request.set((pick |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] ids in
-            replied = true
-            screen?.handle("peoplePicked", [.list(ids.map { .string(String($0.toInt64())) })])
-        }, completed: { [weak screen] in
-            if !replied { screen?.handle("peoplePicked", [.null]) }
+        request.set((pick |> map(idList) |> then(.single(.null)) |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] in
+            screen?.handle("peoplePicked", [$0])
         }))
     }
 
@@ -214,6 +206,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
                 }
                 return .null
             })
+        case .friendsAudience: call.complete(engine.refreshedCloseFriends(), value: idList)
         case .blockedAudience:
             call.complete(currentBlocked() |> beforeNext { [weak self] in self?.hiddenFrom = Set($0) }, value: idList)
         case let .saveAudience(list, ids):
@@ -225,8 +218,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
             } else if added.isEmpty, removed.isEmpty { return call.reply(.null) } else {
                 saving = currentBlocked() |> mapToSignal { [blocked] in blocked.updatePeerIds($0.filter { !removed.contains($0) } + added) |> mapError { _ in } }
             }
-            call.waiveTimeout()
-            _ = (saving |> deliverOnMainQueue).startStandalone(error: { call.fail("failed") }, completed: { call.reply(.null) })
+            call.complete(saving)
         default: call.fail("unsupported")
         }
     }
@@ -242,11 +234,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     private func answer(_ event: String, _ call: LoomCall, _ signal: Signal<[Value], NoError>, fallback: [Value]) {
         let current = MetaDisposable()
         posting.set(current)
-        var replied = false
-        current.set((signal |> take(1) |> deliverOnMainQueue).start(next: { result in
-            replied = true
-            call.send(event, result)
-        }, completed: { if !replied { call.send(event, fallback) } }))
+        current.set((signal |> then(.single(fallback)) |> take(1) |> deliverOnMainQueue).start(next: { call.send(event, $0) }))
     }
 
     private func account() -> Signal<Value, NoError> {

@@ -32,10 +32,13 @@ public struct AppLinks {
     public var isClosed: (any AppAccountContext) -> Bool = { _ in false }
     public var window: () -> PlatformWindow
     public var wallet: (any WalletLinks)?
-    public var plugin: (String, any AppAccountContext) -> Bool = { _, _ in false }
+    let handlesPluginLinks: Bool
     public var loginCode: (String) -> Void = { _ in }
 
-    public init(window: @escaping () -> PlatformWindow) { self.window = window }
+    public init(window: @escaping () -> PlatformWindow, handlesPluginLinks: Bool = false) {
+        self.window = window
+        self.handlesPluginLinks = handlesPluginLinks
+    }
 
     public fileprivate(set) static var shared: AppLinks! = nil
 

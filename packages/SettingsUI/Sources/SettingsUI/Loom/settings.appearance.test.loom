@@ -467,3 +467,27 @@ test "a link reveals its row when the page is on screen" {
     handle("appeared")
     expectCall("ui.reveal", args: ["theme_text_size"], count: 1)
 }
+
+test "standalone files and accent variants share one catalog and retain their order" {
+    set(data: ["paletteName": "nightAccent", "paletteAccents": [["color": 1]],
+        "cloudThemes": [["id": "first", "settings": [["base": 0], ["base": 2, "color": 22]]],
+                        ["id": "file", "creator": true], ["id": "empty", "settings": []],
+                        ["id": "last", "settings": [["base": 3, "color": 33]]]],
+        "presentationTheme": ["id": "current", "settings": [["base": 2, "color": 44]]]])
+    expect(count(standaloneThemes()) == 1 && standaloneThemes()[0].id == "file")
+    expect(count(accents()) == 4 && accents()[0].color == 1 && accents()[1].color == 33 && accents()[2].color == 22 && accents()[3].color == 44)
+    expect(accentPreloads() == [["id": "last", "index": 0], ["id": "first", "index": 1], ["id": "current", "index": 0]])
+    set(data: [...data, "presentationTheme": ["id": "first", "settings": []]])
+    expect(count(accents()) == 3 && accents()[2].color == 22)
+    set(data: [...data, "presentationTheme": ["id": "file"]])
+    expect(accents() == [] && themeSelection() == "file" && themeCreator("file"))
+}
+
+test "font controls follow the platform families and the skin's chat font size" {
+    set(data: ["ready": true, "fontFamily": "rounded", "fontFamilies": [
+        ["id": "serif", "available": true], ["id": "rounded", "available": false],
+        ["id": "unknown", "available": true], ["id": "system", "available": true]]])
+    expect(fontChoices() == ["serif", "system"] && shownFontFamily() == "system" && !fixedFontSize())
+    set(data: [...data, "fontFamily": "serif", "skinFontSize": 15])
+    expect(shownFontFamily() == "serif" && fixedFontSize())
+}

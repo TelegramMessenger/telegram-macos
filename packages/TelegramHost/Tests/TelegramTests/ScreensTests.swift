@@ -21,6 +21,7 @@ final class ScreensTests: XCTestCase {
     override func setUpWithError() throws { folder = try newFolder() }
 
     private var tree: URL { folder.appendingPathComponent("tree.json") }
+    private var root: URL { folder.appendingPathComponent("root") }
 
     private func program(_ arguments: [String], root: Bool = true, environment: [String: String] = [:]) -> Process {
         telegram((root ? ["--root", folder.appendingPathComponent("root").path] : []) + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path], home: folder, environment)
@@ -191,7 +192,6 @@ final class ScreensTests: XCTestCase {
     }
 
     func testAStartThatFailsSaysWhyAndChangesNothing() throws {
-        let root = folder.appendingPathComponent("root")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         for (file, reason) in [("device-key.id", "The key of the databases is damaged"), ("storage.key", "This folder belongs to the earlier Telegram client for Linux and Windows, choose another one")] {
             let kept = root.appendingPathComponent(file)
@@ -260,7 +260,6 @@ final class ScreensTests: XCTestCase {
     #endif
 
     func testASecondCopyStopsWithoutTouchingTheFolder() throws {
-        let root = folder.appendingPathComponent("root")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let lock = try XCTUnwrap(PlatformFileLock.hold(root.appendingPathComponent("lock").path))
         let second = try withExtendedLifetime(lock) { try run(["--wait", "1"]) }
@@ -270,7 +269,6 @@ final class ScreensTests: XCTestCase {
     }
 
     func testRemovingTheDataEndsWithoutAWindowAndLeavesNothing() throws {
-        let root = folder.appendingPathComponent("root")
         _ = try shown("--open", "settings.general")
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.path))
         let result = try run(["--remove-data"])
@@ -292,14 +290,18 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(result.status, 0, result.log)
         let left = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         XCTAssertEqual(left.filter { (names + ["Telegram.plist", "Other.plist"]).contains($0) }, ["Other.plist"])
+        let cookie = folder.appendingPathComponent("org.telegram.desktop/Web/Cookies")
+        try FileManager.default.createDirectory(at: cookie.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(contentsOf: others).write(to: file)
+        try Data([1]).write(to: cookie)
         XCTAssertEqual(try run(arguments, root: false).status, 0)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(PlatformFiles.kind(cookie), .missing)
     }
     #endif
 
     func testASecondCopyKeepsTheTemporaryFilesOfTheFirst() throws {
-        let root = folder.appendingPathComponent("root"), earlier = root.appendingPathComponent("temp/app/temp-1")
+        let earlier = root.appendingPathComponent("temp/app/temp-1")
         try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
         let lock = try XCTUnwrap(PlatformFileLock.hold(root.appendingPathComponent("lock").path))
         XCTAssertNotEqual(try withExtendedLifetime(lock) { try run(["--wait", "1"]) }.status, 0)
@@ -335,7 +337,6 @@ final class ScreensTests: XCTestCase {
     }
 
     func testASecondCopyHandsTheLinkOfTheDesktopOverAndEndsWithZero() throws {
-        let root = folder.appendingPathComponent("root")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         var opened: [[String]] = [], arrives: XCTestExpectation?
         let first = try StartLinks.hold(root, links: [], openLinks: { opened.append($0); arrives?.fulfill() }, warn: { XCTFail($0) })
@@ -358,7 +359,6 @@ final class ScreensTests: XCTestCase {
     }
 
     func testASecondCopyWithoutALinkAsksTheFirstToShowItsWindowAndEndsWithZero() throws {
-        let root = folder.appendingPathComponent("root")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         var opened: [[String]] = [], shown = 0
         let ends = expectation(description: "the second copy ends"), arrives = expectation(description: "the hand-over arrives")

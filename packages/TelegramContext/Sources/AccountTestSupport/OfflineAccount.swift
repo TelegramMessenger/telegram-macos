@@ -45,6 +45,13 @@ public struct OfflineAccount {
     public let account: Account
     public let manager: Manager
 
+    public static func drainDatabaseQueue() { Postbox.sharedQueue.sync {} }
+
+    public static func removeAccountDirectory(_ root: URL) {
+        Manager.sharedQueue.sync {}
+        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+    }
+
     public static func manager(at root: String, folder: String? = "accounts", isTemporary: Bool = false, useCaches: Bool = true) -> Manager {
         _ = environment
         let path = folder.map { root + "/" + $0 } ?? root

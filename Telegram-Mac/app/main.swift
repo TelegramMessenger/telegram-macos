@@ -134,7 +134,7 @@ let hookInstallers: [() -> Void] = [
         }
     },
     installChatListActions,
-    installPeerInfoUIHooks,
+    AppHooks.installProfile,
     installAIAssistantHooks,
     installLoomEngines,
     installInterfaceDirection,

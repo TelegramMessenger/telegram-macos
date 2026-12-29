@@ -2,7 +2,6 @@ import Foundation
 import ChatModeTypes
 import PlatformServices
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramEngineBackend
 import TelegramContext
@@ -110,7 +109,7 @@ func walletSendPeerPublicKey(address: String, peerAddress: String, publicKey: Da
 }
 
 @available(macOS 10.15, *)
-func walletOpenRecipientChat(context: any AccountContextProtocol, window: PlatformWindow, peerId: PeerId) -> () -> Void {
+func walletOpenRecipientChat(context: any AccountContextProtocol, window: PlatformWindow, peerId: EnginePeer.Id) -> () -> Void {
     return {
         LoomModals.closeAll(in: window)
         context.pushChat(peerId)
@@ -118,12 +117,12 @@ func walletOpenRecipientChat(context: any AccountContextProtocol, window: Platfo
 }
 
 @available(macOS 10.15, *)
-func showWalletSendMoney(context: any AccountContextProtocol, walletContext: WalletContext, peer: Peer) {
+func showWalletSendMoney(context: any AccountContextProtocol, walletContext: WalletContext, peer: EnginePeer) {
     showWalletSendMoney(context: context, walletContext: walletContext, peer: peer, analyticsContext: Analytics.shared.unresolvedContext())
 }
 
 @available(macOS 10.15, *)
-public func showWalletSendMoney(context: any AccountContextProtocol, walletContext: WalletContext, peer: Peer, analyticsContext: AnalyticsContext) {
+public func showWalletSendMoney(context: any AccountContextProtocol, walletContext: WalletContext, peer: EnginePeer, analyticsContext: AnalyticsContext) {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
     let presentation = analyticsContext.beginPresentation()
     let completed = walletOpenRecipientChat(context: context, window: context.window, peerId: peer.id)
@@ -140,12 +139,12 @@ public func showWalletSendMoney(context: any AccountContextProtocol, walletConte
 }
 
 @available(macOS 10.15, *)
-func submitWalletTransferDetached(context: any AccountContextProtocol, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}) {
+func submitWalletTransferDetached(context: any AccountContextProtocol, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: EnginePeer.Id? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}) {
     submitWalletTransferDetached(context: context, walletContext: walletContext, prepared: prepared, window: window, recipientName: recipientName, recipientPeerId: recipientPeerId, session: session, showTransferSuccess: showTransferSuccess, submitted: submitted, failed: failed, analyticsContext: Analytics.shared.unresolvedContext())
 }
 
 @available(macOS 10.15, *)
-func submitWalletTransferDetached(context: any AccountContextProtocol, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext) {
+func submitWalletTransferDetached(context: any AccountContextProtocol, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: EnginePeer.Id? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext) {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: recipientPeerId ?? context.peerId, inherited: analyticsContext)
     let presentation = analyticsContext.beginPresentation()
     defer { withExtendedLifetime(presentation) {} }
@@ -225,7 +224,7 @@ public final class WalletSendSession: LoomBoundLibrary {
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let (context, walletContext) = arguments.walletServices else { return nil }
-        let peer: Peer? = arguments.native("peer"), initialRecipientPublicKey: Data? = arguments.native("publicKey")
+        let peer: EnginePeer? = arguments.native("peer"), initialRecipientPublicKey: Data? = arguments.native("publicKey")
         parent = arguments.native("parent")
         hero = WalletAmountHeroLoom(arguments)
         self.context = context
@@ -240,7 +239,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
 
         var initialState = WalletSendState()
-        initialState.selectedPeer = peer.map(EnginePeer.init)
+        initialState.selectedPeer = peer
         if let initialAmount = arguments.state["initialAmount"]?.asInt, initialAmount > 0 {
             initialState.amount = Int64(initialAmount)
             initialState.amountSource = .transferLink
@@ -253,7 +252,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             }
             initialState.comment = parsed.comment ?? arguments.state["initialComment"]?.asString
             if let address = walletSendRecipientAddress(parsed.address) {
-                initialState.resolved = WalletContext.ResolvedTransferRecipient(address: address, displayName: peer.map { $0.compactDisplayTitle })
+                initialState.resolved = WalletContext.ResolvedTransferRecipient(address: address, displayName: peer.map { $0._asPeer().compactDisplayTitle })
                 if let initialRecipientPublicKey, !initialRecipientPublicKey.isEmpty {
                     initialState.recipientPublicKey = initialRecipientPublicKey
                     self.lockedPeerPublicKey = (address, initialRecipientPublicKey)
