@@ -50,7 +50,7 @@ public struct MorphState: Equatable {
 
     public var rect: CGRect { NSMakeRect(center.x - size.width / 2, center.y - size.height / 2, size.width, size.height) }
     public var cornerRadius: CGFloat { max(0, min(1, roundness)) * min(size.width, size.height) / 2 }
-
+    public static func == (a: MorphState, b: MorphState) -> Bool { a.values == b.values }
     public var values: [Double] { [center.x, center.y, size.width, size.height, roundness, openness].map { Double($0) } }
 }
 
