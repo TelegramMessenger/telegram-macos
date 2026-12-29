@@ -836,14 +836,14 @@ extension ChatHistoryMediaModeTests {
         let missing = try XCTUnwrap(chat.write { $0.getMessage(id(40)) }), deleted = try XCTUnwrap(chat.write { $0.getMessage(id(60)) })
         chat.delete(forum, [40])
         chat.open(forum, topic: 2, mode: .thread(mode: .topic(origin: id(2))))
-        chat.chat.genericView.searchInteractions.jump(missing, nil)
+        chat.chat.genericView.searchInteractions.jump(EngineMessage(missing), nil)
         chat.assertReachesAndSettles("\(chat.shown)", within: 5) { chat.shown.contains(40) }
         XCTAssertTrue(chat.shown.contains(40))
         var isDeleted = false
         let deletion = chat.context.engine.messages.deleteMessagesInteractively(messageIds: [deleted.id], type: .forLocalPeer).start(completed: { isDeleted = true })
         XCTAssertTrue(chat.reach { isDeleted })
         deletion.dispose()
-        chat.chat.genericView.searchInteractions.jump(deleted, nil)
+        chat.chat.genericView.searchInteractions.jump(EngineMessage(deleted), nil)
         chat.reach(within: 0.6) { false }
         XCTAssertNil(chat.write { $0.getMessage(deleted.id) })
     }

@@ -438,7 +438,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "canCall": .bool(mainPeer?.canCall == true), "deleted": .bool(mainPeer?.isDeleted == true), "monoforum": .bool(chatInteraction.isMonoforum),
         ])
         callHidden = peerPlan?["call"]?.isTruthy != true
-        titleLoom.updateStatus(peerPlan?["status"]?.isTruthy == true ? peerViewMonoforumMainPeer(peerView) ?? mainPeer : nil, animated: animated)
+        titleLoom.updateStatus(peerPlan?["status"]?.isTruthy == true ? (peerViewMonoforumMainPeer(peerView) ?? mainPeer).map(EnginePeer.init) : nil, animated: animated)
 
         let topic = isTopicMode(presentation) ? presentation.threadInfo?.info : nil
         titleLoom.updateTopicIcon(topic?.icon, animated: animated)
@@ -615,7 +615,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "layoutScale": .double(backingScaleFactor), "activityVisible": .bool(plan.activityVisible), "act": plan.activity,
             "companions": .list(plan.avatarShown ? loomCompanions.map { .string(String($0.toInt64())) } : [])
         ])
-        let avatarSource = ChatHeaderTitleLoomView.avatarSource(chatInteraction, peerView: peerView)
+        let avatarSource = ChatHeaderTitleLoomView.avatarSource(chatInteraction, peer: peerView.flatMap(peerViewMainPeer).map(EnginePeer.init), monoforumPeer: peerView.flatMap(peerViewMonoforumMainPeer).map(EnginePeer.init))
         titleLoom.fillParts(&state, ChatHeaderTitlePartsInput(avatar: avatarSource, avatarHidden: avatarHidden || !plan.avatarShown, avatarSize: plan.avatarSize, hasCompanions: !loomCompanions.isEmpty, story: story, live: liveBadge, topicFile: avatarHidden ? ChatHeaderTitleLoomView.topicFile(chatInteraction.presentation) : nil))
         loomState = state
         titleLoom.update(state)
