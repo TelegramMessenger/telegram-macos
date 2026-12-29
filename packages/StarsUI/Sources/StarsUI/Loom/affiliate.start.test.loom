@@ -163,6 +163,22 @@ test "a refused program keeps the page and says so" {
     expect(bar.enabled && !bar.loading)
 }
 
+test "the terms and the end wait for an update that is on its way" {
+    scenario("refused")
+    handle("update", args: ["commission", 0.5])
+    handle("select", args: ["duration", 3])
+    handle("done")
+    handle("applyConfirmed")
+    handle("update", args: ["commission", 0.7])
+    handle("select", args: ["duration", 4])
+    expect(data.commission == 500 && data.duration == 12)
+    handle("open", args: ["end"])
+    expectCall("ui.confirm", args: ["endConfirmed"], count: 0)
+    advance(25)
+    handle("select", args: ["duration", 4])
+    expect(data.duration == 24)
+}
+
 test "a cancelled program request is not called an error" {
     scenario("cancelled")
     handle("endConfirmed")

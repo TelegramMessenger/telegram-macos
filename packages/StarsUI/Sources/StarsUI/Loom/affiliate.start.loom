@@ -44,8 +44,8 @@ on change(name) {
         data = prepare(source.program)
     }
     if name == "data" || name == "source" { bar = ["title": running() ? "Affiliate.Update" : "Affiliate.Start", "enabled": !saving, "loading": saving] } }
-on update(id, value) { if id == "commission" && pendingEnd() == nil { data["commission"] = max(minPosition(), floor(value * 1000)) } }
-on select(id, index) { if id == "duration" && pendingEnd() == nil { data["duration"] = max(data.minDuration, durations()[index]) } }
+on update(id, value) { if !saving && id == "commission" && pendingEnd() == nil { data["commission"] = max(minPosition(), floor(value * 1000)) } }
+on select(id, index) { if !saving && id == "duration" && pendingEnd() == nil { data["duration"] = max(data.minDuration, durations()[index]) } }
 on done() {
     if saving { return }
     if pendingEnd() != nil {
@@ -95,7 +95,7 @@ on applied(delayedUntil) {
 on open(id) {
     if id == "view_existing" {
         ui.open("affiliate.programs", ["peerId": peerId, "onlyDemo": true], "push")
-    } else if id == "end" {
+    } else if id == "end" && !saving {
         ui.confirm("endConfirmed", l10n("AffiliateSetup.AlertTerminate.Title"), l10n("AffiliateSetup.AlertTerminate.Text"), l10n("AffiliateSetup.AlertTerminate.Action"))
     }
 }
@@ -108,9 +108,9 @@ SettingsPage(ready: data.ready, sections: [
     ["header": l10n("AffiliateSetup.SectionCommission"), "footer": l10n("AffiliateSetup.SectionCommissionFooter"), "trailing": 0, "rows": [["kind": "commission", "id": "commission"]]],
     ["id": "duration", "footer": l10n("AffiliateSetup.SectionDurationFooter")],
     ["footer": l10n("AffiliateSetup.ExistingPrograms.Footer"), "rows": [["kind": "link", "id": "view_existing", "title": l10n("AffiliateSetup.ExistingPrograms.Action")]]],
-    ["hidden": !data.hasProgram || data.ending, "rows": [["kind": "action", "id": "end", "title": l10n("AffiliateSetup.EndAction"), "color": "red"]]]
+    ["hidden": !data.hasProgram || data.ending, "rows": [["kind": "action", "id": "end", "enabled": !saving, "title": l10n("AffiliateSetup.EndAction"), "color": "red"]]]
 ]) {
-    slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: [affiliateCommission(lowest()), affiliateCommission(highest())], showValue: affiliateCommission(permille())) }
+    slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: [affiliateCommission(lowest()), affiliateCommission(highest())], showValue: affiliateCommission(permille())).busy(saving) }
     slot section(s) {
         if s.id == "intro" {
             AffiliateCoinHero(title: l10n("AffiliateSetup.TitleNew"), subtitle: l10n("AffiliateSetup.Header.Info"))
@@ -126,7 +126,7 @@ SettingsPage(ready: data.ready, sections: [
                 Label(text: durationCaption(), role: .small, tone: .muted).offset(y: 2)
             }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34)
             Card(trailing: 0) {
-                StepSliderRow(value: findIndex(durations(), v => v == data.duration), steps: map(durations(), v => durationTitle(v)), id: "duration")
+                StepSliderRow(value: findIndex(durations(), v => v == data.duration), steps: map(durations(), v => durationTitle(v)), id: "duration").busy(saving)
             }
         }
     }
