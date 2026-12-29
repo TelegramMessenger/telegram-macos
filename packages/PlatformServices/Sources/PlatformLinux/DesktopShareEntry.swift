@@ -15,7 +15,8 @@ public struct DesktopShareEntry {
 
     @discardableResult
     public func writeOnce() -> Bool {
-        guard environment["SNAP"]?.isEmpty != false, !FileManager.default.fileExists(atPath: flatpakInfo), let program = DesktopEntryText.executable(executable, alwaysQuote: true) else { return false }
+        guard environment["SNAP"]?.isEmpty != false, !FileManager.default.fileExists(atPath: flatpakInfo),
+              let program = DesktopEntryText.executable(executable, alwaysQuote: true) ?? DesktopEntryText.shellExecutable(executable) else { return false }
         let folder = DesktopEntryText.directory("XDG_DATA_HOME", fallback: "/.local/share", environment: environment, home: home) + "/applications"
         let picture = icon.flatMap(DesktopEntryText.path).map { "Icon=\($0)\n" } ?? ""
         let entry = """

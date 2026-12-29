@@ -46,11 +46,32 @@ final class DesktopShareEntryTests: XCTestCase {
         try Data().write(to: URL(fileURLWithPath: root + "/flatpak-info"))
         XCTAssertFalse(make().writeOnce())
         try FileManager.default.removeItem(atPath: root + "/flatpak-info")
-        for executable in ["Telegram", "/opt/a\nb/Telegram", "/opt/a=b/Telegram"] {
+        for executable in ["Telegram", "/opt/a\nb/Telegram"] {
             XCTAssertFalse(make(executable).writeOnce(), executable)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: root + "/data"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker))
+    }
+
+    func testAnEqualsPathUsesTheShellWrapper() throws {
+        XCTAssertTrue(make("/opt/a=b/Telegram").writeOnce())
+        let text = try read(entry)
+        XCTAssertTrue(text.contains("TryExec=/opt/a=b/Telegram"))
+        XCTAssertTrue(text.contains(#"Exec=/bin/sh -c "exec \\"\\$0\\" \\"\\$@\\"" "/opt/a=b/Telegram" --share %F"#))
+    }
+
+    func testAnEqualsPathStartsAnElfThroughTheShellWrapper() throws {
+        let executable = root + "/a=b/Telegram"
+        try FileManager.default.createDirectory(atPath: root + "/a=b", withIntermediateDirectories: false)
+        try FileManager.default.copyItem(atPath: "/bin/true", toPath: executable)
+        XCTAssertTrue(make(executable).writeOnce())
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", #"exec "$0" "$@""#, executable, "--share"]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
     }
 
     func testAPathWithSpacesAndSpecialLettersIsQuotedForTheFormat() throws {
