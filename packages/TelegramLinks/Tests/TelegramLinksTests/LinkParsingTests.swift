@@ -665,12 +665,14 @@ final class LinkParsingTests: XCTestCase {
     }
 
     func testWalletTransferDataAndMissingContext() {
-        let value = "ton://transfer/address?amount=123&text=hello%20world"
-        guard case let .tonTransfer(_, data) = parse(value) else { return XCTFail("Expected transfer") }
-        XCTAssertEqual(data.address, "address")
-        XCTAssertEqual(data.amount, 123)
-        XCTAssertEqual(data.comment, "hello world")
-        guard case .nothing = parse(value, options: InAppLinkParsingOptions()) else { return XCTFail("Context required") }
+        for host in ["ton://transfer", "TON://TRANSFER", "Ton://Transfer"] {
+            let value = host + "/address?amount=123&text=hello%20world"
+            guard case let .tonTransfer(_, data) = parse(value) else { return XCTFail("Expected transfer") }
+            XCTAssertEqual(data.address, "address")
+            XCTAssertEqual(data.amount, 123)
+            XCTAssertEqual(data.comment, "hello world")
+            guard case .nothing = parse(value, options: InAppLinkParsingOptions()) else { return XCTFail("Context required") }
+        }
         XCTAssertNil(parseWalletUrl(URL(string: "ton://transfer/")!))
         XCTAssertNil(parseWalletUrl(URL(string: "https://transfer/address")!))
         XCTAssertNil(parseWalletUrl(URL(string: "ton://transfer/address?amount=bad")!)?.amount)
@@ -679,6 +681,9 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(upper?.amount, 42)
         XCTAssertEqual(upper?.comment, "hi")
         XCTAssertEqual(parseWalletUrl(URL(string: "Ton://Transfer/address")!)?.address, "address")
+        let repeated = parseWalletUrl(URL(string: "ton://transfer/address?amount=123&amount=42&amount=bad&text=a&text=b&text&text=")!)
+        XCTAssertEqual(repeated?.amount, 42)
+        XCTAssertEqual(repeated?.comment, "b")
     }
 
     func testTelegramLinkQueryNormalization() {
@@ -1234,15 +1239,12 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(urlVars(with: "text=a%2520b").0["text"], "a%20b")
         XCTAssertEqual(escape(with: "a%20b", addPercent: false), "a b")
         XCTAssertEqual(normalizeURLScheme("TG://resolve?domain=Alice"), "tg://resolve?domain=Alice")
-        XCTAssertEqual(explicitUrl("example.com"), "https://example.com")
-        XCTAssertEqual(explicitUrl("httpbin.org/get"), "https://httpbin.org/get")
-        XCTAssertEqual(explicitUrl("http-server.dev"), "https://http-server.dev")
-        XCTAssertEqual(explicitUrl("http://example.com"), "http://example.com")
-        XCTAssertEqual(explicitUrl("https://example.com"), "https://example.com")
-        XCTAssertEqual(explicitUrl("HTTP:example.com"), "HTTP:example.com")
-        XCTAssertEqual(explicitUrl("HTTPS:example.com"), "HTTPS:example.com")
-        XCTAssertEqual(explicitUrl("HtTpS:foo"), "HtTpS:foo")
-        XCTAssertEqual(explicitUrl("HTTPbin.org/get"), "https://HTTPbin.org/get")
+        for address in ["example.com", "httpbin.org/get", "http-server.dev", "HTTPbin.org/get"] {
+            XCTAssertEqual(explicitUrl(address), "https://\(address)")
+        }
+        for url in ["http://example.com", "https://example.com", "HTTP:example.com", "HTTPS:example.com", "HtTpS:foo"] {
+            XCTAssertEqual(explicitUrl(url), url)
+        }
         XCTAssertEqual(urlWithoutScheme(from: URL(string: "https://example.com/path?q=1#part")!)?.url, "example.com/path?q=1#part")
     }
 

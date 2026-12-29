@@ -69,16 +69,15 @@ public struct ParsedWalletUrl {
 }
 
 public func parseWalletUrl(_ url: URL) -> ParsedWalletUrl? {
-    guard url.scheme?.lowercased() == "ton", url.host?.lowercased() == "transfer" else { return nil }
     let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    guard !path.isEmpty, !path.contains(where: { $0.isWhitespace }) else { return nil }
-    var amount: Int64?
-    var comment: String?
-    for item in url.query.flatMap({ URLComponents(string: "/?" + $0)?.queryItems }) ?? [] {
-        guard let value = item.value, !value.isEmpty else { continue }
-        if item.name == "amount", let parsed = Int64(value) { amount = parsed }
-        else if item.name == "text" { comment = value }
+    guard url.scheme?.lowercased() == "ton", url.host?.lowercased() == "transfer",
+          !path.isEmpty, !path.contains(where: { $0.isWhitespace }) else {
+        return nil
     }
+    let items = url.query.flatMap { URLComponents(string: "/?" + $0)?.queryItems } ?? []
+    let amount = items.reversed().lazy.filter { $0.name == "amount" }
+        .compactMap { $0.value.flatMap(Int64.init) }.first
+    let comment = items.last { $0.name == "text" && $0.value?.isEmpty == false }?.value
     return ParsedWalletUrl(address: path, amount: amount, comment: comment)
 }
 
