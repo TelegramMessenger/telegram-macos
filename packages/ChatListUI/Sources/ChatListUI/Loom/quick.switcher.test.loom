@@ -130,6 +130,13 @@ test "topics list the newest first and filter by title" {
     expect(count(visibleTopics()) == 1 && visibleTopics()[0].id == "1")
 }
 
+test "A retained peer cannot open for the next name" {
+    set(query: "ann", list: ["ready": true, "query": "ann", "complete": true, "recent": [], "peers": [["id": "1", "peerId": "1", "title": "Ann"]]])
+    handle("queryChanged", args: ["bob"])
+    handle("pick", args: ["1", "peers"])
+    expectCall("navigate.pushChat", count: 0)
+}
+
 test "a pasted link searches for the person in it" {
     handle("queryChanged", args: ["https://t.me/ada"])
     expect(query == "https://t.me/ada")

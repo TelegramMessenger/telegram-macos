@@ -154,6 +154,7 @@ on highlight(id, edge) {
 }
 
 on pick(id, pane) {
+    if pane == "peers" && mode == "quick" && !listed() { return }
     if pane == (inForum() ? "topics" : "peers") {
         setHighlighted(id)
         emit("activate", id)
