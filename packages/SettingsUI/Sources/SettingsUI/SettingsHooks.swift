@@ -24,7 +24,7 @@ public enum SettingsHooks {
     public static var themePreviewPNG: (ColorPalette, Wallpaper, TableBackgroundMode) -> Data? = { _, _, _ in nil }
 
     public static func install() {
-        AppActions.register(.featurePeerColors) { settingsPeerColorsLabelValue(peer: $1, context: $0) }
+        AppActions.register(.featurePeerColors) { settingsPeerColorsLabelValue(peer: $1?._asPeer(), context: $0) }
         AppActions.register(.featurePickAccountAvatar) { ProfileMedia.pickAccountAvatar(context: $0, call: $1.call, kind: $1.kind, videoTitle: $1.videoTitle) }
     }
 }

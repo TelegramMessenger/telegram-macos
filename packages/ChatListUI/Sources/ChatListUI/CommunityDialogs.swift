@@ -97,7 +97,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
                 let preview = snapshot.previews[peer.id]
                 let space = PeerActivitySpace(peerId: peer.id, category: .global)
                 let activity = ChatListLoomRows.activityRecord(activities.activities[space] ?? [], peerId: peer.id)
-                let messages = preview?.messages ?? []
+                let messages = (preview?.messages ?? []).map { $0._asMessage() }
                 let rendered = peer._asPeer()
                 let sender = messages.first.flatMap { ChatListMessageSender.previewSender($0, in: rendered) }
                 let fields = ChatListRowItem.dialogFields(peer: rendered, peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: preview?.isMuted == true, context: context)

@@ -4,7 +4,6 @@ import LoomUI
 import LottiePlayer
 import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
@@ -22,11 +21,11 @@ public struct ShareImage {
 
 public typealias PeerFolderChoice = (title: String, included: Bool, enabled: Bool, pick: () -> Void)
 public extension AppAction {
-    static var featurePeerFolders: AppAction<Peer, Signal<[PeerFolderChoice], NoError>> { .init("feature.peerFolders") }
-    static var featureEmojiPicker: AppAction<(mode: String, peerId: PeerId, selected: [Int64], pick: (StickerPackItem, CGRect?) -> Void), (any EmojiPicker)?> { .init("feature.emojiPicker") }
-    static var featureShowReactionsWindow: AppAction<(peerId: PeerId, selected: [MessageReaction.Reaction], react: (StickerPackItem, CGRect?) -> Void, onClose: () -> Void, presentation: TelegramPresentationTheme, name: String, window: PlatformWindow?, source: StickerFrameSource), Void> { .init("feature.showReactionsWindow") }
-    static var featureExternalContext: AppAction<PeerId, (any AccountContextProtocol)?> { .init("feature.externalContext") }
-    static var featureShowCommunityView: AppAction<PeerId, Void> { .init("feature.showCommunityView") }
+    static var featurePeerFolders: AppAction<EnginePeer, Signal<[PeerFolderChoice], NoError>> { .init("feature.peerFolders") }
+    static var featureEmojiPicker: AppAction<(mode: String, peerId: EnginePeer.Id, selected: [Int64], pick: (StickerPackItem, CGRect?) -> Void), (any EmojiPicker)?> { .init("feature.emojiPicker") }
+    static var featureShowReactionsWindow: AppAction<(peerId: EnginePeer.Id, selected: [MessageReaction.Reaction], react: (StickerPackItem, CGRect?) -> Void, onClose: () -> Void, presentation: TelegramPresentationTheme, name: String, window: PlatformWindow?, source: StickerFrameSource), Void> { .init("feature.showReactionsWindow") }
+    static var featureExternalContext: AppAction<EnginePeer.Id, (any AccountContextProtocol)?> { .init("feature.externalContext") }
+    static var featureShowCommunityView: AppAction<EnginePeer.Id, Void> { .init("feature.showCommunityView") }
     static var featureShowPremiumLimit: AppAction<(PremiumLimitKind, AnalyticsContext?), Void> { .init("feature.showPremiumLimit") }
     static var featureShowInactiveChannels: AppAction<(InactiveChannelsReason, AnalyticsContext?), Void> { .init("feature.showInactiveChannels") }
     static var featureReportContent: AppAction<(ReportContentSubject, String), Void> { .init("feature.reportContent") }
@@ -36,28 +35,28 @@ public extension AppAction {
     static var featureBringMiniAppsToFront: AppAction<Void, Void> { .init("feature.bringMiniAppsToFront") }
     static var featureOpenMainMiniApp: AppAction<EnginePeer, Void> { .init("feature.openMainMiniApp") }
     static var featureHasOpenMiniApps: AppAction<Void, Signal<Bool, NoError>> { .init("feature.hasOpenMiniApps") }
-    static var featureConfirmLockdownChatExtendedSignal: AppAction<PeerId, Signal<Bool, NoError>> { .init("feature.confirmLockdownChatExtendedSignal") }
+    static var featureConfirmLockdownChatExtendedSignal: AppAction<EnginePeer.Id, Signal<Bool, NoError>> { .init("feature.confirmLockdownChatExtendedSignal") }
     static var featureOpenAttachMenuBot: AppAction<(AttachMenuBot, AnalyticsContext), Void> { .init("feature.openAttachMenuBot") }
-    static var featureOpenProfileGifts: AppAction<(PeerId, ProfileGiftsContext?), Void> { .init("feature.openProfileGifts") }
-    static var featureForumAction: AppAction<(PeerId, PeerView?, String), Disposable> { .init("feature.forumAction") }
+    static var featureOpenProfileGifts: AppAction<(EnginePeer.Id, ProfileGiftsContext?), Void> { .init("feature.openProfileGifts") }
+    static var featureForumAction: AppAction<(EnginePeer.Id, (activeCall: CachedChannelData.ActiveCall?, callJoinPeerId: EnginePeer.Id?), String), Disposable> { .init("feature.forumAction") }
     static var featureShowSavedToDownloads: AppAction<(PlatformWindow, String, () -> Void), Void> { .init("feature.showSavedToDownloads") }
     static var featureParticipantModerationMenuItems: AppAction<(TelegramChannel, EnginePeer, ChannelParticipant?), [ContextMenuItem]> { .init("feature.participantModerationMenuItems") }
     static var featureParticipantPromoteMenuItems: AppAction<(TelegramChannel, EnginePeer), [ContextMenuItem]> { .init("feature.participantPromoteMenuItems") }
-    static var featureMakeGroupCallAvatarMenuItem: AppAction<Peer, ContextMenuItem?> { .init("feature.makeGroupCallAvatarMenuItem") }
+    static var featureMakeGroupCallAvatarMenuItem: AppAction<EnginePeer, ContextMenuItem?> { .init("feature.makeGroupCallAvatarMenuItem") }
     static var featureFileSizeLimitExceed: AppAction<Int64, Bool> { .init("feature.fileSizeLimitExceed") }
     static var featureShowFileLimit: AppAction<Int64?, Void> { .init("feature.showFileLimit") }
     static var featureAccountUnreadCount: AppAction<Account, Signal<Int32, NoError>> { .init("feature.accountUnreadCount") }
-    static var featurePeerColors: AppAction<Peer?, Value> { .init("feature.peerColors") }
-    static var featureCommunityViewSnapshot: AppAction<(PeerId, Bool), Signal<CommunityViewSnapshot, NoError>> { .init("feature.communityViewSnapshot") }
-    static var featureShowMultigift: AppAction<([PeerId], (() -> PlatformHost?)?), Void> { .init("feature.showMultigift") }
+    static var featurePeerColors: AppAction<EnginePeer?, Value> { .init("feature.peerColors") }
+    static var featureCommunityViewSnapshot: AppAction<(EnginePeer.Id, Bool), Signal<CommunityViewSnapshot, NoError>> { .init("feature.communityViewSnapshot") }
+    static var featureShowMultigift: AppAction<([EnginePeer.Id], (() -> PlatformHost?)?), Void> { .init("feature.showMultigift") }
     static var featurePreloadStoryMedia: AppAction<StoryPreloadInfo, Signal<Never, NoError>> { .init("feature.preloadStoryMedia") }
-    static var featureShowStoryCreator: AppAction<(PlatformWindow, PlatformHost?, PeerId?), Void> { .init("feature.showStoryCreator") }
+    static var featureShowStoryCreator: AppAction<(PlatformWindow, PlatformHost?, EnginePeer.Id?), Void> { .init("feature.showStoryCreator") }
     static var featurePushMyStories: AppAction<Void, Void> { .init("feature.pushMyStories") }
     static var featurePushArchivedStories: AppAction<Void, Void> { .init("feature.pushArchivedStories") }
     static var featureHasWallet: AppAction<Void, Bool> { .init("feature.hasWallet") }
-    static var featureOpenQrStudio: AppAction<(PeerId, (() -> LoomHost?)?, AnalyticsContext), Void> { .init("feature.openQrStudio") }
+    static var featureOpenQrStudio: AppAction<(EnginePeer.Id, (() -> LoomHost?)?, AnalyticsContext), Void> { .init("feature.openQrStudio") }
     static var featureShowStories: AppAction<(StoryInitialIndex?, Bool, Bool, AnalyticsContext?), Void> { .init("feature.showStories") }
-    static var featureOpenProfile: AppAction<(PeerId, LoomNavigationHost?, Bool, Bool), Void> { .init("feature.openProfile") }
+    static var featureOpenProfile: AppAction<(EnginePeer.Id, LoomNavigationHost?, Bool, Bool), Void> { .init("feature.openProfile") }
 }
 
 public protocol EmojiPicker: AnyObject {
@@ -70,7 +69,7 @@ public enum PremiumLimitKind: Equatable {
     case pin
     case pinInArchive
     case savedGifs
-    case folders, chatInFolders, pinInFolders(PeerGroupId)
+    case folders, chatInFolders, pinInFolders(Int32)
     case faveStickers
     case publicLink
     case channels
@@ -91,7 +90,7 @@ public enum InactiveChannelsReason {
 public enum DateSelectorRequest {
     case dateAction(title: String, doneTitle: String, action: String, callback: () -> Void)
     case publishDate(title: String, doneTitleKey: String, info: String, action: String, callback: () -> Void)
-    case schedule(PeerId)
+    case schedule(EnginePeer.Id)
     case date(title: String, doneTitle: String)
 }
 
@@ -160,12 +159,12 @@ public func presentDateSelector(context: any AccountContextProtocol, window: Pla
 }
 
 public struct CommunityViewPreview {
-    public let messages: [Message]
+    public let messages: [EngineMessage]
     public let readCounters: EnginePeerReadCounters
     public let isMuted: Bool
     public let unseen: (mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32)
 
-    public init(messages: [Message], readCounters: EnginePeerReadCounters, isMuted: Bool, unseen: (mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32)) {
+    public init(messages: [EngineMessage], readCounters: EnginePeerReadCounters, isMuted: Bool, unseen: (mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32)) {
         self.messages = messages
         self.readCounters = readCounters
         self.isMuted = isMuted
@@ -176,11 +175,11 @@ public struct CommunityViewPreview {
 public struct CommunityViewSnapshot {
     public let community: TelegramCommunity?
     public let cachedData: CachedCommunityData?
-    public let peers: [PeerId: EnginePeer]
-    public let memberCounts: [PeerId: Int32]
-    public let previews: [PeerId: CommunityViewPreview]
+    public let peers: [EnginePeer.Id: EnginePeer]
+    public let memberCounts: [EnginePeer.Id: Int32]
+    public let previews: [EnginePeer.Id: CommunityViewPreview]
 
-    public init(community: TelegramCommunity?, cachedData: CachedCommunityData?, peers: [PeerId: EnginePeer], memberCounts: [PeerId: Int32], previews: [PeerId: CommunityViewPreview]) {
+    public init(community: TelegramCommunity?, cachedData: CachedCommunityData?, peers: [EnginePeer.Id: EnginePeer], memberCounts: [EnginePeer.Id: Int32], previews: [EnginePeer.Id: CommunityViewPreview]) {
         self.community = community
         self.cachedData = cachedData
         self.peers = peers
@@ -195,7 +194,7 @@ public enum FeatureModalKind {
 }
 
 public extension AccountContextProtocol {
-    func openProfile(_ peerId: PeerId, in navigation: LoomNavigationHost? = nil, animated: Bool = true, shake: Bool = true) {
+    func openProfile(_ peerId: EnginePeer.Id, in navigation: LoomNavigationHost? = nil, animated: Bool = true, shake: Bool = true) {
         AppActions.perform(.featureOpenProfile, self, (peerId, navigation, animated, shake))
     }
 

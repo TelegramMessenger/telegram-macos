@@ -1,7 +1,6 @@
 import AppAnalytics
 import InputDataUI
 import Foundation; import LoomCore; import LoomUI; import PlatformServices
-import Postbox
 import TelegramContext
 
 public extension AppAction {

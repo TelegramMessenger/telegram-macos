@@ -14,7 +14,7 @@ import TelegramTheme
 
 public enum CallsLoomScreens {
     public static func register() {
-        AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1, context: $0) }
+        AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1._asPeer(), context: $0) }
         LoomNativeSlots.register("call.video") { (source: AnyObject) in
             if let pictures = source as? CallVideoPictures {
                 let (video, slot) = PictureCallVideo.make(pictures)

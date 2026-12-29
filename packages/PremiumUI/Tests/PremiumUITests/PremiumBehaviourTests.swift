@@ -98,7 +98,7 @@ final class PremiumBehaviourTests: XCTestCase {
             (.folders, .dialog_filters, 10, 30, nil),
             (.faveStickers, .stickers_faved, 5, 10, nil),
             (.chatInFolders, .dialog_filters_chats, 100, 200, nil),
-            (.pinInFolders(.root), .dialog_filters_pinned, 100, 200, nil),
+            (.pinInFolders(0), .dialog_filters_pinned, 100, 200, nil),
             (.channels, .channels, 500, 1000, nil),
             (.caption(512), .caption_length, 1024, 2048, 512),
             (.about(35), .about, 70, 140, 35),
@@ -120,7 +120,7 @@ final class PremiumBehaviourTests: XCTestCase {
     func testAllLimitKindsMap() {
         let kinds: [(PremiumLimitKind, PremiumLogEventsSource.Subsource)] = [
             (.pin, .dialog_pinned), (.pinInArchive, .dialogs_folder_pinned), (.savedGifs, .saved_gifs),
-            (.folders, .dialog_filters), (.chatInFolders, .dialog_filters_chats), (.pinInFolders(.root), .dialog_filters_pinned),
+            (.folders, .dialog_filters), (.chatInFolders, .dialog_filters_chats), (.pinInFolders(0), .dialog_filters_pinned),
             (.faveStickers, .stickers_faved), (.publicLink, .channels_public), (.channels, .channels),
             (.uploadFile(12), .upload_max_fileparts), (.caption(1), .caption_length), (.about(1), .about),
             (.accounts(2), .accounts), (.sharedFolders, .communities_joined), (.sharedInvites, .community_invites),
