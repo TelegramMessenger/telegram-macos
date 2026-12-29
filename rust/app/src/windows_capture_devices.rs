@@ -149,11 +149,7 @@ pub fn audio(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             &rows,
             communications,
             wave,
-            |left, right| {
-                fold_case(left)
-                    .cmp(&fold_case(right))
-                    .then_with(|| left.cmp(right))
-            },
+            |left, right| fold_case(left).cmp(&fold_case(right)),
             contains_ignoring_case,
         );
         let preferred = result
