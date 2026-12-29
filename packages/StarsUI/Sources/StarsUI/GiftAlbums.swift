@@ -89,13 +89,10 @@ final class GiftAlbums {
             ["id": .integer(item.id), "title": .string(item.title), "hasIcon": .bool(item.icon != nil),
              "giftCount": .optionalInt(states[item.id]?.gifts.count)]
         }
-        let worn: Value
+        var worn = Value.null
         if case let .starGift(id, _, _, _, _, _, _, _, _)? = peer?.emojiStatus?.content { worn = .string(String(id)) }
-        else { worn = .null }
-        let loading: Bool
-        if case .loading = state.dataState { loading = true } else { loading = false }
         emit(LoomAppDataUpdate(.record(fields.merging([
-            "ready": true, "loading": .bool(loading), "ownProfile": .bool(mine), "creator": .bool(page.creator(peer)),
+            "ready": true, "loading": .bool(state.dataState == .loading), "ownProfile": .bool(mine), "creator": .bool(page.creator(peer)),
             "addressName": .optionalString(peer?.addressName), "selectedCollection": .integer(selected),
             "count": .integer(root.count ?? 0), "collectionsLimit": .integer(page.limit), "allGiftCount": .int(root.gifts.count), "pinnedCount": .int(root.gifts.filter(\.pinnedToTop).count),
             "collections": .list(collections), "wornGiftId": worn, "gifts": .list(cards), "filter": .record(LoomRecord(filter))
@@ -106,12 +103,15 @@ final class GiftAlbums {
         guard case let .toggleMembership(number, key) = write.fields, let id = Int32(exactly: number) else { return false }
         guard let folder = folders[id], let gift = shown[key], let ref = gift.reference else { call.fail("cancelled"); return true }
         let change = gift.collectionIds?.contains(id) == true ? albums.removeGifts(id: id, gifts: [ref]) : albums.addGifts(id: id, gifts: [gift])
-        let request: Signal<StarGiftCollection, Void> = change |> castError(Void.self) |> mapToSignal { $0.map { .single($0) } ?? .fail(()) }
-        jobs.add(page.context.sayIfRefused(request) { accepted in
+        expect(change) { accepted in
             if !accepted { folder.reload() }
             call.reply(.bool(accepted))
-        })
+        }
         return true
+    }
+
+    private func expect<T>(_ change: Signal<T?, NoError>, answered: @escaping (Bool) -> Void = { _ in }) {
+        jobs.add(page.context.sayIfRefused(change |> castError(Void.self) |> mapToSignal { $0.map { .single($0) } ?? .fail(()) }, answered: answered))
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall) -> Bool {
@@ -119,17 +119,17 @@ final class GiftAlbums {
         case .loadInventory, .sortInventory, .filterInventory: LoomAppDataAccountBackend.arrange(active, action)
         case .selectCollection(let number): select(Int32(clamping: number))
         case .createCollection(let key, let inputGiftKey):
-            jobs.add((albums.createCollection(title: key, starGifts: inputGiftKey.flatMap { shown[$0] }.map { [$0] } ?? []) |> deliverOnMainQueue).start(next: { [weak self] created in
+            expect(albums.createCollection(title: key, starGifts: inputGiftKey.flatMap { shown[$0] }.map { [$0] } ?? []) |> deliverOnMainQueue |> afterNext { [weak self] created in
                 guard let self, let id = created?.id else { return }
                 page.album = id
                 publish()
-            }))
-        case .renameCollection(let number, let title): jobs.add(albums.renameCollection(id: Int32(clamping: number), title: title).start())
-        case .deleteCollection(let number): jobs.add(albums.deleteCollection(id: Int32(clamping: number)).start())
+            })
+        case .renameCollection(let number, let title): expect(albums.renameCollection(id: Int32(clamping: number), title: title))
+        case .deleteCollection(let number): expect(albums.deleteCollection(id: Int32(clamping: number)) |> map { $0 ? true : nil }) { [weak self] in if !$0 { self?.albums.reload() } }
         case .reorderCollections(let inputOrder):
             let order = (inputOrder).compactMap { $0.asInt.flatMap(Int32.init(exactly:)) }
             guard Set(order) == Set(folders.keys), order.count == folders.count else { break }
-            jobs.add(albums.reorderCollections(order: order).start())
+            expect(albums.reorderCollections(order: order) |> map { $0 ? true : nil }) { [weak self] in if !$0 { self?.albums.reload() } }
         case .editGiftCollection(let number):
             let id = Int32(clamping: number)
             page.edit(id) { [weak self] added, removed in
@@ -137,7 +137,7 @@ final class GiftAlbums {
                 var changes: [ProfileGiftsCollectionsContext.UpdateAction] = []
                 if !added.isEmpty { changes.append(.addGifts(added)) }
                 if !removed.isEmpty { changes.append(.removeGifts(removed.compactMap(\.reference))) }
-                jobs.add(albums.updateCollection(id: id, actions: changes).startStrict(next: { [weak self] _ in self?.page.profile?.reload() }))
+                expect(albums.updateCollection(id: id, actions: changes) |> afterNext { [weak self] _ in self?.page.profile?.reload() }) { [weak self] in if !$0 { self?.folders[id]?.reload() } }
             }
         case .setNotifications(let enabled):
             guard let peer else { break }
