@@ -48,7 +48,11 @@ final class NotificationPresentationTests: XCTestCase {
                 }
             }
             let reaction = PlatformDeliveredNotification(identifier: "seen reaction", userInfo: delivered[2].userInfo.merging(["reaction": ""]) { $1 })
-            return readNotifications(delivered + [reaction], accountId: account, transaction: transaction).map(\.identifier)
+            return readNotifications(delivered + [reaction], accountId: account) { id, reaction in
+                isReadOrDeleted(transaction.getMessage(id), isUnseenReaction: reaction,
+                                topic: { transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: $0)?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId },
+                                chat: { transaction.getCombinedPeerReadState(id.peerId)?.isIncomingMessageIndexRead($0) ?? false })
+            }.map(\.identifier)
         }
         XCTAssertEqual(identifiers, ["1 chat read", "1 topic read", "seen reaction"])
     }

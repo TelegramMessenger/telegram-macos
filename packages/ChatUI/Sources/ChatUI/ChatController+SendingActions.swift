@@ -703,7 +703,7 @@ extension ChatController {
                         _ = (context.engine.messages.setAiComposeChatStyle(peerId: peerId, style: nil) |> deliverOnMainQueue).startStandalone(error: { _ in
                             LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
                         }, completed: {
-                            ChatAIEditorSettings.save(nil, postbox: context.account.postbox, peerId: peerId)
+                            ChatAIEditorSettings.save(nil, engine: context.engine, peerId: peerId)
                             LoomAppUI.toast(L.chat.alwaysUseAIHintOffTitle, for: context.window)
                         })
                     }

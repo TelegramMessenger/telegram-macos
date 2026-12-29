@@ -9,7 +9,7 @@ source = crate.parents[1] / "packages/ChatUI/Sources/ChatUI/ChatHistoryPipeline.
 
 reference = r"""
 import Foundation
-
+enum EngineMessage { typealias Index = MessageIndex }
 struct MessageId: Hashable { let peerId: Int64; let namespace: Int32; let id: Int32 }
 struct MessageIndex: Comparable {
     let id: MessageId

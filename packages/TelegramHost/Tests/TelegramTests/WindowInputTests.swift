@@ -23,9 +23,8 @@ final class WindowInputTests: XCTestCase {
     }
 
     func testAMonitorThatPassesAnEventToAnotherWindowHearsItOnce() {
-        let usual = Platform.current, size = CGSize(width: 100, height: 100)
-        Platform.install(Platform.headless(input: WindowInput.start()))
-        defer { Platform.install(usual) }
+        let size = CGSize(width: 100, height: 100)
+        install(Platform.headless(input: WindowInput.start()))
         let pressed = PortableWindow(size: size), other = PortableWindow(size: size)
         var heard = 0, passed = 0
         other.set(.mouseDown, with: self, priority: .low) { _ in

@@ -64,7 +64,7 @@ enum ChatInputAttachMenu {
             let mainPeer = presentation.mainPeer
             let peerFacts = pollFacts(peer: peer, mainPeer: mainPeer, accountPeerId: context.peerId, cachedData: presentation.cachedData).merging([
                 "user": .bool(peer.isUser), "bot": .bool(peer.isBot), "channel": .bool(peer.isChannel),
-                "channelBansText": .bool(peer.hasBannedRights(.banSendText)),
+                "channelBansText": .bool(EnginePeer(peer).hasBannedRights(.banSendText)),
             ])
             let hasWallet: Bool
             if #available(macOS 10.15, *) { hasWallet = context.appConfiguration.isWalletAvailable && AppActions.perform(.featureHasWallet, context) == true } else { hasWallet = false }
