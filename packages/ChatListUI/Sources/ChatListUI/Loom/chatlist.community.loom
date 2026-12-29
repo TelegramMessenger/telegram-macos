@@ -24,6 +24,7 @@ import counts from "telegram:counts"
 
 state data = ["ready": false, "items": []] from chats.communityDialogs()
 state title = ""
+state menuMotion = nil
 state width = 300
 state windowControlsInset = 70
 state titleActionWidth = 0
@@ -82,6 +83,11 @@ func endSearch() {
 
 on searchFocus(focused) {
     if focused { searching = true } else { endSearch() }
+}
+
+on headerMenu(kind, id) {
+    if id != nil { ui.menu("communityMenu", menuItems(), "", ["glassAnchor": id]) }
+    else { emit("rightButton") }
 }
 
 on rightButton() { ui.menu("communityMenu", menuItems()) }
@@ -252,11 +258,6 @@ component CommunityBack() {
         .onTap { ui.done() }
 }
 
-component CommunityMore() {
-    ChatListHeaderButton(image: "icon.chatListComposeOptions", label: l10n("VoiceOver.ChatList.CommunityOptions"), id: "community-more")
-        .onTap { emit("rightButton") }.onMenu { emit("rightButton") }.onLongPress { emit("rightButton") }
-}
-
 component CommunityHeader() {
     VStack(spacing: 0) {
         if data.compact {
@@ -272,7 +273,7 @@ component CommunityHeader() {
                 HStack(spacing: 0) {
                     if backWidth > 0 { CommunityBack() }
                     Spacer()
-                    CommunityMore()
+                    ChatListMenuButton(p: ["kind": "community"], id: "community-more", menuMotion: menuMotion)
                 }.frame(height: 50).margin(leading: backWidth > 0 ? windowControlsInset + 10 : 10, trailing: 10).fillWidth()
             }.frame(height: 50).fillWidth()
             HStack(spacing: 10) {
