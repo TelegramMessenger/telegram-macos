@@ -56,3 +56,11 @@ scenario "search" {
             ]
         ])
 }
+
+scenario "keepMusic" {
+    library("ui.confirm", ["value": false])
+}
+
+scenario "discardMusic" {
+    library("ui.confirm", ["value": true])
+}
