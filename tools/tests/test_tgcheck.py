@@ -258,6 +258,46 @@ class SourceTests(unittest.TestCase):
 
 
 class ChangedFilesTests(unittest.TestCase):
+    def test_changed_sources_select_linked_targets_once_per_package(self):
+        main = tgcheck["main"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            package = root / "packages/Demo"
+            for name in ("Demo", "Share", "Excluded", "Partial"):
+                (package / "Sources" / name).mkdir(parents=True)
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Demo", targets: ['
+                '.target(name: "Demo"), .target(name: "Share", swiftSettings: [.define("SHARE")]), '
+                '.target(name: "Excluded", exclude: ["Link.swift"]), '
+                '.target(name: "Partial", sources: ["Other.swift"])])'
+            )
+            nested = package / "Sources/Demo/Nested"
+            nested.mkdir()
+            files = [nested / name for name in ("Value.swift", "Second.swift")]
+            for file in files:
+                file.touch()
+            try:
+                for name in ("Share", "Excluded", "Partial"):
+                    (package / "Sources" / name / "Link.swift").symlink_to("../Demo/Nested/Value.swift")
+            except OSError as error:
+                self.skipTest(str(error))
+            (package / "Sources/Share/Second.swift").symlink_to("../Demo/Nested/Second.swift")
+            (package / "Sources/Partial/Other.swift").touch()
+            targets = Mock(wraps=tgcheck["targets_of"])
+            check = Mock(return_value=(0, []))
+            changes = [file.relative_to(root).as_posix() for file in files]
+            with patch.dict(main.__globals__, ROOT=str(root), targets_of=targets, typecheck=check, changed_files=lambda base: changes), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+                for deleted in (False, True):
+                    if deleted:
+                        for file in files:
+                            file.unlink()
+                    targets.reset_mock()
+                    check.reset_mock()
+                    self.assertEqual(main(["--changed"]), 0)
+                    targets.assert_called_once_with(str(package))
+                    self.assertCountEqual([c.args[0]["name"] for c in check.call_args_list], ["Demo", "Share"])
+
     def test_moves_keep_the_source_target_even_when_the_destination_is_not_swift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
