@@ -346,8 +346,8 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         }
     }
 
-    private var chat: (id: EnginePeer.Id, compactDisplayTitle: String, isUser: Bool)? {
-        if case let .chat(peer, _) = source { (peer.id, peer.compactDisplayTitle, peer.isUser) } else { nil }
+    private var chat: EnginePeer? {
+        if case let .chat(peer, _) = source { peer } else { nil }
     }
     private func mutate(_ f: (inout State) -> Void) { f(&state); states.set(state) }
     private static func colorSettings(_ wallpaper: Wallpaper) -> WallpaperSettings {
@@ -482,7 +482,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     }
 
     private func record(_ s: State) -> Value {
-        let kind = s.wallpaper.apiGalleryKind, hasPattern = kind == "pattern", colors = Self.colorSettings(s.wallpaper), chat = chat
+        let kind = s.wallpaper.apiGalleryKind, hasPattern = kind == "pattern", colors = Self.colorSettings(s.wallpaper), chat = chat?._asPeer()
         let slug: String = if case let .file(value, _, _, _, _) = s.wallpaper { value } else { "" }
         let isCustom: Bool = if case .custom = source { true } else { false }
         let initialKind: String = switch initialWallpaper {
