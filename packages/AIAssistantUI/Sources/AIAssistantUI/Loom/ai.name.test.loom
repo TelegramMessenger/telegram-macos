@@ -5,3 +5,13 @@ test "an empty name shakes, a name finishes trimmed" {
     handle("primary")
     expectCall("ui.done", args: ["Notes"], count: 1)
 }
+
+test "a typed name counts as unsaved until it is put back" {
+    scenario("filled")
+    handle("appear")
+    expect(!hasDraft())
+    type("name", "!")
+    expect(text == "Research notes!" && hasDraft())
+    set(text: "Research notes")
+    expect(!hasDraft())
+}
