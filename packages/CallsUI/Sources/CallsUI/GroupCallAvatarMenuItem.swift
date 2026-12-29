@@ -24,7 +24,7 @@ private final class ParticipantPhotoLayer: LoomSlotLayer {
         content.addSublayer(imageLayer.layer)
         if let video = photo?.image.videoRepresentations.last {
             let surface = MediaPlayerSurface()
-            let player = MediaPlayer(postbox: account.postbox, userLocation: .peer(peer.id), userContentType: .avatar, reference: .standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
+            let player = MediaPlayer(engine: TelegramEngine(account: account), userLocation: .peer(peer.id), userContentType: .avatar, reference: .standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
             player.actionAtEnd = .loop(nil)
             if let start = video.startTimestamp { player.seek(timestamp: start) }
             videoSurface = surface

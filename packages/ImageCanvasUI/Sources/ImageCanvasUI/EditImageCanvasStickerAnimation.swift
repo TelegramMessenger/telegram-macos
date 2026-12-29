@@ -5,7 +5,7 @@ import PlatformServices
 import SwiftSignalKit
 import LottiePlayer
 import TelegramMedia
-import Postbox
+import TelegramCore
 import MediaDecodeXPC
 
 public struct EditImageCanvasStickerAnimation: Equatable, Codable {
@@ -36,7 +36,7 @@ public struct EditImageCanvasStickerAnimation: Equatable, Codable {
 
     public let kind: Kind
     public let path: String
-    var contents: Data? { MediaBoxContent.read(path: path) }
+    var contents: Data? { EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() }
     private let restoredFile: RestoredFile?
 
     public init(kind: Kind, path: String) {
@@ -162,9 +162,9 @@ private final class EditImageCanvasWebmReader {
 }
 
 private func editImageCanvasVideoByteSource(path: String) -> (() -> PlatformVideoByteSource?)? {
-    if !URL(fileURLWithPath: path).pathExtension.isEmpty, !MediaBoxContent.isProtected(path: path) { return nil }
+    if !URL(fileURLWithPath: path).pathExtension.isEmpty, EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).reader()?.isEncrypted == false { return nil }
     return {
-        MediaBoxContent.reader(path: path).map { reader in
+        EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).reader().map { reader in
             PlatformVideoByteSource(size: reader.contentSize) { reader.readData(offset: $0, count: $1) }
         }
     }

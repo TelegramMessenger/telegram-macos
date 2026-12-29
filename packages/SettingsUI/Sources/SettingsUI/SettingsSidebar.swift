@@ -616,7 +616,7 @@ private final class SettingsRootAvatarVideoLayer: LoomHostedLayer, LoomSlotLayer
 
     init(context: any AccountContextProtocol, video: TelegramMediaImage.VideoRepresentation, visibleAncestorID: String) {
         playbackVisibleAncestorID = visibleAncestorID
-        player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(context.peerId), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
+        player = MediaPlayer(engine: context.engine, userLocation: .peer(context.peerId), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
         player.actionAtEnd = .loop(nil)
         player.attachPlayerSurface(surface)
         if let timestamp = video.startTimestamp { player.seek(timestamp: timestamp) }

@@ -53,7 +53,7 @@ final class MiniAppPageTests: WebPageTestCase {
         AlertsLoomScreens.makeAlert = { alert = $0; return nil }
         AlertsLoomScreens.environment = { [context] _ in context?.loomUI }
         defer { (AlertsLoomScreens.makeAlert, AlertsLoomScreens.environment) = (make, look) }
-        try openAccount(server) { [bot] in $0.updatePeersInternal([bot]) { $1 } }
+        try openAccount(server, peers: [bot])
         menu.isInstalled = false
         for agrees in [false, true] {
             confirmWebBot(AttachMenuBot(peer: .user(bot), shortName: "Shop", icons: [:], peerTypes: [], flags: []), joins: true, context: context, analyticsContext: Analytics.shared.unresolvedContext()) {

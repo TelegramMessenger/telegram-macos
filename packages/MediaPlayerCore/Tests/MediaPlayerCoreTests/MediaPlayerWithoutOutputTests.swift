@@ -3,7 +3,6 @@ import Foundation
 import LottiePlayer
 import MediaPlayerAudio
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -51,10 +50,10 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
         }
     }
 
-    private func openStorage() throws -> Postbox {
+    private func openStorage() throws -> TelegramEngine {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
-        return try OfflineAccount.database(at: root.path)
+        return TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
     }
 
     private func playToTheEnd(seconds: Double, picture: Picture?) throws {
@@ -75,7 +74,7 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
         var player: MediaPlayerContext?
         let started = PlatformClock.now
         queue.sync {
-            player = MediaPlayerContext(queue: queue, playerStatus: status, postbox: storage, userLocation: .other, userContentType: .audio,
+            player = MediaPlayerContext(queue: queue, playerStatus: status, engine: storage, userLocation: .other, userContentType: .audio,
                                         resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: picture != nil, preferSoftwareDecoding: true,
                                         playAutomatically: false, enableSound: true, baseRate: 1, volume: 1, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil,
                                         resourceSize: nil, appliesContentFilter: false)
@@ -98,8 +97,8 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(picture.shownUntil, 3)
     }
 
-    private func makePlayer(queue: Queue, status: ValuePromise<MediaPlayerStatus>, storage: Postbox, enableSound: Bool, video: Bool = true) -> MediaPlayerContext {
-        MediaPlayerContext(queue: queue, playerStatus: status, postbox: storage, userLocation: .other, userContentType: video ? .video : .audio,
+    private func makePlayer(queue: Queue, status: ValuePromise<MediaPlayerStatus>, storage: TelegramEngine, enableSound: Bool, video: Bool = true) -> MediaPlayerContext {
+        MediaPlayerContext(queue: queue, playerStatus: status, engine: storage, userLocation: .other, userContentType: video ? .video : .audio,
                            resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: video, preferSoftwareDecoding: true,
                            playAutomatically: false, enableSound: enableSound, baseRate: 1, volume: 1, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil,
                            resourceSize: nil, appliesContentFilter: false)

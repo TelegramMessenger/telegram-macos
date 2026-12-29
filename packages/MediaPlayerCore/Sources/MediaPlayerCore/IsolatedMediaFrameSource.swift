@@ -2,7 +2,6 @@ import LottiePlayer
 import Foundation
 import MediaPlayerAudio
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import MediaDecodeXPC
 
@@ -29,7 +28,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
     }
 
     private let queue: Queue
-    private let postbox: Postbox
+    private let engine: TelegramEngine
     private let location: MediaResourceUserLocation
     private let contentType: MediaResourceUserContentType
     private let reference: MediaResourceReference
@@ -53,9 +52,9 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
 
     private let filterFrames: ContentFilterVideoFrames?
 
-    init(queue: Queue, postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, audio: Bool = true, preferSoftwareDecoding: Bool, fetchAutomatically: Bool, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
+    init(queue: Queue, engine: TelegramEngine, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, audio: Bool = true, preferSoftwareDecoding: Bool, fetchAutomatically: Bool, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
         self.filterFrames = appliesContentFilter ? ContentFilterVideoFrames() : nil
-        self.queue = queue; self.postbox = postbox; self.location = userLocation
+        self.queue = queue; self.engine = engine; self.location = userLocation
         self.contentType = userContentType; self.reference = resourceReference
         self.videoEnabled = video; self.audioEnabled = audio || !video; self.fetchAutomatically = fetchAutomatically
         self.streamable = streamable
@@ -114,17 +113,17 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
                 subscriber.putCompletion()
             }
             if let size = self.resourceSize ?? self.reference.resource.size, size > 0 {
-                let input = IsolatedMediaResourceInput(postbox: self.postbox, reference: self.reference, size: size, location: self.location, contentType: self.contentType, fetchAutomatically: self.fetchAutomatically || self.streamable)
+                let input = IsolatedMediaResourceInput(postbox: self.engine.account.postbox, reference: self.reference, size: size, location: self.location, contentType: self.contentType, fetchAutomatically: self.fetchAutomatically || self.streamable)
                 self.input = input
                 self.open(generation: generation) { audio, completion in
                     MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: audio, hardware: hardware, completion: completion)
                 }
             } else {
                 if self.fetchAutomatically || self.streamable {
-                    self.fetchDisposable.set(fetchedMediaResource(mediaBox: self.postbox.mediaBox, userLocation: self.location, userContentType: self.contentType, reference: self.reference, statsCategory: .generic).start())
+                    self.fetchDisposable.set(self.engine.resources.fetch(reference: self.reference, userLocation: self.location, userContentType: self.contentType).start())
                 }
-                self.dataDisposable.set((self.postbox.mediaBox.resourceData(self.reference.resource)
-                    |> filter { $0.complete }
+                self.dataDisposable.set((self.engine.resources.data(resource: EngineMediaResource(self.reference.resource))
+                    |> filter { $0.isComplete }
                     |> take(1)
                     |> deliverOn(self.queue)).start(next: { [weak self] data in
                         guard let self, self.generation == generation else { return }

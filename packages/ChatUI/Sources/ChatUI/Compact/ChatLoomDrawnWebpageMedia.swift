@@ -614,7 +614,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
         surface.setVideoLayerGravity(.resizeAspectFill)
         surface.layer.opacity = 0
         surface.bounds = CGRect(origin: .zero, size: size)
-        let player = MediaPlayer(postbox: context.account.postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(file.resource), streamable: file.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
+        let player = MediaPlayer(engine: context.engine, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(file.resource), streamable: file.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
         player.actionAtEnd = kind == "video" || kind == "gvideo" || kind == "rvideo" || kind == "round" ? .loop(nil) : .stop
         layer.addSublayer(surface.layer)
         player.attachPlayerSurface(surface)

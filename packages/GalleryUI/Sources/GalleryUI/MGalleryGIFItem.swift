@@ -49,7 +49,7 @@ class MGalleryGIFItem: MGalleryItem {
 
     private func makeMediaPlayer() -> MediaPlayer {
         let fileReference = entry.reference(for: media)
-        let player = MediaPlayer(postbox: context.account.postbox, userLocation: entry.resourceUserLocation, userContentType: .video, reference: fileReference.resourceReference(media.resource), streamable: media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: false, appliesContentFilter: false)
+        let player = MediaPlayer(engine: context.engine, userLocation: entry.resourceUserLocation, userContentType: .video, reference: fileReference.resourceReference(media.resource), streamable: media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: false, appliesContentFilter: false)
         player.actionAtEnd = .loop(nil)
         return player
     }

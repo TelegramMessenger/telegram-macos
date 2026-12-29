@@ -6,7 +6,6 @@ import Colors
 import DocumentXPC; import LoomCore; import LoomGeometry; import PlatformServices; import TextDetection
 import SwiftSignalKit
 import Foundation
-import Postbox
 import TelegramCore
 
 
@@ -174,11 +173,11 @@ extension TextRecognizing {
             }
         }
     }
-    public static func recognize(_ cgImage: LoomPixelImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
-        recognize(PlatformImage(cgImage), postbox: postbox, stableId: stableId, failsWhenUnavailable: failsWhenUnavailable)
+    public static func recognize(_ cgImage: LoomPixelImage, engine: TelegramEngine?, stableId: EngineMedia.Id?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
+        recognize(PlatformImage(cgImage), engine: engine, stableId: stableId, failsWhenUnavailable: failsWhenUnavailable)
     }
 
-    public static func recognize(_ image: PlatformImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
+    public static func recognize(_ image: PlatformImage, engine: TelegramEngine?, stableId: EngineMedia.Id?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
         return Signal { subscriber in
             documentClient.prewarmRecognition()
             let actionDisposable = MetaDisposable()
@@ -195,7 +194,7 @@ extension TextRecognizing {
                 }
                 return accepted
             }
-            let signal = Cache.get(postbox: postbox, stableId: stableId) |> deliverOn(queue)
+            let signal = Cache.get(engine: engine, stableId: stableId) |> deliverOn(queue)
 
             actionDisposable.set(signal.start(next: { cached in
                 guard phase.with({ $0 == .pending }) else { return }
@@ -239,8 +238,8 @@ extension TextRecognizing {
                                 }
                             }
                             guard acceptResult() else { return }
-                            if mode == .textAndQR, let postbox = postbox, let stableId = stableId {
-                                _ = Cache.set(postbox: postbox, texts: results, barcodes: barcodes, stableId: stableId).start()
+                            if mode == .textAndQR, let engine = engine, let stableId = stableId {
+                                _ = Cache.set(engine: engine, texts: results, barcodes: barcodes, stableId: stableId).start()
                             }
                             subscriber.putNext(.finish(image: image, text: results, barcodes: barcodes))
                             subscriber.putCompletion()
@@ -272,17 +271,17 @@ internal extension TextRecognizing {
     
     final class Cache {
         struct Data : Codable {
-            let stableId: MediaId
+            let stableId: EngineMedia.Id
             let texts:[Result.Detected]
             let barcodes:[Result.Barcode]?
         }
         private struct Entries : Codable {
             var list: [Data]
         }
-        static func get(postbox: Postbox?, stableId: MediaId?) -> Signal<Data?, NoError> {
-            if let postbox = postbox, let stableId = stableId {
-                return postbox.transaction { transaction -> Data? in
-                    let entries = transaction.getPreferencesEntry(key: key)?.get(Entries.self) ?? Entries(list: [])
+        static func get(engine: TelegramEngine?, stableId: EngineMedia.Id?) -> Signal<Data?, NoError> {
+            if let engine = engine, let stableId = stableId {
+                return engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key)) |> map { entry in
+                    let entries = entry?.get(Entries.self) ?? Entries(list: [])
                     return entries.list.first(where: {
                         $0.stableId == stableId
                     })
@@ -291,21 +290,19 @@ internal extension TextRecognizing {
                 return .single(nil)
             }
         }
-        static func set(postbox: Postbox, texts:[Result.Detected], barcodes:[Result.Barcode], stableId: MediaId) -> Signal<Void, NoError> {
-            return postbox.transaction { transaction -> Void in
-                transaction.updatePreferencesEntry(key: key, { entry in
-                    var entries = entry?.get(Entries.self) ?? Entries(list: [])
-                    let entry = Data(stableId: stableId, texts: texts, barcodes: barcodes)
-                    let index = entries.list.firstIndex(where: { $0.stableId == stableId})
-                    if let index = index {
-                        entries.list[index] = entry
-                    } else {
-                        entries.list.append(entry)
-                    }
-                    entries.list = Array(entries.list.suffix(100))
-                    
-                    return PreferencesEntry(entries)
-                })
+        static func set(engine: TelegramEngine, texts:[Result.Detected], barcodes:[Result.Barcode], stableId: EngineMedia.Id) -> Signal<Never, NoError> {
+            return engine.preferences.update(id: key) { entry in
+                var entries = entry?.get(Entries.self) ?? Entries(list: [])
+                let entry = Data(stableId: stableId, texts: texts, barcodes: barcodes)
+                let index = entries.list.firstIndex(where: { $0.stableId == stableId})
+                if let index = index {
+                    entries.list[index] = entry
+                } else {
+                    entries.list.append(entry)
+                }
+                entries.list = Array(entries.list.suffix(100))
+                
+                return EnginePreferencesEntry(entries)
             }
         }
     }
