@@ -1,7 +1,6 @@
 import ChatCore
 import AppAnalytics
 import ChatHistoryModel
-import Postbox
 import InputDataUI
 import TelegramContext
 import TelegramCore
@@ -12,21 +11,22 @@ protocol ChatReactionsRow: AnyObject {
 }
 
 enum ChatCompactReactions {
-    static func layout(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func layout(_ message: EngineMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                               isIncoming: Bool, isList: Bool, isOutOfBounds: Bool = false) -> ChatReactionsLayout? {
         layout(message, entry: entry, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: isList,
                isOutOfBounds: isOutOfBounds) { [weak interaction] in
             guard let interaction else { return false }
-            return message.peers[message.id.peerId] != nil && !interaction.isPeerSavedMessages && message.adAttribute == nil && !ChatMessageEligibility.isUnsupported(EngineMessage(message))
+            return message.peers[message.id.peerId] != nil && !interaction.isPeerSavedMessages && message._asMessage().adAttribute == nil && !ChatMessageEligibility.isUnsupported(message)
         }
     }
 
-    static func layout(_ message: Message, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func layout(_ message: EngineMessage, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction, presentation: TelegramPresentationTheme,
                        isIncoming: Bool, isList: Bool, isOutOfBounds: Bool = false, canApply: @escaping () -> Bool) -> ChatReactionsLayout? {
         let context = chatInteraction.interactionContext
-        guard !message.isScheduledMessage,
+        let plain = message._asMessage()
+        guard !plain.isScheduledMessage,
               !chatInteraction.isLogInteraction, !entry.isFakeMessage, !chatInteraction.isPeerSavedMessages,
-              let reactions = message.effectiveReactions(context.peerId, isTags: context.peerId == chatInteraction.peerId),
+              let reactions = plain.effectiveReactions(context.peerId, isTags: context.peerId == chatInteraction.peerId),
               !reactions.reactions.isEmpty, let available = context.reactions.available else { return nil }
         let currentTag: MessageReaction.Reaction?
         if case let .customTag(buffer, _) = chatInteraction.presentation.searchMode.tag {
@@ -34,10 +34,10 @@ enum ChatCompactReactions {
         } else {
             currentTag = nil
         }
-        let permission = ChatHistoryRowActions.reactionPermission(for: message, interaction: chatInteraction)
+        let permission = ChatHistoryRowActions.reactionPermission(for: plain, interaction: chatInteraction)
         let reactionMessageAction = ChatHistoryRowActions.reactionMessageAction(for: message.id, interaction: chatInteraction, canApplyReaction: { canApply() && permission() })
-        let origin = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId)
-        let layout = ChatReactionsLayout(context: context, message: message, available: available,
+        let origin = plain.containsSecretMedia ? Analytics.shared.unresolvedContext() : chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId)
+        let layout = ChatReactionsLayout(context: context, message: plain, available: available,
                                    savedMessageTags: entry.additionalData.savedMessageTags, engine: context.reactions, theme: presentation,
                                    renderType: isList ? .list : .bubble, currentTag: currentTag, isIncoming: isIncoming, isOutOfBounds: isOutOfBounds,
                                    hasWallpaper: presentation.hasWallpaper,

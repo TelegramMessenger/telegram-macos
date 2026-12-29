@@ -179,7 +179,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
             guard let id = Int64(peer).map(EnginePeer.Id.init) else { return }
             answer("senderChecked", call, engine.messages.checkStoriesUploadAvailability(target: .peer(id)) |> map { availability in
                 if case .channelBoostRequired = availability { return [.string(peer), "boost"] }
-                return [.string(peer), storyRefusal(availability, count: 0) == nil ? "available" : "unavailable"]
+                return [.string(peer)] + (storyRefusal(availability, count: 0) ?? ["available"])
             }, fallback: [.string(peer), "unavailable"])
         case let .postStory(privacy, caption, entities, period, albums):
             answer("submitted", call, submit(StoryAudiences(privacy), caption: ChatTextRecords.state(caption, .list(entities)), period: period, folders: albums.compactMap { Int64($0.text) }.sorted()), fallback: ["error"])

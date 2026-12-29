@@ -53,9 +53,11 @@ func invalid(text, limit) {
     let trimmed = trim(text)
     return trimmed == "" || utf16(trimmed) > limit
 }
-func invalidFields() = (!appending() && invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(tasks, task => task.enabled && invalid(task.text, data.taskTextLimit)), "id")
-func canSave() = data.ready && any(tasks, task => task.enabled) && count(invalidFields()) == 0
-func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": tasks, "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
+func ownTasks() = filter(tasks, task => task.enabled)
+func sentTasks() = filter(ownTasks(), task => task.taskId != nil || trim(task.text) != "")
+func invalidFields() = (!appending() && invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(count(sentTasks()) > 0 ? sentTasks() : ownTasks(), task => invalid(task.text, data.taskTextLimit)), "id")
+func canSave() = data.ready && count(sentTasks()) > 0 && count(invalidFields()) == 0
+func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": sentTasks(), "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
 func initialOthersCanComplete() = data.othersCanComplete ?? true
 func initialOthersCanAdd() = data.othersCanAdd ?? true
 func taskContent(rows) = map(filter(rows, task => task.taskId != nil || task.text != ""), task => [task.text, task.entities ?? []])
@@ -70,7 +72,7 @@ func savedTodo(replacement) {
     return [
         "title": rewritten?.title ?? checklistTitle,
         "titleEntities": titleEntities,
-        "tasks": map(filter(range(count(tasks)), i => tasks[i].enabled), i => ["text": (rewritten == nil ? nil : rewritten.tasks[i]) ?? tasks[i].text, "entities": tasks[i].entities, "taskId": tasks[i].taskId]),
+        "tasks": map(sentTasks(), (task, i) => ["text": (rewritten == nil ? nil : rewritten.tasks[i]) ?? task.text, "entities": task.entities, "taskId": task.taskId]),
         "othersCanComplete": othersCanComplete,
         "othersCanAdd": othersCanComplete && othersCanAdd
     ]

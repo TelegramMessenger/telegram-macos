@@ -1,29 +1,27 @@
-import Postbox
+import TelegramEngineBackend
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 
 extension TelegramEngine {
     func mergePrivacyExceptionPeers(_ current: [SelectivePrivacyPeer], picked peerIds: [EnginePeer.Id]) -> Signal<[SelectivePrivacyPeer], NoError> {
-        account.postbox.transaction { transaction in
-            let selectedPeerIds = Set(peerIds)
-            var updatedPeers = current.filter { selectedPeerIds.contains($0.peer.id) }
-            var existingIds = Set(updatedPeers.map { $0.peer.id })
-            for peerId in peerIds {
-                guard existingIds.insert(peerId).inserted else {
-                    continue
-                }
-                if let peer = transaction.getPeer(peerId) {
-                    var participantCount: Int32?
-                    if let channel = peer as? TelegramChannel, case .group = channel.info, let cachedData = transaction.getPeerCachedData(peerId: peerId) as? CachedChannelData {
-                        participantCount = cachedData.participantsSummary.memberCount
+        let selected = Set(peerIds)
+        let kept = current.filter { selected.contains($0.peer.id) }
+        var seen = Set(kept.map { $0.peer.id })
+        let added = peerIds.filter { seen.insert($0).inserted }
+        guard !added.isEmpty else { return .single(kept) }
+        return privacyExceptionPeers(added) |> map { peers, counts in
+            kept + added.compactMap { id in
+                if let peer = peers[id] ?? nil {
+                    var count: Int32?
+                    if case let .channel(channel) = peer, case .group = channel.info {
+                        count = (counts[id] ?? nil).map(Int32.init)
                     }
-                    updatedPeers.append(SelectivePrivacyPeer(peer: peer, participantCount: participantCount))
-                } else if peerId.namespace._internalGetInt32Value() == ChatListFilterPeerCategories.Namespace {
-                    updatedPeers.append(SelectivePrivacyPeer(peer: TelegramFilterCategory(category: .init(rawValue: Int32(peerId.id._internalGetInt64Value()))), participantCount: nil))
+                    return SelectivePrivacyPeer(peer: peer, participantCount: count)
                 }
+                guard id.namespace._internalGetInt32Value() == ChatListFilterPeerCategories.Namespace else { return nil }
+                return SelectivePrivacyPeer(peer: TelegramFilterCategory(category: .init(rawValue: Int32(id.id._internalGetInt64Value()))), participantCount: nil)
             }
-            return updatedPeers
         }
     }
 }

@@ -262,6 +262,17 @@ test "profile link directory groups by local day and preserves the displayed lin
     expectCall("ui.publish", args: [["action": "openLink", "id": "first", "url": "https://www.example.org/trip"]], count: 1)
 }
 
+test "an address inside a shared link does not rename it" {
+    set(data: ["postedAt": 1729598400, "hasPage": false, "title": "example.org", "links": [["url": "https://example.org/?next=https://other.net/"]]])
+    expect(sharedLink(data, nil).headline == "Example" && sharedLink(data, nil).letter == "E")
+    expect(sharedLinkDomain("example.org:8080/save/https://other.net") == "Example" && sharedLinkDomain("https://www.example.org/#//other.net") == "Example")
+}
+
+test "a message with two links shows the letter of the page in its preview" {
+    set(data: ["postedAt": 1729598400, "hasPage": true, "title": "Trip", "initial": "b", "pageURL": "https://beta.org", "links": [["url": "https://alpha.org"], ["url": "https://beta.org"]]])
+    expect(sharedLink(data, nil).letter == "B" && sharedLink(data, nil).headline == "Trip")
+}
+
 test "file action icons switch on download state without changing row hit targets" {
     set(data: ["selecting": false, "tinted": false, "accent": "accent", "text": "text", "secondary": "secondary", "rows": [
         ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "remote", "complete": false, "size": 2048]

@@ -9,6 +9,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
+import WindowChrome
 import XCTest
 @testable import PeerInfoHeaderActions
 @testable import PeerInfoUI
@@ -304,6 +305,7 @@ final class PeerInfoEntryTests: XCTestCase {
 
     func testAnOpenPhotoKeepsTheNameOverItThroughLaterLayoutPasses() throws {
         UITestBootstrap.install()
+        WindowChrome.install()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let account = try OfflineAccount.open(at: folder.path).account, context = EntryTestContext(account: account), size = NSMakeSize(600, 700)
@@ -320,6 +322,14 @@ final class PeerInfoEntryTests: XCTestCase {
         surface.list.attach(environment: testLightEnvironment(), account: NSObject())
         surface.list.peerInfoMerge(peerInfoInsert([header]))
         surface.updateProfileIdentity(header)
+        surface.navigationBar.set("bar", ["actions": [["id": "edit", "title": "Edit"]]])
+        root.set("width", .int(520))
+        surface.updateLayout()
+        surface.navigationBar.updateNow()
+        let edge = try XCTUnwrap(surface.navigationBar.actionsLeadingEdge)
+        root.set("width", .int(898))
+        surface.updateLayout()
+        XCTAssertEqual(try XCTUnwrap(surface.navigationBar.actionsLeadingEdge) - edge, 898 - 520, accuracy: 1)
         arguments.isAvatarExpanded = true
         _ = header.makeSize(size.width, oldWidth: 0)
         surface.list.placeInlineHeaderIdentity(header, top: 0, centerX: 300, nameTop: 400, visible: true)

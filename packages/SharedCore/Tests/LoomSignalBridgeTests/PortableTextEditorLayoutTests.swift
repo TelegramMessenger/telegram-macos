@@ -16,6 +16,8 @@ final class PortableTextEditorLayoutTests: XCTestCase {
         editor.insertText("a hidden word in a draft", replacementRange: NSRange(location: NSNotFound, length: 0))
         let lines = editor.layout.lineCount
         owner.voided = 0
+        editor.redraw(afterEdit: true)
+        XCTAssertEqual(owner.voided, 0)
         editor.layout.size = CGSize(width: 60, height: 80)
         XCTAssertGreaterThan(editor.layout.lineCount, lines)
         XCTAssertEqual(owner.voided, 1)
@@ -23,6 +25,8 @@ final class PortableTextEditorLayoutTests: XCTestCase {
         XCTAssertEqual(owner.voided, 1)
         editor.layout.invalidate()
         XCTAssertEqual(owner.voided, 2)
+        editor.redraw(afterEdit: false)
+        XCTAssertEqual(owner.voided, 3)
     }
 }
 #endif

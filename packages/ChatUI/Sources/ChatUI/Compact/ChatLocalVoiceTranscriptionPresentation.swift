@@ -2,7 +2,6 @@ import Colors
 import ChatCore
 import ChatHistoryModel
 import TelegramCore
-import Postbox
 import TelegramTheme
 
 extension ChatMediaVoiceLayoutParameters.TranscribeData {
@@ -12,10 +11,10 @@ extension ChatMediaVoiceLayoutParameters.TranscribeData {
         let pending: Bool
     }
 
-    static func localState(_ message: Message, entry: ChatHistoryEntry) -> LocalState {
+    static func localState(_ message: EngineMessage, entry: ChatHistoryEntry) -> LocalState {
         switch entry.additionalData.localVoiceTranscription {
         case let .loading(resourceId):
-            let text = LocalVoiceTranscript.finishedCloud(in: message, resourceId: resourceId)
+            let text = LocalVoiceTranscript.finishedCloud(in: message._asMessage(), resourceId: resourceId)
             return .init(state: .state(text == nil ? .loading : .revealed(true)), transcript: text, pending: true)
         case let .running(current):
             return .init(state: .state(.revealed(true)), transcript: current, pending: true)
@@ -27,16 +26,16 @@ extension ChatMediaVoiceLayoutParameters.TranscribeData {
         case .failed:
             return .init(state: .state(.revealed(false)), transcript: nil, pending: false)
         case nil:
-            guard let file = LocalVoiceTranscript.voiceFile(in: message),
-                  let text = LocalVoiceTranscript.stored(in: message, resourceId: file.resource.id.stringRepresentation)
-                    ?? LocalVoiceTranscript.finishedCloud(in: message, resourceId: file.resource.id.stringRepresentation) else {
+            guard let file = LocalVoiceTranscript.voiceFile(in: message._asMessage()),
+                  let text = LocalVoiceTranscript.stored(in: message._asMessage(), resourceId: file.resource.id.stringRepresentation)
+                    ?? LocalVoiceTranscript.finishedCloud(in: message._asMessage(), resourceId: file.resource.id.stringRepresentation) else {
                 return .init(state: .possible, transcript: nil, pending: false)
             }
             return .init(state: .state(file.isVoice ? .revealed(true) : .collapsed(true)), transcript: file.isVoice ? text : nil, pending: false)
         }
     }
 
-    static func local(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, theme: TelegramPresentationTheme,
+    static func local(_ message: EngineMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, theme: TelegramPresentationTheme,
                       grayText: PlatformColor, incoming: Bool, bubbled: Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData {
         let query = entry.additionalData.highlightFoundText?.query
         let local = localState(message, entry: entry)
@@ -55,7 +54,7 @@ extension ChatMediaVoiceLayoutParameters.TranscribeData {
         let translation = entry.additionalData.transcribeTranslate.flatMap { $0.isEmpty ? nil : $0 }
         let visible = failed ? L.chat.voiceTransribeError : transcript.map { translation ?? $0.text }
         let text = visible.map {
-            ChatCompactAttachmentItem.transcript($0, color: color, message: message, interaction: interaction, presentation: theme,
+            ChatCompactAttachmentItem.transcript($0, color: color, message: message._asMessage(), interaction: interaction, presentation: theme,
                                                  incoming: incoming, bubbled: bubbled, query: query)
         }
         return .init(state: state, transcript: text, isPending: local.pending, isTranslateLoading: entry.additionalData.transcribeTranslateLoading,

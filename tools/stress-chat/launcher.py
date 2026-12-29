@@ -176,6 +176,14 @@ def _inspector(owner):
     return info
 
 
+def session_home():
+    owner = _owner.get()
+    if owner is None:
+        raise ValueError("No managed stress chat session")
+    _inspector(owner)
+    return CACHE / "sessions" / owner
+
+
 def dev(*args, timeout=130):
     owner = _owner.get()
     info = _inspector(owner)
@@ -247,6 +255,7 @@ def _start_locked(args, rate, profile, rows=None):
         env["TG_OFFLINE_SEED_STRESS_FRAMES"] = str(args.frames)
         env["TG_OFFLINE_SEED_STRESS_DRAFT"] = fixtures.CONTENT["text"]["draft"]
     log = CACHE / "app.log"
+    process = None
     if FARM and native:
         if app.resolve() != (CACHE.parent / "dd/Build/Products/Debug/Telegram.app").resolve():
             raise ValueError("fw runs the slot's Debug product")
@@ -273,8 +282,22 @@ def _start_locked(args, rate, profile, rows=None):
         pid = process.pid
     inspector = home / "Library/Application Support/Telegram Desktop Dev" / f"inspector-{profile}.json"
     pending = home / "running.json"
-    pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
-    pending.replace(STATE)
+    try:
+        pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
+        pending.replace(STATE)
+    except OSError as error:
+        if process is not None:
+            try:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=6)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=6)
+            except (OSError, subprocess.SubprocessError) as cleanup:
+                raise OSError(f"{error}; could not stop unpublished child {pid}: {cleanup}") from error
+        raise
     return home, native, peer, pid, marker, log
 
 

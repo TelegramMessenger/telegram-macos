@@ -16,6 +16,7 @@ import navigate
 import stories
 import storySearch
 import ui
+import counts from "telegram:counts"
 import dates from "telegram:dates"
 import timer from "telegram:timer"
 
@@ -31,7 +32,7 @@ on appear() {
 }
 
 on change(name) {
-    if name == "results" && results.ready { subtitle = l10n("StorySearch.Subtitle_other", results.totalCount) }
+    if name == "results" && results.ready { subtitle = counts.grouped(l10n("StorySearch.Subtitle_other", results.totalCount), results.totalCount) }
 }
 
 on scrollEnd() {
@@ -134,7 +135,7 @@ FillScreen(bottom: 0, surface: "card") {
         }.padding(h: 10).frame(height: 60).fillWidth().pixelCenter("round")
             .accessibility(venue.city ?? l10n("LocationPreview.Location"), role: "staticText", value: venue.street)
         if results.ready {
-            SectionTitle(title: results.totalCount == 0 ? l10n("Stories.FoundList.FromLocation_ZeroValueHolder") : l10n("Stories.FoundList.FromLocation_other", results.totalCount), variant: .countBand)
+            SectionTitle(title: results.totalCount == 0 ? l10n("Stories.FoundList.FromLocation_ZeroValueHolder") : counts.grouped(l10n("Stories.FoundList.FromLocation_other", results.totalCount), results.totalCount), variant: .countBand)
                 .id("locationCount")
         }
     }

@@ -47,6 +47,7 @@ import "./chat.input.dictation.enhance.view.loom"
 import "./chat.input.transcription.aura.view.loom"
 import "./chat.input.airewrite.view.loom"
 import amounts from "telegram:amounts"
+import counts from "telegram:counts"
 
 title "Telegram.ChatController"
 meta background = "clear"
@@ -1301,7 +1302,7 @@ func headerSelectionTapped(name) {
     let f = selectionFacts(selection ?? [:])
     let p = selectionPresentation(f.canDelete, f.canForward, f.count, f.restriction)
     if name == "sendNow" && headerSelecting() && selection.report != true && selection.canSendNow == true {
-        emit("selection", "sendNow", f.count == 1 ? l10n("Chat.Scheduled.ConfirmNow") : l10n("Chat.Scheduled.ConfirmManyNow", f.count), l10n("Modal.Send"), l10n("UnknownError"))
+        emit("selection", "sendNow")
     }
     let a = selectionAction(name, f.canDelete, p.forwardEnabled, f.canForward, f.restriction)
     if a.kind != "none" && (selection.report != true || a.kind == "cancel") {
@@ -1778,10 +1779,12 @@ func composerReturnKey(s) = s.silent && s.marked ? "pass"
     : s.length > s.limit ? (s.premium || s.premiumBlocked ? "limit" : "premiumLimit")
     : s.length > 0 || s.forwards || s.editing || s.files ? "send" : "latest"
 
+func tooLongText(extra) = counts.grouped(l10n("Chat.Input.Error.MessageTooLong_other", extra), extra)
+
 on returnKey(s) {
     let action = composerReturnKey(s)
     let showsLimit = action == "limit" || action == "premiumLimit"
-    emit("composerResult", ["action": action, "message": showsLimit ? l10n("Chat.Input.Error.MessageTooLong_other", s.length - s.limit) : ""])
+    emit("composerResult", ["action": action, "message": showsLimit ? tooLongText(s.length - s.limit) : ""])
 }
 
 func composerPresentationUpdate(changes) {

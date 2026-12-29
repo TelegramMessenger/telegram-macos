@@ -27,7 +27,7 @@ func transactionTitle(m, isGift) = m.uniqueTitle != nil ? m.uniqueTitle
         : m.gift.title + (m.gift.number == nil ? "" : " #" + str(m.gift.number)))
     : m.reaction ? l10n("Stars.Transaction.PaidReaction")
     : m.subscription != nil ? subscriptionPeriodName(m.subscription)
-    : m.commission != nil && !m.hasStarrefId ? l10n("Stars.Transaction.Commission", str(m.commission / 10) + "%")
+    : m.commission != nil && !m.hasStarrefId ? l10n("Stars.Transaction.Commission", amounts.permille(m.commission))
     : m.peerKind == "appStore" ? l10n("Star.List.Transaction.AppStore")
     : m.peerKind == "fragment" ? l10n("Star.List.Transaction.Fragment")
     : m.peerKind == "playMarket" ? l10n("Star.List.Transaction.PlayMarket")
@@ -117,7 +117,7 @@ func mediaText(media) {
     return mediaDescription(count(media) - videos, videos)
 }
 func transactionDescription(m) = m.messageCount != nil && m.commission != nil
-    ? describedText(l10n("Star.Transaction.MessageFee.Info", str(100 - m.commission / 10) + "%"), "", "medium", nil)
+    ? describedText(l10n("Star.Transaction.MessageFee.Info", amounts.permille(1000 - m.commission)), "", "medium", nil)
     : m.premiumMonths != nil ? plainDescription(l10n("Stars.Transaction.PremiumFor", m.premiumMonths), "text")
     : m.gift.upgraded || m.uniqueNumber != nil ? nil
     : m.purpose == "unavailableGift" ? plainDescription(l10n("Gift.SoldOut.Error"), "red")

@@ -80,8 +80,7 @@ extension ShareHost {
     private func loadPresencesAndSelf(_ peerIds: [EnginePeer.Id]) -> Signal<([EnginePeer.Id: PeerStatusStringResult], Peer, [EnginePeer.Id: CachedPeerData]), NoError> {
         let engine = context.engine, statusTheme = PeerStatusStringTheme(activeTheme.colors)
         let views = engine.account.postbox.combinedView(keys: peerIds.map { .peer(peerId: $0, components: .all) })
-        let accountPeer = engine.account.postbox.loadedPeerWithId(context.peerId)
-        return combineLatest(views, accountPeer) |> take(1) |> map { [context] values, selfPeer in
+        return combineLatest(views, engine.loadedPeer(context.peerId) |> map { $0._asPeer() }) |> take(1) |> map { [context] values, selfPeer in
             var presences: [EnginePeer.Id: PeerStatusStringResult] = [:], cachedData: [EnginePeer.Id: CachedPeerData] = [:]
             for case let view as PeerView in values.views.values {
                 cachedData[view.peerId] = view.cachedData
@@ -220,7 +219,7 @@ extension ShareHost {
 
     private func subscribeFocusedPeers(update: @escaping (Value) -> Void) -> () -> Void {
         let engine = context.engine
-        let signal = combineLatest(engine.account.postbox.loadedPeerWithId(context.peerId), engine.peers.recentPeers(), engine.peers.recentlySearchedPeers(), visibility) |> take(1)
+        let signal = combineLatest(engine.loadedPeer(context.peerId) |> map { $0._asPeer() }, engine.peers.recentPeers(), engine.peers.recentlySearchedPeers(), visibility) |> take(1)
             |> mapToSignal { [weak self] user, top, recent, visibility -> Signal<(Peer, RecentPeers, [RecentlySearchedPeer], HiddenChatsVisibility, [EnginePeer.Id: CachedPeerData]), NoError> in
                 guard let self else { return .complete() }
                 let topIds: [EnginePeer.Id] = if case let .peers(peers) = top { peers.map(\.id) } else { [] }
@@ -321,12 +320,12 @@ extension ShareHost {
     }
 
     func paidMessageStars(_ ids: [EnginePeer.Id]) -> Signal<[EnginePeer.Id: StarsAmount], NoError> {
-        let engine = context.engine, account = engine.account
-        return account.postbox.transaction { tx -> ([EnginePeer.Id: StarsAmount], [EnginePeer.Id]) in
+        let engine = context.engine, accountPeerId = engine.account.peerId
+        return engine.data.get(EngineDataMap(ids.map { Item.Peer.Peer(id: $0) }), EngineDataMap(ids.map { Item.Peer.CachedData(id: $0) })) |> map { peers, cached -> ([EnginePeer.Id: StarsAmount], [EnginePeer.Id]) in
             var prices: [EnginePeer.Id: StarsAmount] = [:], unresolved: [EnginePeer.Id] = []
-            for id in ids where id != account.peerId {
-                guard let peer = tx.getPeer(id) else { continue }
-                let cachedData = tx.getPeerCachedData(peerId: id)
+            for id in ids where id != accountPeerId {
+                guard let peer = (peers[id] ?? nil)?._asPeer() else { continue }
+                let cachedData = cached[id] ?? nil
                 if let price = paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: id.namespace == Namespaces.Peer.SecretChat) {
                     prices[id] = price
                 } else if case .stars(.none)? = localRequirementToContact(peer: peer, cachedData: cachedData), peer.isPremium {
@@ -350,7 +349,7 @@ extension ShareHost {
 
     func restrictions(_ ids: [EnginePeer.Id]) -> Signal<([(TelegramChannel, CachedChannelData?)], Set<EnginePeer.Id>), NoError> {
         let engine = context.engine
-        let channels = engine.account.postbox.transaction { tx in ids.compactMap { id in (tx.getPeer(id) as? TelegramChannel).map { ($0, tx.getPeerCachedData(peerId: id) as? CachedChannelData) } } }
+        let channels = engine.data.get(EngineDataMap(ids.map { Item.Peer.Peer(id: $0) }), EngineDataMap(ids.map { Item.Peer.CachedData(id: $0) })) |> map { peers, cached in ids.compactMap { id in ((peers[id] ?? nil)?._asPeer() as? TelegramChannel).map { ($0, (cached[id] ?? nil) as? CachedChannelData) } } }
         return combineLatest(channels, engine.account.postbox.unsentMessageIdsView() |> take(1) |> map { Set($0.ids.map(\.peerId)) })
     }
 

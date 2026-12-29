@@ -3,13 +3,12 @@ import TelegramUtils
 import ChatInputText
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import InAppSettings
 import TelegramContext
 
 public final class ShareAdditionItem {
-    public let peer: Peer, status: String?
-    public init(peer: Peer, status: String?) {
+    public let peer: EngineRawPeer, status: String?
+    public init(peer: EngineRawPeer, status: String?) {
         (self.peer, self.status) = (peer, status)
     }
 }
@@ -22,28 +21,28 @@ public final class ShareAdditionItems {
 }
 
 public enum ShareRequest {
-    case messages(Message, group: [Message], copied: (() -> Void)?)
-    case forward([Message], lookup: ([MessageId], Bool) -> Signal<[Message], NoError>)
-    case reply(Message, EngineMessageReplySubject, reset: () -> Void)
-    case story(Media, StoryId, hasLink: Bool, repost: () -> Void)
-    case recipients(([PeerId]) -> Void)
-    case chat(ReplyMarkupButtonAction.PeerTypes, (PeerId) -> Void)
-    case topic([String], (PeerId, Int64?) -> Void)
+    case messages(EngineRawMessage, group: [EngineRawMessage], copied: (() -> Void)?)
+    case forward([EngineRawMessage], lookup: ([EngineMessage.Id], Bool) -> Signal<[EngineRawMessage], NoError>)
+    case reply(EngineRawMessage, EngineMessageReplySubject, reset: () -> Void)
+    case story(EngineRawMedia, EngineStoryId, hasLink: Bool, repost: () -> Void)
+    case recipients(([EnginePeer.Id]) -> Void)
+    case chat(ReplyMarkupButtonAction.PeerTypes, (EnginePeer.Id) -> Void)
+    case topic([String], (EnginePeer.Id, Int64?) -> Void)
 }
 
 public protocol ShareAutoDeletionPicker: AnyObject { var autoDeletionTimeout: Int32 { get } }
 
 open class ShareObject {
     public let context: any AccountContextProtocol, additionTopItems: ShareAdditionItems?
-    public let excludePeerIds: Set<PeerId>, defaultSelectedIds: Set<PeerId>, limit: Int?
+    public let excludePeerIds: Set<EnginePeer.Id>, defaultSelectedIds: Set<EnginePeer.Id>, limit: Int?
     
     open var messagesCount: Int { 0 }
     
     public var withoutSound: Bool = false
     public var scheduleDate: Date? = nil, scheduleRepeatPeriod: Int32? = nil
-    public var threadIds: [PeerId : Int64] = [:]
+    public var threadIds: [EnginePeer.Id : Int64] = [:]
     
-    public init(_ context:any AccountContextProtocol, excludePeerIds:Set<PeerId> = [], defaultSelectedIds: Set<PeerId> = [], additionTopItems:ShareAdditionItems? = nil, limit: Int? = nil) {
+    public init(_ context:any AccountContextProtocol, excludePeerIds:Set<EnginePeer.Id> = [], defaultSelectedIds: Set<EnginePeer.Id> = [], additionTopItems:ShareAdditionItems? = nil, limit: Int? = nil) {
         (self.context, self.excludePeerIds, self.defaultSelectedIds, self.additionTopItems, self.limit) = (context, excludePeerIds, defaultSelectedIds, additionTopItems, limit)
     }
     
@@ -55,8 +54,8 @@ open class ShareObject {
     open var hasInteraction: Bool { true }
     open var selectTopics: Bool { true }
     open var canSelectCommunity: Bool { false }
-    open func attributes(_ peerId: PeerId, sendPaidMessageStars: StarsAmount?) -> [MessageAttribute] {
-        var attributes:[MessageAttribute] = []
+    open func attributes(_ peerId: EnginePeer.Id, sendPaidMessageStars: StarsAmount?) -> [EngineMessage.Attribute] {
+        var attributes:[EngineMessage.Attribute] = []
         if FastSettings.isChannelMessagesMuted(peerId, account: context.peerId) || withoutSound {
             attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
         }
@@ -71,15 +70,15 @@ open class ShareObject {
     
     open var searchPlaceholderKey: String { "ShareModal.Search.Placeholder" }
     open var alwaysEnableDone: Bool { false }
-    open func perform(to peerIds:[PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars:[PeerId: StarsAmount] = [:]) -> Signal<Never, String> { .complete() }
+    open func perform(to peerIds:[EnginePeer.Id], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars:[EnginePeer.Id: StarsAmount] = [:]) -> Signal<Never, String> { .complete() }
     open func limitReached() {}
     open var successText: String { "Success!" }
     open var hasLink: Bool { false }
     open var hasFolders: Bool { true }
     open func shareLink() -> Signal<Bool, NoError> { .single(false) }
     
-    open func possibilityPerformTo(_ peer:Peer) -> Bool { peer.canSendMessage(false) && !self.excludePeerIds.contains(peer.id) }
-    open func statusString(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? { peer.id == context.peerId ? (multipleSelection ? nil : L.forward.toSavedMessages) : presence?.status }
+    open func possibilityPerformTo(_ peer:EngineRawPeer) -> Bool { peer.canSendMessage(false) && !self.excludePeerIds.contains(peer.id) }
+    open func statusString(_ peer: EngineRawPeer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? { peer.id == context.peerId ? (multipleSelection ? nil : L.forward.toSavedMessages) : presence?.status }
     open var showsPresence: Bool { true }
 }
 

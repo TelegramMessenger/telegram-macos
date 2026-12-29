@@ -2,7 +2,6 @@ import ChatModeTypes
 import FeatureNavigation
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramUtils
@@ -21,7 +20,7 @@ extension AccountContextProtocol {
 
 public extension AppAction {
     static var newsDrawnImageSource: AppAction<Void, LoomImageSource> { .init("news.drawnImageSource") }
-    static var newsMakePostContent: AppAction<(Message, CGFloat, CGFloat, (EngineMessage.Id, EngineFeedAction) -> Void, (EnginePeer.Id, EngineMessage.Id?) -> Void), NewsNativePostContent?> { .init("news.makePostContent") }
+    static var newsMakePostContent: AppAction<(EngineRawMessage, CGFloat, CGFloat, (EngineMessage.Id, EngineFeedAction) -> Void, (EnginePeer.Id, EngineMessage.Id?) -> Void), NewsNativePostContent?> { .init("news.makePostContent") }
 }
 
 struct NewsReactionLanding {

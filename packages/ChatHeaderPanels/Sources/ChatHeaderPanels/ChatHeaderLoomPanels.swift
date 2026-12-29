@@ -337,7 +337,7 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
     static func translation(_ state: ChatPresentationInterfaceState.TranslateState?) -> Value {
         .record([
             "targetKey": state.flatMap { Translate.find($0.to) }.map { .string($0.localizationKey) } ?? .null,
-            "original": state?.from.flatMap(Translate.find).map { .string($0.language) } ?? .null,
+            "originalKey": state?.from.flatMap(Translate.find).map { .string($0.localizationKey) } ?? .null,
             "translated": .bool(state?.translate == true),
         ])
     }

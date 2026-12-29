@@ -152,9 +152,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
         return start(requestRead, emit)
     }
-    private let savedOrder = MetaDisposable()
     private let statisticsAds = DisposableDict<PeerId>()
-    deinit { savedOrder.dispose(); statisticsAds.dispose() }
+    deinit { statisticsAds.dispose() }
 
     public func setStatisticsAdsRestricted(_ restricted: Bool, for id: PeerId, refused: @escaping () -> Void) {
         statisticsAds.set((engine.peers.updateChannelRestrictAdMessages(peerId: id, restricted: restricted) |> deliverOnMainQueue).start(error: { _ in refused() }), forKey: id)
@@ -224,10 +223,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
     private static func billingCountries() -> Value {
         guard let url = Bundle.main.url(forResource: "countries", withExtension: nil), let data = try? String(contentsOf: url, encoding: .utf8) else { return .list([]) }
-        let countries = data.split(whereSeparator: \.isNewline).compactMap { line -> Value? in
+        let locale = Locale(identifier: appCurrentLanguage.languageCode), countries = data.split(whereSeparator: \.isNewline).compactMap { line -> Value? in
             let fields = line.split(separator: ";", omittingEmptySubsequences: false)
             guard fields.count >= 3 else { return nil }
-            return .record(["id": .string(String(fields[1])), "title": .string(String(fields[2]))])
+            return .record(["id": .string(String(fields[1])), "title": .string(locale.localizedString(forRegionCode: String(fields[1])) ?? String(fields[2]))])
         }
         return .list(countries)
     }
@@ -275,13 +274,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
             }
         case .audioPlaylistSavedIds: return engine.peers.savedMusicIds() |> deliverOnMainQueue |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .string(String($0)) })) }
-        case .savedSearch(let query):
-            guard !query.isEmpty else { return .single(LoomAppDataUpdate(["query": "", "items": []])) }
-            let result = engine.messages.searchLocalSavedMessagesPeers(peerId: accountPeerId, query: query, indexNameMapping: [:])
-            return combineLatest(result, hooks.visibility) |> map { peers, visibility in
-                let visible = peers.filter { visibility.isVisible($0.id) }, items = visible.map { records.namedPeer($0, id: $0.id.toInt64()) }
-                return LoomAppDataUpdate(["query": .string(query), "items": .list(items)], native: visible.map { $0._asPeer() })
-            }
         case .resaleFloor(let title):
             return engine.payments.cachedStarGifts() |> map { gifts -> LoomAppDataUpdate in
                 for case let .generic(gift) in gifts ?? [] where gift.title == title {
@@ -484,19 +476,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case .recommendedApps: return engine.peers.recommendedAppPeerIds() |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .peerKey($0) })) }
         case .starsSubscription(let inputId): return starsSubscription(inputId, records)
-        case .botUsername(let inputUsername, _):
-            let name = inputUsername, checking = LoomAppDataUpdate(["username": .string(name), "status": "checking"])
-            return .single(checking) |> then(engine.peers.checkBotUsername(name) |> delay(0.3, queue: .concurrentDefaultQueue()) |> map { result in
-                    let status: Value
-                    var limit: Value = .null
-                    switch result {
-                    case .available: status = "valid"
-                    case let .suffixLimitExceeded(value): (status, limit) = ("suffixLimit", projectOptional(value, project))
-                    case .purchaseAvailable: status = "invalid"
-                    default: status = project(result)
-                    }
-                    return LoomAppDataUpdate(["username": .string(name), "status": status, "limit": limit])
-                })
         case .me: return peer(accountPeerId, records)
         case .peer(let inputId): return visiblePeer(inputId) { peer($0, records) }
         case .mainPeer(let inputPeerId):
@@ -1174,18 +1153,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }.startStandalone()
         case let .dismissUpdates(folderId):
             if let id = folderId.flatMap(Int32.init(exactly:)) { _ = engine.peers.hideChatFolderUpdates(folderId: id).startStandalone() }
-        case .reorderSaved(let values):
-            guard hooks.context?.isFrozen == false else { return }
-            let order = values.compactMap { Int64($0.text) }, ids = Set(order)
-            guard ids.count == values.count else { return }
-            let accountId = engine.account.peerId, signal = engine.peers.getForumChannelPinnedTopics(id: accountId) |> castError(SetForumChannelTopicPinnedError.self)
-                |> mapToSignal { [engine] current -> Signal<Never, SetForumChannelTopicPinnedError> in
-                    guard ids.isSubset(of: Set(current)) else { return .complete() }
-                    var available = order.makeIterator()
-                    let merged = current.map { ids.contains($0) ? available.next() ?? $0 : $0 }
-                    return engine.peers.setForumChannelPinnedTopics(id: accountId, threadIds: merged)
-                }
-            savedOrder.set(signal.start())
         case .cancelStarsSubscription(let inputId, let inputCancelled): hooks.context?.starsSubscriptionsContext.updateSubscription(id: inputId, cancel: inputCancelled)
         case .dismissNotice(let inputNotice):
             let suggestions: [String: ServerProvidedSuggestion] = ["premiumGrace": .gracePremium, "setupBirthday": .setupBirthday, "todayBirthdays": .todayBirthdays]
@@ -1323,12 +1290,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return (engine.peers.updateAddressName(domain: .peer(id), name: nil) |> map { _ in true } |> then(.single(true)) |> take(1)) |> `catch` { _ in .single(false) }
             }
             complete(call, request, value: Value.bool)
-        case .toggleSavedPin(let inputId):
-            guard hooks.context?.isFrozen == false, let id = peerId(inputId) else { return call.fail("failed") }
-            complete(call, engine.peers.toggleForumChannelTopicPinned(id: engine.account.peerId, threadId: id.toInt64()), error: { error in
-                if case let .limitReached(limit) = error { return String(limit) }
-                return "failed"
-            })
         case .fulfilStarsSubscription(let id): complete(call, engine.payments.fulfillStarsSubscription(peerId: engine.account.peerId, subscriptionId: id))
         case .giftLock, .nextUpgrade, .unlist, .upgradeGift, .wear, .purchaseStars, .sendGift, .premiumWithStars, .previewUpgrade, .buyPremium: call.fail("cancelled")
         case .prepareGift: call.reply(.bool(false))
@@ -1807,6 +1768,20 @@ public extension TelegramEngine {
     func recentSettingsSearchKeys() -> Signal<[EngineMemoryBuffer], NoError> {
         data.subscribe(TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems))
         |> map { $0.map(\.id) }
+    }
+
+    func cachedInstantPage<T: Codable>(_ key: Int64, as type: T.Type) -> Signal<T?, NoError> {
+        data.get(EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.cachedInstantPages, id: EngineItemCacheEntryId.key(key)))
+        |> map { $0?.get(type) }
+    }
+
+    func storeInstantPage<T: Codable>(_ key: Int64, page: T) -> Signal<Never, NoError> {
+        itemCache.put(collectionId: ApplicationSpecificItemCacheCollectionId.cachedInstantPages, id: EngineItemCacheEntryId.key(key), item: page)
+    }
+
+    func privacyExceptionPeers(_ ids: [EnginePeer.Id]) -> Signal<([EnginePeer.Id: EnginePeer?], [EnginePeer.Id: Int?]), NoError> {
+        data.get(EngineDataMap(ids.map(EngineData.Item.Peer.Peer.init(id:))),
+                 EngineDataMap(ids.map(EngineData.Item.Peer.ParticipantCount.init(id:))))
     }
 
     /// For a switch whose request hides a refusal: the chat is read from the server again, false when it shows something else.

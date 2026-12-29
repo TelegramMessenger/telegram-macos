@@ -83,7 +83,7 @@ public final class MacTextLayout: NSObject, PlatformTextLayout, NSLayoutManagerD
         return count
     }
     public var isComplete: Bool { manager.firstUnlaidCharacterIndex() == storage.length }
-    public var endsWithEmptyLine: Bool { manager.extraLineFragmentTextContainer != nil }
+    public var canMeasureInPlace: Bool { isComplete && manager.extraLineFragmentTextContainer == nil }
     public func invalidate() { manager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil) }
     public func complete() { manager.ensureLayout(for: container) }
 
@@ -256,9 +256,8 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
     public var surface: PlatformHost { view }
     public var layout: PlatformTextLayout { textLayout }
     public var isSettled: Bool { editor.textStorage.delegate === editor && editor.layoutManager.delegate === textLayout && editor.textStorage.editedMask.isEmpty }
-    public func copySelection() { _ = editor.performCommand(#selector(NSText.copy(_:)), sender: nil) }
-    public func deleteSelection() { _ = editor.performCommand(#selector(NSText.delete(_:)), sender: nil) }
-    public func redraw() { view.needsDisplay = true }
+    public func performSelectionCommand(_ command: PlatformSelectionCommand) { _ = editor.performCommand(NSSelectorFromString(command.rawValue), sender: nil) }
+    public func redraw(afterEdit: Bool) { view.needsDisplay = true }
     public var caretColor: PlatformColor { didSet { if editor.caretColor != caretColor.nsColor { editor.caretColor = caretColor.nsColor } } }
     public var selectionColor: PlatformColor { didSet { if editor.selectionColor != selectionColor.nsColor { editor.selectionColor = selectionColor.nsColor } } }
     public var backgroundColor = PlatformColor(NSColor.clear) { didSet { if editor.backgroundColor != backgroundColor.nsColor { editor.backgroundColor = backgroundColor.nsColor } } }

@@ -11,20 +11,6 @@ impl IntentLedger {
         Self { high_water: 0, minted: 0 }
     }
 
-    pub const fn with_state(high_water: u64, minted: u64) -> Self {
-        Self { high_water, minted }
-    }
-
-    #[inline]
-    pub const fn high_water(&self) -> u64 {
-        self.high_water
-    }
-
-    #[inline]
-    pub const fn minted(&self) -> u64 {
-        self.minted
-    }
-
     #[inline]
     pub fn mint_intent(&mut self) -> IntentId {
         let base = if self.minted > self.high_water { self.minted } else { self.high_water };

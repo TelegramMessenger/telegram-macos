@@ -617,7 +617,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         chat.captureAnalyticsContext(inherited: analyticsContext).withChatPresentation { chat.deleteMessages([editing.id], nil) }
     }
 
-    private func deliver(text: String, attributes: [MessageAttribute], silent: Bool, schedule: ChatInteraction.Schedule?) {
+    private func deliver(text: String, attributes: [EngineMessage.Attribute], silent: Bool, schedule: ChatInteraction.Schedule?) {
         guard let chat, let context, !isClosed, !isConfirmingSend else { return }
         if !isEditing, let offer = chat.presentation.interfaceState.suggestPost, offer.amount == nil { return chat.editPostSuggestion(offer) }
         let origin = chat.captureAnalyticsContext(inherited: analyticsContext)

@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import Postbox
 import TelegramCore
 import TelegramTheme
 import InputDataUI
@@ -51,14 +50,14 @@ extension ChatLoomDrawnWebpage {
         return chrome.bubble(body: body, bodyRole: .other)
     }
 
-    static func activateAd(_ anchor: String, ad: AdMessageAttribute, message: Message, interaction: ChatInteraction, morph: (() -> ModalMorphRegion?)?) -> Bool {
+    static func activateAd(_ anchor: String, ad: AdMessageAttribute, message: EngineMessage, interaction: ChatInteraction, morph: (() -> ModalMorphRegion?)?) -> Bool {
         let context = interaction.interactionContext
         switch anchor {
         case "webpage", "webpage:action":
             WPLayout.openAd(ad, context: context, chatInteraction: interaction)
             return true
         case "webpage:whatThis":
-            ChatHistoryUIHooks.showFragmentAdsInfo(context, message, interaction, morph.map { .region($0) } ?? .automatic)
+            ChatHistoryUIHooks.showFragmentAdsInfo(context, message._asMessage(), interaction, morph.map { .region($0) } ?? .automatic)
             return true
         case "webpage:adHide":
             WPLayout.hideAd(ad, context: context, chatInteraction: interaction)

@@ -65,20 +65,15 @@ private final class DesktopOutputWatch {
 
     init(_ changed: @escaping () -> Void) { self.changed = changed }
 
-    func connect(_ watch: DesktopAudio.Watch) {
-        guard let new = watch(changed) else { return }
+    func connect(_ watch: DesktopAudio.Watch) { if let new = watch(changed) { replace(with: new) } }
+
+    func cancel() { replace(with: nil) }
+
+    private func replace(with new: PlatformObservation?) {
         let ended: PlatformObservation? = lock.withLock {
             guard !isCancelled else { return new }
+            isCancelled = new == nil
             defer { connection = new }
-            return connection
-        }
-        ended?.cancel()
-    }
-
-    func cancel() {
-        let ended: PlatformObservation? = lock.withLock {
-            isCancelled = true
-            defer { connection = nil }
             return connection
         }
         ended?.cancel()
@@ -124,14 +119,10 @@ private final class DesktopSoundPump {
     func start() -> Bool {
         guard let isNew = open() else { return false }
         let isStarted: Bool = filling.withLock {
-            let before: Phase = lock.withLock {
-                defer { if phase == .stopped { phase = .running } }
-                return phase
-            }
-            return before == .stopped ? device.run(source) : before == .running && device.isLive
+            transition(from: .stopped, to: .running) ? device.run(source) : isRunning
         }
         guard isStarted else {
-            if device.isLive { _ = leave(.running, for: .stopped) } else { lose() }
+            if device.isLive { _ = transition(from: .running, to: .stopped) } else { lose() }
             return false
         }
         if isNew { audio.outputOpened() }
@@ -139,7 +130,7 @@ private final class DesktopSoundPump {
     }
 
     func stop() {
-        guard leave(.running, for: .stopped) else { return }
+        guard transition(from: .running, to: .stopped) else { return }
         device.interrupt()
         filling.withLock {
             if current == .running { _ = device.run(source) } else { device.pause() }
@@ -147,11 +138,7 @@ private final class DesktopSoundPump {
     }
 
     func close() {
-        let isFirst: Bool = lock.withLock {
-            defer { phase = .closed }
-            return phase != .closed
-        }
-        guard isFirst else { return }
+        guard transition(to: .closed) else { return }
         device.interrupt()
         filling.withLock { device.close() }
     }
@@ -165,35 +152,33 @@ private final class DesktopSoundPump {
         if !device.isLive { lose() }
     }
 
-    func set(speed: Double) {
+    func set(speed: Double? = nil, gain: Float? = nil) {
         lock.withLock {
-            self.speed = speed
-            if isOpen { device.setSpeed(speed) }
-        }
-    }
-
-    func set(gain: Float) {
-        lock.withLock {
-            self.gain = gain
-            if isOpen { device.setVolume(gain) }
+            if let speed { self.speed = speed }
+            if let gain { self.gain = gain }
+            guard isOpen else { return }
+            if let speed { device.setSpeed(speed) }
+            if let gain { device.setVolume(gain) }
         }
     }
 
     private func open() -> Bool? {
-        let (phase, wasOpen) = lock.withLock { (self.phase, isOpen) }
-        guard phase == .stopped || phase == .running else { return nil }
-        guard !wasOpen else { return false }
-        guard device.open({ [weak self] in self?.fill() ?? false }) else { return nil }
-        lock.withLock {
-            isOpen = true
-            device.setSpeed(speed)
-            device.setVolume(gain)
+        filling.withLock {
+            let (phase, wasOpen) = lock.withLock { (self.phase, isOpen) }
+            guard phase == .stopped || phase == .running else { return nil }
+            guard !wasOpen else { return false }
+            guard device.open({ [weak self] in self?.fill() ?? false }) else { return nil }
+            lock.withLock {
+                isOpen = true
+                device.setSpeed(speed)
+                device.setVolume(gain)
+            }
+            guard current != .closed else {
+                device.close()
+                return nil
+            }
+            return true
         }
-        guard current != .closed else {
-            device.close()
-            return nil
-        }
-        return true
     }
 
     private func fill() -> Bool {
@@ -207,12 +192,12 @@ private final class DesktopSoundPump {
     }
 
     private func lose() {
-        if leave(.running, for: .lost) { audio.outputLost() }
+        if transition(from: .running, to: .lost) { audio.outputLost() }
     }
 
-    private func leave(_ old: Phase, for new: Phase) -> Bool {
+    private func transition(from old: Phase? = nil, to new: Phase) -> Bool {
         lock.withLock {
-            guard phase == old else { return false }
+            guard phase != new, old == nil || phase == old else { return false }
             phase = new
             return true
         }

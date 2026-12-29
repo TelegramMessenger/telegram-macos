@@ -1,7 +1,6 @@
 import Foundation
 import UITestSupport
 import XCTest
-import Postbox
 @testable import TelegramCore
 @testable import ChatHistoryModel
 
@@ -24,12 +23,12 @@ final class MessageEntryAdditionalDataTests: XCTestCase {
 
     func testARevealedSpoilerMakesANewRowForThatMessageOnly() {
         TestTheme.once
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
-        func message(_ id: Int32) -> Message {
-            Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1000 + id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "a secret", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        func message(_ id: Int32) -> EngineRawMessage {
+            EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1000 + id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "a secret", attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         }
-        let history = [1, 2].map { MessageHistoryEntry(message: message($0), isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false)) }
-        func rows(_ revealed: Set<MessageId>) -> [Int32: MessageEntryAdditionalData] {
+        let history = [1, 2].map { EngineRawMessageHistoryEntry(message: message($0), isRead: true, location: nil, monthLocation: nil, attributes: EngineRawMutableMessageHistoryEntryAttributes(authorIsContact: false)) }
+        func rows(_ revealed: Set<EngineMessage.Id>) -> [Int32: MessageEntryAdditionalData] {
             var result: [Int32: MessageEntryAdditionalData] = [:]
             for entry in messageEntries(history, spoilersRevealed: revealed) {
                 if let message = entry.message { result[message.id.id] = entry.additionalData }
@@ -65,9 +64,9 @@ final class MessageEntryAdditionalDataTests: XCTestCase {
     }
 
     func testEventLogSurvivesOverlayChangesAndKeepsEditsDistinct() throws {
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3000))
+        let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3000))
         let channel = TelegramChannel(id: channelId, accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-        let original = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: channelId, namespace: Namespaces.Message.Cloud, id: 10), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "comment", attributes: [], media: [], peers: SimpleDictionary([channelId: channel]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let original = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: channelId, namespace: Namespaces.Message.Cloud, id: 10), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "comment", attributes: [], media: [], peers: EngineSimpleDictionary([channelId: channel]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let edit = original.withUpdatedText("Edited")
         let first = AdminLogEvent(id: 100, peerId: channelId, date: 1010, action: .editMessage(prev: original, new: edit))
         let second = AdminLogEvent(id: 101, peerId: channelId, date: 1020, action: .deleteMessage(edit))

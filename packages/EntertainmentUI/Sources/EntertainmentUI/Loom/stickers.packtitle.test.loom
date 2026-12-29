@@ -1,3 +1,21 @@
+test "an unchanged sticker pack title produces no rename result" {
+    scenario("rename")
+    handle("appear")
+    handle("primary")
+    expectCall("ui.request", count: 0)
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "appearing again keeps the sticker title that opened the prompt" {
+    scenario("rename")
+    handle("appear")
+    type("title", "!")
+    handle("appear")
+    expect(hasDraft())
+    handle("primary")
+    expectCall("ui.done", args: ["Loom Builders!"], count: 1)
+}
+
 test "an empty title shakes and a typed one is returned trimmed" {
     handle("primary")
     expectEvent("titleBlocked", count: 1)

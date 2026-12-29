@@ -372,7 +372,7 @@ func transactionDescription(tx, negative) = tx.resale ? l10n(negative ? "Star.Tr
     : tx.auction ? l10n("Stars.Transaction.GiftAuctionBid")
     : tx.paidMessages != nil ? l10n("Star.Transaction.MessageFee_other", tx.paidMessages)
     : tx.premiumMonths != nil ? l10n("Stars.Transaction.PremiumFor", tx.premiumMonths)
-    : tx.commissionPermille != nil ? l10n("Stars.Transaction.Commission", str(tx.commissionPermille / 10.0) + "%")
+    : tx.commissionPermille != nil ? l10n("Stars.Transaction.Commission", amounts.permille(tx.commissionPermille))
     : tx.hasMedia ? (tx.peerTitle ?? "")
     : tx.giveaway ? l10n("Stars.Transaction.ReceivedPrize")
     : tx.starGift ? l10n("Stars.Transaction.Gift")

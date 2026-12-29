@@ -25,6 +25,65 @@ test "Defaults fill in unresolved tags once in their input order" {
     expect(state("output") == [1, 3])
 }
 
+test "An empty top list starts with free builtins in catalogue order and keeps their original indices" {
+    handle("palette", args: [["tags": false, "channel": false, "premium": false, "catalog": true, "allowedKind": nil,
+        "enabled": [
+            ["source": "enabled", "kind": "builtin", "premium": true, "index": 0],
+            ["source": "enabled", "kind": "builtin", "premium": false, "index": 1],
+            ["source": "enabled", "kind": "custom", "premium": false, "index": 2],
+            ["source": "enabled", "kind": "stars", "premium": false, "index": 3],
+            ["source": "enabled", "kind": "builtin", "index": 4],
+            ["source": "enabled", "kind": "builtin", "premium": false, "index": 5]
+        ], "recent": [], "stars": false
+    ]])
+    expect(count(state("output").choices) == 2)
+    expect(first(state("output").choices).source == "enabled")
+    expect(first(state("output").choices).index == 1)
+    expect(last(state("output").choices).index == 5)
+    expect(state("output").more)
+}
+
+test "Stars share the seven places with free builtins when all reactions are allowed" {
+    handle("palette", args: [["tags": false, "channel": false, "premium": true, "catalog": true, "allowedKind": "all",
+        "enabled": [
+            ["kind": "builtin", "premium": false, "index": 0], ["kind": "builtin", "premium": false, "index": 1],
+            ["kind": "builtin", "premium": false, "index": 2], ["kind": "builtin", "premium": false, "index": 3],
+            ["kind": "builtin", "premium": false, "index": 4], ["kind": "builtin", "premium": false, "index": 5],
+            ["kind": "builtin", "premium": false, "index": 6]
+        ], "recent": [], "stars": true
+    ]])
+    expect(count(state("output").choices) == 7)
+    expect(first(state("output").choices).source == "stars")
+    expect(last(state("output").choices).index == 5)
+}
+
+test "Top choices keep their order without filling unused places" {
+    handle("palette", args: [["tags": false, "channel": false, "catalog": true,
+        "enabled": [["kind": "builtin", "premium": false, "display": "A"], ["kind": "builtin", "premium": false, "display": "B"]],
+        "recent": [["kind": "builtin", "value": "B"]]
+    ]])
+    expect(count(state("output").choices) == 1)
+    expect(first(state("output").choices).display == "B")
+}
+
+test "The catalogue cannot replace tags, missing data or a restricted list" {
+    handle("palette", args: [["tags": true, "catalog": true, "enabled": [["kind": "builtin", "premium": false]], "recent": []]])
+    expect(state("output").choices == [])
+    handle("palette", args: [["channel": false, "catalog": false, "enabled": [["kind": "builtin", "premium": false]], "recent": []]])
+    expect(state("output").choices == [])
+    handle("palette", args: [["channel": true, "catalog": true, "enabled": [["kind": "builtin", "premium": false]], "recent": []]])
+    expect(state("output").choices == [])
+    handle("palette", args: [["allowedKind": "empty", "catalog": true, "enabled": [["kind": "builtin", "premium": false]], "recent": []]])
+    expect(state("output").choices == [])
+    handle("palette", args: [["allowedKind": "limited", "allowed": [], "catalog": true, "enabled": [["kind": "builtin", "premium": false]], "recent": []]])
+    expect(state("output").choices == [])
+    handle("palette", args: [["limit": 1, "onMessage": [["kind": "builtin", "key": "bB"]], "catalog": true,
+        "enabled": [["kind": "builtin", "premium": false, "key": "bA"]], "recent": []
+    ]])
+    expect(state("output").choices == [])
+    expect(!state("output").more)
+}
+
 test "Limited reactions respect server ordering and omit unavailable builtins" {
     handle("palette", args: [["tags": false, "channel": true, "premium": true, "catalog": true, "allowedKind": "limited",
         "enabled": [["source": "enabled", "key": "bA"]],

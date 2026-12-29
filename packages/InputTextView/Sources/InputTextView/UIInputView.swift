@@ -286,33 +286,10 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             guard !item.isSeparator else { return ContextMenuItem.separator() }
             let row = ContextMenuItem(item.title, handler: item.action.map { action in { [weak self] in self?.view.performEditorAction(action) } }, state: item.isChecked == true ? .on : nil)
             row.templateImage = item.icon as? LoomImage
-            guard !item.children.isEmpty else { return row }
-            let menu = LoomMenuHost()
-            menu.items = item.children.map(row(_:))
-            row.documentSubmenu = menu
+            if !item.children.isEmpty { row.documentSubmenu = LoomMenuHost.menu(item.children.map(row(_:))) }
             return row
         }
-        let edits = commands.flatMap { command -> [ContextMenuItem] in
-            let title: String = switch command.kind {
-            case let .correction(word): word
-            case .ignoreSpelling: L.richTextEditor.menuIgnoreSpelling
-            case .learnSpelling: L.richTextEditor.menuLearnSpelling
-            case .cut: L.richTextEditor.menuCut
-            case .copy: L.richTextEditor.menuCopy
-            case .paste: L.richTextEditor.menuPaste
-            case .selectAll: L.richTextEditor.menuSelectAll
-            case .checkSpelling: L.generalSettings.spellingCheckWhileTyping
-            case .correctSpelling: L.generalSettings.spellingCheckSpellingAutomatically
-            }
-            let checked = command.kind == .checkSpelling(isOn: true) || command.kind == .correctSpelling(isOn: true)
-            let row = ContextMenuItem(title, handler: command.perform, state: checked ? .on : nil)
-            switch command.kind {
-            case .ignoreSpelling, .checkSpelling: return [ContextMenuItem.separator(), row]
-            case .learnSpelling: return [row, ContextMenuItem.separator()]
-            default: return [row]
-            }
-        }
-        editor.showMenu(edits + items.flatMap { [ContextMenuItem.separator(), row($0)] }, event: event)
+        editor.showMenu(LoomMenuHost.editingItems(commands) + items.flatMap { [ContextMenuItem.separator(), row($0)] }, event: event)
         return true
     }
 

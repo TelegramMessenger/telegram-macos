@@ -1,4 +1,5 @@
 import dates from "telegram:dates"
+import counts from "telegram:counts"
 import "./chat.menu.shared.loom"
 state items = []
 
@@ -31,15 +32,12 @@ func copyTextItem(id) = entry(l10n("Chat.Context.CopyText"), "menu_copy", id)
 
 func copyMediaItem() = keyed(l10n("Chat.Context.CopyMedia"), "menu_copy_media", "copyMedia", "⌘C")
 
-func scheduledSend(id, n) = entry(id == "selectionSendNow" ? l10n("Chat.Context.Selection.SendNow") : l10n("Chat.Context.Scheduled.SendNow"), "menu_send_now",
-    [id, n == 1 ? l10n("Chat.Scheduled.ConfirmNow") : l10n("Chat.Scheduled.ConfirmManyNow", n), l10n("Modal.Send"), l10n("UnknownError")])
-
 func selectedActions(m, s) = present([
     m.scheduled ? nil : replyItem(m, "selectionReply"),
     s.copyText ? entry(l10n("Chat.Context.Selection.Copy"), "menu_copy", "selectionCopy") : nil,
     copyLinkItem(m),
     s.forward ? entry(l10n("Chat.Context.Selection.Forward"), "menu_forward", "selectionForward") : nil,
-    s.sendNow && s.count > 0 ? scheduledSend("selectionSendNow", s.count) : nil,
+    s.sendNow && s.count > 0 ? entry(l10n("Chat.Context.Selection.SendNow"), "menu_send_now", "selectionSendNow") : nil,
     s.delete ? entry(l10n("Chat.Context.Selection.Delete"), "menu_delete", "selectionDelete") : nil,
     s.photos > 1 ? entry(l10n("Chat.Context.SaveSelectedPhotos"), "menu_save_as", "selectionSavePhotos") : nil,
     entry(l10n("Chat.Context.Selection.Clear"), "menu_select_messages", "selectionDone"),
@@ -233,7 +231,7 @@ func forwardItem(m) {
 
 func secondBlock(m) = present([
     m.thread != nil && m.mode != "scheduled"
-        ? entry(m.thread.comments ? l10n("Message.Context.ViewComments_other", m.thread.count) : l10n("Message.Context.ViewReplies_other", m.thread.count), "menu_view_replies", "viewReplies") : nil,
+        ? entry(counts.grouped(l10n(m.thread.comments ? "Message.Context.ViewComments_other" : "Message.Context.ViewReplies_other", m.thread.count), m.thread.count), "menu_view_replies", "viewReplies") : nil,
     m.canEdit && !service(m) ? editItem(m) : nil,
     m.addTask && !m.scheduled ? [...entry(l10n("Chat.ContextMenu.AddTask"), "menu_add", "addTask"), "lock": !m.premium] : nil,
     pinItem(m),
@@ -278,7 +276,7 @@ func compactActions(m) {
         + pollBlock(m) + filter(text, row => row.id != "copyLink")
         + filter(text, row => row.id == "copyLink")
         + filter(edit, row => row.id == "forward")
-        + (scheduledActions(m) && (m.scheduledCount ?? 0) > 0 ? [scheduledSend("sendScheduled", m.scheduledCount)] : [])
+        + (scheduledActions(m) && (m.scheduledCount ?? 0) > 0 ? [entry(l10n("Chat.Context.Scheduled.SendNow"), "menu_send_now", "sendScheduled")] : [])
         + filter(manage, row => row.id == "delete")
         + filter(manage, row => row.id != "delete" && row.id != "factCheck")
         + filter(edit, row => row.id == "select")

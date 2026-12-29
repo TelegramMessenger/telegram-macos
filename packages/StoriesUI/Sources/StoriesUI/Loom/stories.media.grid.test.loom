@@ -134,3 +134,17 @@ test "a story is spoken with its length and its views, and with whichever of the
     expect(spokenValue(["seenCount": 3], nil) == "3 views")
     expect(spokenValue(["seenCount": 3], "1 minute") == "1 minute, " + "3 views")
 }
+
+test "a story menu never reverses a pin change that already arrived" {
+    set(data: ["archive": false, "items": [], "pinnedIds": [9, 7], "pinLimit": 3])
+    handle("storyPick", args: [storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": false])[1].id])
+    expectCall("stories.mediaSetPinned", count: 0)
+    set(data: [...data, "pinnedIds": [9]])
+    handle("storyPick", args: [storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": true])[1].id])
+    expectCall("stories.mediaSetPinned", count: 0)
+    handle("storyPick", args: [storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": false])[1].id])
+    expectCall("stories.mediaSetPinned", args: ["pinned", [9, 7], []], count: 1)
+    set(data: [...data, "pinnedIds": [9, 7]])
+    handle("storyPick", args: [storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": true])[1].id])
+    expectCall("stories.mediaSetPinned", args: ["unpinned", [9], []], count: 1)
+}

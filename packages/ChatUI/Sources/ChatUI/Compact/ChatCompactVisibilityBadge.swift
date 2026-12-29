@@ -1,18 +1,18 @@
 import Foundation
 import ChatCore
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramUtils
 
 enum ChatCompactVisibilityBadge {
     private static let document = ChatPresentationDocument("chat.history.visibility", bundle: .module)
 
-    static func title(_ message: Message, incoming: Bool, welcomeEditor: Bool = false) -> String? {
+    static func title(_ source: EngineMessage, incoming: Bool, welcomeEditor: Bool = false) -> String? {
+        let message = source._asMessage()
         let replacement = message.activeEphemeralReplacementMessage != nil
-        let privateMessage = ChatMessageEligibility.hasPrivateNamespace(message.id)
+        let privateMessage = ChatMessageEligibility.hasPrivateNamespace(source.id)
         guard replacement || privateMessage else { return nil }
-        let recipient = message.ephemeralOutgoingAttribute.flatMap { message.peers[$0.botPeerId] }
+        let recipient = message.ephemeralOutgoingAttribute.flatMap { source.peers[$0.botPeerId] }
         let facts: Value = [
             "incoming": .bool(incoming), "replacement": .bool(replacement), "privateMessage": .bool(privateMessage), "welcomeEditor": .bool(welcomeEditor),
             "handle": recipient?.addressName.map(Value.string) ?? .null, "name": recipient.map { .string($0.compactDisplayTitle) } ?? .null

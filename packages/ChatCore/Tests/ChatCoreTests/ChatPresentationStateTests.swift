@@ -2,16 +2,15 @@ import XCTest
 import ChatCore
 import ChatModeTypes
 import InputView
-import Postbox
 import TelegramCore
 
 final class ChatPresentationStateTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(820))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(820))
     private func initial(_ mode: ChatMode = .history) -> ChatPresentationInterfaceState { .init(chatLocation: .peer(peerId), chatMode: mode) }
-    private func message(_ id: Int32, version: UInt32, text: String = "", in chat: PeerId? = nil, topic: Message.AssociatedThreadInfo? = nil) -> Message {
-        Message(stableId: UInt32(id), stableVersion: version, id: MessageId(peerId: chat ?? peerId, namespace: Namespaces.Message.Cloud, id: id),
+    private func message(_ id: Int32, version: UInt32, text: String = "", in chat: EnginePeer.Id? = nil, topic: EngineRawMessage.AssociatedThreadInfo? = nil) -> EngineRawMessage {
+        EngineRawMessage(stableId: UInt32(id), stableVersion: version, id: EngineMessage.Id(peerId: chat ?? peerId, namespace: Namespaces.Message.Cloud, id: id),
                 globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                forwardInfo: nil, author: nil, text: text, attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(),
+                forwardInfo: nil, author: nil, text: text, attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(),
                 associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: topic, associatedStories: [:])
     }
 
@@ -32,12 +31,12 @@ final class ChatPresentationStateTests: XCTestCase {
 
         let oldPin = ChatPinnedMessage(messageId: original.id, message: original, isLatest: false)
         XCTAssertEqual(oldPin, ChatPinnedMessage(messageId: original.id, message: equivalent, others: [another.id], isLatest: false))
-        for (msg, latest) in [(revised as Message?, false), (nil, false), (original, true)] { XCTAssertNotEqual(oldPin, ChatPinnedMessage(messageId: original.id, message: msg, isLatest: latest)) }
+        for (msg, latest) in [(revised as EngineRawMessage?, false), (nil, false), (original, true)] { XCTAssertNotEqual(oldPin, ChatPinnedMessage(messageId: original.id, message: msg, isLatest: latest)) }
     }
 
     func testForumComposerFollowsTheClosedTopics() {
         func state(general: Bool = false, reply: Bool? = nil, rights: TelegramChatAdminRightsFlags? = nil, status: TelegramChannelParticipationStatus = .member, monoforum: Bool = false) -> ChatState {
-            let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
+            let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
             let peer = TelegramChannel(id: id, accessHash: nil, title: "Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: status, info: .group(.init(flags: [])), flags: monoforum ? .isMonoforum : .isForum,
                                        restrictionInfo: nil, adminRights: rights.map { TelegramChatAdminRights(rights: $0) }, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
                                        profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
@@ -65,7 +64,7 @@ final class ChatPresentationStateTests: XCTestCase {
             }
         }
         func resolved(_ shown: String, _ original: String, _ translated: String) -> String {
-            let attributes: [MessageAttribute] = [TextEntitiesMessageAttribute(entities: tags(original)),
+            let attributes: [EngineMessage.Attribute] = [TextEntitiesMessageAttribute(entities: tags(original)),
                                                   TranslationMessageAttribute(text: translated, entities: tags(translated), toLang: "ru")]
             return ChatMessageEntities.originalHashtag(shown, in: EngineMessage(message(1, version: 0, text: original).withUpdatedAttributes(attributes)))
         }
@@ -73,12 +72,12 @@ final class ChatPresentationStateTests: XCTestCase {
         XCTAssertEqual(resolved("#macOS", "🐞 Found #bug in #macOS", "🐞 В #macOS найдена #ошибка"), "#macOS")
         XCTAssertEqual(resolved("#ошибка", "#bug #fix", "#ошибка #исправить"), "#ошибка")
         let outside = [-2 ..< 2, 3 ..< 40].map { MessageTextEntity(range: $0, type: .Hashtag) }
-        let attributes: [MessageAttribute] = [TextEntitiesMessageAttribute(entities: outside), TranslationMessageAttribute(text: "#ошибка", entities: outside, toLang: "ru")]
+        let attributes: [EngineMessage.Attribute] = [TextEntitiesMessageAttribute(entities: outside), TranslationMessageAttribute(text: "#ошибка", entities: outside, toLang: "ru")]
         XCTAssertEqual(ChatMessageEntities.originalHashtag("#ошибка", in: EngineMessage(message(1, version: 0, text: "#bug").withUpdatedAttributes(attributes))), "#ошибка")
     }
 
     func testSelectionPrecedesPreviewAndPreservesFields() {
-        let first = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), second = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
+        let first = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), second = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
         let state = initial(.preview).updatedHistory(count: 10, keyboard: nil).updatingHeader { $0.canPinMessage = true }
         XCTAssertEqual(state.state, .block("")); XCTAssertNil(state.withUpdatedSelectedMessage(first).selectionState)
         let selected = state.withSelectedMessages([first, first, second])

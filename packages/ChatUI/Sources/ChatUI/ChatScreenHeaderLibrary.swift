@@ -11,6 +11,7 @@ import ChatPeerRules
 import HiddenChats
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import TelegramContext
 import TelegramUtils
 
@@ -42,14 +43,12 @@ enum ChatScreenHeaderLibrary {
         }, cancel: { [weak chatInteraction] in
             chatInteraction?.update({$0.updatedSearchMode(.init(inSearch: false))})
         }, searchRequest: { [weak chatInteraction] query, fromId, state, tags in
-            guard let chatInteraction = chatInteraction else {
-                return .never()
-            }
+            guard let chatInteraction else { return .never() }
             let chat = chatInteraction.chatLocation
             let location = SearchMessagesLocation.peer(peerId: chat.peerId, fromId: fromId, tags: chat.threadId == nil ? chatInteraction.mode.tagMask : nil, reactions: tags.map { $0.tag.reaction }, threadId: chat.threadId, minDate: nil, maxDate: nil)
             let floor = chatInteraction.hiddenChatsFloor
             let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
-            return context.engine.messages.searchMessages(location: location, query: query, state: state) |> map { result in
+            return context.engine.searchMessagesWithCache(location: location, query: query, state: state) |> map { result in
                 let messages = result.0.messages.filter({ !($0.extendedMedia is TelegramMediaAction) && (floor == nil || hiddenChatsContext.isVisibleWithoutHistory($0.id, timestamp: $0.timestamp, floor: floor!)) })
                 return (messages, result.1, floor == nil ? result.0.totalCount : Int32(messages.count))
             }

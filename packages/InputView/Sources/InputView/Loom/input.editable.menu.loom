@@ -19,13 +19,21 @@ func transformations(simple) = [
     transform("TextView.Transform.Quote", "makeQuote:", "markdown_quote")
 ])
 
+func caseActions() = [
+    transform("vmV-6d-7jI.title", "uppercaseWord:", nil),
+    transform("d9M-CD-aMd.title", "lowercaseWord:", nil),
+    transform("UEZ-Bs-lqG.title", "capitalizeWord:", nil)
+]
+
 func toggle(title, action, enabled) = ["title": title, "action": action, "checked": enabled]
 
 on configure(items, selectionLength, canTransform, simple, canTranslate, translateTitle, settings) {
     let submenus = filter(range(count(items)), i => items[i].action == "submenuAction:")
     let removed = filter(submenus, i => any(items[i].children, action => contains(hiddenActions(), action)))
     let capitalization = filter(submenus, i => contains(items[i].children, "capitalizeWord:"))
-    let formats = selectionLength > 0 && canTransform ? transformations(simple) : []
+    let styles = selectionLength > 0 && canTransform ? transformations(simple) : []
+    let cases = canTransform && count(items) == 0 ? caseActions() : []
+    let formats = styles + (count(styles) > 0 && count(cases) > 0 ? [["separator": true]] : []) + cases
     let translates = selectionLength > 0 && canTranslate
     let translate = translates ? first(filter(range(count(items)), i => !contains(removed, i)
         && (startsWith(items[i].title, "Translate") || startsWith(items[i].title, translateTitle)))) : nil

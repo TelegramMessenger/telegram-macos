@@ -46,7 +46,7 @@ final class ChannelEventLogMessageTests: XCTestCase {
         let on: [AdminLogEventAction] = [.toggleSignatureProfiles(true), .toggleAutoTranslation(true), .changeEmojiPack(prev: nil, new: cats), .changeStatus(prev: nil, new: status), .changeProfileColor(prevColor: nil, prevIcon: 5, newColor: .blue, newIcon: 5)]
         let off: [AdminLogEventAction] = [.toggleSignatureProfiles(false), .toggleAutoTranslation(false), .changeEmojiPack(prev: cats, new: nil), .changeStatus(prev: status, new: nil), .changeProfileColor(prevColor: .blue, prevIcon: nil, newColor: .blue, newIcon: 5)]
         for actions in [on, off] { XCTAssertEqual(try actions.map { try facts($0)["kind"] as? String }, ["authorProfiles", "autoTranslation", "emojiPack", "emojiStatus", "profileColor"]) }
-        XCTAssertEqual(try (on + off).map { let e = try facts($0); return e["kind"] as? String == "profileColor" ? (e["prevColor"] as? Int) != (e["color"] as? Int) : e["enabled"] as? Bool }, [true, true, true, true, true, false, false, false, false, false])
+        XCTAssertEqual(try (on + off).map { let e = try facts($0); return try e["kind"] as? String == "profileColor" ? (e["prevColor"] as? Int) != (e["color"] as? Int) : XCTUnwrap(e["enabled"] as? Bool) }, [true, true, true, true, true, false, false, false, false, false])
         let links = try facts(.changeUsernames(prev: ["a"], new: ["a", "b"])), volume = try facts(.groupCallUpdateParticipantVolume(peerId: admin.id, volume: 5000))
         XCTAssertEqual([links["prevLinks"], links["links"]].map { $0 as? [String] }, [["a"], ["a", "b"]])
         XCTAssertTrue(volume["volume"] as? Int == 5000 && (volume["member"] as? NSDictionary)?["username"] as? String == "ann")

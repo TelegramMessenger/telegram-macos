@@ -77,6 +77,50 @@ class LintSwiftSizeTests(unittest.TestCase):
                 self.assertEqual(measure(tree), {"packages/Demo:sources": 2})
                 self.assertEqual(measure(), {"packages/Demo:sources": 3})
 
+    def test_sparse_checkout_cannot_lower_or_certify_the_global_ceiling(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+            def lint(*args):
+                return subprocess.run([sys.executable, "-B", str(TOOL), *args], cwd=root,
+                                      capture_output=True, text=True)
+
+            git("init", "-q")
+            (root / "tools").mkdir()
+            for path, lines in (("packages/A/Sources/A.swift", 2), ("packages/B/Sources/B.swift", 5),
+                                ("third-party/vendor.swift", 9)):
+                file = root / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(b"let value = 0\n" * lines)
+            self.assertEqual(lint("--update-baseline").returncode, 0)
+            baseline = root / "tools/lint-swift-size.baseline.json"
+            full = baseline.read_bytes()
+            self.assertEqual(json.loads(full)["total"], 7)
+            git("add", ".")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture")
+            git("sparse-checkout", "init", "--cone")
+            git("sparse-checkout", "set", "packages/A", "tools")
+            self.assertFalse((root / "packages/B/Sources/B.swift").exists())
+            for args in (("--ci",), ("--update-baseline",), ("--json",)):
+                with self.subTest(args=args):
+                    result = lint(*args)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("sparse checkout", result.stderr)
+                    self.assertEqual(baseline.read_bytes(), full)
+            git("sparse-checkout", "set", "packages/A", "packages/B", "tools")
+            self.assertFalse((root / "third-party/vendor.swift").exists())
+            self.assertEqual(lint("--ci").returncode, 0)
+            self.assertEqual(lint("--update-baseline").returncode, 0)
+            self.assertEqual(baseline.read_bytes(), full)
+            (root / "packages/B/Sources/B.swift").unlink()
+            self.assertEqual(lint("--update-baseline").returncode, 0)
+            updated = json.loads(baseline.read_text())
+            self.assertEqual(updated["total"], 2)
+            self.assertEqual(updated["units"], {"packages/A:sources": 2})
+
     def test_exact_materialized_links_do_not_add_swift_lines_or_new_units(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

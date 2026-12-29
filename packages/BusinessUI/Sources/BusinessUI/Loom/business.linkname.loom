@@ -25,7 +25,7 @@ on submit(id) {
 on primary() {
     if !submitted {
         submitted = true
-        ui.done(name)
+        ui.done(hasDraft() ? name : nil)
     }
 }
 

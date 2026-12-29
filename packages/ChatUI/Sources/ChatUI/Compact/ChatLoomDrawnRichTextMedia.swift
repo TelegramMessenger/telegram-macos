@@ -83,7 +83,7 @@ extension ChatLoomDrawnRichText {
         let slot = "rt\(index)"
         _ = parameters.makeLabelsForWidth(frame.width)
         if let music = parameters as? ChatMediaMusicLayoutParameters {
-            let token = "\(ChatLoomDrawnWebpage.messageToken(parent))_\(slot)"
+            let token = "\(ChatLoomDrawnWebpage.messageToken(parent.id))_\(slot)"
             return ChatLoomDrawnWebpageMedia.addMusic(file, parameters: music, parent: parent, account: host.context.account, rect: frame,
                                                        token: token, slot: slot, id: element.id, to: &chrome)
         }
@@ -122,7 +122,7 @@ extension ChatLoomDrawnRichText {
         let nameFrame = CGRect(origin: CGPoint(x: rect.minX + (thumb == nil ? 50 : 80),
                                                y: rect.minY + (thumb == nil ? 1 : center - name.size.height - 2)),
                                size: name.size)
-        let token = "rtName:\(ChatLoomDrawnWebpage.messageToken(parent)):\(index):\(host.presentation.scaleFactor):\(name.size.width):\(parameters.presentation.text.argb)"
+        let token = "rtName:\(ChatLoomDrawnWebpage.messageToken(parent.id)):\(index):\(host.presentation.scaleFactor):\(name.size.width):\(parameters.presentation.text.argb)"
         let nameSource = ChatLoomDrawnWebpageMedia.textNodeName(name, token: token)
         guard chrome.element(.source(id + ".name", nameSource, nameFrame)) else { return false }
         guard ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: parent, slot: "rt\(index)",

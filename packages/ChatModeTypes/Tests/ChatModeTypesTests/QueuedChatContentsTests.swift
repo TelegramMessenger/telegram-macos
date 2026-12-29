@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -7,9 +6,9 @@ import XCTest
 final class QueuedChatContentsTests: XCTestCase {
     private final class Editor: QueuedChatEditor {
         let history = QueuedChatHistory()
-        var deleted: [MessageId] = []
-        func enqueueMessages(_ messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> { .single([nil]) |> then(.never()) }
-        func deleteMessages(_ ids: [MessageId]) { deleted += ids }
+        var deleted: [EngineMessage.Id] = []
+        func enqueueMessages(_ messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?], NoError> { .single([nil]) |> then(.never()) }
+        func deleteMessages(_ ids: [EngineMessage.Id]) { deleted += ids }
     }
 
     func testAReaderGetsTheCurrentHistoryFirstAndEveryCallReachesTheEditor() {
@@ -21,9 +20,9 @@ final class QueuedChatContentsTests: XCTestCase {
             return editor
         }
         wait(for: [ready], timeout: 5)
-        var seen: [ViewUpdateType] = [], sent: [[MessageId?]] = [], found: [Int] = [], completed = 0
-        let id = MessageId(peerId: PeerId(1), namespace: 0, id: 7)
-        func view() -> MessageHistoryView { .init(tag: nil, namespaces: .all, entries: [], holeEarlier: false, holeLater: false, isLoading: false) }
+        var seen: [EngineViewUpdateType] = [], sent: [[EngineMessage.Id?]] = [], found: [Int] = [], completed = 0
+        let id = EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: 0, id: 7)
+        func view() -> EngineRawMessageHistoryView { .init(tag: nil, namespaces: .all, entries: [], holeEarlier: false, holeLater: false, isLoading: false) }
         queue.sync { editor.history.publish(view(), .Generic) }
         let reader = contents.historyView.start(next: { seen.append($0.1) })
         _ = contents.enqueueMessages(messages: []).start(next: { sent.append($0) }, completed: { completed += 1 })

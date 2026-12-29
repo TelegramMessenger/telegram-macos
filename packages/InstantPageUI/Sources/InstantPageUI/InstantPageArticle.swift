@@ -9,7 +9,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import LockdownMode
 import LoomUI
-import Postbox
 import RangeSet
 import SwiftSignalKit
 import TelegramContext
@@ -282,7 +281,7 @@ final class InstantPageSession {
         rebuildSource()
     }
 
-    func openUrl(url: String, webpageId: MediaId?, progress: @escaping (CGFloat) -> Void) {
+    func openUrl(url: String, webpageId: EngineMedia.Id?, progress: @escaping (CGFloat) -> Void) {
         loadWebpageDisposable.set(nil)
         AppActions.perform(.instantPageOpenUrl, context, (url, webpageId, source?.misnamedLinks.contains(url) == true, screen?.window, progress, { [weak self] in self?.loadWebpageDisposable.set($0) }))
     }
@@ -344,10 +343,10 @@ final class InstantPageSession {
 
 private extension TelegramEngine {
     func storedArticleState(_ id: Int64) -> Signal<InstantPageStoredState?, NoError> {
-        data.get(EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, id: ItemCacheEntryId.key(id))) |> map { $0?.get(InstantPageStoredState.self) }
+        data.get(EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, id: EngineItemCacheEntryId.key(id))) |> map { $0?.get(InstantPageStoredState.self) }
     }
 
     func storeArticleState(_ state: InstantPageStoredState, _ id: Int64) {
-        _ = itemCache.put(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, id: ItemCacheEntryId.key(id), item: state).start()
+        _ = itemCache.put(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, id: EngineItemCacheEntryId.key(id), item: state).start()
     }
 }

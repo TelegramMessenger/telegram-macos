@@ -229,6 +229,9 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(prepared, isRunning ? 2 : 0, "\(label): another second")
                 pass(2.2)
                 XCTAssertEqual(prepared > 2, isRunning, "\(label): time goes on without a report")
+                var measured = 0; _ = store.playerBadge(source, runs: false) { _ in measured += 1; return nil }
+                for step in 1 ... 60 { report(20 + Double(step)) }
+                XCTAssertEqual(measured, 1, "\(label): reports that wait for the row's turn measure no badge")
                 owner.end(lifetime)
             }
         }

@@ -5,7 +5,6 @@ import Localization
 import LoomCore
 import LoomUI
 import LoomUpdates
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -100,7 +99,7 @@ private final class AppUpdateChannel: LoomUpdateChannel {
                     let location: SearchMessagesLocation = .peer(peerId: peer.id, fromId: nil, tags: .file, reactions: nil, threadId: nil, minDate: nil, maxDate: nil)
                     return engine.messages.searchMessages(location: location, query: query, state: nil, limit: Int32(limit))
                         |> take(1)
-                        |> map { Self.documents($0.0.messages, channel: peer.id) }
+                        |> map { Self.documents($0.0.messages.map(EngineMessage.init), channel: peer.id) }
                 }
                 |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
             return documents.start(next: completion)
@@ -117,7 +116,7 @@ private final class AppUpdateChannel: LoomUpdateChannel {
         }
     }
 
-    private static func documents(_ messages: [Message], channel: PeerId) -> [LoomChannelDocument] {
+    private static func documents(_ messages: [EngineMessage], channel: EnginePeer.Id) -> [LoomChannelDocument] {
         messages.compactMap { message in
             guard message.id.peerId == channel, let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile,
                   let name = file.fileName, let size = file.size, size > 0 else { return nil }

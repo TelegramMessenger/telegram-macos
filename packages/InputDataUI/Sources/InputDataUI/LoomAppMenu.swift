@@ -96,20 +96,22 @@ public final class LoomAppMenu {
 
     private func present(event: PlatformInputEvent, view host: PlatformHost) {
         let root = Platform.current.glass.enabled && appearMode == .click ? host.menuRoot : nil
-        let explicit = menu.options.glassAnchor.flatMap { root?.element(id: $0) }.flatMap { root?.rect(of: $0) }
+        let explicit = root.flatMap { view -> CGRect? in
+            if let frame = menu.options.glassFrame, event.hostWindow === view.window, frame.contains(view.convert(event.locationInWindow, from: nil)) { return frame }
+            return menu.options.glassAnchor.flatMap { view.element(id: $0) }.map { view.rect(of: $0) }
+        }
         let button = explicit == nil && menu.options.glassSource == nil ? root.flatMap { LoomMenuButton($0, event: event) } : nil
         let triggerFrame = explicit ?? button?.frame
         let view: PlatformHost = triggerFrame.flatMap { root?.popoverAnchor(frame: $0, slot: menu.options.glassAnchor ?? "menu") } ?? host
         let currentTheme = menu.presentation == theme.colors ? theme : theme.withUpdatedColors(menu.presentation)
         guard let document = LoomMenuDocument.document, let window = event.hostWindow ?? view.hostWindow,
               let base = LoomAppMenuHooks.context?(currentTheme) ?? InputDataUIHooks.loomEnvironment(currentTheme)?.refreshTheme() else { return forget() }
-        anchor = view
-        images = LoomAppMenuImages(fallback: LoomAppMenuHooks.images?(view))
+        (anchor, images) = (view, LoomAppMenuImages(fallback: LoomAppMenuHooks.images?(view)))
         let entries = self.entries(menu), surface = triggerFrame != nil ? root : Platform.current.glass.enabled ? menu.options.glassSource : nil
         guard !entries.isEmpty else { return forget() }
         let images = self.images, media = mediaFactory()
         let layers: LoomHostedLayerFactory = { [weak self] in self?.accessoryLayers[$0.style.image]?.make() }
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), style: LoomMenuDocument.style(menu.presentation), followsTheme: surface == nil && menu.options.presentation == nil, glass: surface != nil, mode: appearMode, maxHeight: 600) { document, context, state in
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), style: LoomMenuDocument.style(menu.presentation), followsTheme: menu.options.presentation == nil, mode: appearMode, maxHeight: 600) { document, context, state in
             let content = LoomView(document: document, context: context, initialState: state, images: images, media: media, layers: layers, trust: .app, rendersInitially: false)
             content.hostedLayerFilter = { $0.style.image.hasPrefix(LoomMenuLayerAccessory.prefix) }
             content.updateNow()
@@ -132,7 +134,7 @@ public final class LoomAppMenu {
         LoomAppMenu.shown.append(self)
         var trigger = event
         if surface != nil { presenter.anchorRect = window.convertToScreen(view.rect(view.bounds, toHost: nil)) }
-        if let offset = surface == nil ? menu.options.trailingAnchor : .zero {
+        if let offset = surface == nil || menu.options.glassFrame != nil ? menu.options.trailingAnchor : .zero {
             let above = surface != nil && menu.options.bottomAnchor
             let inset = above ? view.bounds.width - 18 + LoomMenuSurface.inset : measuredWidth() + LoomMenuSurface.inset - 18 - offset.x
             let x = LoomView.interfaceRightToLeft ? view.bounds.minX + inset : view.bounds.maxX - inset
@@ -390,10 +392,7 @@ extension LoomMenuPresenter {
 
     func bindAndShow(event: PlatformInputEvent, entries: [LoomMenuEntry] = [], window: PlatformWindow?, surface: LoomView? = nil, glassAnchor: String? = nil, button: LoomMenuButton? = nil, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
         guard let anchor = morphOwner else { return false }
-        self.onShow = { [weak anchor] in
-            (anchor as? LoomPresentationHost)?.setAccessibilitySelected(true)
-            onShow?()
-        }
+        self.onShow = { [weak anchor] in (anchor as? LoomPresentationHost)?.setAccessibilitySelected(true); onShow?() }
         self.onClose = { [weak anchor] in
             (anchor as? LoomPresentationHost)?.setAccessibilitySelected(false)
             onClose?()
@@ -407,7 +406,7 @@ extension LoomMenuPresenter {
         let motion = LoomMenuPanel.motion, morph = surface != nil && anchorRect != nil
         weak var menuView: LoomView?
         if morph {
-            onLevel = { [weak self] view, level in if level === self?.rootSource { menuView = view } }
+            onLevel = { [weak self, configure = onLevel] view, level in configure?(view, level); if level === self?.rootSource { menuView = view } }
             LoomMenuPanel.motion = LoomMenuMotion(show: 0, hide: motion?.hide)
         }
         if let event = event.loomEvent { show(event: event, from: anchor) }

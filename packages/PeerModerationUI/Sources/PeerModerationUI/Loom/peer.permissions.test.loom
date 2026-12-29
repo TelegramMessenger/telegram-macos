@@ -463,3 +463,8 @@ test "a price or a boost threshold the server refuses goes back and says so" {
     expect(boosters == nil)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
 }
+
+test "removed users are counted with a separator" {
+    set(data: [...data, "kickedCount": 1234])
+    expect(kickedText() == formatNumber(1234))
+}

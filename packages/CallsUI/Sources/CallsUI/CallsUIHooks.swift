@@ -9,7 +9,7 @@ import TelegramTheme
 import PrivateCallScreen
 import InputDataUI
 import TelegramUtils
-import LoomCore
+import LoomCore; import TelegramEngineBackend
 
 public protocol PhoneCallScreenHost: CallHost {
     var peerCall: PeerCallScreen? { get set }
@@ -33,10 +33,7 @@ enum GroupCallIdentity {
 
     static func peerRecord(_ peer: EnginePeer, subscribers: Int32?) -> Value {
         let raw = peer._asPeer()
-        let name = LoomPeerRecord.name(raw)
-        return .record([
-            "id": .string(String(peer.id.toInt64())), "title": name?["title"] ?? .null, "user": name?["user"] ?? .null,
-            "avatar": .string(LoomPeerAvatars.name(peer.id)),
+        return LoomAppDataInviteRecords.peerName(peer, id: peer.id.toInt64(), avatar: LoomPeerAvatars.name(peer.id), fields: [
             "isChannel": .bool(raw.isChannel), "isGroup": .bool(raw.isGroup), "isSupergroup": .bool(raw.isSupergroup),
             "subscribers": subscribers.map { .int(Int($0)) } ?? .null,
             "isScam": .bool(raw.isScam), "isFake": .bool(raw.isFake), "isVerified": .bool(raw.isVerified),

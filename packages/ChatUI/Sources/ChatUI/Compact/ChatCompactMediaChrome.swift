@@ -128,7 +128,7 @@ extension ChatCompactMediaChromeRow {
     var markup: ChatCompactChrome.Markup? { nil }
 
     func activate(_ anchor: String) -> Bool {
-        ChatCompactChrome.activateMarkup(anchor, markup: markup, message: parent, interaction: chatInteraction) ?? false
+        ChatCompactChrome.activateMarkup(anchor, markup: markup, message: EngineMessage(parent), interaction: chatInteraction) ?? false
     }
 
     func openCompactComments() -> Bool {

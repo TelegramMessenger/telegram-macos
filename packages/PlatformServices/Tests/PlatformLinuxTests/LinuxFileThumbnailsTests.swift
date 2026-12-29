@@ -18,9 +18,7 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         try setModified(1_700_000_000.75)
     }
 
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: root)
-    }
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: root) }
 
     func testNamesFollowTheThumbnailSpecification() {
         XCTAssertEqual(LinuxThumbnailName.md5("file:///home/jens/photos/me.png"), "c6ee772d9e49320e97ec29a7eb5b1697")
@@ -134,9 +132,7 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertTrue(bus.requests.isEmpty)
     }
 
-    func testNewVersionDoesNotJoinOlderRequest() throws {
-        try checkServiceAfterChange(modified: "1700000100") { try setModified(1_700_000_100) }
-    }
+    func testNewVersionDoesNotJoinOlderRequest() throws { try checkServiceAfterChange(modified: "1700000100") { try setModified(1_700_000_100) } }
 
     func testSameSecondEditDoesNotJoinAnOlderServiceRequest() throws { try checkServiceAfterChange(subsecondEdit()) }
     func testReplacementDoesNotJoinAnOlderServiceRequest() throws { try checkServiceAfterChange(replaceSource) }
@@ -283,6 +279,15 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertEqual(results.map { $0?.width }, [128])
         XCTAssertEqual(bus.cancellations, 1)
     }
+
+    func testRepeatedSlashesBeforeNonASCIINameDoNotCrash() throws {
+        try Data("image".utf8).write(to: root.appendingPathComponent("é"))
+        var results: [PlatformImage?] = []
+        thumbnails.thumbnail(forPath: root.path + "//é", size: CGSize(width: 64, height: 64), scale: 2) { results.append($0) }
+        timers.forEach { $0() }
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(bus.mimeNames, ["é"])
+    }
     #endif
 
     func testFileChangedWhileTheServiceWorksHasNoThumbnail() throws {
@@ -323,10 +328,8 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         bus.pictures[path.path] = change(LinuxThumbnailPicture(image: Self.image(width, height), uri: uri, modificationTime: modified))
     }
 
-    private lazy var workspace: PortalWorkspace = {
-        let thumbnails = LinuxFileThumbnails(bus: bus, directory: cache, work: { $0() }, deliver: { $0() }, schedule: { [unowned self] in self.timers.append($1) })
-        return PortalWorkspace(bus: bus, base: Platform.current.workspace, processShell: nil, thumbnails: thumbnails)
-    }()
+    private lazy var thumbnails = LinuxFileThumbnails(bus: bus, directory: cache, work: { $0() }, deliver: { $0() }, schedule: { [unowned self] in self.timers.append($1) })
+    private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace, processShell: nil, thumbnails: thumbnails)
 
     private func load(side: CGFloat, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
         workspace.thumbnail(for: file, size: CGSize(width: side, height: side), scale: scale, completion: completion)
@@ -343,6 +346,7 @@ final class LinuxFileThumbnailsTests: XCTestCase {
 
 private final class ThumbnailBus: SilentPortalWorkspaceBus, LinuxThumbnailBus {
     var mime = "application/pdf"
+    var mimeNames: [String] = []
     var pictures: [String: LinuxThumbnailPicture] = [:]
     var decoded: [String] = []
     var requests: [LinuxThumbnailRequest] = []
@@ -352,7 +356,7 @@ private final class ThumbnailBus: SilentPortalWorkspaceBus, LinuxThumbnailBus {
     var finish: [() -> Void] = []
     var cancellations = 0
 
-    func mimeType(forFileName name: String) -> String? { mime }
+    func mimeType(forFileName name: String) -> String? { mimeNames.append(name); return mime }
 
     func decodeThumbnail(at path: String, maximumPixels: Int) -> LinuxThumbnailPicture? {
         decoded.append("\(((path as NSString).deletingLastPathComponent as NSString).lastPathComponent):\(maximumPixels)")

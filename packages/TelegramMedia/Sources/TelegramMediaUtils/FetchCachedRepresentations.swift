@@ -306,54 +306,34 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
     }
 }
 
-private func fetchCachedStickerAJpegRepresentation(account: Account, resource: MediaResource, representation: CachedStickerAJpegRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    
-    let signal: Signal<EngineMediaResource.ResourceData?, NoError>
-    
-    if resource is LocalFileReferenceMediaResource {
-        signal = .single(nil)
-    } else {
-        signal = TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource)) |> map(Optional.init)
-    }
-    
-    return signal |> mapToSignal { resourceData in
-        return Signal { subscriber in
-            
-            let complete: Bool
-            let resourcePath: String?
-            if let resourceData = resourceData {
-                resourcePath = resourceData.storagePath
-                complete = resourceData.isComplete
-            } else if let resource = resource as? LocalFileReferenceMediaResource {
-                resourcePath = resource.localFilePath
-                complete = true
-            } else {
-                resourcePath = nil
-                complete = false
-            }
-            
-            if let resourcePath = resourcePath, complete {
-                if let data = MediaBoxContent.read(path: resourcePath),
-                   let image = isolatedWebPRaster(data)?.cgImage ?? isolatedCGImage(data: data) {
-                    let colorImage: LoomPixelImage?
-                    if let s = representation.size {
-                        if s.width > 0, s.height > 0 {
-                            colorImage = drawnImage([image], size: s, scale: System.backingScale)
-                        } else {
-                            colorImage = nil
-                        }
-                    } else {
-                        colorImage = image
-                    }
-                    let colorQuality: Float = representation.size == nil ? 0.6 : 0.3
-                    if let colorImage = colorImage, let path = writeCachedImageFile(colorImage, type: "public.png", quality: colorQuality) {
-                        subscriber.putNext(.temporaryPath(path))
-                    }
-                }
+func staticStickerImage(_ data: Data, client: ImageDecodeClient = .shared) -> Signal<LoomPixelImage, NoError> {
+    Signal<LoomPixelImage, Void> { subscriber in
+        let task = client.decodeWithStatus(data) { outcome in
+            switch outcome {
+            case .busy, .unavailable: subscriber.putError(())
+            case .success, .terminalFailure:
+                if let image = outcome.result?.image { subscriber.putNext(image) }
                 subscriber.putCompletion()
             }
-            return EmptyDisposable
-        } |> runOn(cacheThreadPool)
+        }
+        return ActionDisposable { task.cancel() }
+    } |> retry(retryOnError: { _ in true }, delayIncrement: 0.5, maxDelay: 1, maxRetries: 3, onQueue: stickerRepresentationQueue)
+      |> `catch` { _ in .complete() }
+}
+
+private func fetchCachedStickerAJpegRepresentation(account: Account, resource: MediaResource, representation: CachedStickerAJpegRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+    let local = (resource as? LocalFileReferenceMediaResource).map { Signal<String, NoError>.single($0.localFilePath) }
+    let path = local ?? (TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource))
+        |> filter { $0.isComplete } |> map { $0.storagePath })
+    return path |> take(1) |> deliverOn(cacheThreadPool) |> mapToSignal { path in
+        guard let data = MediaBoxContent.read(path: path) else { return .complete() }
+        return staticStickerImage(data) |> mapToSignal { image in
+            storedThumbnail(type: "public.png", quality: representation.size == nil ? 0.6 : 0.3) {
+                guard let size = representation.size else { return image }
+                guard size.width > 0, size.height > 0 else { return nil }
+                return drawnImage([image], size: size, scale: System.backingScale)
+            }
+        }
     }
 }
 

@@ -34,6 +34,11 @@ test "four requests with three preview avatars" {
     expectEvent("dismissPendingRequests", args: ["", ["73", "2", "19"]])
 }
 
+test "many requests have the separator of the region" {
+    set(width: 380, panel: ["importerIds": ["73", "2", "19"], "total": 12345, "titleWidth": 140, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("open").text == formatNumber(12345) + " Join Requests")
+}
+
 test "unresolved peers do not consume preview positions" {
     set(width: 380, panel: ["importerIds": [nil, "73", nil, "2", "19", "5"], "total": 5, "titleWidth": 99, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
     expect(element("open").text == "5 Join Requests")
