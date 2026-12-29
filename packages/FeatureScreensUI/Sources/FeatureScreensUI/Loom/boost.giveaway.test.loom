@@ -185,3 +185,14 @@ test "a giveaway that was being put together counts as unsaved, one just opened 
     handle("toggle", args: ["additional-prizes"])
     expect(hasDraft())
 }
+
+test "the giveaway of a group speaks of members and the group" {
+    set(setup: [...setup, "group": true])
+    expect(contains(element("all").text, "All members"))
+    expect(contains(element("new").text, "Only new members"))
+    expect(contains(element("receivers").text, "joined the group after"))
+    set(setup: [...setup, "group": false])
+    expect(contains(element("all").text, "All subscribers"))
+    expect(contains(element("new").text, "Only new subscribers"))
+    expect(contains(element("receivers").text, "joined the channel after"))
+}
