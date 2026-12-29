@@ -168,14 +168,14 @@ final class PeerInfoEntryTests: XCTestCase {
                 let gArgs = testGroupArgs(context: context, peerId: supergroup.id, state: PeerInfoManagedState(editingState: editing ? .init(editingName: nil, editingDescriptionText: "Draft") : nil))
                 let gView = try peerView(postbox, supergroup.id)
                 let gRows = groupInfoEntries(view: gView, arguments: gArgs, mediaTabsData: media, inviteLinksCount: 2, joinRequestsCount: 1,
-                                             availableReactions: nil, revenueState: nil, mutedByDefault: false, resolveMainPeer: { v, _ in peerViewMainPeer(v) })
+                                             availableReactions: nil, revenueState: nil, mutedByDefault: false, resolveMainPeer: { peer, _ in peer })
                 XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(gRows, arguments: gArgs, mainPeer: peerViewMainPeer(gView).map(EnginePeer.init), peerIsContact: gView.peerIsContact)), [], "group \(editing)")
 
                 let cArgs = testChannelArgs(context: context, peerId: broadcast.id, state: PeerInfoManagedState(editingState: editing ? .init(editingName: nil, editingDescriptionText: "") : nil))
                 let cView = try peerView(postbox, broadcast.id)
                 let cRows = channelInfoEntries(view: cView, arguments: cArgs, mediaTabsData: media, inviteLinksCount: 2, joinRequestsCount: 3,
                                                availableReactions: .init(hash: 0, reactions: []), stories: nil, revenueState: nil, tonRevenueState: nil, mutedByDefault: false,
-                                               resolveMainPeer: { v, _ in peerViewMainPeer(v) })
+                                               resolveMainPeer: { peer, _ in peer })
                 XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(cRows, arguments: cArgs, mainPeer: peerViewMainPeer(cView).map(EnginePeer.init), peerIsContact: cView.peerIsContact)), [], "channel \(editing)")
             }
             let broadcastView = try peerView(postbox, broadcast.id)
