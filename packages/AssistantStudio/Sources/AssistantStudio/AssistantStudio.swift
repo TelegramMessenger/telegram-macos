@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 @_exported import StudioCore
 @_spi(AssistantStudio) import LoomPlugins
 @_spi(LoomTools) import LoomUI
