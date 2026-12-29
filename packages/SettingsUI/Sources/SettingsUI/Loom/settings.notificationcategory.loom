@@ -25,6 +25,7 @@ state barTitle = ""
 state menuId = ""
 state menuHidesContent = false
 state untilId = ""
+state pendingRemoval = nil
 
 func soundTitle() = tones.categoryTitle(settings.tone, settings.toneLegacy, settings, appSounds.cloud)
 func separateSound() = notificationSettingsLayout == 1 && !stories
@@ -114,7 +115,13 @@ on exceptionPicked(id, chat) { showException(id, chat, true) }
 
 on muteUntil(seconds) { notifications.muteExceptionUntil(untilId, seconds) }
 
-on deleteAll() { notifications.removeExceptions(category, exceptionIds()) }
+on deleteAll() {
+    let removal = pendingRemoval
+    pendingRemoval = nil
+    if removal != nil && removal.category == category {
+        notifications.removeExceptions(category, removal.ids)
+    }
+}
 
 on toggle(id) {
     if id == "enabled" { notifications.toggleCategory(category) }
@@ -128,7 +135,10 @@ on toggle(id) {
 
 on open(id) {
     if id == "sound" { ui.open("settings.notificationsound", ["target": ["kind": "category", "category": settings.category], "categoryTone": true], "push") }
-    if id == "deleteAll" { ui.confirm("deleteAll", nil, l10n("NotificationSettings.Exceptions.DeleteAllConfirm"), l10n("NotificationSettings.Exceptions.DeleteAll")) }
+    if id == "deleteAll" {
+        pendingRemoval = ["category": category, "ids": exceptionIds()]
+        ui.confirm("deleteAll", nil, l10n("NotificationSettings.Exceptions.DeleteAllConfirm"), l10n("NotificationSettings.Exceptions.DeleteAll"))
+    }
 }
 
 SettingsPage(ready: settings.ready, sections: [
