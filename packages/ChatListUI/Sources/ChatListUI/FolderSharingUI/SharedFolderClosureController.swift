@@ -68,7 +68,7 @@ public final class SharedFolderBinding: LoomBoundLibrary, LoomAppDataHost {
                 guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
                 return ["offset": .int(entity.range.lowerBound), "length": .int(entity.range.count), "emoji": .string(String(fileId))]
             }),
-            "peers": .list(content.peers.map { peer in
+            "peers": .list(content.peers.map { $0._asPeer() }.map { peer in
                 ["id": .string(String(peer.id.toInt64())), "title": .string(peer.displayTitle),
                  "joined": .bool(joined.contains(peer.id)), "isChannel": .bool(peer.isChannel), "isForum": .bool(peer.isForum)]
             })
