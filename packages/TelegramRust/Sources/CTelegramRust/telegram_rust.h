@@ -644,4 +644,11 @@ typedef struct {
 TELEGRAM_RUST_RAW_FILL(telegram_input_context_query);
 TELEGRAM_RUST_FILL(telegram_input_context_has_non_letter);
 
+typedef struct { double v[6]; } TelegramMorphValues;
+typedef struct { TelegramMorphValues from, to, velocity; double duration, t; } TelegramMorphSample;
+typedef struct { double omega, damping, a, b, c; } TelegramMorphSpringInput;
+typedef struct { double x, v; } TelegramMorphSpringState;
+
+TELEGRAM_RUST_RAW_FILL(telegram_morph_plan);
+
 #endif

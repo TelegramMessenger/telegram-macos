@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import math
+import os
 import random
 import struct
 import subprocess
@@ -8,6 +9,7 @@ import sys
 from pathlib import Path
 
 SOURCE = "packages/PlatformServices/Sources/PlatformServices/MorphPlan.swift"
+REFERENCE = "3b53fe619ddce5ec8c48c765040d86e6c7234db5"
 ODD = [0.0, -0.0, 1.0, -1.0, 0.5, math.inf, -math.inf, math.nan, 1e300, -1e300, 5e-324, 1e-9]
 
 DRIVER = r'''import Foundation
@@ -93,13 +95,23 @@ def main():
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     crate = Path(__file__).resolve().parent
-    (out / "MorphPlan.swift").write_text((crate.parents[1] / SOURCE).read_text())
-    (out / "main.swift").write_text(DRIVER)
-    swift = out / "compare-swift"
+    try:
+        reference = subprocess.check_output(
+            ["git", "show", f"{REFERENCE}:{SOURCE}"],
+            cwd=crate,
+            env=dict(os.environ, GIT_NO_LAZY_FETCH="1"),
+            encoding="utf-8",
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"The Swift reference needs {SOURCE} at {REFERENCE} in local Git history") from error
+    (out / "MorphPlan.swift").write_text(reference, encoding="utf-8")
+    (out / "main.swift").write_text(DRIVER, encoding="utf-8")
+    exe = ".exe" if os.name == "nt" else ""
+    swift = out / ("compare-swift" + exe)
     subprocess.run(["swiftc", "-O", "-wmo", out / "MorphPlan.swift", out / "main.swift", "-o", swift], check=True)
-    subprocess.run(["cargo", "build", "--quiet", "--release", "--offline", "--manifest-path", crate / "Cargo.toml",
+    subprocess.run(["cargo", "build", "--quiet", "--release", "--offline", "--locked", "--manifest-path", crate / "Cargo.toml",
                     "--example", "compare", "--target-dir", out / "target"], check=True)
-    rust = out / "target" / "release" / "examples" / "compare"
+    rust = out / "target" / "release" / "examples" / ("compare" + exe)
     rng = random.Random(args.seed)
     cases = [case(rng) for _ in range(args.cases)]
     text = "".join(line + "\n" for line in cases)
