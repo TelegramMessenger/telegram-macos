@@ -424,7 +424,7 @@ final class ChatLoomDrawnActionVideoLayer: LoomSlotArtwork {
         surface.layer.isHidden = !wantsPlaying
         surface.bounds = bounds
         layer.addSublayer(surface.layer)
-        let player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), userContentType: .avatar, reference: reference, streamable: true,
+        let player = MediaPlayer(engine: context.engine, userLocation: .peer(message.id.peerId), userContentType: .avatar, reference: reference, streamable: true,
                                  video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
         player.actionAtEnd = .loop(nil)
         if let start = video.startTimestamp { player.seek(timestamp: start) }

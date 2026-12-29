@@ -18,7 +18,7 @@ extension GalleryRecognition {
         guard let item = item as? MGalleryPhotoItem, !protected,
               let environment = (item.context as? LoomUIContextProviding)?.loomUI else { return nil }
         let mediaId = item.entry.mediaId
-        self.init(environment: environment, postbox: item.context.account.postbox, photo: item.image.get() |> map { ($0.image, $0.recognitionCacheId(for: mediaId)) },
+        self.init(environment: environment, engine: item.context.engine, photo: item.image.get() |> map { ($0.image, $0.recognitionCacheId(for: mediaId)) },
                   magnify: item.magnify.get(), isVisible: item.appearValue, loaded: item.path.get() |> map { _ in },
                   allowsTranslation: { galleryTranslationAvailability(for: $0, context: item.context).isAllowed },
                   translate: { item.context.engine.messages.translate(text: $0, toLang: $1, entities: $2) |> deliverOnMainQueue |> `catch` { error in

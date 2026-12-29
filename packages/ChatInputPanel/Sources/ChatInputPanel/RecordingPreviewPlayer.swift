@@ -25,7 +25,7 @@ final class RecordingPreviewPlayer {
         self.position = trimRange.lowerBound
 
         let resource = LocalFileReferenceMediaResource(localFilePath: preview.path, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: false, size: loomReadStoredFileSize(preview.path))
-        self.player = MediaPlayer(postbox: account.postbox, userLocation: .other, userContentType: preview.waveform == nil ? .video : .audio, reference: .standalone(resource: resource), streamable: false, video: false, preferSoftwareDecoding: false, enableSound: true, fetchAutomatically: true)
+        self.player = MediaPlayer(engine: TelegramEngine(account: account), userLocation: .other, userContentType: preview.waveform == nil ? .video : .audio, reference: .standalone(resource: resource), streamable: false, video: false, preferSoftwareDecoding: false, enableSound: true, fetchAutomatically: true)
 
         player.actionAtEnd = .action { [weak self] in
             Queue.mainQueue().async { self?.restartFromTrimStart() }

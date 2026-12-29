@@ -128,7 +128,7 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
 
     func testTheRecognitionLayerStaysOnAPhotoThatChangesItsShape() {
         let page = GMagnifyView(LoomHostView(frame: .zero), contentSize: CGSize(width: 400, height: 200), progressContext: nil, navigation: nil, fillFrame: { [pageFrame] _ in pageFrame })
-        page.recognition = GalleryRecognition(environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, postbox: nil, photo: .never(), magnify: .never(), isVisible: .never(), loaded: .never(),
+        page.recognition = GalleryRecognition(environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, engine: nil, photo: .never(), magnify: .never(), isVisible: .never(), loaded: .never(),
                                               allowsTranslation: { _ in false }, translate: { _, _, _ in .never() })
         page.view.frame = pageFrame
         page.view.layoutSubtreeIfNeeded()

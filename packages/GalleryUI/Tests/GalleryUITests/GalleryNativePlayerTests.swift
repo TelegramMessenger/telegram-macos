@@ -11,13 +11,13 @@ final class GalleryNativePlayerTests: XCTestCase {
     func testBothPlayersPublishBufferingAndLayOutTheirNativeView() throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: path) }
-        let postbox = try OfflineAccount.database(at: path.path)
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: path.path).account)
         let resource = LocalFileMediaResource(fileId: 1, size: 128)
         let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 128, attributes: [], alternativeRepresentations: [])
         let reference = FileMediaReference.standalone(media: file)
         let players: [UniversalVideoContentView] = [
-            NativeMediaPlayer(postbox: postbox, reference: reference),
-            NativeMediaPlayer(postbox: postbox, reference: reference, chunked: true, preventsCapture: true),
+            NativeMediaPlayer(engine: engine, reference: reference),
+            NativeMediaPlayer(engine: engine, reference: reference, chunked: true, preventsCapture: true),
         ]
         for player in players {
             let buffering = expectation(description: "Buffering \(type(of: player))")
@@ -50,7 +50,7 @@ final class GalleryNativePlayerTests: XCTestCase {
             XCTAssertEqual(player.view.surface.bounds.size, CGSize(width: 180, height: 101))
         }
         let settled = expectation(description: "Finished writing the temporary storage")
-        let media = postbox.mediaBox
+        let postbox = engine.account.postbox, media = postbox.mediaBox
         let opening = combineLatest(postbox.transaction { _ in }, media.storageBox.totalSize(), media.cacheStorageBox.totalSize())
         let writes = (opening |> take(1)).start(completed: { settled.fulfill() })
         wait(for: [settled], timeout: 15)

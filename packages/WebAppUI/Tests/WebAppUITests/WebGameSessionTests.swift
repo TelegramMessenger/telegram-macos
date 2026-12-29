@@ -2,7 +2,6 @@ import InputDataUI
 import LoomCore; import LoomUI
 import MiniAppSecurity
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -13,7 +12,7 @@ final class WebGameSessionTests: WebPageTestCase {
     private let game = TelegramMediaGame(gameId: 1, accessHash: 2, name: "lumberjack", title: "Lumberjack", description: "", image: nil, file: nil)
 
     private func makePage() -> WebGameSession {
-        let page = WebGameSession(context: context, messageId: MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 1), gameUrl: "https://game.example/play?x=1", browser: link(), webViews: webViews)
+        let page = WebGameSession(context: context, messageId: EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 1), gameUrl: "https://game.example/play?x=1", browser: link(), webViews: webViews)
         page.show { [unowned self] in events.append($0.text) }
         return page
     }
@@ -99,12 +98,13 @@ final class WebGameSessionTests: WebPageTestCase {
     }
 
     func testTheScreenReadsTheGameOfItsMessageFromThePage() throws {
-        let bot = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
-        let id = MessageId(peerId: bot, namespace: Namespaces.Message.Cloud, id: 1)
-        try openAccount { [game] transaction in
+        let bot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        let id = EngineMessage.Id(peerId: bot, namespace: Namespaces.Message.Cloud, id: 1)
+        try openAccount()
+        _ = context.account.postbox.transaction { [game] transaction in
             transaction.updatePeersInternal([TelegramUser(id: bot, accessHash: .personal(1), firstName: "Bot", lastName: nil, username: "gamebot", phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)]) { $1 }
-            _ = transaction.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: bot, text: "", attributes: [], media: [game])], location: .UpperHistoryBlock)
-        }
+            _ = transaction.addMessages([.init(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: bot, text: "", attributes: [], media: [game])], location: .UpperHistoryBlock)
+        }.start()
         var seen: [String] = []
         libraries.implementAction("ui.share") { values, _ in seen.append(values.last?.text ?? "") }
         let usual = (LoomScreenConfiguration.missingScreen, LoomScreenConfiguration.missingLibrary)

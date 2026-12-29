@@ -103,7 +103,7 @@ class MGalleryPhotoItem: MGalleryItem {
 
     private func makeLivePhotoPlayer(_ video: TelegramMediaFile) -> MediaPlayer {
         let fileReference = entry.reference(for: video)
-        let player = MediaPlayer(postbox: context.account.postbox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(video.resource), streamable: video.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: false, appliesContentFilter: false)
+        let player = MediaPlayer(engine: context.engine, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(video.resource), streamable: video.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: false, appliesContentFilter: false)
         livePhotoStatusDisposable.set((player.status |> deliverOnMainQueue).start(next: { [weak self] status in
             switch status.status {
             case .playing: self?.setLivePhotoVideoVisible(true, animated: true)

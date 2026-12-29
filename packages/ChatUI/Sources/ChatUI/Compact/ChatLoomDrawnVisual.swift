@@ -554,7 +554,7 @@ struct ChatLoomVisualBubble {
 
         if let file, autoplay, !isSpoiler {
             let reference = FileMediaReference.message(message: MessageReference(parent), media: file)
-            store.registerPlayer(ChatLoomVisualPlayerConfig(source: playerSource, file: file, reference: reference, postbox: account.postbox, corners: corners,
+            store.registerPlayer(ChatLoomVisualPlayerConfig(source: playerSource, file: file, reference: reference, engine: TelegramEngine(account: account), corners: corners,
                                                             fill: !blur, protected: parameters.isProtected, lite: lite), key: key)
             cell.player = Player(source: playerSource, frame: playerFrame(dimensions, size: size, blur: blur))
         }
@@ -568,7 +568,7 @@ struct ChatLoomVisualBubble {
             if case .Local? = liveStatus?.authentic {
                 let source = livePrefix + [store.scope, identity(parent.id), "\(video.fileId.namespace)_\(video.fileId.id)"].joined(separator: "/")
                 let reference = FileMediaReference.message(message: MessageReference(parent), media: video)
-                store.registerPlayer(ChatLoomVisualPlayerConfig(source: source, file: video, reference: reference, postbox: account.postbox, corners: corners,
+                store.registerPlayer(ChatLoomVisualPlayerConfig(source: source, file: video, reference: reference, engine: TelegramEngine(account: account), corners: corners,
                                                                 fill: true, protected: parameters.isProtected, mode: .live), key: key)
                 cell.live = Player(source: source, frame: playerFrame(dimensions, size: size, blur: blur))
             }

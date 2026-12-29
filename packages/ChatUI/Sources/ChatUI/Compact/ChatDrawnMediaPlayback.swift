@@ -14,11 +14,11 @@ extension MediaPlayer: ChatDrawnVideoAutoplayPlayer {
 final class ChatVideoChunkedAutoplayPlayer: ChatDrawnVideoAutoplayPlayer {
     private let player: ChunkMediaPlayerV2
 
-    init(postbox: Postbox, fileReference: FileMediaReference, volume: Float, surface: MediaPlayerSurface) {
+    init(engine: TelegramEngine, fileReference: FileMediaReference, volume: Float, surface: MediaPlayerSurface) {
         player = ChunkMediaPlayerV2(
             params: ChunkMediaPlayerV2.MediaDataReaderParams(),
             source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
-                postbox: postbox,
+                engine: engine,
                 size: fileReference.media.size ?? 0,
                 reference: fileReference.resourceReference(fileReference.media.resource),
                 userLocation: fileReference.userLocation,
