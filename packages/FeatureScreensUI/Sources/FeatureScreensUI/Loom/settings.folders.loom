@@ -207,7 +207,8 @@ func compactIntro() = folderSettingsLayout == 1
 
 SettingsPage(sections: [
     ["id": "intro"],
-    ["id": "folders", "header": l10n(folderSettingsLayout == 1 ? "Folders.List.Title" : "ChatList.Filter.List.Header"), "footer": folderSettingsLayout == 1 ? nil : l10n("ChatList.Filter.List.Desc")],
+    ["id": "folders", "header": l10n(folderSettingsLayout == 1 ? "Folders.List.Title" : "ChatList.Filter.List.Header"),
+        "footer": folderSettingsLayout == 1 || !data.ready || folderCount() == 0 ? nil : l10n("ChatList.Filter.List.Desc")],
     ["id": "recommended", "hidden": count(data.suggested) == 0 || !hasRoom(), "header": l10n("ChatList.Filter.Recommended.Header")],
     ["footer": l10n("ChatList.Folder.Tags.Info"), "rows": [
         ["kind": "switch", "id": "tags", "title": l10n("ChatList.Folder.Tags"), "on": data.showTags == true, "enabled": data.ready == true, "controlled": true]]],
