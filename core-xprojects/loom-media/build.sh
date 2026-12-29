@@ -10,7 +10,10 @@ export PATH="$PATH:$HOME/.cargo/bin"
 # On Windows ImageDecodeService links the Rust library of Telegram too, and one program can't hold two
 # static Rust libraries: loom_media is a DLL there, with loom_media.lib as its import library.
 case "$(uname -s)" in
-    MINGW* | MSYS*) FILES=(loom_media.dll:loom_media.dll loom_media.dll.lib:loom_media.lib) ;;
+    MINGW* | MSYS*)
+        . "$ROOT/core-xprojects/windows-msvc-path.sh"
+        FILES=(loom_media.dll:loom_media.dll loom_media.dll.lib:loom_media.lib)
+        ;;
     *) FILES=(libloom_media.a:libloom_media.a) ;;
 esac
 

@@ -133,7 +133,10 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
         return False
     cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
     flags = next(((key, os.environ[key]) for key in ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS") if key in os.environ), None)
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
+    scripts = [ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh"]
+    if SYSTEM == "Windows" and any(script == entry[0] for entry in HELPER_LIBRARIES):
+        scripts.append(ROOT / "core-xprojects/windows-msvc-path.sh")
+    built = stamp.digest([*scripts, *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
     if ready and cargo_ready and built and stamp.saved(folder) == [built]:
         stamped = (folder / stamp.NAME).stat().st_mtime_ns
         if all(file.stat().st_mtime_ns <= stamped for file in outputs):
