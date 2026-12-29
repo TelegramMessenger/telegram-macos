@@ -271,6 +271,11 @@ extension ChatHistoryMediaModeTests {
         try pick(1) { links.count == 2 }
         XCTAssertEqual(links, ["https://tonscan.org/", "https://tonviewer.com/"].map { $0 + address.replacingOccurrences(of: "/", with: "%2F") })
         XCTAssertEqual(sent, 1)
+        menu = nil
+        chat.chat.chatInteraction.openPhoneNumberContextMenu("+1 555 0100")
+        let phone = try XCTUnwrap(menu)
+        phone.pick(try XCTUnwrap(phone.items.first).reply)
+        XCTAssertTrue(chat.reach { board.string(forType: .string) == "+1 555 0100" })
     }
     #endif
 
@@ -831,14 +836,14 @@ extension ChatHistoryMediaModeTests {
         let missing = try XCTUnwrap(chat.write { $0.getMessage(id(40)) }), deleted = try XCTUnwrap(chat.write { $0.getMessage(id(60)) })
         chat.delete(forum, [40])
         chat.open(forum, topic: 2, mode: .thread(mode: .topic(origin: id(2))))
-        chat.chat.genericView.searchInteractions.jump(missing, nil)
+        chat.chat.genericView.searchInteractions.jump(EngineMessage(missing), nil)
         chat.assertReachesAndSettles("\(chat.shown)", within: 5) { chat.shown.contains(40) }
         XCTAssertTrue(chat.shown.contains(40))
         var isDeleted = false
         let deletion = chat.context.engine.messages.deleteMessagesInteractively(messageIds: [deleted.id], type: .forLocalPeer).start(completed: { isDeleted = true })
         XCTAssertTrue(chat.reach { isDeleted })
         deletion.dispose()
-        chat.chat.genericView.searchInteractions.jump(deleted, nil)
+        chat.chat.genericView.searchInteractions.jump(EngineMessage(deleted), nil)
         chat.reach(within: 0.6) { false }
         XCTAssertNil(chat.write { $0.getMessage(deleted.id) })
     }
@@ -981,7 +986,7 @@ extension ChatHistoryMediaModeTests {
             return makeChatTestMessage(stableId: 0, id: MessageId(peerId: reader.id, namespace: Namespaces.Message.Local, id: 0), timestamp: .max - 1, flags: .Incoming, author: reader, text: "Ad \(id)", attributes: [attribute], peers: SimpleDictionary([reader.id: reader as Peer]))
         }
         let usual = ChatUIHooks.sponsoredHistory
-        ChatUIHooks.sponsoredHistory = { _, _ in (.single((Int32(12), ads)), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in })) }
+        ChatUIHooks.sponsoredHistory = { _, _ in (.single((Int32(12), ads.map(EngineMessage.init))), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in })) }
         defer { ChatUIHooks.sponsoredHistory = usual }
         chat.seed([reader], (1 ... 200).map { message($0, in: reader) })
         chat.open(reader)
@@ -1458,7 +1463,7 @@ extension ChatHistoryMediaModeTests {
 
     func testTheChatSendsTheNextTextAfterAForwardThatCouldNotGo() throws {
         let file = localTestFile(9, mime: "application/pdf", attributes: [.FileName(fileName: "a.pdf")]), files = [5, 6].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }
-        for (text, gone, banned, sent) in [("", [5, 6], nil, []), ("abc", [5, 6], nil, ["abc"]), ("", [5], nil, ["6"]), ("", [], .banSendFiles, []), ("abc", [], .banSendFiles, ["abc"])] as [(String, [Int32], TelegramChatBannedRightsFlags?, [String])] {
+        for (text, gone, banned, sent) in [("", [5, 6], nil, []), ("abc", [5, 6], nil, ["abc"]), ("", [5], nil, ["6"]), ("", [], .banSendFiles, []), ("abc", [], .banSendFiles, [])] as [(String, [Int32], TelegramChatBannedRightsFlags?, [String])] {
             let chat = try makeChat(), interaction = { chat.chat.chatInteraction }, group = channel(71, .group(.init(flags: [])), banned: banned), label = "\(text) \(gone) \(banned != nil)"
             chat.seed([group, anna], (1 ... 30).map { message($0, in: group, from: anna) } + [5, 6].map { message($0, in: anna, text: "\($0)", media: [file]) })
             chat.open(group)
@@ -1466,6 +1471,7 @@ extension ChatHistoryMediaModeTests {
             chat.delete(anna, gone)
             interaction().sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { !interaction().isPreparingForwardSend && chat.sent.map(\.text) == sent }, label)
+            if banned != nil { XCTAssertEqual([chat.text] + chat.forwards.map { "\($0.id)" }, [text, "5", "6"], label) }
             chat.type("note", in: group)
             interaction().sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { chat.sent.map(\.text) == ["note"] + sent }, label)

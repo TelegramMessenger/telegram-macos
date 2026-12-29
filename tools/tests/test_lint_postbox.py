@@ -58,6 +58,162 @@ class PostboxTests(unittest.TestCase):
         for text in ("import PostboxRust", "// import Postbox", 'let a = "import Postbox"', "import TelegramCore"):
             self.assertFalse(lint.imports_postbox(text), text)
 
+    def test_git_source_links_keep_the_same_units_without_native_symlinks(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+
+            def git(*args, data=None):
+                return subprocess.run(["git", "-C", name, *args], input=data, capture_output=True, check=True).stdout
+
+            git("config", "core.symlinks", "false")
+
+            def write(path, text):
+                file = root / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(text, encoding="utf-8")
+
+            def link(path, target):
+                oid = git("hash-object", "-w", "--stdin", data=target.encode()).decode().strip()
+                git("update-index", "--add", "--cacheinfo", f"120000,{oid},{path}")
+                git("checkout-index", "-f", "--", path)
+                self.assertFalse((root / path).is_symlink())
+                self.assertEqual((root / path).read_text(encoding="utf-8"), target)
+
+            real = "packages/A/Sources/A/Real.swift"
+            linked = "packages/A/Sources/Shared/Link.swift"
+            chain = "packages/A/Sources/Shared/Chain.swift"
+            cross = "packages/B/Sources/B/Cross.swift"
+            submodule = "packages/A/Tests/ATests/External.swift"
+            write(real, "import Postbox\n")
+            write("submodules/external/Source.swift", "import Postbox\n")
+            write("unrelated/Source.swift", "import Postbox\n")
+            link(linked, "../A/Real.swift")
+            link(chain, "Link.swift")
+            link(cross, "../../../A/Sources/A/Real.swift")
+            link(submodule, "../../../../submodules/external/Source.swift")
+            write("packages/A/Sources/Shared/Plain.swift", "../A/Real.swift")
+            git("add", real)
+            expected = {"packages/A": [real, chain, linked], "packages/A:tests": [submodule], "packages/B": [cross]}
+            self.assertEqual(lint.importing(root), expected)
+
+            baseline = root / "tools/lint-postbox.baseline.json"
+            recorded = {"packages/A": 3, "packages/A:tests": 1, "packages/B": 1}
+            write("tools/lint-postbox.baseline.json", json.dumps(recorded))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(lint.main(["--ci"], root), 0)
+                self.assertEqual(lint.main(["--update-baseline"], root), 0)
+            self.assertEqual(json.loads(baseline.read_text()), recorded)
+            baseline.write_text(json.dumps({"packages/A": 1}), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(lint.main(["--ci"], root), 1)
+
+            # A build may replace a tracked source link with a copy. Scan its confirmed materialized content.
+            (root / linked).write_text("import Postbox\n", encoding="utf-8")
+            self.assertEqual(lint.importing(root), expected)
+
+            # Missing/ambiguous/cyclic links cannot justify a lower baseline or a successful audit.
+            (root / linked).write_text("import Postbox\nstruct TestAlias {}\n", encoding="utf-8")
+            self.assertEqual(lint.importing(root), expected)
+            # The shared helper's non-Postbox callers still treat a changed materialized source as partial.
+            default_links = lint.checkout_links(root, include_submodules=True, recognize_materialized=True)
+            self.assertIsNone(default_links[str(root / linked)])
+            self.assertIsNone(default_links[str(root / chain)])
+            for materialized in ("import Postbox", "import Postbox // docs/source.swift", "import`Postbox`"):
+                (root / linked).write_text(materialized, encoding="utf-8")
+                self.assertEqual(lint.importing(root), expected)
+            for materialized in ("// note", "import`Foundation`"):
+                (root / linked).write_text(materialized, encoding="utf-8")
+                unresolved = set()
+                self.assertEqual(lint.importing(root, unresolved)["packages/A"], [real])
+                self.assertFalse(unresolved)
+            (root / linked).write_text("import Foundation\n", encoding="utf-8")
+            self.assertEqual(lint.importing(root), {"packages/A": [real], "packages/A:tests": [submodule], "packages/B": [cross]})
+            missing = "packages/A/Sources/Shared/Missing.swift"
+            outside = "packages/A/Tests/ATests/Outside.swift"
+            cycle_a, cycle_b = "packages/A/Sources/Shared/CycleA.swift", "packages/A/Sources/Shared/CycleB.swift"
+            missing_submodule = "packages/A/Tests/ATests/MissingExternal.swift"
+            changed_stub = "packages/A/Sources/Shared/Changed.swift"
+            changed_absolute = "packages/A/Sources/Shared/ChangedAbsolute.swift"
+            changed_directive = "packages/A/Sources/Shared/ChangedDirective.swift"
+            changed_import = "packages/A/Sources/Shared/ChangedImport.swift"
+            changed_struct = "packages/A/Sources/Shared/ChangedStruct.swift"
+            changed_if = "packages/A/Sources/Shared/ChangedIf.swift"
+            for path, target in ((changed_stub, "../A/Unavailable.swift"), (changed_absolute, "//outside/source.swift\n"),
+                                 (changed_directive, "#if/Unavailable.swift"), (changed_import, "import Postbox/Unavailable.swift"),
+                                 (changed_struct, "struct Foo/Unavailable.swift"), (changed_if, "#if /Unavailable.swift")):
+                link(path, "../A/Real.swift")
+                (root / path).write_text(target, encoding="utf-8")
+            link(missing, "../A/Missing.swift")
+            link(outside, "../../../../unrelated/Source.swift")
+            link(cycle_a, "CycleB.swift")
+            link(cycle_b, "CycleA.swift")
+            link(missing_submodule, "../../../../submodules/external/Missing.swift")
+            unresolved, missing_submodules = set(), set()
+            self.assertEqual(lint.importing(root, unresolved, missing_submodules), {"packages/A": [real], "packages/A:tests": [submodule], "packages/B": [cross]})
+            self.assertEqual(unresolved, {missing, outside, cycle_a, cycle_b, changed_stub, changed_absolute, changed_directive, changed_import, changed_struct, changed_if})
+            self.assertEqual(missing_submodules, {missing_submodule})
+            baseline.write_text(json.dumps({"packages/A": 5, "packages/A:tests": 2, "packages/B": 2}), encoding="utf-8")
+            before = baseline.read_bytes()
+            for arguments in (["--ci"], ["--update-baseline"], ["packages/A"], []):
+                with self.subTest(arguments=arguments), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(lint.main(arguments, root), 1)
+                    self.assertIn("Incomplete Postbox import audit", errors.getvalue())
+                    self.assertIn(missing, errors.getvalue())
+                    self.assertEqual(baseline.read_bytes(), before)
+            with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(lint.main(["packages/B"], root), 0)
+            self.assertEqual(output.getvalue(), cross + "\n")
+            self.assertEqual(errors.getvalue(), "")
+
+    def test_missing_submodule_is_partial_not_a_lower_baseline(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            subprocess.run(["git", "-C", name, "config", "core.symlinks", "false"], check=True)
+            path = "packages/A/Sources/A/External.swift"
+            oid = subprocess.check_output(["git", "-C", name, "hash-object", "-w", "--stdin"],
+                                          input=b"../../../../submodules/private/External.swift").decode().strip()
+            subprocess.run(["git", "-C", name, "update-index", "--add", "--cacheinfo", f"120000,{oid},{path}"], check=True)
+            subprocess.run(["git", "-C", name, "checkout-index", "-f", "--", path], check=True)
+            baseline = root / "tools/lint-postbox.baseline.json"
+            baseline.parent.mkdir()
+            baseline.write_text('{"packages/A": 1}', encoding="utf-8")
+            before = baseline.read_bytes()
+            with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(lint.main(["--ci"], root), 0)
+            self.assertIn("Partial Postbox import audit", errors.getvalue())
+            self.assertIn("0 known files import Postbox", output.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(lint.main(["--update-baseline"], root), 0)
+            self.assertIn(path, errors.getvalue())
+            self.assertEqual(baseline.read_bytes(), before)
+            real = root / "packages/B/Sources/B/Real.swift"
+            real.parent.mkdir(parents=True)
+            real.write_text("import Postbox\n", encoding="utf-8")
+            baseline.write_text('{"packages/A": 1, "packages/B": 2}', encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(lint.main(["--update-baseline"], root), 0)
+            self.assertEqual(json.loads(baseline.read_text()), {"packages/A": 1, "packages/B": 1})
+
+    def test_native_package_links_do_not_read_unrelated_paths(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            folder = root / "packages/A/Sources/A"
+            folder.mkdir(parents=True)
+            outside = root / "Unrelated.swift"
+            outside.write_text("import Postbox\n", encoding="utf-8")
+            try:
+                (folder / "Outside.swift").symlink_to(outside)
+                (folder / "Missing.swift").symlink_to(folder / "Absent.swift")
+            except OSError as error:
+                self.skipTest(f"native symlinks are unavailable: {error}")
+            unresolved = set()
+            self.assertEqual(lint.importing(root), {})
+            self.assertEqual(lint.importing(root, unresolved), {})
+            self.assertEqual(unresolved, {"packages/A/Sources/A/Outside.swift", "packages/A/Sources/A/Missing.swift"})
+
     def test_a_unit_may_only_lose_imports(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

@@ -1011,7 +1011,7 @@ class TelegramPackageTests(unittest.TestCase):
             with self.subTest(system), patch.object(build, "SYSTEM", system), patch.object(build, "call_engine", return_value=Path("calls/x64/lib")):
                 self.assertEqual(build.variables("engine").get("VOICE_OPUS_LIBRARY"), codec)
                 libraries = {"call_media.dll", "loom_media.dll", "tinyasr.dll", "tlottie.dll"}
-                self.assertEqual(libraries & {file.name for file in build.files(Path("engine"))}, libraries if system == "Windows" else set())
+                self.assertEqual(libraries & {file.name for file in build.files(Path("window"), Path("engine"))}, libraries if system == "Windows" else set())
 
     def test_the_engine_is_staged_and_the_build_script_runs(self):
         app = package.App(HOST)
@@ -1045,16 +1045,15 @@ class TelegramPackageTests(unittest.TestCase):
             grammars.touch()
             for system, host in (("Linux", "x86_64-unknown-linux-gnu"), ("Windows", "x86_64-pc-windows-msvc"), ("Darwin", "aarch64-apple-darwin")):
                 host_library = engine / "gpui/target/release"
-                cases = [(environment, "") for environment in ({}, {"CARGO_TARGET_DIR": str(engine / "external target")},
+                cases = [(environment, "", "") for environment in ({}, {"CARGO_TARGET_DIR": str(engine / "external target")},
                          {"CARGO_TARGET_DIR": "relative target"}, {"CARGO_BUILD_TARGET": host}, {"CARGO_BUILD_TARGET": "host-tuple"})]
-                if system == "Linux":
-                    cases += [({}, host), ({"CLIENT_NATIVE_LIBRARY": str(engine / "custom")}, host)]
+                cases += [({}, host, host), ({}, host, ""), ({}, "", host), ({"CLIENT_NATIVE_LIBRARY": str(engine / "custom")}, host, host)]
                 native = engine / "native"
-                for environment, configured_target in cases:
-                    with self.subTest(system=system, environment=environment, configured_target=configured_target):
+                for environment, window_target, engine_target in cases:
+                    with self.subTest(system=system, environment=environment, window=window_target, engine=engine_target):
                         outputs, variables = {}, {}
-                        selected = host_library.parent / configured_target / "release"
-                        selected_native = native / "target" / configured_target / "release"
+                        selected = host_library.parent / window_target / "release"
+                        selected_native = native / "target" / engine_target / "release"
 
                         def run(*command, **options):
                             if command == ("cargo", "-vV"):
@@ -1065,11 +1064,16 @@ class TelegramPackageTests(unittest.TestCase):
                                 cargo = command[:command.index("--")] if "--" in command else command
                                 destination = cargo[cargo.index("--target-dir") + 1]
                                 cwd = Path(options["cwd"])
-                                target = os.environ.get("CARGO_BUILD_TARGET", configured_target)
+                                target = os.environ.get("CARGO_BUILD_TARGET", engine_target if cwd == native else window_target)
                                 output = (cwd / destination / target / "release").resolve()
                                 outputs[cwd] = output
                                 if "--message-format=json-render-diagnostics" in cargo:
-                                    manifest, filename = (native / "Cargo.toml", "libclient_native.a") if cwd == native else (build.WINDOW_WITH_APP, "libloom_gpui.so")
+                                    if cwd == native:
+                                        manifest = native / "Cargo.toml"
+                                        filename = "client_native.lib" if system == "Windows" else "libclient_native.a"
+                                    else:
+                                        manifest = build.WINDOW_WITH_APP
+                                        filename = {"Windows": "loom_gpui.dll", "Darwin": "libloom_gpui.dylib", "Linux": "libloom_gpui.so"}[system]
                                     artifact = output / filename
                                     artifact.parent.mkdir(parents=True, exist_ok=True)
                                     artifact.touch()
@@ -1091,7 +1095,7 @@ class TelegramPackageTests(unittest.TestCase):
                                 self.assertRaises(ReachedSwift):
                             build.main()
                         self.assertEqual(outputs, {native: selected_native, build.WINDOW: selected})
-                        if system == "Linux" and "CLIENT_NATIVE_LIBRARY" not in environment:
+                        if "CLIENT_NATIVE_LIBRARY" not in environment:
                             self.assertEqual(Path(variables["CLIENT_NATIVE_LIBRARY"]), selected_native)
                         else:
                             self.assertNotIn("CLIENT_NATIVE_LIBRARY", variables)
@@ -1100,8 +1104,42 @@ class TelegramPackageTests(unittest.TestCase):
                         self.assertEqual(bash.call_args_list, [call("../rust/app/build.sh")] if system == "Darwin" else [])
                         expected = [call(build.WINDOW / "Cargo.lock", build.WINDOW_WITH_APP.with_name("Cargo.lock"))]
                         if system == "Windows":
-                            expected.append(call(host_library / "loom_gpui.dll.lib", host_library / "loom_gpui.lib"))
+                            expected.append(call(selected / "loom_gpui.dll.lib", selected / "loom_gpui.lib"))
                         self.assertEqual(copy.call_args_list, expected)
+
+    def test_windows_package_uses_only_dlls_from_the_selected_outputs(self):
+        app = package.App(HOST)
+        build = package.load(app.script)
+        with tempfile.TemporaryDirectory(prefix="Telegram DLLs ") as scratch:
+            root = Path(scratch)
+            products = root / "release"
+            products.mkdir()
+            window = root / "gpui/target/x86_64-pc-windows-msvc/release"
+            engine = root / "engine"
+            native = engine / "native/target/x86_64-pc-windows-msvc/release"
+            with patch.multiple(build, ROOT=root, SYSTEM="Windows", LIBRARY=root / "gpui/target/release",
+                                resources=lambda: [], call_engine=lambda: root / "calls"):
+                for path in (build.LIBRARY / "loom_gpui.dll", engine / "native/target/release/engine.dll",
+                             products / "old.dll", products / "loom_gpui.dll"):
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"stale")
+                native.mkdir(parents=True)
+                (native / "engine.dll").write_bytes(b"engine")
+                for path in build.files(window, native):
+                    if not path.exists():
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(b"current")
+                build.place_resources(window, native, products)
+            script = package.load(app.script)
+            with patch.multiple(script, SYSTEM="Windows", resources=lambda: [], call_engine=lambda: root / "calls",
+                                products=lambda *_, **__: products), \
+                 patch.multiple(package, SYSTEM="Windows", load=lambda _: script, run=MagicMock()), \
+                 patch.dict(os.environ, TELEGRAM_ENGINE=str(engine)):
+                app.build("release")
+            packed = {p.name: p.read_bytes() for p in app.files}
+            self.assertEqual(packed["loom_gpui.dll"], b"current")
+            self.assertEqual(packed["engine.dll"], b"engine")
+            self.assertNotIn("old.dll", packed)
 
 
 class WindowsPackageTests(unittest.TestCase):

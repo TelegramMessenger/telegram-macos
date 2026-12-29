@@ -9,28 +9,35 @@ import "./news.settings.parts.loom"
 state selected = []
 state multiple = false
 state excluded = []
+state picked = nil
 state query = ""
 state mark = nil
 
 func languages() = filter(newsSettings.languages(), l => !contains(excluded, l.code))
 
-func pick(code) = multiple ? newsSettingsToggle(selected, code) : [code]
+func chosen() = filter(picked ?? selected, code => !contains(excluded, code))
 
 on open(id) {
-    if id == "done" {
-        ui.done(filter(selected, code => !contains(excluded, code)))
-    } else {
-        let match = filter(languages(), l => "lang_\(l.code)" == id)
-        if count(match) > 0 {
-            selected = pick(match[0].code)
-            if !multiple {
-                ui.done(selected)
-            }
+    let match = filter(languages(), l => "lang_\(l.code)" == id)
+    if count(match) > 0 {
+        if multiple { emit("save", newsSettingsToggle(chosen(), match[0].code)) } else { ui.done([match[0].code]) }
+    }
+}
+
+on save(codes) {
+    picked = codes
+    try {
+        await newsSettings.setTranslation(excluded[0], codes)
+        selected = codes
+    } catch err {
+        if err != "cancelled" {
+            picked = nil
+            ui.info(l10n("UnknownError"))
         }
     }
 }
 
-func rows() = map(languages(), l => ["id": "lang_\(l.code)", "title": l.title, "code": l.code, "check": contains(selected, l.code)])
+func rows() = map(languages(), l => ["id": "lang_\(l.code)", "title": l.title, "code": l.code, "check": contains(chosen(), l.code)])
 
 let searched = ["title", "code"]
 
@@ -49,9 +56,5 @@ on key(name, modifiers, repeated) {
 ListPage(items: rows(), query: $query, match: searched, placeholder: l10n("SearchField.Search"), limit: 150) {
     slot row(x) {
         Surface(role: searchField.marksResult(mark, query, x.id) ? "selection" : "plain") { ListRow(item: x) }
-    }
-    if multiple {
-        SectionGap()
-        Card { ActionRow(title: l10n("News.Settings.Done"), id: "done") }
     }
 }

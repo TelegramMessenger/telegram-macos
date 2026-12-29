@@ -316,10 +316,11 @@ public final class SVideoController {
         #endif
 
         for (key, forward) in [(KeyboardKey.Comma, false), (.Period, true)] {
-            window.setGalleryKeyHandler({ [weak self] _ in
-                self?.stepFrame(forward: forward)
-                return .invoked
-            }, with: self, for: key, priority: .modal)
+            window.setGalleryKeyHandler({ [weak self] _ in self?.stepFrame(forward: forward); return .invoked }, with: self, for: key, priority: .modal)
+        }
+        guard !isControlsLimited else { return }
+        for (key, step) in [(KeyboardKey.Minus, -1), (.Equal, 1)] {
+            window.setGalleryKeyHandler({ [weak self] _ in self?.sendControls("stepRate", .int(step)); return .invoked }, with: self, for: key, priority: .modal, modifierFlags: [.command, .option])
         }
     }
 
@@ -408,7 +409,8 @@ public final class SVideoController {
         let duration = Double(reference.media.duration ?? 0)
         statusDisposable.set((playerStatus.get() |> deliverOnMainQueue).start(next: { [weak self] status in
             guard let self else { return }
-            let status = status.duration == 0 ? status.withUpdatedDuration(duration) : status
+            var status = status
+            if status.duration == 0 { status.duration = duration }
             displayAwake.hold(status.isPlayRequested)
             view.status = status
             if mediaControlsActive { mediaControls.setupNowPlaying(videoTitle: L.chat.listVideo, status: status) }
@@ -453,7 +455,7 @@ public final class SVideoController {
         }, volume: { [weak self] value in
             self?.mediaPlayer.setVolume(value)
             FastSettings.setVolumeRate(value)
-            self?.view.status = self?.view.status?.withUpdatedVolume(value)
+            self?.view.status?.volume = value
         }, toggleFullScreen: { [weak self] in self?.toggleFullScreen() },
            togglePictureInPicture: { [weak self] in self?.togglePictureInPicture() },
            setBaseRate: { [weak self] in self?.setBaseRate($0) },

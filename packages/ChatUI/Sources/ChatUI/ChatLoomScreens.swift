@@ -53,7 +53,7 @@ public enum ChatLoomScreens {
         installChatCoreHooksIfNeeded()
         registerInstantPageFormulas()
         AppActions.register(.moderateGroupMessages) { context, input in
-            GroupMessageSelection.present(input.0, context: context, for: input.1, analyticsContext: nil, onResult: input.2)
+            GroupMessageSelection.present(input.0.map(EngineMessage.init), context: context, for: input.1, analyticsContext: nil, onResult: input.2)
         }
         AppActions.register(.chatRemoveThreadInteractively) { context, input in
             removeChatInteractively(context: context, peerId: input.0, threadId: input.1, offerDeleteForAll: true)

@@ -14,23 +14,21 @@ private let PATH_MAX = MAX_PATH
 final class ChatExportRunTests: XCTestCase {
     private let own = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), ada = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
     private var folder = URL(fileURLWithPath: "/")
-    private var storage: Postbox?
+    private var offline: OfflineAccount?
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("chat-export-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
-        storage = try OfflineAccount.database(at: folder.appendingPathComponent("postbox").path)
         let people = [user(own, "Alex", "Sample"), user(ada, "Ada", "Park")]
-        _ = try read(postbox.transaction { $0.updatePeersInternal(people) { $1 } })
+        offline = try OfflineAccount.open(at: folder.appendingPathComponent("postbox").path) { $0.updatePeersInternal(people) { $1 } }
     }
 
     override func tearDown() {
-        if let box = storage?.mediaBox { for storage in [box.storageBox, box.cacheStorageBox] { _ = try? read(storage.totalSize()) } }
-        storage = nil
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) }
+        offline = nil
+        OfflineAccount.removeAccountDirectory(folder)
     }
 
-    private var postbox: Postbox { storage! }
+    private var postbox: Postbox { offline!.account.postbox }
     private var saved: URL { folder.appendingPathComponent("saved") }
     private var staging: URL { folder.appendingPathComponent("staging") }
 
@@ -59,9 +57,9 @@ final class ChatExportRunTests: XCTestCase {
 
     private func context(keepsCancelled: Bool = false, stagingRoot: URL? = nil, history: ((PeerId, MessageHistoryAnchorIndex, Int) -> Signal<MessageHistoryView, NoError>)? = nil) -> ChatExportContext {
         let postbox = postbox
-        return ChatExportContext(peerId: own, postbox: postbox, stagingRoot: stagingRoot ?? staging, keepsCancelled: keepsCancelled,
+        return ChatExportContext(peerId: own, engine: TelegramEngine(account: offline!.account), stagingRoot: stagingRoot ?? staging, keepsCancelled: keepsCancelled,
                                  colors: { ExportThemeColors(background: "#fff", text: "#000", secondaryText: "#888", accent: "#00f", link: "#00f", surface: "#eee", border: "#ddd") },
-                                 title: { ($0 as? TelegramUser).map { [$0.firstName, $0.lastName].compactMap { $0 }.joined(separator: " ") } ?? "" }, fileExtension: { $0 == "image/jpeg" ? "jpg" : nil }, serviceText: { _ in ("Service", []) },
+                                 title: { ($0._asPeer() as? TelegramUser).map { [$0.firstName, $0.lastName].compactMap { $0 }.joined(separator: " ") } ?? "" }, fileExtension: { $0 == "image/jpeg" ? "jpg" : nil }, serviceText: { _ in ("Service", []) },
                                  refresh: { _ in .single(true) }, find: { peer, time in postbox.transaction { $0.findClosestMessageIdByTimestamp(peerId: peer, timestamp: time) } }, history: history ?? { peer, anchor, count in
             let start: HistoryViewInputAnchor
             switch anchor {
@@ -392,7 +390,7 @@ final class ChatExportRunTests: XCTestCase {
     func testOnlyAFileThatCannotBeWrittenIsAnError() throws {
         let source = folder.appendingPathComponent("source"), content = Data(repeating: 4, count: 3_000)
         try content.write(to: source)
-        func data(_ url: URL) -> MediaResourceData { MediaResourceData(path: url.path, offset: 0, size: 3_000, complete: true) }
+        func data(_ url: URL) -> EngineMediaResource.ResourceData { .init(path: url.path, availableSize: 3_000, isComplete: true) }
         let files = ExportFileSaver()
         XCTAssertTrue(files.save(data(source), to: saved.appendingPathComponent("a")))
         XCTAssertEqual(try Data(contentsOf: saved.appendingPathComponent("a")), content)
@@ -406,7 +404,7 @@ final class ChatExportRunTests: XCTestCase {
     func testASavedFileCreatesItsFolderAndAMissingOneDoesNot() throws {
         let source = saved.appendingPathComponent("source"), files = ExportFileSaver()
         try Data([1]).write(to: source)
-        func data(_ url: URL) -> MediaResourceData { MediaResourceData(path: url.path, offset: 0, size: 1, complete: true) }
+        func data(_ url: URL) -> EngineMediaResource.ResourceData { .init(path: url.path, availableSize: 1, isComplete: true) }
         XCTAssertEqual(files.save(data(source), as: "photo.jpg", in: "a/b", of: saved), "a/b/photo.jpg")
         XCTAssertNil(files.save(data(folder.appendingPathComponent("gone")), as: "photo.jpg", in: "c", of: saved))
         XCTAssertEqual(Set(names), ["a", "source"])

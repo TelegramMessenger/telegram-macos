@@ -3,6 +3,13 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 
+public protocol UnsizedMediaResource: TelegramMediaResource {}
+
+public extension UnsizedMediaResource {
+    var size: Int64? { nil }
+    func isEqual(to: EngineRawMediaResource) -> Bool { to.id == id }
+}
+
 public final class VideoMediaResourceAdjustments: EnginePostboxCoding {
     let data: EngineMemoryBuffer
     let digest: EngineMemoryBuffer
@@ -18,20 +25,12 @@ public final class VideoMediaResourceAdjustments: EnginePostboxCoding {
     }
 }
 
-final class VideoLibraryMediaResource: TelegramMediaResource {
-    func isEqual(to: EngineRawMediaResource) -> Bool {
-        return to.id == self.id
-    }
-    
+final class VideoLibraryMediaResource: UnsizedMediaResource {
     let localIdentifier: String
     let adjustments: VideoMediaResourceAdjustments?
     
     var headerSize: Int32 {
         return 32 * 1024
-    }
-    
-    var size: Int64? {
-        return nil
     }
     
     required init(decoder: EnginePostboxDecoder) {
@@ -58,13 +57,12 @@ final class VideoLibraryMediaResource: TelegramMediaResource {
 
 }
 
-public class LocalPathMediaResource: TelegramMediaResource {
+public class LocalPathMediaResource: UnsizedMediaResource {
     public let randomId: Int64, path: String
 
     class var prefix: String { "local" }
 
     public var id: EngineRawMediaResourceId { .init("\(type(of: self).prefix)-\(randomId)") }
-    public var size: Int64? { nil }
     public var headerSize: Int32 { 0 }
 
     public init(randomId: Int64, path: String) {
@@ -120,22 +118,36 @@ public final class LocalFileArchiveMediaResource: LocalPathMediaResource {
 public final class LocalFileVideoMediaResource: LocalPathMediaResource {
     override class var prefix: String { "lmov" }
     public override var headerSize: Int32 { streamingVideoHeaderSize(path: path) }
+    public let isUniquelyReferencedTemporaryFile: Bool
+
+    public init(randomId: Int64, path: String, isUniquelyReferencedTemporaryFile: Bool = false) {
+        self.isUniquelyReferencedTemporaryFile = isUniquelyReferencedTemporaryFile
+        super.init(randomId: randomId, path: path)
+    }
+
+    public required init(decoder: EnginePostboxDecoder) {
+        isUniquelyReferencedTemporaryFile = decoder.decodeBoolForKey("t", orElse: false)
+        super.init(decoder: decoder)
+    }
+
+    public override func encode(_ encoder: EnginePostboxEncoder) {
+        super.encode(encoder)
+        encoder.encodeBool(isUniquelyReferencedTemporaryFile, forKey: "t")
+    }
+
+    public func removeFile(isStored: (LocalFileVideoMediaResource) -> Bool) {
+        guard isUniquelyReferencedTemporaryFile, isStored(self) else { return }
+        Queue.concurrentDefaultQueue().async { PlatformFiles.remove(URL(fileURLWithPath: self.path)) }
+    }
 
     public override func isEqual(to: EngineRawMediaResource) -> Bool {
         (to as? LocalFileVideoMediaResource).map { randomId == $0.randomId && path == $0.path } ?? false
     }
 }
 
-public final class LottieSoundMediaResource: TelegramMediaResource {
-    public func isEqual(to: EngineRawMediaResource) -> Bool {
-        return to.id == self.id
-    }
+public final class LottieSoundMediaResource: UnsizedMediaResource {
     public let randomId: Int64
     public let data: Data
-    
-    public var size: Int64? {
-        return nil
-    }
     
     public required init(decoder: EnginePostboxDecoder) {
         self.randomId = decoder.decodeInt64ForKey("i", orElse: 0)
@@ -153,10 +165,7 @@ public final class LottieSoundMediaResource: TelegramMediaResource {
     
 }
 
-public class ExternalMusicAlbumArtResource: TelegramMediaResource {
-    public func isEqual(to: EngineRawMediaResource) -> Bool {
-        return to.id == self.id
-    }
+public class ExternalMusicAlbumArtResource: UnsizedMediaResource {
     public let title: String
     public let performer: String
     public let isThumbnail: Bool
@@ -165,10 +174,6 @@ public class ExternalMusicAlbumArtResource: TelegramMediaResource {
         self.title = title
         self.performer = performer
         self.isThumbnail = isThumbnail
-    }
-    
-    public var size: Int64? {
-        return nil
     }
     
     public required init(decoder: EnginePostboxDecoder) {
@@ -195,7 +200,7 @@ public class ExternalMusicAlbumArtResource: TelegramMediaResource {
 }
 
 
-public class LocalBundleResource: TelegramMediaResource {
+public class LocalBundleResource: UnsizedMediaResource {
     
     
     public let name: String
@@ -209,18 +214,10 @@ public class LocalBundleResource: TelegramMediaResource {
         self.resize = resize
     }
     
-    public var size: Int64? {
-        return nil
-    }
-    
     public required init(decoder: EnginePostboxDecoder) {
         self.name = decoder.decodeStringForKey("n", orElse: "")
         self.ext = decoder.decodeStringForKey("e", orElse: "")
-        if let hexColor = decoder.decodeOptionalStringForKey("c") {
-            self.color = PlatformColor(hexString: hexColor)
-        } else {
-            self.color = nil
-        }
+        self.color = decoder.decodeOptionalStringForKey("c").flatMap { PlatformColor(hexString: $0) }
         self.resize = decoder.decodeBoolForKey("nr", orElse: true)
     }
     
@@ -242,10 +239,6 @@ public class LocalBundleResource: TelegramMediaResource {
         }
         return .init(resize ? base : "\(base)-nr")
     }
-    
-    public func isEqual(to: EngineRawMediaResource) -> Bool {
-        return to.id == self.id
-    }
 
     public var path: String? {
         return LocalBundleResources.path(name: name, ext: ext)
@@ -253,7 +246,7 @@ public class LocalBundleResource: TelegramMediaResource {
 }
 
 
-public class ForumTopicIconResource: TelegramMediaResource {
+public class ForumTopicIconResource: UnsizedMediaResource {
     
     
     public let title: String
@@ -266,10 +259,6 @@ public class ForumTopicIconResource: TelegramMediaResource {
         self.bgColors = bgColors
         self.strokeColors = strokeColors
         self.iconColor = iconColor
-    }
-    
-    public var size: Int64? {
-        return nil
     }
     
     public required init(decoder: EnginePostboxDecoder) {
@@ -292,10 +281,6 @@ public class ForumTopicIconResource: TelegramMediaResource {
     
     public var id: EngineRawMediaResourceId {
         return .init("forum-topic-icon-\(title)-\(bgColors.map { $0.hexString })-\(strokeColors.map { $0.hexString })")
-    }
-    
-    public func isEqual(to: EngineRawMediaResource) -> Bool {
-        return to.id == self.id
     }
 
 }

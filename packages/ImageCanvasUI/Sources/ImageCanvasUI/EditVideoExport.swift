@@ -17,16 +17,9 @@ public enum EditVideoTool: String, CaseIterable, Equatable {
 
 public struct EditVideoTint: Equatable {
     public var shadowsColor: UInt32?
-    public var shadowsIntensity: Int
+    public var shadowsIntensity = 50
     public var highlightsColor: UInt32?
-    public var highlightsIntensity: Int
-
-    public init(shadowsColor: UInt32? = nil, shadowsIntensity: Int = 50, highlightsColor: UInt32? = nil, highlightsIntensity: Int = 50) {
-        self.shadowsColor = shadowsColor
-        self.shadowsIntensity = shadowsIntensity
-        self.highlightsColor = highlightsColor
-        self.highlightsIntensity = highlightsIntensity
-    }
+    public var highlightsIntensity = 50
 
     public var isDefault: Bool {
         return shadowsColor == nil && highlightsColor == nil
@@ -70,11 +63,6 @@ public enum EditVideoQuality: Int, CaseIterable, Equatable {
 public struct EditVideoOrientation: Equatable {
     public var degrees: Int
     public var mirrored: Bool
-
-    public init(degrees: Int, mirrored: Bool) {
-        self.degrees = degrees
-        self.mirrored = mirrored
-    }
 
     public static let up = EditVideoOrientation(degrees: 0, mirrored: false)
 

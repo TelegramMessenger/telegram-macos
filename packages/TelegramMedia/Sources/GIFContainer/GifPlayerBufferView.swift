@@ -162,10 +162,10 @@ public final class GifPlayerBuffer {
                     if self.videoLayer == nil, self.slot.view.window != nil {
                         self.setupVideoLayer()
                     }
-                    let displayLink = LoomScreenFrames.shared.link(maxFps: 25, { [weak self] _ in
-                        self?.displayLinkEvent()
+                    self.displayLink = LoomScreenFrames.shared.link(maxFps: 25, { [weak self] _ in
+                        guard let self else { return }
+                        self.videoLayer?.0.tick(timestamp: self.playbackClock.seconds)
                     })
-                    self.displayLink = displayLink
                     self.playbackClock.resume()
                 } else {
                     if let displayLink = self.displayLink {
@@ -179,11 +179,4 @@ public final class GifPlayerBuffer {
             }
         }
     }
-    
-    
-    private func displayLinkEvent() {
-        let timestamp = self.playbackClock.seconds
-        self.videoLayer?.0.tick(timestamp: timestamp)
-    }
-    
 }

@@ -4,7 +4,7 @@ import HiddenChats
 
 enum ChatTask: Hashable {
     case addMembers, appearance, buttonCallback, comments, composerFocus, composerMessages, date, deleteChat, editedMedia, editedMessage, editedPhoto, failures, focus
-    case joinRequests, jump, linkPreview, members, messagesToDelete, nextUnseen, peek, reading, readingReactions, recording
+    case joinRequests, jump, linkPreview, members, messagesToDelete, nextUnseen, peek, phoneNumber, reading, readingReactions, recording
     case report, rewrite, selectRange, selectedMessages, selection, sidebarFocus, slowMode, suggestions, topic, unblock, walletAddress
     case pin(EngineMessage.Id), poll(EngineMessage.Id), transcription(EngineMessage.Id)
 }

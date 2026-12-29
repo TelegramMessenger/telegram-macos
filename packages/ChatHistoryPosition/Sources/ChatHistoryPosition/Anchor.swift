@@ -24,13 +24,6 @@ public struct ScreenAnchor: Hashable, Codable {
     public var pointPx: Px
     public var screenYPx: Px
 
-    public init(key: RowKey, index: Int, pointPx: Px, screenYPx: Px) {
-        self.key = key
-        self.index = index
-        self.pointPx = pointPx
-        self.screenYPx = screenYPx
-    }
-
     public var rowTopScreenYPx: Px { screenYPx - pointPx }
 }
 

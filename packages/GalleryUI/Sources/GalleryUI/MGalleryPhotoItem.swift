@@ -227,11 +227,9 @@ class MGalleryPhotoItem: MGalleryItem {
         return largest.dimensions.size.fitted(size)
     }
 
-    override func request(immediately: Bool) {
-        guard lockdownAllowsRequest else { return }
-        livePhotoRetention.cancelPendingRelease()
-        guard !hasRequested else { return }
-        hasRequested = true
+    override func keepPlayer() { livePhotoRetention.cancelPendingRelease() }
+
+    override func load() {
         let context = self.context
         let entry = self.entry
         let media = self.media
@@ -292,7 +290,7 @@ class MGalleryPhotoItem: MGalleryItem {
     override func releaseResources() {
         releaseLivePhotoPlayerIfDistant()
         stopLivePhoto(animated: false)
-        releaseRequestedImage()
+        super.releaseResources()
     }
 
     deinit {

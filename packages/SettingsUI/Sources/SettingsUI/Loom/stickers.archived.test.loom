@@ -38,3 +38,18 @@ test "the question before an archived pack is removed has a delete button" {
     handle("removePack", args: ["19"])
     expectCall("ui.confirm", args: ["removeConfirmed", nil, "This action can't be undone", "Delete", true])
 }
+
+test "a pack whose removal is refused stays in the list and the page says so" {
+    scenario("refused")
+    set(archive: [["id": "19", "shortName": "cats"], ["id": "27"]])
+    handle("change", args: ["archive"])
+    handle("removePack", args: ["19"])
+    handle("removeConfirmed")
+    expect(removingIds["19"] == true)
+    expectCall("ui.info", count: 0)
+    advance(60)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(removingIds["19"] == false && count(data.items) == 2)
+    tap("remove-19")
+    expectCall("ui.confirm", count: 2)
+}

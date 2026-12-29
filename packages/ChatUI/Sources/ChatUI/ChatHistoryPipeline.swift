@@ -5,7 +5,6 @@ import ChatModeTypes
 import Foundation
 import HostedRows
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -95,12 +94,9 @@ func resolveHistoryScrollPosition(from fromView: ChatHistoryView?, to toView: Ch
                 }
             }
         case let .index(rawScrollIndex, position, _, _):
-            let scrollIndex: MessageHistoryAnchorIndex
-            switch rawScrollIndex {
-            case let .message(index):
+            var scrollIndex = rawScrollIndex
+            if case let .message(index) = rawScrollIndex {
                 scrollIndex = .message(index.withUpdatedTimestamp(clampedHistoryScrollTimestamp(index.timestamp, timeDifference: timeDifference)))
-            default:
-                scrollIndex = rawScrollIndex
             }
 
             for entry in toView.filteredEntries {
@@ -109,7 +105,7 @@ func resolveHistoryScrollPosition(from fromView: ChatHistoryView?, to toView: Ch
                         for inner in entries {
                             if case let .MessageEntry(message, _, _, _, _, _, _) = inner {
                                 let timestamp = clampedHistoryScrollTimestamp(message.timestamp, timeDifference: timeDifference)
-                                let messageIndex = MessageIndex(message.withUpdatedTimestamp(timestamp))
+                                let messageIndex = EngineMessage.Index(message.withUpdatedTimestamp(timestamp))
 
                                 if !scrollIndex.isLess(than: messageIndex) && scrollIndex.isLessOrEqual(to: messageIndex) {
                                     scrollToItem = position.swap(to: entry.appearance.entry.stableId, innerId: inner.stableId)
@@ -129,7 +125,7 @@ func resolveHistoryScrollPosition(from fromView: ChatHistoryView?, to toView: Ch
 
             if scrollToItem == nil {
                 for entry in toView.filteredEntries.reversed() {
-                    if MessageHistoryAnchorIndex.message(entry.appearance.entry.index) < scrollIndex {
+                    if .message(entry.appearance.entry.index) < scrollIndex {
                         scrollToItem = position.swap(to: entry.appearance.entry.stableId)
                         break
                     }

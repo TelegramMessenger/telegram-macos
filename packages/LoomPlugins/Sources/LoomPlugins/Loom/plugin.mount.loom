@@ -42,7 +42,6 @@ on ended() {
 }
 
 func route() {
-    if kind == "emptyChat" { emit("clearPeer") }
     if kind == "page" || kind == "emptyChat" { emit("route") }
 }
 

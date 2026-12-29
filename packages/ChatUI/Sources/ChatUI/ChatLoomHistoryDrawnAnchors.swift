@@ -3,7 +3,6 @@ import HostedRows
 import Foundation; import LoomCore; import FoundationUtils
 import InputDataUI
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -108,16 +107,16 @@ extension ChatLoomHistoryList {
         guard let root = loomView, let owner = drawnOwner else { return nil }
         let local = target.local(rootPoint)
         let item = target.item
-        guard let message = item.message, Self.allowsPreview(message) else { return nil }
+        guard let message = item.message.map(EngineMessage.init), Self.allowsPreview(message) else { return nil }
 
         if let region = owner.visual.regions[target.key]?.last(where: { $0.kind == .media && $0.frame.contains(local) }),
            let (media, parent) = ChatLoomDrawnRowActions.visualPreview(region, item: item, owner: owner),
-           let preview = Self.quickPreview(media, message: parent) {
+           let preview = Self.quickPreview(EngineMedia(media), message: EngineMessage(parent)) {
             return ChatLoomDrawnPreview(preview, drawnRootRect(region.frame, target: target))
         }
         if let sticker = item as? ChatCompactStickerItem, !sticker.isLockdownPlaceholder, let file = sticker.media as? TelegramMediaFile, file.probablySticker,
            let frame = target.regions.first(where: { $0.region == .media && $0.frame.contains(local) })?.frame,
-           let preview = Self.quickPreview(file, message: message) {
+           let preview = Self.quickPreview(.file(file), message: message) {
             return ChatLoomDrawnPreview(preview, drawnRootRect(frame, target: target))
         }
         if let attachment = item as? ChatCompactAttachmentItem, attachment.contentFrame.contains(local),
@@ -127,28 +126,29 @@ extension ChatLoomHistoryList {
         return nil
     }
 
-    static func graphicFilePreview(_ file: TelegramMediaFile, message: Message, context: any AccountContextProtocol) -> QuickPreviewMedia? {
+    static func graphicFilePreview(_ file: TelegramMediaFile, message: EngineMessage, context: any AccountContextProtocol) -> QuickPreviewMedia? {
         guard file.isGraphicFile, lockdownFileRule(file) == .allow, let id = file.id, let size = file.dimensions,
-              ChatLoomDrawnRichActions.status(file, parent: message, context: context) == .Local else { return nil }
+              ChatLoomDrawnRichActions.status(file, parent: message._asMessage(), context: context) == .Local else { return nil }
         let original = TelegramMediaImageRepresentation(dimensions: size, resource: file.resource, progressiveSizes: [],
                                                         immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
         let image = TelegramMediaImage(imageId: id, representations: file.previewRepresentations + [original],
                                        immediateThumbnailData: file.immediateThumbnailData, reference: nil,
                                        partialReference: file.partialReference, flags: [])
-        return quickPreview(image, message: message)
+        return quickPreview(.image(image), message: message)
     }
 
-    private static func allowsPreview(_ message: Message) -> Bool {
-        !message.containsSecretMedia && !LockdownContentPolicy.restricts(message)
+    private static func allowsPreview(_ message: EngineMessage) -> Bool {
+        let raw = message._asMessage()
+        return !raw.containsSecretMedia && !LockdownContentPolicy.restricts(raw)
     }
 
-    static func quickPreview(_ media: Media, message: Message) -> QuickPreviewMedia? {
+    static func quickPreview(_ media: EngineMedia, message: EngineMessage) -> QuickPreviewMedia? {
         guard allowsPreview(message) else { return nil }
-        let reference = MessageReference(message)
-        if let image = media as? TelegramMediaImage {
+        let reference = MessageReference(message._asMessage())
+        if case let .image(image) = media {
             return .image(ImageMediaReference.message(message: reference, media: image))
         }
-        guard let file = media as? TelegramMediaFile, filePreviewKinds.count == 64 else { return nil }
+        guard case let .file(file) = media, filePreviewKinds.count == 64 else { return nil }
         let fileReference = FileMediaReference.message(message: reference, media: file)
         let flags = (file.isVideoSticker ? 1 : 0) | (file.isWebm ? 2 : 0) | (file.isAnimatedSticker ? 4 : 0)
             | (file.isChatStaticSticker ? 8 : 0) | (file.isVideo ? 16 : 0) | (file.isAnimated ? 32 : 0)

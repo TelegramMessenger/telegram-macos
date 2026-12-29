@@ -90,7 +90,6 @@ struct NewPollState: Equatable {
     var deadlineDate: Date?
     var hideResults: Bool = false
     var restrictToSubscribers: Bool = false
-    var limitByCountry: Bool = false
     var countries: [String] = []
 
     func forSending(isPremium: Bool) -> NewPollState {
@@ -148,20 +147,14 @@ struct NewPollState: Equatable {
             solution = nil
         }
 
-        var computedDeadlineTimeout: Int32? = nil
-        if limitDuration {
-            if let deadlineDate {
-                let seconds = Int32(deadlineDate.timeIntervalSince1970 - Date().timeIntervalSince1970)
-                if seconds > 0 {
-                    computedDeadlineTimeout = seconds
-                }
-            } else if let deadlineTimeout {
-                computedDeadlineTimeout = deadlineTimeout
-            }
+        let deadline = limitDuration ? deadlineDate : nil
+        var timeout = limitDuration ? deadlineTimeout : nil
+        if let deadline {
+            let seconds = Int32(deadline.timeIntervalSinceNow)
+            timeout = seconds > 0 ? seconds : nil
         }
 
         let question = textState.trimmed.textInputState()
-        let effectiveCountries: [String] = self.limitByCountry ? self.countries : []
         return TelegramMediaPoll(
             pollId: MediaId(namespace: Namespaces.Media.LocalPoll, id: Int64.random(in: .min ... .max)),
             publicity: mode.publicity,
@@ -172,8 +165,8 @@ struct NewPollState: Equatable {
             correctAnswers: answers,
             results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: solution, hasUnseenVotes: nil, canViewStats: false),
             isClosed: false,
-            deadlineTimeout: computedDeadlineTimeout,
-            deadlineDate: limitDuration ? deadlineDate.flatMap({ Int32($0.timeIntervalSince1970) }) : nil,
+            deadlineTimeout: timeout,
+            deadlineDate: deadline.map { Int32($0.timeIntervalSince1970) },
             pollHash: 0,
             openAnswers: mode.allowsAddingOptions(requested: allowAddingOptions),
             revotingDisabled: !self.allowRevoting,
@@ -181,7 +174,7 @@ struct NewPollState: Equatable {
             hideResultsUntilClose: limitDuration && self.hideResults,
             attachedMedia: self.descriptionMedia?.media,
             restrictToSubscribers: self.restrictToSubscribers,
-            countries: effectiveCountries
+            countries: countries
         )
     }
 }

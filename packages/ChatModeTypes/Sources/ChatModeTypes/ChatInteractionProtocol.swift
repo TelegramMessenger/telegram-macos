@@ -48,11 +48,27 @@ public protocol ChatSendFlight: AnyObject {
     func launch(from view: LoomView, rect: CGRect)
 }
 
-public protocol ChatPane: AnyObject {
+public protocol ChatPane: NavigationChat {
+    var chatLocationChanges: Signal<ChatLocation, NoError> { get }
     var openChat: any ChatInteractionProtocol { get }
     var chatLocation: ChatLocation { get }
     var mode: ChatMode { get }
     func inheritAnalyticsContext(_ context: AnalyticsContext)
+}
+
+public extension ChatPane {
+    var chatLocationChanges: Signal<ChatLocation, NoError> { .single(chatLocation) }
+
+    var navigationChat: (location: ChatLocation, updates: Signal<ChatLocation, NoError>)? {
+        switch mode {
+        case .history, .thread: return (chatLocation, chatLocationChanges)
+        case let .customChatContents(contents) where contents.kind.isAIAssistant:
+            guard let peer = contents.avatarPeer else { return nil }
+            let changes = contents.kindUpdated |> deliverOnMainQueue |> map { ChatLocation.peer(contents.avatarPeer?.id ?? peer.id) }
+            return (.peer(peer.id), .single(.peer(peer.id)) |> then(changes))
+        default: return nil
+        }
+    }
 }
 
 public protocol PollChatInteraction: ChatInteractionProtocol {

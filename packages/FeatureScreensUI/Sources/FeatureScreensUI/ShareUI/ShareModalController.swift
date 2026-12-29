@@ -20,7 +20,7 @@ import TelegramUtils
 
 func clearChatSelection(_ navigation: LoomNavigationHost) { chatSession(navigation.controller)?.chatInteraction.update { $0.withoutSelectionState() } }
 
-func shareOpenDestination(context: any AccountContextProtocol, peer: Peer, threadId: Int64?, initialAction: ChatInitialAction, origin: AnalyticsContext?, chosen: ((Bool) -> Void)?) -> Signal<Bool, NoError> {
+func shareOpenDestination(context: any AccountContextProtocol, peer: EnginePeer, threadId: Int64?, initialAction: ChatInitialAction, origin: AnalyticsContext?, chosen: ((Bool) -> Void)?) -> Signal<Bool, NoError> {
     let navigation = context.bindings.rootNavigation()
     let ready: Signal<Bool, NoError>
     if let threadId {
@@ -163,8 +163,8 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchorId) else { break }
             mentionCallback = { call.send(event, [.string($0), $1]) }
             mentionAnchor = anchor
-            let groups = Self.peerIds(selected).compactMap(avatars.peer).filter { $0.isGroup || $0.isSupergroup }
-            commentAssistant?.updateMentions(state: ChatTextRecords.state(comment, .list(entities)), groupPeers: groups, in: view, anchor: anchor)
+            let groups = Self.peerIds(selected).compactMap(avatars.peer).compactMap { $0.isGroup || $0.isSupergroup ? $0.id : nil }
+            commentAssistant?.updateMentions(state: ChatTextRecords.state(comment, .list(entities)), groupPeerIds: groups, in: view, anchor: anchor)
         case let .shareSelectRecipient(event, peerId, threadId, comment, entities, activation):
             guard let id = Int64(peerId).map(EnginePeer.Id.init) else { send(event)("failed"); break }
             let select = { [weak self] (paid: [EnginePeer.Id: StarsAmount], balance: Int64?) -> Void in

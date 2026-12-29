@@ -2,7 +2,6 @@ import Foundation
 @_exported import SpeechRoutingCore
 import ApiCredentials
 import PlatformServices
-import Postbox
 @preconcurrency import SwiftSignalKit
 import TelegramCore
 import InAppSettings
@@ -376,18 +375,18 @@ public final class SpeechModels: @unchecked Sendable {
     }
 
     @available(macOS 10.15, *)
-    public func startingRoute(account: Account, peerId: PeerId?, preferRemembered: Bool = false, allowFallback: Bool = false) async -> SpeechRoute? {
+    public func startingRoute(account: Account, peerId: EnginePeer.Id?, preferRemembered: Bool = false, allowFallback: Bool = false) async -> SpeechRoute? {
         guard isAvailable else { return nil }
         if !autoDetect {
             return queue.sync { routing.starting(candidates: preferences.languages, fallback: allowFallback) }
         }
         async let chat = first(Self.chatLanguages(account, peerId), fallback: [], seconds: 1.5)
-        async let phone = first(account.postbox.transaction { ($0.getPeer(account.peerId) as? TelegramUser)?.phone }, fallback: nil, seconds: 1.5)
+        async let peer = first(TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)), fallback: nil, seconds: 1.5)
         let keyboards: [String] = await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume(returning: Platform.current.input.typingLanguages) }
         }
         let hints = await chat
-        let phoneLanguages = Self.phoneLanguages(await phone)
+        let phoneLanguages = Self.phoneLanguages(await peer)
         return queue.sync {
             guard available else { return nil }
             if !preferences.detectsAutomatically {
@@ -688,19 +687,19 @@ public final class SpeechModels: @unchecked Sendable {
             active = job
             publish()
             let document = entry.document
-            let box = account.postbox.mediaBox
+            let resources = TelegramEngine(account: account).resources
+            let resource = EngineMediaResource(document.resource)
             let reference = FileMediaReference.standalone(media: document).resourceReference(document.resource)
-            let fetch: Signal<Bool, NoError> = fetchedMediaResource(mediaBox: box, userLocation: .other, userContentType: .file, reference: reference)
+            let fetch: Signal<Bool, NoError> = resources.fetch(reference: reference, userLocation: .other, userContentType: .file)
             |> filter { _ in false }
             |> map { _ in true }
             |> then(.single(true))
             |> `catch` { _ in .single(false) }
-            let contents = fetch |> mapToSignal { fetched -> Signal<MediaResourceData?, NoError> in
-                guard fetched else { return .single(nil) }
-                return box.resourceData(document.resource)
-                    |> filter { $0.complete }
-                    |> take(1)
-                    |> map { Optional($0) }
+            let downloaded = resources.data(resource: resource)
+                |> filter { $0.isComplete }
+                |> take(1)
+            let contents = fetch |> mapToSignal { fetched -> Signal<EngineMediaResource.ResourceData?, NoError> in
+                return fetched ? downloaded |> map { Optional($0) } : .single(nil)
             }
             |> timeout(300, queue: signalQueue, alternate: .single(nil))
             let subscriptions = DisposableSet()
@@ -716,12 +715,12 @@ public final class SpeechModels: @unchecked Sendable {
                     }
                 }
             }))
-            let incremental = box.resourceData(document.resource, option: .incremental(waitUntilFetchStatus: false))
+            let incremental = resources.data(resource: resource, incremental: true)
             subscriptions.add(incremental.start(next: { [weak self, weak job] data in
                 self?.queue.async { [weak self, weak job] in
                     guard let self, let job, self.active === job, !job.unpacking,
-                          data.size != job.downloadedBytes else { return }
-                    job.downloadedBytes = data.size
+                          data.availableSize != job.downloadedBytes else { return }
+                    job.downloadedBytes = data.availableSize
                     self.publishPreparationProgress()
                     self.publishDownloadProgress(of: job)
                 }
@@ -731,7 +730,7 @@ public final class SpeechModels: @unchecked Sendable {
         }
     }
 
-    private func unpack(_ resource: MediaResourceData, job: SpeechDownload) {
+    private func unpack(_ resource: EngineMediaResource.ResourceData, job: SpeechDownload) {
         let stage = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension("stage")
         let vadURL = installedURL(SpeechModelKeys.vad)
         files.async {
@@ -1056,12 +1055,12 @@ public final class SpeechModels: @unchecked Sendable {
         return "\(account.peerId.toInt64())-\(account.testingEnvironment)"
     }
 
-    private static func chatLanguages(_ account: Account, _ peerId: PeerId?) -> Signal<[String], NoError> {
+    private static func chatLanguages(_ account: Account, _ peerId: EnginePeer.Id?) -> Signal<[String], NoError> {
         return TelegramEngine(account: account).messages.getTranscriptionLanguages(peerId: peerId)
     }
 
-    private static func phoneLanguages(_ phone: String?) -> [String] {
-        guard let phone = phone, let country = PhoneNumber(phone)?.regionCode else { return [] }
+    private static func phoneLanguages(_ peer: EnginePeer?) -> [String] {
+        guard case let .user(user) = peer, let phone = user.phone, let country = PhoneNumber(phone)?.regionCode else { return [] }
         return Locale.availableIdentifiers.compactMap { identifier in
             let locale = Locale(identifier: identifier)
             return locale.regionCode == country ? locale.languageCode : nil

@@ -5,7 +5,6 @@ import LoomCore
 import LoomUI
 import NewsRules
 import TelegramUtils
-import Postbox
 import TelegramCore
 
 struct NewsPostRowTimes: Equatable {
@@ -109,7 +108,7 @@ extension NewsPostRowItem {
         if peer.emojiStatus != nil, !peer.isScam, !peer.isFake {
             return (peer.id.toInt64(), nil, size)
         }
-        return PremiumStatusControl.badge(peer).map { (nil, $0.rawValue, size) }
+        return PremiumStatusControl.badge(peer._asPeer()).map { (nil, $0.rawValue, size) }
     }
 
     var imageSpecs: [String: NewsRowImages.Spec] {
@@ -184,7 +183,7 @@ extension NewsPostRowItem {
         if isReader {
             sharesMedia = false
         } else if let thumbnail = expandedMode ? thumbnailImage : thumbnail, let first = gallery.first {
-            sharesMedia = first.0.id == post.mediaMessage?.id && post.media?.isEqual(to: first.1) == true && thumbnail.spec.drawsWholePicture
+            sharesMedia = first.0.id == post.mediaMessage?.id && post.media == first.1 && thumbnail.spec.drawsWholePicture
         } else {
             sharesMedia = false
         }
@@ -192,7 +191,7 @@ extension NewsPostRowItem {
                                    fields: fields, sharesMedia: sharesMedia, expanded: expanded)
     }
 
-    private func expandedParts(_ layout: NewsExpandedPostLayout, gallery: [(Message, Media)], statusWidth: Value, nameHeight: CGFloat, specs: inout [String: NewsRowImages.Spec]) -> NewsPostExpandedParts {
+    private func expandedParts(_ layout: NewsExpandedPostLayout, gallery: [(EngineMessage, EngineMedia)], statusWidth: Value, nameHeight: CGFloat, specs: inout [String: NewsRowImages.Spec]) -> NewsPostExpandedParts {
         var fields: [String: Value] = [:]
         fields["nameH"] = .double(Double(nameHeight))
         fields["columnW"] = .double(Double(layout.columnWidth))
@@ -225,7 +224,7 @@ extension NewsPostRowItem {
                                      reactions: layout.reactions?.chips.map { ($0, chipFields($0)) }, reactionsY: layout.reactionsY)
     }
 
-    private func tileParts(_ layout: NewsExpandedPostLayout, gallery: [(Message, Media)], specs: inout [String: NewsRowImages.Spec]) -> [(fields: [String: Value], name: String)] {
+    private func tileParts(_ layout: NewsExpandedPostLayout, gallery: [(EngineMessage, EngineMedia)], specs: inout [String: NewsRowImages.Spec]) -> [(fields: [String: Value], name: String)] {
         var tiles: [(fields: [String: Value], name: String)] = []
         tiles.reserveCapacity(min(gallery.count, layout.galleryItems.count))
         for (index, ((message, media), frame)) in zip(gallery, layout.galleryItems).enumerated() {
@@ -332,7 +331,7 @@ extension NewsPostRowItem {
         fields["y"] = .double(Double(y))
         fields["comments"] = .bool(thread != nil)
         fields["commentCount"] = thread.map { .int(Int($0.count)) } ?? .null
-        fields["forward"] = .bool(!post.message.isCopyProtected())
+        fields["forward"] = .bool(!post.isCopyProtected)
         fields["forwards"] = forwards.map { .int(Int($0)) } ?? .null
         fields["views"] = views.map { .int(Int($0)) } ?? .null
         fields["feedback"] = .bool(feedback != nil)

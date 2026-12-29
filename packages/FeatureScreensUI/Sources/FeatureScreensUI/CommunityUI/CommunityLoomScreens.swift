@@ -47,7 +47,7 @@ private func communityViewSnapshot(context: any AccountContextProtocol, communit
                 PeerMuteRules.isMuted(PeerMuteRules.state(chat.1.muteState), inherited: defaults.isMuted(chat.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference))
             }
             return combineLatest(context.engine.communityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), muted, context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
-                |> map { CommunityViewPreview(messages: $0.map(EngineMessage.init), readCounters: $1, isMuted: $2, unseen: $3) }
+                |> map { CommunityViewPreview(messages: $0, readCounters: $1, isMuted: $2, unseen: $3) }
         }) |> map { Dictionary(zip(ids, $0), uniquingKeysWith: { first, _ in first }) }
         return combineLatest(peers, counts, previews) |> map { ($0.compactMapValues { $0 }, $1.compactMapValues { $0.map(Int32.init) }, $2) }
     }

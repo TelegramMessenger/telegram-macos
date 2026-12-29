@@ -1,7 +1,6 @@
 import Foundation
 import ChatHistoryModel
 import OnDeviceSpeech
-import Postbox
 @preconcurrency import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -12,27 +11,28 @@ enum LocalVoiceTranscriptionUpdate {
     case failed
 }
 
-private func voiceTranscriptionPath(account: Account, message: Message, file: TelegramMediaFile, localOnly: Bool) -> Signal<String?, NoError> {
+private func voiceTranscriptionPath(engine: TelegramEngine, message: EngineMessage, file: TelegramMediaFile, localOnly: Bool) -> Signal<String?, NoError> {
     if let resource = file.resource as? LocalFileReferenceMediaResource {
         return .single(resource.localFilePath)
     }
-    let mediaBox = account.postbox.mediaBox
-    let ready = mediaBox.resourceData(file.resource)
+    let resources = engine.resources
+    let ready = resources.data(resource: EngineMediaResource(file.resource))
     |> take(1)
-    |> map { $0.complete ? $0.storagePath : nil }
+    |> map { $0.isComplete ? $0.storagePath : nil }
     if localOnly { return ready }
-    let reference = FileMediaReference.message(message: MessageReference(message), media: file)
-    let fetched = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .init(file: file), reference: reference.resourceReference(file.resource), statsCategory: file.isInstantVideo ? .video : .audio)
+    let reference = FileMediaReference.message(message: MessageReference(message._asMessage()), media: file)
+    let fetched = resources.fetch(reference: reference.resourceReference(file.resource), userLocation: .peer(message.id.peerId), userContentType: .init(file: file), statsCategory: file.isInstantVideo ? .video : .audio)
     return (fetched
     |> ignoreValues
     |> map { _ -> String? in }
-    |> then(ready |> castError(FetchResourceError.self))
+    |> then(ready |> castError(EngineFetchResourceError.self))
     |> `catch` { _ in .single(nil) })
 }
 
 @available(macOS 10.15, *)
-func locallyTranscribeVoiceMessage(account: Account, message: Message, file: TelegramMediaFile, localOnly: Bool) -> Signal<LocalVoiceTranscriptionUpdate, NoError> {
-    return voiceTranscriptionPath(account: account, message: message, file: file, localOnly: localOnly)
+func locallyTranscribeVoiceMessage(account: Account, message: EngineMessage, file: TelegramMediaFile, localOnly: Bool) -> Signal<LocalVoiceTranscriptionUpdate, NoError> {
+    let engine = TelegramEngine(account: account)
+    return voiceTranscriptionPath(engine: engine, message: message, file: file, localOnly: localOnly)
     |> mapToSignal { path -> Signal<LocalVoiceTranscriptionUpdate, NoError> in
         guard let path else {
             return .single(.failed)
@@ -101,13 +101,13 @@ func locallyTranscribeVoiceMessage(account: Account, message: Message, file: Tel
         guard !localOnly, case let .complete(transcript) = update else {
             return .single(update)
         }
-        guard let entry = CodableEntry(transcript) else {
+        guard let entry = EngineCodableEntry(transcript) else {
             return .single(.failed)
         }
-        let engine = TelegramEngine(account: account).messages
-        let save = engine.storeLocallyDerivedData(messageId: message.id, key: LocalVoiceTranscript.derivedDataKey(resourceId: transcript.resourceId), value: entry)
-        let index = file.isVoice && (message.audioTranscription?.id ?? 0) == 0
-        return (index ? save |> then(engine.storeLocallyTranscribedAudio(messageId: message.id, text: transcript.text, isFinal: true, error: nil)) : save)
+        let messages = engine.messages
+        let save = messages.storeLocallyDerivedData(messageId: message.id, key: LocalVoiceTranscript.derivedDataKey(resourceId: transcript.resourceId), value: entry)
+        let index = file.isVoice && (message._asMessage().audioTranscription?.id ?? 0) == 0
+        return (index ? save |> then(messages.storeLocallyTranscribedAudio(messageId: message.id, text: transcript.text, isFinal: true, error: nil)) : save)
         |> map { _ -> LocalVoiceTranscriptionUpdate in }
         |> then(.single(update))
     }

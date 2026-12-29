@@ -1,10 +1,10 @@
-import LoomUI
 import XCTest
 @testable import ChatHeaderPanels
+@testable import InlineStickerLayer
 
 final class ChatHeaderHostedMediaTests: XCTestCase {
     func testReplacedMediaStopsAndTheNextInheritsPlayback() {
-        let slot = HeaderMediaSlot(), first = LoomHostedArtwork(), second = LoomHostedArtwork()
+        let slot = HeaderMediaSlot(), first = PremiumStatusLayer(), second = PremiumStatusLayer()
         slot.replace(first)
         XCTAssertFalse(first.isPlayable)
         slot.setPlayable(true)

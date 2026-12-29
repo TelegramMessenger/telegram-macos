@@ -46,9 +46,7 @@ extension ChatLaidOutText {
         let laidOut = laidOut
         let index = laidOut.lineIndex(point)
         guard index != -1 else { return nil }
-        let paragraph = self as? TelegramTextLayout
-        let x = paragraph.map { ($0.size.width - $0.lines[index].frame.width) * $0.lines[index].flush } ?? laidOut.origins[index].x
-        return laidOut.hit(at: point, inLine: index, lineX: x).flatMap { value.formattedDate(at: $0.index)?.data }
+        return laidOut.hit(at: point, inLine: index, lineX: laidOut.origins[index].x).flatMap { value.formattedDate(at: $0.index)?.data }
     }
 
     public func clearSelect() {

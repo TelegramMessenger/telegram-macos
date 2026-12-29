@@ -26,3 +26,24 @@ test "storage chat labels use decimal units and localize saved messages" {
     expect(peerTitle(["title": "Account Name", "isSelf": true]) == "Saved Messages")
     expect(peerTitle(["title": "Account Name", "isSelf": false]) == "Account Name")
 }
+
+test "the menu of a selected chat offers to deselect it" {
+    set(chats: ["ready": true, "editing": true, "peers": [
+        ["id": "picked", "title": "Weekend Plans", "bytes": 420000000, "namespace": 0, "peerId": 1, "selected": true],
+        ["id": "other", "title": "Design Team", "bytes": 9000000, "namespace": 0, "peerId": 2, "selected": false]
+    ]])
+    menu("picked")
+    expectCall("ui.menu", args: ["rowMenu", [
+        ["id": ["action": "select", "peer": "picked"], "title": "Deselect", "icon": "menu_select_messages"],
+        ["separator": true],
+        ["id": ["action": "clear", "peer": "picked"], "title": "Clear", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+    menu("other")
+    expectCall("ui.menu", args: ["rowMenu", [
+        ["id": ["action": "select", "peer": "other"], "title": "Select", "icon": "menu_select_messages"],
+        ["separator": true],
+        ["id": ["action": "clear", "peer": "other"], "title": "Clear", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+    handle("rowMenu", args: [["action": "select", "peer": "picked"]])
+    expectCall("storageUsage.toggle", args: ["picked"], count: 1)
+}

@@ -36,12 +36,12 @@ export func headerSpinning(p) = p.kind == "proxy" && (p.connecting ?? false) && 
 
 export func headerButtonImage(p) =
     p.kind == "contacts" ? "icon.chatListContactsAdd" :
-    p.kind == "archive" || p.kind == "saved" || p.kind == "community" || p.kind == "more" ? "icon.chatListComposeOptions" :
+    p.kind == "archive" || p.kind == "saved" || p.kind == "community" || p.kind == "more" ? "theme:Icon_ChatActions:text" :
     p.kind == "proxy" ? (headerSpinning(p) ? "icon.chatListProxyConnecting" : (p.enabled ?? false) ? "icon.chatListProxyOnline" : "icon.chatListProxyOff") :
     p.kind == "back" ? ((p.minimised ?? false) ? "icon.instantViewBack" : "icon.chatListBack") :
     p.kind == "apps" ? "icon.chatListOpenApps" :
     p.kind == "lock" ? "menu_lock" :
-    p.kind == "compose" ? "icon.composeNewChat" : ""
+    p.kind == "compose" ? "theme:Icon_NewMessage:accent" : ""
 
 export func headerButtonLabel(p) =
     p.kind == "contacts" ? l10n("VoiceOver.Contacts.AddContact") :
@@ -56,9 +56,17 @@ export func headerButtonLabel(p) =
     p.kind == "compose" ? l10n("VoiceOver.Navigation.Compose") : ""
 
 component ChatListHeaderButton(image, label, id, spinning = false, retina = false) {
-    let compose = image == "icon.composeNewChat"
-    ChatListHeaderButtonControl(image: compose ? "theme:Icon_NewMessage:accent" : image, label: label, id: id, spinning: spinning, retina: retina,
-                                plain: !compose && !startsWith(image, "icon.chatListProxy"))
+    ChatListHeaderButtonControl(image: image, label: label, id: id, spinning: spinning, retina: retina,
+                                plain: !startsWith(image, "theme:") && !startsWith(image, "icon.chatListProxy"))
+}
+
+component ChatListMenuButton(p, id, menuMotion, alpha = 1, retina = false) {
+    let motion = menuMotion.anchor == id ? menuMotion : nil
+    ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: id, spinning: headerSpinning(p), retina: retina)
+        .opacity(motion.open == true ? 0 : alpha)
+        .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
+        .tapOnPress().onTap { emit("headerMenu", p.kind, id) }
+        .onMenu { emit("headerMenu", p.kind, nil) }.onLongPress { emit("headerMenu", p.kind, nil) }
 }
 
 component ChatListSkinButton(id) {

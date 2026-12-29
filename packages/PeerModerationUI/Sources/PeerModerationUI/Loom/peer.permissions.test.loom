@@ -230,7 +230,7 @@ test "only pending changes on the page with Save need a discard question" {
     expect(!hasDraft())
     handle("select", args: ["slowMode", 2])
     expect(hasDraft())
-    handle("select", args: ["slowMode", 3])
+    handle("select", args: ["slowMode", 4])
     expect(!hasDraft())
     tap("restrictBoosters")
     expect(hasDraft())
@@ -292,7 +292,7 @@ test "saving a draft applies the chosen price, boost count and slow mode" {
     tap("chargeStars")
     tap("restrictBoosters")
     handle("select", args: ["boostCount", 2])
-    handle("select", args: ["slowMode", 4])
+    handle("select", args: ["slowMode", 5])
     expectCall("peers.setPaidMessagePrice", count: 0)
     expectCall("peers.setBoostsToUnrestrict", count: 0)
     expectCall("peers.setSlowMode", count: 0)
@@ -307,21 +307,29 @@ test "the permission editor offers Save only for deferred changes" {
     expect(element("secondary").exists == state("deferChanges"))
 }
 
-test "five seconds of slow mode from another app have their own step" {
-    set(data: ["ready": true, "kind": "channel", "slowMode": 5, "defaultFlags": 0, "maxStars": 10000])
-    expect(slowValues() == [0, 5, 10, 30, 60, 300, 900, 3600])
+test "slow mode can be set to five seconds" {
+    set(deferChanges: true, data: ["ready": true, "kind": "channel", "slowMode": 0, "defaultFlags": 0, "maxStars": 10000])
     expect(slowSteps() == ["Off", "5s", "10s", "30s", "1m", "5m", "15m", "1h"])
-    expect(slowSeconds() == 5)
+    handle("select", args: ["slowMode", 1])
+    expect(contains(slowDescription(slowSeconds()), "5 seconds"))
+    handle("primary")
+    expectCall("peers.setSlowMode", args: ["42", 5], count: 1)
+}
+
+test "an interval from another app has its own step" {
+    set(data: ["ready": true, "kind": "channel", "slowMode": 20, "defaultFlags": 0, "maxStars": 10000])
+    expect(slowValues() == [0, 5, 10, 20, 30, 60, 300, 900, 3600])
+    expect(slowSeconds() == 20)
 }
 
 test "a step chosen next to a foreign value saves the step that was pressed" {
-    set(deferChanges: true, data: ["ready": true, "kind": "channel", "slowMode": 5, "defaultFlags": 0, "maxStars": 10000])
-    handle("select", args: ["slowMode", 2])
-    expect(slowSeconds() == 10)
+    set(deferChanges: true, data: ["ready": true, "kind": "channel", "slowMode": 20, "defaultFlags": 0, "maxStars": 10000])
+    handle("select", args: ["slowMode", 4])
+    expect(slowSeconds() == 30)
     set(data: ["ready": true, "kind": "channel", "slowMode": 0, "defaultFlags": 0, "maxStars": 10000])
-    expect(slowSeconds() == 10)
+    expect(slowSeconds() == 30)
     handle("primary")
-    expectCall("peers.setSlowMode", args: ["42", 10], count: 1)
+    expectCall("peers.setSlowMode", args: ["42", 30], count: 1)
 }
 
 test "a right another admin takes away stays away when I switch a different one" {

@@ -137,10 +137,12 @@ final class ContextWiringTests: WiringTestCase {
         var said: [String] = []
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
         let unknown = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(404_404)), post = MessageId(peerId: unknown, namespace: Namespaces.Message.Cloud, id: 5)
+        var restored = 0
         let places: [(String, () -> Void)] = [
             ("Chat.Discussion.MessageDeleted", { AppActions.perform(.chatOpenComments, context, (post, nil)) }),
             ("Chat.Discussion.MessageDeleted", { NotificationNavigation.perform(.thread(post, post, nil, necessary: true), in: context) }),
             ("ChatSend.Failure.TopicDeleted", { _ = ForumUI.openTopic(5, peerId: unknown, context: context) }),
+            ("ChatSend.Failure.TopicDeleted", { PeerListSession(context).open(with: .chatId(.forum(5), unknown, 0), close: false, cancelled: { restored += 1 }) }),
             ("ChatSend.Failure.TopicDeleted", { ChatListRowItem.previewTopic(peerId: unknown, threadId: 5, context: context) }),
         ]
         for (index, place) in places.enumerated() {
@@ -148,6 +150,7 @@ final class ContextWiringTests: WiringTestCase {
             waitUntil("Place \(index) says it") { said.count == index + 1 }
             XCTAssertTrue(said.last?.contains(translate(key: place.0, [])) == true, "place \(index)")
         }
+        waitUntil("The missing topic restores the previous selection") { restored == 1 }
         AppActions.perform(.chatOpenComments, context, (post, { false }))
         settle()
         XCTAssertEqual(said.count, places.count)

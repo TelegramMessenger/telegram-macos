@@ -37,7 +37,7 @@ extension LoomCurve {
 }
 
 private let installChatHeaderPanelsHooksOnce: Void = {
-    ChatHeaderPanelsHooks.chatMenuItems = { chatMenuItems(for: $0, entry: nil, textLayout: nil, chatInteraction: $1) }
+    ChatHeaderPanelsHooks.chatMenuItems = { chatMenuItems(for: $0._asMessage(), entry: nil, textLayout: nil, chatInteraction: $1) }
     ChatHeaderPanelsHooks.makeSearchInputContextHelper = { ChatSearchInputContextHelperAdapter(chatInteraction: $0) }
 }()
 

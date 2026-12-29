@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 
 public func instantPageMedias(for webpage: TelegramMediaWebpage) -> [InstantPageMedia] {

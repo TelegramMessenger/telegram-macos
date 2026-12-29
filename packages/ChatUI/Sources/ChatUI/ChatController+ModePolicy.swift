@@ -1,13 +1,12 @@
 import ChatCore
 import TelegramCore
-import Postbox
 import LoomCore
 import InputDataUI
 import ChatModeTypes
 import TelegramUtils
 
 struct ChatSwitchInlineReturn {
-    let peerId: PeerId
+    let peerId: EnginePeer.Id
     let mode: ChatMode
 }
 
@@ -34,24 +33,24 @@ extension ChatController {
         ChatModePolicy.output(["kind": .string("primary"), "stackBack": .bool(usesChatStackBack), "additional": .bool(isAdditionalChat),
                                "mode": .string(ChatModePolicy.modeName(mode))]) == .bool(true)
     }
-    func scheduledRemovals(_ transition: ChatHistoryTransition) -> [Message] {
+    func scheduledRemovals(_ transition: ChatHistoryTransition) -> [EngineMessage] {
         guard mode == .scheduled, transition.inserted.isEmpty, !transition.deleted.isEmpty else { return [] }
-        return genericView.history.list.filter { transition.deleted.contains($0.index) }.flatMap { ($0 as? ChatHistoryMessageRow)?.messages ?? [] }
+        return genericView.history.list.filter { transition.deleted.contains($0.index) }.flatMap { ($0 as? ChatHistoryMessageRow)?.messages.map(EngineMessage.init) ?? [] }
     }
 
-    func applyModePolicy(_ transition: ChatHistoryTransition, removed: [Message]) {
+    func applyModePolicy(_ transition: ChatHistoryTransition, removed: [EngineMessage]) {
         if mode == .scheduled { applyScheduledProcessingTooltip(transition, removed: removed) }
         if let switchInlineReturn {
             applySwitchInlineReturn(transition, to: switchInlineReturn)
         }
     }
 
-    private func applyScheduledProcessingTooltip(_ transition: ChatHistoryTransition, removed: [Message]) {
-        let inserted = transition.inserted.flatMap { ($0.1 as? ChatHistoryMessageRow)?.messages ?? [] }
+    private func applyScheduledProcessingTooltip(_ transition: ChatHistoryTransition, removed: [EngineMessage]) {
+        let inserted = transition.inserted.flatMap { ($0.1 as? ChatHistoryMessageRow)?.messages.map(EngineMessage.init) ?? [] }
         guard !inserted.isEmpty || !removed.isEmpty else { return }
         let focus = openingFocusTarget?.messageId
-        func flags(_ messages: [Message]) -> Value {
-            .list(messages.map { .record(["focused": .bool($0.id == focus), "processing": .bool($0.pendingProcessingAttribute != nil)]) })
+        func flags(_ messages: [EngineMessage]) -> Value {
+            .list(messages.map { .record(["focused": .bool($0.id == focus), "processing": .bool($0._asMessage().pendingProcessingAttribute != nil)]) })
         }
         guard case let .record(directive)? = ChatModePolicy.output([
             "kind": .string("processingTooltip"),

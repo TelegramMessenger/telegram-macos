@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod dictation;
 mod edits;
 mod hunks;
 mod output;
@@ -9,6 +10,7 @@ use std::collections::BTreeMap;
 
 use output::Output;
 
+pub use dictation::dictation_changes;
 pub use edits::{Edit, Kind, between as edits};
 
 pub const CONTEXT_LINES: usize = 3;

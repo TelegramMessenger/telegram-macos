@@ -7,7 +7,7 @@ import LoomTelegram
 import LoomUI
 import XCTest
 import ThemeSettings
-import Postbox
+import TelegramCore
 @testable import SettingsUI
 
 final class SkinPaletteTests: XCTestCase {
@@ -60,7 +60,7 @@ final class SkinPaletteTests: XCTestCase {
         let first = original.applyingSkin("first").withUpdatedToDefault(dark: true)
         XCTAssertTrue(first.palette.isDark && first.skin?.selected == true)
         let other = first.applyingSkin("second").selectingLocalPalette(whitePalette).withUpdatedFontSize(17)
-        let stored = try XCTUnwrap(PreferencesEntry(other)?.get(ThemePaletteSettings.self))
+        let stored = try XCTUnwrap(EnginePreferencesEntry(other)?.get(ThemePaletteSettings.self))
         XCTAssertEqual(stored.applyingSkin("second").skin?.selected, false)
         XCTAssertEqual(stored.applyingSkin("second", dark: false).skin?.selected, true)
         XCTAssertEqual(stored.applyingSkin(nil), original.withUpdatedFontSize(17))
@@ -72,7 +72,7 @@ final class SkinPaletteTests: XCTestCase {
         let skin = TelegramSkins.runtime(try package("desk", style: String(decoding: shipped, as: UTF8.self)), source: URL(fileURLWithPath: "/desk.tgskin")), plain = ThemePaletteSettings.defaultTheme.applyingSkin("desk")
         XCTAssertEqual(TelegramSkins.resolve(plain, for: skin).settings.palette.accentList.prefix(2).map(\.accent.hexString), ["#40A7E3", "#45BCE7"])
         let both = plain.withUpdatedAccentColor(PaletteAccentColor(PlatformColor(rgb: 0xD46C99))).withUpdatedToDefault(dark: true).withUpdatedAccentColor(PaletteAccentColor(PlatformColor(rgb: 0xFFF6E0)))
-        let stored = try XCTUnwrap(PreferencesEntry(both)?.get(ThemePaletteSettings.self)), light = stored.withUpdatedToDefault(dark: false)
+        let stored = try XCTUnwrap(EnginePreferencesEntry(both)?.get(ThemePaletteSettings.self)), light = stored.withUpdatedToDefault(dark: false)
         for (settings, colors) in [(stored, ["#FFF6E0", "#FFF5E1"]), (light, ["#D46C99", "#BF4B7D"]), (light.resettingToDefaults(), ["#40A7E3", "#168ACD"])] {
             let result = TelegramSkins.resolve(settings, for: skin), style = skin.tinted(result.settings.skin?.accents ?? [:]).package.style
             XCTAssertEqual([result.settings.palette.basicAccent, result.settings.palette.accent].map(\.hexString), colors)

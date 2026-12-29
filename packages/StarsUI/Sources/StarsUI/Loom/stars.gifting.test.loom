@@ -231,3 +231,13 @@ test "the text under Send a Gift wraps before the edges of the window" {
     set(catalog: ["ready": true, "gifts": [], "collectibles": [], "products": [], "peerName": "Alexandra Montgomery Alexandra Montgomery Ale"])
     expect(element("stars-heading").frame.height > 60)
 }
+
+test "an auction gift that couldn't be prepared says so and can be pressed again" {
+    scenario("refused")
+    set(activeGift: "gold", pendingAuction: "gold", auction: ["giftId": 25, "hasVariants": true], selfGift: true)
+    handle("auctionConfirmed", args: [true])
+    expectCall("gifts.prepareUpgrade", args: [25], count: 1)
+    expectCall("navigate.giftItem", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(checking == "")
+}

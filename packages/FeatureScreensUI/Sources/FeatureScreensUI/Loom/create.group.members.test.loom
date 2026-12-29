@@ -105,3 +105,13 @@ test "member search sits directly under the title without a second field inset" 
     expect(element("top").frame.y == (element("top").frame.x == 0 ? 48 : 64))
     expect(element("top").frame.height <= 52)
 }
+
+test "members ticked for a new group count as unsaved, the ones it opened with do not" {
+    set(initialized: true, initData: ["ready": true, "selected": [["peerId": "10", "title": "Alice"]], "limit": 100],
+        selected: [["peerId": "10", "title": "Alice"]])
+    expect(!picksChanged())
+    set(selected: [["peerId": "10", "title": "Alice"], ["peerId": "11", "title": "Bob"]])
+    expect(picksChanged())
+    set(selected: [])
+    expect(picksChanged())
+}

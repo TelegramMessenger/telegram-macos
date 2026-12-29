@@ -22,6 +22,7 @@ state mode = 0
 state sort = ""
 state query = ""
 state page = nil from stories.viewers(mode == 1 ? "contacts" : "everyone", sort, viewerQuery())
+state baseTotal = nil
 state opening = ""
 state mark = nil
 
@@ -39,7 +40,8 @@ func showSort() = reacted() >= 10 && reacted() != total() && !expired()
 func currentSort() = sort != "" ? sort : (story.channel ? "reposts" : "reactions")
 func sortItem(id, key) = ["id": id, "title": l10n(key), "icon": currentSort() == id ? "menu_check_selected" : ""]
 func sortItems() = (story.channel ? [] : [sortItem("reactions", "StoryViewers.ReactionsFirst")]) + [sortItem("reposts", "StoryViewers.RepostFirst"), sortItem("recent", "StoryViewers.RecentFirst")]
-func emptyText() = story.channel ? l10n("Story.Alert.NoReactions.Channels") : l10n(seen() > 0 && story.expiresAt < story.timestamp ? "Story.Alert.ViewsExpired" : "Story.Alert.NoViews")
+func offersPremium() = mode == 0 && !hasPremium() && !story.channel && seen() > 0
+func emptyText() = mode == 1 ? l10n("StoryViewers.NoContacts") : story.channel ? l10n("Story.Alert.NoReactions.Channels") : l10n(seen() > 0 && story.expiresAt < story.timestamp ? "Story.Alert.ViewsExpired" : "Story.Alert.NoViews")
 func premiumText() = l10n("StoryViewers.Premium.Unlock")
 func showFooter() = mode == 0 && query == "" && !story.channel && page.total == page.loaded && (story.views == nil || seen() != page.total)
 func viewerActions(ring, repost) = ring ? (repost ? [l10n("VoiceOver.Common.Story"), l10n("VoiceOver.Common.Repost")] : [l10n("VoiceOver.Common.Story")]) : (repost ? [l10n("VoiceOver.Common.Repost")] : [])
@@ -52,10 +54,15 @@ func viewerMenu(row) = [
             menuItem(row.peerId, "block", l10n("StoryView.ContextMenu.Block"), "menu_delete", true))
 ]
 
-func filtersLocally() = story.channel && (page != nil ? page.total > 100 : total() > 100)
+func filtersLocally() = story.channel && (baseTotal ?? (page != nil ? page.total : total())) > 100
 func viewerQuery() = filtersLocally() ? "" : query
 func shownRows() = page == nil || (expired() && story.views != nil && reacted() == 0) ? [] : filtersLocally() && query != "" ? names.matching(page.rows, "name", query) : page.rows
 func searchPending() = page.pending == true || (filtersLocally() && page.loaded < page.total)
+func isBaseList() = page != nil && mode == 0 && (sort == "" || sort == "reposts") && viewerQuery() == ""
+
+on change(name) {
+    if name == "page" && isBaseList() { baseTotal = page.total }
+}
 
 on key(name, modifiers, repeated) {
     if name == "escape" && query != "" {
@@ -75,7 +82,10 @@ on key(name, modifiers, repeated) {
 on closeButton() { ui.done() }
 on loadMore(id) { stories.loadViewers() }
 on select(id, index) { if id == "mode" { mode = index } }
-on sorted(value) { sort = value }
+on sorted(value) {
+    if baseTotal == nil && isBaseList() { baseTotal = page.total }
+    sort = value
+}
 on premium() { ui.publish(["openPremium"]) }
 on storyOpened(id) { if opening == id { opening = "" } }
 on openStory(id) {
@@ -198,7 +208,7 @@ component ViewerEmpty() {
         VStack(spacing: 0) {
             Media("lottie:duck_empty").frame(width: 120, height: 120)
             Label(emptyText(), role: .secondary).textAlign(.center).margin(top: 10)
-            if !hasPremium() {
+            if offersPremium() {
                 Label(premiumText(), role: .text, tone: .secondary).textAlign(.center).markdown().margin(top: 10)
                     .onLink { emit("premium") }
                 TextButton(title: l10n("StoryViewers.Premium.LearnMore"), size: 14, weight: "medium", color: "accentText", background: "accent", radius: 5, padH: 40, padV: 20, scale: 1.03)
@@ -215,7 +225,7 @@ FillScreen(bottom: 0, surface: "card") {
         if page != nil {
             let rows = shownRows()
             if count(rows) == 0 {
-                if query != "" || mode != 0 {
+                if query != "" {
                     ZStack {
                         if searchPending() { LoadingState() } else { SearchEmpty(query: query) }
                     }.frame(height: bodyHeight()).fillWidth().id("emptySearch")

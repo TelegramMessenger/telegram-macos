@@ -45,6 +45,7 @@ public extension AppHooks {
         connectBrowser()
         WebAppLoomScreens.register()
         InstantPageInlineViews.install()
+        GalleryHooks.savedGifs = { $0.loomReadOrderedMedia(listId: Namespaces.OrderedItemList.CloudRecentGifs, limit: Int.max) }
         GalleryHooks.install()
         connectGroupCalls()
         AppActions.register(.featureShowReactionsWindow) { context, input in

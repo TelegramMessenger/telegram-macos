@@ -1,12 +1,12 @@
 import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatPermissions
 
 final class OwnChannelPostTests: XCTestCase {
-    private func canManage(_ rights: TelegramChatAdminRightsFlags?, own: Bool, media: [Media] = []) -> Bool {
+    private func canManage(_ rights: TelegramChatAdminRightsFlags?, own: Bool, media: [TelegramMediaAction] = []) -> Bool {
         let channel = testChannel(rights)
-        return canManageOwnChannelPost(testMessage(in: channel, own: own, media: media), channel: channel)
+        let message = testMessage(in: channel, own: own, media: media)
+        return canManageOwnChannelPost(message.flags, isService: message.media.first is TelegramMediaAction, channel: channel)
     }
 
     func testPostRightCoversOnlyOwnPosts() {

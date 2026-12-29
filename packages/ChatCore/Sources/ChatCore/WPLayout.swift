@@ -185,10 +185,10 @@ open class WPLayout: Equatable {
 
     public func measureText(width: CGFloat, cutout: NSSize? = nil) {
         let width = width == 0 ? textWidth : width
-        guard hasText, textLayout == nil || textWidth != width || textCutout != cutout else { return }
+        let cutouts: TelegramTextLayout.Cutouts = LoomView.interfaceRightToLeft ? .init(topLeading: cutout) : .init(topTrailing: cutout)
+        guard hasText, textLayout == nil || textWidth != width || textCutout != cutout || textLayout?.cutouts.topLeading != cutouts.topLeading || textLayout?.cutouts.topTrailing != cutouts.topTrailing else { return }
         textWidth = width
         textCutout = cutout
-        let cutouts: TelegramTextLayout.Cutouts = LoomView.interfaceRightToLeft ? .init(topLeading: cutout) : .init(topTrailing: cutout)
         textLayout = previewText.layout(width: width, lineLimit: 10, cutouts: cutouts).selectable(interactions: textInteractions, mayItems: mayCopyText, alwaysStaticItems: true, strokeLinks: presentation.renderType == .bubble || presentation.link == presentation.text, spoilerColor: spoilerColor, selectText: presentation.selectText, replacing: textLayout)
     }
 

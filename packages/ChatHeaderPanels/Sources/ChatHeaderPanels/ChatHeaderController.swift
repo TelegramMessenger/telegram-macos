@@ -5,7 +5,6 @@ import LoomUI; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import OnDeviceSpeech
-import Postbox
 import Localization
 import TelegramContext
 import TelegramTheme
@@ -28,7 +27,7 @@ public struct EmojiTag : Equatable {
 public struct ChatHeaderState : Equatable {
     public enum Value : Equatable {
         case none
-        case search(ChatSearchInteractions, Peer?, String?, [EmojiTag]?, EmojiTag?, ChatLocation)
+        case search(ChatSearchInteractions, EnginePeer?, String?, [EmojiTag]?, EmojiTag?, ChatLocation)
         case addContact(block: Bool, autoArchived: Bool)
         case requestChat(requester: String, chat: String, date: Int32, isChannel: Bool)
         case shareInfo
@@ -86,13 +85,13 @@ public struct ChatHeaderState : Equatable {
     }
     
     public struct BotAdMessage: Equatable {
-        let message: Message
+        let message: EngineMessage
 
-        public init(message: Message) {
+        public init(message: EngineMessage) {
             self.message = message
         }
 
-        public static func == (lhs: BotAdMessage, rhs: BotAdMessage) -> Bool { lhs.message == rhs.message }
+        public static func == (lhs: BotAdMessage, rhs: BotAdMessage) -> Bool { isEqualMessages(lhs.message._asMessage(), rhs.message._asMessage()) }
     }
 
     public struct MonoforumData : Equatable {
@@ -218,9 +217,9 @@ public class ChatHeaderController {
         }
     }
 
-    public func searchMessages(from peer: Peer) {
+    public func searchMessages(from peer: EnginePeer) {
         if let searchController { searchController.selectSender(peer); return }
-        chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true, peer: .init(peer))) }
+        chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true, peer: peer)) }
     }
 
     public func applySearchResponder(animated: Bool = true) { searchController?.applySearchResponder(animated) }
@@ -323,11 +322,11 @@ public class ChatHeaderController {
 }
 
 public struct ChatSearchInteractions {
-    public let jump: (Message, TableScrollState?) -> Void
+    public let jump: (EngineMessage, TableScrollState?) -> Void
     public let cancel:()->Void
-    public let searchRequest:(String, PeerId?, SearchMessagesState?, [EmojiTag]) -> Signal<([Message], SearchMessagesState?, Int32), NoError>
+    public let searchRequest:(String, EnginePeer.Id?, SearchMessagesState?, [EmojiTag]) -> Signal<([EngineRawMessage], SearchMessagesState?, Int32), NoError>
 
-    public init(jump: @escaping (Message, TableScrollState?) -> Void, cancel: @escaping () -> Void, searchRequest: @escaping (String, PeerId?, SearchMessagesState?, [EmojiTag]) -> Signal<([Message], SearchMessagesState?, Int32), NoError>) {
+    public init(jump: @escaping (EngineMessage, TableScrollState?) -> Void, cancel: @escaping () -> Void, searchRequest: @escaping (String, EnginePeer.Id?, SearchMessagesState?, [EmojiTag]) -> Signal<([EngineRawMessage], SearchMessagesState?, Int32), NoError>) {
         self.jump = jump
         self.cancel = cancel
         self.searchRequest = searchRequest

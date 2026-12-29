@@ -97,7 +97,7 @@ final class GiftAlbums {
         emit(LoomAppDataUpdate(.record(fields.merging([
             "ready": true, "loading": .bool(loading), "ownProfile": .bool(mine), "creator": .bool(page.creator(peer)),
             "addressName": .optionalString(peer?.addressName), "selectedCollection": .integer(selected),
-            "count": .integer(root.count ?? 0), "collectionsLimit": .integer(page.limit), "allGiftCount": .int(root.gifts.count),
+            "count": .integer(root.count ?? 0), "collectionsLimit": .integer(page.limit), "allGiftCount": .int(root.gifts.count), "pinnedCount": .int(root.gifts.filter(\.pinnedToTop).count),
             "collections": .list(collections), "wornGiftId": worn, "gifts": .list(cards), "filter": .record(LoomRecord(filter))
         ]))))
     }
@@ -155,7 +155,7 @@ final class GiftAlbums {
             guard let gift = shown[key], let ref = gift.reference else { break }
             var pinned = states[-1]?.gifts.filter(\.pinnedToTop).compactMap(\.reference) ?? []
             if gift.pinnedToTop { pinned.removeAll { $0 == ref } } else { pinned.insert(ref, at: 0) }
-            active.updatePinnedToTopStarGifts(references: Array(pinned.prefix(6)))
+            active.updatePinnedToTopStarGifts(references: pinned)
         default: return false
         }
         return true

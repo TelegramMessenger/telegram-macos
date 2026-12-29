@@ -81,9 +81,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         mode == .history && context.layout == .single
     }
 
-    public var chatLocation: ChatLocation {
-        return chatInteraction.chatLocation
-    }
+    public var chatLocation: ChatLocation { chatInteraction.chatLocation }
+    public var chatLocationChanges: Signal<ChatLocation, NoError> { chatInteraction.chatLocationUpdates |> map { $0.value } }
     let peerView = Promise<PeerView>()
 
     let emojiEffects: EmojiScreenEffect
@@ -680,7 +679,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     private var audioAttach: (APController) -> Void { { [weak self] in self?.attachVisibleAudioListeners($0) } }
 
     private func attachVisibleAudioListeners(_ controller: APController) {
-        InstantVideoPIP.attach(controller: controller, context: context, history: genericView.history, peerId: chatInteraction.peerId, cachedData: chatInteraction.presentation.cachedData)
+        InstantVideoPIP.attach(controller: controller, context: context, history: genericView.history, peerId: chatInteraction.peerId, cachedData: chatInteraction.presentation.cachedData as? CachedUserData)
         controller.notifyGlobalStateChanged(animated: false)
     }
 
@@ -910,17 +909,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         }
 
         let context = self.context
-
-        switch self.mode {
-        case .history, .thread:
-            self.context.globalPeerHandler.set(.single(chatLocation))
-        case let .customChatContents(contents):
-            if contents.kind.isAIAssistant, let peerId = contents.avatarPeer?.id, self.navigationController === self.context.bindings.rootNavigation() {
-                self.context.globalPeerHandler.set(.single(.peer(peerId)))
-            }
-        default:
-            break
-        }
 
         self.genericView.history.notifyScrollHandlers()
         if let controller = APController.current(context), let navigation = navigationController, navigation.hasHeader(.audio) {

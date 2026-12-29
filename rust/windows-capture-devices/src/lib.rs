@@ -5,7 +5,7 @@ mod camera;
 mod properties;
 
 pub use audio::{AudioDevice, AudioFlow, Endpoints, endpoints_for_calls, normalized_guid, output_guid};
-pub use camera::{DirectShow, PhysicalCamera, Reference, cameras};
+pub use camera::{DirectShow, PhysicalCamera, Reference, cameras, cameras_split};
 pub use properties::{role_timestamp, sample_rate};
 
 use telegram_characters::cluster_end;
@@ -14,6 +14,24 @@ use telegram_characters::cluster_end;
 pub struct Device {
     pub id: String,
     pub name: String,
+}
+
+fn fold_case(text: &str) -> String {
+    let mut folded = String::new();
+    for character in text.chars() {
+        match character {
+            'ı' => folded.push(character),
+            'ẞ' => folded.push_str("ss"),
+            _ => folded.extend(character.to_uppercase().flat_map(char::to_lowercase)),
+        }
+    }
+    telegram_characters::composed(&folded).into_owned()
+}
+
+pub fn contains_ignoring_case(text: &str, needle: &str) -> bool {
+    let text = fold_case(text);
+    let needle = fold_case(needle);
+    text.contains(needle.as_str())
 }
 
 fn trim(text: &str) -> &str {

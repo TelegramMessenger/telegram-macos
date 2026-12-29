@@ -1,7 +1,6 @@
 import PlatformServices
 import XCTest
 import AppAnalytics
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -48,7 +47,7 @@ final class BrowserAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<String, BrowserLinkKind>.browserClassifyLink.name, "browser.classifyLink")
         XCTAssertEqual(AppAction<(String, PlatformWindow?, Bool, () -> Void), Void>.browserOpenLink.name, "browser.openLink")
         XCTAssertEqual(AppAction<(TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Void>.browserOpenInvoice.name, "browser.openInvoice")
-        XCTAssertEqual(AppAction<(String, Peer, String?, PlatformWindow), Void>.browserUploadStory.name, "browser.uploadStory")
+        XCTAssertEqual(AppAction<(String, EnginePeer, String?, PlatformWindow), Void>.browserUploadStory.name, "browser.uploadStory")
         AppActions.register(.browserClassifyLink) { _, _ in .other }
         AppActions.register(.browserOpenLink) { _, _ in }
         AppActions.register(.browserOpenInvoice) { _, _ in }

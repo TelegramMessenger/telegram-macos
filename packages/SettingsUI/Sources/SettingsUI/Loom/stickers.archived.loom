@@ -45,6 +45,7 @@ on removeConfirmed() {
             removedIds[target] = true
         } catch err {
             removedIds[target] = false
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         removingIds[target] = false
         emit("refresh")

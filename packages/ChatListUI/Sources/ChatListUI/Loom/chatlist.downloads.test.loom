@@ -39,6 +39,19 @@ test "an empty ready list has no recent header" {
     expect(!element("r42_0_19").exists)
 }
 
+test "a search that finds no file says so, and an empty list without a search does not" {
+    set(data: ["ready": true, "active": [data.active[0]], "recent": [data.recent[2]], "query": "report"])
+    expect(element("d42_0_70").exists && element("recentHeader").exists && !element("searchEmpty").exists)
+    set(data: [...data, "query": "zzz"])
+    expect(element("searchEmpty").text == l10n("RequestJoin.List.SearchEmpty.Header") + " " + l10n("RequestJoin.List.SearchEmpty", "zzz"))
+    expect(element("searchEmpty").frame.height == viewportHeight)
+    expect(!element("d42_0_70").exists && !element("recentHeader").exists)
+    set(data: [...data, "ready": false])
+    expect(!element("searchEmpty").exists)
+    set(data: ["ready": true, "active": [], "recent": [], "query": ""])
+    expect(!element("searchEmpty").exists)
+}
+
 test "one unknown file shows the localized fallback and its zero-byte caption" {
     scenario("one")
     expect(element("recentHeader").text == "RECENTLY DOWNLOADED clear")

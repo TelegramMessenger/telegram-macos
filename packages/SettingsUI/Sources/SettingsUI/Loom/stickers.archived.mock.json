@@ -5,6 +5,7 @@
   ]}, "removingIds": {"27": true}, "viewportHeight": 600},
   "scenarios": {
     "empty": {"state": {"data": {"empty": true, "items": []}}},
-    "loading": {"state": {"data": null}}
+    "loading": {"state": {"data": null}},
+    "refused": {"libraries": {"stickers.removeArchived": {"error": "failed", "delayMs": 50}}}
   }
 }

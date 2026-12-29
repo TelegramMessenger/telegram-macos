@@ -14,7 +14,7 @@ public enum PreviewSenderPlaceholder {
     }
 }
 
-public struct PreviewSenderOriginals<ID: Hashable, Item> {
+public struct PreviewSenderOriginals<ID: Hashable, Item: AnyObject> {
     private var items: [ID: Item] = [:]
 
     public init() {}
@@ -28,6 +28,6 @@ public struct PreviewSenderOriginals<ID: Hashable, Item> {
     public func shown(_ item: Item, id: ID?) -> Item { id.flatMap { items[$0] } ?? item }
 
     public func isWaiting(_ item: Item, id: ID?) -> Bool {
-        id.flatMap { items[$0] }.map { ($0 as AnyObject) === (item as AnyObject) } ?? false
+        id.flatMap { items[$0] }.map { $0 === item } ?? false
     }
 }

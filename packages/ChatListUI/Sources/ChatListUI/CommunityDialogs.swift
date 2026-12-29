@@ -78,7 +78,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         let context = self.context
         let data = AppActions.perform(.featureCommunityViewSnapshot, context, (id, true))
             ?? .single(CommunityViewSnapshot(community: nil, cachedData: nil, peers: [:], memberCounts: [:], previews: [:]))
-        let selection = context.globalPeerHandler.get() |> map { $0?.peerId } |> distinctUntilChanged
+        let selection = context.openChatLocations |> map { $0?.peerId } |> distinctUntilChanged
         let layout = (.single(context.layout) |> then(context.layoutValue)) |> distinctUntilChanged
         let folders = chatListFilterPreferences(engine: context.engine)
             |> map { Value.record(["sidebar": .bool($0.sidebar), "hasFilters": .bool(!$0.isEmpty)]) } |> distinctUntilChanged

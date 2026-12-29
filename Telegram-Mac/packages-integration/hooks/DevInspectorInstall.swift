@@ -154,7 +154,7 @@ enum DevInspector {
     }
 
     private static func hiddenChatOnScreen() -> Bool {
-        guard let context, let peerId = context.globalLocationId?.peerId else { return false }
+        guard let context, let peerId = context.openChatLocation?.peerId else { return false }
         return !HiddenChatsContext.context(for: context.account).current.isVisible(peerId)
     }
 
@@ -186,7 +186,7 @@ enum DevInspector {
             LoomModals.controllers(in: window).map { ["class": NSStringFromClass(type(of: $0)), "window": window.windowNumber] }
         }
         out["hiddenChatOnScreen"] = hiddenChatOnScreen()
-        if let context, let peerId = context.globalLocationId?.peerId, HiddenChatsContext.context(for: context.account).current.isVisible(peerId) {
+        if let context, let peerId = context.openChatLocation?.peerId, HiddenChatsContext.context(for: context.account).current.isVisible(peerId) {
             out["chat"] = peerId.toInt64()
         }
         return out

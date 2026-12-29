@@ -42,7 +42,6 @@ extension NewPollState {
             deadlineDate: fields["deadlineDate"]?.asDouble.map { Date(timeIntervalSince1970: $0) },
             hideResults: flag("hideResults"),
             restrictToSubscribers: flag("restrictToSubscribers"),
-            limitByCountry: flag("limitByCountry"),
             countries: fields["countries"]?.asList?.compactMap(\.asString) ?? []
         )
     }

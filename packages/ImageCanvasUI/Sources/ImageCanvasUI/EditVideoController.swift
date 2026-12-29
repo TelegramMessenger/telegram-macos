@@ -4,28 +4,14 @@ public struct EditedVideoData: Equatable {
     public let originalUrl: URL
     public var trimStart: Double
     public var trimEnd: Double
-    public var isMuted: Bool
-    public var tools: [EditVideoTool: Int]
-    public var tint: EditVideoTint
-    public var orientation: EditVideoOrientation
+    public var isMuted = false
+    public var tools: [EditVideoTool: Int] = [:]
+    public var tint = EditVideoTint()
+    public var orientation = EditVideoOrientation.up
     public var crop: CGRect?
-    public var paintings: [EditImageDrawTouch]
-    public var entities: [EditImageCanvasEntity]
+    public var paintings: [EditImageDrawTouch] = []
+    public var entities: [EditImageCanvasEntity] = []
     public var quality: EditVideoQuality?
-
-    public init(originalUrl: URL, trimStart: Double, trimEnd: Double, isMuted: Bool = false, tools: [EditVideoTool: Int] = [:], tint: EditVideoTint = EditVideoTint(), orientation: EditVideoOrientation = .up, crop: CGRect? = nil, paintings: [EditImageDrawTouch] = [], entities: [EditImageCanvasEntity] = [], quality: EditVideoQuality? = nil) {
-        self.originalUrl = originalUrl
-        self.trimStart = trimStart
-        self.trimEnd = trimEnd
-        self.isMuted = isMuted
-        self.tools = tools
-        self.tint = tint
-        self.orientation = orientation
-        self.crop = crop
-        self.paintings = paintings
-        self.entities = entities
-        self.quality = quality
-    }
 
     public var hasCrop: Bool {
         return orientation != .up || crop != nil

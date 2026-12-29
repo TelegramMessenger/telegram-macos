@@ -78,7 +78,8 @@ final class GMagnifyView: HostedPage {
             view.addSubview(screen.view)
             viewDidLayout()
         }
-        showProgress(progress, animated: existed)
+        progressOverlay?.handle("update", [progress.map { .double(Double($0)) } ?? .null,
+                                           progress.map { .double(Double($0 * 100)) } ?? .null, .bool(existed)])
     }
 
     func hitsProgress(at windowPoint: CGPoint) -> Bool {
@@ -89,11 +90,6 @@ final class GMagnifyView: HostedPage {
     func opensMenu(at point: CGPoint) -> Bool {
         guard let hit = view.hostWindow?.host(at: point), (contentView as? SVideoView)?.containsControls(at: point) != true else { return false }
         return hit.isWithin(contentView) || hit === recognition?.view && recognition?.hitsControl(at: point) != true
-    }
-
-    private func showProgress(_ progress: Float?, animated: Bool) {
-        progressOverlay?.handle("update", [progress.map { .double(Double($0)) } ?? .null,
-                                                  progress.map { .double(Double($0 * 100)) } ?? .null, .bool(animated)])
     }
 
     deinit { statusDisposable.dispose() }
@@ -198,7 +194,15 @@ public final class GalleryPageController: PageStripSource {
     public let selectedIndex = ValuePromise<Int>(ignoreRepeated: false)
     let thumbsControl = GalleryThumbnails()
     weak var controlsView: PlatformHost?
-    weak var controlsDocument: LoomView?
+    weak var controlsDocument: LoomView? {
+        didSet {
+            controlsDocument?.allowsHitTest = { [weak self] point in
+                guard let self, let panel = self.captionPanel, let document = self.controlsDocument,
+                      panel.containsContent(at: document.convert(point, to: nil)) else { return true }
+                return document.deepestElement(at: point) { $0.isInteractive || $0.kind.isScroll }.map { $0.style.id != "background" } ?? false
+            }
+        }
+    }
     private let indexDisposable = MetaDisposable()
     fileprivate let reversed: Bool
     private let navigationFrame: CGRect
@@ -337,14 +341,6 @@ public final class GalleryPageController: PageStripSource {
         return navigation
     }
 
-    private func ensureCaptionPanel(context: any AccountContextProtocol) -> GalleryCaptionPanel? {
-        if let captionPanel { return captionPanel }
-        guard let panel = GalleryCaptionPanel(context: context) else { return nil }
-        panel.revealBlockAtIndex = { [weak self] in self?.toggleQuoteBlock($0) }
-        captionPanel = panel
-        return panel
-    }
-
     private func configureTextAutohide() {
         let caption = captionPanel.flatMap { $0.hasContent && $0.view.superview != self.view ? $0.view : nil }
         for overlay in [caption, publicPhotoBadge?.view, adButton?.view, livePhotoButton?.view].compactMap({ $0 }) where overlay === caption || overlay.superview != nil {
@@ -410,7 +406,7 @@ public final class GalleryPageController: PageStripSource {
                 controller.selectedIndex = index
             }
             if currentItem != nil {
-                items[controller.selectedIndex].request(immediately: false)
+                items[controller.selectedIndex].request()
                 if currentItem !== selectedItem {
                     finishTransition(force: true)
                     currentPage = selectedMagnifyView
@@ -426,29 +422,20 @@ public final class GalleryPageController: PageStripSource {
     public var hasNext: Bool { controller.selectedIndex < controller.arrangedObjects.count - 1 }
     public var hasPrev: Bool { controller.selectedIndex > 0 }
     public var boundaryReached: ((Bool) -> Void)?
-    public func next() { movePage(backward: false) }
-    public func prev() { movePage(backward: true) }
+    public func next() { movePage(to: controller.selectedIndex + 1) }
+    public func prev() { movePage(to: controller.selectedIndex - 1) }
 
-    private func movePage(backward: Bool) {
+    private func movePage(to index: Int, animated: Bool = false) {
         guard !lockedTransition, !controller.arrangedObjects.isEmpty, !isFullScreen else { return }
-        if backward ? !hasPrev : !hasNext { boundaryReached?(backward) }
-        let target = backward ? max(controller.selectedIndex - 1, 0) : min(controller.selectedIndex + 1, controller.arrangedObjects.count - 1)
+        let target = min(max(index, 0), controller.arrangedObjects.count - 1)
+        if target != index { boundaryReached?(index < 0) }
         item(at: target).request()
-        set(index: target, animated: false)
+        set(index: target, animated: animated)
     }
 
     public var currentIndex: Int { controller.selectedIndex }
     public func zoomIn() { selectedMagnifyView?.view.zoomIn() }
     public func zoomOut() { selectedMagnifyView?.view.zoomOut() }
-
-    private func gotoLastItem() {
-        guard !lockedTransition, !isFullScreen else { return }
-        item(at: controller.arrangedObjects.count - 1).request()
-        set(index: controller.arrangedObjects.count - 1, animated: true)
-    }
-
-    public func decreaseSpeed() {}
-    public func increaseSpeed() {}
 
     public func rotateLeft() {
         guard let item = selectedItem else { return }
@@ -530,7 +517,11 @@ public final class GalleryPageController: PageStripSource {
             }
         }
 
-        let panel = nextHasCaption ? ensureCaptionPanel(context: item.context) : captionPanel
+        if nextHasCaption, captionPanel == nil {
+            captionPanel = GalleryCaptionPanel(context: item.context)
+            captionPanel?.revealBlockAtIndex = { [weak self] in self?.toggleQuoteBlock($0) }
+        }
+        let panel = captionPanel
         if let panel, nextHasCaption {
             if let text = item.caption {
                 text.measure(width: captionWidth(item))
@@ -554,7 +545,7 @@ public final class GalleryPageController: PageStripSource {
             if publicPhotoBadge == nil, let badge = GalleryPublicPhotoBadge(context: item.context) {
                 publicPhotoBadge = badge
                 view.addSubview(badge.view)
-                badge.onActivate = { [weak self] in self?.gotoLastItem() }
+                badge.onActivate = { [weak self] in if let self { self.movePage(to: self.items.count - 1, animated: true) } }
             }
             publicPhotoBadge?.update(image: photo.image, peer: photo.peer)
         } else if let badge = publicPhotoBadge {

@@ -32,4 +32,18 @@ final class PlatformGeometryTests: XCTestCase {
         }
         #endif
     }
+
+    func testMorphPlanAndSpringsMatchExpectedBoundariesAndEquatable() {
+        let from = MorphState(rect: NSMakeRect(32, 410, 50, 50), cornerRadius: 25, openness: 0), to = MorphState(rect: NSMakeRect(397.5, 20, 405, 720), cornerRadius: 10, openness: 1)
+        let open = MorphPlan(from: from, to: to, expanding: true), cut = open.duration * 0.2
+        let close = MorphPlan(from: open.state(at: cut), to: from, velocity: open.velocity(at: cut), expanding: false)
+        XCTAssertEqual(open, MorphPlan(from: from, to: to, expanding: true))
+        XCTAssertNotEqual(open, MorphPlan(from: from, to: to, expanding: false))
+        XCTAssertEqual([open.state(at: 0), open.state(at: open.duration), open.velocity(at: open.duration)], [from, to, .zero])
+        XCTAssertEqual(close.velocity(at: 0), open.velocity(at: cut))
+        XCTAssertGreaterThan(MorphSpring.width.settlingTime(displacement: 600, velocity: 0, tolerance: 0.2), 0.1)
+        XCTAssertEqual(MorphSpring.collapse.settlingTime(displacement: 0.1, velocity: 0, tolerance: 0.2), 0)
+        let overdamped = MorphSpring(omega: 10, damping: 1.6).solve(0.1, displacement: 100, velocity: 0)
+        XCTAssertTrue(overdamped.x > 0 && overdamped.x < 100 && overdamped.v < 0)
+    }
 }

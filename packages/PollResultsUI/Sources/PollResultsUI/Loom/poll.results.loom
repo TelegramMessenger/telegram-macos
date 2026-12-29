@@ -10,6 +10,7 @@ requires account
 import messages
 import nameMark from "telegram:peerStatus"
 import ui
+import numbers from "telegram:counts"
 import dates from "telegram:dates"
 import markdown from "telegram:markdown"
 
@@ -28,7 +29,7 @@ state voterRequests = [:]
 
 let collapsedVoterCount = 10
 
-func voteCount(n) = quiz ? l10n("Chat.Quiz.TotalVotes_other", n) : l10n("Chat.Poll.TotalVotes1_other", n)
+func voteCount(n) = numbers.grouped(l10n(quiz ? "Chat.Quiz.TotalVotes_other" : "Chat.Poll.TotalVotes1_other", n), n)
 func validEmojiEntities(entities, total) = sortBy(
     filter(
         map(entities ?? [], e => [

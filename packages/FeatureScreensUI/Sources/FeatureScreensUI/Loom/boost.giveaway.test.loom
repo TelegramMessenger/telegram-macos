@@ -98,10 +98,10 @@ test "a prepaid Premium prize draws its icon on a tone the document picks, a Sta
     set(setup: [
         "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
         "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "appStore": false,
-        "prepaid": ["kind": "stars", "months": 0, "quantity": 5, "stars": 500, "boosts": 20]
+        "prepaid": ["kind": "stars", "months": 0, "quantity": 5, "stars": 50000, "boosts": 20]
     ])
     handle("change", args: ["setup"])
-    expect(element("prepaid").exists)
+    expect(contains(element("prepaid").text, "50,000 Telegram Stars"))
     expect(!element("prepaid.icon").exists)
 }
 

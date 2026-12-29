@@ -78,8 +78,24 @@ test "the link stays unsaved and cannot be typed into while the sticker set is s
     expect(input == picked.shortName && picked.id == "2")
 }
 
+test "without a link there is nothing to clear, and without sticker sets there is no heading for them" {
+    set(peerId: "42", installed: [], initial: ["ready": true, "pack": nil])
+    handle("change", args: ["initial"])
+    expect(element("packLink").exists)
+    expect(!element("clearLink").exists)
+    expect(!element("installedHeader").exists)
+    type("packLink", "cats")
+    expect(element("clearLink").exists)
+    tap("clearLink")
+    expect(state("input") == "")
+    expect(!element("clearLink").exists)
+    set(installed: [["id": "1", "title": "Cats", "shortName": "cats", "count": 12, "stored": 1, "thumbnail": "sticker:1"]])
+    expect(element("installedHeader").exists)
+    expect(element("1").exists)
+}
+
 test "the button that clears the link stands in the middle of its field" {
-    set(peerId: "42", initial: ["ready": true, "pack": nil])
+    set(peerId: "42", input: "cats", initial: ["ready": true, "pack": nil])
     expect(element("clearLink").frame.y * 2 + element("clearLink").frame.height == element("packLink").frame.y * 2 + element("packLink").frame.height)
 }
 

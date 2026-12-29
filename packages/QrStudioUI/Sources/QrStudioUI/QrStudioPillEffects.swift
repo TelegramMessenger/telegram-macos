@@ -148,14 +148,14 @@ final class QrStudioPillEffects {
             if shapeTick != self.lastShapeTick {
                 self.lastShapeTick = shapeTick
                 let front = QrStudioBurn.front(self.state, width: size.width, at: shapeTick)
-                let outline = QrStudioBurn.cutOutline(front: front, rect: CGRect(origin: .zero, size: size), time: shapeTick, liquid: QrStudioBurn.liquid(self.state, at: shapeTick))
+                let outline = QrStudioPillRust.cutOutline(front: front, rect: CGRect(origin: .zero, size: size), time: shapeTick, liquid: QrStudioBurn.liquid(self.state, at: shapeTick))
                 self.cutMask.path = LoomEffects.polygonPath(outline)
                 self.burn.isHidden = outline.isEmpty
             }
             self.flashLayer.opacity = Float(0.7 * QrStudioBurn.flash(self.state, at: time))
             self.burn.opacity = self.shatter.map { Float(max(0.0, 1.0 - (time - $0.at) / 0.06)) } ?? 1.0
-            var particles = QrStudioBurn.timerParticles(self.state, pill: size, at: time)
-            if let shatter = self.shatter { particles.append(contentsOf: QrStudioBurn.shatterParticles(shatter, at: time)) }
+            var particles = QrStudioPillRust.timerParticles(self.state, pill: size, at: time)
+            if let shatter = self.shatter { particles.append(contentsOf: QrStudioPillRust.shatterParticles(shatter, at: time)) }
             self.drawParticles(particles)
         }
         if self.state.removeFee && self.state.expires {

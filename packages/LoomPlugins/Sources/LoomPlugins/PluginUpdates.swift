@@ -73,7 +73,7 @@ struct LoomPluginUpdateFeed: Equatable {
             if url.isFileURL, !text.contains(":"), !text.hasPrefix("/"), !text.split(separator: "/").contains("..") {
                 return URL(string: text, relativeTo: url.deletingLastPathComponent())?.absoluteURL
             }
-            return LoomPluginUpdateSource.releaseAsset(text, owner: nil, name: nil)
+            return LoomPluginUpdateSource.releaseAsset(text, repository: nil)
         }
         return source?.releaseAsset(text)
     }

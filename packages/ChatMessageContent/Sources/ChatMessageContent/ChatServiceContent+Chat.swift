@@ -35,7 +35,7 @@ extension ChatServiceContent {
         case let .customText(text, _, _):
             if ChatServicePresentation.resolve("customText", ["text": .string(text)])?.isTruthy == true {
                 let monoforum = (peer as? TelegramChannel)?.linkedMonoforumId.flatMap { message.peers[$0] }
-                suggestPostHeader = SuggestpostHeader(text: text, peer: monoforum ?? peer, isIncoming: isIncoming)
+                suggestPostHeader = SuggestpostHeader(text: text, senderName: isIncoming ? (monoforum ?? peer).displayTitle : nil)
             } else {
                 composer.append(string: text, color: grayTextColor, font: font)
             }

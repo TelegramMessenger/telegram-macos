@@ -86,7 +86,7 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         _ = (account.postbox.transaction { transaction -> (EngineMessage.Index, [NotificationRead])? in
             guard let message = transaction.getMessage(id) else { return nil }
             let newest = message.threadId.flatMap { transaction.getMessageHistoryThreadTopMessage(peerId: id.peerId, threadId: $0, namespaces: [id.namespace]) }
-            return (message.index, notificationReads(message, isNewestInTopic: newest == message.index))
+            return (message.index, notificationReads(EngineMessage(message), isNewestInTopic: newest == message.index))
         } |> deliverOnMainQueue).start(next: { found in
             guard let (index, reads) = found else { return }
             for read in reads {
@@ -114,7 +114,7 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         let send: (String) -> Void = { [host] text in
             guard !host.isLocked() else { return }
             _ = (account.postbox.transaction { transaction in
-                notificationReplyDestination(for: target, peer: transaction.getPeer(peerId), threadId: transaction.getMessage(target)?.threadId)
+                notificationReplyDestination(for: target, peer: transaction.getPeer(peerId).map(EnginePeer.init), threadId: transaction.getMessage(target)?.threadId)
             } |> mapToSignal { destination in
                 enqueueMessages(account: account, peerId: peerId, messages: [.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: destination.threadId, replyToMessageId: destination.replyTo, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
             }).start()

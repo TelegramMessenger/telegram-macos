@@ -164,6 +164,18 @@ public protocol PopoverPanel: AnyObject {
     func remove()
 }
 
+public func windowsExposed(_ windows: @escaping () -> [AnyObject] = { Platform.current.application.openWindows }) -> Signal<Bool, NoError> {
+    Signal { subscriber in
+        let report = {
+            let open = windows().compactMap { $0 as? HandlerWindow }
+            subscriber.putNext(open.isEmpty || open.contains(where: \.isExposed))
+        }
+        let observation = NotificationCenter.default.observe([Platform.current.application.notification(.windowDidChangeOcclusion)], report)
+        report()
+        return ActionDisposable { observation.cancel() }
+    } |> distinctUntilChanged
+}
+
 public extension HandlerWindow {
     func native<Native>() -> Native { self as! Native }
     func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint { source === self ? point : convertFromScreen(source.convertToScreen(CGRect(origin: point, size: .zero))).origin }

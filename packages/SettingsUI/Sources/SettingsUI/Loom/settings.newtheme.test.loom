@@ -145,3 +145,28 @@ test "only a failed creation unlocks the theme name for another try" {
     handle("change", args: ["closeReady"])
     expectCall("ui.done", count: 1)
 }
+
+test "a typed name counts as unsaved, the suggested one doesn't" {
+    set(suggestedName: ["adjective": "Classic", "accent": ["r": 12, "g": 12, "b": 12],
+        "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Classic Jet" && !hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 0)
+    type("name", " Two")
+    expect(name == "Classic Jet Two" && hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    set(name: "")
+    expect(!hasDraft())
+    set(name: "Classic Jet")
+    expect(!hasDraft())
+}
+
+test "a new name is unsaved while the theme is created and no longer after that" {
+    set(suggestedName: ["adjective": "Classic", "accent": ["r": 12, "g": 12, "b": 12],
+        "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    set(name: "Night", creating: true)
+    expect(hasDraft())
+    set(created: true)
+    expect(!hasDraft())
+}

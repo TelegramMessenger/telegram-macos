@@ -55,7 +55,7 @@ extension ShareHost {
     }
 
     private func aiRow(_ target: ShareAITarget) -> Value {
-        let info = display(target.peer)
+        let info = display(target.peer._asPeer())
         return Self.makeRow(id: "ai:\(target.id)", kind: "ai", aiId: Int(target.id), avatar: target.peer.id.avatarName, title: info.title, tokenTitle: info.tokenTitle, status: target.status, photoBadge: target.badge ? "card" : "", selectable: false, separator: true)
     }
 
@@ -231,7 +231,7 @@ extension ShareHost {
             let recent = rawRecent.filter { visibility.allowsActivity(from: $0.peer.peerId) }
             let top: [Peer] = if case let .peers(peers) = rawTop { peers.filter { visibility.allowsActivity(from: $0.id) } } else { [] }
             var seen: Set<EnginePeer.Id> = [user.id], entries: [(peer: Peer, rendered: RenderedPeer, section: String)] = []
-            if !session.share.excludePeerIds.contains(user.id) { entries.append((user, RenderedPeer(peer: user), "")) }
+            if canDisplaySharePeer(user, share: session.share) { entries.append((user, RenderedPeer(peer: user), "")) }
             for peer in top where canDisplaySharePeer(peer, share: session.share) && seen.insert(peer.id).inserted { entries.append((peer, RenderedPeer(peer: peer), "popular")) }
             var recentIds: Set<EnginePeer.Id> = [user.id]
             for rendered in recent {
@@ -249,7 +249,7 @@ extension ShareHost {
             return (aiTargets |> deliverOnMainQueue).start(next: { [weak self] targets in
                 guard let self else { return }
                 let sorted = ShareAITargets.matching(targets, query: "")
-                self.avatars.update(sorted.map(\.peer))
+                self.avatars.update(sorted.map { $0.peer._asPeer() })
                 update(self.itemsPayload(rows: sorted.map(self.aiRow)))
             }).dispose
         }
@@ -275,7 +275,7 @@ extension ShareHost {
                 }
                 if !addition.bottomSeparator.isEmpty { sepIndex += 1; prefixRows.append(Self.makeRow(id: "sep:bot:\(sepIndex)", kind: "separator", title: addition.bottomSeparator, selectable: false, separator: false)) }
             }
-            if !session.share.excludePeerIds.contains(selfPeer.id), filter == .allChats { seen.insert(selfPeer.id); prefixRows.append(session.peerRow(peer: selfPeer)) }
+            if filter == .allChats, canDisplaySharePeer(selfPeer, share: session.share) { seen.insert(selfPeer.id); prefixRows.append(session.peerRow(peer: selfPeer)) }
             let candidates = list.items.reversed().compactMap { item -> (Peer, Peer, RenderedPeer, Peer?, Int32?)? in
                 guard let main = item.renderedPeer.peer?._asPeer(), visibility.allowsActivity(from: main.id), let peer = item.renderedPeer.chatMainPeer?._asPeer() else { return nil }
                 return (main, peer, Self.renderedPeer(item.renderedPeer), item.renderedPeer.chatOrMonoforumMainPeer?._asPeer(), item.autoremoveTimeout)
@@ -303,12 +303,12 @@ extension ShareHost {
         return subscribeWithPremiumCheck(combineLatest(searchSignal, aiTargets) |> deliverOnMainQueue, update: update) { session, values in
             let ((peers, presences, selfPeer, completed, cachedData), aiTargets) = values
             var seen = Set<EnginePeer.Id>(), allPeers: [Peer] = [selfPeer], checkPremiumIds: [EnginePeer.Id] = [], prefixRows: [Value] = []
-            if (query.isSavedMessagesText || peers.contains(where: { $0.peerId == selfPeer.id })), !session.share.excludePeerIds.contains(selfPeer.id) {
+            if (query.isSavedMessagesText || peers.contains(where: { $0.peerId == selfPeer.id })), canDisplaySharePeer(selfPeer, share: session.share) {
                 seen.insert(selfPeer.id); prefixRows.append(session.peerRow(peer: selfPeer))
             }
             if isAIFolder {
                 let matchingAI = ShareAITargets.matching(aiTargets, query: query)
-                allPeers.append(contentsOf: matchingAI.map(\.peer))
+                allPeers.append(contentsOf: matchingAI.map { $0.peer._asPeer() })
                 prefixRows.append(contentsOf: matchingAI.map(session.aiRow))
             }
             let candidates = peers.compactMap { r -> (Peer, Peer, RenderedPeer, Peer?, Int32?)? in

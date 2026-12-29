@@ -2,7 +2,6 @@ import Foundation
 import FoundationUtils
 import LoomCore
 import MessageTypes
-import Postbox
 import TelegramCore
 import TelegramRust
 
@@ -23,20 +22,19 @@ public enum SharedMediaRow: String {
         public let isEmail: Bool
     }
 
-    public static func covered(_ message: Message) -> Message {
-        let shown = message.shownText, covers = shown.entities.filter { $0.type == .Spoiler }.map(\.range)
-        guard !covers.isEmpty else { return message }
+    public static func covered(_ shown: (text: String, entities: [MessageTextEntity]), webpage: TelegramMediaWebpage?, firstPage: @autoclosure () -> TelegramMediaWebpage?) -> (text: String, links: [Link], webpage: TelegramMediaWebpage?) {
+        let covers = shown.entities.filter { $0.type == .Spoiler }.map(\.range)
+        guard !covers.isEmpty else { return (shown.text, links(shown), webpage) }
         let text = covers.reduce(shown.text) { $0.spoiler(NSRange($1)) }, open = shown.entities.filter { mark in !covers.contains(where: mark.range.overlaps) }
-        let bare = message.withUpdatedText(text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: open)]), links = links(bare)
-        guard links.count < Self.links(shown).count, case let .Loaded(page)? = message.media.lazy.compactMap({ ($0 as? TelegramMediaWebpage)?.content }).first else { return bare }
-        return links.contains { [$0.url, "http://" + $0.url, "https://" + $0.url].contains(page.url) } ? bare : bare.withUpdatedMedia([])
+        let visible = resolveFormattedDateEntities(text, entities: open), visibleLinks = links(visible)
+        if visibleLinks.count < links(shown).count, case let .Loaded(page)? = firstPage()?.content,
+           !visibleLinks.contains(where: { [$0.url, "http://" + $0.url, "https://" + $0.url].contains(page.url) }) {
+            return (visible.text, visibleLinks, nil)
+        }
+        return (visible.text, visibleLinks, webpage)
     }
 
-    public static func links(_ message: Message) -> [Link] {
-        links(message.shownText)
-    }
-
-    private static func links(_ shown: (text: String, entities: [MessageTextEntity])) -> [Link] {
+    public static func links(_ shown: (text: String, entities: [MessageTextEntity])) -> [Link] {
         let utf8 = shown.text.utf8
         var input: [UInt8] = [], kept: [MessageTextEntity] = []
         input.reserveCapacity(shown.entities.count * 8 + utf8.count)
@@ -70,14 +68,13 @@ public enum SharedMediaRow: String {
         return host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
     }
 
-    public static func hasInstantPage(_ media: Media?) -> Bool {
-        guard case let .Loaded(content)? = (media as? TelegramMediaWebpage)?.content else { return false }
+    public static func hasInstantPage(_ webpage: TelegramMediaWebpage?) -> Bool {
+        guard case let .Loaded(content)? = webpage?.content else { return false }
         return content.showsInstantViewMark
     }
 
-    public func fields(_ message: Message, _ media: Media?, author: String = "", webURL: (String) -> String? = { _ in nil }) -> [String: Value] {
-        if self == .link { return Self.linkFields(message.shownText, media as? TelegramMediaWebpage, webURL) }
-        guard let file = media as? TelegramMediaFile else { return ["kind": "unsupported"] }
+    public func fields(_ file: TelegramMediaFile?, attributes: [EngineMessage.Attribute] = [], author: String = "") -> [String: Value] {
+        guard let file else { return ["kind": "unsupported"] }
         var fields: [String: Value] = ["kind": .string(rawValue)]
         switch self {
         case .file:
@@ -92,17 +89,18 @@ public enum SharedMediaRow: String {
                 fields["performer"] = performer.map(Value.string)
                 break
             }
-        case .voice, .link:
+        case .link: return ["kind": "unsupported"]
+        case .voice:
             fields["author"] = .string(author)
             fields["duration"] = file.duration.map(Value.double)
-            fields["consumed"] = message.attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first.map { .bool($0.consumed) }
+            fields["consumed"] = attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first.map { .bool($0.consumed) }
             fields["instantVideo"] = .bool(file.isInstantVideo)
         }
         return fields
     }
 
-    private static func linkFields(_ shown: (text: String, entities: [MessageTextEntity]), _ webpage: TelegramMediaWebpage?, _ webURL: (String) -> String?) -> [String: Value] {
-        let links = links(shown), text = shown.text
+    public static func linkFields(_ row: (text: String, links: [Link], webpage: TelegramMediaWebpage?), webURL: (String) -> String? = { _ in nil }) -> [String: Value] {
+        let (text, links, webpage) = row
         var title = "", subtitle = text, initial = "L", address: String?
         if case let .Loaded(page)? = webpage?.content {
             let host = host(page.url) ?? ""

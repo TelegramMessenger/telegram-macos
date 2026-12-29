@@ -236,7 +236,7 @@ private final class SilentServer: OfflineServer {
 }
 
 private final class OfflineContext: AccountContextProtocol, SharedAccountContextProtocol {
-    let account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, cancelGlobalSearch = ValuePromise<Bool>(false), globalPeerHandler = Promise<ChatLocation?>(nil), globalForumId = ValuePromise<EnginePeer.Id?>(nil)
+    let account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, cancelGlobalSearch = ValuePromise<Bool>(false)
     lazy var engine = TelegramEngine(account: account)
     lazy var starsContext = engine.payments.peerStarsContext()
     lazy var tonContext = engine.payments.peerTonContext()
@@ -249,7 +249,7 @@ private final class OfflineContext: AccountContextProtocol, SharedAccountContext
     var isPremium: Bool { false }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isFrozen: Bool { false }; var debug: Bool { false }; var premiumIsBlocked: Bool { false }; var hasActiveCall: Bool { false }
     var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var appConfiguration: AppConfiguration { .defaultValue }; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "" }; var meUrlDisplayPrefix: String { "" }; var meUrlHost: String { "" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }; var isKeyWindow: Signal<Bool, NoError> { .single(true) }
-    var contentSettings: ContentSettings { .default }; var recentlyUserPeerIds: Signal<[EnginePeer.Id], NoError> { .single([]) }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }; var globalLocationId: ChatLocation? { nil }
+    var contentSettings: ContentSettings { .default }; var recentlyUserPeerIds: Signal<[EnginePeer.Id], NoError> { .single([]) }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }
     var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }; var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: .defaultValue) }; var premiumOrder: PremiumPromoOrder { fatalError() }
     var autoplayMedia: AutoplayMediaPreferences { .defaultSettings }; var stickerSettings: StickerSettings { .defaultSettings }; var emojiGameInfo: EmojiGameInfo { fatalError() }; var audioTranscriptionTrial: AudioTranscription.TrialState { .defaultValue }
     var giftAuctionsManager: GiftAuctionsManager { fatalError() }; var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { ([], (0, 0)) }; var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }

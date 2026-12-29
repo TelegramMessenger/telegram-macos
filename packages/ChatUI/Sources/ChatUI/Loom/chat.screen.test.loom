@@ -4231,12 +4231,11 @@ test "empty paid chat: enough balance opens the purchase without a preset" {
     expectCall("navigate.buyStars", args: [nil], count: 1)
 }
 
-test "empty paid chat: short balance warns and buys the missing Stars for one message" {
+test "empty paid chat: short balance warns and asks for the price of one message" {
     scenario("empty-paid-short")
     expect(element("paid-coverage").text == "Not enough Stars to send a message")
-    expect(paidShortfall(1200, 10000) == 8800)
     tap("paid-buy")
-    expectCall("navigate.buyStars", args: [8800], count: 1)
+    expectCall("navigate.buyStars", args: [10000], count: 1)
 }
 
 test "empty paid chat: a user without a known balance gets the user wording and no balance line" {

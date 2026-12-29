@@ -2,7 +2,6 @@ import Colors
 import Foundation
 import Strings
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageRendering
@@ -36,7 +35,7 @@ final class InstantPageFormattingTests: XCTestCase {
     }
 
     func testInlineFileImageHeightIsAvailableToTableLayout() {
-        let id = MediaId(namespace: Namespaces.Media.CloudFile, id: 1)
+        let id = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 1)
         let file = TelegramMediaFile(fileId: id, partialReference: nil, resource: LocalFileMediaResource(fileId: 1),
                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                      mimeType: "image/png", size: 25, attributes: [], alternativeRepresentations: [])

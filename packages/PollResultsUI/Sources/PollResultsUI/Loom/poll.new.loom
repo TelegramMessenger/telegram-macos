@@ -21,6 +21,7 @@ state preset = ["isChannel": false, "isQuiz": nil]
 state existingOptions = nil
 state configuredLimit = nil from account.config("poll_answers_max")
 func optionsLimit() = configuredLimit ?? 10
+state countriesLimit = nil from account.config("poll_countries_max")
 state limits = nil from account.limits()
 state isPremium = false from account.isPremium()
 state attachments = [:] from messages.pollAttachments()
@@ -100,7 +101,7 @@ func pollDraft() = [
     "questionEntities": questionEntities,
     "description": description,
     "descriptionEntities": descriptionEntities,
-    "options": options,
+    "options": mode == "quiz" ? options : map(options, o => mergeRecord(o, ["selected": false])),
     "mode": mode,
     "isAnonymous": isAnonymous,
     "explanation": mode == "quiz" ? explanation : "",
@@ -109,12 +110,12 @@ func pollDraft() = [
     "allowRevoting": allowRevoting,
     "shuffleOptions": shuffleOptions,
     "limitDuration": limitDuration,
-    "deadlineTimeout": deadlineTimeout,
-    "deadlineDate": deadlineDate,
-    "hideResults": hideResults,
+    "deadlineTimeout": limitDuration && deadlineDate == nil ? deadlineTimeout : nil,
+    "deadlineDate": limitDuration ? deadlineDate : nil,
+    "hideResults": limitDuration && hideResults,
     "restrictToSubscribers": restrictToSubscribers,
     "limitByCountry": limitByCountry,
-    "countries": map(countries, c => c.id)
+    "countries": limitByCountry ? map(countries, c => c.id) : []
 ]
 
 func rewriteOptions(list, rewritten) = reduce(list, ["idx": 0, "items": []], (acc, o) =>
@@ -520,7 +521,7 @@ on open(id) {
     } else if id == "limitByCountry" {
         emit("toggleLimitByCountry")
     } else if id == "allowedCountries" {
-        ui.modal("app.country_picker", ["selected": countries, "limit": 10], "countriesPicked")
+        ui.modal("app.country_picker", ["selected": countries, "limit": countriesLimit ?? 12], "countriesPicked")
     } else if id == "hideResults" {
         hideResults.toggle()
     }

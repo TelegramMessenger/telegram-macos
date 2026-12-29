@@ -1,7 +1,27 @@
-test "picks folders or all channels" {
+test "a picked folder or all channels is saved at once" {
     set(folders: [["id": 2, "title": "Work"], ["id": 3, "title": "News"]], selected: [])
     tap("folder_3")
     expect(state("selected") == [3])
+    expectCall("newsSettings.setFolders", args: [[3]], count: 1)
     tap("all")
     expect(state("selected") == [])
+    expectCall("newsSettings.setFolders", args: [[]], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a second folder is saved with the first while the first is being saved" {
+    scenario("slow")
+    tap("folder_2")
+    tap("folder_3")
+    expect(chosen() == [2, 3])
+    expectCall("newsSettings.setFolders", args: [[2, 3]], count: 1)
+    advance(1100)
+    expect(chosen() == [2, 3])
+}
+
+test "a refused folder is unticked and said" {
+    scenario("refused")
+    tap("folder_2")
+    expect(chosen() == [3])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }

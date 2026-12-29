@@ -8,7 +8,6 @@ import FoundationUtils
 import LoomCore
 import LoomUI
 import InputDataUI
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LottiePlayer
@@ -164,7 +163,7 @@ public final class CustomReactionEffect {
             switch pack {
             case let .result(_, items, _):
                 for item in items {
-                    _ = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .init(file: item.file._parse()), reference: .standalone(resource: item.file._parse().resource), ranges: nil).start()
+                    _ = context.engine.resources.fetch(reference: .standalone(resource: item.file._parse().resource), userLocation: .other, userContentType: .init(file: item.file._parse())).start()
                 }
                 return items.randomElement()
             default:
@@ -172,8 +171,8 @@ public final class CustomReactionEffect {
             }
         } |> mapToSignal { item -> Signal<Data?, NoError> in
             if let item = item {
-                return context.account.postbox.mediaBox.resourceData(item.file._parse().resource) |> take(1) |> map { resource in
-                    return resource.complete ? resource.read() : nil
+                return context.engine.resources.data(resource: EngineMediaResource(item.file._parse().resource)) |> take(1) |> map { resource in
+                    return resource.isComplete ? resource.read() : nil
                 }
             } else {
                 return .single(nil)
@@ -230,10 +229,10 @@ public final class CustomReactionEffect {
                 guard let animation = value?.reactions.first(where: { $0.value == .builtin(emoji) })?.aroundAnimation?._parse() else {
                     return .single((file, nil))
                 }
-                return context.account.postbox.mediaBox.resourceData(animation.resource)
+                return context.engine.resources.data(resource: EngineMediaResource(animation.resource))
                 |> take(1)
                 |> map { data in
-                    guard data.complete, let bytes = data.read() else { return (file, nil) }
+                    guard data.isComplete, let bytes = data.read() else { return (file, nil) }
                     let key = LottieAnimationEntryKey(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: System.backingScale.animationScale, mirror: false)
                     return (file, LottieAnimation(compressed: bytes, key: key, cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd))
                 }

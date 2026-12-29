@@ -1,14 +1,13 @@
 import XCTest
-import Postbox
 import TelegramCore
 import WidgetSandbox
 @testable import HTMLBubbles
 
 final class BotProfileWidgetTests: XCTestCase {
-    private let bot = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777))
+    private let bot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777))
 
     private func context(basePath: String, canQuery: Bool, backgroundQuery: Bool = false) -> HTMLWidgetContext {
-        return HTMLWidgetContext(botProfilePeerId: bot, accountPeerId: PeerId(100), basePath: basePath, locale: "en", canQuery: canQuery, backgroundQuery: backgroundQuery, viewer: nil, isPremium: false)
+        return HTMLWidgetContext(botProfilePeerId: bot, accountPeerId: EnginePeer.Id(100), basePath: basePath, locale: "en", canQuery: canQuery, backgroundQuery: backgroundQuery, viewer: nil, isPremium: false)
     }
 
     func testProfileContextIsAPageWithoutAChat() {
@@ -30,7 +29,7 @@ final class BotProfileWidgetTests: XCTestCase {
     }
 
     func testMessageContextsAreUnchanged() {
-        let message = HTMLWidgetContext(accountPeerId: PeerId(100), basePath: "/tmp/x", messageId: MessageId(peerId: bot, namespace: 0, id: 5), locale: "en")
+        let message = HTMLWidgetContext(accountPeerId: EnginePeer.Id(100), basePath: "/tmp/x", messageId: EngineMessage.Id(peerId: bot, namespace: 0, id: 5), locale: "en")
         XCTAssertNil(message.botProfilePeerId)
         XCTAssertEqual(message.runtime.surface, .message)
         XCTAssertNotEqual(message, context(basePath: "/tmp/x", canQuery: false))
@@ -52,7 +51,7 @@ final class BotProfileWidgetTests: XCTestCase {
         let reopened = HTMLWidgetStorage(queue: DispatchQueue(label: "BotProfileWidgetTests.reopened"))
         XCTAssertEqual(reopened.storage(for: context).local, ["theme": "dark"])
 
-        let sameBotAfterStart = HTMLWidgetContext(botProfilePeerId: bot, accountPeerId: PeerId(100), basePath: directory.path, locale: "ru", canQuery: true, backgroundQuery: true, viewer: nil, isPremium: true)
+        let sameBotAfterStart = HTMLWidgetContext(botProfilePeerId: bot, accountPeerId: EnginePeer.Id(100), basePath: directory.path, locale: "ru", canQuery: true, backgroundQuery: true, viewer: nil, isPremium: true)
         XCTAssertEqual(reopened.storage(for: sameBotAfterStart).local, ["theme": "dark"])
     }
 
@@ -63,7 +62,7 @@ final class BotProfileWidgetTests: XCTestCase {
         let queue = DispatchQueue(label: "BotProfileWidgetTests.collision")
         let storage = HTMLWidgetStorage(queue: queue)
         let profile = context(basePath: directory.path, canQuery: true)
-        let message = HTMLWidgetContext(accountPeerId: PeerId(100), basePath: directory.path, messageId: MessageId(peerId: bot, namespace: 0, id: 0), locale: "en")
+        let message = HTMLWidgetContext(accountPeerId: EnginePeer.Id(100), basePath: directory.path, messageId: EngineMessage.Id(peerId: bot, namespace: 0, id: 0), locale: "en")
         storage.commit(.local, values: ["a": "profile"], context: profile)
         storage.commit(.local, values: ["a": "message"], context: message)
         XCTAssertEqual(storage.storage(for: profile).local, ["a": "profile"])
@@ -150,9 +149,9 @@ final class BotProfileWidgetTests: XCTestCase {
 
     func testProfileStatesAreKeptPerBot() {
         let store = HTMLWidgetStore()
-        let other = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(888))
+        let other = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(888))
         let a = store.profileState(widget: profileWidget(), context: context(basePath: "/tmp/x", canQuery: false), viewportHeight: 700, safeArea: WidgetSafeArea(), contentSafeArea: WidgetContentSafeArea())
-        let b = store.profileState(widget: profileWidget(), context: HTMLWidgetContext(botProfilePeerId: other, accountPeerId: PeerId(100), basePath: "/tmp/x", locale: "en", canQuery: false, backgroundQuery: false, viewer: nil, isPremium: false), viewportHeight: 700, safeArea: WidgetSafeArea(), contentSafeArea: WidgetContentSafeArea())
+        let b = store.profileState(widget: profileWidget(), context: HTMLWidgetContext(botProfilePeerId: other, accountPeerId: EnginePeer.Id(100), basePath: "/tmp/x", locale: "en", canQuery: false, backgroundQuery: false, viewer: nil, isPremium: false), viewportHeight: 700, safeArea: WidgetSafeArea(), contentSafeArea: WidgetContentSafeArea())
         XCTAssertFalse(a === b)
     }
 }

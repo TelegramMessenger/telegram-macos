@@ -12,8 +12,8 @@ import TelegramCore
 
 open class TestAccountContext: AccountContextProtocol, SharedAccountContextProtocol {
     private let isStrict: Bool, window: PlatformWindow?, id: PeerId?
-    private let search = ValuePromise<Bool>(false, ignoreRepeated: true), peerHandler = Promise<ChatLocation?>(nil), forumId = ValuePromise<PeerId?>(nil, ignoreRepeated: true)
-    private var searches = false, content = ContentSettingsConfiguration.default, settings = ContentSettings.default, location: ChatLocation?, menuItems: (() -> [ContextMenuItem])?
+    private let search = ValuePromise<Bool>(false, ignoreRepeated: true)
+    private var searches = false, content = ContentSettingsConfiguration.default, settings = ContentSettings.default, menuItems: (() -> [ContextMenuItem])?
 
     public init(peerId: PeerId? = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), window: PlatformWindow? = nil, strict: Bool = false) {
         (id, self.window, isStrict) = (peerId, window, strict)
@@ -73,9 +73,6 @@ open class TestAccountContext: AccountContextProtocol, SharedAccountContextProto
     open var cloudThemeList: Signal<[TelegramTheme], NoError> { answer(.single([])) }
     open var cancelGlobalSearch: ValuePromise<Bool> { answer(search) }
     open var isInGlobalSearch: Bool { get { answer(searches) } set { searches = answer(newValue) } }
-    open var globalPeerHandler: Promise<ChatLocation?> { answer(peerHandler) }
-    open var globalForumId: ValuePromise<PeerId?> { answer(forumId) }
-    open var globalLocationId: ChatLocation? { get { answer(location) } set { location = answer(newValue) } }
     open var premiumLimits: PremiumLimitConfig { answer(PremiumLimitConfig(appConfiguration: .defaultValue)) }
     open var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { answer(([], (0, 0))) }
     open var autoplayMedia: AutoplayMediaPreferences { answer(.defaultSettings) }

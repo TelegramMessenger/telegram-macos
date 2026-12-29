@@ -376,7 +376,7 @@ public final class AIFloatingAssistant {
         let unreadObservation = (AIAssistantChats.shared(context: context).changes |> deliverOnMainQueue).start(next: { [weak self] in
             self?.refreshState()
         })
-        let peerObservation = (context.globalPeerHandler.get() |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _ in
+        let peerObservation = (context.openChatLocations |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.refreshState()
             DispatchQueue.main.async {
                 self?.refreshState()

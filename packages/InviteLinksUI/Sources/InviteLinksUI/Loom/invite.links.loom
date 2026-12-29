@@ -58,8 +58,9 @@ func usage(link) {
         : l10n("InviteLink.JoinedRevoked")
     let summary = joined > 0 && (link.limit ?? 0) > joined ? countText + " " + l10n("InviteLink.Remaining_other", link.limit - joined)
         : requests > 0 ? (joined > 0 ? countText + ", " : "") + shortCount(l10n("InviteLink.Requested_other", requests), requests) : countText
+    let approval = link.approval == true ? " • " + l10n("InviteLink.ApprovalRequired") : ""
     return link.revoked ? countText : ended ? countText + " " + trim(l10n("InviteLink.Sticker.Expired"))
-        : (link.expires ?? 0) > floor(now) ? summary + " • " + l10n("InviteLink.Sticker.TimeLeft", timeLeft(link.expires - floor(now))) : summary
+        : ((link.expires ?? 0) > floor(now) ? summary + " • " + l10n("InviteLink.Sticker.TimeLeft", timeLeft(link.expires - floor(now))) : summary) + approval
 }
 
 on change(name) {

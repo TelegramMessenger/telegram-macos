@@ -18,6 +18,7 @@ import app
 import format
 import giveaway
 import navigate
+import numbers from "telegram:counts"
 import ui
 import amounts from "telegram:amounts"
 
@@ -306,8 +307,8 @@ Screen {
                     } else {
                         BoostGiveawayPrepaidIcon(prepaid: prepaid)
                     }
-                    RowTitleDesc(title: isStars ? l10n("Giveaway.Stars.Prepaid.Title", prepaid.stars) : l10n("Giveaway.Type.Prepaid.Title", prepaid.quantity),
-                        desc: isStars ? l10n("Giveaway.Stars.Prepaid.Desc_other", prepaid.quantity) : l10n("Giveaway.Type.Prepaid.Desc", prepaid.months), descColor: "secondary")
+                    RowTitleDesc(title: isStars ? numbers.grouped(l10n("Giveaway.Stars.Prepaid.Title", prepaid.stars), prepaid.stars) : numbers.grouped(l10n("Giveaway.Type.Prepaid.Title", prepaid.quantity), prepaid.quantity),
+                        desc: isStars ? numbers.grouped(l10n("Giveaway.Stars.Prepaid.Desc_other", prepaid.quantity), prepaid.quantity) : l10n("Giveaway.Type.Prepaid.Desc", prepaid.months), descColor: "secondary")
                     Spacer()
                     PrepaidGiveawayBadge(count: isStars ? prepaid.boosts : prepaid.quantity)
                 }.pixelCenter("round").onTap {}

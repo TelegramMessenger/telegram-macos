@@ -25,7 +25,7 @@ def own_service(root, service, identifier):
     run("codesign", "--force", "--sign", "-", "--entitlements", root / f"Telegram-Mac/{service.stem}/{service.stem}.entitlements", service)
 
 
-def bundle(root, output, resources, configuration, services):
+def bundle(root, output, window, resources, configuration, services):
     app = output / "Telegram gpui.app"
     shutil.rmtree(app, ignore_errors=True)
     contents, inside, libraries = app / "Contents", app / "Contents/Resources", app / "Contents/Frameworks"
@@ -33,7 +33,7 @@ def bundle(root, output, resources, configuration, services):
         folder.mkdir(parents=True)
     sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-version"], text=True).strip()
     run("vtool", "-set-build-version", "macos", DEPLOYMENT, sdk, "-replace", "-output", contents / "MacOS/Telegram", output / "Telegram")
-    for library in [root / "packages/Loom/Devkit/gpui/target/release/libloom_gpui.dylib", *output.glob("libswiftCompatibility*.dylib")]:
+    for library in [window / "libloom_gpui.dylib", *output.glob("libswiftCompatibility*.dylib")]:
         shutil.copy2(library, libraries)
     for folder in [*output.glob("*.bundle"), output / "en.lproj"]:
         shutil.copytree(folder, inside / folder.name)

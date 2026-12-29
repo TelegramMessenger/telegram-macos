@@ -55,16 +55,18 @@ on primary() {
             joining = true
             button = ["title": button.title, "subtitle": button.subtitle, "loading": true]
             try {
-                let ready = await gifts.prepareUpgrade(giftId)
-                ui.done(ready ? "prepared" : nil)
-            } catch err {
-                joining = false
-                button = ["title": button.title, "subtitle": button.subtitle]
-            }
+                if await gifts.prepareUpgrade(giftId) { ui.done("prepared") } else { emit("refused", "failed") }
+            } catch err { emit("refused", err) }
         } else {
             ui.done(data.hasGift && !ended() ? "join" : nil)
         }
     }
+}
+
+on refused(err) {
+    joining = false
+    button = ["title": button.title, "subtitle": button.subtitle]
+    if err != "cancelled" { ui.toast(l10n("UnknownError")) }
 }
 
 on more() {
@@ -101,11 +103,13 @@ on link(target) {
             opening = true
             try {
                 let items = await gifts.acquired(giftId)
-                if items != nil {
+                if count(items) > 0 {
                     let gift = ["title": data.title ?? "", "perRound": data.dropSize ?? 0, "sticker": data.footerGift]
                     ui.modal("stars.auction.acquired", ["total": count(items), "gift": gift, "items": items], "", ["stickers": [data.footerGift]])
-                }
-            } catch err { }
+                } else { ui.toast(l10n("UnknownError")) }
+            } catch err {
+                if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+            }
             opening = false
         }
     } else if target == "variants" {

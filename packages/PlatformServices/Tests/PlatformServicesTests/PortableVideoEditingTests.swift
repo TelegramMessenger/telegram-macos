@@ -4,29 +4,11 @@ import PlatformTestSupport
 import XCTest
 
 final class PortableVideoEditingTests: XCTestCase {
-    private final class Playback: PlatformMoviePlayback {
-        let url: URL
-        var time = 0.0
-        var isRunning = false
-        var volume: Float = 1
-
-        init(_ url: URL) { self.url = url }
-        func play() { isRunning = true }
-        func pause() { isRunning = false }
-        func close() {}
-        func setVolume(_ volume: Float) { self.volume = volume }
-        func seek(to seconds: Double, tolerance: Double, completion: @escaping (Bool) -> Void) {
-            time = seconds
-            completion(true)
-        }
-    }
-
     private static let sides: [[CGFloat]] = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0], [-1, 0, 0, 1], [1, 0, 0, -1], [0, 1, 1, 0], [0, -1, -1, 0]]
     private static let turns: [AffineTransform] = sides.map { AffineTransform(m11: $0[0], m12: $0[1], m21: $0[2], m22: $0[3], tX: 0, tY: 0) }
     private let movies = FixtureMovies()
-    private let screen = StandInScreen()
-    private var playback: Playback?
-    private var send: ((PlatformMoviePlaybackEvent) -> Void)?
+    private let screen = StandInScreen(), clock = StandInClock()
+    private var playback: PortableMediaPlayerTests.Movie?
     private var plans: [() -> Void] = []
     private var writers: [FixtureMovieWriter] = []
     private var prepare: (FixtureMovieWriter) -> Void = { _ in }
@@ -34,8 +16,8 @@ final class PortableVideoEditingTests: XCTestCase {
 
     private func session(_ movie: FixtureMovies.Movie, _ name: String = "film") -> PortableVideoEditSession? {
         movies.movies["film"] = movie
-        let player = PortableMediaPlayer(surface: screen, queue: .main, open: { [unowned self] url, _, _, send in
-            (playback, self.send) = (Playback(url), send)
+        let player = PortableMediaPlayer(surface: screen, queue: .main, open: { [unowned self] url, screen, _, send in
+            playback = PortableMediaPlayerTests.Movie(nil, url, screen, clock, send)
             return playback
         }, schedule: { [unowned self] _, work in
             plans.append(work)
@@ -163,7 +145,7 @@ final class PortableVideoEditingTests: XCTestCase {
                     let pictures = try pictures(session, session.composition(size: size, transform: transform))
                     let frame = try pictures.frame(at: .zero)
                     XCTAssertEqual(frame.look, look)
-                    XCTAssertNotNil(try FixtureMoviesFrame.first(of: movies).placed(by: transform, width: Int(size.width), height: Int(size.height)))
+                    XCTAssertNotNil(try movies.firstFrame().placed(by: transform, width: Int(size.width), height: Int(size.height)))
                     let placed = [UInt8](try XCTUnwrap(frame.image?.pixels).premultipliedRGBA), rendered = [UInt8](try XCTUnwrap(try pictures.image(at: .zero)?.pixels).premultipliedRGBA)
                     XCTAssertEqual(placed.count, rendered.count)
                     var largest = 0
@@ -181,13 +163,13 @@ final class PortableVideoEditingTests: XCTestCase {
         movie.start = 15
         let session = try XCTUnwrap(session(movie)), film = try XCTUnwrap(playback)
         XCTAssertEqual(session.duration, 2, accuracy: 1e-9)
-        send?(.ready(duration: 2.5))
+        film.getReady(2.5)
         session.seek(time: try time(0.25), end: try time(1))
         XCTAssertEqual(film.time, 0.75, accuracy: 1e-9)
         var heard: [Double] = [], ends = 0
         session.play(progress: { heard.append($0) }, ended: { ends += 1 })
         XCTAssertEqual(try XCTUnwrap(heard.last), 0.25, accuracy: 1e-9)
-        film.time = 1.5
+        clock.now += 0.75
         let due = plans
         due.forEach { $0() }
         XCTAssertEqual(ends, 1)
@@ -204,8 +186,8 @@ final class PortableVideoEditingTests: XCTestCase {
         let rows = try gray(try pictures.frame(at: .zero).image)
         let places: [Int] = [rows[1][1], rows[8][16], rows[8][4], rows[14][16], rows[8][28]]
         XCTAssertEqual(places, [0, 255, 0, 0, 0])
-        XCTAssertNil(try FixtureMoviesFrame.first(of: movies).placed(by: shift, width: 32, height: 16))
-        XCTAssertNil(try FixtureMoviesFrame.first(of: movies).placed(by: AffineTransform(rotationByDegrees: 30), width: 4, height: 4))
+        XCTAssertNil(try movies.firstFrame().placed(by: shift, width: 32, height: 16))
+        XCTAssertNil(try movies.firstFrame().placed(by: AffineTransform(rotationByDegrees: 30), width: 4, height: 4))
     }
 
     func testTheSessionPlaysItsRangeWithoutSound() throws {
@@ -214,7 +196,7 @@ final class PortableVideoEditingTests: XCTestCase {
         XCTAssertEqual(screen.fills, true)
         XCTAssertTrue(session.playbackLayer() === screen)
         XCTAssertTrue(session.configurePlayback(composition: try XCTUnwrap(session.composition(size: CGSize(width: 16, height: 8), transform: AffineTransform()))))
-        send?(.ready(duration: 2))
+        film.getReady(2)
         session.seek(time: try time(0.5), end: try time(1.5))
         XCTAssertEqual(film.time, 0.5, accuracy: 1e-9)
         XCTAssertEqual(film.volume, 0)
@@ -222,7 +204,7 @@ final class PortableVideoEditingTests: XCTestCase {
         session.play(progress: { heard.append($0) }, ended: { ends += 1 })
         XCTAssertTrue(film.isRunning)
         XCTAssertEqual(try XCTUnwrap(heard.last), 0.5, accuracy: 1e-9)
-        film.time = 1.5
+        clock.now += 1
         let due = plans
         due.forEach { $0() }
         XCTAssertFalse(film.isRunning)
@@ -231,7 +213,7 @@ final class PortableVideoEditingTests: XCTestCase {
         session.play(progress: { heard.append($0) }, ended: { ends += 1 })
         let count = heard.count
         session.stop()
-        film.time = 1.6
+        film.seek(to: 1.6, tolerance: 0) { _ in }
         plans.forEach { $0() }
         XCTAssertEqual([heard.count, ends], [count, 1])
     }
@@ -337,14 +319,5 @@ final class PortableVideoEditingTests: XCTestCase {
             let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: asset, composition: composition, output: target(), start: 0, end: 1, maximumBytes: 1))
             XCTAssertNil(PortableVideoFileExport(request) { _, format in FixtureMovieWriter(format) })
         }
-    }
-}
-
-private enum FixtureMoviesFrame {
-    static func first(of movies: FixtureMovies) throws -> PlatformVideoFrame {
-        let reader = try XCTUnwrap(movies.openPictures(of: FixtureMovies.url("film")))
-        XCTAssertTrue(reader.seek(to: try XCTUnwrap(PlatformVideoTime(ticks: 0, timescale: 1))))
-        guard case let .next(picture) = reader.read() else { throw MediaDecodingFailure() }
-        return picture.frame
     }
 }

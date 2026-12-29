@@ -12,7 +12,6 @@ import InputView
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import Strings
 import SwiftSignalKit
 import PlatformServices
@@ -845,7 +844,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         let defaults = rules.extraSource == "iconStatus" ? PickerEmojiData.packItems(engine, reference: .iconStatusEmoji) |> take(1) : .single([])
         let topics = rules.extraSource == "forumTopic" ? PickerEmojiData.packItems(engine, reference: .iconTopicEmoji) : .single([])
         let extras = combineLatest(queue: prepareQueue, categories, effects, defaults, topics, groupPackPromise.get())
-        let peer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: engine.account.peerId)) |> map { $0?._asPeer() }
+        let peer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: engine.account.peerId))
         let account = combineLatest(queue: prepareQueue, peer, context.reactions.stateValue, recentUsedEmoji(postbox: postbox))
         let loading = catalogLoading.load(mode: mode, defersFullSet: defersFullSetUntilShown, hasLists: !rules.orderedLists.isEmpty)
 
@@ -906,7 +905,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         dataDisposable.set(makeData())
     }
 
-    private typealias Account = (peer: Peer?, reactions: AvailableReactions?, recent: RecentUsedEmoji)
+    private typealias Account = (peer: EnginePeer?, reactions: AvailableReactions?, recent: RecentUsedEmoji)
     private typealias Extras = (categories: EmojiSearchCategories?, effects: AvailableMessageEffects?, defaults: [StickerPackItem], topics: [StickerPackItem], group: PickerEmojiData.Group?)
 
     private static func frame(_ view: EmojiesInstalledView, _ featuredPacks: [FeaturedStickerPackItem], budget: Int, _ account: Account, _ extras: Extras,

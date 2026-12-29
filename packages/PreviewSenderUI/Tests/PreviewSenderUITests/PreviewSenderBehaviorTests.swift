@@ -101,10 +101,12 @@ final class PreviewSenderBehaviorTests: XCTestCase {
             mimeType: "video/mp4",
             attributes: [.Video(duration: 5, size: PixelDimensions(width: 640, height: 480), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)]
         )
-        XCTAssertFalse(canEditPreviewVideo(photo))
-        XCTAssertTrue(canEditPreviewVideo(localVideo))
-        XCTAssertFalse(canEditPreviewVideo(instantVideo))
-        XCTAssertFalse(canEditPreviewVideo(remoteVideo))
+        XCTAssertTrue(EngineMedia.image(photo).previewImage === photo)
+        XCTAssertTrue(EngineMedia.file(localVideo).previewFile === localVideo)
+        XCTAssertFalse(canEditPreviewVideo(.image(photo)))
+        XCTAssertTrue(canEditPreviewVideo(.file(localVideo)))
+        XCTAssertFalse(canEditPreviewVideo(.file(instantVideo)))
+        XCTAssertFalse(canEditPreviewVideo(.file(remoteVideo)))
     }
 
     func testAClosedWindowLeavesOnlyWhatWasSentAndTheFilesOfThePerson() throws {

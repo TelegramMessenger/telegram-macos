@@ -302,7 +302,14 @@ ZStack {
         BusyIndicator(variant: .standard).frame(width: 30, height: 30).id("search_loading")
     } else {
         if empty() {
-            Media("lottie:duck_empty").frame(width: 100, height: 100).id("empty")
+            VStack(spacing: 8, alignment: .center) {
+                Media("lottie:duck_empty").frame(width: 100, height: 100).accessibility(role: "none").id("empty")
+                if searching() {
+                    SearchEmptyWords(query: query).id("empty_label")
+                } else {
+                    Label(text: l10n("AudioPicker.Empty"), role: .secondary).textAlign(.center).padding(h: 24, top: 8).fillWidth().id("empty_label")
+                }
+            }.fillWidth()
         }
     }
 }

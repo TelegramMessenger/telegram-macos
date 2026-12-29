@@ -1,95 +1,16 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class MediaFilmTests: XCTestCase {
-    private final class Disk: PlatformMediaDecoding {
-        private final class Pictures: PlatformMediaPictureReader {
-            let reader: PlatformMediaPictureReader, sought: () -> Void
-            init(_ reader: PlatformMediaPictureReader, _ sought: @escaping () -> Void) { (self.reader, self.sought) = (reader, sought) }
-            func read() -> PlatformMediaRead<PlatformMediaPicture> { reader.read() }
-            func seek(to time: PlatformVideoTime) -> Bool {
-                sought()
-                return reader.seek(to: time)
-            }
-        }
-
-        private final class Sound: PlatformMediaSoundReader {
-            let reader: PlatformMediaSoundReader, count: (Bool) -> Void
-            init(_ reader: PlatformMediaSoundReader, _ count: @escaping (Bool) -> Void) { (self.reader, self.count) = (reader, count) }
-            func read() -> PlatformMediaRead<PlatformMediaSound> {
-                count(false)
-                return reader.read()
-            }
-            func seek(to time: PlatformVideoTime) -> Bool {
-                count(true)
-                return reader.seek(to: time)
-            }
-        }
-
-        let movies = FixtureMovies()
-        var opened = 0, pictureSeeks = 0, soundSeeks = 0, soundReads = 0
-
-        var described: (PlatformMediaContents) -> PlatformMediaContents = { $0 }
-
-        func contents(of url: URL) -> PlatformMediaContents? { movies.contents(of: url).map(described) }
-
-        func openPictures(of url: URL) -> PlatformMediaPictureReader? {
-            opened += 1
-            return movies.openPictures(of: url).map { Pictures($0) { [unowned self] in pictureSeeks += 1 } }
-        }
-
-        func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? {
-            movies.openSound(of: url, index: index).map { Sound($0) { [unowned self] in if $0 { soundSeeks += 1 } else { soundReads += 1 } } }
-        }
-    }
-
-    private final class Playback: PlatformMoviePlayback {
-        let url: URL, contents: PlatformMediaContents?, pictures: PlatformMediaPictureReader?, sound: PlatformMediaSoundReader?, screen: PlatformVideoSurface
-        var time = 0.0
-        var volume: Float = 1
-
-        init(_ decoder: PlatformMediaDecoding, _ url: URL, _ screen: PlatformVideoSurface) {
-            (self.url, contents, self.screen) = (url, decoder.contents(of: url), screen)
-            (pictures, sound) = (decoder.openPictures(of: url), decoder.openSound(of: url, index: 0))
-        }
-
-        func play() {}
-        func pause() {}
-        func close() {}
-        func setVolume(_ volume: Float) { self.volume = volume }
-
-        func seek(to seconds: Double, tolerance: Double, completion: @escaping (Bool) -> Void) {
-            time = seconds
-            guard let target = PlatformVideoTime(seconds: seconds, timescale: 600), pictures?.seek(to: target) == true, sound?.seek(to: target) != false else { return completion(false) }
-            step()
-            completion(true)
-        }
-
-        func step() {
-            if case let .next(picture)? = pictures?.read() { screen.show(picture.frame) }
-        }
-
-        func hear() -> Float? {
-            guard case let .next(part)? = sound?.read() else { return nil }
-            return part.samples.last
-        }
-    }
-
-    private final class Screen: PlatformVideoSurface {
-        var level: UInt8?
-        func show(_ frame: PlatformVideoFrame) { level = frame.planes[0] }
-        func clear() { level = nil }
-    }
-
-    private let disk = Disk()
-    private lazy var editing = PortableMediaEditing(decoder: disk, pictures: HeadlessPictures(), samples: PlatformMediaSampleMaker(
-        picture: { FixtureSample(frame: $0, time: $1) }, sound: { samples, _, rate, time in FixtureSample(frame: nil, samples: samples, rate: rate, time: time) }), openMovie: { _, _ in nil })
+    private let disk = FixtureMovies()
+    private lazy var editing = PortableMediaEditing.fixture(disk)
 
     private func movie(_ name: String = "film", _ change: (inout FixtureMovies.Movie) -> Void = { _ in }) -> URL {
         var movie = FixtureMovies.Movie(frames: 12)
         change(&movie)
-        disk.movies.movies[name] = movie
+        disk.movies[name] = movie
         return FixtureMovies.url(name)
     }
 
@@ -145,7 +66,7 @@ final class MediaFilmTests: XCTestCase {
         XCTAssertEqual(picture.transform, AffineTransform())
         XCTAssertEqual(picture.frameRate, 29.97, accuracy: 0.001)
         XCTAssertEqual([contents.sounds.count, sound.sampleRate, sound.channels], [1, 44100, 2])
-        let shown = try rest(try XCTUnwrap(film.openPictures(of: url))), own = try XCTUnwrap(disk.movies.openPictures(of: url))
+        let shown = try rest(try XCTUnwrap(film.openPictures(of: url))), own = try XCTUnwrap(disk.openPictures(of: url))
         XCTAssertTrue(own.seek(to: try time(0)))
         XCTAssertEqual(shown.map(\.frame), try rest(own).map(\.frame))
         XCTAssertEqual(shown.count, 12)
@@ -167,9 +88,7 @@ final class MediaFilmTests: XCTestCase {
             let film = try film(.url(url)), size = try XCTUnwrap(film.contents(of: url)?.picture).size
             let shown = try XCTUnwrap(try next(try XCTUnwrap(film.openPictures(of: url)))).frame
             XCTAssertEqual([shown.displaySize.width, shown.displaySize.height], [size.width, size.height])
-            let own = try XCTUnwrap(disk.movies.openPictures(of: url))
-            XCTAssertTrue(own.seek(to: try time(0)))
-            let source = try XCTUnwrap(try next(own)).frame
+            let source = try disk.firstFrame()
             if let turn {
                 XCTAssertEqual(shown.look.turn, turn)
                 XCTAssertEqual(shown.planes, source.planes)
@@ -232,11 +151,11 @@ final class MediaFilmTests: XCTestCase {
         XCTAssertEqual(try rest(reader, 1).map(\.frame.planes[0]), [level(8)])
         film.show(.plain)
         XCTAssertEqual(try rest(reader).map(\.frame.planes[0]), [9, 10, 11].map(level))
-        XCTAssertEqual([disk.opened, disk.pictureSeeks], [1, 1])
+        XCTAssertEqual([disk.opened.value, disk.pictureSeeks.value], [1, 1])
     }
 
     func testLatePicturesAreLeftOutWithoutDrawingThem() throws {
-        let url = movie(), film = try film(.url(url)), reader = try XCTUnwrap(film.openPictures(of: url)), own = try XCTUnwrap(disk.movies.openPictures(of: url))
+        let url = movie(), film = try film(.url(url)), reader = try XCTUnwrap(film.openPictures(of: url)), own = try XCTUnwrap(disk.openPictures(of: url))
         var drawn: [Double] = []
         film.show(.filter(size: nil, step: nil, renderer: nil) { picture, time in
             drawn.append(time)
@@ -271,11 +190,11 @@ final class MediaFilmTests: XCTestCase {
         XCTAssertEqual(Set(try part()), [0.125])
         film.setVolumes(muted: true, [:])
         for _ in 0 ..< 400 { XCTAssertEqual(Set(try part()), [0]) }
-        let (seeks, reads) = (disk.soundSeeks, disk.soundReads)
+        let (seeks, reads) = (disk.soundSeeks.value, disk.soundReads.value)
         film.setVolumes(muted: false, [:])
         XCTAssertEqual(Set(try part()), [0.75])
-        XCTAssertEqual(disk.soundSeeks, seeks + 2)
-        XCTAssertLessThan(disk.soundReads, reads + 12)
+        XCTAssertEqual(disk.soundSeeks.value, seeks + 2)
+        XCTAssertLessThan(disk.soundReads.value, reads + 12)
     }
 
     func testLoudAndBrokenVolumesStayInRange() throws {
@@ -380,38 +299,42 @@ final class MediaFilmTests: XCTestCase {
 
     func testThePlayerPlaysCompositionsAndShowsTheirLook() throws {
         let url = movie { $0.sounds = [(48000, 1, 1.2, { _, _ in 0.5 }), (48000, 1, 1.2, { _, _ in 0.25 })] }
-        let screen = Screen()
-        var playback: Playback?, send: ((PlatformMoviePlaybackEvent) -> Void)?
-        let player = PortableMediaPlayer(surface: screen, queue: .main, decoder: disk, pictures: HeadlessPictures(), open: { decoder, url, screen, _, events in
-            (playback, send) = (Playback(decoder, url, screen), events)
+        let screen = StandInScreen(), clock = StandInClock()
+        var playback: PortableMediaPlayerTests.Movie?
+        let player = PortableMediaPlayer(surface: screen, queue: .main, decoder: disk, pictures: HeadlessPictures(), open: { film, url, screen, _, send in
+            playback = PortableMediaPlayerTests.Movie(film, url, screen, clock, send)
             return playback
         }, schedule: { _, _ in PlatformBlockObservation {} })
+        func hear() -> Float? {
+            guard case let .next(part)? = playback?.sound?.read() else { return nil }
+            return part.samples.last
+        }
         player.load(.composition(try XCTUnwrap(editing.trimmedVideo(url: url, start: 0.3, end: 0.8, includeAudio: true))))
         XCTAssertTrue(player.isLoaded)
-        XCTAssertEqual(try XCTUnwrap(playback?.contents).duration.seconds, 0.5, accuracy: 1e-9)
-        send?(.ready(duration: 0.5))
+        XCTAssertEqual(try XCTUnwrap(playback?.film?.contents(of: MediaFilm.composed)).duration.seconds, 0.5, accuracy: 1e-9)
+        playback?.getReady(0.5)
         player.seek(to: 0.2, tolerance: 0, completion: nil)
-        XCTAssertEqual(screen.level, level(5))
+        XCTAssertEqual(screen.frame?.planes[0], level(5))
         player.load(.url(url))
-        XCTAssertNil(screen.level)
+        XCTAssertNil(screen.frame)
         XCTAssertEqual(playback?.url, url)
-        send?(.ready(duration: 1.2))
+        playback?.getReady(1.2)
         player.setVideoComposition(brighter(url))
         player.seek(to: 0.2, tolerance: 0, completion: nil)
-        XCTAssertGreaterThan(try XCTUnwrap(screen.level), level(2) + 20)
+        XCTAssertGreaterThan(try XCTUnwrap(screen.frame).planes[0], level(2) + 20)
         player.setVideoComposition(nil)
         player.seek(to: 0.2, tolerance: 0, completion: nil)
-        XCTAssertEqual(screen.level, level(2))
-        XCTAssertEqual(playback?.hear(), 0.75)
+        XCTAssertEqual(screen.frame?.planes[0], level(2))
+        XCTAssertEqual(hear(), 0.75)
         player.updateAudioVolumes(muted: false, trackVolumes: [2: 0.5, 3: 0])
-        XCTAssertEqual(playback?.hear(), 0.25)
+        XCTAssertEqual(hear(), 0.25)
         XCTAssertEqual(playback?.volume, 1)
         player.updateAudioVolumes(muted: false, trackVolumes: [2: 0, 3: 0])
         XCTAssertEqual(playback?.volume, 0)
         player.updateAudioVolumes(muted: false, trackVolumes: [2: 0])
         XCTAssertEqual(playback?.volume, 1)
         player.updateVolume(0.5)
-        XCTAssertEqual(playback?.hear(), 0.75)
+        XCTAssertEqual(hear(), 0.75)
         XCTAssertEqual(playback?.volume, 0.5)
         player.updateAudioVolumes(muted: true, trackVolumes: [:])
         XCTAssertEqual(playback?.volume, 0)

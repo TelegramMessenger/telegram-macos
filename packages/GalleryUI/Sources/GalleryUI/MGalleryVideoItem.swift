@@ -25,11 +25,7 @@ class MGalleryVideoItem: MGalleryItem {
         playback.isLoaded ? playback.mediaPlayer.videoQualityState() : nil
     }
 
-    override convenience init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize) {
-        self.init(context, entry, pagerSize, cachedData: nil)
-    }
-
-    init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize, cachedData: CachedPeerData?) {
+    init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize, cachedData: CachedPeerData? = nil) {
         playback = SVideoController(context: context, reference: entry.reference(for: entry.file!), message: entry.message, isProtected: entry.isProtected(cachedData: cachedData), isControlsLimited: entry.message?.adAttribute != nil)
         super.init(context, entry, pagerSize)
         self.cachedPeerData = cachedData
@@ -84,7 +80,7 @@ class MGalleryVideoItem: MGalleryItem {
         })
     }
 
-    private func restorePlayerIfNeeded() {
+    override func keepPlayer() {
         playbackRetention.cancelPendingRelease()
         if let timestamp = playbackRetention.restore() { playback.restorePlayer(resumeAt: timestamp) }
     }
@@ -94,7 +90,7 @@ class MGalleryVideoItem: MGalleryItem {
         pausepip()
         isPausedGlobalPlayer = APController.current(context)?.pause() ?? false
         playbackRetention.appeared()
-        restorePlayerIfNeeded()
+        keepPlayer()
         playback.play(startTime)
         playback.activate()
         startTime = 0
@@ -141,21 +137,17 @@ class MGalleryVideoItem: MGalleryItem {
     override func releaseResources() {
         releasePlayerIfDistant()
         dimensionsDisposable.set(nil)
-        releaseRequestedImage()
+        super.releaseResources()
     }
 
-    override func request(immediately: Bool) {
-        guard lockdownAllowsRequest else { return }
-        restorePlayerIfNeeded()
-        guard !hasRequested else { return }
-        hasRequested = true
+    override func load() {
         requestDimensions()
         let signal = chatMessageVideo(account: context.account, fileReference: entry.reference(for: media), scale: System.backingScale, synchronousLoad: true, noVideoCover: true)
         bindResourcePath(media.resource, extension: kMediaVideoExt)
         if media.previewRepresentations.isEmpty {
             image.set(.single(.image(nil, nil)) |> deliverOnMainQueue)
         } else {
-            publishBackingPreview(renderVideoPreview(signal, size: sizeValue))
+            publishVideoPreview(signal, size: sizeValue)
         }
         fetch()
     }

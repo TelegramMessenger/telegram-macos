@@ -1,3 +1,23 @@
 test "An owner with only a number is named by the number" {
     expect(peerTitle(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
 }
+
+test "Copy Link of a number copies a link to its owner" {
+    scenario("phone")
+    expect(last(infoSpans("[Copy Link]()")).link == "copy")
+    handle("link", args: ["copy"])
+    expectCall("ui.copy", args: ["https://t.me/+88812345678", "Copied to Clipboard"], count: 1)
+}
+
+test "Copy Link of a username copies its link" {
+    scenario("username")
+    expect(last(infoSpans("[Copy Link]()")).link == "copy")
+    handle("link", args: ["copy"])
+    expectCall("ui.copy", args: ["https://t.me/durov", "Copied to Clipboard"], count: 1)
+}
+
+test "The number in the title is copied as a number" {
+    scenario("phone")
+    handle("link", args: [""])
+    expectCall("ui.copy", args: ["+888 1234 5678", "Copied to Clipboard"], count: 1)
+}

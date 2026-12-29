@@ -72,10 +72,6 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     public var stickerSettings: StickerSettings { stickerSettingsValue.with { $0 } }
 
     public let cancelGlobalSearch: ValuePromise<Bool> = ValuePromise(ignoreRepeated: false)
-    public let globalPeerHandler: Promise<ChatLocation?> = Promise()
-    public let globalForumId: ValuePromise<PeerId?> = ValuePromise(nil, ignoreRepeated: true)
-    private let globalLocation = Atomic<ChatLocation?>(value: nil)
-    public var globalLocationId: ChatLocation? { globalLocation.with { $0 } }
     public var isInGlobalSearch = false
 
     public var layout: SplitViewState = .none {
@@ -178,9 +174,6 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         observePeer()
         observePreferences()
         observeWindow()
-
-        globalPeerHandler.set(.single(nil))
-        subscriptions.add(globalPeerHandler.get().start(next: { [globalLocation] in _ = globalLocation.swap($0) }))
     }
 
     deinit {

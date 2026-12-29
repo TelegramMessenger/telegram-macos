@@ -961,14 +961,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if let last = FastSettings.lastAgeVerification, last + 86400 > Date().timeIntervalSince1970 {
             return call.reply(["kind": "verifyAgain", "until": .int(Int(last + 86400)), "now": .int(Int(Date().timeIntervalSince1970))])
         }
-        call.waiveTimeout()
-        call.onCancel((engine.data.get(EngineItem.Configuration.App()) |> deliverOnMainQueue).start(next: { config in
-            if config.data?["need_age_video_verification"] as? Bool == true {
-                call.reply(["kind": "verify", "country": .string(config.data?["verify_age_country"] as? String ?? "")])
-            } else {
-                call.reply(["kind": "confirm"])
-            }
-        }).dispose)
+        complete(call, engine.data.get(EngineItem.Configuration.App()), value: { config in
+            guard config.data?["need_age_video_verification"] as? Bool == true else { return ["kind": "confirm"] }
+            return ["kind": "verify", "country": .string(config.data?["verify_age_country"] as? String ?? "")]
+        })
     }
 
     public func visible(_ id: PeerId, _ signal: AppDataSignal) -> AppDataSignal {
@@ -1176,7 +1172,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .giftAuctionBid: call.send("auctionBidOpened", [false])
         case .createWallet: call.send("createFailed", [.null])
         case .prepareDeposit: call.send("moved", [false, .null])
-        case .refreshSelection: hooks.context?.updateGlobalPeer()
         case .reorderFolders(let from, let to):
             _ = engine.peers.updateChatListFiltersInteractively { filters in
                 guard filters.indices.contains(from), filters.indices.contains(to) else { return filters }
@@ -1248,7 +1243,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setNightMode(let inputMode): night?.setMode(inputMode)
         case .setNightHours(let inputFrom, let inputTo): night?.setHours(inputFrom, inputTo)
         case .clearRecentSettings:
-            _ = engine.account.postbox.transaction { $0.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: []) }.startStandalone()
+            _ = engine.orderedLists.clear(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems).startStandalone()
         case .setStickerSuggestion(let inputMode):
             guard let mode = Self.suggestionModes[inputMode] else { return }
             _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
@@ -1445,16 +1440,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.loomReorderStickerPacks(namespace: namespace, ids: ids))
         case .removeArchivedStickerPack(let inputKind, let inputId):
             guard let namespace = Self.archivedNamespaces[inputKind], let id = Int64(inputId) else { return call.fail("invalid") }
-            let cached: Signal<StickerPackCollectionInfo?, NoError>
-            if let info = stickerPackInfos.with({ $0[id]?.info }) { cached = .single(info) } else {
-                cached = engine.stickers.archivedStickerPacks(namespace: namespace) |> take(1) |> map { packs in packs.first(where: { $0.info.id.id == id })?.info }
-            }
-            let engine = self.engine
-            let removal = cached |> castError(Void.self) |> mapToSignal { info -> Signal<Void, Void> in
+            let archived = engine.stickers.archivedStickerPacks(namespace: namespace) |> take(1) |> castError(Void.self) |> map { packs in packs.first(where: { $0.info.id.id == id })?.info }
+            let known = stickerPackInfos.with { $0[id]?.info }.map { Signal<StickerPackCollectionInfo?, Void>.single($0) }
+            complete(call, (known ?? archived) |> mapToSignal { [engine, archivedRefresh] info -> Signal<Void, Void> in
                 guard let info else { return .fail(Void()) }
-                return engine.stickers.removeArchivedStickerPack(info: info) |> castError(Void.self)
-            }
-            complete(call, removal |> afterCompleted { [archivedRefresh] in archivedRefresh.set(true) })
+                let removal = engine.stickers.removeArchivedStickerPack(info: info) |> filter { _ in false } |> castError(Void.self) |> afterCompleted { archivedRefresh.set(true) }
+                return removal |> then(archived |> mapToSignal { $0 == nil ? .complete() : .fail(Void()) })
+            })
         case .setGroupStickerPack(let inputPeerId, let inputId):
             guard let peerId = peerId(inputPeerId) else { return call.fail("invalid") }
             whenVisible(peerId, otherwise: { call.fail("hidden") }) { [weak self] in
@@ -1753,27 +1745,25 @@ extension LoomAppDataAccountBackend {
         guard !slots.isEmpty, slots.allSatisfy({ slot in shown.contains { $0.slot == slot && $0.peer != nil && LoomServerClock.boostIsReady(cooldownUntil: $0.cooldownUntil, now: now) } }) else {
             return call.reply(false)
         }
-        call.waiveTimeout()
-        call.onCancel((engine.peers.applyChannelBoost(peerId: target, slots: slots) |> map { $0 != nil } |> then(.single(false)) |> take(1) |> deliverOnMainQueue).start(next: { call.reply(.bool($0)) }).dispose)
+        complete(call, engine.peers.applyChannelBoost(peerId: target, slots: slots) |> map { $0 != nil } |> then(.single(false)) |> take(1), value: Value.bool)
     }
     private func applyFreeBoost(_ inputPeer: String, _ inputSlot: Int, _ call: LoomCall) {
         guard let target = peerId(inputPeer), let slot = Int32(exactly: inputSlot) else { return call.reply(.null) }
-        call.waiveTimeout()
         let peers = engine.peers
         let request = peers.applyChannelBoost(peerId: target, slots: [slot]) |> then(.single(nil)) |> take(1)
             |> mapToSignal { updated -> Signal<(ChannelBoostStatus?, MyBoostStatus?), NoError> in
                 guard let updated else { return .single((nil, nil)) }
                 return (peers.getChannelBoostStatus(peerId: target) |> then(.single(nil)) |> take(1)) |> map { ($0, updated) }
             }
-        call.onCancel((request |> deliverOnMainQueue).start(next: { boosts, myStatus in
-            guard let myStatus else { return call.reply(.null) }
+        complete(call, request, value: { boosts, myStatus in
+            guard let myStatus else { return .null }
             var fields: [String: Value] = ["slots": .list(myStatus.boosts.map { .record(["id": .int(Int($0.slot)), "peerId": $0.peer.map { .string(String($0.id.toInt64())) } ?? .null]) })]
             if let boosts {
                 fields["level"] = .int(boosts.level); fields["count"] = .int(boosts.boosts); fields["floor"] = .int(boosts.currentLevelBoosts)
                 fields["next"] = boosts.nextLevelBoosts.map(Value.int) ?? .null; fields["boosted"] = .bool(boosts.boostedByMe)
             }
-            call.reply(.record(fields))
-        }).dispose)
+            return .record(fields)
+        })
     }
     private func termsOfService() -> AppDataSignal {
         var pinned: TermsOfServiceUpdate?
@@ -1834,6 +1824,16 @@ public extension TelegramEngine {
         data.get(EngineData.Item.Peer.Peer(id: account.peerId), EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.appConfiguration)) |> map { peer, configuration in
             AccountContextInitialData(isPremium: peer?.isPremium ?? false, appConfiguration: LaunchAppConfiguration(entry: configuration))
         }
+    }
+
+    func addRecentSettingsSearchEntry<T: Codable>(id: EngineMemoryBuffer, item: T) {
+        _ = orderedLists.addOrMoveToFirstPosition(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems,
+            id: id, item: item, removeTailIfCountExceeds: 100).start()
+    }
+
+    func recentSettingsSearchKeys() -> Signal<[EngineMemoryBuffer], NoError> {
+        data.subscribe(TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems))
+        |> map { $0.map(\.id) }
     }
 
     /// For a switch whose request hides a refusal: the chat is read from the server again, false when it shows something else.

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from threading import Barrier
@@ -53,7 +54,12 @@ def window_fixture(root):
     return {"WINDOW": window, "WINDOW_WITH_APP": manifest}
 
 
-def cargo_outputs(folder, run=lambda *_, **__: None):
+def write_helper(program, content=b"helper fixture"):
+    program.write_bytes(content)
+    program.chmod(0o755)
+
+
+def cargo_outputs(folder, run=lambda *_, **__: None, *, webkit=b"webkit fixture"):
     def command(*args, **options):
         result = run(*args, **options)
         if args[:2] == ("cargo", "-vV"):
@@ -62,21 +68,127 @@ def cargo_outputs(folder, run=lambda *_, **__: None):
             target = args[args.index("--target") + 1]
             program = options["cwd"] / "target" / target / "release" / "loom-webkit"
             program.parent.mkdir(parents=True, exist_ok=True)
-            program.touch()
-            program.chmod(0o755)
+            write_helper(program, webkit)
         if "--message-format=json-render-diagnostics" not in args:
             return result
         if args[:2] == ("cargo", "build"):
-            manifest, name = options["cwd"] / "Cargo.toml", "libclient_native.a"
+            manifest, name = options["cwd"] / "Cargo.toml", "client_native.lib" if build.SYSTEM == "Windows" else "libclient_native.a"
         elif args[:2] == ("cargo", "rustc"):
-            manifest, name = args[args.index("--manifest-path") + 1], "libloom_gpui.so"
+            manifest = args[args.index("--manifest-path") + 1]
+            name = {"Linux": "libloom_gpui.so", "Darwin": "libloom_gpui.dylib", "Windows": "loom_gpui.dll"}[build.SYSTEM]
         else:
             raise AssertionError(args)
         folder.mkdir(parents=True, exist_ok=True)
         library = folder / name
         library.touch(exist_ok=True)
+        if name == "loom_gpui.dll":
+            (folder / "loom_gpui.dll.lib").write_bytes(b"gpui")
         return json.dumps({"reason": "compiler-artifact", "manifest_path": str(manifest), "filenames": [str(library)]})
     return command
+
+
+def concurrent_helpers(scene, role):
+    scene = Path(scene)
+    ready, products = scene / "scratch/helpers", scene / "products"
+    output = scene / role
+
+    def run(*command, **_):
+        assert command[:2] == ("swift", "build")
+        (scene / f"{role}-build").touch()
+        wait_for(scene / "release")
+
+    def announce(*args, **kwargs):
+        if args and str(args[0]).startswith("Waiting for the helper cache"):
+            (scene / f"{role}-waiting").touch()
+        print(*args, **kwargs)
+
+    with patch.multiple(build, HELPERS={"Fixture": ["Service"]}, SYSTEM="Linux", PROGRAM=str,
+                        GRAMMARS=scene / "grammars.dat", build_ffmpeg=lambda *_: None,
+                        fingerprints=lambda *_: {("Fixture", "Service"): "same-sources"},
+                        products=lambda *_, **__: products, forget_older=lambda *_: None, run=run), patch.object(build, "print", announce, create=True):
+        build.build_helpers(output, 1, ready, libraries=())
+
+
+def wait_for(*paths):
+    deadline = time.monotonic() + 10
+    while not any(path.exists() for path in paths):
+        if time.monotonic() >= deadline:
+            raise TimeoutError(paths)
+        time.sleep(0.01)
+
+
+class HelperCacheLockTests(unittest.TestCase):
+    def test_two_processes_publish_the_same_cache_only_once(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            scene = Path(scratch)
+            for name in ("first", "second", "products"):
+                (scene / name).mkdir()
+            write_helper(scene / "products/Service")
+            (scene / "grammars.dat").write_bytes(b"grammar fixture")
+            command = [sys.executable, "-B", "-c", "import sys; from test_build import concurrent_helpers; concurrent_helpers(*sys.argv[1:])", str(scene)]
+            processes = []
+
+            def start(name):
+                process = subprocess.Popen([*command, name], cwd=Path(__file__).parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                processes.append(process)
+                return process
+
+            try:
+                first = start("first")
+                wait_for(scene / "first-build")
+                second = start("second")
+                wait_for(scene / "second-build", scene / "second-waiting")
+                (scene / "release").touch()
+                for process in (first, second):
+                    log, _ = process.communicate(timeout=10)
+                    self.assertEqual(process.returncode, 0, log)
+                self.assertFalse((scene / "second-build").exists(), "the second process should use the published helper")
+                self.assertIn("Waiting for the helper cache", log)
+                for name in ("first", "second"):
+                    self.assertEqual((scene / name / "Service").read_bytes(), b"helper fixture")
+                self.assertEqual(stamp.saved(scene / "scratch/helpers/Service"), ["same-sources"])
+            finally:
+                (scene / "release").touch()
+                for process in processes:
+                    if process.poll() is None:
+                        process.kill()
+                    process.communicate()
+
+    def test_a_failed_transaction_releases_its_lock_and_other_caches_are_independent(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            ready = Path(scratch) / "helpers"
+            command = [sys.executable, "-B", "-c", """import sys
+from pathlib import Path
+from build import helper_cache_lock
+with helper_cache_lock(Path(sys.argv[1])):
+    print("acquired")"""]
+
+            def acquired(path):
+                result = subprocess.run([*command, str(path)], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=5, check=True)
+                self.assertEqual(result.stdout.strip(), "acquired")
+
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                with build.helper_cache_lock(ready):
+                    acquired(Path(scratch) / "other helpers")
+                    raise RuntimeError("interrupted")
+            acquired(ready)
+
+    def test_windows_lock_waits_on_contention_and_unlocks_after_use(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            ready = Path(scratch) / "helpers"
+            native = Mock(LK_NBLCK=2, LK_UNLCK=0)
+            native.locking.side_effect = [OSError(build.errno.EACCES, "locked"), None, None]
+            with patch.object(build.os, "name", "nt"), patch.dict(sys.modules, {"msvcrt": native}), patch.object(build.time, "sleep") as sleep:
+                with build.helper_cache_lock(ready):
+                    self.assertEqual(native.locking.call_count, 2)
+                self.assertEqual([call.args[1:] for call in native.locking.call_args_list], [(2, 1), (2, 1), (0, 1)])
+                sleep.assert_called_once()
+                native.locking.reset_mock()
+                native.locking.side_effect = OSError(build.errno.EIO, "bad file")
+                with self.assertRaisesRegex(OSError, "bad file"):
+                    with build.helper_cache_lock(ready):
+                        self.fail("an unexpected lock error must not be swallowed")
+                self.assertEqual(native.locking.call_count, 1)
 
 
 class BuildTests(unittest.TestCase):
@@ -512,9 +624,17 @@ class BuildTests(unittest.TestCase):
             self.helpers()
         self.assertEqual(set(asked), {(build.CALL_ENGINE / build.architecture() / "lib").as_posix()})
 
+    def test_an_empty_webkit_build_does_not_replace_the_installed_helper(self):
+        installed = self.output / "loom-webkit"
+        write_helper(installed, b"installed")
+        with patch.object(build, "run", cargo_outputs(self.output, webkit=b"")), self.assertRaisesRegex(SystemExit, "loom-webkit"):
+            build.build_webkit(self.output, 1)
+        self.assertFalse(installed.is_symlink())
+        self.assertEqual(installed.read_bytes(), b"installed")
+
     def test_helper_is_relinked_only_when_the_app_rust_bridge_is_newer(self):
         program = self.output / build.PROGRAM("PhotoService")
-        program.touch(0o755)
+        write_helper(program)
         bridge = self.root / "rust/app/build" / stamp.NAME
         self.write("rust/app/build/" + stamp.NAME, "one")
         newer = int(program.stat().st_mtime) + 10
@@ -553,6 +673,29 @@ class BuildTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "older: FilmService[.] Run build.py once without it"):
             self.check()
 
+    def test_only_app_holds_the_helper_lock_from_validation_to_placement(self):
+        events = []
+
+        @contextlib.contextmanager
+        def lock(ready):
+            self.assertEqual(ready, self.ready)
+            events.append("lock")
+            try:
+                yield
+            finally:
+                events.append("unlock")
+
+        def step(name):
+            def call(*_, **__):
+                self.assertEqual(events[0], "lock")
+                self.assertNotIn("unlock", events)
+                events.append(name)
+            return call
+
+        with patch.multiple(build, helper_cache_lock=lock, check_helpers=step("check"), place_helpers=step("place")):
+            self.build_program("--only-app")
+        self.assertEqual(events, ["lock", "check", "place", "unlock"])
+
     @patch.dict(os.environ)
     def test_only_app_rejects_helpers_if_the_call_engine_changed_during_the_build(self):
         calls = self.root / "core-xprojects/calls/build"
@@ -562,7 +705,6 @@ class BuildTests(unittest.TestCase):
         self.write(active / stamp.NAME, "libraries\nengine-a\n")
         self.write(active / "SHA256SUMS", "sums")
         self.write(other / stamp.NAME, "other")
-        self.write("lib/loom_gpui.dll.lib", "gpui")
         arguments = ["build.py", "--only-app", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent)]
 
         def start(change, expected, early=False):
@@ -670,7 +812,6 @@ class BuildTests(unittest.TestCase):
 
     def build_program(self, *options):
         arguments = ["build.py", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent), *options]
-        self.write("lib/loom_gpui.dll.lib", "gpui")
         self.built.clear()
         build.tracked.cache_clear()
         helper = build.run
@@ -687,7 +828,7 @@ class BuildTests(unittest.TestCase):
                 patch.multiple(build, run=cargo_outputs(self.ready.parent, run), call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
                                app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
                                build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
-                               build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda _: [],
+                               build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda *_: [],
                                inputs=lambda *_: "same", native_builds=lambda _: []):
             build.main()
         return self.built
@@ -1686,7 +1827,7 @@ class CallPreflightTests(unittest.TestCase):
     def test_mac_passes_the_preflight_without_any_call_engine(self):
         arguments = ["build.py", "--engine", str(self.root / "engine")]
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(build, "SYSTEM", "Darwin"), \
-             patch.object(build, "files", lambda engine: []), patch.object(build, "copy_data", lambda *_, **__: None), \
+             patch.object(build, "files", lambda *_: []), patch.object(build, "copy_data", lambda *_, **__: None), \
              patch.object(build, "copy_plane", lambda output: None), patch.object(build.mac, "bundle", lambda *_, **__: self.output), \
              contextlib.redirect_stdout(io.StringIO()):
             build.main()
@@ -1894,7 +2035,9 @@ class FfmpegPreflightTests(unittest.TestCase):
                 checkout = self.root / name
                 self.write(checkout / "packages/Loom/Devkit/gpui/Cargo.toml")
                 self.write(checkout / "third-party/widget-sandbox/Package.swift")
-                self.write(checkout / "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h")
+                for path in ("submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/submodules/README.md",
+                             "submodules/telegram-ios/third-party/td/td/CMakeLists.txt", *requirements.mac_libraries()):
+                    self.write(checkout / path)
                 services = checkout / "packages/PlatformServices"
                 services.mkdir()
                 literal = json.dumps(services.as_posix(), ensure_ascii=False)

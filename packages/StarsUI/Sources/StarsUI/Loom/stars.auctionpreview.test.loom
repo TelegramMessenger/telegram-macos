@@ -151,3 +151,38 @@ test "a cancelled opening of the auction is no refusal" {
     expectCall("navigate.giftAuction", count: 1)
     expectCall("ui.toast", count: 0)
 }
+
+test "a prepared gift closes the window with the answer" {
+    scenario("prepared")
+    set(prepareSelfGift: true)
+    handle("primary")
+    expectCall("gifts.prepareUpgrade", count: 1)
+    expectCall("ui.done", args: ["prepared"], count: 1)
+    expectCall("ui.toast", count: 0)
+}
+
+test "a gift that couldn't be prepared keeps the window, says so and gives the button back" {
+    scenario("refused")
+    set(prepareSelfGift: true)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expect(!joining && button.loading == nil)
+    handle("primary")
+    expectCall("gifts.prepareUpgrade", count: 2)
+}
+
+test "bought gifts open when they came" {
+    scenario("prepared")
+    handle("link", args: ["acquired"])
+    expectCall("ui.modal", count: 1)
+    expectCall("ui.toast", count: 0)
+}
+
+test "bought gifts that couldn't be loaded say so instead of an empty list" {
+    scenario("refused")
+    handle("link", args: ["acquired"])
+    expectCall("ui.modal", count: 0)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expect(!opening)
+}

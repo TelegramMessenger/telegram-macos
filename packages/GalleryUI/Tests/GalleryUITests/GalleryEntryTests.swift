@@ -218,7 +218,11 @@ final class GalleryEntryTests: XCTestCase {
         }
         XCTAssertEqual(shown([0], selected: 0), 0)
         XCTAssertEqual(shown([0, 1, 2], selected: 1), 1)
+        var ends: [Bool] = []
+        gallery.pager.boundaryReached = { ends.append($0) }
+        for turn in [gallery.pager.prev, gallery.pager.prev, gallery.pager.next, gallery.pager.next] { turn() }
         gallery.pager.next()
+        XCTAssertEqual(ends, [true, false])
         XCTAssertEqual(shown([0, 1, 2], selected: 1), 2)
         XCTAssertEqual(shown([0, 2], selected: 0), 2)
         XCTAssertEqual(shown([0], selected: 0), 0)

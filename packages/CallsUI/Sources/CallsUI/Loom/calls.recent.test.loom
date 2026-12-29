@@ -131,6 +131,13 @@ test "an outgoing callback updates the grouped call status" {
     expect(callStatus(callPresentation(data.calls[0]), false, 0, "Group", "Missed", "Outgoing", "Incoming") == "Outgoing")
 }
 
+test "only a call you made has the icon of an outgoing call" {
+    expect(callIcon(callPresentation(["action": ["kind": "phone"], "incoming": false])) == "icon.callOutgoing")
+    expect(callIcon(callPresentation(["action": ["kind": "phone"], "incoming": true])) == "")
+    expect(callIcon(callPresentation(["action": ["kind": "phone", "discardReason": 0], "incoming": true])) == "")
+    expect(callIcon(callPresentation(["action": ["kind": "conference"], "firstIncoming": true])) == "")
+}
+
 test "a grouped incoming busy call cannot be both missed and outgoing" {
     set(data: ["ready": true, "calls": [["id": "b", "action": ["kind": "phone", "discardReason": 3],
         "messageIds": ["a", "b"], "firstIncoming": false, "incoming": true]]])

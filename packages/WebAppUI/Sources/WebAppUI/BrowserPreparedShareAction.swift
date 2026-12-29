@@ -1,7 +1,6 @@
 import PlatformServices
 import AppAnalytics
 import MiniAppSecurity
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -30,7 +29,7 @@ final class BrowserPreparedShareAction {
         return self.generation == generation
     }
 
-    func open(context: any AccountContextProtocol, bot: Peer, id: String, window: PlatformWindow, analyticsContext: AnalyticsContext, canPresent: @escaping () -> Bool, completion: @escaping (MiniAppAnswer.ShareFailure?) -> Void) {
+    func open(context: any AccountContextProtocol, bot: EnginePeer, id: String, window: PlatformWindow, analyticsContext: AnalyticsContext, canPresent: @escaping () -> Bool, completion: @escaping (MiniAppAnswer.ShareFailure?) -> Void) {
         guard !active, !id.isEmpty else { return }
         generation &+= 1; let generation = self.generation; active = true
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(peerId: bot.id)
@@ -53,7 +52,7 @@ final class BrowserPreparedShareAction {
             let origin = origin.restricting(peerId: preparedMessage.botId)
             let presentation = origin.beginPresentation(); defer { presentation.end() }
             journey.metadataReady()
-            let share = WebbotShareMessage(context: context, bot: EnginePeer(bot), message: preparedMessage, window: window, origin: origin, journey: journey)
+            let share = WebbotShareMessage(context: context, bot: bot, message: preparedMessage, window: window, origin: origin, journey: journey)
             guard let preview = LoomScreens.modal("webapp.sharemessage", context: context,
                 native: ["share": share, "analyticsContext": origin], onResult: { [weak self] result in
                 guard let self, self.finish(generation), canPresent() else { return }
