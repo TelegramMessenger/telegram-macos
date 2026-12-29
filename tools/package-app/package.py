@@ -281,16 +281,27 @@ esac
 for helper in add-to-menu uninstall @FILES@; do
     [ -f "$here/$helper" ] && [ ! -L "$here/$helper" ] || { echo "$here/$helper is not a regular uninstall file" >&2; exit 1; }
 done
-manifest=$(sed 's/\r$//' "$here/@FILES@") || exit 1
+cr=$(printf '\r')
+manifest=$(LC_ALL=C sed "s/$cr$//" "$here/@FILES@") || exit 1
 while IFS= read -r listed; do
     case $listed in
-        ''|add-to-menu|uninstall|@FILES@) ;;
-        /*|.|..|./*|*/./*|../*|*/../*|*/..) echo "$here/$listed is not a relative package path" >&2; exit 1 ;;
+        ''|add-to-menu|uninstall|@FILES@) continue ;;
     esac
+    remaining=${listed%/}
+    case /$remaining/ in
+        *//*|*/./*|*/../*) echo "$here/$listed is not a relative package path" >&2; exit 1 ;;
+    esac
+    parent=$here
+    while [ "$remaining" != "${remaining#*/}" ]; do
+        parent=$parent/${remaining%%/*}
+        [ ! -L "$parent" ] || { echo "$parent is a symbolic-link directory" >&2; exit 1; }
+        remaining=${remaining#*/}
+    done
+    target=$parent/$remaining
+    [ ! -L "$target" ] || { echo "$target is a symbolic link" >&2; exit 1; }
     case $listed in
-        ''|add-to-menu|uninstall|@FILES@) ;;
-        */) directory=${listed%/}; [ ! -L "$here/$directory" ] || { echo "$here/$directory is a symbolic-link directory" >&2; exit 1; } ;;
-        *) [ ! -L "$here/$listed" ] || { echo "$here/$listed is a symbolic link" >&2; exit 1; }; [ ! -e "$here/$listed" ] || [ -f "$here/$listed" ] || { echo "$here/$listed is not a regular package file" >&2; exit 1; } ;;
+        */) [ ! -e "$target" ] || [ -d "$target" ] || { echo "$target is not a package directory" >&2; exit 1; } ;;
+        *) [ ! -e "$target" ] || [ -f "$target" ] || { echo "$target is not a regular package file" >&2; exit 1; } ;;
     esac
 done <<EOF
 $manifest
@@ -581,7 +592,7 @@ def list_files(output):
     manifest = output / FILES
     names = [path.relative_to(output).as_posix() + ("/" if path.is_dir() else "")
              for path in sorted(output.rglob("*"), reverse=True) if path != manifest]
-    if any("\n" in name for name in names):
+    if any("\n" in name or name.endswith("\r") for name in names):
         sys.exit("a package file name contains a line break, which uninstall cannot represent")
     fd, temporary = tempfile.mkstemp(prefix=f".{FILES}.", dir=output)
     temporary = Path(temporary)

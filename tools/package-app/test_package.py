@@ -2142,6 +2142,27 @@ int main(int argc, char **argv) {
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertFalse(self.output.exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_checks_parent_directories_missing_from_the_manifest(self):
+        entry = self.installed()
+        outside = self.put("outside/nested/item")
+        self.link("Telegram for Linux/lib/extra", "outside")
+        for path in ("lib/extra/nested/item", "lib/extra/nested/"):
+            with self.subTest(path=path):
+                (self.output / package.FILES).write_text(f"Telegram\n{path}\n")
+                result = self.script("uninstall")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("symbolic-link directory", result.stderr)
+                self.assertTrue(entry.exists() and (self.output / "Telegram").exists())
+                self.assertEqual(outside.read_bytes(), b"x")
+
+    @unittest.skipUnless(sys.platform == "linux", "a package manifest for Linux")
+    def test_uninstall_manifest_refuses_a_file_ending_in_a_carriage_return(self):
+        self.put("output/name\r")
+        with self.assertRaisesRegex(SystemExit, "package file name contains a line break"):
+            package.list_files(self.output)
+        self.assertFalse((self.output / package.FILES).exists())
+
     @unittest.skipUnless(sys.platform == "linux", "a package manifest for Linux")
     def test_uninstall_removes_files_from_a_crlf_manifest(self):
         self.installed()
