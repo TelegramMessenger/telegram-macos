@@ -146,7 +146,7 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(center.categories.first?.reply?.placeholder, "Write a reply")
     }
 
-    func testASavedSoundIsFetchedBeforeTheNotificationPlaysIt() {
+    func testASavedSoundIsFetchedBeforeTheNotificationPlaysIt() throws {
         let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: 7, accessHash: 0, size: 3, fileReference: nil, fileName: nil), key = ValueBoxKey(MemoryBuffer(data: Data(count: 8)))
         let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 7), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mp4", size: 3, attributes: [], alternativeRepresentations: [])
         let saved = TelegramPeerNotificationSettings(muteState: .default, messageSound: .cloud(fileId: 7), displayPreviews: .default, storySettings: .default), ann = ann.id, mediaBox = offline.account.postbox.mediaBox
@@ -166,6 +166,12 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(center.posted.count, 0)
         loading?.putNext(.dataPart(resourceOffset: 0, data: Data([1, 2, 3]), range: 0 ..< 3, complete: true))
         XCTAssertEqual(shown().first?.soundName, "Played \(mediaBox.resourceStoragePath(resource))")
+        mediaBox.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
+        mediaBox.encryptWrites = true
+        mediaBox.storeResourceData(MediaResourceId("protected"), data: Data([4, 5, 6]), synchronous: true)
+        let stored = try XCTUnwrap(mediaBox.completedResourceStoragePath(id: MediaResourceId("protected"))), copies = root.appendingPathComponent("copies"), copy = copies.path + "/notification-sounds/" + (stored as NSString).lastPathComponent
+        XCTAssertEqual([notificationToneFilePath(stored, container: nil), notificationToneFilePath(stored, container: copies), notificationToneFilePath(stored, container: copies), notificationToneFilePath(root.path + "/absent", container: copies)], [nil, copy, copy, root.path + "/absent"])
+        XCTAssertEqual([FileManager.default.contents(atPath: copy), MediaBoxContent.read(path: stored), FileManager.default.contents(atPath: stored)].map { $0 == Data([4, 5, 6]) }, [true, true, false])
     }
 
     func testAMessageThatMustNotDisturbIsNotShown() {
