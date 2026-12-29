@@ -1819,12 +1819,16 @@ int main(int argc, char **argv) {
         manifest = self.output / package.FILES
         original = manifest.read_bytes()
 
-        def interrupted(path, text, *args, **kwargs):
-            with path.open("w", encoding=kwargs.get("encoding")) as file:
-                file.write(text[:8])
-            raise OSError("disk full")
+        @contextlib.contextmanager
+        def interrupted(fd, mode):
+            with open(fd, mode) as file:
+                def write(text):
+                    file.write(text[:8])
+                    raise OSError("disk full")
 
-        with patch.object(Path, "write_text", interrupted), self.assertRaisesRegex(OSError, "disk full"):
+                yield MagicMock(write=write)
+
+        with patch.object(os, "fdopen", interrupted), self.assertRaisesRegex(OSError, "disk full"):
             package.list_files(self.output)
 
         self.assertEqual(manifest.read_bytes(), original)
