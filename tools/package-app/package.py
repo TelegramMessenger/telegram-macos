@@ -952,13 +952,13 @@ def system_folder():
     return Path(os.environ["SYSTEMROOT"], "System32")
 
 
-def copy_swift_libraries(output, architecture, swift_folders):
+def copy_swift_libraries(output, architecture, swift_folders, *, copy=shutil.copy2):
     core = matching(swift_folders, "swiftCore.dll", architecture)
     if core is None:
         sys.exit(f"swiftCore.dll for {architecture} is in none of these folders: {', '.join(map(str, swift_folders)) or 'PATH is empty'}. Install the {architecture} Swift toolchain with its runtime and open a new terminal")
     for library in core.parent.glob("*.dll"):
         if architecture_of(library) == architecture:
-            shutil.copy2(library, output)
+            copy(library, output / library.name)
     return core
 
 
