@@ -54,7 +54,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         "bot": .bool(false), "channel": .bool(false), "profile": .bool(false),
         "mode": .null, "hasSearchablePage": .bool(false), "searching": .bool(false),
         "storySelecting": .bool(false), "hasMessageSelection": .bool(false), "selected": .null,
-        "reporting": .bool(false), "canDelete": .bool(false), "canForward": .bool(false),
+        "canDelete": .bool(false), "canForward": .bool(false),
         "counts": .list([]),
     ]
     private var started = false
@@ -357,14 +357,12 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private struct Selection: Equatable {
         let ids: Set<EngineMessage.Id>?
         let isSelecting: Bool
-        let isReporting: Bool
         let canDelete: Bool
         let canForward: Bool
 
         init(_ presentation: ChatPresentationInterfaceState) {
             ids = presentation.selectionState?.selectedIds
             isSelecting = presentation.isSelecting
-            isReporting = presentation.reportMode != nil
             (canDelete, canForward) = presentation.canInvokeBasicActions
         }
     }
@@ -381,7 +379,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         set([
             "hasMessageSelection": .bool(selection.ids != nil),
             "selected": selection.ids.map { .int($0.count) } ?? .null,
-            "reporting": .bool(selection.isReporting),
             "canDelete": .bool(selection.canDelete),
             "canForward": .bool(selection.canForward),
         ])
