@@ -4,11 +4,11 @@ meta acceptsFocus = false
 
 import "./stars.gift.message.loom"
 import text
+import theme
 
 state width = 340
 state info = nil
-state flat = false
-state measuredHeight = 0
+state tones = [0, 1] from theme.components(["listBackground", "background"])
 
 func card(value, w, plain) {
     let spans = value == nil ? [] : originalInfoSpans(value)
@@ -19,8 +19,4 @@ func card(value, w, plain) {
         "textWidth": size[0], "textHeight": size[1], "spans": spans, "accessibility": join(map(spans, s => s.text), "")]
 }
 
-on measure(value, w) {
-    measuredHeight = card(value, w, false).cardHeight
-}
-
-GiftOriginalDetailsCard(width: width, footer: card(info, width, flat))
+GiftOriginalDetailsCard(width: width, footer: card(info, width, tones[0] == tones[1]))

@@ -87,8 +87,7 @@ package = Package(
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/StarsUITests",
-            exclude: portableOnly ? ["PaymentsUI/CardTokenRedirectTests.swift", "PaymentsUI/PaymentWebKitTests.swift",
-                                     "StarGiftOriginalDetailsFooterTests.swift"] : []),
+            exclude: portableOnly ? ["PaymentsUI/CardTokenRedirectTests.swift", "PaymentsUI/PaymentWebKitTests.swift"] : []),
     ]
 )
 }
