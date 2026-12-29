@@ -207,3 +207,12 @@ test "a bot for selected chats without any can be disconnected" {
     expectCall("ui.shake", count: 0)
     expectCall("business.setChatbot", args: [nil], count: 1)
 }
+
+test "a click on the text of Manage Stories switches it like its switch" {
+    scenario("connected")
+    set(cfg: [...cfg, "rights": ["reply"]], changed: false)
+    tap("stories")
+    expect(cfg.rights == ["reply", "stories"] && changed)
+    tap("stories")
+    expect(cfg.rights == ["reply"])
+}

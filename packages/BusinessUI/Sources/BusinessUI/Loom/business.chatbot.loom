@@ -324,7 +324,7 @@ SettingsPage(ready: cfg.ready, sections: [
                 Row(id: "stories") {
                     RowTitle(text: l10n("Business.ChatBot.ManageStories")); Spacer()
                     Switch(on: contains(cfg.rights, "stories")).controlled().onChange { emit("right", "stories") }
-                }
+                }.onTap { emit("right", "stories") }
             }
         }
     }
