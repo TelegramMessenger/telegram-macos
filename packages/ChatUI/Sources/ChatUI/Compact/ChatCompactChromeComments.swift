@@ -102,7 +102,9 @@ extension ChatCompactChrome {
         return true
     }
 
-    static func openComments(_ comments: Comments, interaction: ChatInteraction) {
+    static func openComments(_ comments: Comments?, interaction: ChatInteraction?) -> Bool {
+        guard let comments, let interaction else { return false }
         interaction.openReplyThread(comments.messageId, true, false, .comments(origin: comments.messageId))
+        return true
     }
 }

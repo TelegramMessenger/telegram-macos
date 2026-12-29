@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 extension SearchMessagesLocation {
@@ -13,19 +12,19 @@ extension SearchMessagesLocation {
     }
 }
 
-package func searchMessagePeer(_ message: Message, target: SearchControllerTarget, accountPeerId: PeerId) -> (RenderedPeer, PeerId?) {
-    var peer = RenderedPeer(message: message)
+package func searchMessagePeer(_ message: EngineRawMessage, target: SearchControllerTarget, accountPeerId: EnginePeer.Id) -> (EngineRenderedPeer, EnginePeer.Id?) {
+    var peer = EngineRenderedPeer(message: EngineMessage(message))
     if let group = message.peers[message.id.peerId] as? TelegramGroup, let migrationReference = group.migrationReference {
         if let channelPeer = message.peers[migrationReference.peerId] {
-            peer = RenderedPeer(peer: channelPeer)
+            peer = EngineRenderedPeer(peer: EnginePeer(channelPeer))
         }
     }
     guard case .savedMessages = target else { return (peer, nil) }
-    let sourcePeerId = message.threadId.map(PeerId.init) ?? message.sourceReference?.messageId.peerId ?? message.forwardInfo?.source?.id ?? message.forwardInfo?.author?.id ?? (message.forwardInfo == nil ? accountPeerId : PeerId(anonymousSavedMessagesId))
+    let sourcePeerId = message.threadId.map(EnginePeer.Id.init) ?? message.sourceReference?.messageId.peerId ?? message.forwardInfo?.source?.id ?? message.forwardInfo?.author?.id ?? (message.forwardInfo == nil ? accountPeerId : EnginePeer.Id(anonymousSavedMessagesId))
     if let sourcePeer = message.peers[sourcePeerId] {
-        peer = RenderedPeer(peer: sourcePeer)
+        peer = EngineRenderedPeer(peer: EnginePeer(sourcePeer))
     } else if sourcePeerId.isAnonymousSavedMessages {
-        peer = RenderedPeer(peer: TelegramUser(id: sourcePeerId, accessHash: nil, firstName: nil, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
+        peer = EngineRenderedPeer(peer: EnginePeer(TelegramUser(id: sourcePeerId, accessHash: nil, firstName: nil, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)))
     }
     return (peer, sourcePeerId)
 }
@@ -43,13 +42,13 @@ public struct SearchTags: Hashable {
         case bots
         case globalPosts
     }
-    public let messageTags: MessageTags?
-    public let peerTag: PeerId?
+    public let messageTags: EngineMessage.Tags?
+    public let peerTag: EnginePeer.Id?
     public let listType: ListType?
     public let text: String?
     public let publicPosts: Bool
     public let myMessages: Bool
-    public init(messageTags: MessageTags?, peerTag: PeerId?, listType: ListType? = nil, text: String? = nil, publicPosts: Bool = false, myMessages: Bool = false) {
+    public init(messageTags: EngineMessage.Tags?, peerTag: EnginePeer.Id?, listType: ListType? = nil, text: String? = nil, publicPosts: Bool = false, myMessages: Bool = false) {
         self.messageTags = messageTags
         self.peerTag = peerTag
         self.listType = listType
@@ -68,7 +67,7 @@ public struct SearchTags: Hashable {
         case nil: return value.scope
         }
     }
-    public func location(_ value: SearchControllerMessaagesSourceValue, allowPaidStars: Int64? = nil, communityId: PeerId? = nil) -> SearchMessagesLocation {
+    public func location(_ value: SearchControllerMessaagesSourceValue, allowPaidStars: Int64? = nil, communityId: EnginePeer.Id? = nil) -> SearchMessagesLocation {
         if let peerTag {
             return .peer(peerId: peerTag, fromId: nil, tags: messageTags, reactions: nil, threadId: nil, minDate: nil, maxDate: nil)
         }
@@ -149,10 +148,10 @@ public enum SearchControllerMessaagesSourceValue: String {
 }
 
 package enum SearchControllerTarget {
-    case common(PeerGroupId)
-    case forum(PeerId)
-    case savedMessages(PeerId)
-    case community(PeerId)
+    case common(EnginePeerGroupId)
+    case forum(EnginePeer.Id)
+    case savedMessages(EnginePeer.Id)
+    case community(EnginePeer.Id)
     package var isForum: Bool {
         switch self {
         case .forum, .savedMessages: return true

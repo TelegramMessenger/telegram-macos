@@ -84,6 +84,7 @@ struct PDFLexer {
             return .string(value)
         case 0x3C:
             if at + 1 < end, bytes[at + 1] == 0x3C { return readDictionary(depth) }
+            at += 1
             let value = readHex()
             made += value.count / 24
             return .string(value)
@@ -139,14 +140,14 @@ struct PDFLexer {
         var name: [UInt8] = []
         while at < end, !Self.isSpace(bytes[at]), !Self.isDelimiter(bytes[at]) {
             if bytes[at] == 0x23, at + 2 < end, let high = Self.hex(bytes[at + 1]), let low = Self.hex(bytes[at + 2]) {
-                name.append(high << 4 | low)
+                if name.count < Self.longestName { name.append(high << 4 | low) }
                 at += 3
             } else {
-                name.append(bytes[at])
+                if name.count < Self.longestName { name.append(bytes[at]) }
                 at += 1
             }
         }
-        return String(decoding: name.prefix(Self.longestName), as: UTF8.self)
+        return String(decoding: name, as: UTF8.self)
     }
 
     private mutating func readString() -> [UInt8] {
@@ -189,8 +190,7 @@ struct PDFLexer {
         return value
     }
 
-    private mutating func readHex() -> [UInt8] {
-        at += 1
+    mutating func readHex() -> [UInt8] {
         var value: [UInt8] = [], high: UInt8?
         while at < end, bytes[at] != 0x3E {
             if let digit = Self.hex(bytes[at]) {

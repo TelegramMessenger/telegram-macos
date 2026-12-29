@@ -15,12 +15,6 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
 
     private lazy var settings = temporaryFolder("proxy-changes-")
 
-    private func write(_ name: String, _ text: String, options: Data.WritingOptions = .atomic) throws {
-        let file = settings.appendingPathComponent(name)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: file, options: options)
-    }
-
     private func proxy(_ bus: PortalProxyBus?) -> LinuxSystemProxy {
         LinuxSystemProxy(bus: bus, environment: { [settings] in ["XDG_CONFIG_HOME": settings.path] })
     }
@@ -36,18 +30,18 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
     }
 
     func testTheSettingsOfGnomeAndKDEAreFollowed() throws {
-        try write("dconf/user", "one")
+        try writeFixture("one", to: "dconf/user", in: settings, options: .atomic)
         for (name, options) in [("dconf/user", .atomic), ("dconf/user", []), ("kioslaverc", .atomic), ("kioslaverc", [])] as [(String, Data.WritingOptions)] {
-            try reports(true, of: proxy(Bus())) { try write(name, options.isEmpty ? "third" : "another", options: options) }
+            try reports(true, of: proxy(Bus())) { try writeFixture(options.isEmpty ? "third" : "another", to: name, in: settings, options: options) }
         }
     }
 
     func testTheFirstSettingOfANewComputerIsNotLost() throws {
-        try reports(true, of: proxy(Bus())) { try write("dconf/user", "first") }
+        try reports(true, of: proxy(Bus())) { try writeFixture("first", to: "dconf/user", in: settings, options: .atomic) }
     }
 
     func testOtherFilesAreNotReported() throws {
-        try reports(false, of: proxy(Bus())) { try write("monitors.xml", "one") }
+        try reports(false, of: proxy(Bus())) { try writeFixture("one", to: "monitors.xml", in: settings, options: .atomic) }
     }
 
     func testNothingIsFollowedWithoutTheDesktop() {
@@ -58,7 +52,7 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
         let report = expectation(description: "report")
         report.isInverted = true
         try XCTUnwrap(proxy(Bus()).observeSettings { report.fulfill() }).cancel()
-        try write("kioslaverc", "one")
+        try writeFixture("one", to: "kioslaverc", in: settings, options: .atomic)
         wait(for: [report], timeout: 0.5)
     }
 
@@ -73,7 +67,7 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
         }
         wait(for: [used], timeout: 5)
         bus.answer(["direct://"])
-        try write("dconf/user", "none")
+        try writeFixture("none", to: "dconf/user", in: settings, options: .atomic)
         wait(for: [left], timeout: 5)
         observation.cancel()
     }

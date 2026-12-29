@@ -24,7 +24,6 @@ package enum WebAppBridgeSecurity {
     """
 
     package static func worksWhileHidden(_ event: String) -> Bool { var r = miniAppCall(41) { $0.str(event) }; return r?.bool() ?? false }
-    static func isSensitive(_ event: String) -> Bool { var r = miniAppCall(24) { $0.str(event) }; return r?.bool() ?? false }
     package static func origin(url: URL) -> String? { origin(scheme: url.scheme, host: url.host, port: url.port) }
     package static func origin(scheme: String?, host: String?, port: Int?) -> String? {
         var r = miniAppCall(25) { $0.optStr(scheme); $0.optStr(host); $0.optI64(port.map(Int64.init)) }; return r?.optStr()

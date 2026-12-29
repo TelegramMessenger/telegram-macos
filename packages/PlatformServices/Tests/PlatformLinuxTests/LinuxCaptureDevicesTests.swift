@@ -15,9 +15,7 @@ final class LinuxCaptureDevicesTests: XCTestCase {
     }
 
     private func write(_ text: String, to path: String) throws {
-        let file = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: file, options: .atomic)
+        try writeFixture(text, to: path, in: root, options: .atomic)
     }
 
     private func addNode(_ number: Int, _ name: String, at device: String, index: Int = 0, capabilities: String? = nil) throws {

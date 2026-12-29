@@ -39,7 +39,7 @@ final class PremiumFeatureNativeControl: LoomFixedControl {
 
     func play(context: any AccountContextProtocol, file: TelegramMediaFile?) {
         guard let video = file else { return }
-        let mediaPlayer = MediaPlayer(postbox: context.account.postbox, userLocation: .other, userContentType: .video, reference: .standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true, appliesContentFilter: false)
+        let mediaPlayer = MediaPlayer(engine: context.engine, userLocation: .other, userContentType: .video, reference: .standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true, appliesContentFilter: false)
         mediaPlayer.attachPlayerView(videoView)
         mediaPlayer.play()
         mediaPlayer.actionAtEnd = .loop(nil)

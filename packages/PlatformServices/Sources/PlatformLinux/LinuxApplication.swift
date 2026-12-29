@@ -20,7 +20,9 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
     }
 
     public override func runLoop() {
+        #if os(Linux)
         LinuxEndSignals.follow { [weak self] in self?.terminate() }
+        #endif
         badgeDidChange()
         host.run(self)
     }

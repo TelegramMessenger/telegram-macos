@@ -83,8 +83,8 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
         }
 
         self.partStore = HLSNativePartStore(engine: engine, files: qualities.files, readTiming: readTiming)
-        self.environment = HLSNativeEnvironment(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: qualities.files, partStore: self.partStore)
-        self.playlistLoader = HLSNativePlaylistLoader(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: qualities.files, startLevel: self.preloadLevel)
+        self.environment = HLSNativeEnvironment(engine: engine, userLocation: userLocation, files: qualities.files, partStore: self.partStore)
+        self.playlistLoader = HLSNativePlaylistLoader(engine: engine, userLocation: userLocation, files: qualities.files, startLevel: self.preloadLevel)
         self.controller = HLSPlaybackController(levels: levels, preloadLevel: self.preloadLevel, environment: self.environment)
         self.playerSource = HLSNativePlayerSource()
 
@@ -358,7 +358,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
     }
 
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
-        player.actionAtEnd = value.chunkAction
+        player.actionAtEnd = value
     }
 
     func setBaseRate(_ baseRate: Double) {

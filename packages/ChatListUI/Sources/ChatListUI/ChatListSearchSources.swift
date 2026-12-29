@@ -1,7 +1,6 @@
 import ChatModeTypes
 import Foundation
 import InputDataUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -20,16 +19,16 @@ struct SearchRawOutput {
 }
 
 private extension ChatListSearchPayload {
-    mutating func record(_ peer: Peer, rendered: RenderedPeer? = nil) {
+    mutating func record(_ peer: EngineRawPeer, rendered: EngineRenderedPeer? = nil) {
         allPeers.append(peer)
         peersById[peer.id.toInt64()] = peer
         guard let rendered else { return }
         renderedPeersById[rendered.peerId.toInt64()] = rendered
-        if let main = rendered.chatOrMonoforumMainPeer, main.id != peer.id { allPeers.append(main) }
+        if let main = rendered.chatOrMonoforumMainPeer?._asPeer(), main.id != peer.id { allPeers.append(main) }
     }
 
-    mutating func plain(_ peer: Peer, subscribers: Int? = nil, storyStats: PeerStoryStats? = nil, rendered: RenderedPeer? = nil) -> Value {
-        record(peer, rendered: rendered ?? RenderedPeer(peer: peer))
+    mutating func plain(_ peer: EngineRawPeer, subscribers: Int? = nil, storyStats: EnginePeerStoryStats? = nil, rendered: EngineRenderedPeer? = nil) -> Value {
+        record(peer, rendered: rendered ?? EngineRenderedPeer(peer: EnginePeer(peer)))
         return ChatListSearchRaw.peer(peer, storyStats: storyStats, subscribers: subscribers)
     }
 
@@ -41,14 +40,15 @@ private extension ChatListSearchPayload {
         })
     }
 
-    mutating func messages(_ result: SearchMessagesResult, target: SearchControllerTarget, accountPeerId: PeerId, threadInfo: [MessageId: MessageHistoryThreadData], collect: Int = .max) -> Value {
+    mutating func messages(_ result: SearchMessagesResult, target: SearchControllerTarget, accountPeerId: EnginePeer.Id, threadInfo: [EngineMessage.Id: MessageHistoryThreadData], collect: Int = .max) -> Value {
         for message in result.messages.prefix(collect) {
             let (renderedPeer, _) = searchMessagePeer(message, target: target, accountPeerId: accountPeerId)
-            if let peer = EngineRenderedPeer(renderedPeer).chatMainPeer?._asPeer() { allPeers.append(peer) }
+            if let peer = renderedPeer.chatMainPeer?._asPeer() { allPeers.append(peer) }
             if let sender = ChatListMessageSender.resolve(message), sender.importedSignature == nil { allPeers.append(sender.peer) }
         }
         return .list(result.messages.map { message in
-            let info = threadInfo[message.id], readState = result.readStates[message.id.peerId]
+            let info = threadInfo[message.id]
+            let readState = result.readStates[message.id.peerId].map { EnginePeerReadCounters(state: $0, isMuted: false) }
             let key = ChatListSearchRaw.messageKey(message.id)
             messagesByKey[key] = ChatListSearchMessageRef(message: message, readState: readState, threadInfo: info)
             return ChatListSearchRaw.message(message, key: key, hasThreadInfo: info != nil, readState: readState, threadInfo: info)
@@ -62,10 +62,10 @@ private extension ChatListSearchPayload {
 }
 
 private struct ActiveLocal {
-    var accountPeer: Peer?, inLinkPeer: Peer?
-    var localPeers: [RenderedPeer] = []
-    var localUnread: [PeerId: UnreadSearchBadge] = [:]
-    var localStories: [PeerId: PeerStoryStats?] = [:]
+    var accountPeer: EngineRawPeer?, inLinkPeer: EngineRawPeer?
+    var localPeers: [EngineRenderedPeer] = []
+    var localUnread: [EnginePeer.Id: UnreadSearchBadge] = [:]
+    var localStories: [EnginePeer.Id: EnginePeerStoryStats?] = [:]
     var topics: [EngineChatList.Item] = []
     var communityPeers: [EnginePeer] = [], savedPeers: [EnginePeer] = []
     var savedIsSelf = false
@@ -74,14 +74,14 @@ private struct ActiveLocal {
 private struct ActiveRemote {
     var local: [FoundPeer] = [], remote: [FoundPeer] = []
     var ads: [AdPeer] = []
-    var unread: [PeerId: UnreadSearchBadge] = [:]
+    var unread: [EnginePeer.Id: UnreadSearchBadge] = [:]
     var loading = false
 }
 
 private struct ActiveMessages {
     var result: SearchMessagesResult? = nil
     var state: SearchMessagesState? = nil
-    var threadInfo: [MessageId: MessageHistoryThreadData] = [:]
+    var threadInfo: [EngineMessage.Id: MessageHistoryThreadData] = [:]
     var loading = false
 }
 
@@ -93,7 +93,7 @@ struct ChatListSearchSources {
     let context: any AccountContextProtocol
     let target: SearchControllerTarget
     let options: AppSearchOptions
-    let communityId: PeerId?
+    let communityId: EnginePeer.Id?
     let pages: Signal<SearchMessagesCache?, NoError>
     let stories: Signal<StoryListContext.State?, NoError>
     let completePage: (Int) -> Void
@@ -132,7 +132,7 @@ struct ChatListSearchSources {
         })
     }
 
-    private func communityPeers(_ peerId: PeerId) -> Signal<[EnginePeer], NoError> {
+    private func communityPeers(_ peerId: EnginePeer.Id) -> Signal<[EnginePeer], NoError> {
         let engine = self.engine
         return engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
         |> map { ($0 as? CachedCommunityData)?.linkedPeers.map(\.peerId) ?? [] }
@@ -144,7 +144,7 @@ struct ChatListSearchSources {
         }
     }
 
-    private func forumThreadInfo(_ result: SearchMessagesResult) -> Signal<[MessageId: MessageHistoryThreadData], NoError> {
+    private func forumThreadInfo(_ result: SearchMessagesResult) -> Signal<[EngineMessage.Id: MessageHistoryThreadData], NoError> {
         guard case let .forum(peerId) = target else { return .single(result.threadInfo) }
         let missing = result.messages.filter { $0.id.peerId == peerId && result.threadInfo[$0.id] == nil && $0.threadId != nil }
         let threadIds = Set(missing.compactMap(\.threadId))
@@ -172,16 +172,16 @@ struct ChatListSearchSources {
         switch target {
         case let .common(groupId):
             if !isHashtag, options.contains(.chats), tags.isEmpty {
-                let inLink: Signal<Peer?, NoError>
+                let inLink: Signal<EngineRawPeer?, NoError>
                 if groupId == .root, let link = context.username(inLink: query) {
                     inLink = HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in
                         resolveUsername(username: link.username, context: context)
                     }
                 } else { inLink = .single(nil) }
-                let matches = combineLatest(query.typedSpellings.map { engine.contacts.searchLocalPeers(query: $0) }) |> map { $0.joined().map(RenderedPeer.init) }
+                let matches = combineLatest(query.typedSpellings.map { engine.contacts.searchLocalPeers(query: $0) }) |> map { Array($0.joined()) }
                 let peers = (groupId == .root ? matches : (matches |> mapToSignal { engine.searchPeersInGroup($0, group: groupId) }))
                 |> mapToSignal { peers in
-                    engine.searchUnreadBadges(peers.map { ($0.peerId, $0.peer) }, requiresMembership: false) |> map { (peers, $0) }
+                    engine.searchUnreadBadges(peers.map { ($0.peerId, $0.peer?._asPeer()) }, requiresMembership: false) |> map { (peers, $0) }
                 }
                 |> mapToSignal { peers, unread in
                     engine.data.subscribe(EngineDataMap(peers.map(\.peerId).map(TelegramEngine.EngineData.Item.Peer.StoryStats.init(id:)))) |> map { (peers, unread, $0) }
@@ -252,15 +252,15 @@ struct ChatListSearchSources {
         return combineLatest(queue: prepareQueue, local, remote, messages, stories, hashtag) |> map { local, remote, messages, storyState, hashtag in
             var b = ChatListSearchPayload(raw: .null, storyState: storyState, cachedHashtag: hashtag.1)
             if let peer = local.accountPeer { b.record(peer) }
-            if let peer = local.inLinkPeer { b.record(peer, rendered: RenderedPeer(peer: peer)) }
+            if let peer = local.inLinkPeer { b.record(peer, rendered: EngineRenderedPeer(peer: EnginePeer(peer))) }
             let localPeers: [Value] = local.localPeers.compactMap { rendered in
-                guard let peer = rendered.peer, let chatMain = rendered.chatMainPeer else { return nil }
+                guard let peer = rendered.peer?._asPeer(), let chatMain = rendered.chatMainPeer?._asPeer() else { return nil }
                 b.record(peer, rendered: rendered)
-                return ChatListSearchRaw.peer(peer, peerId: rendered.peerId, titlePeer: rendered.chatOrMonoforumMainPeer, isSecret: rendered.peers[rendered.peerId] is TelegramSecretChat, unread: local.localUnread[rendered.peerId] ?? .none, storyStats: local.localStories[chatMain.id] ?? nil)
+                return ChatListSearchRaw.peer(peer, peerId: rendered.peerId, titlePeer: rendered.chatOrMonoforumMainPeer?._asPeer(), isSecret: rendered.peers[rendered.peerId]?._asPeer() is TelegramSecretChat, unread: local.localUnread[rendered.peerId] ?? .none, storyStats: local.localStories[chatMain.id] ?? nil)
             }
             let remoteLocal: [Value] = remote.local.map { found in
                 let peer = found.peer._asPeer()
-                b.record(peer, rendered: RenderedPeer(found))
+                b.record(peer, rendered: EngineRenderedPeer(peer: found.peer))
                 return ChatListSearchRaw.peer(peer, unread: remote.unread[found.peer.id] ?? .none)
             }
             let ads: [Value] = remote.ads.map { ad in
@@ -306,13 +306,13 @@ struct ChatListSearchSources {
     private func bots() -> Signal<SearchRawOutput, NoError> {
         let engine = self.engine
         let accountPeerId = Value.peerKey(context.peerId)
-        func peers(_ ids: [PeerId]) -> Signal<([PeerId], [PeerId: EnginePeer?]), NoError> {
+        func peers(_ ids: [EnginePeer.Id]) -> Signal<([EnginePeer.Id], [EnginePeer.Id: EnginePeer?]), NoError> {
             engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { (ids, $0) }
         }
         let recommended = engine.peers.recommendedAppPeerIds() |> mapToSignal { ids in ids.map(peers) ?? .single(([], [:])) }
         return combineLatest(queue: prepareQueue, engine.peers.recentApps() |> mapToSignal(peers), recommended) |> map { recent, recommended in
             var b = ChatListSearchPayload(raw: .null)
-            func bots(_ list: ([PeerId], [PeerId: EnginePeer?]), recent: Bool) -> Value {
+            func bots(_ list: ([EnginePeer.Id], [EnginePeer.Id: EnginePeer?]), recent: Bool) -> Value {
                 .list(list.0.compactMap { id in
                     guard case let .user(peer)? = list.1[id] ?? nil else { return nil }
                     if recent { b.recentAppIds.insert(peer.id.toInt64()) }
@@ -341,7 +341,7 @@ struct ChatListSearchSources {
                 guard let peer = (joined.1.0[id] ?? nil)?._asPeer() else { return nil }
                 return b.plain(peer, subscribers: joined.1.1[id] ?? 0, storyStats: joined.1.2[id] ?? nil)
             }
-            let others: [Value] = recommended.map { b.plain($0.peer._asPeer(), subscribers: $0.subscribers.map(Int.init), rendered: RenderedPeer($0)) }
+            let others: [Value] = recommended.map { b.plain($0.peer._asPeer(), subscribers: $0.subscribers.map(Int.init), rendered: EngineRenderedPeer(peer: $0.peer)) }
             let fields: [String: Value] = ["target": .string("common"), "query": .string(""), "accountPeerId": accountPeerId, "localChannels": .list(local), "recommendedChannels": .list(others)]
             return b.output(fields, clearsLocation: true)
         }
@@ -396,12 +396,12 @@ struct ChatListSearchSources {
         }
         |> deliverOnPrepareQueue
         let top = engine.peers.recentPeers()
-        |> mapToSignal { recent -> Signal<([Peer], [PeerId: UnreadSearchBadge], [PeerId: Bool]), NoError> in
+        |> mapToSignal { recent -> Signal<([EngineRawPeer], [EnginePeer.Id: UnreadSearchBadge], [EnginePeer.Id: Bool]), NoError> in
             guard case let .peers(peers) = recent else { return .single(([], [:], [:])) }
             return engine.searchPeerViews(peers.map(\.id)) |> mapToSignal { views in
                 engine.searchUnreadBadges(views) |> map { unread in
-                    var result: [Peer] = []
-                    var online: [PeerId: Bool] = [:]
+                    var result: [EngineRawPeer] = []
+                    var online: [EnginePeer.Id: Bool] = [:]
                     let timestamp = Int32(Date.timeIntervalSinceReferenceDate + NSTimeIntervalSince1970)
                     for view in views {
                         guard let peer = peerViewMainPeer(view) else { continue }
@@ -428,13 +428,13 @@ struct ChatListSearchSources {
             }
             let recentPeers: [Value] = recent.0.compactMap { view in
                 guard peerViewMainPeer(view) != nil else { return nil }
-                let rendered = RenderedPeer(peerId: view.peerId, peers: .init(view.peers), associatedMedia: view.media)
-                guard let peer = rendered.peer else { return nil }
+                let rendered = EngineRenderedPeer(peerId: view.peerId, peers: view.peers.mapValues { EnginePeer($0) }, associatedMedia: view.media)
+                guard let peer = rendered.peer?._asPeer() else { return nil }
                 b.record(peer, rendered: rendered)
                 let result = stringStatus(for: view, context: context)
                 let status = result.status
                 let color = status.isEmpty ? nil : result.statusColor
-                return ChatListSearchRaw.peer(peer, peerId: rendered.peerId, titlePeer: rendered.chatOrMonoforumMainPeer, isSecret: view.peers[view.peerId] is TelegramSecretChat, unread: recent.1[view.peerId] ?? .none, storyStats: recent.2[view.peerId] ?? nil, status: status, statusColor: color.map(ChatListLoomRows.hex))
+                return ChatListSearchRaw.peer(peer, peerId: rendered.peerId, titlePeer: rendered.chatOrMonoforumMainPeer?._asPeer(), isSecret: view.peers[view.peerId] is TelegramSecretChat, unread: recent.1[view.peerId] ?? .none, storyStats: recent.2[view.peerId] ?? nil, status: status, statusColor: color.map(ChatListLoomRows.hex))
             }
             let fields: [String: Value] = ["target": .string("common"), "query": .string(""), "accountPeerId": accountPeerId, "accountPeer": ChatListSearchRaw.peer(selfPeer), "topPeers": .list(topPeers), "recentPeers": .list(recentPeers)]
             return b.output(fields, clearsLocation: true)

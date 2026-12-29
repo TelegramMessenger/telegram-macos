@@ -51,8 +51,8 @@ enum LoomAlertsBackend {
         open?.controller = controller
     }
 
-    static func closeAsk(owner: AnyObject) {
-        OpenAsk.open.last(where: { $0.host.owner === owner })?.controller?.closeDirectly()
+    static func question(of owner: AnyObject) -> LoomScreenModal? {
+        OpenAsk.open.last(where: { $0.host.owner === owner })?.controller
     }
 
     static func updateAsk(owner: AnyObject, spec: Value) {
@@ -61,7 +61,7 @@ enum LoomAlertsBackend {
     }
 
     static func anchorAsk(id: String, owner: AnyObject) -> (view: LoomView, rect: CGRect)? {
-        guard !id.isEmpty, let modal = OpenAsk.open.last(where: { $0.host.owner === owner })?.controller, let root = modal.screen.loomView else { return nil }
+        guard !id.isEmpty, let modal = question(of: owner), let root = modal.screen.loomView else { return nil }
         func find(_ view: LoomView) -> (view: LoomView, rect: CGRect)? {
             if let rect = view.frame(ofElement: id) { return (view, rect) }
             var found: (view: LoomView, rect: CGRect)?

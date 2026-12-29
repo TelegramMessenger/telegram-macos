@@ -55,7 +55,7 @@ public final class ChatHeaderDocumentView {
                 case "sendNow": chatInteraction.sendScheduledNow()
                 case "delete": chatInteraction.deleteSelectedMessages()
                 case "forward": chatInteraction.forwardSelectedMessages()
-                case "cancel": chatInteraction.update { $0.withoutSelectionState().withUpdatedRepotMode(nil) }
+                case "cancel": chatInteraction.update { $0.withoutSelectionState() }
                 case "restriction":
                     if let text = arguments.dropFirst().first?.asString, !text.isEmpty { chatInteraction.showRestrictionToast(text) }
                 default: break
@@ -95,8 +95,8 @@ public final class ChatHeaderDocumentView {
         guard let selection = state.selectionState else { return .null }
         return .record(LoomRecord([
             "count": .int(selection.selectedIds.count), "canDelete": .bool(state.canInvokeBasicActions.delete),
-            "canForward": .bool(state.canInvokeBasicActions.forward), "canSendNow": .bool(state.canSendSelectionNow), "report": .bool(state.reportMode != nil),
-            "peerKind": .string(state.selectionPeerKind), "reason": .string(state.reportMode.map { String(describing: $0.reason) } ?? ""),
+            "canForward": .bool(state.canInvokeBasicActions.forward), "canSendNow": .bool(state.canSendSelectionNow),
+            "peerKind": .string(state.selectionPeerKind),
         ]))
     }
 

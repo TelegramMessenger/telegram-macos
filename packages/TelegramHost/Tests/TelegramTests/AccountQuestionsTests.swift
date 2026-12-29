@@ -1,4 +1,5 @@
 @testable import AppWiring
+@testable import ChatUI
 import Foundation
 import InputDataUI
 import LoomCompiler
@@ -10,36 +11,26 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramHelpers
+@testable import TelegramHelpers
+import ThemeTestSupport
 @testable import TelegramStart
 import XCTest
-
-private final class EmptyPictures: LoomInkBackend {
-    private let picture = LoomPixelImage(width: 1, height: 1, bytesPerRow: 4, pixels: [0, 0, 0, 0])
-
-    func image(of picture: LoomVectorPicture) -> LoomPixelImage? { self.picture }
-    func image(of scene: LoomInkScene, width: Int, height: Int, space: LoomColorSpace?, over previous: LoomPixelImage?) -> LoomPixelImage? { picture }
-    func draw(_ scene: LoomInkScene, in context: LoomDrawingContext, dirtyRect: CGRect) -> Bool { false }
-}
 
 final class AccountQuestionsTests: OfflineWindowTests {
     private var pages: [LoomScreenController] { LoomModals.controllers(in: Self.window).compactMap { ($0 as? LoomScreenModal)?.screen } }
 
     private func entry(_ context: StartContext) -> SuggestedLocalizationEntry? {
-        var entry: SuggestedLocalizationEntry??
-        let reads = (context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.SuggestedLocalization()) |> deliverOnMainQueue).start(next: { entry = .some($0) })
-        defer { reads.dispose() }
-        XCTAssertTrue(Self.wait(60) { entry != nil })
-        return entry ?? nil
+        value(context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.SuggestedLocalization())) ?? nil
     }
 
     func testPlaybackAndMediaHistoryFollowThePageThatOwnsThem() throws {
         let context = try XCTUnwrap(Self.context, Self.problem), sources = context.loomUI.context.libraries
-        func page(_ library: String, _ source: String, key: String, object: AnyObject) throws -> LoomView {
+        func page<Backend: LoomPageBackend>(_ library: String, _ source: String, backend: Backend, playback: LoomResourcePlayback? = nil) throws -> LoomView {
             let document = try LoomCompiler.compile("import \(library)\nstate data = nil from \(library).\(source)\nRect()", libraries: sources)
             let screen = try LoomScreenController(.binary(document.encoded()), environment: context.loomUI)
             screen.account = context
-            _ = screen.hostObject(key) { object }
+            _ = screen.hostObject("page") { backend }
+            if let playback { _ = screen.hostObject("playback.media") { playback } }
             addTeardownBlock { _ = screen }
             _ = screen.view
             let view = try XCTUnwrap(screen.loomView)
@@ -47,12 +38,16 @@ final class AccountQuestionsTests: OfflineWindowTests {
             return view
         }
         func call(_ page: LoomView) -> LoomCall { LoomCall(origin: page, trust: .app, send: { _, _ in }) }
+        let id = EngineMessage.Id(peerId: OfflineAccountSeed.groupId, namespace: Namespaces.Message.Cloud, id: 6)
+        let message = try XCTUnwrap(value(context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id))) ?? nil)._asMessage()
+        let file = try XCTUnwrap(message.media.first as? TelegramMediaFile)
         func player(_ elapsed: Double) throws -> LoomView {
-            let player = LoomResourcePlayback(allowed: { true }, start: { _, update in
+            let player = LoomResourcePlayback(allowed: { true }, start: { update in
                 update(.playing(elapsed, 20))
                 return {}
-            }, dissolve: { _, _, _ in })
-            let view = try page("app", "playbackState(\"media\")", key: "playback.media", object: player)
+            })
+            let media = SingleTimeMedia(message, file, player) { _, _, _ in }
+            let view = try page("app", "playbackState(\"media\")", backend: media, playback: player)
             sources.callAction("app.playMedia", [], call(view))
             return view
         }
@@ -85,7 +80,7 @@ final class AccountQuestionsTests: OfflineWindowTests {
         }
         var requests: [String] = []
         func history(_ name: String, saved: Bool = false) throws -> LoomView {
-            try page(saved ? "peerMediaSavedMessages" : "peerMediaPolls", "state()", key: "page", object: MediaHistoryPage(name, saved: saved) { requests.append($0) })
+            try page(saved ? "peerMediaSavedMessages" : "peerMediaPolls", "state()", backend: MediaHistoryPage(name, saved: saved) { requests.append($0) })
         }
         let saved = try history("saved", saved: true), polls = try history("polls"), other = try history("other")
         XCTAssertEqual(saved.runtime.value(of: "data"), ["ready": true, "name": "saved"])
@@ -173,7 +168,7 @@ final class AccountQuestionsTests: OfflineWindowTests {
         let context = try XCTUnwrap(Self.context, Self.problem), navigation = context.bindings.rootNavigation()
         let list = try XCTUnwrap(LoomScreens.controller("chatlist.list", context: context) as? LoomScreenController)
         let pictures = LoomPictureBackends.current
-        LoomPictureBackends.current = EmptyPictures()
+        LoomPictureBackends.current = BlankInkBackend()
         var opened: [String?] = []
         navigation.pushInterceptor = {
             opened.append(($0 as? LoomScreenController)?.screenId)

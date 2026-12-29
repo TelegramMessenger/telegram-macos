@@ -92,8 +92,18 @@ public struct TestFont {
         return words([1, 0, 0, 10, 22 + used.count * 2, 1]) + Array(feature.utf8) + words([8, 0, used.count] + used + [lookups.count] + offsets + body)
     }
 
-    static func number(_ value: Int, _ size: Int) -> [UInt8] { (0..<size).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+    public static func number(_ value: Int, _ size: Int) -> [UInt8] { (0..<size).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
     public static func words(_ values: [Int]) -> [UInt8] { values.flatMap { number($0, 2) } }
+    public static func longs(_ values: [Int]) -> [UInt8] { values.flatMap { number($0, 4) } }
+
+    public static func sfnt(_ tables: [(String, [UInt8])]) -> [UInt8] {
+        var header = number(0x10000, 4) + words([tables.count, 0, 0, 0]), body: [UInt8] = []
+        for (tag, table) in tables {
+            header += Array(tag.utf8) + longs([0, 12 + tables.count * 16 + body.count, table.count])
+            body += table
+        }
+        return header + body
+    }
 
     public static func collectionHeader(count: Int, size: Int) -> [UInt8] {
         Array("ttcf".utf8) + number(0x10000, 4) + number(count, 4) + (0..<count).flatMap { number(20 + $0 * size, 4) }
@@ -115,13 +125,7 @@ public struct TestFont {
             ("maxp", Self.number(0x5000, 4) + Self.number(count, 2)), ("name", nameTable()),
         ]
         if hasOutlines { tables += [("glyf", []), ("loca", [])] }
-        var header = Self.number(0x10000, 4) + Self.words([tables.count, 0, 0, 0]), body: [UInt8] = []
-        for (tag, usual) in tables {
-            let table = self.tables[tag] ?? usual
-            header += Array(tag.utf8) + Self.number(0, 4) + Self.number(12 + tables.count * 16 + body.count, 4) + Self.number(table.count, 4)
-            body += table
-        }
-        return header + body
+        return Self.sfnt(tables.map { ($0.0, self.tables[$0.0] ?? $0.1) })
     }
 
     private func nameTable() -> [UInt8] {

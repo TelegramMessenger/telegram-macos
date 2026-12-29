@@ -83,12 +83,12 @@ public struct DesktopMapCamera: Equatable {
         let (left, top) = (x * side - Double(size.width) / 2, y * side - Double(size.height) / 2)
         let right = (left + Double(size.width)).nextDown, bottom = (top + Double(size.height)).nextDown
         let first = Int(floor(left / length)), last = Int(floor(right / length))
-        let highest = Int(floor(top / length)), lowest = Int(floor(bottom / length))
-        let columns = first ... last, rows = max(0, highest) ... min(count - 1, max(0, lowest))
+        let topRow = max(0, Int(floor(top / length))), bottomRow = min(count - 1, Int(floor(bottom / length)))
+        guard first <= last, topRow <= bottomRow else { return [] }
         let middleX = x * Double(count) - 0.5, middleY = y * Double(count) - 0.5
         var found: [(tile: DesktopMapTile, frame: CGRect, distance: Double)] = []
-        for row in rows {
-            for column in columns {
+        for row in topRow ... bottomRow {
+            for column in first ... last {
                 let wrapped = (column % count + count) % count
                 let tile = DesktopMapTile(zoom: level, x: wrapped, y: row)
                 let origin = CGPoint(x: Double(column) * length - left, y: Double(row) * length - top)

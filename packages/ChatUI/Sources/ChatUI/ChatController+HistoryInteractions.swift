@@ -88,18 +88,6 @@ extension ChatController {
             }
         })
 
-        chatInteraction.reportMessages = { [weak self] value, ids in
-            LoomScreens.open("report.details", context: context, state: ["comment": .string(value.comment)], presentation: .modal, onResult: { [weak self] result in
-                guard let self, let comment = result.asString else { return }
-                let request = context.engine.peers.reportPeerMessages(messageIds: ids, reason: value.reason, message: comment)
-                let waiting = ids.count == 1 ? self.chatInteraction.messageWait(request, on: ids[0]) : pendingToast(request, for: context.window)
-                _ = waiting?.start(completed: { [weak self] in
-                    LoomAppUI.toast(L.peerInfo.channelReported, for: context.window)
-                    self?.toggleSelection()
-                })
-            })
-        }
-
         chatInteraction.messageProgress = { [weak self] id in
             self?.genericView.loomHistoryList.list.messageProgress(id)
         }

@@ -226,8 +226,6 @@ qr.studio@colorsDark
 quick.switcher@pending
 recorder.video
 report.complicated
-report.details
-report.reason
 sessions.renamedevice@long
 sessions.restricted
 sessions.session@other

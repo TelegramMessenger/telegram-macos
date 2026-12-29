@@ -73,7 +73,8 @@ on primary() {
     let candidate = trim(url)
     var link = nil
     if candidate != "" {
-        if url == decodedDefaultURL && url != defaultURL {
+        let original = decodedDefaultURL
+        if original != nil && original != defaultURL && candidate == trim(original) && contains(url, original) {
             link = inspectLink(trim(defaultURL))
         }
         if link.url == nil {

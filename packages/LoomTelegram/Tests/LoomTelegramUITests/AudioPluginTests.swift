@@ -9,7 +9,6 @@ import LoomTelegram
 @testable import LoomUI
 import Loom2D
 @testable import Loom3D
-import LoomGalleryDemos
 
 final class AudioPluginTests: XCTestCase {
     var engine: LoomAudioEngine!
@@ -357,33 +356,33 @@ final class AudioGalleryTests: XCTestCase {
         Loom2D.install()
         Loom3D.install()
         Loom3D.headless = true
-        let pages = LoomGallery.sections.first { $0.title == "Audio" }?.pages ?? []
-        XCTAssertEqual(pages.map(\.id), ["audio-effects", "audio-music", "audio-2d", "audio-3d", "audio-pause", "haptics"])
-        for page in pages {
-            let doc = try LoomCompiler.compile(page.source, prelude: LoomPrelude.telegram)
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Fixtures")
+        for id in ["audio-effects", "audio-music", "audio-2d", "audio-3d", "audio-pause", "haptics"] {
+            let source = try String(contentsOf: fixtures.appendingPathComponent("\(id).loom"), encoding: .utf8)
+            let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
             let v = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 640, height: 720), trust: .app)
             v.startSources()
             v.updateNow()
-            if page.id == "haptics" {
+            if id == "haptics" {
                 XCTAssertTrue(doc.functions.contains("haptic.tap"))
                 XCTAssertTrue(doc.functions.contains("haptic.pattern"))
                 XCTAssertFalse(LoomAudioPlugin.applies(to: doc))
                 XCTAssertNil(v.plugin(LoomAudioPlugin.self))
                 continue
             }
-            XCTAssertTrue(LoomAudioPlugin.applies(to: doc), page.id)
-            let p = try XCTUnwrap(v.plugin(LoomAudioPlugin.self), page.id)
+            XCTAssertTrue(LoomAudioPlugin.applies(to: doc), id)
+            let p = try XCTUnwrap(v.plugin(LoomAudioPlugin.self), id)
             p.tick()
-            switch page.id {
+            switch id {
             case "audio-music", "audio-pause":
                 let deadline = Date().addingTimeInterval(10)
                 while p.session.currentMusic.isEmpty && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
-                XCTAssertEqual(p.session.currentMusic, "builtin:music1", page.id)
+                XCTAssertEqual(p.session.currentMusic, "builtin:music1", id)
             case "audio-2d":
-                XCTAssertTrue(p.session.isPlaying(p.emitters.values.first { $0.loop }?.key ?? "-"), page.id)
-                XCTAssertNotNil(p.listenerElement, page.id)
+                XCTAssertTrue(p.session.isPlaying(p.emitters.values.first { $0.loop }?.key ?? "-"), id)
+                XCTAssertNotNil(p.listenerElement, id)
             case "audio-3d":
-                XCTAssertTrue(p.session.voices.contains { $0.active && $0.is3D }, page.id)
+                XCTAssertTrue(p.session.voices.contains { $0.active && $0.is3D }, id)
             default:
                 break
             }

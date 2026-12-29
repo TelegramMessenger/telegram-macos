@@ -528,7 +528,7 @@ class StoryVideoView : StoryImageView {
         
         let reference = FileMediaReference.story(peer: peerReference, id: story.id, media: file)
         self.mediaPlayer?.pause()
-        let mediaPlayer = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(peerId), userContentType: .video, reference: reference.resourceReference(file.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: true, volume: FastSettings.storyIsMuted ? 0 : FastSettings.volumeStoryRate, fetchAutomatically: true)
+        let mediaPlayer = MediaPlayer(engine: context.engine, userLocation: .peer(peerId), userContentType: .video, reference: reference.resourceReference(file.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: true, volume: FastSettings.storyIsMuted ? 0 : FastSettings.volumeStoryRate, fetchAutomatically: true)
                 
         mediaPlayer.attachPlayerView(self.view)
         
