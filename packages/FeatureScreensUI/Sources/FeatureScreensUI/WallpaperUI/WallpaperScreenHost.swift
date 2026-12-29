@@ -340,7 +340,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             let sample = element.style.embedState
             if self.previewRevision != self.state.themeRevision || self.previewSample != sample {
                 self.previewSample = sample
-                chatPreview.update(messages: settingsPreviewMessages(sample).map(EngineMessage.init), bubbled: true, presentation: theme)
+                chatPreview.update(messages: settingsPreviewMessages(sample), bubbled: true, presentation: theme)
                 self.previewRevision = self.state.themeRevision
             }
             return CGSize(width: width, height: chatPreview.height(width: width))
