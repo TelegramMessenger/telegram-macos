@@ -169,7 +169,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
               message.activeEphemeralReplacementMessage == nil && message.scheduleRepeatPeriod == nil &&
               message.pendingProcessingAttribute == nil && message.editedTime == nil &&
               !message.attributes.contains(where: {
-                  $0 is RichTextMessageAttribute || $0 is ReactionsMessageAttribute || $0 is SourceReferenceMessageAttribute
+                  $0 is RichTextMessageAttribute || $0 is SourceReferenceMessageAttribute
                       || $0 is InlineBotMessageAttribute || $0 is EphemeralOutgoingMessageAttribute || $0 is ReplyMarkupMessageAttribute
               }) && !interaction.isLogInteraction && interaction.mode.customChatContents == nil) else { return nil }
 
