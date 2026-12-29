@@ -393,6 +393,24 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.reach { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
     }
 
+    func testARecordingGoesToItsChatAfterTheChatWasLeft() throws {
+        let replied = MessageId(peerId: anna.id, namespace: cloud, id: 6), chat = try openAnna(30), media = Promise<[MediaSenderContainer]>()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([0]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        weak var left = chat.chat
+        chat.type("abc", replyingTo: replied, in: anna)
+        chat.chat.chatInteraction.submitRecording(media.get(), analyticsContext: Analytics.shared.unresolvedContext(), request: nil)
+        chat.close()
+        XCTAssertTrue(chat.reach { left == nil })
+        media.set(.single([MediaSenderContainer(path: file.path, isFile: true)]))
+        chat.assertReachesAndSettles { chat.sent.count == 1 }
+        XCTAssertEqual(chat.sent.first?.attributes.lazy.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first, replied)
+        chat.open(anna)
+        XCTAssertEqual(chat.text, "abc")
+        XCTAssertNil(chat.state.interfaceState.replyMessageId)
+    }
+
     func testAHiddenChatEndsAtOnceWhenItIsLeftWithABoxOpen() throws {
         let chat = try openAnna([message(1, in: anna)])
         weak var left = chat.chat

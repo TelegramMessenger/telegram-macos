@@ -65,7 +65,7 @@ extension ChatController {
 
     func installSendingActions() {
         let context = self.context, chatInteraction = self.chatInteraction
-        let peerId = chatInteraction.peerId, customChatContents = chatInteraction.mode.customChatContents
+        let peerId = chatInteraction.peerId, mode = chatInteraction.mode, customChatContents = mode.customChatContents
         var mediaEnqueued = Signal<Void, NoError>.single(())
         let scrollAfterSend:()->Void = { [weak self] in
             guard let `self` = self else { return }
@@ -834,8 +834,9 @@ extension ChatController {
 
         chatInteraction.sendMedia = { [weak self] in self?.chatInteraction.sendMediaWithJourney?($0, nil, nil) }
 
-        let sendMediaWithAnalytics: ([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?, AnalyticsRecordingRequest?, ChatInteraction.Schedule?) -> Void = { [weak self] media, journey, analyticsContext, recordingRequest, schedule in
-            let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: analyticsContext ?? Analytics.shared.unresolvedContext()) ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
+        let sendMediaWithAnalytics: ([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?, AnalyticsRecordingRequest?, ChatInteraction.Schedule?, SendTarget?) -> Void = { [weak self] media, journey, analyticsContext, recordingRequest, schedule, target in
+            let inherited = analyticsContext ?? Analytics.shared.unresolvedContext()
+            let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: inherited) ?? inherited).restricting(peerId: peerId)
             journey?.restrict(to: analyticsContext)
             recordingRequest?.restrict(to: analyticsContext)
             let analyticsPresentation = analyticsContext.beginPresentation()
@@ -850,67 +851,67 @@ extension ChatController {
                 self?.chatInteraction.voiceSendFlight?.cancel()
                 return
             }
-            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer {
-                func enqueue(_ controller: ChatController, analyticsContext: AnalyticsContext, atDate: Date?, repeatPeriod: Int32?) {
-                    let submission = journey?.beginSubmission(parts: 1, via: .direct, scheduled: atDate != nil, silent: false)
-                    let resultGroup = submission?.group(part: 0, count: 1)
-                    let recordingSubmission = recordingRequest?.commit(scheduled: atDate != nil)
-                    let send = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars)
-                    let previous = mediaEnqueued, enqueued = Promise<Void>()
-                    mediaEnqueued = enqueued.get() |> take(1)
-                    _ = analyticsContext.preservingPresentation(previous |> mapToSignal { send } |> deliverOnMainQueue).start(next: { ids in
-                        recordingSubmission?.complete { media.count == 1 && ids.count == 1 ? ids[0] != nil : nil }
-                        resultGroup?.complete(index: 0, buildResult: { ids.count == media.count ? chatAnalyticsEnqueueResult(ids) : nil })
-                    }, completed: {
-                        enqueued.set(.single(()))
-                        recordingSubmission?.end()
-                        resultGroup?.end()
-                        scrollAfterSend()
-                    })
-                    clearWhenSent(controller, atDate: atDate)
-                }
-                switch strongSelf.mode {
-                case .scheduled where schedule == nil:
-                    journey?.step(.openSchedule)
-                    recordingRequest?.step(.openSchedule)
-                    FeatureNavigationAppActions.selectDateObserved(strongSelf.context, strongSelf.context.window, nil, nil, .schedule(peer.id), analyticsContext: analyticsContext, selectedAt: { [weak strongSelf] date, repeatPeriod in
-                        if let strongSelf = strongSelf {
-                            let analyticsContext = strongSelf.chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: peerId)
-                            journey?.restrict(to: analyticsContext)
-                            recordingRequest?.restrict(to: analyticsContext)
-                            analyticsContext.withChatPresentation { enqueue(strongSelf, analyticsContext: analyticsContext, atDate: date, repeatPeriod: repeatPeriod) }
-                        } else {
-                            journey?.discard()
-                            recordingRequest?.end()
-                        }
-                    }, cancelled: { [weak strongSelf] in
-                        let analyticsContext = strongSelf?.chatInteraction.captureAnalyticsContext(inherited: analyticsContext) ?? Analytics.shared.unresolvedContext()
-                        journey?.restrict(to: analyticsContext)
-                        recordingRequest?.restrict(to: analyticsContext)
-                        let analyticsPresentation = analyticsContext.beginPresentation()
-                        defer { analyticsPresentation.end() }
-                        journey?.step(.cancelSchedule)
-                        journey?.cancel()
-                        recordingRequest?.step(.cancelSchedule)
-                        recordingRequest?.cancel()
-                    }, dismissed: {
-                        journey?.discard()
-                        recordingRequest?.end()
-                    })
-                case .history, .thread, .scheduled, .customChatContents:
-                    enqueue(strongSelf, analyticsContext: analyticsContext, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod)
-                case .pinned, .customLink, .preview:
+            guard let target = target ?? self?.chatInteraction.sendTarget else {
+                journey?.discard()
+                recordingRequest?.end()
+                return
+            }
+            func enqueue(analyticsContext: AnalyticsContext, atDate: Date?, repeatPeriod: Int32?) {
+                let submission = journey?.beginSubmission(parts: 1, via: .direct, scheduled: atDate != nil, silent: false)
+                let resultGroup = submission?.group(part: 0, count: 1)
+                let recordingSubmission = recordingRequest?.commit(scheduled: atDate != nil)
+                let send = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: target.reply, threadId: target.thread, atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: target.stars)
+                let previous = mediaEnqueued, enqueued = Promise<Void>()
+                mediaEnqueued = enqueued.get() |> take(1)
+                _ = analyticsContext.preservingPresentation(previous |> mapToSignal { send } |> deliverOnMainQueue).start(next: { ids in
+                    recordingSubmission?.complete { media.count == 1 && ids.count == 1 ? ids[0] != nil : nil }
+                    resultGroup?.complete(index: 0, buildResult: { ids.count == media.count ? chatAnalyticsEnqueueResult(ids) : nil })
+                }, completed: {
+                    enqueued.set(.single(()))
+                    recordingSubmission?.end()
+                    resultGroup?.end()
+                    scrollAfterSend()
+                })
+                if let self { clearWhenSent(self, atDate: atDate) }
+            }
+            switch mode {
+            case .scheduled where schedule == nil:
+                journey?.step(.openSchedule)
+                recordingRequest?.step(.openSchedule)
+                FeatureNavigationAppActions.selectDateObserved(context, context.window, nil, nil, .schedule(peerId), analyticsContext: analyticsContext, selectedAt: { date, repeatPeriod in
+                    let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: analyticsContext) ?? analyticsContext).restricting(peerId: peerId)
+                    journey?.restrict(to: analyticsContext)
+                    recordingRequest?.restrict(to: analyticsContext)
+                    analyticsContext.withChatPresentation { enqueue(analyticsContext: analyticsContext, atDate: date, repeatPeriod: repeatPeriod) }
+                }, cancelled: {
+                    let analyticsContext = self?.chatInteraction.captureAnalyticsContext(inherited: analyticsContext) ?? Analytics.shared.unresolvedContext()
+                    journey?.restrict(to: analyticsContext)
+                    recordingRequest?.restrict(to: analyticsContext)
+                    let analyticsPresentation = analyticsContext.beginPresentation()
+                    defer { analyticsPresentation.end() }
+                    journey?.step(.cancelSchedule)
+                    journey?.cancel()
+                    recordingRequest?.step(.cancelSchedule)
+                    recordingRequest?.cancel()
+                }, dismissed: {
                     journey?.discard()
                     recordingRequest?.end()
-                }
-            } else {
+                })
+            case .history, .thread, .scheduled, .customChatContents:
+                enqueue(analyticsContext: analyticsContext, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod)
+            case .pinned, .customLink, .preview:
                 journey?.discard()
                 recordingRequest?.end()
             }
         }
 
-        chatInteraction.sendMediaWithJourney = { sendMediaWithAnalytics($0, $1, $2, nil, nil) }
-        chatInteraction.sendRecordingMediaWithAnalytics = { sendMediaWithAnalytics($0, nil, $1, $2, $3) }
+        chatInteraction.sendMediaWithJourney = { sendMediaWithAnalytics($0, $1, $2, nil, nil, nil) }
+        chatInteraction.sendRecordingMediaWithAnalytics = { sendMediaWithAnalytics($0, nil, $1, $2, $3, nil) }
+        chatInteraction.pendingRecordingSend = { [unowned chatInteraction] in
+            let target = chatInteraction.sendTarget
+            chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } }
+            return { sendMediaWithAnalytics($0, nil, $1, $2, $3, target) }
+        }
 
         let sendAppFileWithAnalytics: (TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void = { [weak self] file, silent, query, schedule, collectionId, caption, preSchedule, messageEffect, inheritedContext, stickerRequest in
             let inherited = inheritedContext ?? self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
@@ -1197,7 +1198,11 @@ func chatSendMenuItems(facts: [String: Value], actions: [String: () -> Void]) ->
     })
 }
 
+private typealias SendTarget = (reply: EngineMessageReplySubject?, thread: Int64?, stars: StarsAmount?)
+
 extension ChatInteraction {
+    fileprivate var sendTarget: SendTarget { (replySubject, sendingThread(), presentation.sendPaidMessageStars) }
+
     fileprivate func sendingThread(forwarding: Bool = false) -> Int64? {
         chatLocation.threadId ?? (forwarding ? presentation.interfaceState.replyMessage?.threadId : nil) ?? (presentation.threadedBot ? Message.newTopicThreadId : nil)
     }

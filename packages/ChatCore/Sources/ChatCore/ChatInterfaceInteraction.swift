@@ -455,7 +455,6 @@ public final class ChatInteraction {
     private var givenDraft: ChatTextInputState?
     private weak var heir: ChatInteraction?
     private var drafts = DraftSaves(stored: SavedDraft())
-    private let recordingSubmissions = DisposableSet()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
     private var isStartingBot = false
     private let requestSessionId:MetaDisposable = MetaDisposable()
@@ -492,11 +491,10 @@ public final class ChatInteraction {
     }
 
     public func submitRecording(_ media: Signal<[MediaSenderContainer], NoError>, analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
-        recordingSubmissions.add((media |> deliverOnMainQueue).start(next: { [weak self, recordingSchedule] media in
-            guard let self else { request?.end(); return }
-            self.sendRecordingMediaObserved(media, analyticsContext: analyticsContext, request: request, schedule: recordingSchedule)
-        }))
+        let schedule = recordingSchedule
         recordingSchedule = nil
+        let send = pendingRecordingSend?() ?? { [weak self] in self?.sendRecordingMediaObserved($0, analyticsContext: $1, request: $2, schedule: $3) ?? $2?.end() }
+        _ = (media |> deliverOnMainQueue).start(next: { send($0, analyticsContext, request, schedule) })
     }
     
     private let _presentation: Atomic<ChatPresentationInterfaceState>
@@ -641,7 +639,9 @@ public final class ChatInteraction {
         guard mode == .scheduled else { return action(nil) }
         showDateSelector(context: context, mode: .schedule(peerId), analyticsContext: captureAnalyticsContext(), selectedAt: { action(Schedule(date: $0, repeatPeriod: $1)) })
     }
-    public var sendRecordingMediaWithAnalytics: (([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?, Schedule?) -> Void)?
+    public typealias RecordingSend = ([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?, Schedule?) -> Void
+    public var sendRecordingMediaWithAnalytics: RecordingSend?
+    public var pendingRecordingSend: (() -> RecordingSend)?
     public func sendRecordingMediaObserved(_ media: [MediaSenderContainer], analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?, schedule: Schedule? = nil) {
         let origin = captureAnalyticsContext(inherited: analyticsContext)
         request?.restrict(to: origin)
@@ -1681,7 +1681,6 @@ public final class ChatInteraction {
         forwardSelection.reset()
         quickForwardAction.reset()
 
-        recordingSubmissions.dispose()
         startBotDisposable.dispose()
         requestSessionId.dispose()
         editDisposable.dispose()
@@ -1699,7 +1698,7 @@ public final class ChatInteraction {
         focusMessageId = { _, _, _ in }
         sendMedia = { _ in }
         sendMediaWithJourney = nil
-        sendRecordingMediaWithAnalytics = nil
+        (sendRecordingMediaWithAnalytics, pendingRecordingSend) = (nil, nil)
         sendCreatedStickerWithAnalytics = nil
         sendAppFileWithContext = nil
         sendAppFile = { _, _, _, _, _, _, _ in }
