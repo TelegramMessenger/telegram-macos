@@ -105,6 +105,7 @@ exec "$here"/@PROGRAM@ "$@"
 """
 MENU = r"""#!/bin/sh
 set -e
+[ ! -L "$0" ] || { echo 'add-to-menu must be a regular file' >&2; exit 1; }
 script=$(readlink -f "$0")
 here=${script%/*}
 if [ "$(printf '%s' "$here" | LC_ALL=C tr -cd '\001-\010\012-\037\177' | wc -c)" -ne 0 ]; then
@@ -269,6 +270,7 @@ OWN_ENTRIES = ("org.telegram.LinkHandler.tg.desktop", "org.telegram.ShareFiles.d
 AUTOSTART_ENTRY = "org.telegram.Autostart"
 FILES = "package-files"
 UNINSTALL = r"""#!/bin/sh
+[ ! -L "$0" ] || { echo 'uninstall must be a regular file' >&2; exit 1; }
 script=$(readlink -f "$0") || exit 1
 here=${script%/*}
 case $#${1-} in
@@ -276,6 +278,9 @@ case $#${1-} in
     *) echo 'Usage: uninstall [--remove-data]' >&2; exit 2 ;;
 esac
 [ -r "$here/@FILES@" ] || { echo "$here/@FILES@ is missing, so the files of Telegram are not known" >&2; exit 1; }
+for helper in add-to-menu uninstall @FILES@; do
+    [ -f "$here/$helper" ] && [ ! -L "$here/$helper" ] || { echo "$here/$helper is not a regular uninstall file" >&2; exit 1; }
+done
 for program in /proc/[0-9]*/exe; do
     case $(readlink "$program" 2>/dev/null) in
         "$here"/*) echo 'Telegram is running, quit it and try again' >&2; exit 1 ;;
@@ -289,7 +294,9 @@ grep -v -e '/$' -e '^add-to-menu$' -e '^uninstall$' -e '^@FILES@$' @FILES@ | tr 
     echo 'Some Telegram files could not be removed; fix permissions and run uninstall again' >&2
     exit 1
 }
-rm -f -- add-to-menu uninstall @FILES@ || exit 1
+for helper in add-to-menu uninstall @FILES@; do
+    rm -f -- "$helper" || exit 1
+done
 printf '%s\n' "$folders" | tr '\n' '\0' | xargs -0 rmdir -- 2>/dev/null
 cd / && rmdir "$here" 2>/dev/null
 if [ -e "$here" ]; then echo "Removed Telegram. $here holds other files and stays"; else echo 'Removed Telegram'; fi
@@ -557,10 +564,20 @@ def add_menu_entry(tree, desktop, output):
 
 
 def list_files(output):
-    names = [path.relative_to(output).as_posix() + ("/" if path.is_dir() else "") for path in sorted(output.rglob("*"), reverse=True)]
+    manifest = output / FILES
+    names = [path.relative_to(output).as_posix() + ("/" if path.is_dir() else "")
+             for path in sorted(output.rglob("*"), reverse=True) if path != manifest]
     if any("\n" in name for name in names):
         sys.exit("a package file name contains a line break, which uninstall cannot represent")
-    (output / FILES).write_text("\n".join([*names, FILES, ""]))
+    fd, temporary = tempfile.mkstemp(prefix=f".{FILES}.", dir=output)
+    temporary = Path(temporary)
+    try:
+        with os.fdopen(fd, "w") as file:
+            file.write("\n".join([*names, FILES, ""]))
+        temporary.chmod(0o644)
+        temporary.replace(manifest)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def load(script):

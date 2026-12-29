@@ -231,7 +231,7 @@ private let emojiSwapQueue = Queue(name: "EmojiSwapSuggestions", qos: .utility)
 private extension TelegramEngine {
     func emojiSwapCandidates(_ installed: Signal<[StickerPackItem], NoError>) -> Signal<([StickerPackItem], [StickerPackItem], RecentUsedEmoji), NoError> {
         let featured = account.viewTracker.featuredEmojiPacks() |> map { $0.flatMap(\.topItems) }
-        return combineLatest(queue: emojiSwapQueue, installed, featured, recentUsedEmoji(postbox: account.postbox))
+        return combineLatest(queue: emojiSwapQueue, installed, featured, recentUsedEmoji(engine: self))
     }
 }
 

@@ -78,6 +78,21 @@ class MeasurementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "window size"):
             measure.compare_phase(old, moved, "rest")
 
+    def test_measurement_rejects_mixed_sampler_sources(self):
+        presentation = self.window_group(step=0.01)
+        headless = self.window_group(step=0.02)
+        for sample in headless["samples"]:
+            sample[8]["headless"] = True
+        self.assertEqual(measure.summarize([presentation])["source"], "presentation sampler")
+        self.assertEqual(measure.summarize([headless])["source"], "headless sampler")
+        for groups in ([headless, presentation], [presentation, headless]):
+            with self.subTest(groups=groups), self.assertRaisesRegex(ValueError, "Sampler source changed"):
+                measure.summarize(groups)
+        mixed = self.window_group()
+        mixed["samples"][1][8]["headless"] = True
+        with self.assertRaisesRegex(ValueError, "Sampler source changed"):
+            measure.summarize([mixed])
+
     def test_resize_during_measurement(self):
         group = self.window_group()
         group["samples"][1][8]["bounds"][4] = 720
