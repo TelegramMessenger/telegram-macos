@@ -556,3 +556,33 @@ test "copying a link shows the notice only after the host reports that the link 
     handle("linkCopied", args: [true])
     expectCall("ui.toast", args: ["Copied to Clipboard"], count: 1)
 }
+
+test "closing asks only while the choice of chats differs from the one it opened with" {
+    set(alwaysEnableDone: true, defaultsData: ["ready": true, "selected": [["id": "100", "title": "Design", "isSelf": false, "countsTowardLimit": true]]])
+    handle("change", args: ["defaultsData"])
+    handle("close")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", args: [false], count: 1)
+    handle("togglePeer", args: ["200", "Lab", true, nil, false])
+    handle("close")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 1)
+    handle("discarded")
+    expectCall("ui.done", count: 2)
+    handle("togglePeer", args: ["200", "Lab", true, nil, false])
+    handle("close")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 3)
+    handle("togglePeer", args: ["100", "Design", true, nil, false])
+    handle("close")
+    expectCall("ui.confirm", count: 2)
+}
+
+test "chats ticked to forward or share are not asked about" {
+    set(defaultsData: ["ready": true, "selected": []])
+    handle("change", args: ["defaultsData"])
+    handle("togglePeer", args: ["200", "Lab", true, nil, false])
+    handle("close")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", args: [false])
+}
