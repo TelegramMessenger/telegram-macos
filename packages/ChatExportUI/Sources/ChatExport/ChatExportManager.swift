@@ -32,13 +32,8 @@ public struct ChatExportSettings {
     public var lastMessages: Int?
     public var encrypted: Bool
     public init(mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, fromTimestamp: Int32? = nil, untilTimestamp: Int32? = nil, lastMessages: Int? = nil, encrypted: Bool = true) {
-        self.mediaTypes = mediaTypes
-        self.sizeLimit = sizeLimit
-        self.path = path
-        self.fromTimestamp = fromTimestamp
-        self.untilTimestamp = untilTimestamp
-        self.lastMessages = lastMessages
-        self.encrypted = encrypted
+        (self.mediaTypes, self.sizeLimit, self.path, self.encrypted) = (mediaTypes, sizeLimit, path, encrypted)
+        (self.fromTimestamp, self.untilTimestamp, self.lastMessages) = (fromTimestamp, untilTimestamp, lastMessages)
     }
 }
 
@@ -232,6 +227,19 @@ package func exportBlockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Doubl
     return result
 }
 
+package func loadWholeChatList(_ postbox: Postbox, timeout: Double = 60.0, isCancelled: () -> Bool) -> Bool {
+    [.root, Namespaces.PeerGroup.archive].allSatisfy { group in
+        let key = PostboxViewKey.allChatListHoles(group), requested = Atomic<Float>(value: 0)
+        let whole = postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? AllChatListHolesView)?.latestHole } |> distinctUntilChanged |> mapToSignal { hole -> Signal<Void, NoError> in
+            guard let hole else { return .single(()) }
+            _ = requested.modify { $0 + 1 }
+            let index = ChatListIndex(pinningIndex: nil, messageIndex: hole.index).successor
+            return postbox.aroundChatListView(groupId: group, index: index, count: 10, summaryComponents: ChatListEntrySummaryComponents()) |> mapToSignal { _ in .never() }
+        }
+        return exportBlockingFirst(whole, timeout: timeout, isCancelled: isCancelled, progress: { requested.with { $0 } }) != nil
+    }
+}
+
 package final class ChatExportRun {
     private let context: ChatExportContext
     private let peerId: PeerId
@@ -259,22 +267,11 @@ package final class ChatExportRun {
     package private(set) var resultMessageCount: Int = 0
 
     package init(context: ChatExportContext, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", downloadTimeout: Double = 180, emit: @escaping (ExportUpdate) -> Void) {
-        self.context = context
-        self.peerId = peerId
-        self.peerTitle = peerTitle
-        self.settings = settings
-        self.cancelled = cancelled
-        self.outputURL = outputURL
-        self.format = format
-        self.jsonSink = jsonSink
-        self.jsonMediaPrefix = jsonMediaPrefix
-        self.downloadTimeout = downloadTimeout
-        self.emit = emit
+        (self.context, self.peerId, self.peerTitle, self.settings, self.cancelled, self.outputURL) = (context, peerId, peerTitle, settings, cancelled, outputURL)
+        (self.format, self.jsonSink, self.jsonMediaPrefix, self.downloadTimeout, self.emit) = (format, jsonSink, jsonMediaPrefix, downloadTimeout, emit)
     }
 
-    private var isCancelled: Bool {
-        return cancelled.with { $0 }
-    }
+    private var isCancelled: Bool { cancelled.with { $0 } }
 
     // MARK: - Driver
 

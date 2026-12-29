@@ -2,7 +2,7 @@ import Foundation
 
 package struct ExportFailure: Equatable {
     package enum Kind: String {
-        case password, copyRestricted, unverified, folder, history, pagination, files
+        case password, copyRestricted, unverified, folder, chats, history, pagination, files
         case stagingDiskFull, stagingFolder, stagingRead
         case insufficientSpace, lowDiskSpace, cancelled, diskFull, permissionDenied, folderUnavailable, creation
     }

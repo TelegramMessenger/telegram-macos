@@ -63,6 +63,7 @@ struct FullExportSections: OptionSet {
     public static let publicChannels = FullExportSections(rawValue: 1 << 8)
     public static let stories = FullExportSections(rawValue: 1 << 9)
     public static let otherData = FullExportSections(rawValue: 1 << 10)
+    static let chats: FullExportSections = [.personalChats, .botChats, .privateGroups, .privateChannels, .publicGroups, .publicChannels]
 }
 
 struct FullExportSettings {
@@ -164,23 +165,19 @@ private final class FullExportRun {
     private static let webSessionsAbout = "Websites and bots you have logged into with Telegram."
 
     init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, outputURL: URL? = nil, emit: @escaping (ExportUpdate) -> Void) {
-        self.context = context
-        self.settings = settings
-        self.cancelled = cancelled
-        self.sessionsSignal = sessionsSignal
-        self.webSessionsSignal = webSessionsSignal
-        self.outputURL = outputURL
-        self.emit = emit
+        (self.context, self.settings, self.cancelled, self.sessionsSignal, self.webSessionsSignal, self.outputURL, self.emit) = (context, settings, cancelled, sessionsSignal, webSessionsSignal, outputURL, emit)
     }
 
-    private var isCancelled: Bool {
-        return cancelled.with { $0 }
-    }
+    private var isCancelled: Bool { cancelled.with { $0 } }
 
     // MARK: - Driver
 
     func run() {
         assert(!Queue.mainQueue().isCurrent())
+        guard settings.sections.isDisjoint(with: .chats) || loadWholeChatList(context.account.postbox, isCancelled: { isCancelled }) else {
+            if !isCancelled { emit(.failed(ExportFailure(.chats))) }
+            return
+        }
         let baseURL = outputURL ?? destinationURL()
         self.baseURL = baseURL
 
@@ -266,9 +263,7 @@ private final class FullExportRun {
             var records: [[String: Any]] = []
             var gridItems: [ExportStoryGridItem] = []
             for (index, item) in storyItems.enumerated() {
-                if isCancelled {
-                    break
-                }
+                if isCancelled { break }
                 emit(.progress(ExportProgress(stage: .stories, chatCount: chatCount, processed: index + 1, total: storyItems.count)))
                 let media = item.media._asMedia()
                 let isVideo = (media as? TelegramMediaFile)?.isVideo ?? false
@@ -364,16 +359,8 @@ private final class FullExportRun {
                 menu.append(ExportMenuItem(title: "Miscellaneous data", counter: "\(other.gifs.count + other.stickers.count)", href: "other_data.html"))
             }
             jsonWriter?.writeSection("other_data", object: [
-                "saved_gifs": other.gifs.map { item -> [String: Any] in
-                    var d: [String: Any] = ["file_name": item.fileName]
-                    if let path = item.relativePath { d["file"] = path }
-                    return d
-                },
-                "favorite_stickers": other.stickers.map { item -> [String: Any] in
-                    var d: [String: Any] = ["emoji": item.emojis]
-                    if let path = item.relativePath { d["file"] = path }
-                    return d
-                }
+                "saved_gifs": other.gifs.map { ["file_name": $0.fileName, "file": $0.relativePath].compactMapValues { $0 } },
+                "favorite_stickers": other.stickers.map { ["emoji": $0.emojis as Any?, "file": $0.relativePath].compactMapValues { $0 } }
             ])
         }
 
@@ -482,9 +469,7 @@ private final class FullExportRun {
         }
         var result: [String] = []
         for (index, image) in images.enumerated() {
-            if isCancelled {
-                break
-            }
+            if isCancelled { break }
             guard let resource = largestImageRepresentation(image.representations)?.resource,
                   let data = download(resource, .avatar(peer: peerReference, resource: resource), for: .peer(user.id), as: .image, timeout: 30.0),
                   let path = files.save(data, as: index == 0 ? "photo.jpg" : "photo_\(index).jpg", in: "profile_pictures", of: baseURL) else {

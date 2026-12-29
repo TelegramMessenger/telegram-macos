@@ -13,6 +13,7 @@ let failureKeys = [
 let failureTexts = [
     "unverified": "Could not check this chat",
     "folder": "Could not create export folder",
+    "chats": "Could not load all chats",
     "history": "Could not load message history",
     "pagination": "Message history pagination did not advance"
 ]
