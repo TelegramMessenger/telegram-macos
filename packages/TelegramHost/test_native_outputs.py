@@ -204,6 +204,28 @@ class NativeOutputTests(unittest.TestCase):
         self.assertEqual(self.inputs(), before)
         self.assertIsNone(unchanged.program(self.record, self.inputs()))
 
+    def test_external_client_archive_is_a_link_input_not_a_source_directory(self):
+        outside = self.root.parent / "external library"
+        outside.mkdir()
+        for system, name in (("Linux", "libclient_native.a"), ("Darwin", "libclient_native.a"),
+                             ("Windows", "client_native.lib")):
+            with self.subTest(system=system), patch.object(build, "SYSTEM", system), \
+                    patch.dict(os.environ, CLIENT_NATIVE_LIBRARY=str(outside)):
+                archive = outside / name
+                archive.write_bytes(b"first!")
+                initial = self.inputs()
+                self.assertIsNotNone(initial)
+                self.record_build(initial)
+                self.assertEqual(unchanged.program(self.record, self.inputs()), str(self.program))
+                (outside / "unrelated.txt").write_text("no effect")
+                self.assertEqual(self.inputs(), initial)
+                time = archive.stat().st_mtime_ns
+                archive.write_bytes(b"second")
+                os.utime(archive, ns=(time, time))
+                self.assertIsNone(unchanged.program(self.record, self.inputs()))
+                archive.unlink()
+                self.assertIsNone(self.inputs())
+
     def test_rust_source_lock_and_new_file_are_still_inputs(self):
         self.generated()
         before = self.inputs()
