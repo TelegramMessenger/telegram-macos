@@ -89,6 +89,35 @@ test "a community shows the community empty text and its analytics screen" {
     expect(element("empty").exists)
 }
 
+test "losing ban rights while picking a member releases the picker without banning" {
+    tap("add")
+    expect(waiting("pick"))
+    expectCall("ui.pickMember", count: 1)
+    set(chat: [...chat, "canBan": false])
+    handle("change", args: ["chat"])
+    expect(!data.canBan && !element("add").exists)
+    handle("picked_member", args: ["9"])
+    expect(!waiting("pick") && !waiting("add"))
+    expectCall("peers.setBanned", count: 0)
+    handle("add")
+    expectCall("ui.pickMember", count: 1)
+}
+
+test "a removed user menu cannot act after ban rights are revoked" {
+    handle("menu", args: ["7"])
+    expectCall("ui.menu", count: 1)
+    set(chat: [...chat, "canBan": false])
+    handle("change", args: ["chat"])
+    expect(idle("7"))
+    handle("picked", args: [["peer": "7", "action": "remove"]])
+    handle("picked", args: [["peer": "7", "action": "returnToGroup"]])
+    handle("remove", args: ["7"])
+    expectCall("peers.setBanned", count: 0)
+    expectCall("peers.addMembers", count: 0)
+    handle("menu", args: ["7"])
+    expectCall("ui.menu", count: 1)
+}
+
 test "picking a member bans them" {
     set(peerId: "1")
     handle("picked_member", args: ["9"])

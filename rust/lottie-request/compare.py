@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import random
 import struct
 import subprocess
@@ -131,11 +132,15 @@ def main():
     parser.add_argument("--count", type=int, default=200000)
     parser.add_argument("--seed", type=int, default=4493)
     parser.add_argument("--record", action="store_true")
+    parser.add_argument("--reference", required=True, type=Path, help="packages directory at f9277134b13195c362836d0d28dbaaa32a0743bd")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    parts = [(packages / name).read_text(encoding="utf-8").replace("import Foundation\n", "").replace("import PlatformServices\n", "")
-             for name in SOURCES]
+    hashes = ['7d950b255cbcb5434c2f2bb6526f3dd73c766467eb094eabed198a5ded85964f', '221d1325bfc5415afe591caeb5a596c843d0257152434184c37777920d635336', '27852343485536c8265ee3bd567f4d5462c5bf279973b5bb423594b17585b9c7', '0a23442f9971ea1b61ced885b32d89a14c0a225364707c804b81642a7698e357']
+    files = [(args.reference / name).read_bytes() for name in SOURCES]
+    if [hashlib.sha256(data).hexdigest() for data in files] != hashes:
+        raise SystemExit("Swift reference does not match the recorded hashes")
+    parts = [data.decode("utf-8").replace("import Foundation\n", "").replace("import PlatformServices\n", "") for data in files]
     (out / "main.swift").write_text(stubs + "".join(parts) + harness, encoding="utf-8")
     swift = out / "reference"
     subprocess.run(["swiftc", "-O", "-package-name", "lottie", "-module-cache-path", out / "modules", out / "main.swift",

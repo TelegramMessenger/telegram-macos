@@ -5,7 +5,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -34,7 +33,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
         newKey?.stop()
     }
 
-    func finishNewKey(_ encryption: ValueBoxEncryptionParameters) {
+    func finishNewKey(_ encryption: EngineValueBoxEncryptionParameters) {
         guard encryption.previous != nil, newKey == nil else { return }
         let isLocked = Atomic(value: true)
         newKey = DatabaseKeyRotationFinisher(rootPath: folder.url.path, encryptionParameters: encryption, accountsMetadata: true, environment: .init(isLocked: { isLocked.with { $0 } }, assistantComplete: { true }, finishRotation: { [folder] in folder.key.finishRotation() }, log: { Logger.shared.log("DatabaseKey", $0) }), finished: { [weak self] in

@@ -478,7 +478,7 @@ SettingsPage(sections: [
                         let selectedTheme = themeSelection()
                         ThemeStrip(themes: featuredThemes() + map(localThemes(), t => localThemeCard(t)) + standaloneThemes(), selected: selectedTheme) {
                             slot card(t) {
-                                ZStack(alignment: .topLeading) {
+                                ZStack(alignment: .top) {
                                     ThemeCard(id: t.id, title: t.title, image: "theme:" + t.id, selected: t.id == selectedTheme, loading: themeLoading(t), platform: t.hasFile == false, isNew: t.isNew == true) {
                                         slot preview {
                                             if t.look != nil { SkinThumbnail(look: t.look, radius: t.radius) }
@@ -529,7 +529,7 @@ SettingsPage(sections: [
             Card(trailing: 0) {
                 ThemeStrip(themes: skinCards(), selected: selectedSkin) {
                     slot card(s) {
-                        ZStack(alignment: .topLeading) {
+                        ZStack(alignment: .top) {
                             ThemeCard(id: s.id, title: s.title, image: "", selected: s.id == selectedSkin, platform: s.kind == "add") {
                                 slot preview { SkinPreview(card: s, thumbnail: thumbnail) }
                             }

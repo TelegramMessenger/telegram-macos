@@ -514,6 +514,13 @@ test "poll attachment labels distinguish a location from a photo before and afte
     expect(previewLabel(previewType(["type": "other", "isLocation": false, "hasThumbnail": true])) == "Photo")
 }
 
+test "the buttons beside a poll field say what they do and for which field" {
+    expect(attachLabel("icon", spokenName("", "Option 2", "Option")) == "Attach, Option 2")
+    expect(attachLabel("icon", spokenName("A long text", "", "Add Description (optional)")) == "Attach, Add Description (optional)")
+    expect(attachLabel("icon", spokenName(" ", "Option 3", "Option")) == "Attach, Option 3")
+    expect(attachLabel("location", spokenName("Paris", "Option 1", "Option")) == "Location, Paris")
+}
+
 test "Return walks the fields of a new poll and sends nothing" {
     type("question", "When?")
     handle("submit", args: ["question"])

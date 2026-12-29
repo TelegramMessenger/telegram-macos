@@ -2,7 +2,7 @@ import XCTest
 import RichTextPasteCore
 
 final class PastedTextTests: XCTestCase {
-    func testALinkThatRepeatsItsLabelIsSelfReferential() {
+    func testALinkThatRepeatsItsLabelIsPlainText() {
         for (label, url) in [
             ("https://example.com", "https://example.com"),
             ("https://example.com", "https://example.com/"),
@@ -12,17 +12,19 @@ final class PastedTextTests: XCTestCase {
             ("https://example.com/привет", "https://example.com/%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82"),
             ("  https://example.com  ", "https://example.com"),
         ] {
-            XCTAssertTrue(PastedText.isSelfReferential(label: label, url: url), "\(label) \(url)")
+            let pasted = PastedText(runs: [.init(text: label, link: url)])
+            XCTAssertEqual(pasted.text, label)
+            XCTAssertEqual(pasted.styles, [], "\(label) \(url)")
         }
         for (label, url) in [
             ("http://example.com", "https://example.com"),
             ("Example", "https://example.com"),
-            ("", "https://example.com"),
+            (" ", "https://example.com"),
             ("https://example.com", ""),
             ("example.com", "https://example.com/%"),
             ("https://example.org/cafe\u{301}", "https://example.org/caf%C3%A9"),
         ] {
-            XCTAssertFalse(PastedText.isSelfReferential(label: label, url: url), "\(label) \(url)")
+            XCTAssertEqual(PastedText(runs: [.init(text: label, link: url)]).styles, [.url(0 ..< label.utf16.count, url)], "\(label) \(url)")
         }
     }
 

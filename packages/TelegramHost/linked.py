@@ -5,9 +5,23 @@ from pathlib import Path
 from threading import Lock
 
 
+def header_files(folder, resources):
+    pending = [folder]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                if entry.name in (".git", ".build", "__pycache__") or (resources and Path(entry.path) in resources):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+                elif entry.name.lower().endswith((".h", ".hh", ".hpp", ".hxx")) and not entry.is_dir():
+                    yield Path(entry.path).relative_to(folder).as_posix()
+
+
 class LinkedSources:
     def __init__(self, describe=None, *, bundles=None):
         self.packages = {}
+        self.headers = {}
         self.locks = {}
         self.bundles = bundles
         self.describe = describe or self.ask
@@ -77,9 +91,17 @@ class LinkedSources:
             for here, target in targets:
                 if target.get("resources") or plugins.intersection([*target.get("target_dependencies", []), *target.get("product_dependencies", [])]):
                     self.bundles.add(self._package(here)["name"] + "_" + target["name"])
-        folders = {}
+        folders, resources = {}, set()
         for here, target in targets:
-            sources = folders.setdefault(here / target["path"], set())
+            path = here / target["path"]
+            sources = folders.setdefault(path, set())
             sources.update(name.replace(os.sep, "/") for name in target.get("sources", []))
-        resources = {here / resource["path"] for here, target in targets for resource in target.get("resources", [])}
+            assets = {here / resource["path"] for resource in target.get("resources", [])}
+            resources.update(assets)
+            if target.get("module_type") == "ClangTarget":
+                key = here, target["name"]
+                with self.locks.setdefault(here, Lock()):
+                    if key not in self.headers:
+                        self.headers[key] = tuple(header_files(path, assets))
+                    sources.update(self.headers[key])
         return sorted(manifests), {path: frozenset(names) for path, names in folders.items()}, resources

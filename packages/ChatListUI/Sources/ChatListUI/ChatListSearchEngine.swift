@@ -75,18 +75,18 @@ extension TelegramEngine {
         account.postbox.transaction { $0.getCombinedPeerReadState(peerId)?.isUnread ?? false }
     }
 
-    func searchPeerFolderState(_ peerId: PeerId, fallbackPeer: Peer?, readCounters: EnginePeerReadCounters, communityCategories: [PeerId: ChatListFilterPeerCategories], timestamp: Int32) -> Signal<(Peer, SearchPeerFolderState)?, NoError> {
-        account.postbox.transaction { transaction -> (Peer, SearchPeerFolderState)? in
-            guard let peer = transaction.getPeer(peerId) ?? fallbackPeer else { return nil }
-            return (peer, searchPeerFolderFacts(transaction, peer: peer, peerId: peerId, readCounters: readCounters, communityCategories: communityCategories, timestamp: timestamp).folders)
+    func searchPeerFolderState(_ peerId: PeerId, fallbackPeer: EnginePeer?, readCounters: EnginePeerReadCounters, communityCategories: [PeerId: ChatListFilterPeerCategories], timestamp: Int32) -> Signal<(EnginePeer, SearchPeerFolderState)?, NoError> {
+        account.postbox.transaction { transaction -> (EnginePeer, SearchPeerFolderState)? in
+            guard let peer = transaction.getPeer(peerId) ?? fallbackPeer?._asPeer() else { return nil }
+            return (EnginePeer(peer), searchPeerFolderFacts(transaction, peer: peer, peerId: peerId, readCounters: readCounters, communityCategories: communityCategories, timestamp: timestamp).folders)
         }
     }
 
-    func searchPeerMenuSnapshot(_ peer: Peer, canPin: Bool, readCounters: EnginePeerReadCounters, communityCategories: [PeerId: ChatListFilterPeerCategories], timestamp: Int32) -> Signal<SearchPeerContextMenuSnapshot, NoError> {
+    func searchPeerMenuSnapshot(_ peer: EnginePeer, canPin: Bool, readCounters: EnginePeerReadCounters, communityCategories: [PeerId: ChatListFilterPeerCategories], timestamp: Int32) -> Signal<SearchPeerContextMenuSnapshot, NoError> {
         let accountPeerId = account.peerId
         return account.postbox.transaction { transaction -> SearchPeerContextMenuSnapshot in
             let peerId = peer.id
-            let currentPeer = transaction.getPeer(peerId) ?? peer
+            let currentPeer = transaction.getPeer(peerId) ?? peer._asPeer()
             let facts = searchPeerFolderFacts(transaction, peer: currentPeer, peerId: peerId, readCounters: readCounters, communityCategories: communityCategories, timestamp: timestamp)
             let isSelf = peerId == accountPeerId
             let state = SearchPeerMenuState(
@@ -96,7 +96,7 @@ extension TelegramEngine {
                 isMuted: facts.isMuted,
                 isPinned: transaction.getPinnedItemIds(groupId: facts.folders.pinGroupId).contains(.peer(peerId))
             )
-            return SearchPeerContextMenuSnapshot(peer: currentPeer, state: state, notificationPeerId: facts.notificationPeerId, folders: facts.folders)
+            return SearchPeerContextMenuSnapshot(peer: EnginePeer(currentPeer), state: state, notificationPeerId: facts.notificationPeerId, folders: facts.folders)
         }
     }
 
@@ -107,7 +107,7 @@ extension TelegramEngine {
 
 private func searchPeerFolderFacts(_ transaction: Transaction, peer: Peer, peerId: PeerId, readCounters: EnginePeerReadCounters, communityCategories: [PeerId: ChatListFilterPeerCategories], timestamp: Int32) -> (notificationPeerId: PeerId, isMuted: Bool, chatIndex: (PeerGroupId, ChatListIndex)?, folders: SearchPeerFolderState) {
     let chatIndex = transaction.getPeerChatListIndex(peerId)
-    let notificationPeerId = searchPeerNotificationPeerId(peer)
+    let notificationPeerId = searchPeerNotificationPeerId(EnginePeer(peer))
     let settings = transaction.getPeerNotificationSettings(id: notificationPeerId)
     let isMuted = PeerMuteRules.isMuted(settings, peer: peer, global: transaction.getGlobalNotificationSettings(), serverNow: timestamp)
     let mentionCount = transaction.getMessageCounterStats(MessageCounterKey(peerId: peerId, threadId: nil, kind: .mention))?.count ?? 0

@@ -55,6 +55,17 @@ fn change_in<E: Element>(entities: &mut Arc<Vec<E>>, id: i64, change: impl FnOnc
     }
 }
 
+fn append<E: Element>(entities: &mut Arc<Vec<E>>, entity: E) {
+    if Arc::strong_count(entities) == 1 {
+        Arc::make_mut(entities).push(entity);
+    } else {
+        let mut next = Vec::with_capacity(entities.len() + 1);
+        next.extend_from_slice(entities);
+        next.push(entity);
+        *entities = Arc::new(next);
+    }
+}
+
 fn remove<E: Element>(entities: &mut Arc<Vec<E>>, id: i64) {
     if entities.iter().any(|entity| entity.id() == id) {
         Arc::make_mut(entities).retain(|entity| entity.id() != id);
@@ -244,7 +255,7 @@ impl<S: Clone, E: Element> Editing<S, E> {
     pub fn add(&mut self, entity: E) {
         self.update(true, |state| {
             state.selected_id = Some(entity.id());
-            Arc::make_mut(&mut state.entities).push(entity);
+            append(&mut state.entities, entity);
         });
     }
 
@@ -299,7 +310,7 @@ impl<S: Clone, E: Element> Editing<S, E> {
     pub fn start_text(&mut self, entity: E) {
         self.selected_id = Some(entity.id());
         self.editing_id = Some(entity.id());
-        Arc::make_mut(&mut self.entities).push(entity);
+        append(&mut self.entities, entity);
     }
 
     pub fn edit_text(&mut self, id: i64) -> bool {

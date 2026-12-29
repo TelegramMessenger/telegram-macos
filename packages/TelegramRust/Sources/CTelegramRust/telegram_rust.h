@@ -24,6 +24,8 @@ uint32_t telegram_news_reader_evict(uint64_t id, const void *_Nonnull input, siz
 TELEGRAM_RUST_ANSWER(telegram_h264_configuration);
 TELEGRAM_RUST_ANSWER(telegram_h264_sample);
 TELEGRAM_RUST_ANSWER(telegram_mime_load);
+TELEGRAM_RUST_ANSWER(telegram_link_parts);
+TELEGRAM_RUST_ANSWER(telegram_link_query);
 TELEGRAM_RUST_ANSWER(telegram_mime_of_name);
 TELEGRAM_RUST_ANSWER(telegram_mime_of_extension);
 TELEGRAM_RUST_ANSWER(telegram_mime_icon_names);
@@ -345,7 +347,6 @@ TELEGRAM_RUST_ANSWER(telegram_export_session_start);
 TELEGRAM_RUST_ANSWER(telegram_export_session_step);
 
 TELEGRAM_RUST_ANSWER(telegram_text_paste);
-TELEGRAM_RUST_FILL(telegram_text_paste_self_ref);
 
 TELEGRAM_RUST_ANSWER(telegram_draft_shortcuts);
 TELEGRAM_RUST_ANSWER(telegram_draft_expand);
@@ -685,5 +686,7 @@ TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_reply);
 TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_reply);
 
 TELEGRAM_RUST_ANSWER(telegram_xkb_rules_parse);
+
+TELEGRAM_RUST_FILL(telegram_lottie_open_validate);
 
 #endif

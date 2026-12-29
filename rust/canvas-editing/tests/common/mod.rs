@@ -197,3 +197,73 @@ pub fn answer(line: &str) -> String {
     }
     out.join(";")
 }
+
+#[cfg(test)]
+mod history {
+    use super::*;
+    use std::sync::Arc;
+
+    fn label(id: i64) -> Item {
+        Item { id, text: Some(id.to_string()), color: None, size: None }
+    }
+
+    #[test]
+    fn adding_objects_keeps_one_slot_per_item_through_undo_and_redo() {
+        let mut editing = Editing::new(ToolSettings::default(), vec![7], Vec::new());
+        let items: Vec<_> = (0..128).map(label).collect();
+        for item in &items {
+            editing.add(item.clone());
+        }
+        assert_eq!(editing.undo_steps().count(), 100);
+        for length in (29..=128).rev() {
+            assert_eq!(editing.entities.as_slice(), &items[..length]);
+            assert_eq!(editing.entities.capacity(), Vec::<Item>::with_capacity(length).capacity());
+            assert!(editing.restore(HistoryDirection::Undo));
+        }
+        assert!(!editing.restore(HistoryDirection::Undo));
+        assert_eq!(editing.entities.as_slice(), &items[..28]);
+        for length in 29..=128 {
+            assert!(editing.restore(HistoryDirection::Redo));
+            assert_eq!(editing.entities.as_slice(), &items[..length]);
+        }
+        assert!(!editing.restore(HistoryDirection::Redo));
+    }
+
+    #[test]
+    fn adding_text_after_undo_leaves_shared_lists_alone() {
+        let mut editing = Editing::new(ToolSettings::default(), vec![7], vec![label(1)]);
+        editing.add(label(2));
+        let saved = editing.snapshot();
+        editing.add(label(3));
+        assert!(editing.restore(HistoryDirection::Undo));
+        let other = editing.clone();
+        editing.start_text(label(4));
+        assert_eq!(editing.entities.as_slice(), &[label(1), label(2), label(4)]);
+        assert_eq!(editing.entities.capacity(), Vec::<Item>::with_capacity(3).capacity());
+        assert_eq!(editing.editing_id(), Some(4));
+        assert!(editing.finish_text(true));
+        assert!(!editing.can_redo());
+        assert_eq!(saved.entities.as_slice(), &[label(1), label(2)]);
+        assert_eq!(other.snapshot(), saved);
+        assert!(other.can_redo());
+        assert!(editing.restore(HistoryDirection::Undo));
+        assert_eq!(editing.snapshot(), saved);
+    }
+
+    #[test]
+    fn starting_text_reuses_owned_entities_even_with_a_weak_observer() {
+        let mut entities = Vec::with_capacity(3);
+        entities.push(label(1));
+        let mut editing = Editing::new(ToolSettings::default(), vec![7], entities);
+        let storage = editing.entities.as_ptr();
+        let observer = Arc::downgrade(&editing.entities);
+        editing.start_text(label(2));
+        assert!(observer.upgrade().is_none());
+        assert_eq!(editing.entities.as_ptr(), storage);
+        assert!(editing.finish_text(true));
+        editing.start_text(label(3));
+        assert_eq!(editing.entities.as_ptr(), storage);
+        assert!(editing.finish_text(false));
+        assert_eq!(editing.entities.as_slice(), &[label(1), label(2)]);
+    }
+}

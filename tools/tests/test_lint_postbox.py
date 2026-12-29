@@ -196,6 +196,45 @@ class PostboxTests(unittest.TestCase):
                 self.assertEqual(lint.main(["--update-baseline"], root), 0)
             self.assertEqual(json.loads(baseline.read_text()), {"packages/A": 1, "packages/B": 1})
 
+    def test_sparse_checkout_preserves_only_incomplete_units(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+
+            def git(*args):
+                subprocess.run(["git", "-C", name, *args], check=True, capture_output=True)
+
+            git("init", "-q")
+            visible = root / "packages/A/Sources/A/Visible.swift"
+            skipped = root / "packages/A/Sources/A/Skipped.swift"
+            removed = root / "packages/A/Tests/Old.swift"
+            hidden = root / "packages/B/Hidden.swift"
+            for file in (visible, skipped, removed, hidden):
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text("import Postbox\n", encoding="utf-8")
+            git("add", "packages")
+            git("update-index", "--skip-worktree", "packages/A/Sources/A/Skipped.swift", "packages/B/Hidden.swift")
+            for file in (skipped, hidden, removed):
+                file.unlink()
+            baseline = root / "tools/lint-postbox.baseline.json"
+            baseline.parent.mkdir()
+            baseline.write_text('{"packages/A": 2, "packages/A:tests": 1, "packages/B": 1}', encoding="utf-8")
+
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(lint.main(["--update-baseline"], root), 0)
+            self.assertEqual(json.loads(baseline.read_text()), {"packages/A": 2, "packages/B": 1})
+            self.assertIn("sparse", errors.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(lint.main(["packages/A"], root), 1)
+            self.assertEqual(output.getvalue(), "packages/A/Sources/A/Visible.swift\n")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(lint.main(["packages/A:tests"], root), 0)
+            self.assertEqual(errors.getvalue(), "")
+            for index in range(2):
+                visible.with_name(f"New{index}.swift").write_text("import Postbox\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(lint.main(["--ci"], root), 1)
+            self.assertIn("packages/A: 3 files import Postbox, 2 are recorded", output.getvalue())
+
     def test_native_package_links_do_not_read_unrelated_paths(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

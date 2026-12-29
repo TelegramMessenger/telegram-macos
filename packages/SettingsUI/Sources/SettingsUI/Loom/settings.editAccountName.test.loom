@@ -44,3 +44,17 @@ test "last name only becomes first name without changing bio" {
     expectCall("account.updateProfile", args: ["Taylor", "", nil], count: 1)
     expectCall("ui.done", args: [["firstName": "Taylor", "lastName": ""]], count: 1)
 }
+test "a changed name counts as unsaved until it is saved, also while it is submitted" {
+    set(firstName: "Alice", lastName: "Smith")
+    expect(!hasDraft())
+    handle("appear")
+    expect(!hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 0)
+    type("lastName", "son")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    set(saving: true)
+    expect(hasDraft())
+    set(saving: false, last: "Smith ")
+    expect(!hasDraft())
+}

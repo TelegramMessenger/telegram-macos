@@ -753,6 +753,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-link-parts"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-linux-mime"
 version = "0.1.0"
 dependencies = [
@@ -1098,7 +1105,9 @@ dependencies = [
  "telegram-installed-fonts",
  "telegram-jpeg-writer",
  "telegram-language-model",
+ "telegram-link-parts",
  "telegram-linux-mime",
+ "telegram-lottie-request",
  "telegram-localized-format",
  "telegram-markdown-article",
  "telegram-media-checks",

@@ -301,3 +301,12 @@ test "an own date and an own count get a step and take none away" {
     handle("select", args: ["uses", 2])
     expect(uses == 50 && countSteps() == [1, 10, 50, 97, 100, never()])
 }
+
+test "the row shows a typed number of users in full" {
+    handle("countPicked", args: [2550])
+    expect(countText(uses) == formatNumber(2550))
+    handle("countPicked", args: [2500])
+    expect(countText(uses) == formatNumber(2500))
+    handle("countPicked", args: [nil])
+    expect(countText(uses) == l10n("EditInvitation.Unlimited"))
+}

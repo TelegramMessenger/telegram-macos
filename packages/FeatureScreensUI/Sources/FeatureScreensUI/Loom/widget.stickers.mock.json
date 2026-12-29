@@ -47,6 +47,7 @@
     ]
   },
   "scenarios": {
+    "polish": {"strings": {"EmptyChat.Stickers.None": "Brak", "EmptyChat.Stickers.MySets": "Moje", "EmptyChat.Stickers.AllSets": "Wszystkie zestawy"}},
     "none": {
       "state": {
         "data": {

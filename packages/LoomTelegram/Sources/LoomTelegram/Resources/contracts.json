@@ -8489,7 +8489,7 @@
     },
     "WidgetChoiceFrame": {
       "family": "chatList", "version": 1, "protected": false,
-      "summary": "The 90 by 30 capsule of an appearance choice in the empty-chat widget, in the host's fill and border",
+      "summary": "The 30 point high capsule of an appearance choice in the empty-chat widget, in the host's fill and border",
       "parameters": ["fill", "border", "width"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "fill: \"surface\", border: \"accent\", width: 1.66"

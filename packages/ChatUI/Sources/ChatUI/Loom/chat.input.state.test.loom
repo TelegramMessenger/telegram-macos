@@ -128,7 +128,7 @@ test "Other buttons beside the input run their action" {
 
 test "Flat panels make the whole strip one text button without an accent pill" {
     set(flat: true)
-    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#ffffffff", "h": 40, "key": 4, "kind": "action", "mode": "accent", "title": "Join", "titleHeight": 17, "titleWidth": 30, "w": 190, "weight": "medium", "chrome": ["pw": 600, "ph": 52, "x": 205, "y": 0, "w": 190, "h": 40, "interactive": true, "press": true, "menu": false, "additions": [], "motion": ["duration": 0]]]])
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#ffffffff", "h": 40, "key": 4, "kind": "action", "mode": "accent", "title": "Join", "titleHeight": 17, "titleWidth": 30, "w": 190, "weight": "medium", "chrome": ["pw": 600, "ph": 52, "x": 205, "y": 0, "w": 190, "h": 40, "interactive": true, "press": true, "menu": false, "label": "Join", "role": "button", "additions": [], "motion": ["duration": 0]]]])
     expect(lower(element("title.4").text) == "join")
     expect(!element("accent").exists)
     expect(element("pill").frame.width == 600 && element("pill").frame.height == 52)
