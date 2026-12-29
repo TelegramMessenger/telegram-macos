@@ -1,7 +1,9 @@
 import json
 import platform
 import subprocess
+import tempfile
 import time
+from pathlib import Path
 
 import launcher
 import live
@@ -523,16 +525,20 @@ def run(args):
                 check(d)
             except (Failure, ValueError, OSError, subprocess.SubprocessError) as error:
                 reset = True
-                message = "scenario deadline reached" if isinstance(error, subprocess.TimeoutExpired) else str(error)
+                message = "scenario deadline reached" if isinstance(error, subprocess.TimeoutExpired) else str(error).strip()
+                if not message:
+                    message = f"{type(error).__name__} during {d.action}"
                 result["error"] = " ".join(message.split())[:320]
                 result["lastAction"] = d.action
                 d.deadline = min(end, now + 19)
-                path = out / (name + ".png")
                 try:
                     d.remaining()
-                    d.evidence(path)
-                    if path.is_file():
-                        result["picture"] = path.name
+                    with tempfile.TemporaryDirectory(dir=out) as folder:
+                        path = Path(folder) / (name + ".png")
+                        d.evidence(path)
+                        if path.is_file() and path.stat().st_size:
+                            path.replace(out / path.name)
+                            result["picture"] = path.name
                 except (Failure, ValueError, OSError, subprocess.SubprocessError) as capture:
                     result["capture"] = str(capture)[:120]
             result["seconds"] = round(time.monotonic() - now, 2)
