@@ -23,6 +23,8 @@ public enum PlatformFiles {
         "tg_image_[0-9]+\\.[A-Za-z0-9]+", "tg_image_\(uuid)\\.(jpeg|tiff)", "tg_avatar_[0-9]+\\.jpg",
         "tg_preview_-?[0-9]+_[0-9]+\\.[^.]*", "tg_preview_placeholder_.+\\.png", "loom-image-\(uuid)\\.png",
         "telegram_event_\(uuid)\\.ics", "voice_trim(_source)?_\(uuid)\\.ogg",
+        "(avatar|tgs)_\(uuid)\\.(mp4|jpg)", "edited_(video_)?\(uuid)\\.mp4", "edited_video_(stream_)?[0-9]+\\.mp4",
+        "ios_scan_[0-9]+\\.pdf", "subject_sticker_-?[0-9]+\\.webp",
     ]
 
     static func isTemporaryName(_ name: String) -> Bool {

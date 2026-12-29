@@ -79,6 +79,12 @@ final class PrivateTemporaryDirectoryTests: XCTestCase {
         try assertClosed(["tg_avatar_12345678901234567.jpg"])
     }
 
+    func testEditorAndScanFilesOfAnEarlierStartAreClosed() throws {
+        try assertClosed(["avatar_\(UUID().uuidString).mp4", "avatar_\(UUID().uuidString).jpg", "tgs_\(UUID().uuidString).mp4", "tgs_\(UUID().uuidString).jpg",
+                          "edited_\(UUID().uuidString).mp4", "edited_video_\(UUID().uuidString).mp4", "edited_video_4025337891.mp4",
+                          "edited_video_stream_7.mp4", "ios_scan_4025337891.pdf", "subject_sticker_-4025337891.webp", "subject_sticker_7.webp"])
+    }
+
     func testASendPreviewOfAnEarlierStartIsClosed() throws {
         try assertClosed(["tg_preview_-5123_42.pdf", "tg_preview_placeholder_17.png"])
     }
@@ -107,7 +113,8 @@ final class PrivateTemporaryDirectoryTests: XCTestCase {
 
     func testForeignFilesWithSimilarNamesStayAsTheyWere() throws {
         let names = ["notes.txt", "film.mp4", "\(UUID().uuidString).mp4", "\(UUID().uuidString).png", "tg_image_cat.jpeg", "tg_notes.txt",
-                     "tg_avatar_me.jpg", "loom-image-draft.png", "telegram_event_party.ics", "voice_\(UUID().uuidString).ogg", "edited_film.mp4", "avatar_1.jpg",
+                     "tg_avatar_me.jpg", "loom-image-draft.png", "telegram_event_party.ics", "voice_\(UUID().uuidString).ogg", "edited_film.mp4", "avatar_1.jpg", "tgs_pack.jpg",
+                     "edited_video_final.mp4", "ios_scan_report.pdf", "subject_sticker_cat.webp",
                      "tg_image_1.jpeg.bak.d"]
         let others = try names.map { try file($0, in: shared) }
         let link = shared.appendingPathComponent("tg_image_1.jpeg")
