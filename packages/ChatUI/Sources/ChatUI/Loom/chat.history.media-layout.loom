@@ -115,7 +115,8 @@ func mediaRow(f, stamps) {
     let flushBottom = inset == 0 && !inside && (f.comments[1] ?? 0) == 0
     let bottom = f.bubble && overlay ? (flushBottom ? 2 : gap - inset * 2 - 2) : top
     let reactionH = f.reactions == nil ? 0 : m.mediaReactionGap + f.reactions[1]
-    let insideH = inside ? reactionH + (f.reactions[0] > available ? stampH : 0) : 0
+    let stampRow = stampH + (overlay && m.mediaOverlayInset == nil ? top - bottom + m.timestampOverlayBottomOffset : 0)
+    let insideH = inside ? reactionH + (f.reactions[0] > available ? stampRow : 0) : 0
     let body = max(stampH + 8, f.size[1] + y + bottom + captionH + insideH) + (f.comments[1] ?? 0)
     let width = max(f.size[0] + bubbleInner(inset), f.comments[0] ?? 0)
     let x = bubbleX(m, f.width, side, width, f.centered)
