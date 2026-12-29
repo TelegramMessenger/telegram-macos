@@ -115,7 +115,7 @@ private struct PreviewSenderPreparedMedia: Comparable {
 
 func originalPicture(_ url: URL, size: CGSize) -> TelegramMediaImage {
     let path = url.followingLinks.path, id = Int64.random(in: .min ... .max)
-    let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max), isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
+    let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max), isUniquelyReferencedTemporaryFile: false, size: loomReadStoredFileSize(path))
     return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 }
 

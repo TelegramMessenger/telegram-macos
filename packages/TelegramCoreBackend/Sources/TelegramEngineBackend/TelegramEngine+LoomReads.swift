@@ -5,6 +5,7 @@ import TelegramCore
 
 public typealias EngineItem = TelegramEngine.EngineData.Item
 public func loomCopyStoredFile(atPath path: String, toPath destination: String) throws { try MediaBoxContent.copyItem(atPath: path, toPath: destination) }
+public func loomReadStoredFileSize(_ path: String) -> Int64? { fileSize(path) }
 func loomMessageCounterStartId(after cursorId: MessageId.Id?) -> MessageId.Id? {
     guard cursorId != .max else { return nil }
     return (cursorId ?? 0) + 1

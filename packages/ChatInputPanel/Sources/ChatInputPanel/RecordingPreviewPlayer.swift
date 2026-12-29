@@ -3,6 +3,7 @@ import FoundationUtils
 import LoomUI
 import PlatformServices
 import TelegramCore
+import TelegramEngineBackend
 import SwiftSignalKit
 import TelegramMedia
 import MediaRecorder
@@ -23,7 +24,7 @@ final class RecordingPreviewPlayer {
         self.trimRange = trimRange
         self.position = trimRange.lowerBound
 
-        let resource = LocalFileReferenceMediaResource(localFilePath: preview.path, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: false, size: fileSize(preview.path))
+        let resource = LocalFileReferenceMediaResource(localFilePath: preview.path, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: false, size: loomReadStoredFileSize(preview.path))
         self.player = MediaPlayer(postbox: account.postbox, userLocation: .other, userContentType: preview.waveform == nil ? .video : .audio, reference: .standalone(resource: resource), streamable: false, video: false, preferSoftwareDecoding: false, enableSound: true, fetchAutomatically: true)
 
         player.actionAtEnd = .action { [weak self] in
