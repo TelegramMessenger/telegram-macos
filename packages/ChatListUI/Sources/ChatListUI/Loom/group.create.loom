@@ -94,8 +94,9 @@ on done() {
             } catch err {
                 creating = false
                 bar = ["loading": false]
-                if err != "cancelled" {
-                    ui.info(err == "privacy" ? l10n("Privacy.GroupsAndChannels.InviteToChannelMultipleError") : err == "limit" ? l10n("Channel.ErrorAddTooMuch") : err.message ?? l10n("UnknownError"))
+                if err == "limit" { ui.publish("inactiveChannels") }
+                else if err != "cancelled" {
+                    ui.info(err == "privacy" ? l10n("Privacy.GroupsAndChannels.InviteToChannelMultipleError") : err.message ?? l10n("UnknownError"))
                 }
             }
         }
