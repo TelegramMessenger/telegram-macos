@@ -109,6 +109,22 @@ class MaskSourceTests(unittest.TestCase):
         self.assertNotIn("NSWindow", masked)
         self.assertIn("let next = match(", masked)
 
+    def test_returned_bare_regex_preserves_following_code(self):
+        source = (
+            "func pattern() { return /a; import Postbox; rest/ }\n"
+            "func another() { return\t/NSWindow/ }\n"
+            "import Postbox\n"
+        )
+        masked = swift_masking.mask_source(source)
+        self.assert_preserves_layout(source, masked)
+        self.assertNotIn("NSWindow", masked)
+        self.assertEqual(masked.count("import Postbox"), 1)
+        self.assertTrue(masked.endswith("import Postbox\n"))
+
+    def test_return_identifier_and_division_stay_visible(self):
+        for expression in ("return value/divisor/other", "value.return/divisor/other"):
+            self.assertEqual(swift_masking.mask_source(expression), expression)
+
     def test_division_and_unclosed_slashes_do_not_start_a_regex(self):
         for line in ("let a = x/y; visible(); let b = x/y", "let r = /missing; visible()", "let r = / first; visible() /"):
             self.assertEqual(swift_masking.mask_source(line), line)
