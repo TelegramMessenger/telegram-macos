@@ -1,12 +1,11 @@
 import AccountTestSupport
 import Foundation
 import NetworkPrimitives
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 extension OfflineAccount {
-    static let chatId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(13))
+    static let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(13))
 }
 
 final class TranslationServer: OfflineServer {

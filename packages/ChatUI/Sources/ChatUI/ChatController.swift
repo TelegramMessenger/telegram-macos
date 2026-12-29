@@ -1159,8 +1159,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.loomHistoryList.pins.photos.reveal(released: true)
     }
 
-    public func focusExistingMessage(_ message: Message) -> Void {
-        let scroll: TableScrollState = .center(id: ChatHistoryEntryId.message(message), innerId: nil, animated: true, focus: .init(focus: true, string: nil), inset: 0)
+    public func focusExistingMessage(_ entryId: ChatHistoryEntryId) -> Void {
+        let scroll: TableScrollState = .center(id: entryId, innerId: nil, animated: true, focus: .init(focus: true, string: nil), inset: 0)
         genericView.history.scroll(to: scroll)
     }
 

@@ -953,13 +953,13 @@ private func buildChatMenuTranslationFacts(
 ) {
     let context = data.chatInteraction.interactionContext
     let messageId = data.message.id
-    var muteTranslate = false
+    var translation: TranslationMessageAttribute?
     if case let .complete(toLang) = entry?.additionalData.translate {
-        muteTranslate = data.message.translationAttribute(toLang: toLang) != nil
+        translation = data.message.attributes.translationAttribute(toLang: toLang)
     }
     let translateConfig = AppConfigTranslateState(rawValue: context.appConfiguration.getStringValue("translations_manual_enabled", orElse: "enabled")) ?? .disabled
     let untranslatedLanguages = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode]).map(Translate.canonicalLanguageCode)
-    facts["muteTranslate"] = .bool(muteTranslate)
+    facts["muteTranslate"] = .bool(translation != nil)
     facts["translateEnabled"] = .bool(translateConfig.canTranslate)
     facts["untranslated"] = .list(untranslatedLanguages.sorted().map(Value.string))
 
@@ -1002,15 +1002,12 @@ private func buildChatMenuTranslationFacts(
         facts["selectedText"] = .bool(hasSelectText)
         if !hasSelectText {
             candidate("message", text: data.message.text, entities: data.message.textEntities?.entities ?? [], source: .message(messageId))
-            if let entry, let summarized = entry.messages.first(where: { $0.summarizeAttribute != nil }) {
+            if let entry, let summarized = entry.messages.first(where: { $0.attributes.summarizeAttribute != nil }) {
                 facts["summarize"] = .bool(entry.additionalData.summarize == nil)
                 actions["summarize"] = { data.chatInteraction.summarize(summarized) }
             }
             if let richAttribute {
-                var translatedPage: InstantPage?
-                if let translate = entry?.additionalData.translate, case let .complete(toLang) = translate {
-                    translatedPage = data.message.translationAttribute(toLang: toLang)?.instantPage
-                }
+                let translatedPage = translation?.instantPage
                 let page = translatedPage ?? richAttribute.fullInstantPage ?? richAttribute.instantPage
                 let (richText, _) = richTextPlainPreview(from: page)
                 facts["richCopy"] = .bool(!richText.isEmpty)

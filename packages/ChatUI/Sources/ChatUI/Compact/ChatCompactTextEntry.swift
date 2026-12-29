@@ -84,7 +84,7 @@ enum ChatCompactTextEntry {
         let draft = message.attributes.first(where: { $0 is TypingDraftMessageAttribute }) as? TypingDraftMessageAttribute
         let expanded = expandedMessages.with({ $0.contains(message.id) }) ? attribute.fullInstantPage : nil
         if case let .complete(language)? = entry.additionalData.translate {
-            let translated = message.translationAttribute(toLang: language)?.instantPage
+            let translated = message.attributes.translationAttribute(toLang: language)?.instantPage
             return .init(page: translated ?? expanded ?? attribute.instantPage, showsMore: false, streaming: draft != nil)
         }
         if let expanded {
@@ -154,11 +154,11 @@ enum ChatCompactTextEntry {
 
     static func replacementText(_ message: Message, entry: ChatHistoryEntry) -> (text: String, entities: [MessageTextEntity])? {
         if case let .complete(language)? = entry.additionalData.summarize,
-           let summary = message.summarizeAttribute?.summaryForLang(language), !summary.text.isEmpty {
+           let summary = message.attributes.summarizeAttribute?.summaryForLang(language), !summary.text.isEmpty {
             return (summary.text, summary.entities)
         }
         guard case let .complete(language)? = entry.additionalData.translate else { return nil }
-        return message.translatedText(toLang: language)
+        return message.attributes.translatedText(toLang: language)
     }
 
     static func hasBlocks(_ message: Message, replacement: (text: String, entities: [MessageTextEntity])?) -> Bool {

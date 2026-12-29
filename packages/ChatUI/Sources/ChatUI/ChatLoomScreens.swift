@@ -89,12 +89,12 @@ public enum ChatLoomScreens {
         }
         AppActions.register(.chatFocusHashtagSearchMessage) { context, input in
             func focus<C: AccountContextProtocol>(_ ctx: C) -> Bool {
-                let (query, onlyMy, message) = input
+                let (query, onlyMy, entryId) = input
                 guard let current = ChatController<C>.binding(ctx.bindings.rootNavigation().controller),
                       case .searchHashtag(query, onlyMy) = current.mode.customChatContents?.kind else {
                     return false
                 }
-                current.focusExistingMessage(message)
+                current.focusExistingMessage(entryId)
                 return true
             }
             return focus(context)
@@ -172,7 +172,7 @@ public enum ChatLoomScreens {
     public static func registerEventLogActions() {
         AppActions.register(.chatMakeEventLogHistory()) { context, peer -> ChatEventLogHistoryHandle<LoomScreenConfiguration> in
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, isLogInteraction: true)
-            interaction.update { $0.updatingHeader { $0.peer = peer } }
+            interaction.update { $0.updatingHeader { $0.peer = peer._asPeer() } }
             return LoomChatRows(interaction: interaction).eventLog
         }
     }

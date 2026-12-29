@@ -30,7 +30,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peer: EnginePeer = arguments.native("peer"),
-              let history: ChatEventLogHistoryHandle<LoomScreenConfiguration> = AppActions.perform(.chatMakeEventLogHistory(), context, peer._asPeer()) else { return nil }
+              let history: ChatEventLogHistoryHandle<LoomScreenConfiguration> = AppActions.perform(.chatMakeEventLogHistory(), context, peer) else { return nil }
         (self.context, self.peer, self.history) = (context, peer, history)
     }
 
@@ -90,8 +90,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
     }
 
     private func bind(_ call: LoomCall) -> () -> Void {
-        let dispose = history.bind({ id in call.send("openPeer", [.string(String(id.toInt64()))]) }, { [context] id, message in
-            let sensitive = context.isSensitive(message)
+        let dispose = history.bind({ id in call.send("openPeer", [.string(String(id.toInt64()))]) }, { [context] id, sensitive in
             let verify = context.contentConfig.canAdjustSensitiveContent && context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false)
             call.send("requestMedia", [.string(String(id)), .bool(sensitive), .bool(verify)])
         }, { [weak self] target in

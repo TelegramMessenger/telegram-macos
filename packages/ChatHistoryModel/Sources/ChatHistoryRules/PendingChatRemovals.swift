@@ -1,19 +1,18 @@
 import Foundation
 import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 
 public struct PendingChatRemovalToast: Equatable {
-    public let peerId: PeerId
+    public let peerId: EnginePeer.Id
     public let text: String
     public let deadline: TimeInterval
     public let duration: Double
 }
 
 public final class PendingChatRemovals {
-    private typealias Pending = (peerId: PeerId, clear: (() -> Signal<Void, NoError>)?, commit: () -> Signal<Never, NoError>)
+    private typealias Pending = (peerId: EnginePeer.Id, clear: (() -> Signal<Void, NoError>)?, commit: () -> Signal<Never, NoError>)
 
     public static let timeout: Double = 5.0
     private static var instances: [AccountRecordId: PendingChatRemovals] = [:]
@@ -28,15 +27,15 @@ public final class PendingChatRemovals {
 
     private var pending: Pending?
     private var timer: SwiftSignalKit.Timer?
-    private var hidden: Set<PeerId> = [] { didSet { hiddenValue.set(hidden) } }
-    private let hiddenValue = ValuePromise<Set<PeerId>>([], ignoreRepeated: true)
+    private var hidden: Set<EnginePeer.Id> = [] { didSet { hiddenValue.set(hidden) } }
+    private let hiddenValue = ValuePromise<Set<EnginePeer.Id>>([], ignoreRepeated: true)
     private let toastValue = ValuePromise<PendingChatRemovalToast?>(nil, ignoreRepeated: true)
 
-    public let committed = ValuePipe<PeerId>()
-    public var hiddenPeerIds: Signal<Set<PeerId>, NoError> { hiddenValue.get() }
+    public let committed = ValuePipe<EnginePeer.Id>()
+    public var hiddenPeerIds: Signal<Set<EnginePeer.Id>, NoError> { hiddenValue.get() }
     public var toast: Signal<PendingChatRemovalToast?, NoError> { toastValue.get() }
 
-    public func schedule(peerId: PeerId, text: String, clear: (() -> Signal<Void, NoError>)? = nil, commit: @escaping () -> Signal<Never, NoError>) {
+    public func schedule(peerId: EnginePeer.Id, text: String, clear: (() -> Signal<Void, NoError>)? = nil, commit: @escaping () -> Signal<Never, NoError>) {
         guard !hidden.contains(peerId) else { return }
         commitPending()
         pending = (peerId, clear, commit)
@@ -59,7 +58,7 @@ public final class PendingChatRemovals {
         if let pending = takePending() { hidden.remove(pending.peerId) }
     }
 
-    public func clearBeforeSending(to peerId: PeerId) {
+    public func clearBeforeSending(to peerId: EnginePeer.Id) {
         guard pending?.peerId == peerId, let clear = pending?.clear else { return }
         undo()
         _ = clear().start()

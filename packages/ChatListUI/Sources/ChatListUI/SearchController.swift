@@ -645,7 +645,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         let close = forceClose || (messageId == nil && !isGlobal && searchTags?.listType == nil)
 
         if let message, let tags = searchTags, tags.publicPosts || tags.myMessages {
-            if AppActions.perform(.chatFocusHashtagSearchMessage, context, (cleanQuery, tags.myMessages, message)) == true {
+            if AppActions.perform(.chatFocusHashtagSearchMessage, context, (cleanQuery, tags.myMessages, .message(message))) == true {
                 return
             }
         }
