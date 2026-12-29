@@ -177,9 +177,9 @@ public enum AppLibrary {
         }
         accountAction("ui.pickCalendarDay") { context, args, call in
             guard args.count == 3, let view = call.origin as? LoomView, let location = view.popoverLocation(args[1].text), let frame = location() else { return }
-            let state = args[2].asDouble.map { ["initialDate": Value.int(Int($0))] } ?? [:]
+            let state = args[2].asInt.map { ["initialDate": Value.int($0)] } ?? [:]
             guard let controller = LoomScreens.controller("calendar.picker", context: context, state: state, onResult: { result in
-                guard location() != nil, let seconds = result.asDouble else { return }
+                guard location() != nil, let seconds = result.asFiniteDouble, abs(seconds) < 9e18 else { return }
                 let calendar = Calendar.current, start = calendar.startOfDay(for: Date(timeIntervalSince1970: seconds))
                 let next = calendar.dateInterval(of: .day, for: start)?.end
                 call.send(args[0].text, [.record(["start": .int(Int(start.timeIntervalSince1970)), "next": next.map { .int(Int($0.timeIntervalSince1970)) } ?? .null])])
@@ -220,8 +220,8 @@ public enum AppLibrary {
         }
         libraries.implementAction("ui.pickDay") { args, call in
             guard args.count >= 3, let context = account(call), let view = call.origin as? LoomView, let win = view.window as? HandlerWindow, !LoomPopovers.has(in: win), let location = view.popoverLocation(args[1].text) else { return }
-            let now = Date().timeIntervalSince1970, limit = args.count > 3 ? args[3].asDouble.map { Value.int(Int(now + $0 * 86400)) } : nil
-            guard let controller = LoomScreens.controller("calendar.picker", context: context, state: ["initialDate": .int(Int(args[2].asDouble ?? now)), "onlyFuture": true, "limitDate": limit ?? .null], onResult: { if location() != nil { call.send(args[0].text, [$0]) } }) as? LoomScreenHost else { return }
+            let now = Date().timeIntervalSince1970, limit = args.count > 3 ? args[3].asFiniteDouble.flatMap { Value.double(now + $0 * 86400).asInt }.map(Value.int) : nil
+            guard let controller = LoomScreens.controller("calendar.picker", context: context, state: ["initialDate": .int(args[2].asInt ?? Int(now)), "onlyFuture": true, "limitDate": limit ?? .null], onResult: { if location() != nil { call.send(args[0].text, [$0]) } }) as? LoomScreenHost else { return }
             controller.analyticsContext = LoomScreenController.owner(of: view)?.hostModal?.analyticsContext ?? Analytics.shared.unresolvedContext()
             LoomPopovers.show(controller, in: view, rect: location, edge: .maxY, inset: NSMakePoint(-8, -60))
         }
