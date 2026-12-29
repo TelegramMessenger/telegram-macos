@@ -163,8 +163,9 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
     private func rustEndpoints(_ flow: WindowsAudioFlow, resolvingPreferred: Bool) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?) {
         let capture = flow == .capture
         let root = capture ? Self.captureRoot : Self.renderRoot
+        let communications = resolvingPreferred ? registry.defaultCommunicationsID(capture: capture) : nil
         var input: [UInt8] = [1, capture ? 1 : 0]
-        RustWindowsCapture.appendOptional(&input, resolvingPreferred ? registry.defaultCommunicationsID(capture: capture) : nil)
+        RustWindowsCapture.appendOptional(&input, communications)
         RustWindowsCapture.appendOptional(&input, resolvingPreferred ? registry.defaultWaveName(capture: capture) : nil)
         let keys = registry.subkeyNames(at: root).sorted()
         RustWindowsCapture.append(&input, UInt32(keys.count))
@@ -192,9 +193,16 @@ public final class WindowsRegistryCaptureSource: WindowsCaptureSource {
                 let order = $0.name.localizedCaseInsensitiveCompare($1.name)
                 return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
             }
+        let preferredID: String?
+        if let communications {
+            let key = communications.utf8.allSatisfy { $0 < 128 } ? communications.lowercased() : ""
+            preferredID = endpoints.first { $0.id == key }?.id ?? endpoints.first?.id
+        } else {
+            preferredID = decoded.preferredID
+        }
         return (
             endpoints,
-            decoded.preferredID
+            preferredID
         )
     }
 

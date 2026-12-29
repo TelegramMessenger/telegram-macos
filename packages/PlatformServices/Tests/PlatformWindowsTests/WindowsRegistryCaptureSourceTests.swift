@@ -264,6 +264,20 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
         }
     }
 
+    func testMissingCommunicationsDeviceUsesLocalizedFirstEndpoint() {
+        let registry = FakeWindowsCaptureRegistry()
+        let echo = "{aaaaaaaa-1111-1111-1111-111111111111}"
+        let zebra = "{bbbbbbbb-2222-2222-2222-222222222222}"
+        addAudioEndpoint(to: registry, capture: false, guid: echo, explicitName: "Écho")
+        addAudioEndpoint(to: registry, capture: false, guid: zebra, explicitName: "Zebra")
+        registry.setCallDefault("{0.0.0.00000000}.{cccccccc-3333-3333-3333-333333333333}", capture: false)
+
+        let source = WindowsRegistryCaptureSource(registry: registry)
+        let result = source.endpointsForCalls(.render)
+        XCTAssertEqual(result.endpoints.map(\.name), ["Écho", "Zebra"])
+        XCTAssertEqual(result.preferredID, result.endpoints.first?.id)
+    }
+
     func testOneEndpointListPerDefaultReadDuringDeviceChanges() {
         let registry = FakeWindowsCaptureRegistry()
         let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
@@ -403,8 +417,44 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
         XCTAssertEqual(changed.wait(timeout: .now() + 0.25), .timedOut)
     }
 
-    func testFormatAndNameHelpersRejectMalformedValues() {
-        XCTAssertNil(WindowsRegistryCaptureSource.normalizedGUID("invalid"))
+    func testFormatNameAndTimestampParsingThroughRegistry() {
+        let registry = FakeWindowsCaptureRegistry()
+        let valid = "{aaaaaaaa-1111-1111-1111-111111111111}"
+        let invalid = "{bbbbbbbb-2222-2222-2222-222222222222}"
+        addAudioEndpoint(
+            to: registry,
+            capture: false,
+            guid: valid,
+            description: "@usbvideo.inf,%desc%;USB Camera",
+            adapter: "USB Camera"
+        )
+        addAudioEndpoint(to: registry, capture: false, guid: invalid, explicitName: "Invalid Timestamp")
+
+        let validRole = Data([0xaa]) + makeSystemTime(year: 2026, month: 5, day: 12, hour: 12, minute: 30, second: 0)
+        let invalidRole = makeSystemTime(year: 2026, month: 13, day: 1, hour: 0, minute: 0, second: 0)
+        let validPath = renderRoot + #"\"# + valid
+        let invalidPath = renderRoot + #"\"# + invalid
+        registry.setBinary(validRole.dropFirst(1), for: "Role:0", at: validPath)
+        registry.setBinary(invalidRole, for: "Role:0", at: invalidPath)
+
+        let formatPath = validPath + #"\Properties"#
+        let formatBlob = makeFormatBlob(sampleRate: 48_000)
+        let prefixedFormat = Data([0xff, 0xff]) + formatBlob
+        registry.setBinary(prefixedFormat.dropFirst(2), for: formatProperty, at: formatPath)
+
+        let source = WindowsRegistryCaptureSource(registry: registry)
+        let outputID = "{0.0.0.00000000}." + valid
+        XCTAssertEqual(source.audioEndpoints(.render).first { $0.id == outputID }?.name, "USB Camera")
+        XCTAssertEqual(source.sampleRate(of: outputID), 48_000)
+        XCTAssertEqual(source.endpointsForCalls(.render).preferredID, outputID)
+
+        registry.setBinary(Data(count: 15), for: formatProperty, at: formatPath)
+        XCTAssertNil(source.sampleRate(of: outputID))
+        registry.setBinary(Data(repeating: 0, count: 24), for: formatProperty, at: formatPath)
+        XCTAssertNil(source.sampleRate(of: outputID))
+        registry.setBinary(makeFormatBlob(sampleRate: 100), for: formatProperty, at: formatPath)
+        XCTAssertNil(source.sampleRate(of: outputID))
+        XCTAssertNil(source.sampleRate(of: "invalid"))
     }
 
     func testRustCaptureDecodersRejectTruncatedAndInvalidPackets() {
