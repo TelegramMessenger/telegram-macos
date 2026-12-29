@@ -28,6 +28,11 @@ final class PeerPickerRulesTests: XCTestCase {
         XCTAssertEqual(contacts(visibility: HiddenChatsVisibility(hiddenPeerIds: [boris.id], privatePeerIds: nil)), ["2", "5"])
     }
 
+    func testContactsFollowTheAlphabetInAnyCaseAndWithAccents() {
+        let people = [("Zoe", nil), ("alex", nil), ("Fred", nil), ("Émile", nil), ("Anna", "Young"), ("Bob", "de Vries"), ("Carl", "Åberg")].enumerated().map { PickerPeers.user(Int64(20 + $0.offset), $0.element.0, last: $0.element.1) }
+        XCTAssertEqual(contacts(people), ["21", "23", "22", "20", "26", "25", "24"])
+    }
+
     func testExcludedContactsStayInTheListDisabled() {
         XCTAssertEqual(contacts(excluded: [anna.id]), ["3", "2 off", "5"])
     }

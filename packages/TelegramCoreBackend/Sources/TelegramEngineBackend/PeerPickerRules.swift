@@ -1,6 +1,6 @@
 import Foundation
 import HiddenChats
-import LoomCore
+import LoomCore; import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -224,14 +224,14 @@ package enum PeerPickerRules {
     private static func isPeerLess(_ lhs: Peer, _ rhs: Peer) -> Bool {
         let cmp: ComparisonResult
         switch (lhs.indexName, rhs.indexName) {
-        case let (.title(a, _), .title(b, _)): cmp = a.compare(b)
-        case let (.title(a, _), .personName(_, b, _, _)): let r = a.compare(b); cmp = r == .orderedSame ? .orderedAscending : r
-        case let (.personName(a, _, _, _), .title(b, _)): let r = a.compare(b); cmp = r == .orderedSame ? .orderedDescending : r
+        case let (.title(a, _), .title(b, _)): cmp = SystemLanguage.compare(a, b)
+        case let (.title(a, _), .personName(_, b, _, _)): let r = SystemLanguage.compare(a, b); cmp = r == .orderedSame ? .orderedAscending : r
+        case let (.personName(a, _, _, _), .title(b, _)): let r = SystemLanguage.compare(a, b); cmp = r == .orderedSame ? .orderedDescending : r
         case let (.personName(af, al, _, _), .personName(bf, bl, _, _)):
-            let r = al.compare(bl)
+            let r = SystemLanguage.compare(al, bl)
             if r != .orderedSame { cmp = r }
             else if let c = af.first, let s = String(c).unicodeScalars.first, !CharacterSet.letters.contains(s) { cmp = .orderedDescending }
-            else { cmp = af.compare(bf) }
+            else { cmp = SystemLanguage.compare(af, bf) }
         }
         return cmp == .orderedAscending
     }
