@@ -95,6 +95,7 @@ test "a failed save gives the button back and shows the alert" {
 test "boostRequired opens shared navigate.boost reactions info" {
     scenario("boostRequired")
     handle("primary")
+    advance(1)
     expectCall("navigate.boost", args: ["100", "reactions"], count: 1)
     expect(state("button").loading == false)
     expect(state("canSave") == true)
@@ -178,4 +179,25 @@ test "changed reactions count as unsaved, also while they are being saved" {
     set(canSave: true)
     handle("primary")
     expect(hasDraft())
+}
+
+
+test "channel reactions recovers at the save deadline" {
+    scenario("saveDeadline")
+    handle("toggle", args: ["enabled"])
+    handle("primary")
+    advance(29999)
+    expect(!canSave && button.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(canSave && !button.loading && !enabled)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(0)
+    expectCall("peers.setReactions", args: [peerId, ["allowed": "empty", "maxReactionCount": reactionLimit(), "starsAllowed": paidSetting([])]], count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 1)
 }

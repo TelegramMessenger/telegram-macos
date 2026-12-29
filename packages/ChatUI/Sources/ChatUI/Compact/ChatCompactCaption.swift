@@ -4,7 +4,6 @@ import ChatHistoryModel
 import InputTextView
 import LoomUI
 import ChatModeTypes
-import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
@@ -27,7 +26,7 @@ enum ChatCompactCaption {
     }
 
     final class State {
-        let message: Message
+        let message: EngineRawMessage
         let index: Int
         let text: Text
         let decorations: ChatCompactTextLayout.Decorations?
@@ -39,7 +38,7 @@ enum ChatCompactCaption {
         var menuText: ChatDrawnSelectableText? { host as ChatDrawnSelectableText? ?? layout?.menuText }
         var quoteLayout: ChatLoomQuoteLayout? { layout?.quoteLayout(selectable: host) }
 
-        init(message: Message, index: Int = 0, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+        init(message: EngineRawMessage, index: Int = 0, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                     incoming: Bool, bubbled: Bool, video: TelegramMediaFile? = nil, timecode: @escaping (Double?) -> Void = { _ in }) {
             self.message = message
             self.index = index
@@ -58,7 +57,7 @@ enum ChatCompactCaption {
             ChatCompactCaption.layout(text, width: width, decorations: decorations, rich: rich, fallbackPlain: fallbackPlain)
         }
 
-        func apply(_ next: Layout?, presentation: TelegramPresentationTheme, incoming: Bool, bubbled: Bool, cachedData: CachedPeerData?) {
+        func apply(_ next: Layout?, presentation: TelegramPresentationTheme, incoming: Bool, bubbled: Bool, cachedData: EngineCachedPeerData?) {
             next?.preserveFoldedSelection(from: layout)
             layout = next
             let mayItems = !message.containsSecretMedia && !message.isCopyProtected(cachedData: cachedData)
@@ -85,10 +84,10 @@ enum ChatCompactCaption {
         let rules: CompactCaptionRules
         var hasExpandableQuote: Bool { rules.hasExpandableQuote }
         let revealedQuotes: Set<Int>
-        let messageId: MessageId
+        let messageId: EngineMessage.Id
         let interactions: TextViewInteractions
 
-        static func make(_ caption: Any?, message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+        static func make(_ caption: Any?, message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                          incoming: Bool, bubbled: Bool, interactions: TextViewInteractions, expandableQuotesOnly: Bool = false) -> Rich? {
             guard caption != nil else { return nil }
             let entities = ChatCompactTextEntry.replacementText(message, entry: entry)?.entities ?? message.textEntitiesAttribute?.entities ?? []
@@ -138,7 +137,7 @@ enum ChatCompactCaption {
         let lastLine: (width: CGFloat, single: Bool)?
         let blocks: [(text: ChatDrawnSelectableText, fold: ChatLoomDrawnTextFold, y: CGFloat)]
         let blockRanges: [NSRange]
-        let messageId: MessageId
+        let messageId: EngineMessage.Id
         let value: ChatTextValue
         let interactions: TextViewInteractions
         let mayItems: Bool
@@ -159,7 +158,7 @@ enum ChatCompactCaption {
 
     enum Layout {
         case host(LoomHostTextLayout, spans: ChatTextSpans)
-        case rich(ChatCompactRichBody, messageId: MessageId)
+        case rich(ChatCompactRichBody, messageId: EngineMessage.Id)
         case folded(Folded)
 
         var host: LoomHostTextLayout? {
@@ -270,7 +269,7 @@ enum ChatCompactCaption {
         return .host(spans.decorated(layout.host, strokesLink: strokes, highlight: decorations?.highlight), spans: spans)
     }
 
-    static func text(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func text(_ message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                             incoming: Bool, bubbled: Bool, video: TelegramMediaFile? = nil, timecode: @escaping (Double?) -> Void = { _ in }) -> Text {
         let replacement = ChatCompactTextEntry.replacementText(message, entry: entry)
         let text = replacement?.text ?? message.text

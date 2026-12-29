@@ -20,6 +20,7 @@
     }
   },
   "scenarios": {
+    "saveDeadline": {"libraries": {"contacts.add": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
     "wide": {
       "width": 937
     },

@@ -13,6 +13,8 @@ import peers
 import stickers
 import navigate
 import ui
+import time
+import "telegram:refusals"
 
 state width = 364
 state hasPicker = false
@@ -83,14 +85,18 @@ on barButton(id) {
         } else {
             setSaving(true)
             let opened = commitPayload(["chat": allowed.chat, "keys": savedKeys()])
+            var reply = nil
             try {
                 await ui.request(["opened", opened.allowed, nil, nil])
-                await peers.setReactions(peer, commitPayload(draft.commit))
+                reply = await race(peers.setReactions(peer, commitPayload(draft.commit)), time.sleep(saveReplyTimeout))
+            } catch err { reply = err }
+            let outcome = saveReplyOutcome(reply)
+            if outcome.saved {
                 saved = true
                 navigate.back()
-            } catch _ {
+            } else {
                 setSaving(false)
-                ui.info(l10n("UnknownError"))
+                if outcome.showError { ui.info(l10n("UnknownError")) }
             }
         }
     }

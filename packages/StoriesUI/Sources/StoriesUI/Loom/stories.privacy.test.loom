@@ -165,6 +165,25 @@ test "A story for an empty list of people asks for them, a posted one can be lef
     expectCall("stories.post", count: 1)
 }
 
+test "Sharing a story reports an upload, not a confirmed post" {
+    set(mode: "share", pending: "submit")
+    handle("submitted", args: ["ok"])
+    expectCall("ui.toast", args: ["Uploading story…"], count: 1)
+    expectCall("ui.done", args: [false], count: 1)
+}
+
+test "Uploading media as a story reports an upload" {
+    set(mode: "upload", pending: "submit")
+    handle("submitted", args: ["ok"])
+    expectCall("ui.toast", args: ["Uploading story…"], count: 1)
+}
+
+test "Saving the audience of a posted story confirms the change" {
+    set(mode: "settings", pending: "submit")
+    handle("submitted", args: ["ok"])
+    expectCall("ui.toast", args: ["Saved!"], count: 1)
+}
+
 test "An audience that was not touched here closes the window without a word" {
     scenario("choosing")
     set(mode: "settings")
