@@ -228,6 +228,16 @@ on optionsMenuOpen() { optionsMenuOpened = true }
 
 on optionsMenuClose() { optionsMenuOpened = false }
 
+func videoRateSlider(rate) = ["min": 0.2, "max": 2.5, "mid": 1, "value": rate, "icon": "menu_speed"]
+
+on stepRate(step) {
+    let slider = videoRateSlider(data.videoRate)
+    let rate = (round(slider.value * 10) + step) / 10
+    ui.publish(["setRate", min(slider.max, max(slider.min, rate))])
+    setControlsHidden(false)
+    restartIdle()
+}
+
 on rateSlid(id, value, final) {
     ui.publish(["setRate", value])
     ui.menuUpdate(videoOptionsItems([...menuOptions, "rate": value]))
@@ -349,7 +359,7 @@ func videoOptionsItems(options) {
     let separator = ["separator": true]
     let speed = [
         ["id": ["kind": "rate"], "title": l10n("VoiceOver.Common.PlaybackSpeed"),
-         "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": options.rate, "icon": "menu_speed"]]
+         "slider": videoRateSlider(options.rate)]
     ]
     let reset = options.rate == 1 ? [] : [separator, ["id": ["kind": "reset"], "title": l10n("PlaybackSpeed.SetToDefault"), "icon": "menu_reset"]]
     let quality = options.quality
