@@ -1,19 +1,6 @@
 import Foundation
 import TelegramRust
 
-protocol SvgPathDrawing: AnyObject {
-    func setLine(width: CGFloat, miterLimit: CGFloat, cap: Int32, join: Int32)
-    func beginPath()
-    func move(to point: CGPoint)
-    func line(to point: CGPoint)
-    func curve(_ first: CGPoint, _ second: CGPoint, to end: CGPoint)
-    func closePath()
-    func fillPath(isEvenOdd: Bool)
-    func strokePath()
-}
-
-extension SvgCanvas: SvgPathDrawing {}
-
 final class SvgWorkingMemory {
     private static let key = "org.telegram.svg.memory", mostText = 1 << 26
 
@@ -57,70 +44,92 @@ enum SvgBytes {
     static func f32(_ bytes: [UInt8], _ offset: Int) -> Float { Float(bitPattern: u32(bytes, offset)) }
     static func f64(_ bytes: [UInt8], _ offset: Int) -> Double { Double(bitPattern: u64(bytes, offset)) }
 
+    static func appendU32(_ out: inout [UInt8], _ value: UInt32) {
+        for shift in stride(from: 0, to: 32, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> shift)) }
+    }
+
     static func appendU64(_ out: inout [UInt8], _ value: UInt64) {
         for shift in 0 ..< 8 { out.append(UInt8(truncatingIfNeeded: value >> (shift * 8))) }
     }
+
+    static func appendF32(_ out: inout [UInt8], _ value: Float) {
+        appendU32(&out, value.bitPattern)
+    }
 }
 
-struct SvgPicture {
-    let size: CGSize
-    let slots: [CGRect]
-    let neatSlot: Int
-    private let shapes: [SvgShape]
-
-    init?(_ data: Data, hidesSlots: Bool = false) {
+enum SvgPicture {
+    static func render(
+        _ data: Data,
+        size: CGSize,
+        scale: CGFloat,
+        hidesSlots: Bool,
+        isUpright: Bool,
+        usePictureSizeWhenZero: Bool,
+        background: (Float, Float, Float, Float)?,
+        foreground: (Float, Float, Float)?,
+        slotImages: [(width: Int, height: Int, isPattern: Bool, pixels: [UInt8])],
+        mostWork: Int
+    ) -> (width: Int, height: Int, pixels: [UInt8], work: Int)? {
         let memory = SvgWorkingMemory.ofPicture
         let limit = UInt64(max(0, memory.limit ?? 0)) & ((UInt64(1) << 63) - 1)
-        let flags = limit | (hidesSlots ? (UInt64(1) << 63) : 0)
-        let input = [UInt8](data)
-        guard let raw = telegram_svg_picture_read(flags, input, input.count).bytes, let tag = raw.first else { return nil }
+        let hasSlots = !slotImages.isEmpty
+        var textHash: Int64 = 0
+        if hasSlots {
+            guard let text = String(data: data, encoding: .utf8) else { return nil }
+            textHash = Int64((text as NSString).hash)
+        }
+        var mode: UInt8 = 0
+        if hidesSlots { mode |= 1 }
+        if isUpright { mode |= 2 }
+        if usePictureSizeWhenZero { mode |= 4 }
+        if background != nil { mode |= 8 }
+        if foreground != nil { mode |= 16 }
+        if hasSlots { mode |= 32 }
+        let slotBytes = hasSlots ? 20 + slotImages.reduce(0) { $0 + 9 + $1.pixels.count } : 0
+        var input: [UInt8] = []
+        input.reserveCapacity(65 + data.count + slotBytes)
+        input.append(mode)
+        SvgBytes.appendU64(&input, Double(size.width).bitPattern)
+        SvgBytes.appendU64(&input, Double(size.height).bitPattern)
+        SvgBytes.appendU64(&input, Double(scale).bitPattern)
+        SvgBytes.appendU64(&input, UInt64(max(0, mostWork)))
+        let bg = background ?? (0, 0, 0, 0)
+        SvgBytes.appendF32(&input, bg.0)
+        SvgBytes.appendF32(&input, bg.1)
+        SvgBytes.appendF32(&input, bg.2)
+        SvgBytes.appendF32(&input, bg.3)
+        let fg = foreground ?? (0, 0, 0)
+        SvgBytes.appendF32(&input, fg.0)
+        SvgBytes.appendF32(&input, fg.1)
+        SvgBytes.appendF32(&input, fg.2)
+        guard let svgLen = UInt32(exactly: data.count) else { return nil }
+        SvgBytes.appendU32(&input, svgLen)
+        input.append(contentsOf: data)
+        if hasSlots {
+            SvgBytes.appendU64(&input, UInt64(bitPattern: textHash))
+            SvgBytes.appendU64(&input, UInt64.random(in: 0 ... .max))
+            guard let count = UInt32(exactly: slotImages.count) else { return nil }
+            SvgBytes.appendU32(&input, count)
+            for item in slotImages {
+                guard let w = UInt32(exactly: item.width), let h = UInt32(exactly: item.height) else { return nil }
+                SvgBytes.appendU32(&input, w)
+                SvgBytes.appendU32(&input, h)
+                input.append(item.isPattern ? 1 : 0)
+                input.append(contentsOf: item.pixels)
+            }
+        }
+        guard var raw = telegram_svg_monochrome_render(limit, input, input.count).bytes, let tag = raw.last else { return nil }
         if tag == 2 {
             memory.isExceeded = true
             return nil
         }
-        guard tag == 1, raw.count >= 25, let text = String(data: data, encoding: .utf8) else { return nil }
-        let width = SvgBytes.f32(raw, 1), height = SvgBytes.f32(raw, 5)
-        let slotCount = Int(SvgBytes.u32(raw, 9)), shapeCount = Int(SvgBytes.u32(raw, 13))
-        let pathCount = Int(SvgBytes.u32(raw, 17)), pointCount = Int(SvgBytes.u32(raw, 21))
-        let slotsOffset = 25
-        let shapesOffset = slotsOffset + slotCount * 32
-        let pathsOffset = shapesOffset + shapeCount * 24
-        let pointsOffset = pathsOffset + pathCount * 12
-        guard pointsOffset + pointCount * 4 == raw.count else { return nil }
-        var decodedSlots: [CGRect] = []
-        decodedSlots.reserveCapacity(slotCount)
-        for index in 0 ..< slotCount {
-            let at = slotsOffset + index * 32
-            decodedSlots.append(CGRect(x: SvgBytes.f64(raw, at), y: SvgBytes.f64(raw, at + 8),
-                                       width: SvgBytes.f64(raw, at + 16), height: SvgBytes.f64(raw, at + 24)))
-        }
-        var points: [Float] = []
-        points.reserveCapacity(pointCount)
-        for index in 0 ..< pointCount { points.append(SvgBytes.f32(raw, pointsOffset + index * 4)) }
-        var paths: [SvgPath] = []
-        paths.reserveCapacity(pathCount)
-        for index in 0 ..< pathCount {
-            let at = pathsOffset + index * 12
-            let start = Int(SvgBytes.u32(raw, at)), end = Int(SvgBytes.u32(raw, at + 4)), closed = SvgBytes.u32(raw, at + 8) != 0
-            guard start <= end, end <= points.count else { return nil }
-            paths.append(SvgPath(points: Array(points[start ..< end]), isClosed: closed))
-        }
-        var decodedShapes: [SvgShape] = []
-        decodedShapes.reserveCapacity(shapeCount)
-        for index in 0 ..< shapeCount {
-            let at = shapesOffset + index * 24
-            let start = Int(SvgBytes.u32(raw, at)), end = Int(SvgBytes.u32(raw, at + 4))
-            guard start <= end, end <= paths.count else { return nil }
-            let bits = raw[at + 22]
-            decodedShapes.append(SvgShape(paths: Array(paths[start ..< end]), opacity: SvgBytes.f32(raw, at + 8),
-                                          hasFill: bits & 1 != 0, hasStroke: bits & 2 != 0, isEvenOdd: bits & 4 != 0,
-                                          strokeWidth: SvgBytes.f32(raw, at + 12), miterLimit: SvgBytes.f32(raw, at + 16),
-                                          cap: raw[at + 20], join: raw[at + 21]))
-        }
-        size = CGSize(width: CGFloat(width), height: CGFloat(height))
-        slots = decodedSlots
-        neatSlot = max(0, min(decodedSlots.count - 1, decodedSlots.count / 2 + (text as NSString).hash % 5 - 2))
-        shapes = decodedShapes
+        guard tag == 1, raw.count >= 17 else { return nil }
+        let at = raw.count - 17
+        let width = Int(SvgBytes.u32(raw, at)), height = Int(SvgBytes.u32(raw, at + 4))
+        let work = Int(clamping: SvgBytes.u64(raw, at + 8))
+        raw.removeLast(17)
+        guard raw.count == width * height * 4 else { return nil }
+        return (width, height, raw, work)
     }
 
     static func prepare(_ data: Data) -> Data? {
@@ -164,39 +173,4 @@ struct SvgPicture {
         return ["version": 1, "imageSize": ["w": Double(imageSize.width), "h": Double(imageSize.height)],
                 "scale": scale, "offset": ["x": x, "y": y], "slots": slots, "neatSpot": neat]
     }
-
-    func draw(on canvas: SvgPathDrawing, ink: (_ alpha: CGFloat, _ isStroke: Bool) -> Void) {
-        for shape in shapes {
-            if shape.hasFill {
-                ink(CGFloat(shape.opacity), false)
-                canvas.beginPath()
-                var isOpen = true
-                for path in shape.paths {
-                    Self.trace(path, on: canvas)
-                    if path.isClosed, isOpen {
-                        isOpen = false
-                        canvas.line(to: Self.point(shape.paths[0].points, 0))
-                    }
-                }
-                canvas.fillPath(isEvenOdd: shape.isEvenOdd)
-            }
-            if shape.hasStroke {
-                ink(CGFloat(shape.opacity), true)
-                canvas.setLine(width: CGFloat(shape.strokeWidth), miterLimit: CGFloat(shape.miterLimit), cap: Int32(shape.cap), join: Int32(shape.join))
-                for path in shape.paths {
-                    canvas.beginPath()
-                    Self.trace(path, on: canvas)
-                    if path.isClosed { canvas.closePath() }
-                    canvas.strokePath()
-                }
-            }
-        }
-    }
-
-    private static func trace(_ path: SvgPath, on canvas: SvgPathDrawing) {
-        canvas.move(to: point(path.points, 0))
-        for index in stride(from: 2, to: path.points.count, by: 6) { canvas.curve(point(path.points, index), point(path.points, index + 2), to: point(path.points, index + 4)) }
-    }
-
-    private static func point(_ points: [Float], _ index: Int) -> CGPoint { CGPoint(x: CGFloat(points[index]), y: CGFloat(points[index + 1])) }
 }

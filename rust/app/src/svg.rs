@@ -3,11 +3,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
 use telegram_svg::{
-    Document, Error, Picture,
+    DEFAULT_MOST_WORK, Error, MonochromeOptions, SlotImage,
     color::{
         ColorPicture, Family, FontFace, FontMetrics, FontReader, FontStyle, Limits, PictureReader, PreparedTexture,
     },
-    is_acceptable, layout_of_slots, prepare, prepared_size,
+    is_acceptable, layout_of_slots, prepare, prepared_size, render_monochrome,
 };
 
 const MOST_INPUT_BYTES: usize = 1 << 26;
@@ -680,11 +680,6 @@ pub fn tint(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     write_floats(tint, output)
 }
 
-pub fn transform(_: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let matrix = telegram_svg::color::Matrix::parse(input);
-    write_floats([matrix.a, matrix.b, matrix.c, matrix.d, matrix.x, matrix.y], output)
-}
-
 fn write_floats<const N: usize>(values: [f32; N], output: &mut [u8]) -> bool {
     if output.len() != N * 4 {
         return false;
@@ -731,62 +726,77 @@ pub fn prepare_svg(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn picture_read(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
+pub fn monochrome_render(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        if input.len() > MOST_INPUT_BYTES {
+        let mut wire = Wire::new(input);
+        let mode = wire.u8()?;
+        let width = wire.f64()?;
+        let height = wire.f64()?;
+        let scale = wire.f64()?;
+        let most_work = usize::try_from(wire.u64()?).unwrap_or(DEFAULT_MOST_WORK).min(DEFAULT_MOST_WORK);
+        let bg = [wire.f32()?, wire.f32()?, wire.f32()?, wire.f32()?];
+        let fg = [wire.f32()?, wire.f32()?, wire.f32()?];
+        let svg_len = usize::try_from(wire.u32()?).ok()?;
+        if svg_len > MOST_INPUT_BYTES {
             return Some(vec![TAG_REFUSED]);
         }
-        let hides_slots = (flags >> 63) != 0;
-        let limit = picture_limit(flags & ((1u64 << 63) - 1));
-        let picture = if hides_slots {
-            Picture::read_without_slots(input, limit)
-        } else {
-            Picture::read(input, limit)
+        let svg_data = wire.take(svg_len)?;
+        let hides_slots = mode & 1 != 0;
+        let is_upright = mode & 2 != 0;
+        let use_picture_size_when_zero = mode & 4 != 0;
+        let background = (mode & 8 != 0).then_some(bg);
+        let foreground = if mode & 16 != 0 { fg } else { [0.0, 0.0, 0.0] };
+        let has_slots = mode & 32 != 0;
+        let mut text_hash = 0i64;
+        let mut seed = 0u64;
+        let mut slots = Vec::new();
+        if has_slots {
+            text_hash = wire.u64()? as i64;
+            seed = wire.u64()?;
+            let count = usize::try_from(wire.u32()?).ok()?;
+            if count > 4096 {
+                return Some(vec![TAG_REFUSED]);
+            }
+            slots.reserve_exact(count);
+            for _ in 0..count {
+                let img_w = usize::try_from(wire.u32()?).ok()?;
+                let img_h = usize::try_from(wire.u32()?).ok()?;
+                let is_pattern = wire.u8()? != 0;
+                let byte_count = img_w.checked_mul(img_h)?.checked_mul(4)?;
+                let img_pixels = wire.take(byte_count)?;
+                slots.push(SlotImage { width: img_w, height: img_h, is_pattern, pixels: img_pixels });
+            }
+        }
+        if !wire.is_empty() {
+            return Some(vec![TAG_REFUSED]);
+        }
+        let options = MonochromeOptions {
+            size: [width, height],
+            scale,
+            hides_slots,
+            is_upright,
+            use_picture_size_when_zero,
+            background,
+            foreground,
+            most_work,
+            memory_limit: picture_limit(limit),
+            text_hash,
+            seed,
         };
-        let picture = match picture {
-            Ok(picture) => picture,
-            Err(error) => return Some(error_tag(error)),
-        };
-        let header = 1 + 8 + 16;
-        let total = header
-            + picture.slots.len() * 32
-            + picture.shapes.len() * 24
-            + picture.paths.len() * 12
-            + picture.points.len() * 4;
-        let mut out = Vec::with_capacity(total);
-        out.push(TAG_OK);
-        put_f32(&mut out, picture.width);
-        put_f32(&mut out, picture.height);
-        put_u32(&mut out, u32::try_from(picture.slots.len()).ok()?);
-        put_u32(&mut out, u32::try_from(picture.shapes.len()).ok()?);
-        put_u32(&mut out, u32::try_from(picture.paths.len()).ok()?);
-        put_u32(&mut out, u32::try_from(picture.points.len()).ok()?);
-        for slot in &picture.slots {
-            put_f64(&mut out, slot.x);
-            put_f64(&mut out, slot.y);
-            put_f64(&mut out, slot.width);
-            put_f64(&mut out, slot.height);
+        match render_monochrome(svg_data, &options, &slots) {
+            Ok(image) => {
+                let w = u32::try_from(image.width).ok()?;
+                let h = u32::try_from(image.height).ok()?;
+                let mut out = image.pixels;
+                out.reserve_exact(17);
+                put_u32(&mut out, w);
+                put_u32(&mut out, h);
+                put_u64(&mut out, image.work as u64);
+                out.push(TAG_OK);
+                Some(out)
+            }
+            Err(error) => Some(error_tag(error)),
         }
-        for shape in &picture.shapes {
-            put_u32(&mut out, u32::try_from(shape.paths.start).ok()?);
-            put_u32(&mut out, u32::try_from(shape.paths.end).ok()?);
-            put_f32(&mut out, shape.opacity);
-            put_f32(&mut out, shape.stroke_width);
-            put_f32(&mut out, shape.miter_limit);
-            let bits = u8::from(shape.has_fill)
-                | (u8::from(shape.has_stroke) << 1)
-                | (u8::from(shape.is_even_odd) << 2);
-            out.extend_from_slice(&[shape.cap, shape.join, bits, 0]);
-        }
-        for path in &picture.paths {
-            put_u32(&mut out, u32::try_from(path.points.start).ok()?);
-            put_u32(&mut out, u32::try_from(path.points.end).ok()?);
-            put_u32(&mut out, u32::from(path.is_closed));
-        }
-        for &point in &picture.points {
-            put_f32(&mut out, point);
-        }
-        Some(out)
     })
 }
 
@@ -815,27 +825,6 @@ pub fn slots_layout(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         Some(out)
     })
-}
-
-pub fn document_size(limit: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if output.len() != 12 || input.len() > MOST_INPUT_BYTES {
-        return false;
-    }
-    match Document::read(input, picture_limit(limit)) {
-        Ok(document) => {
-            output[0..4].copy_from_slice(&document.width.to_le_bytes());
-            output[4..8].copy_from_slice(&document.height.to_le_bytes());
-            output[8..12].copy_from_slice(&0u32.to_le_bytes());
-            true
-        }
-        Err(Error::MemoryLimit) => {
-            output[0..4].copy_from_slice(&0f32.to_le_bytes());
-            output[4..8].copy_from_slice(&0f32.to_le_bytes());
-            output[8..12].copy_from_slice(&1u32.to_le_bytes());
-            true
-        }
-        Err(_) => false,
-    }
 }
 
 pub fn color_open(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -1052,20 +1041,16 @@ mod tests {
     }
 
     #[test]
-    fn tint_and_transform_keep_component_order() {
+    fn tint_keeps_component_order() {
         let mut color = [0; 16];
         assert!(tint(0, b"red", &mut color));
         assert_eq!(color, [0.0f32, 0.0, 1.0, 1.0].map(f32::to_ne_bytes).as_flattened());
         assert!(!tint(0, b"red", &mut color[1..]));
         assert!(!tint(0, b"#xxff00", &mut color));
-        let mut matrix = [0; 24];
-        assert!(transform(0, b"translate(4,5) scale(2,3)", &mut matrix));
-        assert_eq!(matrix, [2.0f32, 0.0, 0.0, 3.0, 4.0, 5.0].map(f32::to_ne_bytes).as_flattened());
-        assert!(!transform(0, b"", &mut matrix[1..]));
     }
 
     #[test]
-    fn preflight_playback_prepare_and_color_check_bounds() {
+    fn preflight_playback_prepare_monochrome_and_color_check_bounds() {
         assert!(preflight(0, b"<svg/>", &mut []));
         assert!(!preflight(0, b"<!DOCTYPE svg><svg/>", &mut []));
         assert!(preflight(1, b"<!DOCTYPE svg><svg/>", &mut []));
@@ -1077,13 +1062,20 @@ mod tests {
 
         let svg = b"<svg viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\" fill=\"#f00\"/></svg>";
         assert!(is_done(prepare_svg(0, svg)));
-        assert!(is_done(picture_read(0, svg)));
         assert!(is_done(color_open(0, svg)));
 
-        let mut doc_out = [0u8; 12];
-        assert!(document_size(0, svg, &mut doc_out));
-        assert_eq!(f32::from_le_bytes(doc_out[0..4].try_into().unwrap()), 10.0);
-        assert!(!document_size(0, svg, &mut [0; 8]));
+        let mut req = Vec::new();
+        req.push(4);
+        put_f64(&mut req, 0.0);
+        put_f64(&mut req, 0.0);
+        put_f64(&mut req, 1.0);
+        put_u64(&mut req, DEFAULT_MOST_WORK as u64);
+        for v in [0.0f32; 7] {
+            put_f32(&mut req, v);
+        }
+        put_u32(&mut req, svg.len() as u32);
+        req.extend_from_slice(svg);
+        assert!(is_done(monochrome_render(0, &req)));
     }
 
     #[test]

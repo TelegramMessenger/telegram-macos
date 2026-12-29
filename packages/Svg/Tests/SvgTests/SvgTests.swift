@@ -71,12 +71,15 @@ final class SvgTests: XCTestCase {
 
     func testDeepAndLongDocumentsFitASmallStack() {
         let count = 200_000, line = String(repeating: "l1 1", count: count)
-        let texts = [String(repeating: "<g opacity=\".5\">", count: count) + "<path d=\"M0 0h9v9\"/>", "<path style=\"" + String(repeating: "style:", count: count) + "\" d=\"M0 0\(line)\"/>",
+        let valid = [String(repeating: "<g opacity=\".5\">", count: 255) + "<path d=\"M0 0h9v9\"/>" + String(repeating: "</g>", count: 255),
+                     "<path style=\"" + String(repeating: "style:", count: count) + "\" d=\"M0 0\(line)\"/>",
                      (0 ..< 2000).map { "<linearGradient id=\"g\($0)\"><stop stop-color=\"#000\"/></linearGradient><path fill=\"url(#g\($0))\" d=\"M0 0h9v9\"/>" }.joined(),
                      "<path transform=\"" + String(repeating: "translate(1 2) ", count: count) + "\" d=\"M0 0h9v9\"/>"]
+        let tooDeep = String(repeating: "<g opacity=\".5\">", count: count) + "<path d=\"M0 0h9v9\"/>"
         let done = expectation(description: "parsed")
         let thread = Thread {
-            for text in texts { XCTAssertEqual(SvgDocument(Array("<svg viewBox=\"0 0 9 9\">\(text)</svg>".utf8)).width, 9) }
+            for text in valid { XCTAssertEqual(prepareSvgImage(Data("<svg viewBox=\"0 0 9 9\">\(text)</svg>".utf8)).flatMap(SvgPlayback.init)?.width, 9) }
+            XCTAssertNil(prepareSvgImage(Data("<svg viewBox=\"0 0 9 9\">\(tooDeep)</svg>".utf8)))
             done.fulfill()
         }
         thread.stackSize = 2 << 20
@@ -215,21 +218,14 @@ final class SvgTests: XCTestCase {
         }
     }
 
-    func testPathNumbersReadTheSameInOnePass() {
-        let whole = ["", "0", "7", "00012", "1440", "9007199254740993", "12345678901234567", "123456789012345678", "99999999999999999999"]
-        let parts = ["", ".", ".5", ".10", ".000196", ".0000000000000001", ".12345678901234567", ".123456789012345678901234"]
-        for sign in ["", "-", "+"] {
-            for whole in whole {
-                for part in parts {
-                    for end in ["", " 3", ",3", "-3", ".3", "e2", "E-3", "e", "em", "Z"] {
-                        let text = Array("x\(sign)\(whole)\(part)\(end)".utf8)[1...]
-                        var one = text.startIndex, two = one
-                        XCTAssertEqual(text.nextValue(&one).bitPattern, text.nextNumber(&two).number.bitPattern, String(decoding: text, as: UTF8.self))
-                        XCTAssertEqual(one, two, String(decoding: text, as: UTF8.self))
-                    }
-                }
-            }
+    func testPathNumbersReadTheSameInOnePass() throws {
+        let pairs = [("0", "+0"), ("7", "+7"), ("00012", "12"), (".5", "0.5"), (".10", "0.1"), ("1e1", "10"), ("1E-1", "0.1"), ("-0.25", "-.25")]
+        for (a, b) in pairs {
+            XCTAssertEqual(try XCTUnwrap(prepareSvgImage(svg("<path d=\"M\(a) 0L\(a) 10\"/>"))), try XCTUnwrap(prepareSvgImage(svg("<path d=\"M\(b) 0L\(b) 10\"/>"))), "\(a) vs \(b)")
         }
+        let samples = ["0", "7", "00012", "1440", "9007199254740993", "12345678901234567", "123456789012345678", "99999999999999999999", ".5", ".000196", ".0000000000000001", ".123456789012345678901234"]
+        let body = samples.flatMap { value in ["", "-", "+"].map { sign in "\(sign)\(value) 0" } }.joined(separator: " ")
+        XCTAssertNotNil(prepareSvgImage(svg("<path d=\"M0 0L\(body)\"/>")))
     }
 
     func testTheWorkingMemoryLimitHolds() throws {
@@ -298,28 +294,24 @@ final class SvgTests: XCTestCase {
 
     func testAPictureThatNeedsTooMuchWorkIsRefused() throws {
         let size = CGSize(width: 100, height: 100), gift = try XCTUnwrap(SvgImage(width: 1, height: 1, bytesPerRow: 4, pixels: [255, 255, 255, 255]))
-        func work(_ mostWork: Int, _ draw: (SvgCanvas) -> Void) throws -> Int? {
-            let canvas = try XCTUnwrap(SvgCanvas(size: size, scale: 1, mostWork: mostWork))
-            draw(canvas)
-            return canvas.image() == nil ? nil : canvas.work
+        func shape(_ body: String) -> (Int) -> Int? {
+            let data = svg(body)
+            return { mostWork in renderSvgImage(data, size, nil, nil, 1, mostWork: mostWork)?.work }
         }
-        func shape(_ body: String) throws -> (SvgCanvas) -> Void {
-            let picture = try XCTUnwrap(SvgPicture(svg(body)))
-            return { canvas in picture.draw(on: canvas) { canvas.setInk(white: 0, alpha: $0, isStroke: $1) } }
-        }
-        let drawings: [(String, Int, (SvgCanvas) -> Void)] = [
-            ("points", 16 * 400, try shape("<path d=\"M0 -9\(String(repeating: "h1", count: 400))\"/>")),
-            ("curves", 16 * 50, try shape("<path d=\"M0 -900C400 -100 900 -100 900 -900\"/>")),
-            ("round corners", 16 * 400, try shape("<path d=\"M0 -900\(String(repeating: "h9v-9", count: 20))\" fill=\"none\" stroke=\"#000\" stroke-width=\"90\" stroke-linejoin=\"round\"/>")),
-            ("rows of edges", 100 * 40, try shape("<path d=\"M-99 0\(String(repeating: "v100v-100", count: 20))\"/>")),
-            ("painted pixels", 20 * 625, try shape(String(repeating: "<rect width=\"100\" height=\"100\"/>", count: 20))),
-            ("gifts", 20 * 625, { canvas in for _ in 0 ..< 20 { canvas.stamp(gift, in: CGRect(origin: .zero, size: size), angle: 0, isPattern: false) } }),
+        let giftSlots = svg("<g id=\"GiftPatterns\">\(String(repeating: "<rect width=\"100\" height=\"100\" fill=\"#FF00FF\"/>", count: 21))</g>")
+        let drawings: [(String, Int, (Int) -> Int?)] = [
+            ("points", 16 * 400, shape("<path d=\"M0 -9\(String(repeating: "h1", count: 400))\"/>")),
+            ("curves", 16 * 50, shape("<path d=\"M0 -900C400 -100 900 -100 900 -900\"/>")),
+            ("round corners", 16 * 400, shape("<path d=\"M0 -900\(String(repeating: "h9v-9", count: 20))\" fill=\"none\" stroke=\"#000\" stroke-width=\"90\" stroke-linejoin=\"round\"/>")),
+            ("rows of edges", 100 * 40, shape("<path d=\"M-99 0\(String(repeating: "v100v-100", count: 20))\"/>")),
+            ("painted pixels", 20 * 625, shape(String(repeating: "<rect width=\"100\" height=\"100\"/>", count: 20))),
+            ("gifts", 20 * 625, { mostWork in renderSvgNano(giftSlots, size, [SvgSlotImage(gift, isPattern: false)], 1, mostWork: mostWork)?.work }),
         ]
         for (name, least, draw) in drawings {
-            let needed = try XCTUnwrap(work(1 << 24, draw), name)
+            let needed = try XCTUnwrap(draw(1 << 24), name)
             XCTAssertGreaterThanOrEqual(needed, least, name)
-            XCTAssertEqual(try work(needed, draw), needed, name)
-            XCTAssertNil(try work(needed - 1, draw), name)
+            XCTAssertEqual(draw(needed), needed, name)
+            XCTAssertNil(draw(needed - 1), name)
         }
     }
     #endif

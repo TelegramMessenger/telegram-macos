@@ -187,3 +187,30 @@ pub fn smaller<T: PartialOrd>(x: T, y: T) -> T {
 pub fn larger<T: PartialOrd>(x: T, y: T) -> T {
     if y >= x { y } else { x }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_numbers_read_the_same_in_one_pass() {
+        let wholes = ["", "0", "7", "00012", "1440", "9007199254740993", "12345678901234567", "123456789012345678", "99999999999999999999"];
+        let parts = ["", ".", ".5", ".10", ".000196", ".0000000000000001", ".12345678901234567", ".123456789012345678901234"];
+        let ends = ["", " 3", ",3", "-3", ".3", "e2", "E-3", "e", "em", "Z"];
+        for sign in ["", "-", "+"] {
+            for whole in wholes {
+                for part in parts {
+                    for end in ends {
+                        let text = format!("{sign}{whole}{part}{end}");
+                        let bytes = text.as_bytes();
+                        let (one_val, one_end) = next_value(bytes, 0);
+                        let mut two_end = 0;
+                        let two_val = number(next_number(bytes, &mut two_end));
+                        assert_eq!(one_val.to_bits(), two_val.to_bits(), "{text}");
+                        assert_eq!(one_end, two_end, "{text}");
+                    }
+                }
+            }
+        }
+    }
+}
