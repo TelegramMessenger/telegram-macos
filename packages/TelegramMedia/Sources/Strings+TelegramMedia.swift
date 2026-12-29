@@ -20,6 +20,10 @@ enum L {
         static var alertCopied: String { Localization.translate(key: "Context.Alert.Copied", hash: 0x62453beeeb0a5baf) }
     }
 
+    enum downloads {
+        static var quitAnyway: String { Localization.translate(key: "Downloads.QuitAnyway", hash: 0x2c27f1f17b254514) }
+    }
+
     enum lockdown {
         static var blockedNonContactMedia: String { Localization.translate(key: "Lockdown.Blocked.NonContactMedia", hash: 0x48294ac90b9f0fc0) }
         static var blockedRiskyFiles: String { Localization.translate(key: "Lockdown.Blocked.RiskyFiles", hash: 0x95b93012f211fcdf) }

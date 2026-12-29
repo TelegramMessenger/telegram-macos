@@ -44,6 +44,14 @@ test "journal shows the most recent access first with its result" {
     expect(element("journalResult:1").text == "Allowed")
 }
 
+test "autosave local data switch toggles" {
+    fixture("selection")
+    set(selectedID: "org.example.fixture0")
+    expect(element("storeAutosave:org.example.fixture0").exists)
+    tap("storeAutosave:org.example.fixture0")
+    expectEvent("storeAutosave", args: ["org.example.fixture0"])
+}
+
 test "copying a plugin blocks repeated edit and restores the menu" {
     fixture("pending")
     expect(element("more:org.example.fixture0").exists)

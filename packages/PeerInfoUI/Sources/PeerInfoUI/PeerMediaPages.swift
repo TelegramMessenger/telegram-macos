@@ -184,7 +184,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .setMainTab(_, inputTab) = action.fields else { return false }
         let tabs: [String: TelegramProfileTab] = ["media": .media, "files": .files, "links": .links, "music": .music, "voice": .voice, "gifs": .gifs, "posts": .posts, "gifts": .gifts]
-        if let tab = tabs[inputTab] {
+        if (peerId == context.peerId || peerId.namespace == Namespaces.Peer.CloudChannel), let tab = tabs[inputTab] {
             _ = context.engine.peers.setMainProfileTab(peerId: peerId, tab: tab).startStandalone()
         }
         return true
@@ -457,7 +457,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private func updateGiftIcons() { tabsBar?.set(gifts: giftIcons, at: tabIds.firstIndex(of: .gifts)) }
 
     private func updateTabStripFacts() {
-        stripBar?.set(mainTabs: tabIds.map { $0.profileTab != nil }, own: context.peerId == peerId, canEdit: peer?.groupAccess.canEditGroupInfo == true)
+        stripBar?.set(mainTabs: tabIds.map { $0.profileTab != nil }, own: context.peerId == peerId, canEdit: peerId.namespace == Namespaces.Peer.CloudChannel && peer?.groupAccess.canEditGroupInfo == true)
     }
 
     func attachProfileScreen(_ screen: LoomScreenController) {

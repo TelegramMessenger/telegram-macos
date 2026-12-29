@@ -22,6 +22,7 @@
             "name": "ßeta",
             "icon": "",
             "enabled": true,
+            "storeAutosave": false,
             "pages": [
               {
                 "id": "org.example.fixture0",

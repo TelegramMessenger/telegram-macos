@@ -2,7 +2,6 @@ import Foundation
 import FoundationUtils
 import TelegramCore
 import TelegramMediaResources
-import TelegramUtils
 
 public func peerMediaMusicArtworkResource(_ file: TelegramMediaFile) -> TelegramMediaResource? {
     if let resource = file.previewRepresentations.first?.resource {
