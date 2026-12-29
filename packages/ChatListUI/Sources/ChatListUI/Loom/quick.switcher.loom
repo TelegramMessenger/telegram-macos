@@ -38,13 +38,12 @@ state topicHighlighted = ""
 
 func rowKind(item) = item.kind ?? "peer"
 func selectable(item) = rowKind(item) == "peer" || rowKind(item) == "addAccount"
-func savedMatch(text) = trim(text) != "" && (indexOf(lower(l10n("Peer.SavedMessages")), lower(trim(text))) == 0 || indexOf("saved messages", lower(trim(text))) == 0)
 func distinctPeers(peers) {
     let places = groupBy(range(count(peers)), i => peers[i].peerId ?? "nil")
     return filter(peers, (p, i) => places[p.peerId ?? "nil"][0] == i)
 }
 func accountPeers() = sortBy(names.matching(list.peers, "title", query), p => p.primary ? 0 : 1)
-func searchPeers() = savedMatch(query) && list.me != nil ? [list.me] + list.peers : list.peers
+func searchPeers() = names.savedMessages(query) && list.me != nil ? [list.me] + list.peers : list.peers
 func listed() = list.ready && list.query == usernames.searched(query)
 func answered() = list.complete && listed()
 func listedPeers() = mode == "accounts" ? accountPeers() : searchPeers()

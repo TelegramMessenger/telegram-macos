@@ -7,11 +7,6 @@ export func matchesListType(peer, listType) =
     listType == "channels" || listType == "globalPosts" ? (peer.isChannel ?? false) :
     listType == "bots" ? (peer.hasWebApp ?? false) : true
 
-export func isSavedMessagesQuery(query) {
-    let q = lower(query ?? "")
-    return q != "" && startsWith(lower(l10n("Peer.SavedMessages")), q)
-}
-
 func concatLists(a, b) = count(a) == 0 ? b : (count(b) == 0 ? a : a + b)
 
 func dedupPeers(peers) {
@@ -363,7 +358,7 @@ export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
 
 func buildCommonLocalRows(raw, query, listType, accountPeerId, addLabel, miniAppLabel) {
     let skip = startsWith(query, "#") ? true : (startsWith(query, "$") ? true : (!(raw.includeChats ?? true) ? true : (raw.hasTags ?? false)))
-    let savedRow = !skip && raw.accountPeer != nil && isSavedMessagesQuery(query) && matchesListType(raw.accountPeer, listType)
+    let savedRow = !skip && raw.accountPeer != nil && names.savedMessages(query) && matchesListType(raw.accountPeer, listType)
         ? [makeSavedMessagesRow(raw.accountPeer, accountPeerId)] : []
     let hasSaved = count(savedRow) > 0
     let linkRow = !skip && raw.inLinkPeer != nil && (!hasSaved || raw.inLinkPeer.id != accountPeerId) && matchesListType(raw.inLinkPeer, listType)

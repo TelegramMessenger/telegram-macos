@@ -108,3 +108,8 @@ test "the search field names the key Quick Search has now, and none after it was
     expect(hintWithKey("搜尋（⌘K）", "") == "搜尋")
     expect(hintWithKey("Zoeken", "") == "Zoeken")
 }
+
+test "Saved Messages is found by the start of its name, with spaces around it and in English" {
+    expect(savedMessages("saved") && savedMessages("Saved Messages ") && savedMessages(" Saved Messages "))
+    expect(!savedMessages("messages") && !savedMessages("   ") && !savedMessages("") && !savedMessages(nil))
+}
