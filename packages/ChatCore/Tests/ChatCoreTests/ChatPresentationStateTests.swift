@@ -4,19 +4,21 @@ import ChatModeTypes
 import InputView
 import TelegramCore
 
+func chatTestMessage(_ id: Int32, in peerId: EnginePeer.Id, version: UInt32 = 0, text: String = "", topic: EngineRawMessage.AssociatedThreadInfo? = nil,
+                     media: [EngineRawMedia] = [], stableId: UInt32? = nil, group: Int64? = nil) -> EngineRawMessage {
+    EngineRawMessage(stableId: stableId ?? UInt32(id), stableVersion: version, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id),
+            globallyUniqueId: nil, groupingKey: group, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
+            forwardInfo: nil, author: nil, text: text, attributes: [], media: media, peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(),
+            associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: topic, associatedStories: [:])
+}
+
 final class ChatPresentationStateTests: XCTestCase {
     private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(820))
     private func initial(_ mode: ChatMode = .history) -> ChatPresentationInterfaceState { .init(chatLocation: .peer(peerId), chatMode: mode) }
-    private func message(_ id: Int32, version: UInt32, text: String = "", in chat: EnginePeer.Id? = nil, topic: EngineRawMessage.AssociatedThreadInfo? = nil) -> EngineRawMessage {
-        EngineRawMessage(stableId: UInt32(id), stableVersion: version, id: EngineMessage.Id(peerId: chat ?? peerId, namespace: Namespaces.Message.Cloud, id: id),
-                globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                forwardInfo: nil, author: nil, text: text, attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(),
-                associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: topic, associatedStories: [:])
-    }
 
     func testHeaderPinAndEqualitySemantics() {
-        let original = message(1, version: 0), equivalent = message(1, version: 0, text: "Different text")
-        let revised = message(1, version: 1), another = message(2, version: 0)
+        let original = chatTestMessage(1, in: peerId), equivalent = chatTestMessage(1, in: peerId, text: "Different text")
+        let revised = chatTestMessage(1, in: peerId, version: 1), another = chatTestMessage(2, in: peerId)
         let pinned = ChatPinnedMessage(messageId: original.id, message: original, isLatest: true), state = initial().updatingHeader { $0.pinnedMessageId = pinned }
         XCTAssertEqual(state.pinnedMessageId, pinned); XCTAssertNil(state.updatingHeader { $0.pinnedMessageId = nil }.pinnedMessageId)
 
@@ -40,7 +42,7 @@ final class ChatPresentationStateTests: XCTestCase {
             let peer = TelegramChannel(id: id, accessHash: nil, title: "Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: status, info: .group(.init(flags: [])), flags: monoforum ? .isMonoforum : .isForum,
                                        restrictionInfo: nil, adminRights: rights.map { TelegramChatAdminRights(rights: $0) }, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
                                        profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-            let replied = reply.map { message(1, version: 0, in: id, topic: .init(title: "Topic", icon: nil, iconColor: 0, isClosed: $0)) }
+            let replied = reply.map { chatTestMessage(1, in: id, topic: .init(title: "Topic", icon: nil, iconColor: 0, isClosed: $0)) }
             return ChatPresentationInterfaceState(chatLocation: .peer(id), chatMode: .history)
                 .updatingHeader { ($0.peer, $0.isGeneralTopicClosed) = (peer, general) }
                 .updatedInterfaceState { $0.withUpdatedReplyMessageId(replied.map { .init(messageId: $0.id, quote: nil, innerSubject: nil) }).withUpdatedReplyMessage(replied) }.state
@@ -58,22 +60,25 @@ final class ChatPresentationStateTests: XCTestCase {
     }
 
     func testTranslatedHashtagResolvesToOriginal() {
-        func tags(_ text: String) -> [MessageTextEntity] {
+        func tags(_ text: String, spoilers: [Range<Int>] = []) -> [MessageTextEntity] {
             text.split(separator: " ").filter { $0.hasPrefix("#") }.map { tag in
                 MessageTextEntity(range: text.utf16.distance(from: text.startIndex, to: tag.startIndex) ..< text.utf16.distance(from: text.startIndex, to: tag.endIndex), type: .Hashtag)
-            }
+            } + spoilers.map { MessageTextEntity(range: $0, type: .Spoiler) }
         }
-        func resolved(_ shown: String, _ original: String, _ translated: String) -> String {
-            let attributes: [EngineMessage.Attribute] = [TextEntitiesMessageAttribute(entities: tags(original)),
+        func resolved(_ shown: String, _ original: String, _ translated: String, spoilers: [Range<Int>] = []) -> String {
+            let attributes: [EngineMessage.Attribute] = [TextEntitiesMessageAttribute(entities: tags(original, spoilers: spoilers)),
                                                   TranslationMessageAttribute(text: translated, entities: tags(translated), toLang: "ru")]
-            return ChatMessageEntities.originalHashtag(shown, in: EngineMessage(message(1, version: 0, text: original).withUpdatedAttributes(attributes)))
+            return ChatMessageEntities.originalHashtag(shown, in: EngineMessage(chatTestMessage(1, in: peerId, text: original).withUpdatedAttributes(attributes)))
         }
         XCTAssertEqual(resolved("#ошибка", "🐞 Found #bug in #macOS", "🐞 В #macOS найдена #ошибка"), "#bug")
         XCTAssertEqual(resolved("#macOS", "🐞 Found #bug in #macOS", "🐞 В #macOS найдена #ошибка"), "#macOS")
         XCTAssertEqual(resolved("#ошибка", "#bug #fix", "#ошибка #исправить"), "#ошибка")
+        XCTAssertEqual(resolved("#ошибка", "#bug #bug", "#bug #ошибка"), "#bug")
+        XCTAssertEqual(resolved("#ошибка", "#bug #bug #macOS #issue", "#bug #macOS #ошибка"), "#ошибка")
+        XCTAssertEqual(resolved("#ошибка", "#bug #secret", "#bug #ошибка", spoilers: [5 ..< 12]), "#ошибка")
         let outside = [-2 ..< 2, 3 ..< 40].map { MessageTextEntity(range: $0, type: .Hashtag) }
         let attributes: [EngineMessage.Attribute] = [TextEntitiesMessageAttribute(entities: outside), TranslationMessageAttribute(text: "#ошибка", entities: outside, toLang: "ru")]
-        XCTAssertEqual(ChatMessageEntities.originalHashtag("#ошибка", in: EngineMessage(message(1, version: 0, text: "#bug").withUpdatedAttributes(attributes))), "#ошибка")
+        XCTAssertEqual(ChatMessageEntities.originalHashtag("#ошибка", in: EngineMessage(chatTestMessage(1, in: peerId, text: "#bug").withUpdatedAttributes(attributes))), "#ошибка")
     }
 
     func testSelectionPrecedesPreviewAndPreservesFields() {

@@ -503,13 +503,33 @@ final class Host {
                         pipe = Pipe("page-opens a", ends=end == "crashes")
                         with patch.object(pipe, "get", side_effect=lambda timeout: queue.Queue.get(pipe, block=False)):
                             return program.follow(None, pipe, batch)
-                    lines = [line for page in batch for line in ("page-opens " + page["id"], "page-closed")]
+                    lines = [line for page in batch for line in ("page-opens " + page["id"], shown(page["id"]), "page-closed " + page["id"])]
                     return program.follow(None, Pipe(*lines, "page-end"), batch)
 
                 report = self.page_report("ab", start)
                 self.assertIn(f"`a` ({theme}) | {end}", report)
                 self.assertIn("`b` | yes", report)
                 self.assertEqual(self.page_report("ab", start, "--fail-on-crash-or-hang", status=1), report)
+
+    def test_an_open_attempt_without_a_summary_is_not_a_verified_page(self):
+        def start(program, batch):
+            lines = []
+            for page in batch:
+                name = page["id"]
+                lines.append("page-opens " + name)
+                if name == "a" and program.theme == "day":
+                    lines.append("reading preferences failed")
+                else:
+                    lines.append(shown(name, 0 if name == "a" else 1))
+                lines.append("page-closed " + name)
+            return program.follow(None, Pipe(*lines, "page-end"), batch)
+
+        report = self.page_report("ab", start)
+        self.assertIn("2 pages, by day: 1 opened, 0 not opened, 0 crashed, 0 hung, 1 incomplete.", report)
+        self.assertIn("2 pages, by night: 2 opened, 0 not opened, 0 crashed, 0 hung.", report)
+        self.assertIn("| `a` (day) | incomplete: missing page-shown |  |  |  |  | reading preferences failed |", report)
+        self.assertIn("| `a` (night) | yes | empty without its caller |", report)
+        self.assertIn("| `b` | yes | one text:", report)
 
     def test_a_repeated_control_cannot_erase_a_crash_from_the_exit_status(self):
         def start(program, batch):
@@ -954,6 +974,15 @@ final class Host {
             with self.subTest(page=name):
                 self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
 
+    def test_invite_qr_gets_the_link_and_channel_flag_from_its_caller(self):
+        source = 'state isChannel = false\nstate link = ""'
+        qr = pages.request({"id": "invite.qr"}, source)["state"]
+        self.assertEqual(qr.get("link"), "https://t.me/+Chan")
+        self.assertIs(qr.get("isChannel"), True)
+        preview = pages.request({"id": "invite.joinPreview"}, source)["state"]
+        self.assertNotIn("link", preview)
+        self.assertNotIn("isChannel", preview)
+
     def test_failed_invitation_has_a_channel_and_a_recipient(self):
         header = {"id": "invite.privacyLimited", "requires": ["account", "peerId"]}
         state = pages.request(header, 'state peerId = ""\nstate ids = []')["state"]
@@ -1070,6 +1099,18 @@ class RegistrySelectionTests(unittest.TestCase):
                     status = stopped.code
             text = report.read_text(encoding="utf-8") if report.exists() else requests.getvalue()
             return status, visited, text, errors.getvalue()
+
+    def test_stdout_matches_file_with_one_trailing_newline(self):
+        headers = [{"id": "settings.language"}]
+        for click in (False, True):
+            with self.subTest(click=click):
+                status, _, stdout, errors = self.survey(headers, None, click=click)
+                self.assertEqual((status, errors), (0, ""))
+                status, _, report, errors = self.survey(headers, None, click=click, output=True)
+                self.assertEqual((status, errors), (0, ""))
+                self.assertEqual(stdout, report)
+                self.assertTrue(stdout.endswith("\n"))
+                self.assertFalse(stdout.endswith("\n\n"))
 
     def test_conflicting_registries_do_not_block_other_selected_pages(self):
         fresh = [{"id": "settings.root", "requires": ["account"]}, {"id": "settings.language"}]
@@ -1192,7 +1233,7 @@ class PageSelectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary) / "nope" / "debug"
             self.assertEqual(self.refuse(folder / "Telegram"),
-                             f"There is no folder beside the program: {folder}. Pass --program with the path printed by build.py.")
+                             f"There is no folder beside the program: {folder.resolve()}. Pass --program with the path printed by build.py.")
             folder.mkdir(parents=True)
             self.assertEqual(self.refuse(folder / "Telegram"), "There are no pages beside the program")
 

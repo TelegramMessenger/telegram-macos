@@ -1,16 +1,15 @@
 import FeatureNavigation
 import InputDataUI
 import LoomTelegram
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
 
 final class BoostsOverview: LoomBoundLibrary {
-    private let context: any AccountContextProtocol, peer: Peer, boosts: ChannelBoostStatus, arguments: LoomScreenArguments
+    private let context: any AccountContextProtocol, peer: EngineRawPeer, boosts: ChannelBoostStatus, arguments: LoomScreenArguments
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let peer = arguments.native("peer", as: Peer.self),
+        guard let context = arguments.context, let peer = arguments.native("peer", as: EngineRawPeer.self),
               let boosts = arguments.native("boosts", as: ChannelBoostStatus.self) else { return nil }
         (self.context, self.peer, self.boosts, self.arguments) = (context, peer, boosts, arguments)
     }

@@ -4,7 +4,6 @@ import Cocoa
 import LoomAppKit; import Colors
 import TelegramCallsCore
 import GroupCallScreenUI
-import Postbox
 import TelegramCore
 import InputView
 import ChatUI
@@ -191,7 +190,7 @@ func installLocalAgentHooks() {
     LocalAgentHooks.install(hooks)
 }
 
-private func localAgentExportChatHtml(_ context: any AccountContextProtocol, _ input: (PeerId, String, LocalAgentHtmlExport)) {
+private func localAgentExportChatHtml(_ context: any AccountContextProtocol, _ input: (EnginePeer.Id, String, LocalAgentHtmlExport)) {
     guard let path = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path else { return }
     let (peerId, title, export) = input
     let settings = ChatExportSettings(mediaTypes: export.media ? .all : [], sizeLimit: Int64(export.sizeLimitMB) * 1024 * 1024, path: path, fromTimestamp: export.from, untilTimestamp: export.until, lastMessages: export.lastMessages, encrypted: false)
@@ -225,7 +224,7 @@ private func localAgentQRCode(_ link: String) -> Signal<Data?, NoError> {
     return .single(image.flatMap { Platform.current.pngData($0) })
 }
 
-private func localAgentSelectMessages(_ context: AccountContext, _ input: (PeerId, [MessageId])) {
+private func localAgentSelectMessages(_ context: AccountContext, _ input: (EnginePeer.Id, [EngineMessage.Id])) {
     guard let first = input.1.min() else { return }
     let focus = ChatFocusTarget(messageId: first, string: nil)
     context.withHistoryChat(peerId: input.0, focus: focus) { chat in
@@ -269,7 +268,7 @@ private func localAgentShowArchive(_ context: AccountContext) {
     context.activateAccountWindow()
 }
 
-private func localAgentOpenMedia(_ context: AccountContext, _ messageId: MessageId) -> Signal<Bool, NoError> {
+private func localAgentOpenMedia(_ context: AccountContext, _ messageId: EngineMessage.Id) -> Signal<Bool, NoError> {
     (agentLoadMessage(context, messageId) |> deliverOnMainQueue) |> map { message -> Bool in
         guard let message, message.effectiveMedia.contains(where: { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.isVideo == true }) else { return false }
         context.activateAccountWindow()
@@ -418,7 +417,7 @@ private func localAgentAudioPlayer(_ context: any AccountContextProtocol, comman
     }
     guard let song = controller.currentSong else { return nil }
     var kind = "music"
-    var peerId: PeerId?
+    var peerId: EnginePeer.Id?
     var messageId: Int32?
     if case let .song(message) = song.entry {
         peerId = message.id.peerId
@@ -484,7 +483,7 @@ private func localAgentVoiceChatControl(_ context: AccountContext, command: Loca
     return LocalAgentVoiceChatState(title: state.title ?? call.peer?.displayTitle, peerId: call.peerId, isMuted: muted, canUnmute: state.muteState?.canUnmute ?? true, raisedHand: raised)
 }
 
-private func localAgentReadDraft(_ context: AccountContext, peerId: PeerId) -> Signal<LocalAgentDraft?, NoError> {
+private func localAgentReadDraft(_ context: AccountContext, peerId: EnginePeer.Id) -> Signal<LocalAgentDraft?, NoError> {
     let live: Signal<LocalAgentDraft?, NoError> = (Signal<Void, NoError>.single(()) |> deliverOnMainQueue) |> map { _ -> LocalAgentDraft? in
         guard !context.isExternal, let chat = ChatController.binding(context.bindings.rootNavigation().controller), chat.chatLocation.peerId == peerId, chat.mode == .history, chat.context.account.id == context.account.id else { return nil }
         let presentation = chat.chatInteraction.presentation
@@ -515,22 +514,22 @@ private func localAgentAppIconsRead(_ context: AccountContext) -> Signal<(icons:
     }
 }
 
-private func localAgentRecognizeText(_ context: AccountContext, messageId: MessageId) -> Signal<LocalAgentRecognition?, NoError> {
+private func localAgentRecognizeText(_ context: AccountContext, messageId: EngineMessage.Id) -> Signal<LocalAgentRecognition?, NoError> {
     guard #available(macOS 10.15, *) else { return .single(nil) }
-    let mediaBox = context.account.postbox.mediaBox
+    let resources = context.engine.resources
     return agentLoadMessage(context, messageId) |> mapToSignal { message -> Signal<LocalAgentRecognition?, NoError> in
         guard let message, let image = message.effectiveMedia.compactMap({ $0 as? TelegramMediaImage }).first, let representation = largestImageRepresentation(image.representations) else { return .single(nil) }
         let reference = ImageMediaReference.message(message: MessageReference(message), media: image).resourceReference(representation.resource)
-        let loaded = Signal<String, NoError> { subscriber in
-            let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .image, reference: reference).start()
-            let data = (mediaBox.resourceData(representation.resource) |> filter { $0.complete } |> take(1)).start(next: {
-                subscriber.putNext($0.storagePath)
+        let loaded = Signal<EngineMediaResource.ResourceData, NoError> { subscriber in
+            let fetch = resources.fetch(reference: reference, userLocation: .peer(message.id.peerId), userContentType: .image).start()
+            let data = (resources.data(resource: EngineMediaResource(representation.resource)) |> filter { $0.isComplete } |> take(1)).start(next: {
+                subscriber.putNext($0)
                 subscriber.putCompletion()
             })
             return ActionDisposable { fetch.dispose(); data.dispose() }
         }
-        return (loaded |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))) |> mapToSignal { path -> Signal<LocalAgentRecognition?, NoError> in
-            guard let imageData = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(imageData), let cgImage = remoteImageSourceCreateImageAtIndex(source, 0, nil) else { return .single(nil) }
+        return (loaded |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))) |> mapToSignal { data -> Signal<LocalAgentRecognition?, NoError> in
+            guard let imageData = data.read(), let source = remoteImageSourceCreateWithData(imageData), let cgImage = remoteImageSourceCreateImageAtIndex(source, 0, nil) else { return .single(nil) }
             let recognized: Signal<TextRecognizing.Result?, NoError> = (TextRecognizing.recognize(cgImage, postbox: context.account.postbox, stableId: image.imageId, failsWhenUnavailable: true) |> map(Optional.init)) |> `catch` { _ in .single(nil) }
             return recognized |> mapToSignal { result -> Signal<LocalAgentRecognition?, NoError> in
                 guard let result else { return .single(nil) }
@@ -550,7 +549,7 @@ private func currentAgentScreen(_ context: AccountContext) -> LocalAgentScreenSt
     let controller: LoomScreenHost = modal ?? (isEmptyChatPane(navigation.controller) ? context.bindings.mainViewController?.root : nil) ?? navigation
     let screen = controller.agentScreen
     let contextNames = agentContextNames(controller, navigation: navigation, modal: modal)
-    return LocalAgentScreenState(kind: screen.kind, title: screen.title, peerId: screen.subjectId.map { PeerId($0) }, visibleMessageIds: screen.visibleItems.map { MessageId(peerId: PeerId($0.container), namespace: $0.group, id: $0.id) }, visibleText: screen.visibleText, isModal: modal != nil, contextNames: contextNames)
+    return LocalAgentScreenState(kind: screen.kind, title: screen.title, peerId: screen.subjectId.map { EnginePeer.Id($0) }, visibleMessageIds: screen.visibleItems.map { EngineMessage.Id(peerId: EnginePeer.Id($0.container), namespace: $0.group, id: $0.id) }, visibleText: screen.visibleText, isModal: modal != nil, contextNames: contextNames)
 }
 
 private func agentContextNames(_ controller: LoomScreenHost, navigation: LoomNavigationHost, modal: LoomScreenHost?) -> [String] {
@@ -661,7 +660,7 @@ private func watchAIAssistantPush(_ navigation: LoomNavigationHost, controller: 
     }
 }
 
-private func agentLoadMessage(_ context: AccountContext, _ messageId: MessageId) -> Signal<Message?, NoError> {
+private func agentLoadMessage(_ context: AccountContext, _ messageId: EngineMessage.Id) -> Signal<EngineRawMessage?, NoError> {
     context.engine.messages.loadChatMessage(messageId) |> `catch` { _ in .single(nil) }
 }
 
@@ -1140,7 +1139,7 @@ private func runAIAssistantSelfTest(context: AccountContext) {
         if let voicePath, let data = try? Data(contentsOf: URL(fileURLWithPath: voicePath)) {
             let resource = LocalFileMediaResource(fileId: Int64.random(in: 1 ... Int64.max))
             context.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data, synchronous: true)
-            let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: resource.fileId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: Int64(data.count), attributes: [.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
+            let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: resource.fileId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: Int64(data.count), attributes: [.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
             messages.append(.message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
         }
         if let text {
@@ -1157,7 +1156,7 @@ private var aiAssistantGroupCallKey: String?
 private weak var aiAssistantGroupCall: GroupCallContext?
 private var aiAssistantGroupCallTitle: String?
 
-private func postAIAssistantCallEnded(account: Int64, peerId: PeerId?, title: String, payload: [String: Any]) {
+private func postAIAssistantCallEnded(account: Int64, peerId: EnginePeer.Id?, title: String, payload: [String: Any]) {
     guard let peerId, AIAssistantService.shared.hasAppHooks else {
         return
     }
@@ -1208,9 +1207,9 @@ private final class AIAssistantSpeakerFeed {
     private var tracker = AIAssistantDominantSpeaker()
     private var timer: SwiftSignalKit.Timer?
     private var shown: String?
-    var names: [PeerId: String] = [:]
-    var me: PeerId?
-    var levels: [PeerId: Float] = [:]
+    var names: [EnginePeer.Id: String] = [:]
+    var me: EnginePeer.Id?
+    var levels: [EnginePeer.Id: Float] = [:]
     var mine: Float = 0
     var muted = true
 
@@ -1273,10 +1272,10 @@ func observeAIAssistantGroupCall(_ value: GroupCallContext?) {
     let selfName = L.localAgent.hooksInstallYou
     let feed = AIAssistantSpeakerFeed(key: key, selfName: selfName)
     let speakers = DisposableSet()
-    var lastPeerIds: [String: PeerId]?
+    var lastPeerIds: [String: EnginePeer.Id]?
     speakers.add((combineLatest(call.members, call.joinAsPeerIdValue) |> deliverOnMainQueue).start(next: { members, me in
-        var names: [PeerId: String] = [:]
-        var peers: [String: Peer] = [:]
+        var names: [EnginePeer.Id: String] = [:]
+        var peers: [String: EngineRawPeer] = [:]
         for participant in members?.participants ?? [] {
             guard let peer = participant.peer else { continue }
             let raw = peer._asPeer()
@@ -1293,7 +1292,7 @@ func observeAIAssistantGroupCall(_ value: GroupCallContext?) {
         }
     }))
     speakers.add((call.audioLevels |> deliverOnMainQueue).start(next: { levels in
-        var result: [PeerId: Float] = [:]
+        var result: [EnginePeer.Id: Float] = [:]
         for (peerId, _, level, hasVoice) in levels where hasVoice {
             result[peerId] = max(result[peerId] ?? 0, level)
         }
@@ -1570,7 +1569,7 @@ func installAIAssistantHooks() {
     }
     AppActions.register(.chatListAIAssistant) { context, _ in
         whenAssistantEnabled(context, \.unreadPeersSignal, empty: nil) {
-            ChatListAIAssistantItem(peer: EnginePeer(AIAssistantChatContents.peer), preview: "", timestamp: 0, isOnline: false, unreadPeers: Set($0.map(PeerId.init)), showsRow: false)
+            ChatListAIAssistantItem(peer: EnginePeer(AIAssistantChatContents.peer), preview: "", timestamp: 0, isOnline: false, unreadPeers: Set($0.map(EnginePeer.Id.init)), showsRow: false)
         }
     }
     AppActions.register(.chatListOpenAIAssistant) { openAIAssistantChat($0.concrete, animated: $1) }

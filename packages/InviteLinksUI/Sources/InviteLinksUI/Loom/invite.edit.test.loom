@@ -369,3 +369,53 @@ test "the monthly fee in dollars follows the rate of the server" {
     set(withdrawRate: 1000)
     expect(usdText(1000) == "~$10/month")
 }
+
+test "an invite edit with no reply releases Save after 30 seconds" {
+    scenario("editTimeout")
+    handle("prepare")
+    type("title", " Fest")
+    handle("primary")
+    advance(29999)
+    expect(saving && button.loading && hasDraft())
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && !button.loading && !saved && hasDraft() && name == "Friends Fest")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(0)
+    expectCall("peers.editInviteLink", args: ["100", "test-url", ["title": "Friends Fest", "expireDate": nil, "usageLimit": nil, "requestNeeded": nil]], count: 2)
+    expectCall("peers.createInviteLink", count: 0)
+    expectCall("ui.done", args: [true], count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "creating a new link still waits for its only reply" {
+    scenario("slowCreation")
+    handle("primary")
+    advance(30000)
+    expect(saving && button.loading)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 1)
+    advance(15000)
+    expectCall("ui.done", args: ["test-url"], count: 1)
+}
+
+
+test "a late invite edit reply cannot close the timed-out page" {
+    scenario("editTimeout")
+    handle("prepare")
+    type("title", " Fest")
+    handle("primary")
+    advance(30000)
+    expect(!saving && !saved)
+    type("title", " 2")
+    advance(15000)
+    expect(!saving && !saved && hasDraft() && name == "Friends Fest 2")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 1)
+}

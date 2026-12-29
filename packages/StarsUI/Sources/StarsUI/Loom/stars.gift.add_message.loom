@@ -53,7 +53,7 @@ let fieldInset = 5
 func paddedHeight(height) = max(height + 12, 36)
 func capsuleHeight(input) = paddedHeight(input.textHeight)
 func inputTop(input) = floor((capsuleHeight(input) - input.textHeight) / 2 * input.scale) / input.scale
-func hasDraft() = !submitted && gift != nil && draft.messageText != replace(gift.messageText, "\n", " ")
+func hasDraft() = !submitted && gift != nil && (draft.messageText != replace(gift.messageText, "\n", " ") || (draft.messageEntities ?? []) != (gift.messageEntities ?? []))
 func remaining(input) = input.limit - input.length
 func counterText(remaining) = remaining < 5 ? str(max(remaining, -999)) : ""
 

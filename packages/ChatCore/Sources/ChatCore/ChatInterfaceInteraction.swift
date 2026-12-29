@@ -1682,7 +1682,7 @@ public final class ChatInteraction {
 
     private func finishSession() {
         if let reply = presentation.interfaceState.replyMessageId, pendingReplies.values.contains(reply) { update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } } }
-        if isRestored, storesDraft { saveState() }
+        if isRestored, hasUnsavedDraft { saveState() }
         let works = messageWaits.values
         messageWaits.removeAll()
         works.forEach { $0.dispose() }

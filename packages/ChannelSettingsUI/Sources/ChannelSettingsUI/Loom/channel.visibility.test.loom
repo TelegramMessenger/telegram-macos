@@ -42,13 +42,14 @@ test "revoke list sorts newest first and hides when under limit or collectible" 
 test "permanent link strips https prefix and removing the username saves nothing without a yes" {
     set(data: [
         "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
-        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 2], "joined": ["7"], "canOpenLink": true,
+        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 1234], "joined": ["7"], "canOpenLink": true,
         "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
         "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
     ])
     tap("private")
     expect(contains(element("link").text, "t.me/+secret"))
     expect(!contains(element("link").text, "https://"))
+    expect(contains(element("linkJoined").text, formatNumber(1234)))
     handle("done")
     advance(1)
     expectCall("peers.setVisibility", count: 0)

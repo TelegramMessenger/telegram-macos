@@ -43,3 +43,17 @@ test "an unchanged tag closes without overwriting another device or announcing a
     expectCall("ui.success", count: 0)
     expectCall("ui.done", count: 1)
 }
+
+test "an oversized tag stays in the field and can be shortened" {
+    set(reaction: ["stars": true])
+    handle("appear")
+    type("label", "abcdefghijk😀")
+    handle("primary")
+    expect(label == "abcdefghijk😀" && hasDraft() && !submitted)
+    expectCall("ui.shake", args: ["label"], count: 1)
+    expectCall("savedMessages.setTagTitle", count: 0)
+    expectCall("ui.done", count: 0)
+    set(label: "abcdefghij😀")
+    handle("submit", args: ["label"])
+    expectCall("savedMessages.setTagTitle", args: [["stars": true], "abcdefghij😀"], count: 1)
+}

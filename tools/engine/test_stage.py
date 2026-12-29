@@ -874,16 +874,19 @@ class SchemeTests(FolderTests):
         self.put("cache/generator/revision.stamp", stage.generator_stamp(b"fixture"))
         self.put("cache/generator/build-system/SwiftTL/Package.swift", b"fixture")
         self.put("cache/generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift", b"fixture")
-        self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
+        self.program = self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
+        self.program.chmod(0o755)
 
-    def generate(self, emit=True, jobs=None):
+    def generate(self, emit=True, jobs=None, executable=True):
         def run(*command, **options):
             if command[:2] == ("swift", "build"):
                 self.commands.append(command)
             if "--show-bin-path" in command:
                 return subprocess.CompletedProcess(command, 0, stdout=f"{self.root}\n")
-            if command[:2] == ("swift", "build"):
-                self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
+            if command[:2] == ("swift", "build") and not os.path.lexists(self.program):
+                self.program.write_bytes(b"fixture")
+                if executable:
+                    self.program.chmod(0o755)
             if command[0] != "swift":
                 self.seen.append(command[1].read_bytes())
                 if emit:
@@ -911,7 +914,7 @@ class SchemeTests(FolderTests):
         self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
         self.generate()
         self.assertNotIn("--jobs", self.commands[-1])
-        (self.root / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")).unlink()
+        self.program.unlink()
         self.commands.clear()
         self.assertEqual((self.generate(jobs=2) / "Api.swift").read_bytes(), b"api")
         self.assertEqual(self.commands, [])
@@ -921,6 +924,54 @@ class SchemeTests(FolderTests):
         for command in self.commands:
             self.assertIn("--jobs", command)
             self.assertEqual(command[command.index("--jobs") + 1], 2)
+
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX execute bits")
+    def test_restored_swifttl_is_rebuilt_only_when_the_scheme_changes(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        self.program.chmod(0o644)
+        self.commands.clear()
+        self.generate()
+        self.assertEqual(self.commands, [])
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        self.generate(jobs=2)
+        self.assertEqual(len(self.commands), 2)
+        self.assertTrue(os.access(self.program, os.X_OK))
+        self.assertEqual(self.seen, [b"a = A;\n", b"b = B;\n"])
+
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX execute bits")
+    def test_non_executable_build_keeps_the_previous_api(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        output = self.generate()
+        stamp = self.root / "cache/api.stamp"
+        saved = stamp.read_bytes()
+        self.program.unlink()
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        with self.assertRaisesRegex(SystemExit, "SwiftTL"):
+            self.generate(executable=False)
+        self.assertEqual(self.seen, [b"a = A;\n"])
+        self.assertEqual(stamp.read_bytes(), saved)
+        self.assertEqual((output / "Api.swift").read_bytes(), b"api")
+        self.assertFalse((self.root / "cache/generator/revision.stamp").exists())
+
+    @unittest.skipIf(sys.platform == "win32", "needs symbolic links")
+    def test_swifttl_link_is_replaced_without_touching_its_target(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        outside = self.program.rename(self.root / "outside")
+        outside.write_bytes(b"unchanged")
+        self.program.symlink_to(outside)
+        self.generate()
+        self.assertFalse(self.program.is_symlink())
+        self.assertEqual(outside.read_bytes(), b"unchanged")
+
+    def test_directory_in_place_of_swifttl_is_left_alone(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.program.unlink()
+        keep = self.put(self.program / "keep", b"untouched")
+        with self.assertRaisesRegex(SystemExit, "SwiftTL"):
+            self.generate()
+        self.assertEqual(keep.read_bytes(), b"untouched")
+        self.assertEqual(len(self.commands), 1)
 
     def test_api_cache_rejects_same_size_modified_output(self):
         self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
@@ -1426,9 +1477,92 @@ class GeneratedTests(FolderTests):
         self.assertEqual(calls, ["*.fbs"])
         self.assertEqual(run.call_args.args[0][-2:], [str(first), str(second)])
 
+    def test_sync_core_reuses_only_matching_standard_modules(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        package = Path("submodules/TelegramCore/SyncCore")
+        source = self.put(package / "SyncCore/Smoke.lean", b"one")
+        self.put(package / "BUILD", b'name = "SyncCoreLean", srcs = ["SyncCore/Smoke.lean"]\nname = "BindingsLean", srcs = []')
+        self.put(package / "Host/lean_sync_core_host.c")
+        self.put(package / "Host/lean_sync_core_host.h")
+        generator = self.put("generated.py", Path(generated.__file__).read_bytes())
+        driver = self.put("build-system/lean/lean_build.py", b"driver")
+        sysroot = self.root / "sysroot"
+        lean = self.put(sysroot / "bin" / f"lean{generated.EXE}", b"lean")
+        shared = self.put(sysroot / "lib/lean/libleanshared.so", b"library")
+        library = ["Init", "Std.Map"]
+        for module in library:
+            relative = module.replace(".", "/")
+            src = self.put(sysroot / f"src/lean/{relative}.lean", b"source")
+            olean = self.put(sysroot / f"lib/lean/{relative}.olean", b"olean")
+
+        def run(core, *args, **options):
+            if "--print-prefix" in args:
+                return str(sysroot)
+            if "closure" in args:
+                return " ".join(library)
+            if "compile-module" in args and "--c" in args:
+                args[args.index("--c") + 1].write_bytes(source.read_bytes())
+            if "stdlib-module" in args:
+                args[args.index("--c") + 1].write_bytes(b"standard\r\n")
+            if "--out-list" in args:
+                args[args.index("--out-c") + 1].write_bytes(source.read_bytes())
+
+        def bind(core, name, *spec):
+            (core.work / "gen" / f"{name}Bindings.swift").write_bytes(source.read_bytes())
+
+        def generate():
+            return generated.generated_sources(self.root, cache, jobs=1) / "SyncCore/src"
+
+        def assert_recompiled():
+            runner.reset_mock()
+            generate()
+            self.assertTrue(any("stdlib-module" in call.args for call in runner.call_args_list))
+            self.assertEqual(standard.read_bytes(), b"standard\n")
+
+        with patch.object(generated, "__file__", str(generator)), patch.object(generated, "tool", return_value=lean), \
+                patch.object(generated, "flat_serialization"), \
+                patch.object(generated.SyncCore, "run", autospec=True, side_effect=run) as runner, \
+                patch.object(generated.SyncCore, "bind", bind), patch("shutil.which", return_value="link.exe"):
+            output = generate()
+            standard = output / "Std.Map.c"
+            self.assertEqual(standard.read_bytes(), b"standard\n")
+            runner.reset_mock()
+            source.write_bytes(b"two")
+            generate()
+            for command in ("closure", "compile-module"):
+                self.assertTrue(any(command in call.args for call in runner.call_args_list))
+            self.assertFalse(any("stdlib-module" in call.args for call in runner.call_args_list))
+            self.assertEqual((output / "lean_sync_core_stdlib_init.c").read_bytes(), b"two")
+            for changed in (generator, driver, standard, lean, shared, src, olean, cache / "stdlib.stamp"):
+                with self.subTest(path=changed):
+                    changed.write_bytes(b"x" * changed.stat().st_size)
+                    if changed in (lean, shared, src, olean, cache / "stdlib.stamp"):
+                        source.write_bytes(source.read_bytes() + b"!")
+                    assert_recompiled()
+            standard.unlink()
+            with patch.object(generated.SyncCore, "standard", side_effect=SystemExit("failed")):
+                with self.assertRaisesRegex(SystemExit, "failed"):
+                    generate()
+            self.assertFalse((cache / "stdlib.stamp").exists())
+            generate()
+            self.assertEqual(standard.read_bytes(), b"standard\n")
+            if sys.platform != "win32":
+                other = standard.rename(self.root / "copy.c")
+                standard.symlink_to(other)
+                source.write_bytes(b"link")
+                assert_recompiled()
+                self.assertFalse(standard.is_symlink())
+                self.assertEqual(other.read_bytes(), b"standard\n")
+            library.pop()
+            source.write_bytes(b"three")
+            generate()
+            self.assertFalse(standard.exists())
+
     def test_lean_standard_library_uses_the_explicit_job_pool(self):
         core = object.__new__(generated.SyncCore)
         core.jobs = 2
+        core.cache = self.root
         core.package, core.work = self.root / "package", self.root / "work"
         core.exports, core.sysroot, core.lean = self.root / "exports", self.root / "sysroot", self.root / "lean"
         self.put("package/BUILD", b'name = "SyncCoreLean", srcs = []\nname = "BindingsLean", srcs = []\n')
