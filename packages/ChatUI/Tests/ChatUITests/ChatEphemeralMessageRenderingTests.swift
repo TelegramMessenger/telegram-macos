@@ -27,16 +27,16 @@ final class ChatEphemeralMessageRenderingTests: ChatUITestCase {
         for item in [incoming, pending, delivered, welcome] {
             XCTAssertTrue(ChatCompactTextEntry.admitsMessageId(item, mode: .history) && !ChatCompactTextEntry.admitsMessageId(item, mode: .scheduled))
         }
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(incoming, incoming: true), L.welcomeMessage.onlyVisibleToYou)
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(pending, incoming: false), L.welcomeMessage.onlyVisibleTo("@helper_bot"))
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(delivered, incoming: false), L.welcomeMessage.onlyVisibleTo("bot"))
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(welcome, incoming: true), L.welcomeMessage.onlyVisibleToYou)
-        XCTAssertNil(ChatCompactVisibilityBadge.title(message(namespace: Namespaces.Message.Cloud), incoming: false))
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(incoming), incoming: true), L.welcomeMessage.onlyVisibleToYou)
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(pending), incoming: false), L.welcomeMessage.onlyVisibleTo("@helper_bot"))
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(delivered), incoming: false), L.welcomeMessage.onlyVisibleTo("bot"))
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(welcome), incoming: true), L.welcomeMessage.onlyVisibleToYou)
+        XCTAssertNil(ChatCompactVisibilityBadge.title(EngineMessage(message(namespace: Namespaces.Message.Cloud)), incoming: false))
 
         let active = message(namespace: Namespaces.Message.Cloud, attributes: [EphemeralReplacementMessageAttribute(state: .active, replacementMessageId: anchored.id, receiverId: 0)], associated: anchored)
         let reverted = message(namespace: Namespaces.Message.Cloud, attributes: [EphemeralReplacementMessageAttribute(state: .reverted, replacementMessageId: anchored.id, receiverId: 0)], associated: anchored)
-        XCTAssertEqual(ChatCompactVisibilityBadge.title(active, incoming: false), L.welcomeMessage.onlyVisibleToYou)
-        XCTAssertNil(ChatCompactVisibilityBadge.title(reverted, incoming: false))
+        XCTAssertEqual(ChatCompactVisibilityBadge.title(EngineMessage(active), incoming: false), L.welcomeMessage.onlyVisibleToYou)
+        XCTAssertNil(ChatCompactVisibilityBadge.title(EngineMessage(reverted), incoming: false))
         XCTAssertTrue(ChatMessageEligibility.allowsPrivateReply(EngineMessage(incoming), accountPeerId: ownId))
         for blocked in [active, anchored, pending] { XCTAssertFalse(ChatMessageEligibility.allowsPrivateReply(EngineMessage(blocked), accountPeerId: ownId)) }
         XCTAssertTrue(ChatCompactChrome.Delivery.state([pending], updating: false).sending)

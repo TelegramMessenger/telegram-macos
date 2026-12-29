@@ -141,7 +141,7 @@ extension ChatLoomDrawnWebpage {
         guard chrome.element(.barBox("webpageBox", frame, color: activity.main.withAlphaComponent(0.1), radius: .cornerRadius, bar: bar)) else { return false }
         chrome.anchor("webpage", frame)
         let container = layout.contentRect.offsetBy(dx: frame.minX, dy: frame.minY)
-        let token = messageToken(message)
+        let token = messageToken(message.id)
         track(token, item: host)
 
         let textOrigin = CGPoint(x: 0, y: textY(layout))
