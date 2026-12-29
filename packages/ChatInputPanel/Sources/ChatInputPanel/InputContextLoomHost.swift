@@ -71,7 +71,7 @@ final class InputContextLoomHost {
                 loadInlinePage: (() -> Void)?, inlinePage: Bool) {
         let pendingTop = session.prepare(rows, result: result, loadInlinePage: loadInlinePage, inlinePage: inlinePage)
         images.replacePeers(rows.peers)
-        screen.handle("update", [rows.value, .string(rows.kind), .int(selectIndex ?? -1), .bool(pendingTop), .string(session.inputText), .bool(session.canSchedule)])
+        screen.handle("update", [rows.value, .string(rows.kind), .int(selectIndex ?? -1), .bool(pendingTop), .string(session.inputText)] + session.sending)
     }
 
     func placed() {
