@@ -184,7 +184,7 @@ private final class PreviewSenderRowControl: LoomSlotControl {
     private let thumbnail: Bool
     init?(key: String, session: PreviewSenderSession, thumbnail: Bool = false) {
         self.thumbnail = thumbnail
-        guard let item = session.rowItem(forKey: key) else { return nil }
+        guard let item = session.rowItemsByKey[key] else { return nil }
         if let single = item as? MediaPreviewRowItem, let host = single.makeContent() {
             content = host
             album = nil
@@ -228,7 +228,7 @@ private final class PreviewSenderRowControl: LoomSlotControl {
     func shake() { view.shake(beep: false) }
 
     func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        if let item = session?.rowItem(forKey: key), item !== appliedItem || size != slot.frame.size {
+        if let item = session?.rowItemsByKey[key], item !== appliedItem || size != slot.frame.size {
             size = slot.frame.size
             apply(item: item)
         }
@@ -451,7 +451,7 @@ private final class PreviewSenderSession {
     private(set) var composerHeight: CGFloat = 40
     private var rowEntries: [PreviewSenderRowEntry] = []
     private var rowPlan: PreviewSenderPolicy.Rows?
-    private var rowItemsByKey: [String: any PreviewSenderItem] = [:]
+    private(set) var rowItemsByKey: [String: any PreviewSenderItem] = [:]
     private var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
     private var effectOverlay: LoomEmbeddedScreen?
     private(set) weak var loomView: LoomView?
@@ -613,10 +613,6 @@ private final class PreviewSenderSession {
             return item.renderingPreview
         }
         return nil
-    }
-
-    func rowItem(forKey key: String) -> (any PreviewSenderItem)? {
-        rowItemsByKey[key]
     }
 
     func captionWidthDidChange(_ width: CGFloat) {
@@ -1035,13 +1031,7 @@ private final class PreviewSenderSession {
         if editedVideos.removeValue(forKey: url) != nil { PendingVideoRenders.shared.cancel(path: url.path) }
     }
 
-    func moveAttachment(from: String, to: String) {
-        guard let fromIndex = _urls.firstIndex(where: { attachmentEdits.key($0) == from }),
-              let toIndex = _urls.firstIndex(where: { attachmentEdits.key($0) == to }) else { return }
-        reorderIndex(from: fromIndex, to: toIndex)
-    }
-
-    func reorderIndex(from: Int, to: Int) {
+    private func reorderIndex(from: Int, to: Int) {
         guard let urls = attachments.moved(from: from, to: to) else { return }
         if updateAttachments({ $0.set(urls) }) { analyticsMediaJourney?.step(.reorderMedia) }
     }
@@ -2133,15 +2123,18 @@ private final class PreviewSenderSession {
         case .chooseAttachments: chooseAttachments()
         case let .replaceAttachment(key): chooseAttachments(replacing: key)
         case let .addDroppedFiles(paths): addDroppedFiles(paths)
-        case let .moveAttachment(from, to): moveAttachment(from: from, to: to)
-        case let .editAttachment(key): (rowItem(forKey: key) as? MediaPreviewRowItem)?.edit()
-        case let .paintAttachment(key): (rowItem(forKey: key) as? MediaPreviewRowItem)?.paint()
-        case let .deleteAttachment(key): (rowItem(forKey: key) as? MediaPreviewRowItem)?.delete?()
+        case let .editAttachment(key): (rowItemsByKey[key] as? MediaPreviewRowItem)?.edit()
+        case let .paintAttachment(key): (rowItemsByKey[key] as? MediaPreviewRowItem)?.paint()
+        case let .deleteAttachment(key): (rowItemsByKey[key] as? MediaPreviewRowItem)?.delete?()
         case let .positionCaption(above): updateInteractiveState { $0.captionAbove = above }
         case .priceAttachments: togglePaid()
         case .editVideoCover: editVideoCover()
         case .removeVideoCover: removeVideoCover()
         case .editFirstAttachment: openPrimaryEditor()
+        case let .moveAttachment(from, to):
+            guard let fromIndex = _urls.firstIndex(where: { attachmentEdits.key($0) == from }),
+                  let toIndex = _urls.firstIndex(where: { attachmentEdits.key($0) == to }) else { return }
+            reorderIndex(from: fromIndex, to: toIndex)
         case let .reorderAttachments(from, to):
             if rowEntries.count == _urls.count { reorderIndex(from: from, to: to) }
         case let .openEmojiPicker(anchor): showEmoji(anchorId: anchor, call: call)
@@ -2301,7 +2294,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
         let session = self.session
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         LoomAttachmentCommand.install(libraries, height: { key, width in
-            (session.rowItem(forKey: key) as? MediaPreviewRowItem).map { .double(ChatLayoutUtils.contentSize(for: $0.media._asMedia(), with: width, isFile: $0.facts.kind == "file").height) } ?? .null
+            (session.rowItemsByKey[key] as? MediaPreviewRowItem).map { .double(ChatLayoutUtils.contentSize(for: $0.media._asMedia(), with: width, isFile: $0.facts.kind == "file").height) } ?? .null
         }, perform: session.apply)
 
         (screen.environment, screen.libraries, screen.images) = (environment, libraries, session.images)
