@@ -10,7 +10,6 @@ import LoomTelegramAPI
 import LoomUI
 import NetworkPrimitives
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -26,8 +25,7 @@ final class SettingsRootDataTests: XCTestCase {
     private let password = TwoStepVeriticationAccessConfiguration.set(hint: "", hasRecoveryEmail: false, hasSecureValues: true, pendingResetTimestamp: nil)
 
     override func tearDown() {
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(atPath: root) }
+        OfflineAccount.removeAccountDirectory(URL(fileURLWithPath: root))
         super.tearDown()
     }
 
@@ -123,7 +121,7 @@ final class SettingsRootDataTests: XCTestCase {
         let card = try XCTUnwrap(AppearanceAssets(LoomScreenArguments(account: openContext())))
         card.thumbnails.thumbSource = .widget
         var shown: [Value] = []
-        let stop = card.subscribe(.single((.defaultTheme, .defaultSettings, .init(decoder: PostboxDecoder(buffer: MemoryBuffer())), .defaultSettings))) { if case let .record(fields) = $0 { shown.append(fields["previewPalette"] ?? .null) } }
+        let stop = card.subscribe(.single((.defaultTheme, .defaultSettings, .init(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer())), .defaultSettings))) { if case let .record(fields) = $0 { shown.append(fields["previewPalette"] ?? .null) } }
         wait { !shown.isEmpty }
         stop()
         XCTAssertEqual(shown.first, themeThumbnailPalette(theme.colors))
@@ -244,16 +242,16 @@ private final class SilentServer: OfflineServer {
 }
 
 private final class OfflineContext: AccountContextProtocol, SharedAccountContextProtocol {
-    let account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, cancelGlobalSearch = ValuePromise<Bool>(false)
+    let account: Account, accountManager: OfflineAccount.Manager, cancelGlobalSearch = ValuePromise<Bool>(false)
     lazy var engine = TelegramEngine(account: account)
     lazy var starsContext = engine.payments.peerStarsContext()
     lazy var tonContext = engine.payments.peerTonContext()
     lazy var activeSessionsContext = engine.privacy.activeSessions()
     lazy var webSessions = engine.privacy.webSessions()
     var contentConfig = ContentSettingsConfiguration.default, isInGlobalSearch = false, callStatusBarMenuItems: (() -> [ContextMenuItem])?
-    init(_ account: Account, _ manager: AccountManager<TelegramAccountManagerTypes>) { (self.account, accountManager) = (account, manager) }
+    init(_ account: Account, _ manager: OfflineAccount.Manager) { (self.account, accountManager) = (account, manager) }
 
-    var sharedContext: OfflineContext { self }; var peerId: EnginePeer.Id { account.peerId }; var myPeer: Peer? { nil }; let hostWindow: PlatformWindow = settingsTestWindow(); var bindings: AccountContextBindings { fatalError() }
+    var sharedContext: OfflineContext { self }; var peerId: EnginePeer.Id { account.peerId }; var myPeer: EngineRawPeer? { nil }; let hostWindow: PlatformWindow = settingsTestWindow(); var bindings: AccountContextBindings { fatalError() }
     var isPremium: Bool { false }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isFrozen: Bool { false }; var debug: Bool { false }; var premiumIsBlocked: Bool { false }; var hasActiveCall: Bool { false }
     var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var appConfiguration: AppConfiguration { .defaultValue }; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "" }; var meUrlDisplayPrefix: String { "" }; var meUrlHost: String { "" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }; var isKeyWindow: Signal<Bool, NoError> { .single(true) }
@@ -265,7 +263,7 @@ private final class OfflineContext: AccountContextProtocol, SharedAccountContext
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .single((nil, [], nil)) }
     var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { .single((nil, [])) }
     var baseSettings: BaseApplicationSettings { .defaultSettings }; var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> { .single(.defaultSettings) }
-    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { fatalError() }
+    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> EngineChatLocationInput { fatalError() }
     func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<EngineMessage.Id?, NoError> { .single(nil) }
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { .single(0) }
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) {}
