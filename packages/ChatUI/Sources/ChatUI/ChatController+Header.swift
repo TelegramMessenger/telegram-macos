@@ -6,6 +6,7 @@ import HiddenChats
 import InAppSettings
 import InputDataUI
 import LoomUI; import PlatformServices
+import MediaRecorder
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -135,7 +136,15 @@ extension ChatController {
             }))
             genericView.inputView.updateInterface(with: chatInteraction)
         }
+        restoreRecording()
         genericView.header.applySearchResponder(animated: false)
+    }
+
+    private func restoreRecording() {
+        let chat = chatInteraction.presentation
+        guard chatInteraction.storesDraft, mode != .preview, mode != .scheduled, chat.state == .normal, chat.recordingState == nil,
+              let voice = ChatRecordingAudioState.kept(in: chatLocation, context: context) else { return }
+        chatInteraction.update(animated: false) { $0.withRecordingState(voice) }
     }
 
     private func restoreInterface(_ data: ChatHistoryCombinedInitialData) {

@@ -98,27 +98,15 @@ open class ChatRecordingState : ValueEquatable {
         holdpromise.set(autohold)
     }
     
-    public var micLevel: Signal<Float, NoError> {
-        return .complete()
-    }
-    public var status: Signal<ChatRecordingStatus, NoError> {
-        return .complete()
-    }
-    public var data:Signal<[MediaSenderContainer], NoError>  {
-        return .complete()
-    }
+    public var micLevel: Signal<Float, NoError> { .complete() }
+    public var status: Signal<ChatRecordingStatus, NoError> { .complete() }
+    public var data: Signal<[MediaSenderContainer], NoError> { .complete() }
     
-    public var canPause: Bool {
-        return false
-    }
+    public var canPause: Bool { false }
 
-    public var isRoundVideo: Bool {
-        return false
-    }
+    public var isRoundVideo: Bool { false }
     
-    public var previewData: Signal<ChatRecordingPreviewData?, NoError> {
-        return .single(nil)
-    }
+    public var previewData: Signal<ChatRecordingPreviewData?, NoError> { .single(nil) }
     
     public func updateTrimRange(_ range: Range<Double>?, duration: Double? = nil) {
         self.trimRange = range
@@ -138,12 +126,8 @@ open class ChatRecordingState : ValueEquatable {
         return isTrimmed ? trimRange : nil
     }
     
-    public func start() {
-        
-    }
-    public func stop() {
-        
-    }
+    public func start() {}
+    public func stop() {}
     public func pause() {}
     public func resume() {}
     public func performTrim(_ range: Range<Double>) -> Signal<Bool, NoError> {
@@ -160,51 +144,36 @@ open class ChatRecordingState : ValueEquatable {
             let sourceDuration = self.trimSourceDuration
             let operationId = UUID()
             self.trimOperationId = operationId
-            let result = self.performTrim(range)
-                |> then(.single(false))
-                |> take(1)
+            let result = self.trim(range)
             return Signal { [weak self] subscriber in
                 let cancelled = Atomic(value: false)
-                let disposable = result.start(next: { [weak self] success in
-                    Queue.mainQueue().async { [weak self] in
-                        guard let self else {
-                            subscriber.putNext(false)
-                            subscriber.putCompletion()
-                            return
-                        }
-                        if self.trimOperationId == operationId {
-                            self.trimOperationId = nil
-                        }
-                        let accepted = success && self.pendingTrimRange == range && self.trimSourceDuration == sourceDuration
-                        if accepted {
-                            self.updateTrimRange(nil)
-                        }
+                let settle = { if self?.trimOperationId == operationId { self?.trimOperationId = nil } }
+                let disposable = result.start(next: { success in
+                    Queue.mainQueue().async {
+                        settle()
+                        let accepted = self?.accept(success, range, of: sourceDuration) == true && self?.isCancelled == false
                         guard !cancelled.with({ $0 }) else { return }
-                        if accepted && !self.isCancelled {
-                            self.resume()
-                            subscriber.putNext(true)
-                        } else {
-                            subscriber.putNext(false)
-                        }
+                        if accepted { self?.resume() }
+                        subscriber.putNext(accepted)
                         subscriber.putCompletion()
                     }
                 })
-                return ActionDisposable { [weak self] in
+                return ActionDisposable {
                     _ = cancelled.swap(true)
                     disposable.dispose()
-                    Queue.mainQueue().async { [weak self] in
-                        if self?.trimOperationId == operationId {
-                            self?.trimOperationId = nil
-                        }
-                    }
+                    Queue.mainQueue().async(settle)
                 }
             }
         }
     }
-    public func updatePreviewTrim(_ range: Range<Double>, updatedEnd: Bool, applied: Bool) {}
-    public func dispose() {
-        
+    private func trim(_ range: Range<Double>) -> Signal<Bool, NoError> { performTrim(range) |> then(.single(false)) |> take(1) }
+    private func accept(_ success: Bool, _ range: Range<Double>, of sourceDuration: Double?) -> Bool {
+        guard success, pendingTrimRange == range, trimSourceDuration == sourceDuration else { return false }
+        updateTrimRange(nil)
+        return true
     }
+    public func updatePreviewTrim(_ range: Range<Double>, updatedEnd: Bool, applied: Bool) {}
+    public func dispose() {}
     public func closeRecorderModal() {}
     public final func cancel() {
         isCancelled = true
@@ -226,12 +195,9 @@ open class ChatRecordingState : ValueEquatable {
         submissionState.set(.preparing)
         guard !isCancelled else { request?.end(); return }
         weak var destination = chatInteraction as AnyObject
-        operation.set((performTrim(range) |> then(.single(false)) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] success in
+        operation.set((trim(range) |> deliverOnMainQueue).start(next: { [weak self] success in
             guard let self, !self.isCancelled else { request?.end(); return }
-            let accepted = success && self.pendingTrimRange == range && self.trimSourceDuration == sourceDuration
-            if accepted {
-                self.updateTrimRange(nil)
-            }
+            let accepted = self.accept(success, range, of: sourceDuration)
             guard let destination, accepted else {
                 if destination == nil { request?.end() } else { request?.fail(.preparation) }
                 self.isPreparingSubmission = false
@@ -300,9 +266,7 @@ public final class ChatRecordingVideoState : ChatRecordingState {
     }
     public override var isRoundVideo: Bool { true }
     
-    public override var micLevel: Signal<Float, NoError> {
-        return pipeline.powerAndDuration.get() |> map {$0.0}
-    }
+    public override var micLevel: Signal<Float, NoError> { pipeline.powerAndDuration.get() |> map { $0.0 } }
     
     public override var status: Signal<ChatRecordingStatus, NoError> {
         let pipeline = self.pipeline
@@ -346,19 +310,13 @@ public final class ChatRecordingVideoState : ChatRecordingState {
         }
     }
     
-    public override func start() {
-        pipeline.start()
-    }
+    public override func start() { pipeline.start() }
     public override func stop() {
         didRequestStop = true
         if isCancelled { dispose() } else { pipeline.stop() }
     }
-    public override func pause() {
-        pipeline.pause()
-    }
-    public override func resume() {
-        pipeline.resume()
-    }
+    public override func pause() { pipeline.pause() }
+    public override func resume() { pipeline.resume() }
     public override func performTrim(_ range: Range<Double>) -> Signal<Bool, NoError> {
         return pipeline.applyTrim(range)
     }
@@ -382,18 +340,13 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     private let upload: PreUploadManager?
     private let context: any AccountContextProtocol
     public var startsDictation: Bool = false
+    public private(set) var isResting = false
 
-    public override var micLevel: Signal<Float, NoError> {
-        return recorder.micLevel
-    }
+    public override var micLevel: Signal<Float, NoError> { recorder.micLevel }
     
-    public override var status: Signal<ChatRecordingStatus, NoError> {
-        return recorder.recordingState |> map { ChatRecordingStatus($0) }
-    }
+    public override var status: Signal<ChatRecordingStatus, NoError> { recorder.recordingState |> map { ChatRecordingStatus($0) } }
     
-    public override var canPause: Bool {
-        return true
-    }
+    public override var canPause: Bool { true }
     
     public override var previewData: Signal<ChatRecordingPreviewData?, NoError> {
         return recorder.previewData() |> map { value in
@@ -437,47 +390,64 @@ public final class ChatRecordingAudioState : ChatRecordingState {
         super.init(autohold: autohold)
     }
 
-    public override func start() {
-        recorder.start()
+    private static func draft(_ chat: ChatLocation, once: Bool) -> EngineMediaResource.Id {
+        EngineMediaResource.Id("voice-draft_\(chat.peerId.toInt64())_\(chat.threadId ?? 0)\(once ? "_once" : "")")
     }
-    
-    public override func stop() {
-        recorder.stop()
+
+    public static func kept(in chat: ChatLocation, context: any AccountContextProtocol) -> ChatRecordingAudioState? {
+        for once in [false, true] {
+            let id = draft(chat, once: once), resources = context.engine.resources
+            guard let path = resources.completedResourceStoragePath(id: id),
+                  let voice = EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() else { continue }
+            _ = resources.removeCachedResources(ids: [id], force: true).start()
+            let state = ChatRecordingAudioState(context: context, liveUpload: false, autohold: true)
+            (state.isOneTime, state.isResting) = (once, true)
+            state.recorder.perform { $0.restore(voice) }
+            return state
+        }
+        return nil
     }
-    
-    public override func pause() {
-        recorder.pause()
+
+    public func keep(in chat: ChatLocation, until deadline: DispatchTime) {
+        let id = Self.draft(chat, once: isOneTime), resources = context.engine.resources, stored = DispatchSemaphore(value: 0)
+        recorder.perform { [range = pendingTrimRange] in
+            if chat.peerId.namespace != Namespaces.Peer.SecretChat, let voice = $0.finished(range) { resources.storeResourceData(id: id, data: voice, synchronous: true) }
+            $0.discard()
+            stored.signal()
+        }
+        _ = stored.wait(timeout: deadline)
     }
-    
+
+    public override func start() { recorder.perform { $0.start() } }
+    public override func stop() { recorder.perform { $0.stop() } }
+    public override func pause() { recorder.perform { $0.pause() } }
     public override func resume() {
-        recorder.resume()
+        isResting = false
+        recorder.perform { $0.resume() }
     }
     
     public override func performTrim(_ range: Range<Double>) -> Signal<Bool, NoError> {
-        return recorder.applyTrim(range)
+        return recorder.query(false) { $0.applyTrim(range) }
     }
 
     public func compressedSnapshot() -> Signal<Data?, NoError> {
-        return recorder.compressedSnapshot()
+        return recorder.query(nil) { $0.compressedSnapshot() }
     }
 
     public func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
-        return recorder.beginPCMTap(id: id, tap)
+        return recorder.query(nil) { $0.beginPCMTap(id: id, tap) }
     }
 
     public func finishPCMTap(id: UUID) -> Signal<Data, NoError> {
-        return recorder.finishPCMTap(id: id)
+        return recorder.query(Data()) { $0.endPCMTap(id: id) }
     }
 
     public func endPCMTap(id: UUID) {
-        recorder.endPCMTap(id: id)
+        recorder.perform { _ = $0.endPCMTap(id: id) }
     }
     
-    public override func dispose() {
-        recorder.discard()
-    }
-
+    public override func dispose() { recorder.perform { $0.discard() } }
     deinit {
-        recorder.stop()
+        recorder.perform { $0.stop() }
     }
 }

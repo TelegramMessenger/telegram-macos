@@ -11,6 +11,7 @@ import OnDeviceSpeech
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
+import MediaRecorder
 import InAppSettings
 import ThemeSettings
 import SceneEffects
@@ -629,6 +630,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             } }
         }
         chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
+        if !AppQuit.isAgreed, chatInteraction.storesDraft, let voice = chatInteraction.presentation.recordingState as? ChatRecordingAudioState, !voice.startsDictation {
+            voice.keep(in: chatLocation, until: deadline)
+        }
     }
 
     private func setVisibleRefreshActive(_ isActive: Bool) {

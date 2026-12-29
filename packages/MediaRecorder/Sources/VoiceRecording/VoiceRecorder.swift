@@ -130,6 +130,24 @@ public final class VoiceRecorder {
         self.start()
     }
 
+    public func finished(_ range: Range<Double>?) -> Data? {
+        self.pause()
+        _ = range.map(self.applyTrim)
+        let copy = temporaryVoicePath("voice_trim")
+        defer { try? FileManager.default.removeItem(atPath: copy) }
+        guard self.duration > 0, let encoder = self.encoder, encoder.pause(), encoder.finishedCopy(at: copy) else { return nil }
+        return FileManager.default.contents(atPath: copy)
+    }
+
+    public func restore(_ kept: Data) {
+        guard self.replaceStore(with: kept), let decoder = self.codec.decoder(path: self.file.path) else { return self.interrupt(.failure) }
+        var sound = [UInt8](repeating: 0, count: voiceFrameSamples * 16)
+        while case let count = decoder.read(into: &sound, samples: voiceFrameSamples * 8), count > 0 {
+            self.waveformMeter.consume(Array(sound.prefix(count * 2)), reportMicLevel: { _ in })
+        }
+        self.reportPaused()
+    }
+
     public func applyTrim(_ range: Range<Double>) -> Bool {
         let duration = self.duration
         guard self.paused, let encoder = self.encoder, duration.isFinite, duration > 0, range.lowerBound.isFinite, range.upperBound.isFinite,
