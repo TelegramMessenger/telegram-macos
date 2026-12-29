@@ -1,9 +1,13 @@
 from pathlib import Path
-import os, random, struct, subprocess, sys, tempfile
+import hashlib, os, random, struct, subprocess, sys, tempfile
 
 here = Path(__file__).resolve().parent
 os.chdir(here)
-packages = here.parents[1] / "packages"
+if "WIDGET_RENDER_SWIFT_REFERENCE" not in os.environ:
+    raise SystemExit("Set WIDGET_RENDER_SWIFT_REFERENCE to the pinned packages directory")
+packages = Path(os.environ["WIDGET_RENDER_SWIFT_REFERENCE"]).resolve()
+if hashlib.sha256((packages / "WidgetRenderXPC/Sources/WidgetRenderContract/WidgetRenderMessages.swift").read_bytes()).hexdigest() != "90ed3e39713f1346b33dcb997e477afc7a2ec8dc6c933ff80d6a3946f4b7b447":
+    raise SystemExit("Swift reference does not match the recorded hash")
 platform = packages / "PlatformServices/Sources/PlatformServices"
 contract = packages / "WidgetRenderXPC/Sources/WidgetRenderContract"
 

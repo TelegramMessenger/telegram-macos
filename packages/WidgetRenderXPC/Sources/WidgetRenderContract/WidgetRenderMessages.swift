@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 private extension WidgetRemoteInput.Kind {
     var wireTag: UInt8 {
@@ -123,22 +124,20 @@ public enum WidgetRenderRequest: Equatable {
         self = request
     }
 
-    public func decodeReply(_ body: Data) -> WidgetRenderReply? {
-        guard isValid, body.count <= operation.maximumReplyBytes else { return nil }
-        switch self {
-        case .decodePayload:
-            return IsolatedReader.read(body) { reader in
-                let html = try reader.string(maximum: WidgetRenderLimits.maxPayloadBytes)
-                try reader.check(!html.isEmpty)
-                return .payload(html)
-            }
-        case .input:
-            return nil
+    static func validatesPayload(_ body: Data, reply: Bool = false) -> Bool {
+        var empty: UInt8 = 0
+        return withUnsafeMutablePointer(to: &empty) { output in
+            body.withUnsafeBytes { telegram_widget_payload_validates(reply ? 1 : 0, $0.baseAddress ?? UnsafeRawPointer(output), $0.count, output, 0) == TELEGRAM_RUST_DONE }
         }
     }
 
+    public func decodeReply(_ body: Data) -> WidgetRenderReply? {
+        guard acceptsReply(body) else { return nil }
+        return .payload(String(decoding: body.dropFirst(4), as: UTF8.self))
+    }
+
     public func acceptsReply(_ body: Data) -> Bool {
-        return decodeReply(body) != nil
+        isValid && operation == .decodePayload && Self.validatesPayload(body, reply: true)
     }
 }
 
