@@ -92,7 +92,8 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         return PeerReference(profile.peer._asPeer()).map { .savedMusic(peer: $0, media: file) } ?? .standalone(media: file)
     }
 
-    func observe(_: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+    func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        if case .audioPlaylistSavedIds = request.fields { return (context.engine.peers.savedMusicIds() |> deliverOnMainQueue).start(next: { update(.list(($0 ?? []).map { .string(String($0)) })) }).dispose }
         if let chat, let player = player as? APChatMusicController {
             let anchor = LoomMediaImages.key(chat.id)
             if !player.messages.isEmpty {

@@ -273,7 +273,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 case .waitingForNetwork: return LoomAppDataUpdate(["state": "waitingForNetwork"])
                 }
             }
-        case .audioPlaylistSavedIds: return engine.peers.savedMusicIds() |> deliverOnMainQueue |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .string(String($0)) })) }
         case .resaleFloor(let title):
             return engine.payments.cachedStarGifts() |> map { gifts -> LoomAppDataUpdate in
                 for case let .generic(gift) in gifts ?? [] where gift.title == title {
