@@ -7,39 +7,36 @@ import WinSDK
 #endif
 
 final class PlatformDirectoryObservationTests: FolderTestCase {
-    private let files = Platform.headless().regularFiles
+    private let files = Platform.headless().regularFiles, manager = FileManager.default
     private let queue = DispatchQueue(label: "PlatformDirectoryObservationTests")
     private var folder: URL { root.appendingPathComponent("folder", isDirectory: true) }
+    private var file: URL { folder.appendingPathComponent("file") }
+    private var observation: PlatformObservation?
     private var reports: [Bool] = []
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false)
     }
 
+    override func tearDownWithError() throws { observation = nil; try super.tearDownWithError() }
+
     func testNewRemovedAndRenamedEntriesAreReportedOnTheQueue() throws {
-        let observation = try observe(includingItself: false)
-        let first = folder.appendingPathComponent("first"), second = folder.appendingPathComponent("second"), outside = root.appendingPathComponent("outside")
+        observation = try observe(includingItself: false)
+        let manager = self.manager, first = folder.appendingPathComponent("first"), second = folder.appendingPathComponent("second"), outside = root.appendingPathComponent("outside")
         let changes: [() throws -> Void] = [
-            { try Data([1]).write(to: first) },
-            { try FileManager.default.moveItem(at: first, to: second) },
-            { try FileManager.default.moveItem(at: second, to: outside) },
-            { try FileManager.default.moveItem(at: outside, to: first) },
-            { try FileManager.default.removeItem(at: first) },
-            { try FileManager.default.createDirectory(at: second, withIntermediateDirectories: false) },
-            { try FileManager.default.removeItem(at: second) },
+            { try Data([1]).write(to: first) }, { try manager.moveItem(at: first, to: second) }, { try manager.moveItem(at: second, to: outside) },
+            { try manager.moveItem(at: outside, to: first) }, { try manager.removeItem(at: first) },
+            { try manager.createDirectory(at: second, withIntermediateDirectories: false) }, { try manager.removeItem(at: second) },
         ]
-        for (index, change) in changes.enumerated() {
-            XCTAssertEqual(try reports(after: change).first, false, "\(index)")
-        }
-        withExtendedLifetime(observation) {}
+        for (index, change) in changes.enumerated() { XCTAssertEqual(try reports(after: change).first, false, "\(index)") }
     }
 
     func testAChangeInsideAnEntryOrBesideTheFolderIsNotReported() throws {
-        let file = folder.appendingPathComponent("file"), subfolder = folder.appendingPathComponent("subfolder", isDirectory: true)
+        let subfolder = folder.appendingPathComponent("subfolder", isDirectory: true)
         try Data([1]).write(to: file)
-        try FileManager.default.createDirectory(at: subfolder, withIntermediateDirectories: false)
-        let observation = try observe(includingItself: true)
+        try manager.createDirectory(at: subfolder, withIntermediateDirectories: false)
+        observation = try observe(includingItself: true)
         XCTAssertEqual(try reports(within: 0.2) {
             let handle = try FileHandle(forWritingTo: file)
             handle.write(Data([2, 3]))
@@ -47,74 +44,65 @@ final class PlatformDirectoryObservationTests: FolderTestCase {
             try Data([1]).write(to: subfolder.appendingPathComponent("inner"))
             try Data([1]).write(to: root.appendingPathComponent("beside"))
         }, [])
-        withExtendedLifetime(observation) {}
     }
 
     func testTheFolderItselfIsReportedOnlyWhenAskedFor() throws {
         let moved = root.appendingPathComponent("moved", isDirectory: true)
         let entries = try observe(includingItself: false)
         XCTAssertEqual(try reports(within: 0.2) {
-            try FileManager.default.moveItem(at: folder, to: moved)
-            try FileManager.default.moveItem(at: moved, to: folder)
+            try manager.moveItem(at: folder, to: moved)
+            try manager.moveItem(at: moved, to: folder)
         }, [])
         entries.cancel()
-        let everything = try observe(includingItself: true)
-        XCTAssertEqual(try reports { try FileManager.default.moveItem(at: folder, to: moved) }.last, false)
-        XCTAssertEqual(try reports { try FileManager.default.removeItem(at: moved) }.last, true)
-        withExtendedLifetime(everything) {}
+        observation = try observe(includingItself: true)
+        XCTAssertEqual(try reports { try manager.moveItem(at: folder, to: moved) }.last, false)
+        XCTAssertEqual(try reports { try manager.removeItem(at: moved) }.last, true)
     }
 
     func testAFolderThatIsMadeAgainAtOnceIsReportedAsGone() throws {
         for _ in 0..<20 {
             let observation = try observe(includingItself: true)
             XCTAssertEqual(try reports {
-                try FileManager.default.removeItem(at: folder)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                try manager.removeItem(at: folder)
+                try manager.createDirectory(at: folder, withIntermediateDirectories: false)
             }.last, true)
             observation.cancel()
         }
     }
 
     func testARemovedFolderWhoseFileIsStillOpenIsReportedAsGone() throws {
-        let file = folder.appendingPathComponent("file")
         try Data([1]).write(to: file)
         let handle = try FileHandle(forReadingFrom: file)
         defer { handle.closeFile() }
-        let observation = try observe(includingItself: true)
-        XCTAssertEqual(try reports { try FileManager.default.removeItem(at: folder) }.last, true)
-        withExtendedLifetime(observation) {}
+        observation = try observe(includingItself: true)
+        XCTAssertEqual(try reports { try manager.removeItem(at: folder) }.last, true)
     }
 
     func testACancelledOrDroppedObservationIsSilent() throws {
         try observe(includingItself: true).cancel()
         _ = try observe(includingItself: true)
-        XCTAssertEqual(try reports(within: 0.2) { try Data([1]).write(to: folder.appendingPathComponent("file")) }, [])
+        XCTAssertEqual(try reports(within: 0.2) { try Data([1]).write(to: file) }, [])
         XCTAssertNil(files.observeDirectory(root.appendingPathComponent("missing").path, queue: queue) { _ in XCTFail() })
     }
 
     func testAFolderThatIsMovedElsewhereIsStillObserved() throws {
         let other = root.appendingPathComponent("other", isDirectory: true), moved = other.appendingPathComponent("папка", isDirectory: true)
-        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
-        let observation = try observe(includingItself: true)
-        XCTAssertEqual(try reports { try FileManager.default.moveItem(at: folder, to: moved) }.last, false)
+        try manager.createDirectory(at: other, withIntermediateDirectories: false)
+        observation = try observe(includingItself: true)
+        XCTAssertEqual(try reports { try manager.moveItem(at: folder, to: moved) }.last, false)
         XCTAssertEqual(try reports { try Data([1]).write(to: moved.appendingPathComponent("file")) }.last, false)
-        XCTAssertEqual(try reports { try FileManager.default.moveItem(at: moved, to: other.appendingPathComponent("again")) }.last, false)
-        XCTAssertEqual(try reports { try FileManager.default.removeItem(at: other) }.last, true)
-        withExtendedLifetime(observation) {}
+        XCTAssertEqual(try reports { try manager.moveItem(at: moved, to: other.appendingPathComponent("again")) }.last, false)
+        XCTAssertEqual(try reports { try manager.removeItem(at: other) }.last, true)
     }
 
     func testEntriesRemovedTogetherWithTheFolderAreReportedByABusyComputer() throws {
-        try Data([1]).write(to: folder.appendingPathComponent("file"))
+        try Data([1]).write(to: file)
         var silent = Set(0..<60)
-        let observations = try silent.map { index in
-            try XCTUnwrap(files.observeDirectory(folder.path, queue: queue) { _ in silent.remove(index) })
-        }
+        let observations = try silent.map { index in try XCTUnwrap(files.observeDirectory(folder.path, queue: queue) { _ in silent.remove(index) }) }
         let end = DispatchTime.now() + 0.5
-        for _ in 0..<ProcessInfo.processInfo.activeProcessorCount * 2 {
-            Thread.detachNewThread { while DispatchTime.now() < end {} }
-        }
+        for _ in 0..<ProcessInfo.processInfo.activeProcessorCount * 2 { Thread.detachNewThread { while DispatchTime.now() < end {} } }
         Thread.sleep(forTimeInterval: 0.1)
-        try FileManager.default.removeItem(at: folder)
+        try manager.removeItem(at: folder)
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline, queue.sync(execute: { !silent.isEmpty }) { Thread.sleep(forTimeInterval: 0.01) }
         XCTAssertEqual(queue.sync { silent }, [])
@@ -170,11 +158,20 @@ final class PlatformDirectoryObservationTests: FolderTestCase {
     }
     #endif
 
+    #if os(Linux)
+    func testRepeatedSlashesBeforeNonASCIINameDoNotCrash() throws {
+        let target = root.appendingPathComponent("é", isDirectory: true), slashed = root.path + "//é"
+        XCTAssertNil(files.observeDirectory(slashed, includingItself: true, queue: queue) { _ in XCTFail() })
+        try manager.createDirectory(at: target, withIntermediateDirectories: false)
+        observation = try XCTUnwrap(files.observeDirectory(slashed, includingItself: true, queue: queue) { [weak self] in self?.reports.append($0) })
+        XCTAssertEqual(try reports { try manager.removeItem(at: target) }.last, true)
+    }
+    #endif
+
     #if os(Linux) || os(Windows)
     func testAFileWrittenInPlaceIsReportedWhenAskedFor() throws {
-        let file = folder.appendingPathComponent("file"), observation = try observe(includingItself: false, includingFileWrites: true)
+        observation = try observe(includingItself: false, includingFileWrites: true)
         for byte in [1, 2, 3] as [UInt8] { XCTAssertEqual(try reports { try Data([byte]).write(to: file) }.last, false) }
-        withExtendedLifetime(observation) {}
     }
 
     func testEveryDescriptorIsClosed() throws {

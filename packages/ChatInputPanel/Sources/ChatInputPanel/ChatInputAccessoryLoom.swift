@@ -1,6 +1,5 @@
 import ChatCore
 import Foundation
-import Postbox
 import TelegramCore
 import LoomUI
 import SwiftSignalKit
@@ -16,17 +15,17 @@ import ChatHistoryModel
 
 final class ChatInputAccessoryPreview: ChatAccessoryModel {
     enum Content {
-        case edit(Message)
+        case edit(EngineRawMessage)
         case link(TelegramMediaWebpage, String)
         case suggest(ChatInterfaceState.ChannelSuggestPost)
-        case forward([Message], Bool, captionsHidden: Bool = false, another: Bool = false)
+        case forward([EngineRawMessage], Bool, captionsHidden: Bool = false, another: Bool = false)
     }
 
-    let edit: Message?
+    let edit: EngineRawMessage?
     private(set) var menu: Value = .null
     override var modelType: ModelType { .classic }
     override var mediaInset: CGFloat { updatedMedia == nil ? 0 : plate.mediaInset }
-    override var updatedMedia: Media? {
+    override var updatedMedia: EngineRawMedia? {
         guard let edit, !edit.containsSecretMedia else { return nil }
         return edit.media.first { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.isVideo == true }
     }
@@ -34,7 +33,7 @@ final class ChatInputAccessoryPreview: ChatAccessoryModel {
     init(_ content: Content, context: any AccountContextProtocol) {
         let kind: String
         let facts: Value
-        var source: Message?
+        var source: EngineRawMessage?
         switch content {
         case let .edit(message):
             kind = "edit"

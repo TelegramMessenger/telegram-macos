@@ -304,9 +304,6 @@ def dictator_changed_files(base):
 
 
 def changed_files(base):
-    if base != "HEAD":
-        fork = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
-        base = fork or base
     names = set(git_swift_paths(ROOT, base))
     names.update(dictator_changed_files(base))
     return sorted(names)
@@ -722,6 +719,9 @@ def main(argv):
         print(problem)
         return 2
     if changed:
+        if base != "HEAD":
+            fork = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+            base = fork or base
         layout = subprocess.run([sys.executable, "-B", os.path.join(HERE, "loom", "layout_gate.py"), "--budgets", "--base", base], cwd=ROOT)
         if layout.returncode:
             return layout.returncode

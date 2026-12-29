@@ -1,11 +1,11 @@
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import XCTest
 @testable import ChatUI
 
 final class ChatRoundVideoDownloadProgressTests: XCTestCase {
     func testStatusUpdatesStartOnlyOneFadeAndIgnoreInterruptedCompletion() {
-        let statuses = ValuePipe<(MediaResourceStatus, Double)>()
+        let statuses = ValuePipe<(EngineMediaResourceStatus, Double)>()
         var progress = ChatLoomDrawnAudioLive.RoundDownloadProgress.absent
         var starts: [Double] = []
         let disposable = statuses.signal().start(next: { statusAndTime in

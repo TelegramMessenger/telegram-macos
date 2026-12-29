@@ -1,3 +1,14 @@
+test "accepting the original album name closes without renaming" {
+    scenario("renaming")
+    handle("appear")
+    type("name", "!")
+    set(name: "Summer 2026")
+    handle("submit", args: ["name"])
+    expectCall("ui.publish", count: 0)
+    expectCall("ui.done", args: [], count: 1)
+    expect(!saving)
+}
+
 test "a new album title counts as unsaved until cleared, also while it is submitted" {
     handle("appear")
     expect(!hasDraft())

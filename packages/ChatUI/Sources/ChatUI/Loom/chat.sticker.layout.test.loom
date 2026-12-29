@@ -56,13 +56,54 @@ test "A live map insets its labels and places the timer at the trailing edge" {
 
 test "Live location uses the corrected send time and the most recent edit" {
     handle("live", args: [["timestamp": 100, "updated": 161, "now": 210, "offset": 10, "timeout": 200]])
-    expect(plan.title == "Live Location" && plan.updated == "Updated just now" && plan.start == 50)
+    expect(plan.title == "Live Location" && plan.updated == "Updated just now")
+    expect(plan.timer.deadline == 290 && liveProgress(plan.timer, 210, 0) == 0.4)
+    expect(plan.refresh == 211)
     expect(liveLocation(["timestamp": 100, "updated": 100, "now": 210, "offset": 10, "timeout": 200]).updated == "Updated 2 minutes ago")
     expect(liveLocation(["timestamp": 100, "updated": 100, "now": 160, "offset": 0, "timeout": 200]).updated != "Updated just now")
+}
+
+test "A live map updates at each minute since the last edit until the deadline" {
+    handle("live", args: [["timestamp": 100, "updated": 161, "now": 211, "offset": 10, "timeout": 200]])
+    expect(plan.updated == "Updated 1 minute ago" && plan.refresh == 271)
+    handle("live", args: [["timestamp": 100, "updated": 161, "now": 271, "offset": 10, "timeout": 200]])
+    expect(plan.updated == "Updated 2 minutes ago" && plan.refresh == nil)
+    handle("live", args: [["timestamp": 100, "updated": 161, "now": 290, "offset": 10, "timeout": 200]])
+    expect(plan == nil)
+}
+
+test "Opening a location halfway through sharing leaves half the time on the ring" {
+    handle("live", args: [["timestamp": 100, "updated": 161, "now": 210, "offset": -10, "timeout": 200]])
+    expect(plan.timer.deadline == 310 && liveProgress(plan.timer, 210, 0) == 0.5)
+    expect(plan.refresh == 231)
+    expect(liveProgress(plan.timer, 259, 1) == 0.25)
+    expect(liveProgress(plan.timer, 309.5, 1) == 0)
+    expect(liveProgress(plan.timer, 310, 1) == nil)
+    handle("live", args: [["timestamp": 100, "updated": 161, "now": 259, "offset": -10, "timeout": 200]])
+    expect(liveProgress(plan.timer, 259, 1) == 0.25)
+}
+
+test "A countdown tick clears expired progress before the next location is drawn" {
+    handle("progress", args: [["deadline": 310, "duration": 200], 259, 1])
+    expect(plan == 0.25)
+    handle("progress", args: [["deadline": 310, "duration": 200], 310, 1])
+    expect(plan == nil)
+    handle("progress", args: [nil, 310, 1])
+    expect(plan == 1)
+}
+
+test "Clock skew cannot overfill a live location or revive a stopped one" {
+    handle("live", args: [["timestamp": 110, "updated": 110, "now": 100, "offset": 0, "timeout": 60]])
+    expect(liveProgress(plan.timer, 100, 1) == 1)
+    expect(plan.refresh == nil)
+    expect(liveLocation(["timestamp": 110, "updated": 110, "now": 100, "offset": 0, "timeout": 0]) == nil)
+    expect(liveLocation(["timestamp": 100, "updated": 100, "now": 290, "offset": 10, "timeout": 200]) == nil)
 }
 
 test "Live location expires at the deadline unless sharing is indefinite" {
     handle("live", args: [["timestamp": 100, "updated": 100, "now": 310, "offset": 10, "timeout": 200]])
     expect(plan == nil)
-    expect(liveLocation(["timestamp": 0, "updated": 2147483647, "now": 2147483647, "offset": 0, "timeout": 2147483647]) != nil)
+    handle("live", args: [["timestamp": 0, "updated": 2147483647, "now": 2147483647, "offset": 0, "timeout": 2147483647]])
+    expect(plan != nil && plan.timer == nil && liveProgress(plan.timer, 2147483647, 1) == 1)
+    expect(plan.refresh == 2147483707)
 }

@@ -1444,7 +1444,7 @@ public enum StoryViewerLoomLibrary {
                     let range = NSRange(string: input.inputText, range: stringRange)
                     if !input.isAnimatedEmoji(at: range) {
                         let query = String(input.inputText[stringRange])
-                        let signal = InputSwapSuggestionsPanelItems(query, peerId: chatSession.peerId, context: context)
+                        let signal = InputSwapSuggestionsPanelItems(query, peerId: chatSession.peerId, context: context, installedEmoji: context.engine.loomReadInstalledEmoji(exactly:))
                         |> deliverOnMainQueue
                         inputSwapDisposable.set(signal.start(next: { [weak self] files in
                             if let self {

@@ -54,7 +54,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     private let highlight: NSRange?
     private lazy var interactions: TextViewInteractions = bodyInteractions()
     private(set) lazy var reactionsLayout: ChatReactionsLayout? = message.flatMap { message in
-        ChatCompactReactions.layout(message, entry: entry, interaction: chatInteraction, presentation: presentation, isIncoming: isIncoming, isList: isList,
+        ChatCompactReactions.layout(EngineMessage(message), entry: entry, interaction: chatInteraction, presentation: presentation, isIncoming: isIncoming, isList: isList,
                                     canApply: { [weak self] in self?.reactionIsEligible ?? false })
     }
     private let foldsBody: Bool
@@ -170,7 +170,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         self.verticalMonoforum = verticalMonoforum
         self.leftInset = ChatCompactRowGeometry.leftInset + ChatCompactRowGeometry.monoforumLeadingInset(vertical: verticalMonoforum, isIncoming: isIncoming, isList: isList)
         let delivery = ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil)
-        self.visibilityTitle = ChatCompactVisibilityBadge.title(message, incoming: isIncoming, welcomeEditor: interaction.mode.customChatContents?.kind == .welcomeMessages)
+        self.visibilityTitle = ChatCompactVisibilityBadge.title(EngineMessage(message), incoming: isIncoming, welcomeEditor: interaction.mode.customChatContents?.kind == .welcomeMessages)
         let typingDraft = ChatCompactTextEntry.typingDraft(message)
         self.typingDraft = typingDraft
         self.hidesTimestamp = ChatCompactChrome.hidesTimestamp(message, mode: interaction.mode, isIncoming: isIncoming, isList: isList)
@@ -229,7 +229,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 guard let comments = ChatCompactChrome.comments(message, isLoading: entry.additionalData.isThreadLoading, presentation: presentation) else { return nil }
                 chrome.comments = comments
             }
-            let markupSource = ChatCompactChrome.markupSource(message, entry: entry, presentation: presentation, isIncoming: isIncoming)
+            let markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation, isIncoming: isIncoming)
             guard markupSource.supported else { return nil }
             chrome.markup = markupSource.source
         }
@@ -426,7 +426,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         super.init(initialSize, entry: entry, interaction: interaction, presentation: presentation,
                    incoming: isIncoming, itemType: itemType, look: statusLook, delivery: delivery, reply: compactReply, neighbors: neighbors)
         if isNewsPreview {
-            restrictCopying(interactions, message: message, chatInteraction: interaction, isBlocked: { [weak self] in
+            restrictCopying(interactions, message: EngineMessage(message), chatInteraction: interaction, isBlocked: { [weak self] in
                 self?.newsMayItems == false
             })
         }
@@ -490,10 +490,10 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     static func layoutRich(_ page: InstantPage, width: CGFloat, theme: InstantPageTheme, presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool,
                            entry: ChatHistoryEntry, toggled: Set<Int>? = nil, reveal: Bool = false, draftGroups: [TypingDraftBlockGroup] = []) -> InstantPageV2Layout {
-        let collageMosaic: (([Media], CGFloat) -> [CGRect])? = entry.message.map { parent in
+        let collageMosaic: (([EngineMedia], CGFloat) -> [CGRect])? = entry.message.map { parent in
             { medias, maxWidth in
                 let messages = medias.enumerated().map { i, media in
-                    parent.withUpdatedMedia([media]).withUpdatedStableId(UInt32(truncatingIfNeeded: i &+ 1))
+                    parent.withUpdatedMedia([media._asMedia()]).withUpdatedStableId(UInt32(truncatingIfNeeded: i &+ 1))
                         .withUpdatedId(MessageId(peerId: parent.id.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i)))
                 }
                 let grouped = GroupedLayout(messages, type: .photoOrVideo)
@@ -545,7 +545,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     var countdownText: String? {
         guard let message else { return nil }
-        return fullDateFacts?.autoDeleteTooltip(message, now: chatInteraction.interactionContext.timestamp)
+        return fullDateFacts?.autoDeleteTooltip(message.autoremoveAttribute, now: chatInteraction.interactionContext.timestamp)
     }
 
     var compactVerification: Peer? { (chrome.header ?? listHeader)?.verification }
@@ -915,11 +915,11 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         interactions.processURL = { [weak self, weak chatInteraction] link in
             guard let messageId else { return }
             if let self, self.foldsBody, let message = self.message, case .code = linkType((link, "")),
-               showCopyRestriction(message, chatInteraction: self.chatInteraction) { return }
+               showCopyRestriction(EngineMessage(message), chatInteraction: self.chatInteraction) { return }
             chatInteraction?.processMessageLink(link, messageId: messageId)
         }
         interactions.copy = { [weak self] in
-            if let self, self.foldsBody, let message = self.message, showCopyRestriction(message, chatInteraction: self.chatInteraction) { return true }
+            if let self, self.foldsBody, let message = self.message, showCopyRestriction(EngineMessage(message), chatInteraction: self.chatInteraction) { return true }
             selectManager.copy()
             return !selectManager.isEmpty
         }
@@ -1144,7 +1144,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         if anchor.hasPrefix("webpage") {
             return ChatLoomDrawnRichActions.webpage(anchor, layout: webpageLayout, morph: morph)
         }
-        return ChatCompactChrome.activateMarkup(anchor, markup: markup, message: message, interaction: chatInteraction) ?? false
+        return ChatCompactChrome.activateMarkup(anchor, markup: markup, message: message.map(EngineMessage.init), interaction: chatInteraction) ?? false
     }
 
     private func mappedRichContent() -> ChatLoomDrawnRichTextContent? {

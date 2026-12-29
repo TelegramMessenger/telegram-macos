@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 public enum HTMLDocumentBubbles {
@@ -40,14 +39,14 @@ public enum HTMLDocumentBubbles {
         return false
     }
 
-    public static func isAllowedAuthor(_ authorId: PeerId?, allowlist: Set<Int64> = allowedBotIds) -> Bool {
+    public static func isAllowedAuthor(_ authorId: EnginePeer.Id?, allowlist: Set<Int64> = allowedBotIds) -> Bool {
         guard let authorId = authorId, authorId.namespace == Namespaces.Peer.CloudUser else {
             return false
         }
         return allowlist.contains(authorId.id._internalGetInt64Value())
     }
 
-    public static func document(in message: Message, allowlist: Set<Int64> = allowedBotIds) -> TelegramMediaFile? {
+    public static func document(in message: EngineRawMessage, allowlist: Set<Int64> = allowedBotIds) -> TelegramMediaFile? {
         guard message.flags.contains(.Incoming), message.id.namespace == Namespaces.Message.Cloud, isAllowedAuthor(message.author?.id, allowlist: allowlist) else {
             return nil
         }
@@ -61,9 +60,9 @@ public enum HTMLDocumentBubbles {
     }
 }
 
-public protocol HTMLContentAttribute: MessageAttribute {}
+public protocol HTMLContentAttribute: EngineMessage.Attribute {}
 
-public extension Message {
+public extension EngineRawMessage {
     var hasHTMLContent: Bool { attributes.contains { $0 is any HTMLContentAttribute } }
 }
 

@@ -1,6 +1,5 @@
 import TelegramCore
-import Postbox
 
-public func messageForForwarding(_ message: Message) -> Message {
+public func messageForForwarding(_ message: EngineRawMessage) -> EngineRawMessage {
     return message.activeEphemeralReplacementMessage ?? message
 }

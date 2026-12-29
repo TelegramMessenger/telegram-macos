@@ -1,4 +1,6 @@
+import ChatCore
 import Foundation
+import LoomCore
 
 extension ChatLoomVisualBubble {
     static func makeLocation(_ item: ChatCompactLocationItem, key: Int, store: ChatLoomVisualStore) -> Self? {
@@ -12,7 +14,7 @@ extension ChatLoomVisualBubble {
         if outgoingFill.isGradient { result.families.insert(.gradient) }
         store.touch(key)
         let frame = CGRect(origin: content.origin, size: item.parameters.arguments.imageSize)
-        guard let cell = mapCell(map: item.map, parameters: item.parameters, flags: item.positionFlags, account: item.context.account,
+        guard let cell = mapCell(map: item.parameters.map, parameters: item.parameters, flags: item.positionFlags, account: item.context.account,
                                  parent: item.parent, frame: frame, key: key, store: store) else { return nil }
         result.cells = [cell]
         var chrome = item.drawnChrome()
@@ -27,20 +29,22 @@ extension ChatLoomVisualBubble {
             let origin = CGPoint(x: content.minX + venueTextInset, y: content.minY + round((content.height - venue.layoutSize.height) / 2))
             result.extras.parts.append(.init(suffix: "vt", text: .init(venue, drawingSize: venue.layoutSize, origin: origin)))
         }
-        if let live = item.live, let title = item.liveTitleFrame, let updated = item.liveUpdatedFrame, let timer = item.liveTimerFrame {
+        if let live = item.live, let title = geometry.title, let updated = geometry.updated, let timer = geometry.timer {
             if let titleLabel = live.title.label {
                 result.extras.parts.append(.init(suffix: "ll", text: .init(titleLabel, drawingSize: title.size, origin: title.origin)))
             }
             if let updatedLabel = live.updated.label {
                 result.extras.parts.append(.init(suffix: "lu", text: .init(updatedLabel, drawingSize: updated.size, origin: updated.origin)))
             }
-            let timeout = Double(live.timeout)
-            let origin = store.timerOrigin(key, item: ObjectIdentifier(item), start: live.start)
-            let now = Date().timeIntervalSinceReferenceDate + 1
-            let fraction = timeout > 0 ? origin.start / 100 * (1 - (now - origin.time) / timeout) : origin.start / 100
-            result.timers.append((Countdown(frame: timer, background: .clear, foreground: live.color, border: liveTimerBorder / 2 + 1,
-                                            fraction: CGFloat(max(0, min(1, fraction))), duration: 1), liveTimerOuter))
-            store.tick(key)
+            let duration = 1.0
+            let progress = ChatCompactStickerGeometry.document.value("progress", [live.timer, .double(Date().timeIntervalSince1970), .double(duration)], slot: "plan")
+            if let fraction = progress?.asFiniteDouble {
+                result.timers.append((Countdown(frame: timer, background: .clear, foreground: live.color, border: liveTimerBorder / 2 + 1,
+                                                fraction: CGFloat(fraction), duration: duration), liveTimerOuter))
+            }
+            if case .null? = progress { item.refreshLiveLocation() }
+            else if let next = live.refresh { item.refreshLiveLocation(at: next) }
+            if live.timer != .null && progress != .null { store.tick(key) }
         } else if item.isBubbled {
             if let dateFrame = item.dateFrame {
                 result.extras.parts.append(.init(suffix: "d", text: .init(item.date, drawingSize: dateFrame.size, origin: dateFrame.origin)))

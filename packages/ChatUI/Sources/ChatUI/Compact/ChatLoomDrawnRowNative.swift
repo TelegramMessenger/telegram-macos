@@ -972,7 +972,8 @@ final class ChatLoomDrawnRowNative {
             let selectedIds = presentation.selectionState?.selectedIds ?? []
             guard item.messages.contains(where: { selectedIds.contains($0.id) }) else { return }
         } else if let frame = target.regions.last(where: { $0.region == .reactions && $0.frame.contains(local) })?.frame,
-                  let reaction = ChatLoomDrawnReactions.reaction(in: item, frame: frame, at: local), ChatLoomDrawnReactions.showMenu(reaction, event: event, root: root) {
+                  let reaction = ChatLoomDrawnReactions.reaction(in: item, frame: frame, at: local), ChatLoomDrawnReactions.showMenu(reaction, event: event, root: root,
+                      source: (target.key, target.rootRect(reaction.rect.offsetBy(dx: frame.minX, dy: frame.minY)))) {
             return
         } else if ChatLoomDrawnRegionActions.showMenu(target: target, local: local, event: event, root: root) {
             return

@@ -1,4 +1,7 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -10,10 +13,10 @@ def node(name, y, height, path, text="", kind="zstack", **attrs):
     return dict(id=name, path=path, frame=[0, y, 300, height], text=text, kind=kind, **attrs)
 
 
-def history(*extra, offset=0, field=108, flights=None, message="plain"):
+def history(*extra, offset=0, field=108, flights=None, message="plain", previous="Probe 130"):
     items = [
         node("m4", 0, 50, "@0.1"),
-        node("", 8, 15, "@0.1.1", "Probe 130", "text"),
+        node("", 8, 15, "@0.1.1", previous, "text"),
         node("m5", 50, 50, "@0.2"),
         node("", 65, 15, "@0.2.1", message, "text"),
         node("composer.bounds", field, 40, "@1"),
@@ -21,6 +24,41 @@ def history(*extra, offset=0, field=108, flights=None, message="plain"):
     ]
     return live.Page(dict(offset=offset, flights=flights or {}, loom=[dict(elements=items),
                      dict(elements=[node("", 0, 14, "@0.2.1", message, "text")], origin=[40, 10])]))
+
+
+class ReportTests(unittest.TestCase):
+    def failed_scroll(self, out, error, shot):
+        args = SimpleNamespace(only=["scroll"], app=out, output=out, channel=False, without=[], hard=False, rate=None)
+        driver = live.Desktop(args, out)
+        driver.page = history(node("history", 0, 100, "@0"))
+        driver.start = Mock()
+        driver.wait = Mock()
+        driver.read = Mock()
+        driver.event = Mock(side_effect=[error, shot])
+        with patch.object(live, "Desktop", return_value=driver), patch("builtins.print"):
+            self.assertEqual(checks.run(args), 1)
+        return json.loads((out / "checks.json").read_text(encoding="utf-8"))["checks"][0]
+
+    def test_silent_failure_is_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for message in ("", " \t\n"):
+                with self.subTest(message=message):
+                    result = self.failed_scroll(Path(folder), ValueError(message), b"")
+                    self.assertIn("ValueError", result["error"])
+                    self.assertEqual(result["lastAction"], "scroll history")
+
+    def test_reused_output_only_reports_a_fresh_picture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            path = out / "scroll.png"
+            path.write_bytes(b"previous")
+            result = self.failed_scroll(out, live.Failure("stalled"), b"")
+            self.assertEqual(result["error"], "stalled")
+            self.assertEqual(result["picture"], "")
+            self.assertEqual(path.read_bytes(), b"previous")
+            result = self.failed_scroll(out, live.Failure("stalled"), b"\x89PNGnew")
+            self.assertEqual(result["picture"], path.name)
+            self.assertEqual(path.read_bytes(), b"\x89PNGnew")
 
 
 class CheckTests(unittest.TestCase):
@@ -69,6 +107,76 @@ class CheckTests(unittest.TestCase):
             with self.subTest(transient=text):
                 run(bad, end)
 
+    def test_theme_waits_for_a_known_history_theme(self):
+        def page(dark, *, native=False):
+            p = history(node("history", 0, 100, "@history"),
+                        node("settings", 160, 30, "@settings", "Settings"), message=checks.LAST)
+            if dark is not None:
+                (p.meta if native else p.meta["loom"][0])["dark"] = dark
+            return p
+
+        def run(initial, *, native=False, modal=False, final=True):
+            start = page(initial, native=native)
+            menu = live.Page(dict(loom=[dict(elements=[node("toggle", 0, 25, "@menu",
+                "Disable Dark Mode" if initial else "Enable Dark Mode")])]))
+            empty = live.Page(dict(loom=[]))
+            dialog = live.Page(dict(loom=[dict(elements=[node("modal.title", 0, 20, "@d", "Night Mode"),
+                node("primary", 20, 20, "@d.1", "Disable")])]))
+            end = page(not initial if final else initial, native=native)
+            frames = [menu, empty, page(None), page(initial, native=native)]
+            if modal:
+                frames.extend([dialog, empty])
+            frames.extend([end] * 100)
+            driver = live.Driver(None, None)
+            driver.page = start
+            driver.pointer = Mock()
+            driver.wait = Mock()
+            driver.tree = Mock(side_effect=[p.meta for p in frames])
+            with patch.object(live, "time") as clock:
+                clock.monotonic.side_effect = [i / 10 for i in range(500)]
+                if final:
+                    checks.theme(driver)
+                    self.assertGreaterEqual(driver.tree.call_count, 5 + 2 * modal)
+                    self.assertEqual(driver.pointer.call_count, 2 + modal)
+                else:
+                    with self.assertRaisesRegex(live.Failure, "history did not change theme"):
+                        checks.theme(driver)
+
+        for initial in (False, True):
+            for native in (False, True):
+                with self.subTest(initial=initial, native=native):
+                    run(initial, native=native)
+                    run(initial, native=native, final=False)
+        run(True, native=True, modal=True)
+
+    def test_mac_resize_requires_a_complete_gesture_and_history_telemetry(self):
+        page = history(node("history", 0, 100, "@history"), message=checks.LAST)
+
+        def frame(width, rows=None):
+            return [0, 0, 0, 0, [], [], 0, 1, dict(bounds=[0, 0, width, 100, 800, 600],
+                rows=[[1, 1]] if rows is None else rows)]
+
+        def run(samples, interrupted=False):
+            driver = live.Mac(None, None)
+            driver.page = page
+            driver.dev = Mock(return_value=dict(samples=samples, interrupted=interrupted))
+            driver.read = Mock(return_value=page)
+            checks.resize(driver)
+            return driver
+
+        complete = [frame(300), frame(350)]
+        self.assertEqual(run(complete).read.call_count, 1)
+        with self.subTest(case="interrupted"), self.assertRaisesRegex(live.Failure, "resize gesture.*interrupted"):
+            run(complete, interrupted=True)
+        for missing in ([0] * 8, [0] * 8 + [{}], [0] * 8 + [{"bounds": [0, 0]}],
+                        [0] * 8 + [{"bounds": [0, 0, 350, 100, 800, 600]}]):
+            with self.subTest(missing=missing), self.assertRaisesRegex(live.Failure, "missing.*history telemetry"):
+                run([complete[0], missing, complete[1]])
+        with self.subTest(case="no samples"), self.assertRaisesRegex(live.Failure, "missing.*history telemetry"):
+            run([])
+        with self.subTest(case="empty resized rows"), self.assertRaisesRegex(live.Failure, "empty or missing resized history"):
+            run([frame(300), frame(350, rows=[])])
+
     def test_end_rejects_overlap_gap_and_scroll_displacement(self):
         for p in (history(field=96), history(field=195), history(offset=40)):
             with self.subTest(page=p.summary()), self.assertRaises(live.Failure):
@@ -110,6 +218,48 @@ class CheckTests(unittest.TestCase):
             for p in (history(message=checks.LAST), after("stale")):
                 with self.subTest(targets=targets, page=p.summary()), self.assertRaisesRegex(live.Failure, "last row"):
                     checks.verify_deletion(p, targets, {130, 131}, tail)
+
+    def check_forward(self, driver, *destinations):
+        d = driver(None, None)
+        d.page = history(message=checks.LAST)
+        d.pointer = Mock()
+        d.wait = Mock()
+        if d.native:
+            d.dev = Mock()
+        frames = [] if d.native else [history(node("menu.8", 0, 28, "@2", "Select", "button"))]
+        frames.extend([history(node("count", 0, 28, "@2", "1 message selected"),
+                               node("k8.forward", 0, 28, "@3", "Forward", "button")),
+                       history(node("peer:7770001", 0, 28, "@2")), history(node(checks.SAVED, 0, 28, "@2"))])
+        frames.extend(destinations)
+        d.tree = Mock(side_effect=[p.meta for p in frames + [frames[-1]] * 2])
+        with patch.object(live, "time") as clock:
+            clock.monotonic.side_effect = range(20)
+            checks.forward(d)
+        self.assertEqual(d.tree.call_count, len(frames))
+
+    def test_forward_waits_for_the_sender_on_the_saved_probe(self):
+        def saved(*extra, author="Station 1", previous="Yesterday", visible=True, title="Saved Messages"):
+            return history(node("title|title", 0, 30, "@2", title),
+                           node("senderName-5", 51, 14, "@0.2.2", author, "text", visible=visible),
+                           *extra, message=checks.LAST, previous=previous)
+
+        other = node("senderName-4", 1, 14, "@0.1.2", "Station 1", "text")
+        for driver in (live.Desktop, live.Mac):
+            with self.subTest(driver=driver):
+                self.check_forward(driver, saved())
+                self.check_forward(driver, saved(previous="Probe 130"), saved())
+                self.check_forward(driver, saved(visible=False), saved())
+                self.check_forward(driver, saved(previous=checks.LAST), saved())
+            for reason, bad in [
+                ("typed copy", saved(other, visible=False)),
+                ("wrong sender", saved(other, author="Station 2")),
+                ("stale history", saved(previous="Probe 130")),
+                ("wrong chat", saved(title="Stress Lab")),
+                ("duplicate", saved(previous=checks.LAST)),
+                ("later row", saved(node("m6", 100, 50, "@0.3"), node("", 108, 15, "@0.3.1", "other", "text"))),
+            ]:
+                with self.subTest(driver=driver, reason=reason), self.assertRaises(live.Failure):
+                    self.check_forward(driver, bad)
 
     def test_toolbar_action_excludes_menu_and_alert_text(self):
         p = history(node("k8.delete", 10, 25, "@2", "Delete", "button"),

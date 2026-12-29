@@ -3,7 +3,6 @@ import ChatHistoryModel
 @testable import InputDataUI
 import LoomCompiler
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import LoomCore; import PlatformServices; import LoomSignalBridge; import Colors
@@ -11,14 +10,14 @@ import XCTest
 @testable import ChatUI
 
 final class ChatHistoryUnsupportedMessageTests: ChatUITestCase {
-    private func entry(_ message: Message, renderType: ChatItemRenderType = .bubble) -> ChatHistoryEntry {
+    private func entry(_ message: EngineRawMessage, renderType: ChatItemRenderType = .bubble) -> ChatHistoryEntry {
         .MessageEntry(message, message.index, true, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
     }
 
-    private func message(text: String = "", attributes: [MessageAttribute] = [], media: [Media] = [], bot: Bool = false) -> Message {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private func message(text: String = "", attributes: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = [], bot: Bool = false) -> EngineRawMessage {
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let peer = makeChatTestUser(id: peerId, firstName: "Author", botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil)
-        return makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1, flags: [.Incoming], author: peer, text: text, attributes: attributes, media: media, peers: SimpleDictionary([peerId: peer]))
+        return makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1, flags: [.Incoming], author: peer, text: text, attributes: attributes, media: media, peers: EngineSimpleDictionary([peerId: peer]))
     }
 
     func testUnsupportedClassificationPendingWebpageSpoilersAndCallCards() {
@@ -32,11 +31,11 @@ final class ChatHistoryUnsupportedMessageTests: ChatUITestCase {
         XCTAssertTrue(ChatMessageEligibility.hasUnsupportedAttachment(EngineMessage(captioned)))
         XCTAssertEqual(ChatHistoryContentFallbackItem.summary(for: captioned, restrictedText: nil), "Caption")
 
-        XCTAssertNil(ChatMessageEligibility.unsupportedMessage(in: .groupedPhotos([entry(message(media: [unsupported])), entry(message(text: "Caption"))], groupInfo: MessageGroupInfo(stableId: 1))))
-        XCTAssertNil(ChatMessageEligibility.unsupportedMessage(in: .groupedPhotos([], groupInfo: MessageGroupInfo(stableId: 2))))
+        XCTAssertNil(ChatMessageEligibility.unsupportedMessage(in: .groupedPhotos([entry(message(media: [unsupported])), entry(message(text: "Caption"))], groupInfo: EngineMessage.GroupInfo(stableId: 1))))
+        XCTAssertNil(ChatMessageEligibility.unsupportedMessage(in: .groupedPhotos([], groupInfo: EngineMessage.GroupInfo(stableId: 2))))
 
         let url = "https://example.com"
-        let pending = message(text: url, media: [TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Pending(0, url))])
+        let pending = message(text: url, media: [TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 1), content: .Pending(0, url))])
         guard case .ignored? = ChatCompactTextEntry.webpage(pending, allowsPreview: true) else { return XCTFail() }
         XCTAssertNil(ChatMessageEligibility.unsupportedMessage(in: entry(pending)))
         XCTAssertEqual(ChatHistoryContentFallbackItem.summary(for: pending, restrictedText: nil), url)
@@ -53,7 +52,7 @@ final class ChatHistoryUnsupportedMessageTests: ChatUITestCase {
         XCTAssertTrue(!plainSpoiler.contains("hide") && plainSpoiler.hasSuffix(" this"))
 
         for call in [message(media: [TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: false))]), message(media: [TelegramMediaAction(action: .conferenceCall(.init(callId: 2, duration: nil, flags: [], otherParticipants: [])))])] {
-            XCTAssertTrue(ChatCompactCallCard.handles(call) && ChatMessageEligibility.unsupportedMessage(in: entry(call)) == nil)
+            XCTAssertTrue(ChatCompactCallCard.handles(EngineMessage(call)) && ChatMessageEligibility.unsupportedMessage(in: entry(call)) == nil)
         }
     }
 }
@@ -62,7 +61,7 @@ extension ChatHistoryMediaModeTests {
     func testThePressedUpdateOfAnUnsupportedMessageOpensThePageThatLooksForOne() throws {
         try cardContext { context, peer, _ in
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: LoomMediaTestContext(account: context.account, accountManager: context.accountManager), mode: .history)
-            let message = makeChatTestMessage(stableId: 82, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 82), timestamp: 1, flags: [.Incoming], author: peer, media: [TelegramMediaUnsupported()])
+            let message = makeChatTestMessage(stableId: 82, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 82), timestamp: 1, flags: [.Incoming], author: peer, media: [TelegramMediaUnsupported()])
             let item = try XCTUnwrap(ChatCompactUnsupportedItem.make(CGSize(width: 420, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil)), page = "settings.appupdate"
             LoomScreenIndex.added[page] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"ChatUITests.OpenedGiftPage\"\nRect()").encoded()), header: LoomScreenHeader(id: page))
             defer { (LoomScreenIndex.added[page], OpenedGiftPage.opened) = (nil, []) }
@@ -76,8 +75,8 @@ extension ChatHistoryMediaModeTests {
         try cardContext { _, peer, interaction in
             var mounted: ChatUnsupportedPreviewMount?
             let width: CGFloat = 420
-            for flags: MessageFlags in [[.Incoming], []] {
-                let message = makeChatTestMessage(stableId: 81, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 81), timestamp: 1, flags: flags, author: peer, media: [TelegramMediaUnsupported()])
+            for flags: EngineMessage.Flags in [[.Incoming], []] {
+                let message = makeChatTestMessage(stableId: 81, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 81), timestamp: 1, flags: flags, author: peer, media: [TelegramMediaUnsupported()])
                 let item = try XCTUnwrap(ChatCompactUnsupportedItem.make(CGSize(width: width, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
                 _ = item.makeSize(width, oldWidth: 0)
                 let measured = item.layout

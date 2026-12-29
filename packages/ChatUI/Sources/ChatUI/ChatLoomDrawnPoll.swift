@@ -217,7 +217,7 @@ extension ChatLoomDrawnPoll {
                              y: chrome.content.minY)
         let viewWidth = card.isBubbled ? bubble.width - additionInset : chrome.content.width
         let spacing = ChatHistoryMetrics.defaultContentInnerInset
-        let token = ChatLoomDrawnWebpage.messageToken(message)
+        let token = ChatLoomDrawnWebpage.messageToken(message.id)
         guard viewWidth > 0 else { return nil }
 
         var y: CGFloat = 0

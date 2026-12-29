@@ -49,8 +49,13 @@ func sliderIndex(amount, extra) {
 }
 func sliderPrice(index, extra) = index == extra && extra > 0 ? savedPrice() : min(maximumStars(), chargeStep(extra > 0 && index > extra ? index - 1 : index))
 on change(name) { if loaded() { ready = true } }
+func setCharge(amount) {
+    let restored = data?.directMessages == true && amount == (monoforum?.paidMessageStars ?? 0)
+    editedStars = restored ? nil : amount
+    if restored { customPrice = nil }
+}
 on sliderChange(id, index) {
-    if groupedCharges && enabled() && id == "price" { editedStars = sliderPrice(round(index), extraIndex()) }
+    if groupedCharges && enabled() && id == "price" { setCharge(sliderPrice(round(index), extraIndex())) }
 }
 on editPrice() {
     if groupedCharges && enabled() { ui.modal("settings.privacy.messages.price", ["maximum": maximumStars(), "commission": commissionRate ?? 850], "priceSelected") }
@@ -58,7 +63,7 @@ on editPrice() {
 on priceSelected(amount) {
     if amount != nil && amount > 0 && amount <= maximumStars() {
         customPrice = amount
-        editedStars = amount
+        setCharge(amount)
     }
 }
 on linkMenu() {
@@ -83,7 +88,7 @@ func info() {
 
 on update(id, value) {
     if id == "price" {
-        editedStars = floor(value * maximumStars())
+        setCharge(floor(value * maximumStars()))
     }
 }
 

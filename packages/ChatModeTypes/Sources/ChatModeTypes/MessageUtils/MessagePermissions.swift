@@ -1,11 +1,10 @@
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramUtils
 import ChatPermissions
 import TelegramTheme
 
-public func canDeleteMessage(_ message: Message, account: Account, chatLocation: ChatLocation, mode: ChatMode) -> Bool {
+public func canDeleteMessage(_ message: EngineRawMessage, account: Account, chatLocation: ChatLocation, mode: ChatMode) -> Bool {
     if let contents = mode.customChatContents {
         if case .searchHashtag = contents.kind { return false }
         return true
@@ -14,7 +13,7 @@ public func canDeleteMessage(_ message: Message, account: Account, chatLocation:
     return canDelete(message, accountPeerId: account.peerId)
 }
 
-public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any MessagePermissionSource) -> Bool {
+public func canForwardMessage(_ sourceMessage: EngineRawMessage, chatInteraction: any MessagePermissionSource) -> Bool {
     let message = messageForForwarding(sourceMessage)
     let peer = message.peers[message.id.peerId]
     guard message.flags.isDisjoint(with: [.Failed, .Unsent]), !(peer is TelegramSecretChat) else { return false }
@@ -39,7 +38,7 @@ public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any Mes
     return true
 }
 
-public func canReplyMessage(_ message: Message, peerId: EnginePeer.Id, chatLocation: ChatLocation, mode: ChatMode, threadData: MessageHistoryThreadData? = nil) -> Bool {
+public func canReplyMessage(_ message: EngineRawMessage, peerId: EnginePeer.Id, chatLocation: ChatLocation, mode: ChatMode, threadData: EngineMessageHistoryThreadData? = nil) -> Bool {
     guard let peer = coreMessageMainPeer(message), !message.isScheduledMessage,
           message.flags.isDisjoint(with: [.Unsent, .Failed]) else { return false }
     if let contents = mode.customChatContents {
@@ -64,7 +63,7 @@ public func canReplyMessage(_ message: Message, peerId: EnginePeer.Id, chatLocat
     }
 }
 
-public func canEditMessage(_ message: Message, chatInteraction: any MessagePermissionSource, context: any AccountContextProtocol, ignorePoll: Bool = false) -> Bool {
+public func canEditMessage(_ message: EngineRawMessage, chatInteraction: any MessagePermissionSource, context: any AccountContextProtocol, ignorePoll: Bool = false) -> Bool {
     if let contents = chatInteraction.permissionMode.customChatContents {
         if case .searchHashtag = contents.kind { return false }
         if case .welcomeMessages = contents.kind {
@@ -86,12 +85,12 @@ private func isAnimatedEmoji(_ media: EngineMedia?) -> Bool {
     return file.isEmojiAnimatedSticker
 }
 
-public func canFactCheck(_ message: Message) -> Bool {
+public func canFactCheck(_ message: EngineRawMessage) -> Bool {
     let media = message.anyMedia.map(EngineMedia.init)
     return !isAnimatedEmoji(media) && !hasFixedContent(media, isAnimatedEmoji: false)
 }
 
-public func canReportMessage(_ message: Message, _ context: any AccountContextProtocol) -> Bool {
+public func canReportMessage(_ message: EngineRawMessage, _ context: any AccountContextProtocol) -> Bool {
     if message.isScheduledMessage || message.flags.contains(.Failed) || message.flags.contains(.Sending) {
         return false
     }

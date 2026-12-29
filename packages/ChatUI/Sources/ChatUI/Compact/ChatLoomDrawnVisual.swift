@@ -1005,7 +1005,6 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
     private let layers = NSHashTable<ChatLoomVisualPlayerLayer>.weakObjects()
     private var ticking: Set<Int> = []
     private var ticker: Foundation.Timer?
-    private var timerOrigins: [Int: (item: ObjectIdentifier, time: Double, start: Double)] = [:]
     private(set) var regions: [Int: [ChatLoomVisualBubble.Region]] = [:]
 
     init(owner: ChatLoomDrawnRows?) {
@@ -1126,15 +1125,6 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
         playing.contains(source)
     }
 
-    func timerOrigin(_ key: Int, item: ObjectIdentifier, start: Double) -> (time: Double, start: Double) {
-        if let current = timerOrigins[key], current.item == item {
-            return (current.time, current.start)
-        }
-        let origin = (item: item, time: CFAbsoluteTimeGetCurrent(), start: start)
-        timerOrigins[key] = origin
-        return (origin.time, origin.start)
-    }
-
     func tick(_ key: Int) {
         ticking.insert(key)
         startTicker()
@@ -1190,7 +1180,6 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
             playerBadges[source] = nil
             playing.remove(source)
         }
-        timerOrigins = timerOrigins.filter { live.contains($0.key) }
         for (stale, names) in namesByKey where !live.contains(stale) {
             for name in names { specs[name] = nil }
             namesByKey[stale] = nil

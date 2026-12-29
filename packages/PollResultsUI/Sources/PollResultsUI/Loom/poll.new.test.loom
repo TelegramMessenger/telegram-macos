@@ -506,6 +506,20 @@ test "adding a single answer with an attachment still works" {
     expectCall("messages.rewritePoll", count: 0)
 }
 
+test "a late rewrite cannot send media added after the poll was submitted" {
+    handle("fieldInput", args: ["question", "Where?", []])
+    handle("fieldInput", args: ["opt_1", "Park", []])
+    handle("fieldInput", args: ["opt_2", "Lake", []])
+    handle("primary")
+    set(attachments: ["opt_1": ["type": "other", "image": "media:opt_1_1", "isLocation": true, "uploading": false]])
+    handle("change", args: ["attachments"])
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 0)
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 1)
+}
+
 test "a late rewrite cannot send a description still being typed" {
     handle("fieldInput", args: ["question", "When?", []])
     handle("fieldInput", args: ["opt_1", "Today", []])
@@ -662,6 +676,21 @@ test "a quiz without a right answer scrolls back to its answers" {
     handle("primary")
     expectCall("ui.reveal", args: ["opt_1", false, false], count: 1)
     expectCall("messages.rewritePoll", count: 0)
+}
+
+test "the submitted option stays fixed until Telegram replies" {
+    scenario("addOption")
+    handle("fieldInput", args: ["opt_3", "Sunday", []])
+    handle("primary")
+    handle("fieldInput", args: ["opt_3", "Monday", []])
+    expect(options[0].text == "Sunday")
+    handle("openAttach", args: ["opt_3"])
+    expectCall("ui.menu", count: 0)
+    handle("optionRefused")
+    handle("fieldInput", args: ["opt_3", "Monday", []])
+    expect(options[0].text == "Monday")
+    handle("primary")
+    expectCall("messages.addPollOption", count: 2)
 }
 
 test "a new answer is sent once, the window waits, and a refusal gives the answer back" {

@@ -97,7 +97,6 @@ final class Monetization {
                 "adsURL": .string(adsURL ?? ""),
                 "affiliate": .bool(config.data?["starref_connect_allowed"] as? Bool ?? false),
                 "withdrawalMinimum": .int((config.data?["stars_revenue_withdrawal_min"] as? Double).map(Int.init) ?? 1000),
-                "withdrawalBalance": .string(starData?.balances.availableBalance.amount.stringValue ?? ""),
                 "tonRows": .list(rows(tonHistory.transactions, &media, revenue: true, owner: peer)), "starRows": .list(rows(starHistory?.transactions ?? [], &media, revenue: true, owner: peer)),
                 "tonLoading": .bool(tonHistory.isLoading), "starsLoading": .bool(starHistory?.isLoading == true),
                 "moreTon": .bool(tonHistory.canLoadMore), "moreStars": .bool(starHistory?.canLoadMore == true),

@@ -3,7 +3,6 @@ import MessageTypes
 import InstantPageCore
 import LockdownMode
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramMediaResources
 
@@ -13,12 +12,12 @@ package struct InstantPageRuns {
     private(set) var misnamedLinks: Set<String> = []
     private(set) var anchors: [(name: String, empty: Bool)] = []
     private(set) var partial = false
-    private let media: [MediaId: Media]
+    private let media: [EngineMedia.Id: EngineMedia]
 
     package var value: Value { .list(runs.map { .record(LoomRecord($0)) }) }
     var plainText: String { runs.map { $0["text"]?.text ?? "" }.joined() }
 
-    package init(_ text: RichText, media: [MediaId: Media]) {
+    package init(_ text: RichText, media: [EngineMedia.Id: EngineMedia]) {
         self.media = media
         walk(text, [:])
     }
@@ -118,7 +117,7 @@ package struct InstantPageSource {
     package private(set) var audio: [String: InstantPageMedia] = [:]
     package private(set) var codeHighlights: [InstantPageCodeHighlight<Never>] = []
     package let page: InstantPage
-    package let media: [MediaId: Media]
+    package let media: [EngineMedia.Id: EngineMedia]
     package let webPage: TelegramMediaWebpage
     private var partial = false
     private var blockCount = 0
@@ -128,8 +127,8 @@ package struct InstantPageSource {
     private var lastText = ""
 
     package init(page: InstantPage, webPage: TelegramMediaWebpage) {
-        var media = page.media.mapValues { $0._asMedia() }
-        if case let .Loaded(content) = webPage.content, let image = content.image, let id = image.id { media[id] = image }
+        var media = page.media
+        if case let .Loaded(content) = webPage.content, let image = content.image, let id = image.id { media[id] = .image(image) }
         self.page = page
         self.media = media
         self.webPage = webPage
@@ -275,7 +274,7 @@ package struct InstantPageSource {
         case let .postEmbed(_, _, avatarId, author, date, children, caption):
             let id = nextId()
             var avatar = Value.null
-            if !author.isEmpty, let avatarId, let image = media[avatarId] as? TelegramMediaImage {
+            if !author.isEmpty, let avatarId, case let .image(image)? = media[avatarId] {
                 avatar = tile(nextKey("avatar"), "avatar", InstantPageDrawnMedia(role: .thumbnail, image: image, webpage: webPage))
             }
             row("post", id, place, ["author": .string(author), "date": .int(Int(date)), "avatar": avatar])
@@ -299,7 +298,7 @@ package struct InstantPageSource {
             }
             return !slides.isEmpty && captioned("slideshow", caption, place, ["slides": .list(slides)])
         case let .audio(audioId, caption):
-            guard let file = media[audioId] as? TelegramMediaFile else { return false }
+            guard case let .file(file)? = media[audioId] else { return false }
             let item = InstantPageMedia(index: gallery.count, media: file, webpage: webPage, url: nil, caption: nil, credit: nil)
             gallery.append(item)
             let key = ArticleIdentifiers.encodeMediaId(file.fileId)
@@ -313,7 +312,7 @@ package struct InstantPageSource {
         case let .webEmbed(url, html, dimensions, caption, stretch, scrolling, coverId):
             let key = nextKey("embed")
             var fields: [String: Value] = ["embed": .record(["key": .string(key), "stretch": .bool(stretch)]), "size": Self.size(dimensions?.size)]
-            if let url, let coverId, let image = media[coverId] as? TelegramMediaImage {
+            if let url, let coverId, case let .image(image)? = media[coverId] {
                 fields["tile"] = tile(key, "cover", InstantPageDrawnMedia(role: .cover, image: image, webpage: webPage), ["url": .string(url)])
             } else if LockdownMode.blocksWebPages || LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) == .never {
                 fields["blocked"] = .bool(true)
@@ -385,7 +384,7 @@ package struct InstantPageSource {
         row("relatedHeader", id, place, ["runs": runs(title, id)])
         for (index, article) in articles.enumerated() {
             var cover = Value.null
-            if let photoId = article.photoId, let image = media[photoId] as? TelegramMediaImage {
+            if let photoId = article.photoId, case let .image(image)? = media[photoId] {
                 cover = tile(nextKey("cover"), "cover", InstantPageDrawnMedia(role: .thumbnail, image: image, webpage: webPage))
             }
             row("relatedArticle", nextId(), place, [
@@ -412,11 +411,11 @@ package struct InstantPageSource {
         let item: InstantPageDrawnMedia, caption: InstantPageCaption, link: InstantPageUrlItem?, size: CGSize?, kind: String
         switch block {
         case let .image(id, imageCaption, url, webpageId, _):
-            guard let image = media[id] as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) else { return nil }
+            guard case let .image(image)? = media[id], let largest = largestImageRepresentation(image.representations) else { return nil }
             item = InstantPageDrawnMedia(role: role, image: image, webpage: webPage)
             (caption, link, size, kind) = (imageCaption, url.map { InstantPageUrlItem(url: $0, webpageId: webpageId) }, largest.dimensions.size, "photo")
         case let .video(id, videoCaption, autoplay, _, _):
-            guard let file = media[id] as? TelegramMediaFile, !sized || file.dimensions != nil else { return nil }
+            guard case let .file(file)? = media[id], !sized || file.dimensions != nil else { return nil }
             item = InstantPageDrawnMedia(file: file, autoplay: autoplay, webpage: webPage)
             (caption, link, size, kind) = (videoCaption, nil, file.dimensions?.size, "video")
         default: return nil

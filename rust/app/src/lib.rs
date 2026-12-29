@@ -189,7 +189,6 @@ loom_bridge::border! {
     answer telegram_svg_monochrome_render = svg::monochrome_render;
     answer telegram_svg_slots_layout = svg::slots_layout;
     answer telegram_svg_color_open = svg::color_open;
-    answer telegram_svg_color_image = svg::color_image;
     answer telegram_svg_color_step = svg::color_step;
     answer telegram_webp_encode = webp_writer::encode;
     answer telegram_webp_alpha = webp_writer::alpha;
@@ -288,6 +287,9 @@ loom_bridge::border! {
 }
 
 loom_bridge::border! {
+    fill telegram_code_highlight_request = code_highlight::request;
+    fill telegram_code_highlight_validate = code_highlight::validate;
+    fill telegram_code_highlight_language = code_highlight::language;
     fill telegram_document_text_inline_check = document_text::inline_check;
     fill telegram_wav_pcm_copy = wav_pcm::copy;
     fill telegram_movie_is_format = movie::is_format;
@@ -305,7 +307,6 @@ loom_bridge::border! {
     fill telegram_images_pdf_hides_filter = images::pdf_hides_filter;
     fill telegram_images_heif_has_header = images::heif_has_header;
     fill telegram_images_heif_bitstream = images::heif_bitstream;
-    fill telegram_svg_tint = svg::tint;
     fill telegram_svg_preflight = svg::preflight;
     fill telegram_svg_playback_validate = svg::playback_validate;
     fill telegram_svg_color_size = svg::color_size;
@@ -332,6 +333,7 @@ loom_bridge::border! {
     fill telegram_html_preview_has_markup = html_preview::markup;
 
     fill telegram_pixel_rows = pixel::rows;
+    fill telegram_pixel_mirror = pixel::mirror;
     fill telegram_open_type_font_glyph = open_type::font_glyph;
     fill telegram_open_type_font_advance = open_type::font_advance;
     fill telegram_open_type_font_shape = open_type::font_shape;
@@ -349,7 +351,6 @@ loom_bridge::border! {
     fill telegram_zip_writer_begin = zip_archive::writer_begin;
     fill telegram_zip_writer_write = zip_archive::writer_write;
     fill telegram_zip_writer_finish = zip_archive::writer_finish;
-    fill telegram_export_required_space = export_archive::calc_required_space;
     fill telegram_export_name_check = export_archive::name_check;
     fill telegram_export_staging_remove = export_archive::staging_remove;
 

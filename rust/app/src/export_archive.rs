@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime};
 use telegram_export_archive::{
     Error, Host, LARGEST_CHUNK_SIZE, Outcome, Settings, SyncFile, Temporary, create_file, create_staging, error_code, is_partial_name, is_staging_name, make_folder, new_password, open_file, page_html,
     regular_size, remove_leftover_partials, remove_partial_if_stale,
-    required_space, run, scan, sweep_staging, write_noting,
+    run, scan, sweep_staging, write_noting,
 };
 
 struct Cursor<'a> {
@@ -167,19 +167,6 @@ pub fn viewer_html(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         let config = std::str::from_utf8(input).ok()?;
         Some(page_html(config).into_bytes())
     })
-}
-
-pub fn calc_required_space(chunk_size: u64, input: &[u8], out: &mut [u8]) -> bool {
-    let chunk_size = chunk_size as usize;
-    if out.len() < 8 || chunk_size == 0 || chunk_size > LARGEST_CHUNK_SIZE || input.len() % 8 != 0 {
-        return false;
-    }
-    let sizes = input
-        .chunks_exact(8)
-        .map(|chunk| u64::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7]]));
-    let required = required_space(sizes, chunk_size);
-    out[..8].copy_from_slice(&required.to_le_bytes());
-    true
 }
 
 pub fn name_check(kind: u64, input: &[u8], out: &mut [u8]) -> bool {
@@ -781,13 +768,6 @@ pub fn session_step(handle: u64, input: &[u8]) -> LoomBridgeAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn required_space_of_a_small_export() {
-        let mut out = [0u8; 8];
-        assert!(calc_required_space(4 << 20, &[], &mut out));
-        assert_eq!(i64::from_le_bytes(out), 4096 + (1 << 20) + (256 << 20));
-    }
 
     fn id(answer: LoomBridgeAnswer) -> u64 {
         format!("{answer:?}").split(['{', ':', ',']).nth(2).and_then(|id| id.trim().parse().ok()).unwrap()
