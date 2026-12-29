@@ -28,6 +28,22 @@ def target(name, *dependencies, kind="regular"):
     return {"name": name, "type": kind, "dependencies": list(dependencies)}
 
 
+class NativePreflightTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("swift"), "needs native Swift on Linux")
+    def test_missing_compilers_are_reported_without_traceback(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            environment = dict(os.environ, PATH=str(folder))
+            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "ContentDigestTests"]
+            for missing in ("swift", "clang"):
+                if missing == "clang":
+                    (folder / "swift").symlink_to(shutil.which("swift"))
+                result = subprocess.run(command, env=environment, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(f"cannot run {missing} --version", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+
 class NativeBashTests(unittest.TestCase):
     def test_prefix_quoting_keeps_native_windows_paths_and_posix_escapes(self):
         with mock.patch.object(sys, "platform", "win32"):
