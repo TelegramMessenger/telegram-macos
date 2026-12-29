@@ -49,7 +49,7 @@ component DeviceCard(kind, value, active, activeTitle) {
             SelectorRow(title: l10n("CallSettings.Input.Text"), value: value, id: kind)
             if active != "" {
                 RowSeparator()
-                if kind == "camera" { CameraPreview(id: active, title: activeTitle) } else { InputLevel(value: inputLevel, kind: "progress") }
+                if kind == "camera" { CameraPreview(id: active, title: activeTitle) } else { InputLevel(value: inputLevel) }
             }
         }
     }.fillWidth()
