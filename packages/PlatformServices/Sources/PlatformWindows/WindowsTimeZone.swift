@@ -75,10 +75,9 @@ public extension WindowsTimeZone {
     }
 
     @discardableResult static func repairCurrent() -> Bool {
-        let current = TimeZone.current, usable = FoundationTimeZone.usable(current)
-        guard usable.identifier != current.identifier else { return false }
-        SystemWindowsTimeZoneSource.apply(usable)
-        return true
+        let current = TimeZone.current, usable = FoundationTimeZone.usable(current), isBroken = usable.identifier != current.identifier
+        SystemWindowsTimeZoneSource.apply(isBroken ? usable : NSTimeZone.default)
+        return isBroken
     }
 }
 
@@ -98,11 +97,13 @@ private final class SystemWindowsTimeZoneSource: WindowsTimeZoneSource {
     }
 
     static func apply(_ zone: TimeZone) {
+        let isGiven = GetEnvironmentVariableW(variable, nil, 0) > 0
         _tzset()
         SetEnvironmentVariableW(variable, Array(zone.identifier.utf16) + [0])
         NSTimeZone.resetSystemTimeZone()
+        NSTimeZone.default = .current
         _ = TimeZone.current
-        SetEnvironmentVariableW(variable, nil)
+        if !isGiven { SetEnvironmentVariableW(variable, nil) }
     }
 
     var identifier: String? {

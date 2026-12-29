@@ -65,26 +65,25 @@ final class WindowsTimeZoneTests: XCTestCase {
     }
 
     func testTheZoneThatTheHostTookFromTheSystemIsRepaired() throws {
-        let before = TimeZone.current.identifier
+        let before = TimeZone.current.identifier, shown = NSTimeZone.default
         func use(_ name: String) {
             _ = _putenv_s("TZ", name)
             NSTimeZone.resetSystemTimeZone()
             _ = TimeZone.current
             _ = _putenv_s("TZ", "")
         }
-        defer { use(before) }
-        use("Etc/UTC")
-        XCTAssertEqual(TimeZone.current.identifier, "Etc/UTC")
-        XCTAssertTrue(WindowsTimeZone.repairCurrent())
-        XCTAssertEqual(TimeZone.current.identifier, "GMT")
+        defer { use(before); NSTimeZone.default = shown }
+        for (name, usable, clock) in [("Etc/UTC", "GMT", "08:00"), ("Asia/Kolkata", "Asia/Calcutta", "13:30")] {
+            use(name)
+            XCTAssertEqual(TimeZone.current.identifier, name)
+            XCTAssertTrue(WindowsTimeZone.repairCurrent())
+            let formatter = DateFormatter()
+            formatter.dateFormat = "HH:mm"
+            XCTAssertEqual([TimeZone.current.identifier, formatter.string(from: Date(timeIntervalSince1970: 1_800_000_000))], [usable, clock])
+        }
+        use("GMT")
         XCTAssertFalse(WindowsTimeZone.repairCurrent())
-        let formatter = DateFormatter()
-        formatter.timeStyle = .short
-        formatter.timeZone = NSTimeZone.local
-        XCTAssertFalse(formatter.string(from: Date(timeIntervalSince1970: 1_800_000_000)).isEmpty)
-        use("Europe/Berlin")
-        XCTAssertFalse(WindowsTimeZone.repairCurrent())
-        XCTAssertEqual(TimeZone.current.identifier, "Europe/Berlin")
+        XCTAssertEqual([TimeZone.current, NSTimeZone.default].map(\.identifier), ["Asia/Calcutta", "Asia/Calcutta"])
     }
     #endif
 
