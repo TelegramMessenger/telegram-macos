@@ -1,5 +1,5 @@
 @testable import ChatUI
-import ChatCore; import Postbox; import TelegramCore
+import ChatCore; import TelegramCore
 import InputTextView
 
 func text(_ string: String) -> TelegramTextLayout {
@@ -17,7 +17,7 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
         chrome.clock = (frame: CGRect(x: 120, y: 31, width: 12, height: 12), face: try makeChatTestImage(imageSize, gray: 0.3),
                         hour: try makeChatTestImage(imageSize, gray: 0.4), minute: try makeChatTestImage(imageSize, gray: 0.5))
         chrome.share = (frame: CGRect(x: 160, y: 20, width: 31, height: 31), icon: try makeChatTestImage(imageSize, gray: 0.6), fill: .black, blur: nil, radius: 15.5)
-        let peer = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), firstName: "Alice")
+        let peer = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), firstName: "Alice")
         ChatCompactChrome.addAvatar(peer, message: nil, frame: CGRect(x: 70, y: 4, width: 16, height: 16), hosted: true, to: &chrome)
         chrome.boxes = [.init(frame: CGRect(x: 20, y: 51, width: 130, height: 0.5), color: PlatformColor(white: 0.5, alpha: 1), radius: 0, bar: nil)]
         chrome.families = [.sending, .share, .authorStatus, .comments]; return chrome

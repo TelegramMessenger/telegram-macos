@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-import Postbox
 import TelegramCore
 import InAppSettings
 import TelegramTheme

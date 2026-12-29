@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import InputView
 import ChatHistoryModel
@@ -12,10 +11,10 @@ final class ChatInterfaceInputContextTests: XCTestCase {
     }
 
     private func state(_ input: ChatTextInputState, editing: Bool = false, botMenu: Bool = false) -> ChatPresentationInterfaceState {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
         var s = ChatPresentationInterfaceState(chatLocation: .peer(peerId), chatMode: .history)
         if editing {
-            let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 100, text: input.inputText)
+            let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 100, text: input.inputText)
             s = s.updatedInterfaceState { $0.updatedEditState { _ in ChatEditState(message: msg, state: input) } }
         } else {
             s = s.updatedInterfaceState { $0.withUpdatedInputState(input) }

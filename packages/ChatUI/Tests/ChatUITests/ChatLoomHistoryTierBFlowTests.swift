@@ -1,7 +1,6 @@
 import XCTest
 import Foundation
 import ChatHistoryModel
-import Postbox
 import TelegramCore
 import ChatCore
 import ColorPalette
