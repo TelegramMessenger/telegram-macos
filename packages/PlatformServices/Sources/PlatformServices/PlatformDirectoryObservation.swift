@@ -15,7 +15,7 @@ import Musl
 public extension PlatformRegularFiles {
     func observeDirectory(_ path: String, includingItself: Bool = false, includingFileWrites: Bool = false, queue: DispatchQueue, _ changed: @escaping (_ isGone: Bool) -> Void) -> PlatformObservation? {
         #if canImport(Darwin)
-        let descriptor = open(path, O_EVTONLY)
+        let descriptor = open(path, O_EVTONLY | O_CLOEXEC)
         guard descriptor >= 0 else { return nil }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: includingItself ? [.write, .delete, .rename, .revoke] : .write, queue: queue)
         source.setEventHandler { changed(!source.data.isDisjoint(with: [.delete, .revoke])) }
