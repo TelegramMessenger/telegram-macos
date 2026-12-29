@@ -186,6 +186,32 @@ test "a chosen alert or preview counts as unsaved until it is put back or saved"
     expect(hasDraft())
 }
 
+test "putting each choice back lets a later peer update win on Done" {
+    set(peer: "42", settings: ["ready": true, "mute": "unmuted", "displayPreviews": "show", "tone": "modern.1", "cloud": []])
+    handle("change", args: ["settings"])
+    tap("alwaysOff")
+    tap("alwaysOn")
+    tap("previewOff")
+    tap("previewOn")
+    handle("pick", args: ["modern.2"])
+    handle("pick", args: ["modern.1"])
+    expectCall("notifications.playTone", args: ["modern.1"])
+    expect(!hasDraft())
+    set(settings: ["ready": true, "mute": "muted", "muteUntil": 2147483647, "now": 100, "displayPreviews": "hide", "tone": "modern.2", "cloud": []])
+    handle("change", args: ["settings"])
+    expect(!muteOn() && !previewsOn() && selected() == "modern.2" && !hasDraft())
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "privateChats", "", "", ""], count: 1)
+}
+
+test "choosing an explicit story setting can override an identical inherited value" {
+    set(stories: true, category: "stories", peer: "42", settings: ["ready": true, "storyMute": "default", "categoryStoryMute": "unmuted", "hideSender": "default", "categoryHideSender": "show", "cloud": []])
+    tap("alwaysOn")
+    tap("previewOn")
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "stories", "on", "on", ""])
+}
+
 test "story and message exceptions select their own tone and preserve an unsaved choice" {
     set(settings: ["ready": true, "messageSound": ["id": "cloud.8", "legacy": ["category": "modern", "index": 2, "saved": false]],
         "storySound": ["id": "cloud.9", "legacy": ["category": "modern", "index": 4, "saved": true]],

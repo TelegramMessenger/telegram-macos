@@ -48,8 +48,9 @@ func muteChoice() {
 }
 func muteOn() = muteChoice() == "on"
 func previewsOn() = previews != "" ? previews == "on" : savedPreviewsOn()
+func peerPreviews() = stories ? settings.hideSender : settings.displayPreviews
 func savedPreviewsOn() {
-    let setting = stories ? settings.hideSender : settings.displayPreviews
+    let setting = peerPreviews()
     let inherited = stories ? settings.categoryHideSender != "hide" : settings.categoryDisplayPreviews
     return setting == "default" ? inherited : setting == "show"
 }
@@ -83,7 +84,7 @@ on change(slot) {
 on pick(id) {
     if busy != "upload" && busy != id {
         notifications.playTone(id)
-        sound = id
+        sound = id == savedTone() ? "" : id
         awaitingUpload = false
     }
 }
@@ -137,8 +138,13 @@ on primary() {
 
 on select(id) {
     if id == "mutedUntil" { mute = "" }
-    else if id == "alwaysOn" || id == "alwaysOff" { mute = id == "alwaysOn" ? "on" : "off" }
-    else { previews = id == "previewOn" ? "on" : "off" }
+    else if id == "alwaysOn" || id == "alwaysOff" {
+        let choice = id == "alwaysOn" ? "on" : "off"
+        mute = peerMute() != "default" && choice == savedMute() ? "" : choice
+    } else {
+        let show = id == "previewOn"
+        previews = peerPreviews() == (show ? "show" : "hide") ? "" : show ? "on" : "off"
+    }
 }
 
 func hideRemove() = isNew || chat.automatic == true
