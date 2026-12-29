@@ -88,6 +88,17 @@ test "recording keeps the shortcut row height and restores its key" {
     expect(element("value:edit_media").text == keyLabel("⌘R"))
 }
 
+test "Remove leaves a command reassigned under its menu alone" {
+    set(stored: [...stored, "custom": [["command": "show_settings", "key": "ctrl+G"]]])
+    handle("menu", args: ["custom:show_settings"])
+    set(stored: [...stored, "custom": [["command": "show_settings", "key": "ctrl+H"]]])
+    handle("rowMenu", args: ["custom:show_settings"])
+    expectCall("app.setShortcuts", count: 0)
+    handle("menu", args: ["custom:show_settings"])
+    handle("rowMenu", args: ["custom:show_settings"])
+    expectCall("app.setShortcuts", count: 1)
+}
+
 test "plain paste cannot replace Quick Search" {
     tap("quick_search")
     set(pressed: ["key": "shift+cmd+V"])
