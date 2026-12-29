@@ -121,7 +121,7 @@ func composerPosition(v, width, height) {
 func composerActionKind(input) {
     if input.live && input.starPrice != nil && !input.presentationEmpty { return "starPrice" }
     if input.live && input.fieldEmpty { return "starReactions" }
-    if !input.live && !input.focused && input.sharable { return "share" }
+    if !input.live && !input.focused && input.fieldEmpty && input.sharable { return "share" }
     if !input.live && input.fieldEmpty { return input.voice ? "empty.voice" : "empty.video" }
     return input.price != nil ? "paid" : "text"
 }
