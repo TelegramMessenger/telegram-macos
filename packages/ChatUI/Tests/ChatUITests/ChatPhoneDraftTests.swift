@@ -463,11 +463,9 @@ extension ChatHistoryMediaModeTests {
     func testTextWrittenAfterTheClearingKeepsThePlaceInTheHistory() throws {
         let chat = try openAnna()
         chat.resize(width: 600, height: 400)
-        chat.scroll(by: 1_000)
-        chat.settle()
+        chat.scrollAndSettle(by: 1_000)
         chat.typeAndLeave("typed on the Mac")
-        let place = chat.storedScroll()
-        XCTAssertNotNil(place)
+        let place = try XCTUnwrap(chat.storedScroll())
         chat.clear()
         XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
         XCTAssertEqual(chat.storedScroll(), place)
@@ -861,14 +859,16 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func testFocusChangeStoresThePlaceInTheHistory() throws {
+    func testFocusChangeAndClosingStoreThePlaceInTheHistory() throws {
         let chat = try openAnna(draft("old", at: longAgo))
         chat.resize(width: 600, height: 400)
-        chat.scroll(by: 1_000)
-        chat.settle()
-        chat.leaveWindow()
-        XCTAssertNotNil(chat.storedScroll())
-        XCTAssertEqual(chat.stored()?.text, "old")
+        chat.scrollAndSettle(by: 1_000)
+        chat.leaveWindow(keeping: "old")
+        let place = try XCTUnwrap(chat.storedScroll())
+        weak var closed = chat.chat.chatInteraction
+        chat.close()
+        XCTAssertTrue(chat.reach { closed == nil }, "a closed chat saves once more when it is released")
+        XCTAssertFalse(chat.reach(within: 0.3) { chat.storedScroll() != place })
     }
 
     func testStoredTextSurvivesTheClearingOfAMessageSentFromHere() throws {
