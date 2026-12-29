@@ -232,6 +232,8 @@ fn unusable_folder_names_get_a_plain_one() {
 fn staging_is_private_and_swept_by_its_lock() {
     let places = Places::new("sweeping");
     let staging = places.create().expect("a private folder");
+    let lock = staging.path.join(".lock");
+    assert!(lock.exists() && !File::open(&lock).is_ok_and(|file| file.try_lock().is_ok()));
     #[cfg(unix)]
     for folder in [&staging.path, &places.staging] {
         use std::os::unix::fs::PermissionsExt;
