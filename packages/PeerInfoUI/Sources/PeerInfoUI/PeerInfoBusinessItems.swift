@@ -1,12 +1,12 @@
 import InputDataUI
-import Foundation; import Localization
+import Foundation
+import Localization
 import TelegramCore
 import HostedRows
 import PlatformServices
 import TelegramMediaResources
 import TelegramContext
 import TelegramUtils
-import TelegramTheme
 import TelegramMediaImages
 import LoomCore
 import LoomUI
