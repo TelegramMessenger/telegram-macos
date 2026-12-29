@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomCore
-import LoomUI
 import TelegramCore
 
 public enum InviteJoinScreens {
