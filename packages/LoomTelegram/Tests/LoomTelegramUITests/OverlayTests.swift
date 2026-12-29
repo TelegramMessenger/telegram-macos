@@ -2,7 +2,6 @@ import AppKit
 import XCTest
 @testable import LoomCore
 @testable import LoomUI
-import LoomCompiler
 
 extension OverlayTests {
     private func background(_ view: LoomView, _ e: Element) -> CGColor? { displayLayers(view, e).compactMap(\.backgroundColor).first }

@@ -1,5 +1,4 @@
 import XCTest
-@testable import LoomCompiler
 @testable import LoomCore
 @_spi(LoomTools) @testable import LoomUI
 import LoomTelegram
