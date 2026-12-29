@@ -4,7 +4,7 @@ import Foundation
 import LoomCore
 import LoomUI
 import PlatformServices; import Colors; import FoundationUtils; import TelegramTheme
-import TelegramContext; import TelegramCore; import Postbox; import Localization
+import TelegramContext; import TelegramCore; import Localization
 
 public struct LoomModalStyle: Equatable {
     public var motion: ModalAnimationType
@@ -39,7 +39,7 @@ public protocol LoomPresentable: AnyObject {
 extension LoomScreenHost: LoomPresentable {}
 public extension AccountContextProtocol {
     var window: HandlerWindow { hostWindow as! HandlerWindow }
-    func setBlocked(_ peerId: PeerId, _ blocks: Bool = true, in list: BlockedPeersContext? = nil, window: PlatformWindow? = nil) -> Signal<Bool, NoError> {
+    func setBlocked(_ peerId: EnginePeer.Id, _ blocks: Bool = true, in list: BlockedPeersContext? = nil, window: PlatformWindow? = nil) -> Signal<Bool, NoError> {
         let list = list ?? blockedPeersContext
         let request: Signal<Never, Void> = blocks ? list.add(peerId: peerId) |> mapError { _ in } : list.remove(peerId: peerId) |> mapError { _ in }
         return request |> map { _ -> Bool in } |> then(.single(true)) |> deliverOnMainQueue |> `catch` { _ in
@@ -51,8 +51,8 @@ public extension AccountContextProtocol {
     func sayIfRefused<T, E>(_ request: Signal<T, E>, answered: @escaping (Bool) -> Void = { _ in }) -> Disposable {
         (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window); answered(false) }, completed: { answered(true) })
     }
-    func editChecklist(_ message: Message, to todo: TelegramMediaTodo, answered: @escaping (Bool) -> Void = { _ in }) {
-        account.pendingUpdateMessageManager.add(messageId: message.id, text: "", media: .update(.message(message: MessageReference(message), media: todo)), entities: nil, richText: nil, inlineStickers: [:], disableUrlPreview: false) { result in
+    func editChecklist(_ message: EngineMessage, to todo: TelegramMediaTodo, answered: @escaping (Bool) -> Void = { _ in }) {
+        account.pendingUpdateMessageManager.add(messageId: message.id, text: "", media: .update(.message(message: MessageReference(message._asMessage()), media: todo)), entities: nil, richText: nil, inlineStickers: [:], disableUrlPreview: false) { result in
             DispatchQueue.main.async {
                 guard case .failed = result else { return answered(true) }
                 LoomAppUI.info(translate(key: "UnknownError", []), for: self.window)
@@ -60,11 +60,11 @@ public extension AccountContextProtocol {
             }
         }
     }
-    func setCopyProtection(_ enabled: Bool, in peerId: PeerId) -> Signal<CopyProtectionResult, Void> {
+    func setCopyProtection(_ enabled: Bool, in peerId: EnginePeer.Id) -> Signal<CopyProtectionResult, Void> {
         engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> map(Optional.some) |> then(.single(nil)) |> take(1)
         |> castError(Void.self) |> mapToSignal { $0.map { .single($0) } ?? .fail(()) }
     }
-    func setDefaultRights(_ rights: TelegramChatBannedRights, in peerId: PeerId) -> Signal<Never, Void> {
+    func setDefaultRights(_ rights: TelegramChatBannedRights, in peerId: EnginePeer.Id) -> Signal<Never, Void> {
         let missing = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> castError(Void.self) |> map { peer -> TelegramChatBannedRightsFlags in
             let peer = peer?._asPeer()
             return rights.flags.symmetricDifference(((peer as? TelegramChannel)?.defaultBannedRights ?? (peer as? TelegramGroup)?.defaultBannedRights ?? (peer as? TelegramCommunity)?.defaultBannedRights)?.flags ?? [])
@@ -73,7 +73,7 @@ public extension AccountContextProtocol {
             engine.peers.updateDefaultChannelMemberBannedRights(peerId: peerId, rights: rights) |> castError(Void.self) |> then(missing |> mapToSignal { $0.isDisjoint(with: switched) ? .complete() : .fail(()) })
         }
     }
-    func setRights(_ rights: TelegramChatBannedRights, of members: [PeerId], in peerId: PeerId) -> Signal<Void, NoError> {
+    func setRights(_ rights: TelegramChatBannedRights, of members: [EnginePeer.Id], in peerId: EnginePeer.Id) -> Signal<Void, NoError> {
         let requests = members.map { peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: $0, bannedRights: rights) |> map { _ -> Bool in true } |> then(.single(true)) |> `catch` { _ -> Signal<Bool, NoError> in .single(false) } }
         let title = translate(key: rights.flags.contains(.banReadMessages) ? "Supergroup.DeleteRestriction.BanUser" : "Supergroup.DeleteRestriction.RestrictUser", [])
         return combineLatest(queue: .mainQueue(), requests) |> map { if $0.contains(false) { LoomAppUI.info(translate(key: "UnknownError", []), title: title, for: self.window) } }

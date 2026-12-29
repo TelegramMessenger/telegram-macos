@@ -614,11 +614,11 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             previewPeer = nil
         }
         guard let previewPeer, case let .record(fields) = sample,
-              let message = settingsPreviewMessages(sample, author: previewPeer._asPeer(), webpage: { link in
+              let message = settingsPreviewMessages(sample, author: previewPeer, webpage: { link in
                   TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: link["type"]?.text, websiteName: appName, title: link["title"]?.text, text: link["text"]?.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
               }).first else { return nil }
         var gradient = CGRect.zero
-        let item = SelectColorHooks.makeChatPreviewItem(width, context, message, previewTheme) { gradient }
+        let item = SelectColorHooks.makeChatPreviewItem(width, context, message._asMessage(), previewTheme) { gradient }
         _ = item.makeSize(max(1, width - CGFloat(fields["textInset"]?.asDouble ?? 0)), oldWidth: 0)
         let rowHeight = item.height + CGFloat(fields["backdropPadding"]?.asDouble ?? 0)
         gradient = CGRect(x: 0, y: rowHeight, width: width, height: rowHeight)

@@ -42,7 +42,7 @@
  "packages/InAppSettings:tests": 5,
  "packages/InlineStickerLayer": 12,
  "packages/InlineStickerLayer:tests": 3,
- "packages/InputDataUI": 7,
+ "packages/InputDataUI": 4,
  "packages/InputTextView": 2,
  "packages/InputView": 2,
  "packages/InstantPageRendering": 10,

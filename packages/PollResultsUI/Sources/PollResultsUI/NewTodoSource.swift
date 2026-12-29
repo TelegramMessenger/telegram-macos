@@ -69,7 +69,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
         guard let messageId, case let .record(fields) = result, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
         let engine = interaction.interactionContext.engine
         _ = (engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { [self] result in
-            guard let message = result?._asMessage(), let current = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }
+            guard let message = result, let current = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }
             let items = Self.items(tasks, opened: opened, current: current.items, appends: appends)
             let context = interaction.interactionContext
             let key = Draft(account: context.peerId, message: messageId, appends: appends), kept = (fields: fields, opened: opened)
