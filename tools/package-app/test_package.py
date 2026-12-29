@@ -1798,6 +1798,24 @@ int main(int argc, char **argv) {
         self.assertFalse((self.output / package.FILES).exists())
 
     @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
+    def test_manifest_retry_after_permission_denial_does_not_duplicate_itself(self):
+        self.installed()
+        manifest = self.output / package.FILES
+        original = manifest.read_bytes()
+        manifest.chmod(0o444)
+        try:
+            with self.assertRaises(PermissionError):
+                package.list_files(self.output)
+            self.assertEqual(manifest.read_bytes(), original)
+        finally:
+            manifest.chmod(0o644)
+
+        package.list_files(self.output)
+        self.assertEqual(manifest.read_bytes(), original)
+        package.list_files(self.output)
+        self.assertEqual(manifest.read_bytes(), original)
+
+    @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
     def test_uninstall_manifest_is_readable_under_a_restrictive_umask(self):
         entry = self.installed()
         manifest = self.output / package.FILES
