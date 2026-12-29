@@ -986,7 +986,7 @@ extension ChatHistoryMediaModeTests {
             return makeChatTestMessage(stableId: 0, id: MessageId(peerId: reader.id, namespace: Namespaces.Message.Local, id: 0), timestamp: .max - 1, flags: .Incoming, author: reader, text: "Ad \(id)", attributes: [attribute], peers: SimpleDictionary([reader.id: reader as Peer]))
         }
         let usual = ChatUIHooks.sponsoredHistory
-        ChatUIHooks.sponsoredHistory = { _, _ in (.single((Int32(12), ads)), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in })) }
+        ChatUIHooks.sponsoredHistory = { _, _ in (.single((Int32(12), ads.map(EngineMessage.init))), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in })) }
         defer { ChatUIHooks.sponsoredHistory = usual }
         chat.seed([reader], (1 ... 200).map { message($0, in: reader) })
         chat.open(reader)

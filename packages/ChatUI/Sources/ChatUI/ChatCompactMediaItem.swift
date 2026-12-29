@@ -161,7 +161,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         } else {
             paidGroup = nil
         }
-        paidPresentation = paid.flatMap { ChatPaidMedia.presentation(parent, media: $0, preview: Self.isPreview($0)) }
+        paidPresentation = paid.flatMap { ChatPaidMedia.presentation(isAdmin: coreMessageMainPeer(parent)?.isAdmin == true, media: $0, preview: Self.isPreview($0)) }
         let incoming = parent.isIncoming(context.account, bubbled)
         let visibilityTitle = ChatCompactVisibilityBadge.title(parent, incoming: incoming)
         self.visibilityTitle = visibilityTitle
@@ -459,7 +459,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
             let parameters = paidParameters
             return paidItems.enumerated().compactMap { index, item in
                 guard case let .full(full) = item, parameters.indices.contains(index) else { return nil }
-                return (message: parent, media: full.media, frame: full.rect.offsetBy(dx: geometry.media.minX, dy: geometry.media.minY),
+                return (message: parent, media: full.media._asMedia(), frame: full.rect.offsetBy(dx: geometry.media.minX, dy: geometry.media.minY),
                              position: full.position, parameters: parameters[index])
             }
         }

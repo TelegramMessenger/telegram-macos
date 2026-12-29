@@ -63,15 +63,15 @@ final class ChatControllerInputsTests: XCTestCase {
     }
 
     func testAdsWaitForPostsAndDistanceAndEachIsShownOnce() {
-        func ad(_ id: UInt8) -> Message {
+        func ad(_ id: UInt8) -> EngineMessage {
             let attribute = AdMessageAttribute(opaqueId: Data([id]), messageType: .sponsored, url: "", buttonText: "", sponsorInfo: nil, additionalInfo: nil, canReport: true, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)
-            return makeChatTestMessage(stableId: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Local, id: 0), timestamp: .max - 1, attributes: [attribute])
+            return EngineMessage(makeChatTestMessage(stableId: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Local, id: 0), timestamp: .max - 1, attributes: [attribute]))
         }
         var ads = ChatAds()
         func due(after ids: ClosedRange<Int32>, height: CGFloat) -> Int {
             ads.pass(ids.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, rowHeight: height, viewHeight: 500)
         }
-        func shown() -> [UInt8?] { ([ads.feed.fixed].compactMap { $0 } + ads.feed.inserted).map { $0.adAttribute?.opaqueId.first } }
+        func shown() -> [UInt8?] { ([ads.feed.fixed].compactMap { $0 } + ads.feed.inserted).map { $0._asMessage().adAttribute?.opaqueId.first } }
 
         XCTAssertEqual(due(after: 1 ... 9, height: 900), 0)
         ads.load([ad(1), ad(2), ad(3)], spacing: 2, viewHeight: 500)
