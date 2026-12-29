@@ -1,24 +1,23 @@
-import Postbox
 import TelegramCore
 
-public extension Message {
-    var summarizeAttribute: SummarizationMessageAttribute? { attributes.lazy.compactMap { $0 as? SummarizationMessageAttribute }.first }
+public extension Array where Element == EngineMessage.Attribute {
+    var summarizeAttribute: SummarizationMessageAttribute? { self.lazy.compactMap { $0 as? SummarizationMessageAttribute }.first }
 
     func translationAttribute(toLang: String) -> TranslationMessageAttribute? {
-        attributes.lazy.compactMap { $0 as? TranslationMessageAttribute }.first { $0.toLang == toLang }
+        self.lazy.compactMap { $0 as? TranslationMessageAttribute }.first { $0.toLang == toLang }
     }
 
     func translatedText(toLang: String) -> (text: String, entities: [MessageTextEntity])? {
         guard let translation = translationAttribute(toLang: toLang), !translation.text.isEmpty else { return nil }
         let line = 0 ..< translation.text.utf16.count, open = translation.entities.filter { $0.type != .Spoiler }
-        let hidden = attributes.lazy.compactMap { $0 as? TextEntitiesMessageAttribute }.first?.entities.filter { $0.type == .Spoiler } ?? []
+        let hidden = self.lazy.compactMap { $0 as? TextEntitiesMessageAttribute }.first?.entities.filter { $0.type == .Spoiler } ?? []
         let known = translation.entities.filter { $0.type == .Spoiler && $0.range.overlaps(line) }
         return (translation.text, known.count < hidden.count ? open + [MessageTextEntity(range: line, type: .Spoiler)] : translation.entities)
     }
 
-    func hasTranslationAttribute(toLang: String) -> Bool {
+    func hasTranslationAttribute(toLang: String, poll: @autoclosure () -> TelegramMediaPoll?) -> Bool {
         guard let attribute = translationAttribute(toLang: toLang) else { return false }
-        return (media.first as? TelegramMediaPoll)?.results.solution == nil || attribute.pollSolution != nil
+        return poll()?.results.solution == nil || attribute.pollSolution != nil
     }
 }
 

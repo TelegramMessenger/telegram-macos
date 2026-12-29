@@ -5,6 +5,7 @@ import PlatformServices
 import LoomCore
 import LoomUI
 import ChatHistoryModel
+import TelegramContext
 import TelegramTheme
 
 public final class LoomChatRows {
@@ -14,8 +15,8 @@ public final class LoomChatRows {
             _ = drawnList?.bindAttached()
             interaction.openInfo = { id, _, _, _ in open(id) }
             interaction.revealMedia = { [weak self] message in
-                guard let event = self?.drawnCache.values.first(where: { $0.entry.message === message })?.entry.additionalData.eventLog else { return }
-                reveal(event.id, message)
+                guard let self, let event = self.drawnCache.values.first(where: { $0.entry.message === message })?.entry.additionalData.eventLog else { return }
+                reveal(event.id, self.interaction.interactionContext.isSensitive(message))
             }
             interaction.focusMessageId = { _, target, _ in focus(target) }
             interaction.inlineAudioPlayer = { audio($0) }

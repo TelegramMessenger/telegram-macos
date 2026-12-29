@@ -1,10 +1,9 @@
 import XCTest
-import Postbox
 import TelegramCore
 import ChatHistoryModel
 
 final class ChatHistoryCompatibilityTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
 
     func testComposerDefaultsForMissingFieldsAndStrictForwardingFlags() throws {
         let decoder = JSONDecoder()
@@ -21,7 +20,7 @@ final class ChatHistoryCompatibilityTests: XCTestCase {
             "pb.p": peerId.toInt64(), "pb.n": "invalid", "pb.i": 9,
         ]
         let state = try JSONDecoder().decode(ChatInterfaceMessageActionsState.self, from: JSONSerialization.data(withJSONObject: json))
-        XCTAssertEqual(state.closedButtonKeyboardMessageId, MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7))
+        XCTAssertEqual(state.closedButtonKeyboardMessageId, EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7))
         XCTAssertNil(state.processedSetupReplyMessageId)
         let encoded = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
         XCTAssertEqual(encoded["cb.p"] as? Int64, peerId.toInt64())
@@ -33,8 +32,8 @@ final class ChatHistoryCompatibilityTests: XCTestCase {
     }
 
     func testForwardingOptionsSurviveReplacingOneNonemptySelection() {
-        let first = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7)
-        let second = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 9)
+        let first = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7)
+        let second = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 9)
         let state = ChatInterfaceState()
             .withUpdatedForwardMessageIds([first])
             .withUpdatedHideSendersName(true, saveTempValue: true)

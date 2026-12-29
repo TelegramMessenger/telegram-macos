@@ -145,7 +145,7 @@ struct ChatCompactPollCard {
             case .loading:
                 isTranslateLoading = true
             case let .complete(toLang):
-                if let attribute = message.translationAttribute(toLang: toLang) {
+                if let attribute = message.attributes.translationAttribute(toLang: toLang) {
                     poll = poll.translated(attribute)
                 }
             }

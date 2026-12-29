@@ -218,7 +218,7 @@ public class ReplyModel: ChatAccessoryModel {
             let enabled = presentation.enabledText
             var text: ChatTextSpans?
             let isRestricted = message.restrictedText(context.contentSettings) != nil
-            if let translate, !isRestricted, let translation = message.translatedText(toLang: translate.toLang) {
+            if let translate, !isRestricted, let translation = message.attributes.translatedText(toLang: translate.toLang) {
                 text = ChatTextSpans(translation.entities.reduce(translation.text) { $1.type == .Spoiler ? $0.spoiler(NSRange($1.range)) : $0 }, color: enabled, font: .normal(.text))
             } else if let quote {
                 let quoteText = messageReplyQuoteText(quote)

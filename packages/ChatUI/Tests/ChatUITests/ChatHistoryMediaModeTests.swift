@@ -177,7 +177,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
             for (original, known, hidden) in [([], [], []), ([4 ..< 9], [5 ..< 10], [5 ..< 10]), ([4 ..< 9], [], [line]), ([4 ..< 9], [30 ..< 35], [line]), ([4 ..< 9, 19 ..< 20], [5 ..< 10], [line])] as [([Range<Int>], [Range<Int>], [Range<Int>])] {
                 let marks = [original, known].map { $0.map { MessageTextEntity(range: $0, type: .Spoiler) } }
                 let message = cardMessage(chat: peer, media: []).withUpdatedText(source).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: marks[0]), TranslationMessageAttribute(text: text, entities: marks[1], toLang: "en"), TranslationMessageAttribute(text: "", entities: [], toLang: "de")])
-                XCTAssertEqual(message.translatedText(toLang: "en")?.entities.map(\.range), hidden)
+                XCTAssertEqual(message.attributes.translatedText(toLang: "en")?.entities.map(\.range), hidden)
                 for (language, text, hidden, isPinned) in [("en", text, hidden, false), ("en", text, hidden, true), ("de", source, original, false)] {
                     let reply = ReplyModel(message: nil, replyMessageId: message.id, context: context, replyMessage: message, isPinned: isPinned, translate: .complete(toLang: language))
                     XCTAssertEqual(reply.messageSpans?.string, hidden.reduce(text) { $0.spoiler(NSRange($1)) })

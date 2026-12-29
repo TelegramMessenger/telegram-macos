@@ -317,7 +317,7 @@ public final class ChatLiveTranslateContext {
         }
 
         public func replyTranslationResult(for message: Message) -> Result? {
-            if canTranslate, translate, message.hasTranslationAttribute(toLang: to) {
+            if canTranslate, translate, message.attributes.hasTranslationAttribute(toLang: to, poll: message.media.first as? TelegramMediaPoll) {
                 return .complete(toLang: to)
             }
             return result[.Key(id: message.id, toLang: to)]
@@ -331,7 +331,7 @@ public final class ChatLiveTranslateContext {
             }
             for message in batch.messages {
                 let key = Key(id: message.id, toLang: toLang)
-                if message.hasTranslationAttribute(toLang: toLang) {
+                if message.attributes.hasTranslationAttribute(toLang: toLang, poll: message.media.first as? TelegramMediaPoll) {
                     result[key] = .complete(toLang: toLang)
                 } else if result[key] == .complete(toLang: toLang) {
                     result.removeValue(forKey: key)
@@ -569,7 +569,7 @@ public final class ChatLiveTranslateContext {
             guard let self else { return }
             let (existing, toLang) = self.stateValue.with { ($0.summarizeResult[.Key(id: message.id)], $0.to as String?) }
             guard existing == nil else { return }
-            if let summarizeAttribute = message.summarizeAttribute, summarizeAttribute.summaryForLang(toLang) != nil {
+            if let summarizeAttribute = message.attributes.summarizeAttribute, summarizeAttribute.summaryForLang(toLang) != nil {
                 self.updateState { $0.summarizeResult[.Key(id: message.id)] = .complete(toLang: toLang) }
                 self.summarizeCompletedPipe.putNext(message.id)
                 return
@@ -619,7 +619,7 @@ public final class ChatLiveTranslateContext {
             let (isEnabled, toLang) = self.stateValue.with { ($0.canTranslate && $0.translate, $0.to) }
             guard isEnabled else { return }
             let batch = ChatTranslationMessages(message, replies: replies, accountPeerId: self.environment.engine.account.peerId, toLang: toLang)
-            let msgs = batch.messages.filter { !$0.hasTranslationAttribute(toLang: toLang) && $0.id.namespace == Namespaces.Message.Cloud }
+            let msgs = batch.messages.filter { !$0.attributes.hasTranslationAttribute(toLang: toLang, poll: $0.media.first as? TelegramMediaPoll) && $0.id.namespace == Namespaces.Message.Cloud }
             self.updateState { $0.updateTranslation(batch, toLang: toLang) }
             let sources = Dictionary(uniqueKeysWithValues: msgs.map { ($0.id, ChatTranslationSource($0)) })
             guard self.holder != sources else { return }

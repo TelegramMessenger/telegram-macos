@@ -272,7 +272,7 @@ public class MGalleryItem {
             var text = message.text
             var entities = message.entities
             if case let .message(chatEntry) = entry, case let .complete(toLang: toLang)? = chatEntry.additionalData.translate,
-               let attribute = message.translationAttribute(toLang: toLang) {
+               let attribute = message.attributes.translationAttribute(toLang: toLang) {
                 text = attribute.text
                 entities = attribute.entities
             }
