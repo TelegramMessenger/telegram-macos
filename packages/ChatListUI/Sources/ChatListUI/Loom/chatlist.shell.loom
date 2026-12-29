@@ -146,6 +146,12 @@ on selection(mode, thread, mono) {
 
 on directShortcut(mode, force) { decision = force || contains(["forum", "archive", "folder"], mode) }
 
+on openSelection(single, instant, force, additional, tagged, forumRail) {
+    let opensAdditional = additional || tagged
+    decision = ["animated": single || (force && !instant), "inPlace": instant || !single,
+                "additional": opensAdditional, "deferRail": forumRail && !opensAdditional]
+}
+
 on highlightStep(key, rows, page, highlighted, atTop) {
     decision = !highlighted && (key == "pageUp" || key == "pageDown" && !atTop) ? nil : key == "up" ? -1 : key == "down" ? 1 : key == "home" ? -max(2, rows) : key == "end" ? max(2, rows) : key == "pageUp" ? -page : page
 }
