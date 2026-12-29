@@ -1087,12 +1087,9 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
     func playerChanged(_ source: String, status: MediaPlayerStatus) {
         let isFirst = playerStatuses.updateValue(status, forKey: source) == nil
         if isBadgeRunning(source) { startTicker() }
-        guard let key = playerKeys[source], isBadgeStale(source) else { return }
-        if isFirst {
-            schedule(key)
-            return
-        }
-        guard playerThrottled.insert(key).inserted else { return }
+        guard let key = playerKeys[source], playerBadges[source] != nil else { return }
+        if isFirst, isBadgeStale(source) { schedule(key) }
+        guard !isFirst, playerThrottled.insert(key).inserted else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.playerInterval) { [weak self] in
             guard let self, self.playerThrottled.remove(key) != nil,
                   self.playerKeys.contains(where: { $0.value == key && self.isBadgeStale($0.key) }) else { return }
