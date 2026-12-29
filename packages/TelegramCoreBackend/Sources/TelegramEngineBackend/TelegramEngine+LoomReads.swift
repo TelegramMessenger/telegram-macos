@@ -92,6 +92,17 @@ extension TelegramEngine {
             return entries.sorted { $0.index < $1.index }
         }
     }
+    public func loomWriteRestoredEdits<Result>(_ key: ValueBoxKey, _ restore: @escaping (PreferencesEntry?, (MessageId) -> Message?, (MessageId, Int64?) -> OpaqueChatInterfaceState?) -> (PreferencesEntry?, Result)) -> Signal<Result, NoError> {
+        account.postbox.transaction { transaction in
+            let (replacement, result) = restore(transaction.getPreferencesEntry(key: key), { transaction.getMessage($0) }) { id, thread in
+                let stored = thread.map { transaction.getPeerChatThreadInterfaceState(id.peerId, threadId: $0) } ?? transaction.getPeerChatInterfaceState(id.peerId)
+                return stored.flatMap(_internal_decodeStoredChatInterfaceState)
+            }
+            if let replacement { transaction.setPreferencesEntry(key: key, value: replacement) }
+            return result
+        }
+    }
+
     public func loomWriteFailedAlbum(_ id: MessageId, delete: Bool) -> Signal<[MessageId], NoError> {
         account.postbox.transaction { transaction in
             guard let message = transaction.getMessage(id), message.flags.contains(.Failed) else { return [] }

@@ -8,6 +8,7 @@ import NetworkPrimitives
 import Postbox
 import SwiftSignalKit
 @testable import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import XCTest
 @testable import ChatUI
@@ -339,7 +340,7 @@ extension ChatHistoryMediaModeTests {
         for peer in [boris, anna] { chat.close(); chat.open(peer) }
         func restored() -> ChatInterfaceState? {
             let edits = RefusedEdits()
-            edits.restore(chat.context.peerId, from: chat.context.account.postbox)
+            edits.restore(chat.context.peerId, from: chat.context.engine.loomWriteRestoredEdits)
             XCTAssertTrue(chat.reach { edits.next(in: chat.chat.chatInteraction.editPlace, over: .init()) != nil })
             return edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: chat.context.peerId)?.reopened(in: .init())
         }
