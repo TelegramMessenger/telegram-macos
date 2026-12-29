@@ -16,6 +16,9 @@ import calls_windows
 
 
 class FFmpegWindowsTests(unittest.TestCase):
+    headers = [f"include/lib{name}/{name}.h" for name in ("avformat", "avcodec", "swresample", "avutil")]
+    archives = [f"lib/{name}" for libraries in windows.LIBRARIES.values() for name in libraries.values()]
+
     def licence_sources(self, output):
         for path in calls.FFMPEG_LICENCES.values():
             file = output / "build" / path
@@ -26,9 +29,8 @@ class FFmpegWindowsTests(unittest.TestCase):
         self.mac = windows.PINS["ffmpeg"].read_text()
 
     def ready_outputs(self, output):
-        paths = [output / "include/libavutil/avutil.h",
-                 *(output / "lib" / name for libraries in windows.LIBRARIES.values() for name in libraries.values())]
-        for path in paths:
+        for name in self.headers + self.archives:
+            path = output / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"fixture")
 
@@ -153,9 +155,10 @@ class FFmpegWindowsTests(unittest.TestCase):
             for library in windows.LIBRARIES[name].values():
                 (destination / "lib" / library).write_bytes(b"fixture")
             if name == "ffmpeg":
-                header = destination / "include/libavutil/avutil.h"
-                header.parent.mkdir(parents=True, exist_ok=True)
-                header.write_bytes(b"fixture")
+                for name in self.headers:
+                    header = destination / name
+                    header.parent.mkdir(parents=True, exist_ok=True)
+                    header.write_bytes(b"fixture")
                 self.licence_sources(destination)
         stack = ExitStack()
         self.addCleanup(stack.close)
@@ -249,10 +252,9 @@ class FFmpegWindowsTests(unittest.TestCase):
                 studio.assert_not_called()
             self.assertEqual(windows.stamp.saved(output), ["known"])
 
-    def test_a_completed_cache_with_missing_or_empty_libraries_is_rebuilt(self):
-        names = [name for libraries in windows.LIBRARIES.values() for name in libraries.values()]
+    def test_a_completed_cache_with_a_damaged_library_or_header_is_rebuilt(self):
         for arch in ("x64", "arm64"):
-            for name in names:
+            for name in self.headers + self.archives:
                 for damage in ("missing", "empty", "directory"):
                     with self.subTest(arch=arch, name=name, damage=damage), tempfile.TemporaryDirectory() as folder:
                         stack, output, _, _, _, builds = self.toolchain(Path(folder), arch)
@@ -260,7 +262,7 @@ class FFmpegWindowsTests(unittest.TestCase):
                         (output / windows.stamp.NAME).write_text("new")
                         self.licence_sources(output)
                         calls.publish_ffmpeg_licences(output, "new")
-                        damaged = output / "lib" / name
+                        damaged = output / name
                         damaged.unlink()
                         if damage == "empty":
                             damaged.touch()
@@ -268,6 +270,9 @@ class FFmpegWindowsTests(unittest.TestCase):
                             damaged.mkdir()
                         with stack:
                             windows.main()
+                            with patch.object(windows, "visual_studio") as studio:
+                                windows.main()
+                                studio.assert_not_called()
                         self.assertEqual(len(builds), 5)
                         self.assertEqual({name for name, *_ in builds}, set(windows.RECIPES))
                         self.assertEqual(damaged.read_bytes(), b"fixture")

@@ -115,7 +115,7 @@ def build(name, output, known, environment, arch):
 
 
 def outputs_present(output):
-    paths = [output / "include/libavutil/avutil.h",
+    paths = [*((output / "include" / name).with_suffix(".h") for name in LIBRARIES["ffmpeg"]),
              *(output / "lib" / name for libraries in LIBRARIES.values() for name in libraries.values())]
     try:
         return all(path.is_file() and path.stat().st_size > 0 for path in paths)

@@ -1749,6 +1749,12 @@ class ResourceStagingTests(unittest.TestCase):
         self.assertEqual((target / "source-link.tgskin.sig").read_text(), "keep")
 
 
+WINDOWS_FFMPEG_FILES = (
+    *(f"include/lib{name}/{name}.h" for name in ("avformat", "avcodec", "swresample", "avutil")),
+    *(f"lib/{name}.lib" for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264")),
+)
+
+
 class CallPreflightTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -1805,13 +1811,11 @@ class CallPreflightTests(unittest.TestCase):
         return folder
 
     def avutil(self, arch=None):
-        file = self.root / f"core-xprojects/ffmpeg/build/{arch or build.architecture()}/include/libavutil/avutil.h"
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(b"avutil")
-        for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264"):
-            archive = file.parents[2] / "lib" / f"{name}.lib"
-            archive.parent.mkdir(parents=True, exist_ok=True)
-            archive.write_bytes(b"library")
+        folder = self.root / f"core-xprojects/ffmpeg/build/{arch or build.architecture()}"
+        for name in WINDOWS_FFMPEG_FILES:
+            file = folder / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"fixture")
 
     def other(self):
         return "arm64" if build.architecture() == "x64" else "x64"
@@ -2023,9 +2027,8 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     def ffmpeg_header(self, arch=None):
         folder = f"core-xprojects/ffmpeg/build/{arch or self.arch()}"
-        self.write(f"{folder}/include/libavutil/avutil.h")
-        for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264"):
-            self.write(f"{folder}/lib/{name}.lib")
+        for name in WINDOWS_FFMPEG_FILES:
+            self.write(f"{folder}/{name}")
 
     def telegram_ios(self):
         (self.root / "submodules/telegram-ios/submodules").mkdir(parents=True, exist_ok=True)
@@ -2112,16 +2115,16 @@ class FfmpegPreflightTests(unittest.TestCase):
         for machine, tools in (("AMD64", "make, meson, ninja, nasm"), ("ARM64", "make, meson, ninja")):
             self.machine = machine
             self.library()
-            for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264"):
+            for name in WINDOWS_FFMPEG_FILES:
                 for damage in ("missing", "empty", "directory"):
                     with self.subTest(machine=machine, name=name, damage=damage):
                         self.ffmpeg_header()
-                        archive = self.root / f"core-xprojects/ffmpeg/build/{self.arch()}/lib/{name}.lib"
-                        archive.unlink()
+                        damaged = self.root / f"core-xprojects/ffmpeg/build/{self.arch()}" / name
+                        damaged.unlink()
                         if damage == "empty":
-                            archive.touch()
+                            damaged.touch()
                         elif damage == "directory":
-                            archive.mkdir()
+                            damaged.mkdir()
                         self.began.clear()
                         self.commands.clear()
                         try:
@@ -2129,8 +2132,8 @@ class FfmpegPreflightTests(unittest.TestCase):
                             self.assertEqual(self.began, [])
                             self.assertEqual(self.commands, [])
                         finally:
-                            if archive.is_dir():
-                                archive.rmdir()
+                            if damaged.is_dir():
+                                damaged.rmdir()
 
     def test_engine_from_another_checkout_stops_before_building(self):
         self.library()
