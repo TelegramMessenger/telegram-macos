@@ -70,6 +70,7 @@ pub enum Effect<A> {
 pub struct Candidate<A> {
     generation: u64,
     frame_id: u64,
+    request_id: u64,
     pub operation: Operation,
     pub request: Message<A>,
     pub reply: Message<A>,
@@ -150,7 +151,7 @@ impl<A: Attachments + Clone> Session<A> {
             }
             if let Some(id) = self.scheduler.arrive(header.kind, header.request_id, header.detail, now) {
                 let (operation, request) = self.requests[&id].clone();
-                return Some(Candidate { generation, frame_id: header.request_id, operation, request, reply: message });
+                return Some(Candidate { generation, frame_id: header.request_id, request_id: id, operation, request, reply: message });
             }
             if header.kind == Kind::Message {
                 self.arrived.push_back(message);
@@ -165,7 +166,11 @@ impl<A: Attachments + Clone> Session<A> {
     }
 
     pub fn settle(&mut self, candidate: Candidate<A>, is_valid: bool, now: f64) {
+        let may_have_pending_send = self.scheduler.effects() != 0;
         if self.scheduler.settle(candidate.generation, candidate.frame_id, is_valid, now) {
+            if !may_have_pending_send {
+                self.requests.remove(&candidate.request_id);
+            }
             self.arrived.push_back(candidate.reply);
         }
     }

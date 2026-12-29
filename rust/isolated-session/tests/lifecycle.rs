@@ -167,3 +167,30 @@ fn malformed_direct_ingress_cannot_encode_outside_protocol_limit() {
     assert!(session.take_effects().is_empty());
     assert_eq!(session.scheduler().generation(), 0);
 }
+
+#[test]
+fn settlement_releases_the_request_by_id_and_preserves_an_undrained_send() {
+    for drain_send in [true, false] {
+        let mut session = Session::new(Limits::default(), 1, 0, None);
+        let lease = session.scheduler().lease(0.0);
+        let (owner, file) = file_owner();
+        let id = pending(&mut session, 30.0, 0.0, Some(file));
+        assert_ne!(id, 1);
+        ready(&mut session, 1, 0.0);
+        if drain_send {
+            drop(session.take_effects());
+        }
+        session.receive(wire(Kind::Reply, 1, 1, b"a"), None, 1, 0.0);
+        let answer = session.next_candidate(1, 0.0).unwrap();
+        session.settle(answer, true, 0.0);
+        assert_eq!(owner.upgrade().is_none(), drain_send);
+        let effects = session.take_effects();
+        assert!(matches!(effects.last(), Some(Effect::Complete(done, Ok(_))) if *done == id));
+        if !drain_send {
+            assert!(effects.iter().any(|effect| matches!(effect, Effect::Send(message, 1) if message.counts().files == 1)));
+        }
+        drop(effects);
+        assert!(owner.upgrade().is_none());
+        session.scheduler().release(lease, 0.0);
+    }
+}
