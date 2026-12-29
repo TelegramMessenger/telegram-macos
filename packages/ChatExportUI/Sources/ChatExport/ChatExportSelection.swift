@@ -1,7 +1,7 @@
-import Postbox
+import TelegramCore
 
 struct ChatExportCandidate: Equatable {
-    let index: MessageIndex
+    let index: EngineMessage.Index
     let exportable: Bool
 }
 
@@ -19,7 +19,7 @@ enum ChatExportStep: Equatable {
 struct ChatExportSelection: Equatable {
     let from: Int32?
     let until: Int32?
-    var lowerBound: MessageIndex?
+    var lowerBound: EngineMessage.Index?
     var limit: Int?
 
     var coversWholeChat: Bool {
@@ -30,7 +30,7 @@ struct ChatExportSelection: Equatable {
         return limit.map { exported >= $0 } ?? false
     }
 
-    func step(_ index: MessageIndex, exportable: Bool, exported: Int) -> ChatExportStep {
+    func step(_ index: EngineMessage.Index, exportable: Bool, exported: Int) -> ChatExportStep {
         if isFilled(exported: exported) {
             return .stop
         }
@@ -46,10 +46,10 @@ struct ChatExportSelection: Equatable {
         return exportable ? .export : .skip
     }
 
-    static func newest(_ count: Int, from: Int32?, until: Int32?, loadEarlier: (MessageIndex?) -> ChatExportEarlierPage?) -> ChatExportSelection? {
+    static func newest(_ count: Int, from: Int32?, until: Int32?, loadEarlier: (EngineMessage.Index?) -> ChatExportEarlierPage?) -> ChatExportSelection? {
         var found = 0
-        var oldest: MessageIndex?
-        var edge: MessageIndex?
+        var oldest: EngineMessage.Index?
+        var edge: EngineMessage.Index?
         while found < count {
             guard let page = loadEarlier(edge) else {
                 return nil

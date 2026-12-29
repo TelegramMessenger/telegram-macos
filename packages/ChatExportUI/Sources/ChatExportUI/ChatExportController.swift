@@ -3,7 +3,6 @@ import Foundation
 import PlatformServices; import FoundationUtils
 import Localization
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramContext
@@ -186,7 +185,7 @@ private func startExport(context: any AccountContextProtocol, state: ExportState
     _ = presentRunningExport(session)
 }
 
-public func startChatExport(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) {
+public func startChatExport(context: any AccountContextProtocol, peerId: EnginePeer.Id, peerTitle: String, settings: ChatExportSettings) {
     startExport(context: context, state: ExportState(kind: .chat(title: peerTitle), downloadsMedia: !settings.mediaTypes.isEmpty), encrypted: settings.encrypted) {
         exportChatToHtml(context: ChatExportContext(context), peerId: peerId, peerTitle: peerTitle, settings: settings, password: $0)
     }

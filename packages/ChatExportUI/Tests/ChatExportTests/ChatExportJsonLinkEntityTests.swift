@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatExport
@@ -19,7 +18,7 @@ final class ChatExportJsonLinkEntityTests: XCTestCase {
     }
 
     func testAFormattedNameInsideAMentionKeepsTheUser() {
-        let user = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+        let user = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
         let result = runs("hi Ada", [
             MessageTextEntity(range: 3 ..< 6, type: .TextMention(peerId: user)),
             MessageTextEntity(range: 3 ..< 4, type: .Italic),
