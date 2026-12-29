@@ -395,14 +395,14 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     }
 
     public static func kept(in chat: ChatLocation, context: any AccountContextProtocol) -> ChatRecordingAudioState? {
+        guard chat.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
         for once in [false, true] {
             let id = draft(chat, once: once), resources = context.engine.resources
             guard let path = resources.completedResourceStoragePath(id: id),
                   let voice = EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() else { continue }
-            _ = resources.removeCachedResources(ids: [id], force: true).start()
             let state = ChatRecordingAudioState(context: context, liveUpload: false, autohold: true)
             (state.isOneTime, state.isResting) = (once, true)
-            state.recorder.perform { $0.restore(voice) }
+            state.recorder.perform { if $0.restore(voice) { _ = resources.removeCachedResources(ids: [id], force: true).start() } }
             return state
         }
         return nil

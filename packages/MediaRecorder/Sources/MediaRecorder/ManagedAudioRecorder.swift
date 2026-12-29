@@ -18,13 +18,9 @@ final class ManagedAudioRecorder {
     private var context: VoiceRecorder?
     private let micLevelValue = ValuePromise<Float>(0.0)
     private let recordingStateValue = ValuePromise<AudioRecordingState>(.paused(duration: 0.0))
-    var micLevel: Signal<Float, NoError> {
-        return self.micLevelValue.get()
-    }
+    var micLevel: Signal<Float, NoError> { micLevelValue.get() }
     
-    var recordingState: Signal<AudioRecordingState, NoError> {
-        return self.recordingStateValue.get()
-    }
+    var recordingState: Signal<AudioRecordingState, NoError> { recordingStateValue.get() }
     
     init(liveUploading: PreUploadManager?, path: String) {
         let level = self.micLevelValue
