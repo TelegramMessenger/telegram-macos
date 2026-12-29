@@ -1301,7 +1301,7 @@ func headerSelectionTapped(name) {
     let f = selectionFacts(selection ?? [:])
     let p = selectionPresentation(f.canDelete, f.canForward, f.count, f.restriction)
     if name == "sendNow" && headerSelecting() && selection.report != true && selection.canSendNow == true {
-        emit("selection", "sendNow", f.count == 1 ? l10n("Chat.Scheduled.ConfirmNow") : l10n("Chat.Scheduled.ConfirmManyNow", f.count), l10n("Modal.Send"), l10n("UnknownError"))
+        emit("selection", "sendNow")
     }
     let a = selectionAction(name, f.canDelete, p.forwardEnabled, f.canForward, f.restriction)
     if a.kind != "none" && (selection.report != true || a.kind == "cancel") {

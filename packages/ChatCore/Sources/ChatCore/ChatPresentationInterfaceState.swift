@@ -319,6 +319,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         public var isBlocked: Bool?
         public var isNotAccessible = false
         public var hasScheduled = false
+        public var hasPendingSend = false
         public var slowMode: SlowMode?
         public var groupCall: ChatActiveGroupCallInfo?
         public var messageSecretTimeout: CachedPeerAutoremoveTimeout?
@@ -345,7 +346,7 @@ public final class ChatPresentationInterfaceState: Equatable {
             guard arePeersEqual(lhs.peer, rhs.peer), arePeersEqual(lhs.mainPeer, rhs.mainPeer), arePeersEqual(lhs.accountPeer, rhs.accountPeer),
                   lhs.restrictionInfo == rhs.restrictionInfo, lhs.presence == rhs.presence, lhs.threadInfo == rhs.threadInfo, lhs.isGeneralTopicClosed == rhs.isGeneralTopicClosed, lhs.translateState == rhs.translateState,
                   lhs.pinnedMessageId == rhs.pinnedMessageId, lhs.canPinMessage == rhs.canPinMessage, lhs.isBlocked == rhs.isBlocked,
-                  lhs.isNotAccessible == rhs.isNotAccessible, lhs.hasScheduled == rhs.hasScheduled, lhs.slowMode == rhs.slowMode, lhs.groupCall == rhs.groupCall,
+                  lhs.isNotAccessible == rhs.isNotAccessible, lhs.hasScheduled == rhs.hasScheduled, lhs.hasPendingSend == rhs.hasPendingSend, lhs.slowMode == rhs.slowMode, lhs.groupCall == rhs.groupCall,
                   lhs.messageSecretTimeout == rhs.messageSecretTimeout, lhs.allowedReactions == rhs.allowedReactions, lhs.sendAsPeers == rhs.sendAsPeers,
                   lhs.currentSendAsPeerId == rhs.currentSendAsPeerId, lhs.inviteRequestsPending == rhs.inviteRequestsPending, lhs.botMenu == rhs.botMenu,
                   lhs.savedMessageTags == rhs.savedMessageTags, lhs.displaySavedChatsAsTopics == rhs.displaySavedChatsAsTopics,
