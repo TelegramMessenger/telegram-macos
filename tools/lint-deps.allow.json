@@ -608,6 +608,7 @@
   "StoriesUI -> ChatMessageContent": "The story viewer shows the row of reactions of the chat itself instead of through a hook (#3885)",
   "FeatureNavigation -> TelegramMediaImages": "One state and one preview of a video avatar for the profile, Settings and the avatar editor, which read the picture in the helper (#3885)",
   "GalleryUI -> CaptureExclusion": "The viewer hides protected media from captures itself instead of through two hooks (#3885)",
+  "GalleryUI -> TelegramEngineBackend": "Reads the saved GIF list on the account backend for the playback menu",
   "WindowsServicesTests -> PlatformTestSupport": "The import stands under #if os(Windows), where the lint does not look",
   "LockdownDialogs -> LoomTelegramAPI": "Answers the requests of the confirmation slider and Lockdown settings documents itself (#3885)",
   "ModelPreviewUI -> LoomTelegramAPI": "Answers the requests of the 3D model viewer document itself (#3885)",
