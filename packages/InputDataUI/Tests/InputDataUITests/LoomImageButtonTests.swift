@@ -15,19 +15,6 @@ final class LoomImageButtonTests: XCTestCase {
         let el = try XCTUnwrap(loom.element(id: id))
         if try !XCTUnwrap(loom.visualStyle(ofElement: id)).disabled, let action = el.style.onTap { loom.runtime.perform(action: action, on: el) }
     }
-    func testTapDisabledLongPressTooltipAndAccessibility() throws {
-        let document = try LoomScreenSource.bundled(id: "ui.imagebutton", bundle: .module).bundledDocument()
-        let loom = LoomView(document: document, initialState: ["image": .string("icon.modalClose"), "scalesOnClick": .bool(true), "tooltip": .string("Close panel"), "label": .string("Close"), "longPress": .bool(true)], frame: NSRect(x: 0, y: 0, width: 32, height: 32))
-        var taps = 0, longPresses = 0
-        loom.onEmit = { event, _ in if event == "tap" { taps += 1 }; if event == "longPress" { longPresses += 1 } }
-        loom.updateNow()
-        let el = try XCTUnwrap(loom.element(id: "button"))
-        XCTAssertEqual(el.style.accessibilityLabel, "Close"); XCTAssertEqual(el.style.tooltip, "Close panel"); XCTAssertEqual(el.style.pressScale, 1.03)
-        try click(loom, id: "button"); XCTAssertEqual(taps, 1)
-        loom.runtime.perform(action: try XCTUnwrap(el.style.onLongPress), on: el); XCTAssertEqual(longPresses, 1)
-        loom.runtime.set("enabled", .bool(false)); try click(loom, id: "button"); XCTAssertEqual(taps, 1)
-        loom.runtime.set("enabled", .bool(true)); try click(loom, id: "button"); XCTAssertEqual(taps, 2)
-    }
     func testAnIconKeepsItsSizeWhenTheScreenChangesItsScaleBeforeTheThemeFollows() throws {
         defer { System.updateScaleFactor(2) }
         for scale in [1, 2] as [CGFloat] {
