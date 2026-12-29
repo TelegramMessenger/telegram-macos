@@ -48,6 +48,13 @@ test "a person who can receive a gift has the mark and the spoken word of the ac
     expect(transferPeer(["id": "9", "title": "Ivan"], false, false).mark.badge == "")
 }
 
+test "An unavailable recipient explains why confirmation did not open" {
+    set(confirming: true)
+    handle("recipientUnavailable")
+    expect(!confirming)
+    expectCall("ui.info", count: 1)
+}
+
 test "a pasted link offers the person in it" {
     set(recipients: ["ready": true, "frequent": [], "contacts": []], query: "https://t.me/ada")
     expectCall("peers.searchPublic", args: ["@ada"], count: 1)
