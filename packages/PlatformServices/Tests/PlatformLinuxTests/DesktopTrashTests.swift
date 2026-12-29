@@ -316,6 +316,27 @@ final class DesktopTrashTests: XCTestCase {
         XCTAssertFalse(exists(data + "/Trash/files/stay.txt"))
     }
 
+    func testRepeatedSlashesBeforeNonASCIINameDoNotCrash() throws {
+        let missing = try XCTUnwrap(URL(string: "file:///missing//%C3%A9"))
+        let missingResult = recycle(urls: [missing])
+        XCTAssertEqual((missingResult.error as? CocoaError)?.code, .fileNoSuchFile)
+        XCTAssertTrue(missingResult.moved.isEmpty)
+
+        let path = root + "/home/é"
+        try write(path, "hello")
+        let base = URL(fileURLWithPath: root + "/home", isDirectory: false).absoluteString
+        let url = try XCTUnwrap(URL(string: base + "//%C3%A9"))
+        let repeatedData = root + "/missing//é"
+        let repeatedTrash = DesktopTrash(dataDirectory: repeatedData, userID: UInt32(getuid()))
+        var result: (moved: [URL: URL], error: Error?) = ([:], nil)
+        repeatedTrash.recycle([url]) { result = ($0, $1) }
+        XCTAssertNil(result.error)
+        let destination = try XCTUnwrap(result.moved[url])
+        XCTAssertEqual(destination.path, repeatedData + "/Trash/files/é")
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "hello")
+        XCTAssertFalse(exists(path))
+    }
+
     func testLongNamesLeaveRoomForTheInfoSuffix() throws {
         var names = [String(repeating: "n", count: 250) + ".txt"]
         #if os(Linux)
