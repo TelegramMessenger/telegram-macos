@@ -8,9 +8,9 @@ public func privateChannel(_ username: String, context: any AccountContextProtoc
     guard username.hasPrefix(privateTelegramPeerPrefix), let channel = Int64(username.dropFirst(privateTelegramPeerPrefix.count)), channel > 0,
           let id = EnginePeer.Id._optionalInternalFromInt64Value(channel) else { return nil }
     let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: id)
-    return context.account.postbox.transaction { $0.getPeer(peerId) } |> mapToSignal { peer in
+    return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> mapToSignal { peer in
         if let peer {
-            return .single(peer)
+            return .single(peer._asPeer())
         }
         return context.engine.peers.findChannelById(channelId: peerId.id._internalGetInt64Value()) |> map { $0?._asPeer() }
     }
