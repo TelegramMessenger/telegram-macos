@@ -39,7 +39,7 @@ final class FolderSharingUITests: XCTestCase {
         let links = JoinCloudFolderMode.sharedLinks(filter: value, links: [link("second"), link()])
         XCTAssertEqual(links.inviteLinks, [link("second"), link()]); XCTAssertTrue(links.peers.isEmpty); XCTAssertEqual(links.title, "QA"); XCTAssertEqual(links.localFilterId, 10)
 
-        let remove = JoinCloudFolderMode.remove(filter: filter(hasLinks: true), peers: [group(2), group(1)], default: [group(1).id, group(99).id])
+        let remove = JoinCloudFolderMode.remove(filter: filter(hasLinks: true), peers: [.legacyGroup(group(2)), .legacyGroup(group(1))], default: [group(1).id, group(99).id])
         XCTAssertEqual(remove.initialSelection, [group(1).id, group(99).id]); XCTAssertEqual(remove.peers.map(\.id), [group(2).id, group(1).id])
         XCTAssertEqual(folderSharingJoinedChannelIds([.channel(channel(1)), .channel(channel(2, member: false)), .legacyGroup(group(1))]), [channel(1).id])
     }
