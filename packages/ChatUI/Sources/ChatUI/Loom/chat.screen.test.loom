@@ -1475,16 +1475,16 @@ test "ordinary chat opens in place and only returns from active selection" {
     expect(selectionTransition(true) == "" && selectionTransition(false) == "")
 }
 
-test "send scheduled selection now is exclusive to an eligible header and confirms the count" {
+test "send scheduled selection now is exclusive to an eligible header" {
     set(width: 380, stripMetrics: ["headerBand": 54, "tokens": ["selectionInHeader": 1]], doc: ["on": true, "bar": true, "band": 54, "height": 54, "duration": 0])
     handle("headerSelection", args: [["selection": ["count": 1, "canSendNow": true]]])
     expect(element("selection.sendNow").exists && !element("selection.forward").exists && !element("selection.delete").exists)
     tap("selection.sendNow")
-    expectEvent("selection", args: ["sendNow", "Send message now?", "Send", "An error occurred, please try again later."])
+    expectEvent("selection", args: ["sendNow"])
     handle("headerSelection", args: [["selection": ["count": 12, "canSendNow": true, "canDelete": true]]])
     expect(element("selection.sendNow").frame.y == 10 && element("selection.delete").exists)
     tap("selection.sendNow")
-    expectEvent("selection", args: ["sendNow", "Send 12 messages now?", "Send", "An error occurred, please try again later."])
+    expectEvent("selection", args: ["sendNow"], count: 2)
     handle("headerSelection", args: [["selection": ["count": 2, "canDelete": true, "canSendNow": false]]])
     expect(!element("selection.sendNow").exists)
     handle("headerSelection", args: [["selection": ["count": 1, "report": true, "canSendNow": true]]])

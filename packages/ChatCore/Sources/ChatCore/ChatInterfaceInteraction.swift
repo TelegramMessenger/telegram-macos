@@ -1097,40 +1097,49 @@ public final class ChatInteraction {
         update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "@" + addressName + " ")) }
     }
     
-    public func canSendScheduledMessage(_ message: Message) -> Bool {
+    public func canSendScheduledMessage(_ message: Message, allowPaid: Bool = false) -> Bool {
         guard mode == .scheduled, !context.isFrozen, let peer = presentation.peer else { return false }
         return message.id.peerId == peer.id && message.id.namespace == Namespaces.Message.ScheduledCloud
             && message.flags.intersection([.Failed, .Unsent, .Sending]).isEmpty
             && !message.media.contains(where: { $0 is TelegramMediaAction })
-            && !message.attributes.contains(where: { ($0 as? SuggestedPostMessageAttribute)?.amount != nil })
-            && peer.canSendMessage(media: message.media.first, threadData: presentation.threadInfo)
+            && (allowPaid || !message.attributes.contains(where: { ($0 as? SuggestedPostMessageAttribute)?.amount != nil }))
+            && peer.canSendMessage(media: message.media.first, threadData: presentation.threadInfo, cachedData: presentation.cachedData)
     }
 
-    public func selectionMessages(_ ids: Set<MessageId>) -> Signal<([Message], Bool), NoError> {
+    public func selectionMessages(_ ids: Set<MessageId>, allowPaid: Bool = false) -> Signal<([Message], Bool), NoError> {
         let messages = getMessages(Array(ids), false)
         guard mode == .scheduled, !ids.isEmpty else { return messages |> map { ($0, false) } }
         return combineLatest(messages, context.account.pendingUpdateMessageManager.updatingMessageMedia) |> deliverOnMainQueue
         |> map { [weak self] messages, editing in
             let complete = messages.count == ids.count && Set(messages.map(\.id)) == ids
-            return (messages, complete && ids.isDisjoint(with: editing.keys) && messages.allSatisfy { self?.canSendScheduledMessage($0) == true })
+            return (messages, complete && ids.isDisjoint(with: editing.keys) && messages.allSatisfy { self?.canSendScheduledMessage($0, allowPaid: allowPaid) == true })
         }
     }
 
-    public func confirmSendSelectionNow(_ text: String, ok: String, failure: String, targets: Set<MessageId>? = nil) {
+    public func sendScheduledNow(targets: Set<MessageId>? = nil, single: Bool = false, confirmed: Bool = false) {
         let selection = presentation.selectionState?.selectedIds
         guard mode == .scheduled, presentation.reportMode == nil, targets == nil || selection == nil,
-              let ids = targets ?? selection, !ids.isEmpty, targets != nil || presentation.canSendSelectionNow else { return }
-        LoomAppUI.ask(text, title: nil, ok: ok, for: context.window) { [weak self] answer in
-            guard answer.ok, let self, self.presentation.selectionState?.selectedIds == selection else { return }
-            _ = (self.selectionMessages(ids) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] messages, allowed in
-                guard allowed, let self, self.presentation.selectionState?.selectedIds == selection,
-                      targets != nil || self.presentation.canSendSelectionNow, self.presentation.reportMode == nil else { return }
-                if selection != nil { self.update { $0.withoutSelectionState() } }
-                let ordered = messages.sorted { $0.index < $1.index }.map(\.id)
-                _ = (self.context.engine.messages.sendScheduledMessagesNow(messageIds: ordered) |> deliverOnMainQueue)
-                    .start(error: { [weak self] _ in self?.showRestrictionToast(failure) })
-            })
-        }
+              let ids = targets ?? selection, !ids.isEmpty, !single || targets?.count == 1 else { return }
+        _ = (selectionMessages(ids, allowPaid: single) |> take(1)).start(next: { [weak self] messages, allowed in
+            guard let self, self.presentation.selectionState?.selectedIds == selection, self.presentation.reportMode == nil else { return }
+            guard allowed, targets != nil || self.presentation.canSendSelectionNow else { return self.showRestrictionToast(L.unscoped.unknownError) }
+            let state = self.presentation, data = state.cachedData as? CachedChannelData
+            let result = sendPresentationSpec("scheduledSend", [
+                "restricted": .bool((state.peer as? TelegramChannel)?.isRestrictedBySlowmode == true), "boosted": .bool(canBypassChatRestrictions(data)),
+                "confirm": .bool(!single && !confirmed), "processing": .bool(single && !confirmed && messages.first?.pendingProcessingAttribute != nil),
+                "pending": .bool(state.header.hasPendingSend), "until": .int(Int(data?.slowModeValidUntilTimestamp ?? 0)), "now": .int(Int(self.context.timestamp)),
+                "groups": .list(messages.map { $0.groupingKey.map { .string(String($0)) } ?? .null })
+            ])
+            if let question = result?["ask"]?.asString {
+                return LoomAppUI.ask(question, title: result?["title"]?.asString, ok: result?["ok"]?.asString, for: self.context.window) { [weak self] answer in
+                    guard answer.ok, let self, self.presentation.selectionState?.selectedIds == selection else { return }
+                    self.sendScheduledNow(targets: targets, single: single, confirmed: true)
+                }
+            }
+            guard result?["send"] == .bool(true) else { return self.showRestrictionToast(result?["text"]?.asString ?? L.unscoped.unknownError) }
+            if selection != nil { self.update { $0.withoutSelectionState() } }
+            self.context.sayIfRefused(self.context.engine.messages.sendScheduledMessagesNow(messageIds: messages.sorted { $0.index < $1.index }.map(\.id)))
+        })
     }
 
     public func forwardSelectedMessages() {
