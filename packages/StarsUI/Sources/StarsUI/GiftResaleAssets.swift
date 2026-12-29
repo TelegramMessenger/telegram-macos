@@ -101,7 +101,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
         var options = LoomMenuOptions()
         options.images = images.source()
         view.withMenu(options) {
-            _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, pick: { call.send(event, [$0.reply]) })
+            _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, placement: view.value(of: "filterPlacement") ?? .null, pick: { call.send(event, [$0.reply]) })
         }
     }
     func picker(_ event: String, _ request: LoomRecord, _ call: LoomCall) {
