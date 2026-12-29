@@ -11,14 +11,11 @@ public struct RemoteAnimationsDownloadQueue {
     }
 
     public mutating func request(_ names: [String], urgent: Bool) {
-        if urgent {
-            self.pending.removeAll(where: { names.contains($0) })
-            self.pending.insert(contentsOf: names, at: 0)
-        } else {
-            for name in names where !self.pending.contains(name) {
-                self.pending.append(name)
-            }
-        }
+        var seen = Set(urgent ? [] : self.pending)
+        let unique = names.filter { seen.insert($0).inserted }
+        self.pending = urgent
+            ? unique + self.pending.filter { !seen.contains($0) }
+            : self.pending + unique
     }
 
     public mutating func takeAll(where isReady: (String) -> Bool) -> [String] {
