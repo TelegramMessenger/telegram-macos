@@ -53,8 +53,8 @@ final class PaymentWebLockdownTests: XCTestCase {
         XCTAssertEqual(harness.page.closed, 1)
         XCTAssertEqual(harness.decision("https://bank.example/3ds"), [false])
 
-        let meHost = try PaymentPageHarness(verification: true, meUrlHost: "t.me")
-        XCTAssertEqual(meHost.decision("https://t.me/bot"), [false])
+        let meHost = try PaymentPageHarness(verification: true, meUrlHost: "custom.example")
+        XCTAssertEqual(meHost.decision("https://CUSTOM.EXAMPLE/bot"), [false])
         XCTAssertTrue(meHost.session.verified)
         XCTAssertEqual(meHost.changes, ["done"])
     }
