@@ -155,7 +155,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(view.renderPasses, passes)
         let emptyWin = UITestBootstrap.window(size: CGSize(width: 460, height: 300), deferred: false)
         defer { emptyWin.close() }
-        let emptyHost = try historyHost(in: emptyWin, interaction: try resizeConversation(id: 773, title: "Empty").interaction)
+        let emptyHost = try UITestBootstrap.historyHost(resizeConversation(id: 773, title: "Empty").interaction.context, in: emptyWin, size: emptyWin.frame.size).host
         emptyHost.surfaceLayout(frame: NSRect(x: 0, y: 0, width: 520, height: 300), insets: emptyHost.model.contentInsets)
         XCTAssertFalse(emptyHost.hasPendingDrawnResizeRefresh)
     }
