@@ -171,3 +171,45 @@ test "closing after the theme reply stops the delayed close" {
     advance(100)
     expectCall("ui.done", count: 0)
 }
+
+test "a changed title or link counts as unsaved until it is saved" {
+    scenario("lateSave")
+    expect(!hasDraft())
+    set(data: ["ready": true, "title": "Studio", "slug": "studio", "revision": 0])
+    handle("change", args: ["data"])
+    expect(!hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 0)
+    type("input_title", " West")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    set(title: "Studio")
+    expect(!hasDraft())
+    type("input_slug", "link")
+    expect(hasDraft())
+    handle("primary")
+    advance(499)
+    expect(button.loading && hasDraft())
+    advance(1)
+    expect(!hasDraft())
+    advance(200)
+    expectCall("ui.done", count: 1)
+}
+
+test "a title that could not be saved stays unsaved" {
+    scenario("saveFails")
+    set(data: ["ready": true, "title": "Studio", "slug": "studio", "revision": 0])
+    handle("change", args: ["data"])
+    type("input_title", " West")
+    handle("primary")
+    expect(!button.loading && hasDraft())
+}
+
+test "a chosen color file counts as unsaved until it is saved" {
+    set(data: ["ready": true, "title": "Studio", "slug": "studio", "revision": 0])
+    handle("change", args: ["data"])
+    set(data: ["ready": true, "title": "Studio", "slug": "studio", "revision": 1])
+    handle("change", args: ["data"])
+    expect(hasDraft())
+    handle("primary")
+    expect(!hasDraft())
+}
