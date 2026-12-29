@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from calls import DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, add_jobs_argument, copy, digests, finish, own_files, pinned, run, unpack
+from calls import DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, add_jobs_argument, copy, digests, finish, libraries_present, own_files, pinned, run, unpack
 import stamp
 
 WINDOWS = HERE / "windows"
@@ -337,7 +337,8 @@ def main():
     if " " in str(output):
         sys.exit("choose a folder without spaces, configure and the compiler flags can't hold them")
     built = digests(tuple(RECIPES), own_files(LINUX_ONLY), arch)
-    if stamp.is_current(output, output / "SHA256SUMS", *built):
+    complete = libraries_present(output)
+    if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
     environment = clean_environment(output, visual_studio(arch, options.msvc_version) if options.msvc_version else visual_studio(arch))
     environment["PATH"] = swift_first(environment["PATH"])
@@ -348,7 +349,7 @@ def main():
     zlib_library = zlib(environment["PATH"], arch)
     started = time.monotonic()
     known = {"arch": arch, "jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "zlib": WINDOWS.as_posix()}
-    if stamp.only_last_changed(output, output / "build/calls", *built):
+    if complete and stamp.only_last_changed(output, output / "build/calls", *built):
         (output / stamp.UNFINISHED).touch()
         build_calls(output, known, environment)
         return finish(output, arch, started, built)
