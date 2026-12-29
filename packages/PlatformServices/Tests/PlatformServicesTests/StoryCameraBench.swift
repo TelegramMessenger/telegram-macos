@@ -20,6 +20,8 @@ class StoryCameraBench {
         let inputs: [Input]
         var chosen: String?
         var willOpenMicrophone: () -> Void = {}
+        var openMicrophone: ((Int, @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone)?
+        let starts = Locked(0)
 
         init(_ inputs: [Input]) { self.inputs = inputs }
 
@@ -31,8 +33,10 @@ class StoryCameraBench {
         func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
         func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
         func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
+            var index = 0
+            starts.change { $0 += 1; index = $0 }
             willOpenMicrophone()
-            return try sound.startMicrophone(uniqueID: uniqueID, on: queue, handler)
+            return try openMicrophone?(index, handler) ?? sound.startMicrophone(uniqueID: uniqueID, on: queue, handler)
         }
     }
 
@@ -97,6 +101,14 @@ class StoryCameraBench {
         recorder.onFinished = { [weak self] in self?.results.append(($0, $1)) }
     }
 
+    static func running(_ inputs: [Input] = [Input("front")], chosen: String? = nil, preferred: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false, started: Bool = true, audio: Bool = false) -> StoryCameraBench {
+        let bench = StoryCameraBench(inputs, chosen: chosen)
+        bench.configure(preferred: preferred, allowsAudio: allowsAudio, recordsVideoNote: recordsVideoNote)
+        if started { bench.start() }
+        if audio { bench.addAudio() }
+        return bench
+    }
+
     func makeSession(_ id: String) -> HeadlessCameraSession? {
         guard !broken.contains(id), let session = HeadlessCameraSession(width: frameSize.width, height: frameSize.height, permissions: permissions) else { return nil }
         sessions.append((id, session))
@@ -126,6 +138,7 @@ class StoryCameraBench {
     @discardableResult func start() -> Bool { queue.sync { camera.startRunning() } }
     func addAudio() { queue.sync { camera.ensureAudioInput(allowsAudio: true) } }
     func record(_ seconds: Double = 60) { queue.sync { recorder.record(maximumDuration: seconds) } }
+    func recordFirstFrame(_ seconds: Double = 60, after milliseconds: Int64 = 1) { record(seconds); frame(after: milliseconds) }
     func stop() { queue.sync { recorder.stop() } }
     func drain() { (0 ..< 3).forEach { _ in queue.sync {} } }
 
