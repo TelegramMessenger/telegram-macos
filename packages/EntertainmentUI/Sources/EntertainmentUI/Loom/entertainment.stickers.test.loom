@@ -368,6 +368,15 @@ test "search pack actions follow installation state and block pending taps" {
     expectCall("stickers.installSet", args: ["a"])
 }
 
+test "a found pack that was removed offers Add again" {
+    set(query: "cat", search: ["request": "cat", "found": [["packId": "b", "title": "Kittens", "count": 9, "installed": true, "items": [["id": "2", "premium": false]]]]])
+    tap("packAction.found.b")
+    advance(25)
+    expect(!state("search").found[0].installed)
+    tap("packAction.found.b")
+    expectCall("stickers.installSet", args: ["b"])
+}
+
 test "a found pack that can't be added says so and gives Add back" {
     scenario("addFails")
     set(query: "cat", search: ["request": "cat", "found": [["packId": "a", "title": "Cats", "count": 8, "installed": false, "items": [["id": "1", "premium": false]]]]])
