@@ -1161,6 +1161,7 @@ dependencies = [
  "telegram-webp-writer",
  "telegram-widget-render-wire",
  "telegram-windows-clipboard",
+ "telegram-windows-capture-devices",
  "telegram-zip-archive",
  "update-delta",
  "video-captions",

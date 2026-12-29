@@ -45,6 +45,7 @@ telegram-speech-features = { path = "../speech-features" }
 telegram-jpeg-writer = { path = "../jpeg-writer" }
 telegram-clipboard-pictures = { path = "../clipboard-pictures" }
 telegram-windows-clipboard = { path = "../windows-clipboard" }
+telegram-windows-capture-devices = { path = "../windows-capture-devices" }
 telegram-assistant-motion = { path = "../assistant-motion" }
 telegram-sticker-colors = { path = "../sticker-colors" }
 telegram-document-records = { path = "../document-records" }

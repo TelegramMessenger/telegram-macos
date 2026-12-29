@@ -37,6 +37,7 @@ mod drawn_effects;
 mod speech_features;
 mod clipboard_pictures;
 mod windows_clipboard;
+mod windows_capture_devices;
 mod assistant_motion;
 mod sticker;
 mod document_records;
@@ -198,6 +199,9 @@ loom_bridge::border! {
     answer telegram_clipboard_write_html = windows_clipboard::write_html;
     answer telegram_clipboard_write_files = windows_clipboard::write_files;
     answer telegram_clipboard_read_files = windows_clipboard::read_files;
+    answer telegram_windows_capture_audio = windows_capture_devices::audio;
+    answer telegram_windows_capture_cameras = windows_capture_devices::cameras;
+    answer telegram_windows_capture_sample_rate = windows_capture_devices::sample_rate;
     answer telegram_sticker_open = sticker::open;
     answer telegram_sticker_prepare = sticker::prepare;
     answer telegram_document_records_cards = document_records::contact_cards;
