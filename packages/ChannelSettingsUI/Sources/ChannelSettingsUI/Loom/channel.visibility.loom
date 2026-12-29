@@ -11,6 +11,7 @@ import shared from "./channel.shared.loom"
 import navigate
 import peers
 import ui
+import counts from "telegram:counts"
 import usernames from "telegram:usernames"
 import removals from "telegram:removals"
 
@@ -452,7 +453,7 @@ component PermanentLink(link, short, pending) {
                         for id in data.joined key id { Avatar(image: "peer:" + id, size: 30) }
                     }
                 }
-                if link != nil { LinkJoinedCount(text: l10n("InviteLink.JoinedNew_other", people), active: people > 0).id("linkJoined") }
+                if link != nil { LinkJoinedCount(text: counts.grouped(l10n("InviteLink.JoinedNew_other", people), people), active: people > 0).id("linkJoined") }
             }.justify(.center).pixelCenter().padding(top: 12).frame(height: 42).fillWidth()
                 .id("linkUsage").onTap { emit("openLinkUsage") }
         }
