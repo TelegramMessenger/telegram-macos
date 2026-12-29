@@ -244,3 +244,10 @@ test "an earlier year slides in from the left and a later one from the right" {
     handle("yearPicked", args: [2025])
     expect(displayYear == 2025 && displayMonth == 2 && transitionDirection == "pushFromRight")
 }
+
+test "the left and right keys turn the calendar page" {
+    handle("key", args: ["left"])
+    expect(displayYear == 2026 && displayMonth == 1)
+    handle("key", args: ["right"])
+    expect(displayYear == 2026 && displayMonth == 2)
+}
