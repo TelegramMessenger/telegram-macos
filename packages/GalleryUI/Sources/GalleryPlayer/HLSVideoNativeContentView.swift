@@ -358,7 +358,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
     }
 
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
-        player.actionAtEnd = value.chunkAction
+        player.actionAtEnd = value
     }
 
     func setBaseRate(_ baseRate: Double) {

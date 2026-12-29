@@ -28,7 +28,7 @@ extension MediaPlayer: GalleryMediaBackend {
 extension ChunkMediaPlayerV2: GalleryMediaBackend {
     public func seek(_ timestamp: Double) { seek(timestamp: timestamp, play: nil) }
     public func seek(_ timestamp: Double, play: Bool) { seek(timestamp: timestamp, play: play) }
-    public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value.chunkAction }
+    public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value }
     public func setVolume(_ value: Float) { setVolume(volume: value) }
 }
 
