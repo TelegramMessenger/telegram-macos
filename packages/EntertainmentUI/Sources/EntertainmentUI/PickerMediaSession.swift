@@ -6,7 +6,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -43,7 +42,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
             update(.null)
             return {}
         }
-        let saved = PickerEmojiData.orderedMedia(context.account.postbox, listId: Namespaces.OrderedItemList.CloudRecentGifs)
+        let saved = PickerEmojiData.orderedMedia(context.engine, listId: Namespaces.OrderedItemList.CloudRecentGifs)
         return (saved |> deliverOnMainQueue).start(next: { [weak self] entries in
             var page = AnimationPage()
             for entry in entries { page.append(entry.media._parse(), type: "gif", photo: false, media: true) }
