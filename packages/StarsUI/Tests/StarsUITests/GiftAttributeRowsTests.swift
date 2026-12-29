@@ -11,7 +11,8 @@ final class GiftAttributeRowsTests: XCTestCase {
         let rows = transferAttributeRows(gift: sampleGift(), includeValue: true)
         XCTAssertEqual(rows.map(\.title), ["Backdrop", "Model", "Symbol"])
         XCTAssertEqual(rows.map(\.value), ["Sky", "Bird", "Leaf"])
-        XCTAssertEqual(rows.compactMap { $0.badge?.text }, ["legendary", "<0.1%", "1.7%"])
+        let numbers = [0.1, 1.7].map { String(format: "%.1f", locale: SystemLanguage.formats, $0) }
+        XCTAssertEqual(rows.compactMap { $0.badge?.text }, ["legendary", "<" + numbers[0] + "%", numbers[1] + "%"])
         XCTAssertEqual(rows.map { $0.badge?.color == nil }, [false, true, true])
     }
 
@@ -19,8 +20,10 @@ final class GiftAttributeRowsTests: XCTestCase {
     func testRarityHasTheDecimalMarkOfTheRegion() {
         EnglishCatalog.install()
         defer { SystemLanguage.refresh() }
-        SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"], formats: "de-DE"))
-        XCTAssertEqual(transferAttributeRows(gift: sampleGift(), includeValue: true).compactMap { $0.badge?.text }, ["legendary", "<0,1%", "1,7%"])
+        for (region, badges) in [("en-US", ["legendary", "<0.1%", "1.7%"]), ("de-DE", ["legendary", "<0,1%", "1,7%"])] {
+            SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"], formats: region))
+            XCTAssertEqual(transferAttributeRows(gift: sampleGift(), includeValue: true).compactMap { $0.badge?.text }, badges, region)
+        }
     }
     #endif
 

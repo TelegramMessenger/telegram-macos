@@ -6,7 +6,8 @@ import InAppSettings
 import TelegramMedia
 import TelegramMediaImages
 import ChatModeTypes
-import FoundationUtils; import PlatformServices
+import FoundationUtils
+import PlatformServices
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -240,19 +241,17 @@ public enum ChatHistoryEntry: Equatable, ValueComparable {
     }
 
     public var firstMessage: EngineRawMessage? {
-        switch self {
-        case let .MessageEntry(message, _, _, _, _, _, _): return message
-        case let .groupedPhotos(entries, _): return entries.first?.message
-        default: return nil
+        if case let .groupedPhotos(entries, _) = self {
+            return entries.first?.message
         }
+        return message
     }
 
     public var messages: [EngineRawMessage] {
-        switch self {
-        case let .MessageEntry(message, _, _, _, _, _, _): return [message]
-        case let .groupedPhotos(entries, _): return entries.compactMap(\.message)
-        default: return []
+        if case let .groupedPhotos(entries, _) = self {
+            return entries.compactMap(\.message)
         }
+        return message.map { [$0] } ?? []
     }
 
     public var autoplayMedia: AutoplayMediaPreferences {
@@ -648,16 +647,14 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
             }
         }
         for case let dice as TelegramMediaDice in message.media {
-            if let gameOutcome = dice.gameOutcome {
-                if gameOutcome.tonAmount > 0 {
-                    let ton = String(format: "%.2f", locale: SystemLanguage.formats, Double(gameOutcome.tonAmount) / 1_000_000_000)
-                    let text = (message.author.map { $0.id != accountPeerId } ?? false)
-                        ? L.chatHistory.diceWonOther(message.author!.compactDisplayTitle, ton)
-                        : L.chatHistory.diceWonYou(ton)
-                    appendNotice(for: message, text: text, notice: .diceOutcome, stableIdOffset: UInt32(Int32.max - 1))
-                }
-                break
-            }
+            guard let outcome = dice.gameOutcome else { continue }
+            guard outcome.tonAmount > 0 else { break }
+            let ton = String(format: "%.2f", locale: SystemLanguage.formats, Double(outcome.tonAmount) / 1_000_000_000)
+            let text = message.author.flatMap { author in
+                author.id != accountPeerId ? L.chatHistory.diceWonOther(author.compactDisplayTitle, ton) : nil
+            } ?? L.chatHistory.diceWonYou(ton)
+            appendNotice(for: message, text: text, notice: .diceOutcome, stableIdOffset: UInt32(Int32.max - 1))
+            break
         }
         if !message.attributes.isEmpty, let attr = message.suggestPostAttribute {
             let text = "post_suggest:\(attr.amount?.amount.value ?? 0):\(attr.timestamp ?? 0):\(attr.amount?.currency.stringValue ?? XTR)"
