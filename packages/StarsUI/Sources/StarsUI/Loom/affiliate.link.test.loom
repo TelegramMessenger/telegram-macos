@@ -14,6 +14,13 @@ test "the recipient pill opens the menu and a pick connects" {
     expect(recipient().id == "2002")
 }
 
+test "The new recipient gets the terms of the returned link" {
+    set(commission: 250, months: 3)
+    handle("recipientPicked", args: ["2002"])
+    expect(recipient().id == "2002")
+    expect(commission == 150 && months == 12)
+}
+
 test "a single recipient has no menu and no participants badge" {
     scenario("single")
     expect(!element("participants").exists)
