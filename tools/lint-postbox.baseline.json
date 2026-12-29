@@ -21,7 +21,7 @@
  "packages/ChatHistoryModel:tests": 13,
  "packages/ChatInputPanel": 18,
  "packages/ChatInputPanel:tests": 2,
- "packages/ChatListUI": 36,
+ "packages/ChatListUI": 30,
  "packages/ChatListUI:tests": 11,
  "packages/ChatMessageContent": 21,
  "packages/ChatMessageContent:tests": 2,

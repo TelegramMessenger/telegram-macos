@@ -1,5 +1,5 @@
 import Foundation
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import LoomCore
@@ -15,14 +15,14 @@ public enum PopularItemType: Hashable {
         case (.savedMessages, .savedMessages): return true
         case let (.articles(left), .articles(right)): return left == right
         case let (.peer(left, leftBadge, leftActive), .peer(right, rightBadge, rightActive)):
-            return left.isEqual(right) && leftBadge == rightBadge && leftActive == rightActive
+            return left == right && leftBadge == rightBadge && leftActive == rightActive
         default: return false
         }
     }
 
-    case savedMessages(Peer)
+    case savedMessages(EnginePeer)
     case articles(Int32)
-    case peer(Peer, UnreadSearchBadge?, Bool)
+    case peer(EnginePeer, UnreadSearchBadge?, Bool)
 }
 
 func popularPeerMenu(for type: PopularItemType, context: any AccountContextProtocol) -> Signal<ChatListRowMenu?, NoError> {
@@ -31,7 +31,7 @@ func popularPeerMenu(for type: PopularItemType, context: any AccountContextProto
         let remove = SearchPeerMenuRemoval(kind: "popular", perform: {
             _ = context.engine.peers.removeRecentPeer(peerId: peer.id).start()
         })
-        return searchPeerMenu(peer: peer, context: context, remove: remove)
+        return searchPeerMenu(peer: peer._asPeer(), context: context, remove: remove)
     case let .savedMessages(peer):
         return searchPeerReadFacts(context: context, peerId: peer.id) |> map { facts -> ChatListRowMenu? in
             var record = facts

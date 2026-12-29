@@ -3,7 +3,6 @@ import PlatformServices
 import SwiftSignalKit
 import ColorPalette
 import Foundation; import FoundationUtils
-import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramMedia
@@ -25,7 +24,7 @@ struct PeerListActions {
     let navigationBarLeftPosition:()->CGFloat
     let contextMenu:()->ChatListRowMenu
     let selectSearchTag:(PeerListState.SelectedSearchTag)->Void
-    let setPeerAsTag:(Peer?)->Void
+    let setPeerAsTag:(EnginePeer?)->Void
 }
 
 public final class PeerListPane: LoomScreenLibrary {
@@ -96,7 +95,7 @@ public final class PeerListPane: LoomScreenLibrary {
     private var downloads: DownloadsControl?
     private var visibleRemovalUndo: PendingChatRemovalToast?
     private var dockScreen: LoomEmbeddedScreen?
-    private var forum: (peerId: PeerId, caption: Value)?
+    private var forum: (peerId: EnginePeer.Id, caption: Value)?
 
     var scrolledAway: Bool = false {
         didSet {
@@ -166,7 +165,7 @@ public final class PeerListPane: LoomScreenLibrary {
     private var loomFolders: ChatListLoomFolders?
 
     public var openProxy: (() -> Void)?
-    public var openCurrentProfile:((PeerId)->Void)? = nil
+    public var openCurrentProfile:((EnginePeer.Id)->Void)? = nil
     public var openStatus: ((LoomView, String) -> Void)?
 
     private static var skinNotifications: [Notification.Name] {

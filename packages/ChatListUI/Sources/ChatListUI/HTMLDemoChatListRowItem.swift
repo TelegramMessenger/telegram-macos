@@ -1,6 +1,5 @@
 import Foundation
 import LoomUI
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -19,7 +18,7 @@ final class HTMLDemoChatListRowItem: ChatListRowItem {
         return .single([])
     }
 
-    static func previewMessages(_ chat: HTMLDemoChat) -> [Message] {
+    static func previewMessages(_ chat: HTMLDemoChat) -> [EngineMessage] {
         ChatListSyntheticPreview.messages(peer: chat.peer, text: chat.previewText, timestamp: Int32(Date().timeIntervalSince1970))
     }
 }
