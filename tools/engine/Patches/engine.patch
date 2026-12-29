@@ -1898,7 +1898,7 @@
  
 -    public func combinedView(keys: [PostboxViewKey]) -> Signal<CombinedView, NoError> {
 -        return Signal { subscriber in
-+    public func combinedView(keys: [PostboxViewKey], goesFirst: Bool = false) -> Signal<CombinedView, NoError> {
++    public func combinedView(keys: [PostboxViewKey], keepsTurn: Bool = false) -> Signal<CombinedView, NoError> {
 +        let view = Signal<CombinedView, NoError> { subscriber in
              let disposable = MetaDisposable()
  
@@ -1907,7 +1907,7 @@
  
              return disposable
          }
-+        return goesFirst ? self.first(view) : view
++        return keepsTurn ? view : self.first(view)
      }
  
      public func installStoreMessageAction(peerId: PeerId, _ f: @escaping ([StoreMessage], Transaction) -> Void) -> Disposable {
@@ -3064,6 +3064,26 @@
      return Md5Hash(data: hashData)
  }
  
+@@ -515,7 +513,7 @@
+ 
+ func synchronizeSavedMessageTags(postbox: Postbox, network: Network, peerId: PeerId, threadId: Int64?, force: Bool) -> Signal<Never, NoError> {
+     let key: PostboxViewKey = .pendingMessageActions(type: .updateReaction)
+-    let waitForApplySignal: Signal<Never, NoError> = postbox.combinedView(keys: [key])
++    let waitForApplySignal: Signal<Never, NoError> = postbox.combinedView(keys: [key], keepsTurn: true)
+     |> map { views -> Bool in
+         guard let view = views.views[key] as? PendingMessageActionsView else {
+             return false
+--- a/Sources/TelegramCore/State/ManagedSynchronizeGroupMessageStats.swift
++++ b/Sources/TelegramCore/State/ManagedSynchronizeGroupMessageStats.swift
+@@ -180,7 +180,7 @@
+ /// path's view runs each, then one outcome: a failure if any group's request failed (its flag kept), else a refusal if
+ /// any was refused, else answered (nothing flagged: answered with no request).
+ func synchronizeArchiveStatsOnce(postbox: Postbox, network: Network) -> Signal<RefreshOutcome, NoError> {
+-    return postbox.combinedView(keys: [.synchronizeGroupMessageStats])
++    return postbox.combinedView(keys: [.synchronizeGroupMessageStats], keepsTurn: true)
+     |> take(1)
+     |> map { views -> [PeerGroupAndNamespace] in
+         let view = views.views[.synchronizeGroupMessageStats] as? SynchronizeGroupMessageStatsView
 --- a/Sources/TelegramCore/State/PendingMessageManager.swift
 +++ b/Sources/TelegramCore/State/PendingMessageManager.swift
 @@ -1182,6 +1182,17 @@
@@ -3084,6 +3104,17 @@
                      |> deliverOn(self.queue)).start(next: { [weak self] next in
                          if let strongSelf = self {
                              assert(strongSelf.queue.isCurrent())
+--- a/Sources/TelegramCore/State/SavedMessageTags.swift
++++ b/Sources/TelegramCore/State/SavedMessageTags.swift
+@@ -135,7 +135,7 @@
+ func managedSynchronizeSavedMessageTags(postbox: Postbox, network: Network, accountPeerId: PeerId) -> Signal<Never, NoError> {
+     let poll = Signal<Never, NoError> { subscriber in
+         let key: PostboxViewKey = .pendingMessageActions(type: .updateReaction)
+-        let waitForApplySignal: Signal<Never, NoError> = postbox.combinedView(keys: [key])
++        let waitForApplySignal: Signal<Never, NoError> = postbox.combinedView(keys: [key], keepsTurn: true)
+         |> map { views -> Bool in
+             guard let view = views.views[key] as? PendingMessageActionsView else {
+                 return false
 --- a/Sources/TelegramCore/State/Serialization.swift
 +++ b/Sources/TelegramCore/State/Serialization.swift
 @@ -281,10 +281,10 @@
@@ -3359,7 +3390,7 @@
                  }
              }
 -            return self.postbox.combinedView(keys: Array(keys))
-+            return self.postbox.combinedView(keys: Array(keys), goesFirst: !self.keepsTurn)
++            return self.postbox.combinedView(keys: Array(keys), keepsTurn: self.keepsTurn)
              |> map { views -> [Any] in
                  var results: [Any] = []
  
@@ -3525,6 +3556,26 @@
  
      func pollContext(for postbox: Postbox, create: Bool) -> PeerStoryPollContext? {
          self.lock.lock()
+--- a/Sources/TelegramCore/TelegramEngine/Messages/StoryListContext.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/StoryListContext.swift
+@@ -342,7 +342,7 @@
+             if self.taskState.isRefreshScheduled {
+                 self.isLoading = true
+                 
+-                self.stateDisposable = (postbox.combinedView(keys: [PostboxViewKey.storiesState(key: .subscriptions(subscriptionsKey))])
++                self.stateDisposable = (postbox.combinedView(keys: [PostboxViewKey.storiesState(key: .subscriptions(subscriptionsKey))], keepsTurn: true)
+                 |> take(1)
+                 |> deliverOn(self.queue)).start(next: { [weak self] views in
+                     guard let `self` = self else {
+@@ -364,7 +364,7 @@
+             } else if self.taskState.isLoadMoreScheduled {
+                 self.isLoading = true
+                 
+-                self.stateDisposable = (postbox.combinedView(keys: [PostboxViewKey.storiesState(key: .subscriptions(subscriptionsKey))])
++                self.stateDisposable = (postbox.combinedView(keys: [PostboxViewKey.storiesState(key: .subscriptions(subscriptionsKey))], keepsTurn: true)
+                 |> take(1)
+                 |> deliverOn(self.queue)).start(next: { [weak self] views in
+                     guard let `self` = self else {
 --- a/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
 @@ -997,7 +997,6 @@
@@ -3558,6 +3609,17 @@
              return .generic
          }
          |> mapToSignal { result -> Signal<CreateGroupResult?, CreateGroupError> in
+--- a/Sources/TelegramCore/TelegramEngine/Peers/RecentPeers.swift
++++ b/Sources/TelegramCore/TelegramEngine/Peers/RecentPeers.swift
+@@ -249,7 +249,7 @@
+ }
+ 
+ func _internal_recentlyUsedInlineBots(postbox: Postbox) -> Signal<[(Peer, Double)], NoError> {
+-    return postbox.combinedView(keys: [.orderedItemList(id: Namespaces.OrderedItemList.CloudRecentInlineBots)])
++    return postbox.combinedView(keys: [.orderedItemList(id: Namespaces.OrderedItemList.CloudRecentInlineBots)], keepsTurn: true)
+         |> take(1)
+         |> mapToSignal { view -> Signal<[(Peer, Double)], NoError> in
+             return postbox.transaction { transaction -> [(Peer, Double)] in
 --- a/Sources/TelegramCore/TelegramEngine/Peers/TelegramEnginePeers.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Peers/TelegramEnginePeers.swift
 @@ -358,9 +358,9 @@
