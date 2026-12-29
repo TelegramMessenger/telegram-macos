@@ -3,7 +3,6 @@ import ContentDigest
 import Foundation
 import InputDataUI
 import LoomCompiler
-import LoomCore
 import LoomTelegram
 import LoomUI
 import LoomUpdates

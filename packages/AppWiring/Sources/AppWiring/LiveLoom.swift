@@ -1,7 +1,6 @@
 #if DEBUG
 import Foundation
 import InputDataUI
-import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomTools
@@ -16,12 +15,16 @@ public enum LiveLoom {
         guard let root = checkout() else { return nil }
         let prelude = root.appendingPathComponent(LoomPrelude.repositoryPath), families = root.appendingPathComponent(LoomPrelude.familiesRepositoryPath, isDirectory: true)
         let catalog = root.appendingPathComponent(LoomTelegramLibraries.repositoryPath), texts = root.appendingPathComponent("Telegram-Mac")
+        let libraries = LoomTelegramLibraries.registry()
+        libraries.declare(TelegramReadLibrary.declaration)
         let registry = LoomLiveRegistry(root: root, prelude: LoomPrelude.telegram, preludePath: LoomPrelude.repositoryPath, preludeFamiliesPath: LoomPrelude.familiesRepositoryPath,
-                                        libraries: declared(LoomTelegramLibraries.registry()), readPrelude: {
+                                        libraries: libraries, readPrelude: {
             (try? String(contentsOf: prelude, encoding: .utf8)).map { LoomPrelude.expand(LoomPrelude.assemble($0, families: families)) }
         }, librariesPath: LoomTelegramLibraries.repositoryPath, readLibraries: {
             do {
-                return declared(try LoomTelegramLibraries.registry(catalog: Data(contentsOf: catalog)))
+                let libraries = try LoomTelegramLibraries.registry(catalog: Data(contentsOf: catalog))
+                libraries.declare(TelegramReadLibrary.declaration)
+                return libraries
             } catch {
                 NSLog("Loom checkout %@: %@", LoomTelegramLibraries.repositoryPath, String(describing: error))
                 return nil
@@ -32,11 +35,6 @@ public enum LiveLoom {
         LoomScreenResolver.developmentPrelude = { registry.prelude }
         LoomModalChromeLiveReload.install()
         return registry
-    }
-
-    private static func declared(_ libraries: LoomLibraries) -> LoomLibraries {
-        libraries.declare(TelegramReadLibrary.declaration)
-        return libraries
     }
 
     private static func checkout() -> URL? {

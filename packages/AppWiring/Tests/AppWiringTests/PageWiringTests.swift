@@ -21,7 +21,6 @@ import Localization
 @testable import LockdownDialogs
 import LoomCompiler
 import LoomCore
-import LoomNavigation
 import LoomTelegramAPI
 import LoomUI
 import LottiePlayer

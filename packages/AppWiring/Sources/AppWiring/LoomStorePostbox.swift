@@ -1,6 +1,5 @@
 import Foundation
 import InputDataUI
-import LoomCore
 import LoomStore
 import PlatformServices
 import Postbox
@@ -86,7 +85,7 @@ public func installLoomStoreHooks() {
     }
 }
 
-private final class LoomStoreLibraryHolder {
-    let libraries: LoomLibraries
-    init(_ libraries: LoomLibraries) { self.libraries = libraries }
+private final class LoomStoreLibraryHolder<Libraries> {
+    let libraries: Libraries
+    init(_ libraries: Libraries) { self.libraries = libraries }
 }

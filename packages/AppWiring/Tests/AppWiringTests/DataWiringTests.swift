@@ -97,7 +97,7 @@ final class DataWiringTests: WiringTestCase {
         let stop = page.observe(try XCTUnwrap(LoomReadRequest(.discovery, ["", false])), call, backend) { if case let .record(answer) = $0.value { recent = answer["recent"]?.asList } }
         defer { stop?() }
         waitUntil("The recent chat is offered") { if case let .record(row) = recent?.first { row["title"] == "Anna Lee" } else { false } }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("The hidden chat is gone") { recent == [] }
     }
 
