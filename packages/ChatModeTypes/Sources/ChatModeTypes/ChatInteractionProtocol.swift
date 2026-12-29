@@ -1,7 +1,6 @@
 import AppAnalytics; import ChatInputText; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramUtils
 
@@ -21,18 +20,18 @@ public struct ChatStickerPresentation {
 }
 
 public protocol ChatInteractionProtocol: AnyObject {
-    var peerId: PeerId { get }
-    var peer: Peer? { get }
+    var peerId: EnginePeer.Id { get }
+    var peer: EngineRawPeer? { get }
     var activitySpace: PeerActivitySpace { get }
     var interactionContext: any AccountContextProtocol { get }
-    var presentationPeer: Peer? { get }
-    var presentationCachedData: (any CachedPeerData)? { get }
+    var presentationPeer: EngineRawPeer? { get }
+    var presentationCachedData: (any EngineCachedPeerData)? { get }
     var presentationSlowMode: SlowMode? { get }
     var presentationCanSchedule: Bool { get }
     var presentationIsNormalState: Bool { get }
     var appendAttributedText: (Updated_ChatTextInputState) -> Void { get }
     var showEmojiUseTooltip: () -> Void { get }
-    func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?)
+    func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: EngineItemCollectionId?)
     @discardableResult func appendText(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>?) -> Range<Int>
     @discardableResult func appendTextObserved(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>?, analyticsContext: AnalyticsContext) -> Range<Int>
     func sendFile(_ file: TelegramMediaFile, silent: Bool, scheduled: Bool, analyticsContext: AnalyticsContext)
@@ -44,7 +43,7 @@ public protocol ChatInteractionProtocol: AnyObject {
 }
 
 public protocol ChatSendFlight: AnyObject {
-    func launch(from view: LoomPlatformView, _ layer: LoomHostLayer?, mediaId: MediaId)
+    func launch(from view: LoomPlatformView, _ layer: LoomHostLayer?, mediaId: EngineMedia.Id)
     func launch(from view: LoomView, rect: CGRect)
 }
 
@@ -72,8 +71,8 @@ public extension ChatPane {
 }
 
 public protocol PollChatInteraction: ChatInteractionProtocol {
-    func sendPoll(_ media: Media, caption: ChatTextInputState, sent: @escaping () -> Void)
-    func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption, answered: @escaping (Bool) -> Void)
+    func sendPoll(_ media: EngineRawMedia, caption: ChatTextInputState, sent: @escaping () -> Void)
+    func appendPollOption(_ messageId: EngineMessage.Id, _ option: TelegramMediaPollOption, answered: @escaping (Bool) -> Void)
 }
 
 public protocol LocationChatInteraction: ChatInteractionProtocol {

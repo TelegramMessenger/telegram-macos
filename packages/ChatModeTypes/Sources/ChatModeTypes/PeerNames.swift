@@ -1,14 +1,13 @@
 import AppAnalytics
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramLinks
 
-public func privateChannel(_ username: String, context: any AccountContextProtocol) -> Signal<Peer?, NoError>? {
+public func privateChannel(_ username: String, context: any AccountContextProtocol) -> Signal<EngineRawPeer?, NoError>? {
     guard username.hasPrefix(privateTelegramPeerPrefix), let channel = Int64(username.dropFirst(privateTelegramPeerPrefix.count)), channel > 0,
-          let id = PeerId._optionalInternalFromInt64Value(channel) else { return nil }
-    let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: id)
+          let id = EnginePeer.Id._optionalInternalFromInt64Value(channel) else { return nil }
+    let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: id)
     return context.account.postbox.transaction { $0.getPeer(peerId) } |> mapToSignal { peer in
         if let peer {
             return .single(peer)
@@ -21,7 +20,7 @@ public func namedPeer(_ username: String, context: any AccountContextProtocol, r
     context.engine.peers.resolvePeerByName(name: username, referrer: referrer) |> filter { $0 != .progress } |> map { $0.result }
 }
 
-public func resolveUsername(username: String, context: any AccountContextProtocol) -> Signal<Peer?, NoError> {
+public func resolveUsername(username: String, context: any AccountContextProtocol) -> Signal<EngineRawPeer?, NoError> {
     if username.hasPrefix(privateTelegramPeerPrefix) {
         guard let peerSignal = privateChannel(username, context: context) else {
             return .single(nil)
@@ -36,7 +35,7 @@ public func resolveUsername(username: String, context: any AccountContextProtoco
     return namedPeer(username, context: context) |> map { $0?._asPeer() } |> deliverOnMainQueue
 }
 
-public func installAttachMenuBot(context: any AccountContextProtocol, peer: Peer, analyticsContext: AnalyticsContext) -> Signal<Bool, AddBotToAttachMenuError> {
+public func installAttachMenuBot(context: any AccountContextProtocol, peer: EngineRawPeer, analyticsContext: AnalyticsContext) -> Signal<Bool, AddBotToAttachMenuError> {
     Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
         .preservingPresentation(context.engine.messages.addBotToAttachMenu(botId: peer.id, allowWrite: true) |> take(1) |> deliverOnMainQueue)
 }

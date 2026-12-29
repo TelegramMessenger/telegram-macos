@@ -1,21 +1,20 @@
 import Strings
-import Postbox
 
 public enum ChatHistoryEntryId : Hashable, ValueEquatable {
-    case message(Message)
-    case groupedPhotos(groupInfo: MessageGroupInfo)
+    case message(EngineRawMessage)
+    case groupedPhotos(groupInfo: EngineMessage.GroupInfo)
     case unread
-    case date(MessageIndex)
+    case date(EngineMessage.Index)
     case undefined
-    case empty(MessageIndex)
+    case empty(EngineMessage.Index)
     case maybeId(AnyHashable)
-    case mediaId(AnyHashable, Message)
+    case mediaId(AnyHashable, EngineRawMessage)
     case commentsHeader
     case repliesHeader
     case topThreadInset
     case userInfo
-    case topicSeparator(MessageIndex)
-    case newThread(MessageIndex)
+    case topicSeparator(EngineMessage.Index)
+    case newThread(EngineMessage.Index)
     case bottom
 
     public func hash(into hasher: inout Hasher) {
@@ -79,7 +78,7 @@ public enum ChatHistoryEntryId : Hashable, ValueEquatable {
 
 }
 
-public extension Message {
+public extension EngineRawMessage {
     var chatStableId: ChatHistoryEntryId {
         return ChatHistoryEntryId.message(self)
     }

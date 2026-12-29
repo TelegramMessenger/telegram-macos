@@ -2,7 +2,6 @@ import Foundation
 import PreviewRanges
 import TelegramContext
 import TelegramCore
-import Postbox
 import LoomCore
 import TelegramUtils
 import TelegramTheme
@@ -164,7 +163,7 @@ public struct ChatListPreviewText: Equatable {
     }
 
     @discardableResult
-    public mutating func embedEmoji(_ entities: [MessageTextEntity], associatedMedia: [MediaId: Media], ignoreSpoiler: Bool = false, offset: Int = 0) -> [MessageTextEntity] {
+    public mutating func embedEmoji(_ entities: [MessageTextEntity], associatedMedia: [EngineMedia.Id: EngineRawMedia], ignoreSpoiler: Bool = false, offset: Int = 0) -> [MessageTextEntity] {
         let emojis = entities.compactMap { entity -> (range: Range<Int>, fileId: Int64)? in
             guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
             return (entity.range, fileId)
@@ -176,7 +175,7 @@ public struct ChatListPreviewText: Equatable {
         let shown = emojis.filter { !spoilers.intersects(integersIn: positive($0.range)) }.sorted { $0.range.lowerBound > $1.range.lowerBound }
         let edits = edit(shown.map { (NSRange(location: $0.range.lowerBound + offset, length: $0.range.count), Self.clown) }, adding: { index, original in
             let fileId = shown[index].fileId
-            return .emoji(fileId: fileId, text: original, file: associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile)
+            return .emoji(fileId: fileId, text: original, file: associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile)
         })
         guard let edits else { return entities }
         return entities.compactMap { entity in
@@ -233,11 +232,11 @@ extension String {
     }
 }
 
-public func chatListPreviewText(context: any AccountContextProtocol, for message: Message?, album: [Message] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+public func chatListPreviewText(context: any AccountContextProtocol, for message: EngineRawMessage?, album: [EngineRawMessage] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
     chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, album: album, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
 }
 
-public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, for message: Message?, album: [Message] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any AccountContextProtocol)? = nil, for message: EngineRawMessage?, album: [EngineRawMessage] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
     if let draft, !draft.text.isEmpty {
         var result = ChatListPreviewText("\(L.chatList.draft) ", style: .draft)
         result.append(ChatListPreviewText(draft: draft))

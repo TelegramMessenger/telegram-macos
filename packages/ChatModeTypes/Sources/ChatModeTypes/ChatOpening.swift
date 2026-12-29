@@ -1,6 +1,5 @@
 import AppAnalytics
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -32,13 +31,13 @@ public struct ChatOpening {
 }
 
 public extension AppAction {
-    static var galleryCaptionLink: AppAction<(Message, MessageTextEntityType, String), Any?> { .init("gallery.captionLink") }
+    static var galleryCaptionLink: AppAction<(EngineRawMessage, MessageTextEntityType, String), Any?> { .init("gallery.captionLink") }
     static var chatOpen: AppAction<ChatOpening, Void> { .init("chat.open") }
     static var chatPush: AppAction<(ChatOpening, (() -> Void)?), Void> { .init("chat.push") }
-    static var chatOpenComments: AppAction<(MessageId, (() -> Bool)?), Void> { .init("chat.openComments") }
-    static var chatOpenTopic: AppAction<(PeerId, Int64, ChatInitialAction?), Void> { .init("chat.openTopic") }
-    static var starsResolveOnchainGiftOffer: AppAction<(MessageId, StarGiftOnchainOfferDecision), Void> { .init("stars.resolveOnchainGiftOffer") }
-    static var chatWelcomeContents: AppAction<PeerId, any ChatCustomContentsProtocol> { .init("chat.welcomeContents") }
+    static var chatOpenComments: AppAction<(EngineMessage.Id, (() -> Bool)?), Void> { .init("chat.openComments") }
+    static var chatOpenTopic: AppAction<(EnginePeer.Id, Int64, ChatInitialAction?), Void> { .init("chat.openTopic") }
+    static var starsResolveOnchainGiftOffer: AppAction<(EngineMessage.Id, StarGiftOnchainOfferDecision), Void> { .init("stars.resolveOnchainGiftOffer") }
+    static var chatWelcomeContents: AppAction<EnginePeer.Id, any ChatCustomContentsProtocol> { .init("chat.welcomeContents") }
 }
 
 public extension AccountContextProtocol {
@@ -49,7 +48,7 @@ public extension AccountContextProtocol {
             instant: instant, reuse: reuse, news: news, analyticsContext: analyticsContext, canPresent: canPresent, present: present, cancelled: cancelled, opened: opened))
     }
 
-    func pushChat(_ peerId: PeerId, in navigation: LoomNavigationHost? = nil, focus: ChatFocusTarget? = nil, action: ChatInitialAction? = nil, additional: Bool = false, reuse: ChatOpening.Reuse? = nil, analyticsContext: AnalyticsContext? = nil, beforePush: (() -> Void)? = nil) {
+    func pushChat(_ peerId: EnginePeer.Id, in navigation: LoomNavigationHost? = nil, focus: ChatFocusTarget? = nil, action: ChatInitialAction? = nil, additional: Bool = false, reuse: ChatOpening.Reuse? = nil, analyticsContext: AnalyticsContext? = nil, beforePush: (() -> Void)? = nil) {
         AppActions.perform(.chatPush, self, (ChatOpening(location: .peer(peerId), navigation: navigation ?? bindings.rootNavigation(), focus: focus, action: action, additional: additional, reuse: reuse, news: (nil, nil), analyticsContext: analyticsContext), beforePush))
     }
 }

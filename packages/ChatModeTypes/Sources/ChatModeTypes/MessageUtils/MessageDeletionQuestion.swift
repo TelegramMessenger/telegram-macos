@@ -1,15 +1,14 @@
 import ChatPermissions
 import LoomCore
-import Postbox
 import TelegramContext
 import TelegramCore
 
 extension MessageDeletion {
-    public init(_ messages: [Message], context: any AccountContextProtocol) {
+    public init(_ messages: [EngineRawMessage], context: any AccountContextProtocol) {
         self.init(messages, account: .init(peerId: context.peerId, limits: context.limitConfiguration, timestamp: context.timestamp))
     }
 
-    public func question(count: Int, in chat: Peer) -> Value {
+    public func question(count: Int, in chat: EngineRawPeer) -> Value {
         var question: [String: Value] = [
             "count": .int(count), "peerTitle": .string(chat.compactDisplayTitle), "peerIsUser": .bool(chat.isUser),
             "reach": .string("\(reach)"), "giveawayUntil": .null, "suggestedPostCurrency": .null,
