@@ -65,8 +65,10 @@ test "a permanent link that is still loading offers nothing to copy, share or op
     expect(contains(element("link").text, "Loading"))
     expect(!element("linkMore").exists)
     expect(element("linkCopy").disabled && element("linkShare").disabled)
+    expect(!element("linkJoined").exists)
     set(data: [...data, "link": ["url": "https://t.me/+secret", "joined": 2]])
     expect(element("linkMore").exists)
+    expect(element("linkJoined").exists)
     expect(!element("linkCopy").disabled && !element("linkShare").disabled)
 }
 
