@@ -68,6 +68,14 @@ test "pinned shortcut preserves the saved visibility and emoji reference" {
     expect(state("iconFileId") == 88)
 }
 
+test "generated steps keep the title typed while waiting" {
+    set(name: "", script: "", describe: "Read the weather")
+    handle("write")
+    set(name: "Morning")
+    handle("written", args: ["", ["title": "Weather", "icon": "🌦", "script": "ask: Weather", "problem": ""]])
+    expect(name == "Morning" && script == "ask: Weather")
+}
+
 test "generate writes only with a description, delete confirms" {
     tap("generate")
     expectCall("ai.writeShortcut", count: 0)

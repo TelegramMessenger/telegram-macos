@@ -62,10 +62,9 @@ on written(problem, shortcut) {
     generating = false
     let message = clientErrorText(problem)
     if message != "" { error = message } else if script == asked.script {
-        let wasEmpty = script == ""
         script = shortcut.script
         if describe == asked.describe { describe = "" }
-        if name == "" || shortcut.title != "" && wasEmpty { name = shortcut.title }
+        if name == "" { name = shortcut.title }
         if icon == "" { icon = shortcut.icon; pickedIcon = "" }
         error = scriptProblemText(shortcut.problem)
     }
