@@ -170,7 +170,7 @@ on change(name) {
     if name == "defaultsData" && defaultsData.ready && !defaultsApplied {
         defaultsApplied = true
         if count(defaultsData.selected) > 0 {
-            tokens = map(defaultsData.selected, t => ["id": t.id, "title": recipientTitle(t, t.title), "countsTowardLimit": t.countsTowardLimit])
+            tokens = map(defaultsData.selected, t => ["id": t.id, "title": recipientTitle(t, t.title), "countsTowardLimit": t.countsTowardLimit, "isSelf": t.isSelf == true])
             pickedIds = [:]
             for t in tokens { pickedIds[t.id] = true }
         }
@@ -284,13 +284,13 @@ on removeToken(removed) {
     finishSelectionChange()
 }
 
-on togglePeer(peerId, title, countsTowardLimit, threadId, secret) {
+on togglePeer(peerId, title, countsTowardLimit, threadId, secret, isSelf) {
     if pickedIds[peerId] == true {
         removePickedPeer(peerId)
     } else if limit > 0 && countsTowardLimit && countsForLimit(tokens) >= limit {
         share.limitReached()
     } else {
-        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit, "secret": secret == true]) }
+        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit, "secret": secret == true, "isSelf": isSelf == true]) }
         pickedIds[peerId] = true
         if threadId != "" { threadIds[peerId] = threadId }
         if query != "" { emit("clearSearch") }
@@ -312,7 +312,7 @@ func selectPeerRow(row, forceMultiple, activation) {
             multipleSelection = true
             highlighted = ""
         }
-        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret")
+        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret", row.isSelf)
     } else if !forceMultiple && !submitting {
         submitting = true
         share.selectRecipient("recipientDone", row.peerId, "", comment, commentEntities, activation)
@@ -350,7 +350,7 @@ on pick(id) { emit("activateRow", id, "rowAction") }
 on menu(id) {
     let row = findRow(id)
     if row != nil && row.kind == "peer" && mutableSelection {
-        ui.menu("rowMenu", [featureMenuEntry(l10n("ShareModal.Select"), id, "menu_select_messages")])
+        ui.menu("rowMenu", [featureMenuEntry(l10n(pickedIds[row.peerId] == true ? "AudioPicker.Deselect" : "ShareModal.Select"), id, "menu_select_messages")])
     }
 }
 
@@ -388,8 +388,9 @@ on mentionPicked(newComment, newEntities) {
 
 on shareSendOptions() {
     if canConfirm {
-        ui.menu("sendMenu", [featureMenuEntry(l10n("Chat.Send.WithoutSound"), "silent", "menu_mute")]
-            + (any(tokens, t => t.secret == true) ? [] : [featureMenuEntry(l10n("Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")]))
+        let toSelf = count(tokens) == 1 && tokens[0].isSelf == true
+        ui.menu("sendMenu", (toSelf ? [] : [featureMenuEntry(l10n("Chat.Send.WithoutSound"), "silent", "menu_mute")])
+            + (any(tokens, t => t.secret == true) ? [] : [featureMenuEntry(l10n(toSelf ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")]))
     }
 }
 
