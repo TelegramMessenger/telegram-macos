@@ -1,7 +1,6 @@
 import XCTest
 import AppAnalytics
 import ChatModeTypes
-import Postbox
 import Colors; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramCore
@@ -16,7 +15,7 @@ final class EntertainmentAppActionsTests: XCTestCase {
     }
 
     func testEntertainmentAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<PeerId, any ChatInteractionProtocol>.entertainmentMakeChatInteraction.name, "entertainment.makeChatInteraction")
+        XCTAssertEqual(AppAction<EnginePeer.Id, any ChatInteractionProtocol>.entertainmentMakeChatInteraction.name, "entertainment.makeChatInteraction")
         XCTAssertEqual(AppAction<(PlatformWindow, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Void>.entertainmentMakeStickerImage.name, "entertainment.makeStickerImage")
         AppActions.register(.entertainmentMakeStickerImage) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.entertainmentMakeStickerImage))

@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import NewsRules
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import OnDeviceSpeech
@@ -46,7 +45,7 @@ extension NewsFeedModel: LoomScreenLibrary, LoomAppDataHost {
         case let .setNewsArchive(include): saveSources(EngineFeedSourcesSettings(excludeArchive: !include, filterIds: feedSettings?.filterIds), call)
         case let .setNewsFolders(ids): saveSources(EngineFeedSourcesSettings(excludeArchive: feedSettings?.excludeArchive ?? false, filterIds: ids.map(Int32.init(clamping:))), call)
         case let .setNewsChannelHidden(raw, hidden):
-            let peerId = PeerId(Int64(raw))
+            let peerId = EnginePeer.Id(Int64(raw))
             _ = (context.engine.feed.setChannelHidden(peerId: peerId, hidden: hidden) |> deliverOnMainQueue).startStandalone(error: { error in
                 call.fail(.string(error == .hiddenChannelsLimit ? "limit" : "failed"))
             }, completed: { [weak self] in
@@ -102,7 +101,7 @@ extension NewsFeedModel {
 
     private func requestForYouTranslations(_ request: NewsTranslationRequest) {
         let language = request.language
-        var ids: [MessageId] = []
+        var ids: [EngineMessage.Id] = []
         for item in request.items {
             guard case let .post(post) = item, !post.message.text.isEmpty, requestedTranslations[post.message.id] != language else { continue }
             requestedTranslations[post.message.id] = language
@@ -121,7 +120,7 @@ extension NewsFeedModel {
         }
     }
 
-    func hideChannel(_ id: PeerId, hidden: Bool) {
+    func hideChannel(_ id: EnginePeer.Id, hidden: Bool) {
         forYouFeed?.setChannelPostsHidden(peerId: id, hidden: hidden)
         updateState { state in
             if hidden { state.hiddenForYouChannels.insert(id) } else { state.hiddenForYouChannels.remove(id) }

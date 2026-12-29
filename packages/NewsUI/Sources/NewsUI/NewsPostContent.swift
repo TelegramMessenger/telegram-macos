@@ -200,10 +200,10 @@ final class NewsPostContentCache {
         }
         let pages = post.message.media.filter { $0 is TelegramMediaWebpage }
         let message = NewsPostContentCache.bodyMessage(NewsPostContentCache.translated(post.message, to: post.translateTo))
-        let report: (MessageId, EngineFeedAction) -> Void = { id, action in
+        let report: (EngineMessage.Id, EngineFeedAction) -> Void = { id, action in
             post.report(action, context: context, messageId: id)
         }
-        let openPeer: (PeerId, MessageId?) -> Void = { peerId, target in
+        let openPeer: (EnginePeer.Id, EngineMessage.Id?) -> Void = { peerId, target in
             let origin = post.message.id
             let destination = NewsEmbeddedPostDestination(
                 peerId: peerId, messageId: target, origin: origin, recommendation: post.recommendation(for: origin)
@@ -258,10 +258,10 @@ final class NewsPostContentCache {
 }
 
 enum NewsEmbeddedPostDestination: Equatable {
-    case post(MessageId, EngineFeedRecommendation?)
-    case channel(PeerId, EngineFeedRecommendation?, reportOpen: Bool)
+    case post(EngineMessage.Id, EngineFeedRecommendation?)
+    case channel(EnginePeer.Id, EngineFeedRecommendation?, reportOpen: Bool)
 
-    init(peerId: PeerId, messageId: MessageId?, origin: MessageId, recommendation: EngineFeedRecommendation?) {
+    init(peerId: EnginePeer.Id, messageId: EngineMessage.Id?, origin: EngineMessage.Id, recommendation: EngineFeedRecommendation?) {
         let sameChannel = peerId == origin.peerId
         let visit = sameChannel ? recommendation : nil
         if let messageId {

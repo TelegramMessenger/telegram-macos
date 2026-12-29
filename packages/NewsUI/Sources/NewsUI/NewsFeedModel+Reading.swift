@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramUtils
 import InAppSettings
@@ -14,7 +13,7 @@ extension NewsFeedModel {
     func updateHistoryPreload() {
         guard isShown, isAttached else { return }
         let tableView = searchLink == nil ? visibleReaderList ?? activeFeedTable : activeFeedTable
-        var peerIds: [PeerId] = []
+        var peerIds: [EnginePeer.Id] = []
         for case let item as NewsPostRowItem in tableView.visibleItems(inset: tableView.frame.height / 2) where !peerIds.contains(item.post.peer.id) {
             peerIds.append(item.post.peer.id)
         }

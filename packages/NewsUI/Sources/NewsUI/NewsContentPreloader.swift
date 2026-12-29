@@ -68,9 +68,9 @@ private func newsSyncDisposables<Key: Hashable>(_ current: [Key: Disposable], ke
 
 final class NewsContentPreloader {
     private let context: any AccountContextProtocol
-    private var media: [MessageId: Disposable] = [:]
-    private var avatars: [PeerId: Disposable] = [:]
-    private var histories: [(peerId: PeerId, disposable: Disposable)] = []
+    private var media: [EngineMessage.Id: Disposable] = [:]
+    private var avatars: [EnginePeer.Id: Disposable] = [:]
+    private var histories: [(peerId: EnginePeer.Id, disposable: Disposable)] = []
 
     init(context: any AccountContextProtocol) {
         self.context = context
@@ -79,8 +79,8 @@ final class NewsContentPreloader {
     func update(posts: [NewsPost]) {
         let context = self.context
         let postsById = Dictionary(posts.map { ($0.message.id, $0) }, uniquingKeysWith: { lhs, _ in lhs })
-        var peers: [PeerId: Peer] = [:]
-        var peerIds: [PeerId] = []
+        var peers: [EnginePeer.Id: Peer] = [:]
+        var peerIds: [EnginePeer.Id] = []
         for post in posts where peers[post.peer.id] == nil {
             peers[post.peer.id] = post.peer
             peerIds.append(post.peer.id)
@@ -95,7 +95,7 @@ final class NewsContentPreloader {
         })
     }
 
-    func addHistory(peerIds: [PeerId]) {
+    func addHistory(peerIds: [EnginePeer.Id]) {
         for peerId in peerIds where !histories.contains(where: { $0.peerId == peerId }) {
             histories.append((peerId: peerId, disposable: context.account.addAdditionalPreloadHistoryPeerId(peerId: peerId)))
         }

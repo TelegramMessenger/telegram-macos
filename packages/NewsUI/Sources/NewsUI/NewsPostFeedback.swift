@@ -2,7 +2,7 @@ import Foundation
 import InputDataUI
 import LoomCore
 import NewsRules
-import Postbox
+import TelegramCore
 
 struct NewsPostFeedbackState: Equatable {
     enum Command: String {
@@ -13,10 +13,10 @@ struct NewsPostFeedbackState: Equatable {
     fileprivate static let document = try? LoomScreenSource.bundled(id: "news.feed.feedback", bundle: .module).bundledDocument()
     private static let evaluator = LoomDocumentEvaluator(id: "news.feed.feedback", document: document, trust: .app)
     private var rows: [String: LoomRecord] = [:]
-    private var hiddenChannels = Set<PeerId>()
+    private var hiddenChannels = Set<EnginePeer.Id>()
     private var likedPosts = NewsLikedPostsStore.load()
 
-    mutating func apply(_ command: Command, post: String, channel: PeerId? = nil, choice: NewsPostFeedbackChoice? = nil,
+    mutating func apply(_ command: Command, post: String, channel: EnginePeer.Id? = nil, choice: NewsPostFeedbackChoice? = nil,
                         others: [String] = []) -> Bool {
         var input = rows[post] ?? LoomRecord()
         input["liked"] = .bool(likedPosts.contains(post))
@@ -39,7 +39,7 @@ struct NewsPostFeedbackState: Equatable {
         return true
     }
 
-    func presentationFacts(post: String, channel: PeerId, panelTime: Double?, appearTime: Double?, morphRestored: Bool) -> [String: Value] {
+    func presentationFacts(post: String, channel: EnginePeer.Id, panelTime: Double?, appearTime: Double?, morphRestored: Bool) -> [String: Value] {
         var facts = Dictionary(uniqueKeysWithValues: (rows[post] ?? LoomRecord()).map { ($0.key, $0.value) })
         facts["hiddenChannel"] = .bool(hiddenChannels.contains(channel))
         facts["liked"] = .bool(likedPosts.contains(post))
@@ -49,7 +49,7 @@ struct NewsPostFeedbackState: Equatable {
         return facts
     }
 
-    func others(of post: String, channel: PeerId, in posts: [(post: String, channel: PeerId)], visible: Set<String>) -> [String] {
+    func others(of post: String, channel: EnginePeer.Id, in posts: [(post: String, channel: EnginePeer.Id)], visible: Set<String>) -> [String] {
         let records: [Value] = posts.map { item in
             var facts = presentationFacts(post: item.post, channel: item.channel, panelTime: nil, appearTime: nil, morphRestored: false)
             facts["id"] = .string(item.post)
@@ -76,7 +76,7 @@ final class NewsFeedInteractionDriver {
         runtime.handle("revealFeedback", [.string(post), .bool(instant)])
     }
 
-    func restore(_ post: String, channel: PeerId, appears: Bool, instant: Bool) {
+    func restore(_ post: String, channel: EnginePeer.Id, appears: Bool, instant: Bool) {
         runtime.handle("restoreFeedback", [.string(post), .int(Int(channel.toInt64())), .bool(appears), .bool(instant)])
     }
 
@@ -99,7 +99,7 @@ final class NewsFeedInteractionDriver {
         case "applyFeedback":
             guard args.count == 4, let command = args[0].asString.flatMap(NewsPostFeedbackState.Command.init(rawValue:)),
                   let post = args[1].asString else { return }
-            if model.applyScheduledFeedback(command, post: post, channel: args[2].asInt.map { PeerId(Int64($0)) }, appears: args[3].isTruthy) {
+            if model.applyScheduledFeedback(command, post: post, channel: args[2].asInt.map { EnginePeer.Id(Int64($0)) }, appears: args[3].isTruthy) {
                 runtime.handle("feedbackApplied", [args[0], args[1]])
             }
         case "reloadTimedOut":

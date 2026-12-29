@@ -22,7 +22,7 @@ final class NewsAppActionsTests: XCTestCase {
     }
 
     func testNewsAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(Message, CGFloat, CGFloat, (MessageId, EngineFeedAction) -> Void, (PeerId, MessageId?) -> Void), NewsNativePostContent?>.newsMakePostContent.name, "news.makePostContent")
+        XCTAssertEqual(AppAction<(Message, CGFloat, CGFloat, (EngineMessage.Id, EngineFeedAction) -> Void, (EnginePeer.Id, EngineMessage.Id?) -> Void), NewsNativePostContent?>.newsMakePostContent.name, "news.makePostContent")
         AppActions.register(.newsMakePostContent) { _, _ in nil }
         XCTAssertTrue(AppActions.isRegistered(.newsMakePostContent))
     }

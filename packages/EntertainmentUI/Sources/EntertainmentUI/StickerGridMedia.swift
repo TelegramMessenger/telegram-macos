@@ -25,12 +25,12 @@ import TelegramUtils
 public final class StickersPanelChat {
     public private(set) var interactions: EntertainmentInteractions?
     public private(set) weak var chatInteraction: (any ChatInteractionProtocol)?
-    public private(set) var peerId = PeerId(0)
+    public private(set) var peerId = EnginePeer.Id(0)
     fileprivate var onUpdate: (() -> Void)?
 
     public init() {}
 
-    func bindPicker(peerId: PeerId, interaction: (any ChatInteractionProtocol)?) {
+    func bindPicker(peerId: EnginePeer.Id, interaction: (any ChatInteractionProtocol)?) {
         interactions = EntertainmentInteractions(.stickers, peerId: peerId)
         chatInteraction = interaction
         self.peerId = peerId
@@ -44,10 +44,10 @@ public final class StickersPanelChat {
 }
 
 public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAppDataHost {
-    static func collectionId(_ key: String) -> ItemCollectionId? {
+    static func collectionId(_ key: String) -> EngineItemCollectionId? {
         let parts = key.split(separator: "_")
         guard parts.count == 2, let namespace = Int32(parts[0]), let id = Int64(parts[1]) else { return nil }
-        return ItemCollectionId(namespace: namespace, id: id)
+        return EngineItemCollectionId(namespace: namespace, id: id)
     }
 
     typealias Source = StickerGridSource<TelegramMediaFile, Signal<TelegramMediaFile?, NoError>>
@@ -59,7 +59,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
         let ids: Set<Int64>
         var initial: [Int64: TelegramMediaFile]?
 
-        init(_ position: Int, _ id: ItemCollectionId, _ items: ArraySlice<StickerPackItem>, warm: Bool) {
+        init(_ position: Int, _ id: EngineItemCollectionId, _ items: ArraySlice<StickerPackItem>, warm: Bool) {
             center = .init(collectionIndex: Int32(position), collectionId: id, itemIndex: items[items.startIndex + items.count / 2].index)
             ids = Set(items.map { $0.file.fileId.id })
             if warm { initial = Dictionary(items.map { ($0.file.fileId.id, $0.file._parse()) }, uniquingKeysWith: { first, _ in first }) }
@@ -105,7 +105,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     let lifecycle = EmojiesDataLifecycle()
     let featuredPacks = PanelFeaturedPacks<FeaturedStickerPackItem>(isUnread: { $0.unread }, id: { AnyHashable($0.info.id) })
     let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
-    let peerId = ValuePromise<PeerId>(PeerId(0), ignoreRepeated: true)
+    let peerId = ValuePromise<EnginePeer.Id>(EnginePeer.Id(0), ignoreRepeated: true)
     private let viewport = StickerViewport()
     lazy var avatars = LoomPeerAvatars.make(account: context.account)
     weak var view: LoomView? {
@@ -118,11 +118,11 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     var chatUpdate: (() -> Void)?
     private let loaded = LoomMediaCache<ObjectIdentifier, Loaded>(capacity: 6)
     private var installedPacks: [String: Pack] = [:]
-    private let packItems = Atomic(value: [ItemCollectionId: PickerEmojiData.CachedPack]())
+    private let packItems = Atomic(value: [EngineItemCollectionId: PickerEmojiData.CachedPack]())
     private var files: [Int64: TelegramMediaFile] = [:], searchFiles: [Int64: TelegramMediaFile] = [:]
     private var references: [String: StickerPackReference] = [:], searchReferences: [String: StickerPackReference] = [:]
     private let searchRequest = MetaDisposable(), prefetch = DisposableSet()
-    private var staged: PageResult?, revision = 0, preloaded = Set<ItemCollectionId>()
+    private var staged: PageResult?, revision = 0, preloaded = Set<EngineItemCollectionId>()
     private let mode: EntertainmentViewControllerMode
     private let menuDisposable = MetaDisposable()
     private var menuSource: (name: String, source: Source)?
@@ -138,7 +138,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
         guard let context = arguments.context, let mode = arguments.state["mode"]?.asString.flatMap(EntertainmentViewControllerMode.init(rawValue:)) else { return nil }
         let supplied: StickersPanelChat? = arguments.native("chat"), chat = supplied ?? StickersPanelChat()
         if supplied == nil {
-            chat.bindPicker(peerId: arguments.state["peerId"]?.asInt.map { PeerId(Int64($0)) } ?? context.peerId, interaction: arguments.native("chatInteraction"))
+            chat.bindPicker(peerId: arguments.state["peerId"]?.asInt.map { EnginePeer.Id(Int64($0)) } ?? context.peerId, interaction: arguments.native("chatInteraction"))
         }
         self.init(context: context, mode: mode, chat: chat)
         bindsPicker = supplied == nil
@@ -494,7 +494,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
         }
     }
 
-    private static func key(_ id: ItemCollectionId) -> String { "\(id.namespace)_\(id.id)" }
+    private static func key(_ id: EngineItemCollectionId) -> String { "\(id.namespace)_\(id.id)" }
 
     private static func item(_ file: TelegramMediaFile, token: Int? = nil, animated: Bool = false) -> Value {
         let hasSet = file.attributes.contains { if case .Sticker(_, .some, _) = $0 { return true }; return false }
@@ -520,7 +520,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
         return store.combinedView(keys: [key]) |> mapToSignal { [packItems] view in
             let entries = (view.views[key] as? ItemCollectionInfosView)?.entriesByNamespace[namespace] ?? []
             return store.transaction { transaction -> [Pack] in
-                var packs: [Pack] = [], next: [ItemCollectionId: PickerEmojiData.CachedPack] = [:]
+                var packs: [Pack] = [], next: [EngineItemCollectionId: PickerEmojiData.CachedPack] = [:]
                 for (i, entry) in entries.enumerated() {
                     guard let info = entry.info as? StickerPackCollectionInfo else { continue }
                     let first = (entry.firstItem as? StickerPackItem)?.file.fileId
@@ -594,7 +594,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
 
     private static func page(_ local: FoundStickerSets?, _ remote: FoundStickerSets?, _ related: ([FoundStickerItem], Bool),
                              _ premium: [TelegramMediaFile], _ category: Bool, _ limit: Int) -> (Value, PageResult) {
-        var result = PageResult(), counts: [ItemCollectionId: Int] = [:]
+        var result = PageResult(), counts: [EngineItemCollectionId: Int] = [:]
         func encode(_ sets: FoundStickerSets?) -> Value {
             guard let sets else { return .null }
             let count = Value.int(sets.entries.count)

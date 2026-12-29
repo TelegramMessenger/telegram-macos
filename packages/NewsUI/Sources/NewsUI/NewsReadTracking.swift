@@ -1,17 +1,16 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 final class NewsReadTracking {
     private let window: NewsWindowActivity
-    private let report: (PeerId, [TelegramMessageReadMetric]) -> Void
+    private let report: (EnginePeer.Id, [TelegramMessageReadMetric]) -> Void
     private let tracker: MessageReadMetricsTracker
     private let subscription = MetaDisposable()
     private var pending: [TelegramMessageReadMetric] = []
     private var timer: SwiftSignalKit.Timer?
 
-    init(window: NewsWindowActivity, surface: EngineFeedSurface, report: @escaping (PeerId, [TelegramMessageReadMetric]) -> Void) {
+    init(window: NewsWindowActivity, surface: EngineFeedSurface, report: @escaping (EnginePeer.Id, [TelegramMessageReadMetric]) -> Void) {
         self.window = window
         self.report = report
         self.tracker = MessageReadMetricsTracker(surface: surface)
@@ -57,7 +56,7 @@ final class NewsReadTracking {
         }
         let viewport = current.viewport
         var entries: [MessageReadMetricsTracker.VisibleMessageEntry] = []
-        func add(_ id: MessageId, of row: NewsPostRowItem, top: CGFloat, bottom: CGFloat, height: CGFloat, ranges: [Range<CGFloat>]) {
+        func add(_ id: EngineMessage.Id, of row: NewsPostRowItem, top: CGFloat, bottom: CGFloat, height: CGFloat, ranges: [Range<CGFloat>]) {
             entries.append(.init(
                 messageId: id,
                 visibleTopPx: top,

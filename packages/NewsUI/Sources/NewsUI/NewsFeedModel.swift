@@ -6,7 +6,6 @@ import LoomUI
 import NewsRules
 import PlatformServices
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
@@ -39,10 +38,10 @@ final class NewsFeedModel {
 
     var feedSettings: EngineFeedSettings?
     var startTabResolved = false
-    var requestedTranslations: [MessageId: String] = [:]
+    var requestedTranslations: [EngineMessage.Id: String] = [:]
     var onStartTab: ((Int) -> Void)?
-    var voteQueue = NewsPostVoteQueue<MessageId>()
-    var dislikedMessageIds: [String: MessageId] = [:]
+    var voteQueue = NewsPostVoteQueue<EngineMessage.Id>()
+    var dislikedMessageIds: [String: EngineMessage.Id] = [:]
     var forYouRevealScrollOffset: CGFloat = 0
     var offerFresh = false
     var replacing = false
@@ -606,7 +605,7 @@ final class NewsFeedModel {
     func attach(atomicSize initialSize: Atomic<NSSize>, bottomInset: CGFloat, onContent: @escaping () -> Void) {
         isAttached = true
         self.onContent = onContent
-        let report: (PeerId, [TelegramMessageReadMetric]) -> Void = { [context] in _ = context.engine.messages.reportPeerReadMetrics(peerId: $0, metrics: $1).startStandalone() }
+        let report: (EnginePeer.Id, [TelegramMessageReadMetric]) -> Void = { [context] in _ = context.engine.messages.reportPeerReadMetrics(peerId: $0, metrics: $1).startStandalone() }
         forYouReadTracking = NewsReadTracking(window: windowActivity, surface: .feed, report: report)
         addedReadTracking = NewsReadTracking(window: windowActivity, surface: .feed, report: report)
         let center = NotificationCenter.default

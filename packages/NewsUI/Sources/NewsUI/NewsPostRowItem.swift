@@ -393,13 +393,13 @@ final class NewsPostRowItem: NewsRow {
         return readMetricsLayout.fullHeight
     }
 
-    func albumReadMetrics(viewport: CGRect) -> [MessageId: NewsAlbumReadGeometry] {
+    func albumReadMetrics(viewport: CGRect) -> [EngineMessage.Id: NewsAlbumReadGeometry] {
         let layout = readMetricsLayout
         let textId = post.message.id
         let textHeight = layout.body?.size.height ?? 0
         let fullTextHeight = textHeight + layout.previewFrame.height
         let offset = galleryOffset
-        var geometry: [MessageId: NewsAlbumReadGeometry] = [:]
+        var geometry: [EngineMessage.Id: NewsAlbumReadGeometry] = [:]
 
         if isExpanded {
             geometry[textId, default: NewsAlbumReadGeometry()].add(fullHeight: textHeight, frame: layout.bodyFrame, viewport: viewport)
@@ -572,7 +572,7 @@ final class NewsPostRowItem: NewsRow {
             post.report(.forward(.copyLink), context: context)
             arguments.copyLink(link)
         case "removeFromNews":
-            arguments.removeFromNews(post.peer)
+            arguments.removeFromNews(post.peer.id, post.peer.displayTitle)
         default:
             break
         }
