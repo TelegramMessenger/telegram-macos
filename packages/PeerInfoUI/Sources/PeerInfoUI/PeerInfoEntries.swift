@@ -114,7 +114,7 @@ func peerInfoEntries<Context: AccountContextProtocol>(view: PeerView, threadData
     } else {
         return []
     }
-    return PeerInfoEditBlock.replace(entries, arguments: arguments, view: view)
+    return PeerInfoEditBlock.replace(entries, arguments: arguments, mainPeer: peerViewMainPeer(view), peerIsContact: view.peerIsContact)
 }
 
 func profileMayEdit(_ peer: Peer?, isContact: Bool = false, peerId: PeerId, accountId: PeerId,

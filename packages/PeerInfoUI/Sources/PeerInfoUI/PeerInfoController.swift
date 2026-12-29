@@ -200,8 +200,8 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         pushLoomScreen("channel.discussion", state: ["peerId": .string(String(peerId.toInt64()))])
     }
 
-    func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool { true }
-    func hasEdits(_ view: PeerView) -> Bool { false }
+    func updateEditable(_ editable: Bool, mainPeer: Peer?, cachedData: CachedPeerData?, controller: PeerInfoSession<Context>) -> Bool { true }
+    func hasEdits(mainPeer: Peer?, cachedData: CachedPeerData?) -> Bool { false }
     func dismissEdition() {}
 
     private let editRequest = MetaDisposable()
@@ -1304,9 +1304,9 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             if state == .Edit {
                 guard !arguments.isLoomEditSaving else { return }
                 arguments.beginLoomEditSession()
-                self.page?.unsavedInput = { [weak self, weak arguments] in self?.peerView.with { $0 }.flatMap { arguments?.hasEdits($0) } == true }
+                self.page?.unsavedInput = { [weak self, weak arguments] in self?.peerView.with { $0 }.flatMap { arguments?.hasEdits(mainPeer: peerViewMainPeer($0), cachedData: $0.cachedData) } == true }
             }
-            let updateState = arguments.updateEditable(state == .Edit, peerView: peerView, controller: self)
+            let updateState = arguments.updateEditable(state == .Edit, mainPeer: peerViewMainPeer(peerView), cachedData: peerView.cachedData, controller: self)
             let table = self.surface.list
             if !updateState, state == .Normal, let item = self.loomEditItem(session: arguments.loomEditSession), item.requiredField != nil {
                 item.editSession?.needsValidationShake = true
@@ -1338,7 +1338,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             DispatchQueue.main.async { [weak self, weak arguments] in
                 guard let self, let arguments, let submission = arguments.loomEditSession(matching: id),
                       submission.finishSubmission() else { return }
-                guard self.canEditProfile, self.pushedManagement || self.state == .Normal, self.peerView.with({ $0 }).map(arguments.hasEdits) == true else { return arguments.updateInfoState { $0 } }
+                guard self.canEditProfile, self.pushedManagement || self.state == .Normal, self.peerView.with({ $0 }).map({ arguments.hasEdits(mainPeer: peerViewMainPeer($0), cachedData: $0.cachedData) }) == true else { return arguments.updateInfoState { $0 } }
                 arguments.beginLoomEditSession()
                 if let focusedField, let origin = submission.focusOriginAfterRelease {
                     self.loomEditFocusToRestore = (arguments, arguments.loomEditSession, focusedField, origin)
