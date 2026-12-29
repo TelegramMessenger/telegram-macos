@@ -123,6 +123,8 @@ func yearSelection(request, dayNumber, targetDays, today, limit) {
         : ["year": request.year, "month": request.month, "dayNumber": clamped, "monthStart": days[0].date, "day": chosen]
 }
 
+func keyStepsForward(name, rightToLeft) = (name == "right") != rightToLeft
+
 func stepTarget(year, month, now, language, options, forward) {
     let g = grid(year, month, now, language)
     let target = forward ? next(year, month, g?.today, options) : previous(year, month, g?.today, options)
