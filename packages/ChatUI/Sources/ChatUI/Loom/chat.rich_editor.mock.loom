@@ -1,0 +1,11 @@
+scenario "narrow" {
+    width(300)
+    height(420)
+    state(modalWidth: 300, isPremium: false, status: ["contentHeight": 300, "needsPremium": true])
+}
+
+scenario "very-narrow" {
+    width(160)
+    height(312)
+    state(modalWidth: 160)
+}
