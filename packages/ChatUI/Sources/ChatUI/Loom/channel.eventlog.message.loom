@@ -69,7 +69,7 @@ func serviceMessage(e) {
         : e.kind == "linkDeactivated" ? (l10n("EventLog.Service.DeactivatedLink", actor, detail))
         : e.kind == "linksReordered" ? (l10n("EventLog.Service.ReorderedLinks", actor, detail))
         : e.kind == "pollStopped" ? (l10n("EventLog.Service.StoppedPoll", actor))
-        : e.kind == "subscription" ? (l10n("Channel.EventLog.Service.SubscriptionExtended", actor, detail))
+        : e.kind == "subscription" ? (detail == "" ? l10n("Channel.EventLog.Service.SubscriptionRenewed", actor) : l10n("Channel.EventLog.Service.SubscriptionExtended", actor, detail))
         : e.kind == "leave" ? (e.group ? l10n("Group.EventLog.Service.UpdateLeft", actor) : l10n("Channel.EventLog.Service.UpdateLeft", actor))
         : e.kind == "join" ? (e.group ? l10n("Group.EventLog.Service.UpdateJoin", actor) : l10n("Channel.EventLog.Service.UpdateJoin", actor))
         : e.kind == "invite" ? (l10n("Chat.Service.Group.AddedMembers1", actor, extra))
@@ -170,14 +170,14 @@ func serviceKind(e, group) = e.kind == "linkedPeer" ? (e.updated != nil ? "linke
 
 func serviceEnabled(e, kind, expanded, account) = kind == "deleted" ? expanded : kind == "mediaEdit" ? e.hadMedia
     : kind == "callEnd" ? e.author.id == account : kind == "pinned" ? e.hasMessage
-    : kind == "nameColor" ? e.prevColor != e.color : contains(["about", "link"], kind) ? e.value != "" : e.enabled
+    : kind == "nameColor" || kind == "profileColor" ? e.prevColor != e.color : contains(["about", "link"], kind) ? e.value != "" : e.enabled
 
 func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets(events))
     : kind == "callMuted" || kind == "callVolume" ? [peerSpan(e.member, false)]
     : kind == "linkActivated" ? linkSpans(missingLinks(e.links, e.prevLinks))
     : kind == "linkDeactivated" ? linkSpans(missingLinks(e.prevLinks, e.links))
     : kind == "linksReordered" ? linkSpans(e.links)
-    : kind == "subscription" ? [plainSpan(formatDate(e.until, "shortDateTime"))]
+    : kind == "subscription" ? (e.until == nil ? [] : [plainSpan(formatDate(e.until, "shortDateTime"))])
     : kind == "linked" || kind == "unlinked" ? [peerSpan(e.updated ?? e.previous, false)]
     : kind == "callEnd" || kind == "historyTTL" || kind == "slowMode" ? [plainSpan(timer.timerPeriod(e.seconds))]
     : kind == "reactions" ? [plainSpan(join(e.reactions, ", "))]
@@ -186,7 +186,7 @@ func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets
 func summarySpans(events, group, expanded, account, id) {
     let e = last(events)
     let kind = serviceKind(e, group)
-    let empty = kind == "nameColor" ? e.prevIcon == e.icon : (kind == "historyTTL" || kind == "slowMode") && (e.seconds ?? 0) <= 0
+    let empty = kind == "subscription" ? e.until == nil : kind == "nameColor" ? e.prevIcon == e.icon : (kind == "historyTTL" || kind == "slowMode") && (e.seconds ?? 0) <= 0
     let sentence = serviceMessage(["kind": kind, "actor": "§actor§", "group": group, "detail": empty ? "" : "§detail§", "extra": "§extra§",
         "count": count(events), "enabled": serviceEnabled(e, kind, expanded, account), "same": e.equalMedia])
     return e.actor == nil || contains(["promotion", "restriction", "rank", "defaults"], kind) ? []
