@@ -284,13 +284,15 @@ on page(id, i) {
     turn(i, i > current() ? "pushFromRight" : "pushFromLeft")
 }
 
+func keyForward(name, rightToLeft) = (name == "right") != rightToLeft
+
 on key(name) {
-    if name == "right" {
-        turn((current() + 1) % total(), current() + 1 < total() ? "pushFromRight" : "pushFromLeft")
-    } else if name == "left" {
-        turn(current() > 0 ? current() - 1 : total() - 1, current() > 0 ? "pushFromLeft" : "pushFromRight")
-    } else {
+    if name != "left" && name != "right" {
         ui.pass()
+    } else if keyForward(name, env.rtl) {
+        turn((current() + 1) % total(), current() + 1 < total() ? "pushFromRight" : "pushFromLeft")
+    } else {
+        turn(current() > 0 ? current() - 1 : total() - 1, current() > 0 ? "pushFromLeft" : "pushFromRight")
     }
 }
 
