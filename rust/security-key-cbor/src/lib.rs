@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::cmp::Ordering;
 use std::collections::HashSet;
 use telegram_characters::{canonical, is_same};
 
@@ -63,9 +64,28 @@ impl Value {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(self.encoded_len());
         self.write(&mut out);
         out
+    }
+
+    fn encoded_len(&self) -> usize {
+        match self {
+            Value::Unsigned(value) | Value::Negative(value) => head_len(*value),
+            Value::Bytes(bytes) => head_len(bytes.len() as u64) + bytes.len(),
+            Value::Text(text) => head_len(text.len() as u64) + text.len(),
+            Value::List(values) => {
+                head_len(values.len() as u64) + values.iter().map(Value::encoded_len).sum::<usize>()
+            }
+            Value::Map(entries) => {
+                head_len(entries.len() as u64)
+                    + entries
+                        .iter()
+                        .map(|(key, value)| key.encoded_len() + value.encoded_len())
+                        .sum::<usize>()
+            }
+            Value::Flag(_) | Value::Null => 1,
+        }
     }
 
     fn write(&self, out: &mut Vec<u8>) {
@@ -86,21 +106,124 @@ impl Value {
                     value.write(out);
                 }
             }
-            Value::Map(entries) => {
-                head(out, 5, entries.len() as u64);
-                let mut sorted: Vec<_> = entries
-                    .iter()
-                    .map(|(key, value)| (key.encode(), value))
-                    .collect();
-                sorted.sort_by(|a, b| a.0.cmp(&b.0));
-                for (key, value) in sorted {
-                    out.extend_from_slice(&key);
-                    value.write(out);
-                }
-            }
+            Value::Map(entries) => write_map(out, entries),
             Value::Flag(value) => out.push(if *value { 0xf5 } else { 0xf4 }),
             Value::Null => out.push(0xf6),
         }
+    }
+}
+
+fn scalar_order(value: &Value) -> Option<u8> {
+    match value {
+        Value::Unsigned(_) => Some(0),
+        Value::Negative(_) => Some(1),
+        Value::Bytes(_) => Some(2),
+        Value::Text(_) => Some(3),
+        Value::Flag(false) => Some(6),
+        Value::Flag(true) => Some(7),
+        Value::Null => Some(8),
+        Value::List(_) | Value::Map(_) => None,
+    }
+}
+
+fn cmp_scalar_key(left: &Value, right: &Value) -> Option<Ordering> {
+    let left_tag = scalar_order(left)?;
+    let right_tag = scalar_order(right)?;
+    if left_tag != right_tag {
+        return Some(left_tag.cmp(&right_tag));
+    }
+    Some(match (left, right) {
+        (Value::Unsigned(a), Value::Unsigned(b)) | (Value::Negative(a), Value::Negative(b)) => {
+            a.cmp(b)
+        }
+        (Value::Bytes(a), Value::Bytes(b)) => a.len().cmp(&b.len()).then_with(|| a.cmp(b)),
+        (Value::Text(a), Value::Text(b)) => a
+            .len()
+            .cmp(&b.len())
+            .then_with(|| a.as_bytes().cmp(b.as_bytes())),
+        _ => Ordering::Equal,
+    })
+}
+
+fn write_map(out: &mut Vec<u8>, entries: &[(Value, Value)]) {
+    head(out, 5, entries.len() as u64);
+    match entries {
+        [] => {}
+        [(key, value)] => {
+            key.write(out);
+            value.write(out);
+        }
+        _ if entries.iter().all(|(key, _)| scalar_order(key).is_some()) => {
+            let sorted = entries
+                .windows(2)
+                .all(|pair| cmp_scalar_key(&pair[0].0, &pair[1].0) != Some(Ordering::Greater));
+            if sorted {
+                for (key, value) in entries {
+                    key.write(out);
+                    value.write(out);
+                }
+            } else if entries.len() <= 16 {
+                let mut order = [0usize; 16];
+                for (slot, index) in order[..entries.len()].iter_mut().enumerate() {
+                    *index = slot;
+                }
+                order[..entries.len()].sort_by(|&a, &b| {
+                    cmp_scalar_key(&entries[a].0, &entries[b].0).unwrap_or(Ordering::Equal)
+                });
+                for &index in &order[..entries.len()] {
+                    entries[index].0.write(out);
+                    entries[index].1.write(out);
+                }
+            } else {
+                let mut order: Vec<usize> = (0..entries.len()).collect();
+                order.sort_by(|&a, &b| {
+                    cmp_scalar_key(&entries[a].0, &entries[b].0).unwrap_or(Ordering::Equal)
+                });
+                for index in order {
+                    entries[index].0.write(out);
+                    entries[index].1.write(out);
+                }
+            }
+        }
+        _ => {
+            let mut key_buf = Vec::new();
+            let mut spans = Vec::with_capacity(entries.len());
+            let mut sorted = true;
+            let mut prev_start = 0;
+            let mut prev_end = 0;
+            for (index, (key, value)) in entries.iter().enumerate() {
+                let start = key_buf.len();
+                key.write(&mut key_buf);
+                let end = key_buf.len();
+                if index > 0 && key_buf[prev_start..prev_end] > key_buf[start..end] {
+                    sorted = false;
+                }
+                prev_start = start;
+                prev_end = end;
+                spans.push((start, end, value));
+            }
+            if !sorted {
+                spans.sort_by(|a, b| key_buf[a.0..a.1].cmp(&key_buf[b.0..b.1]));
+            }
+            for (start, end, value) in spans {
+                out.extend_from_slice(&key_buf[start..end]);
+                value.write(out);
+            }
+        }
+    }
+}
+
+fn head_len(value: u64) -> usize {
+    if value <= 23 {
+        1
+    } else if value <= u64::from(u8::MAX) {
+        2
+    } else if value <= u64::from(u16::MAX) {
+        3
+    } else if value <= u64::from(u32::MAX) {
+        5
+    } else {
+        9
     }
 }
 
@@ -164,8 +287,10 @@ impl<'a> Reader<'a> {
             return None;
         }
         let bytes = self.bytes;
-        let mut entries = Vec::new();
-        let mut names = HashSet::new();
+        let left = (bytes.len() - self.position) as u64;
+        let mut entries: Vec<(Value, Value)> =
+            Vec::with_capacity(count.min(left / 2).min(4096) as usize);
+        let mut names: Option<HashSet<String>> = None;
         let mut previous: &[u8] = &[];
         for _ in 0..count {
             let start = self.position;
@@ -178,10 +303,23 @@ impl<'a> Reader<'a> {
                 return None;
             }
             let value = self.value(depth)?;
-            if let Value::Text(text) = &key
-                && !names.insert(canonical(text).into_owned())
-            {
-                return None;
+            if let Value::Text(text) = &key {
+                if let Some(seen) = &mut names {
+                    if !seen.insert(canonical(text).into_owned()) {
+                        return None;
+                    }
+                } else if !text.is_ascii() {
+                    let mut seen = HashSet::with_capacity(entries.len() + 1);
+                    for (prev_key, _) in &entries {
+                        if let Value::Text(prev_text) = prev_key {
+                            seen.insert(prev_text.clone());
+                        }
+                    }
+                    if !seen.insert(canonical(text).into_owned()) {
+                        return None;
+                    }
+                    names = Some(seen);
+                }
             }
             entries.push((key, value));
             previous = encoded;
