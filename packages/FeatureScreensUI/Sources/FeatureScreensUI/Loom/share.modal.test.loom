@@ -250,6 +250,17 @@ test "Return in a new folder opens its first chat even when the previous mark is
     expectCall("share.selectRecipient", args: ["recipientDone", "100", "", "", [], "returnKey"], count: 1)
 }
 
+test "Return waits for the newly selected folder" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    key("end")
+    tap("tab.folders.1")
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 0)
+    handle("change", args: ["items"])
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 1)
+}
+
 test "the first available folder replaces a stale selection" {
     handle("togglePeer", args: ["300", "Ada", true, ""])
     key("end")
