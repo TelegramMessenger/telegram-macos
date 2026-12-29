@@ -178,13 +178,11 @@ extension TelegramEngine {
     func loomReadMigratedPeer(_ peerId: PeerId) -> Signal<PeerId?, NoError> {
         data.get(EngineData.Item.Peer.CachedData(id: peerId)) |> map { ($0 as? CachedChannelData)?.migrationReference?.maxMessageId.peerId }
     }
-    func loomReadStoredGroupParticipants(_ peerId: PeerId) -> Signal<[(GroupParticipant, Peer, PeerPresence?)]?, NoError> {
-        account.postbox.transaction { transaction in
-            guard let cached = transaction.getPeerCachedData(peerId: peerId) as? CachedGroupData, let participants = cached.participants?.participants else { return nil }
-            return participants.compactMap { participant in
-                guard let peer = transaction.getPeer(participant.peerId) else { return nil }
-                return (participant, peer, transaction.getPeerPresence(peerId: participant.peerId))
-            }
+    func loomReadStoredGroupParticipants(_ peerId: PeerId) -> Signal<[(EngineLegacyGroupParticipant, EnginePeer, EnginePeer.Presence?)]?, NoError> {
+        data.get(EngineItem.Peer.LegacyGroupParticipants(id: peerId)) |> mapToSignal { [data] stored in
+            guard case let .known(list) = stored else { return .single(nil) }
+            let peers = EngineDataList(list.map { EngineItem.Peer.Peer(id: $0.peerId) }), presences = EngineDataList(list.map { EngineItem.Peer.Presence(id: $0.peerId) })
+            return data.get(peers, presences) |> map { found, seen in list.indices.compactMap { i in found[i].map { (list[i], $0, seen[i]) } } }
         }
     }
     public func loomReadChannelStatsContext(_ peerId: PeerId) -> ChannelStatsContext { ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: peerId) }
@@ -192,21 +190,27 @@ extension TelegramEngine {
         GroupStatsContext(postbox: account.postbox, network: account.network, accountPeerId: account.peerId, peerId: peerId)
     }
     func loomReadActiveStories(_ peerId: PeerId, includeReadState: Bool = true) -> Signal<([EngineStoryItem], Int32), NoError> {
-        let itemsKey: PostboxViewKey = .storyItems(peerId: peerId), stateKey: PostboxViewKey = .storiesState(key: .peer(peerId)), postbox = account.postbox
-        return postbox.combinedView(keys: includeReadState ? [itemsKey, stateKey] : [itemsKey]) |> mapToSignal { views in
+        let itemsKey: PostboxViewKey = .storyItems(peerId: peerId), stateKey: PostboxViewKey = .storiesState(key: .peer(peerId))
+        return account.postbox.combinedView(keys: includeReadState ? [itemsKey, stateKey] : [itemsKey]) |> mapToSignal { [data] views in
             let entries = (views.views[itemsKey] as? StoryItemsView)?.items ?? []
             let maxReadId = (views.views[stateKey] as? StoryStatesView)?.value?.get(Stories.PeerState.self)?.maxReadId ?? 0
-            return postbox.transaction { transaction in
-                let items = entries.prefix(200).compactMap { entry -> EngineStoryItem? in
-                    guard case let .item(raw) = entry.value.get(Stories.StoredItem.self), let media = raw.media else { return nil }
+            let stored = entries.prefix(200).compactMap { entry -> Stories.Item? in
+                if case let .item(raw) = entry.value.get(Stories.StoredItem.self) { raw } else { nil }
+            }
+            let authors = stored.compactMap(\.authorId)
+            let sources = stored.compactMap { item -> EnginePeer.Id? in if case let .known(id, _, _)? = item.forwardInfo { id } else { nil } }
+            return data.get(EngineDataMap(Set(authors + sources).map(EngineItem.Peer.Peer.init))) |> map { found in
+                let peers = found.compactMapValues { $0?._asPeer() }
+                let items = stored.compactMap { raw -> EngineStoryItem? in
+                    guard let media = raw.media else { return nil }
                     return EngineStoryItem(id: raw.id, timestamp: raw.timestamp, expirationTimestamp: raw.expirationTimestamp, media: EngineMedia(media),
                         alternativeMediaList: raw.alternativeMediaList.map(EngineMedia.init), mediaAreas: raw.mediaAreas,
                         text: raw.text, entities: raw.entities, views: nil, privacy: nil, isPinned: raw.isPinned,
                         isExpired: raw.isExpired, isPublic: raw.isPublic, isPending: false, isCloseFriends: raw.isCloseFriends,
                         isContacts: raw.isContacts, isSelectedContacts: raw.isSelectedContacts,
                         isForwardingDisabled: raw.isForwardingDisabled, isEdited: raw.isEdited, isMy: raw.isMy, myReaction: raw.myReaction,
-                        forwardInfo: raw.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, transaction: transaction) }, music: raw.music.flatMap(EngineMedia.init),
-                        author: raw.authorId.flatMap { transaction.getPeer($0).flatMap(EnginePeer.init) }, folderIds: raw.folderIds)
+                        forwardInfo: raw.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, peers: peers) }, music: raw.music.flatMap(EngineMedia.init),
+                        author: raw.authorId.flatMap { found[$0] ?? nil }, folderIds: raw.folderIds)
                 }
                 return (items, maxReadId)
             }
@@ -362,15 +366,10 @@ extension TelegramEngine {
     }
     public func loomReadInstalledEmoji(matching tokens: [String]) -> Signal<[StickerPackItem], NoError> { account.postbox.transaction { $0.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: .any(tokens.map { ValueBoxKey($0) })).compactMap { $0 as? StickerPackItem } } }
     public func loomReadEmojiPacks(listIds: [Int32]) -> Signal<([LoomEmojiPack], [(Int32, [CodableEntry])]), NoError> {
-        let infos = PostboxViewKey.itemCollectionInfos(namespaces: [Namespaces.ItemCollection.CloudEmojiPacks])
-        let keys = listIds.map { PostboxViewKey.orderedItemList(id: $0) }
-        return account.postbox.combinedView(keys: [infos] + keys) |> map { view -> ([LoomEmojiPack], [(Int32, [CodableEntry])]) in
-            let entries = (view.views[infos] as? ItemCollectionInfosView)?.entriesByNamespace[Namespaces.ItemCollection.CloudEmojiPacks] ?? []
-            let packs = entries.compactMap { entry -> LoomEmojiPack? in
-                guard let info = entry.info as? StickerPackCollectionInfo else { return nil }
-                return (info, entry.firstItem as? StickerPackItem, Int(entry.count), [])
-            }
-            return (packs, keys.compactMap { view.views[$0] as? OrderedItemListView }.map { ($0.collectionId, $0.items.map(\.contents)) })
+        let lists = combineLatest(listIds.map { data.subscribe(EngineItem.OrderedLists.ListItems(collectionId: $0)) })
+        return combineLatest(data.subscribe(EngineItem.ItemCollections.InstalledPackInfos(namespace: Namespaces.ItemCollection.CloudEmojiPacks)), lists) |> map { entries, items in
+            let packs = entries.compactMap { entry in (entry.info as? StickerPackCollectionInfo).map { ($0, entry.firstItem as? StickerPackItem, Int(entry.count), [StickerPackItem]()) } }
+            return (packs, zip(listIds, items).map { ($0, $1.map(\.contents)) })
         }
     }
     public func loomReadStickerPage(collectionIndex: Int32, collectionId: ItemCollectionId, around item: StickerPackItem, ids: Set<Int64>, count: Int) -> Signal<[Int64: TelegramMediaFile], NoError> {
