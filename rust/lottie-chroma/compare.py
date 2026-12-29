@@ -17,7 +17,7 @@ def reference():
         raise ValueError("not the pinned Swift implementation")
     return data
 
-driver = 'import Foundation\nlet input = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))\nlet output = FileHandle.standardOutput\nfor offset in stride(from: 0, to: input.count, by: 8) {\n    var bits: UInt64 = 0\n    for i in 0..<8 { bits |= UInt64(input[offset+i]) << (8*i) }\n    let scale = Double(bitPattern: bits)\n    let bytes = LottieChroma.byteTable(saturation: scale)\n    let wide = LottieChroma(saturation: scale).samples\n    try output.write(contentsOf: Data(bytes))\n    try wide.withUnsafeBufferPointer { try output.write(contentsOf: Data(buffer: $0)) }\n}\n'
+driver = 'import Foundation\nlet input = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))\nlet output = FileHandle.standardOutput\nfor offset in stride(from: 0, to: input.count, by: 8) {\n    var bits: UInt64 = 0\n    for i in 0..<8 { bits |= UInt64(input[offset+i]) << (8*i) }\n    let scale = Double(bitPattern: bits)\n    let bytes = LottieChroma.byteTable(saturation: scale)\n    let wide = LottieChroma(saturation: scale).samples\n    try output.write(contentsOf: Data(bytes))\n    var encoded = Data(capacity: wide.count * 2)\n    for sample in wide {\n        encoded.append(UInt8(truncatingIfNeeded: sample))\n        encoded.append(UInt8(sample >> 8))\n    }\n    try output.write(contentsOf: encoded)\n}\n'
 
 def generate(input_path):
     random.seed(4493)
