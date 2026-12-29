@@ -189,6 +189,8 @@ def request(page, source):
         given["revenuePeerId"] = str(chat)
     if screen == "location.preview":
         given["venue"] = {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"}
+    if screen == "translate.modal":
+        given.update(text="Good morning", toLang="es")
     if screen == "invite.privacyLimited":
         given["ids"] = [USER]
     if chat == GROUP and "memberId" in given:

@@ -77,7 +77,7 @@ extension ChatServiceContent {
             self.giftData = .init(from: authorId ?? message.id.peerId, to: toPeer?.id ?? message.id.peerId, text: header, info: info.flatMap { $0.string.isEmpty ? nil : $0 }, infoLineLimit: 4, source: .starGift(amount: isIncoming ? gift.price : -gift.price, date: message.timestamp, from: senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init)} ?? message.author.flatMap { .init($0) }, to: toPeer, details: details), ribbon: ribbon, uniqueAttributes: nil, giftMessage: nil, authorTitle: authorTitle, author: authorPeer, isPrepaidUpgrade: (upgradeStars ?? 0) > 0 && !upgraded, spoilersRevealed: spoilersRevealed)
             
             let text = genericStarGiftServiceText(
-                message, authorName: authorName, accountPeerId: context.peerId, authoredByAccount: authorId == context.peerId,
+                EngineMessage(message), authorName: authorName, accountPeerId: context.peerId, authoredByAccount: authorId == context.peerId,
                 price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade, upgradeSeparate: upgradeSeparate,
                 auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, style: .chat(recipient: toPeer)
             )

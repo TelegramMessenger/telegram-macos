@@ -1,7 +1,6 @@
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -11,7 +10,7 @@ final class AffiliatePage: LoomBoundLibrary, LoomPageBackend {
         static let sorts: [(String, EngineSuggestedStarRefBotsContext.SortMode)] = [("date", .date), ("profitability", .profitability), ("revenue", .revenue)]
         let suggested: [String: EngineSuggestedStarRefBotsContext], connected: EngineConnectedStarRefBotsContext?
         var items: [EngineSuggestedStarRefBotsContext.Item] = []
-        init(engine: TelegramEngine, peerId: PeerId, demo: Bool) {
+        init(engine: TelegramEngine, peerId: EnginePeer.Id, demo: Bool) {
             suggested = Dictionary(uniqueKeysWithValues: Self.sorts.map { ($0.0, engine.peers.suggestedStarRefBots(id: peerId, sortMode: $0.1)) })
             connected = demo ? nil : engine.peers.connectedStarRefBots(id: peerId)
         }
@@ -75,7 +74,7 @@ final class AffiliatePage: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    private func visible(_ peer: String, _ backend: LoomAppDataAccountBackend, _ call: LoomCall? = nil, _ step: @escaping (PeerId) -> Void) {
+    private func visible(_ peer: String, _ backend: LoomAppDataAccountBackend, _ call: LoomCall? = nil, _ step: @escaping (EnginePeer.Id) -> Void) {
         guard let id = backend.peerId(peer) else { call?.fail("invalid"); return }
         call?.waiveTimeout()
         backend.whenVisible(id, otherwise: { call?.fail("hidden") }) { step(id) }
@@ -87,8 +86,8 @@ final class AffiliatePage: LoomBoundLibrary, LoomPageBackend {
 
     private static func months(_ value: Int32?) -> Value { .int(Int(value ?? .max)) }
     private static func amount(_ value: StarsAmount?) -> Value { .record(["whole": .integer(value?.value ?? 0), "nanos": .integer(value?.nanos ?? 0)]) }
-    private static func key(_ id: PeerId, demo: Bool, _ backend: LoomAppDataAccountBackend) -> String { "\(backend.engine.account.peerId.toInt64())|\(id.toInt64())|\(demo)" }
-    private static func store(_ id: PeerId, _ backend: LoomAppDataAccountBackend) -> Store? { stores[key(id, demo: false, backend)]?.store ?? stores[key(id, demo: true, backend)]?.store }
+    private static func key(_ id: EnginePeer.Id, demo: Bool, _ backend: LoomAppDataAccountBackend) -> String { "\(backend.engine.account.peerId.toInt64())|\(id.toInt64())|\(demo)" }
+    private static func store(_ id: EnginePeer.Id, _ backend: LoomAppDataAccountBackend) -> Store? { stores[key(id, demo: false, backend)]?.store ?? stores[key(id, demo: true, backend)]?.store }
 
     private static func bot(_ peer: EnginePeer, _ backend: LoomAppDataAccountBackend) -> Value {
         guard case var .record(fields) = backend.peerRecord(peer) else { return .null }
@@ -111,7 +110,7 @@ final class AffiliatePage: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    private static func program(_ id: PeerId, bot botId: PeerId, _ backend: LoomAppDataAccountBackend) -> AppDataSignal {
+    private static func program(_ id: EnginePeer.Id, bot botId: EnginePeer.Id, _ backend: LoomAppDataAccountBackend) -> AppDataSignal {
         let data = backend.engine.data, listed = store(id, backend)?.items.first { $0.peer.id == botId }
         let program: Signal<TelegramStarRefProgram?, NoError> = listed.map { .single($0.program) } ?? data.get(TelegramEngine.EngineData.Item.Peer.StarRefProgram(id: botId))
         return combineLatest(program, data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: botId), TelegramEngine.EngineData.Item.Peer.Peer(id: id))) |> map { program, peers in

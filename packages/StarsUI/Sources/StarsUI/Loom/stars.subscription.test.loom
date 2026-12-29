@@ -58,3 +58,10 @@ test "a cancelled join is not called an error" {
 test "A subscription sold by a number only is not a deleted account" {
     expect(peerName(["peer": ["deleted": true, "title": "", "phone": "+1555"]]) == "+1555")
 }
+
+test "the date of a subscription is called what happens on it" {
+    expect(dateLabel(["status": "active", "renewDate": 1768478400]) == "Renews")
+    expect(dateLabel(["status": "cancelled", "renewDate": 1768478400]) == "Expires")
+    expect(dateLabel(["status": "cancelled", "renewDate": 1765800000]) == "Expired")
+    expect(dateLabel(["status": "expired", "renewDate": 1765800000]) == "Expired")
+}

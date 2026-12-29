@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import XCTest
 import MessageTypes

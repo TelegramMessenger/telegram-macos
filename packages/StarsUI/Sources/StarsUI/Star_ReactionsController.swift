@@ -2,7 +2,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -17,11 +16,11 @@ public final class PaidReactionTarget: LoomBoundLibrary, LoomPageBackend {
     private let react: ((Int) -> Void)?
     private weak var context: (any AccountContextProtocol)?
     private var sent = false
-    public private(set) var peer: Peer?
+    public private(set) var peer: EnginePeer?
     let maximum: Int
 
     public init?(_ arguments: LoomScreenArguments) {
-        let message = arguments.native("message", as: Message.self).map { EngineMessage($0) }
+        let message = arguments.native("message", as: EngineMessage.self)
         let live: (EnginePeer, [GroupCallMessagesContext.TopStarsItem], (Int) -> Void)? = arguments.native("live")
         guard let context = arguments.context, (message == nil) != (live == nil), let provider = context as? LoomUIContextProviding,
               let environment = InputDataUIHooks.loomEnvironment(arguments.native("presentation") ?? theme) else { return nil }
@@ -32,7 +31,7 @@ public final class PaidReactionTarget: LoomBoundLibrary, LoomPageBackend {
         stream = live?.0
         leaders = live?.1 ?? []
         react = live?.2
-        peer = live?.0._asPeer() ?? message.flatMap { $0.peers[$0.id.peerId] }
+        peer = live?.0 ?? message.flatMap { $0.peers[$0.id.peerId].map(EnginePeer.init) }
     }
 
     private func send(_ amount: Int, privacy: TelegramPaidReactionPrivacy, origin: String, call: LoomCall) {
@@ -59,7 +58,7 @@ public final class PaidReactionTarget: LoomBoundLibrary, LoomPageBackend {
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard read.operation == .paidReactions, let engine = context?.engine else { return nil }
-        typealias Leader = (id: PeerId?, amount: Int64, mine: Bool, anonymous: Bool)
+        typealias Leader = (id: EnginePeer.Id?, amount: Int64, mine: Bool, anonymous: Bool)
         let me = engine.account.peerId
         let messages = message.map { engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: $0.id)) } ?? .single(nil)
         let signal = messages |> mapToSignal { [self, engine] current -> Signal<LoomAppDataUpdate, NoError> in
@@ -69,7 +68,7 @@ public final class PaidReactionTarget: LoomBoundLibrary, LoomPageBackend {
             } ?? leaders.map { ($0.peerId, $0.amount, $0.isMy, $0.isAnonymous) }
             let ids = Set(rows.compactMap(\.id)).union([me]), peers = EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))
             return engine.data.get(peers) |> deliverOnMainQueue |> map { results in
-                self.peer = target?._asPeer()
+                self.peer = target
                 func peer(_ item: EnginePeer?) -> Value { item.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: $0.id.avatarName) } ?? .null }
                 let list: [Value] = rows.map { leader in
                     ["peer": peer(leader.id.flatMap { results[$0] ?? nil }), "amount": .integer(leader.amount),

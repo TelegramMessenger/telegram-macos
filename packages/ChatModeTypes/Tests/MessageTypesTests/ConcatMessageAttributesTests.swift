@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import MessageTypes
 
@@ -16,8 +15,8 @@ final class ConcatMessageAttributesTests: XCTestCase {
     }
 
     func testMergesInterleavedSameWeightPayloadEntities() {
-        let peerA = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let peerB = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let peerA = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let peerB = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         let input = [
             MessageTextEntity(range: 0..<5, type: .TextUrl(url: "https://a.example")),
             MessageTextEntity(range: 5..<10, type: .TextUrl(url: "https://b.example")),

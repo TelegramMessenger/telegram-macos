@@ -5,7 +5,6 @@ import Localization
 import LoomCore
 import LoomTelegramAPI
 import Colors
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -94,7 +93,7 @@ public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
             let request = form |> map { Optional($0) } |> `catch` { _ -> Signal<BotPaymentForm?, NoError> in .single(nil) }
             merchant = (request |> then(.single(nil)) |> take(1)) |> mapToSignal { [self] form -> Signal<Merchant, NoError> in
                 guard let form else { return .single((nil, nil)) }
-                let id: PeerId
+                let id: EnginePeer.Id
                 if let bot = form.paymentBotId { id = bot }
                 else if case let .message(message) = source { id = message.peerId } else { return .single((nil, nil)) }
                 let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
