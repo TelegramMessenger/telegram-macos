@@ -1,7 +1,6 @@
 import Foundation
 import LoomUI
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramMediaImages
@@ -26,13 +25,13 @@ func starsTransactionMediaItem(account: Account, transaction: StarsContext.State
 }
 
 func starsWebPhotoItem(account: Account, photo: TelegramMediaWebFile, side: CGFloat, cacheId: Int64? = nil) -> LoomMediaImages.Item {
-    let media: Media = cacheId.map { TelegramMediaImage(imageId: MediaId(namespace: 0, id: $0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []) } ?? photo
-    return LoomMediaImages.Item(media: media, dimensions: photo.dimensions?.size ?? NSMakeSize(side, side)) { scale in
+    let media = cacheId.map { EngineMedia.image(TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: $0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])) } ?? .webFile(photo)
+    return LoomMediaImages.Item(media: media._asMedia(), dimensions: photo.dimensions?.size ?? NSMakeSize(side, side)) { scale in
         starsWebPhoto(account: account, photo: photo, scale: scale)
     }
 }
 
 public func starsWebPhoto(account: Account, photo: TelegramMediaWebFile, scale: CGFloat) -> Signal<ImageDataTransformation, NoError> {
     chatMessageWebFilePhoto(account: account, photo: photo, scale: scale)
-        |> whileFetching(fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: .standalone(resource: photo.resource)))
+        |> whileFetching(TelegramEngine(account: account).resources.fetch(reference: .standalone(resource: photo.resource), userLocation: .other, userContentType: .other))
 }

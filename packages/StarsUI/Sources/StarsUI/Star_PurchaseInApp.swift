@@ -2,7 +2,6 @@ import AppAnalytics
 import InlineStickerLayer
 import InputDataUI
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMedia

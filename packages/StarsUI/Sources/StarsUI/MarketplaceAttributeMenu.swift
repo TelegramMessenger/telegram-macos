@@ -4,6 +4,7 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramMedia
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import LoomCore
@@ -43,7 +44,7 @@ final class MarketplaceAttributeImages {
             }
             let side = size.width > 0 && size.height > 0 ? size : Self.side
             let aspectSize = file.dimensions?.size.aspectFitted(side) ?? side
-            let signal = chatMessageAnimatedSticker(postbox: context.account.postbox, file: .standalone(media: file), small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
+            let signal = LoomMessageImages.stillSticker(account: context.account, reference: .standalone(media: file), scale: System.backingScale, pixels: Int(max(side.width, side.height).rounded(.up)) * 2).signal
             let arguments = TransformImageArguments(corners: .init(), imageSize: side, boundingSize: aspectSize, emptyColor: pattern ? .fill(theme.colors.text.cgColor) : nil)
             let images = signal |> map { $0.execute(arguments, $0.data)?.makeImage() } |> deliverOnMainQueue
             let disposable = images.start(next: { image in

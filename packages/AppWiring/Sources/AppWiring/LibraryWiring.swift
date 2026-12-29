@@ -584,7 +584,7 @@ public enum AppLibrary {
             guard let window = window(call) else { return }
             let amount = args.first.flatMap { LoomAppData.integer($0) }.flatMap { $0 > 0 ? Int64($0) : nil }
             if let amount, let target: PaidReactionTarget = call.ownerScreen?.hostObject("paidReaction"), let peer = target.peer {
-                return context.showStars(.purchase(.init(peer), amount), in: window)
+                return context.showStars(.purchase(peer, amount), in: window)
             }
             context.showStars(.buy(amount: amount), in: window)
         }
