@@ -9,13 +9,11 @@ import TelegramContext
 import TelegramUtils
 import AccountResetSupport
 import InAppSettings
-import LoomCore
-import LoomTools
+import LoomCore; import LoomTools
 #if canImport(LoomToolsGallery)
 import LoomToolsGallery
 #endif
-import LoomUpdates
-import LoomTelegramAPI
+import LoomUpdates; import LoomTelegramAPI
 
 #if DEBUG
 private let developerIsDebugBuild = true
@@ -30,10 +28,8 @@ public enum DeveloperLoomUpdates {
 }
 
 public enum DeveloperLoomTools {
-    public static var showsDeveloper = false
-    public static var showsInGeneralSettings = false
-    public static var openMockups: (() -> Void)?
-    public static var resetOverrides: (() -> Void)?
+    public static var showsDeveloper = false, showsInGeneralSettings = false
+    public static var openMockups, resetOverrides: (() -> Void)?
     fileprivate static var recheckPermissions: (() -> Void)?
     public static var recordingEnabled = false { didSet { if !recordingEnabled { stopRecording?() } } }
     public static var stopRecording: (() -> Void)?
