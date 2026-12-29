@@ -68,6 +68,14 @@ test "recording keeps the shortcut row height and restores its key" {
     expect(element("value:edit_media").text == keyLabel("⌘R"))
 }
 
+test "plain paste cannot replace Quick Search" {
+    tap("quick_search")
+    set(pressed: ["key": "shift+cmd+V"])
+    handle("change", args: ["pressed"])
+    expect(recording == "quick_search" && notice != "" && notice == refusal("shift+cmd+V"))
+    expectCall("app.setShortcuts", count: 0)
+}
+
 test "interface scale reserves both increase keys, decrease and reset" {
     tap("edit_media")
     set(pressed: ["key": "cmd+Equal"])
