@@ -32,6 +32,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     let chatInteraction: ChatInteraction
     let presentation: TelegramPresentationTheme
     let firstMessage: Message?
+    var cardMessage: EngineMessage? { message.map(EngineMessage.init) }
     let historyChannelCommentButton: Bool?
     let walletTransferData: ChatServicePayloads.WalletTransferData?
     let isSharable: Bool

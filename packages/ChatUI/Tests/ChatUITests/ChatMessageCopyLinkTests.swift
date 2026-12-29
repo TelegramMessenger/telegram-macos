@@ -11,7 +11,7 @@ final class ChatMessageCopyLinkTests: XCTestCase {
     private func kind(rights: TelegramChatAdminRightsFlags? = nil, creator: Bool = false, known: Bool = true, namespace: MessageId.Namespace = Namespaces.Message.Cloud, service: Bool = false) -> ChatMessageCopyLinkKind? {
         let main = channel(100, flags: creator ? [.isCreator] : [], rights: rights)
         let direct = channel(101, flags: [.isMonoforum], linked: main.id)
-        return chatMessageCopyLinkKind(messageId: MessageId(peerId: direct.id, namespace: namespace, id: 42), peer: direct, getPeer: { id in known && id == main.id ? main : nil }, isService: service)
+        return chatMessageCopyLinkKind(messageId: MessageId(peerId: direct.id, namespace: namespace, id: 42), peer: .channel(direct), getPeer: { id in known && id == main.id ? .channel(main) : nil }, isService: service)
     }
 
     func testDirectMessagesRequiresManageDirectOrCreator() {
@@ -30,7 +30,7 @@ final class ChatMessageCopyLinkTests: XCTestCase {
     func testOrdinaryChannelsStillUseExportedLinks() {
         let peer = channel(102)
         let id = MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 42)
-        XCTAssertEqual(chatMessageCopyLinkKind(messageId: id, peer: peer, getPeer: { _ in nil }, isService: false), .channelMessage)
+        XCTAssertEqual(chatMessageCopyLinkKind(messageId: id, peer: .channel(peer), getPeer: { _ in nil }, isService: false), .channelMessage)
         XCTAssertNil(chatMessageCopyLinkKind(messageId: id, peer: nil, getPeer: { _ in nil }, isService: false))
         XCTAssertNil(chatMessageCopyLink(exportedLink: nil, messageId: id, kind: .channelMessage))
         XCTAssertEqual(chatMessageCopyLink(exportedLink: "https://t.me/example/42", messageId: id, kind: .channelMessage), "https://t.me/example/42")

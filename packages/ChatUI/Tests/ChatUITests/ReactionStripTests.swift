@@ -1,4 +1,5 @@
 import Foundation
+import ChatHistoryModel
 import InlineStickerLayer
 import InputDataUI
 import Localization
@@ -11,6 +12,7 @@ import PlatformServices
 import LoomAppKit
 #endif
 import XCTest
+@testable import ChatMessageContent
 @testable import ChatUI
 
 private final class ReactionStripContext: MediaModeTestContext, LoomUIContextProviding {
@@ -114,5 +116,23 @@ extension ChatHistoryMediaModeTests {
             parent.showChanges()
         }
         XCTAssertNil(released)
+    }
+
+    func testWalletTransferArrivalReadStateLatchesOnceAndTracksUnread() throws {
+        guard #available(macOS 10.15, *) else { return }
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(55))
+        let animation = ChatWalletTransferAnimation(chatInteraction: ChatInteraction(chatLocation: .peer(peerId), context: try sharedCardAccount(), mode: .history), tableView: ChatLoomHistoryModel(), findTransferViews: { _, _ in [] })
+        func msg(_ id: Int32, _ ts: Int32, incoming: Bool = true) -> EngineMessage {
+            EngineMessage(makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: ts, flags: incoming ? [.Incoming] : []))
+        }
+        let now = Int32(Date().timeIntervalSince1970) + 60
+        let old = msg(10, 100)
+        XCTAssertNil(animation.arrivalRise(old))
+        animation.updateOpenReadStates(nil)
+        XCTAssertNil(animation.arrivalRise(old))
+        animation.updateOpenReadStates { $0.id.id <= 5 }
+        XCTAssertEqual([animation.arrivalRise(old), animation.arrivalRise(msg(5, 90)), animation.arrivalRise(msg(20, now)), animation.arrivalRise(msg(21, now, incoming: false))], [false, nil, true, nil])
+        animation.updateOpenReadStates { _ in true }
+        XCTAssertEqual(animation.arrivalRise(old), false)
     }
 }

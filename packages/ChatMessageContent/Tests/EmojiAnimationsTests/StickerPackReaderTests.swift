@@ -78,4 +78,22 @@ final class StickerPackReaderTests: XCTestCase {
         XCTAssertNil(read.pack)
         XCTAssertNil(read.hash)
     }
+
+    func testEmojiPayloadDataReadsStoredResourceThroughEngineResources() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
+        addTeardownBlock { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
+        let file = item(42, "🎲").file._parse()
+        let bytes = Data("dice-payload".utf8)
+        let cache = DicePayloadCache()
+        engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: bytes, synchronous: true)
+        let done = expectation(description: "payload")
+        var received: [EmojiPayloadData] = []
+        let sub = (emojiPayloadData(files: [("🎲", file)], resources: engine.resources, cache: cache, queue: .mainQueue()) |> take(1)).start(next: { received = $0 }, completed: { done.fulfill() })
+        defer { sub.dispose() }
+        wait(for: [done], timeout: 10)
+        XCTAssertEqual(received.map(\.0), ["🎲"])
+        XCTAssertEqual(received.first?.1, bytes)
+        XCTAssertEqual(cachedEmojiPayloadData(files: [("🎲", file)], cache: cache)?.first?.1, bytes)
+    }
 }

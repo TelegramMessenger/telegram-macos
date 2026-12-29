@@ -2,8 +2,8 @@ import Foundation; import ChatWalletTransferMotion
 import ChatCore
 import PlatformServices; import FoundationUtils
 import LoomUI
-import Postbox
 import SceneEffects
+import TelegramCore
 
 @available(macOS 10.15, *)
 public final class ChatWalletTransferAnimation {
@@ -16,13 +16,13 @@ public final class ChatWalletTransferAnimation {
     }
 
     private final class Arrival {
-        let id: MessageId
-        let index: MessageIndex
+        let id: EngineMessage.Id
+        let index: EngineMessage.Index
         let rise: Bool
         var startTime: TimeInterval?
         weak var target: ChatWalletTransferSurface?
 
-        init(id: MessageId, index: MessageIndex, rise: Bool) {
+        init(id: EngineMessage.Id, index: EngineMessage.Index, rise: Bool) {
             self.id = id
             self.index = index
             self.rise = rise
@@ -78,9 +78,9 @@ public final class ChatWalletTransferAnimation {
     private weak var tableView: ChatHistoryViewport?
     private var flights: [String: Flight] = [:]
     private var endedFlights = Set<String>()
-    private var arrivals: [MessageId: Arrival] = [:]
-    private var seenArrivals = Set<MessageId>()
-    private var openReadStates: [PeerId: CombinedPeerReadState]?
+    private var arrivals: [EngineMessage.Id: Arrival] = [:]
+    private var seenArrivals = Set<EngineMessage.Id>()
+    private var isIncomingMessageRead: ((EngineMessage.Index) -> Bool)?
     private var lastArrivalStartTime: TimeInterval?
     private let openTimestamp: Int32
     private var link: LoomFrameLink?
@@ -127,7 +127,7 @@ public final class ChatWalletTransferAnimation {
         }
     }
 
-    func arrivalState(_ id: MessageId) -> ArrivalState? {
+    func arrivalState(_ id: EngineMessage.Id) -> ArrivalState? {
         if let arrival = self.arrivals[id] {
             if let startTime = arrival.startTime {
                 return .playing(startTime: startTime, rise: arrival.rise)
@@ -137,26 +137,24 @@ public final class ChatWalletTransferAnimation {
         return self.seenArrivals.contains(id) ? .finished : nil
     }
 
-    public func updateOpenReadStates(_ readStates: MessageHistoryViewReadState?) {
-        guard self.openReadStates == nil, case let .peer(states)? = readStates else {
-            return
-        }
-        self.openReadStates = states
+    public func updateOpenReadStates(_ isIncomingRead: ((EngineMessage.Index) -> Bool)?) {
+        guard self.isIncomingMessageRead == nil, let isIncomingRead else { return }
+        self.isIncomingMessageRead = isIncomingRead
     }
 
-    func arrivalRise(_ message: Message) -> Bool? {
+    func arrivalRise(_ message: EngineMessage) -> Bool? {
         guard self.chatInteraction?.mode != .preview else {
             return nil
         }
         let rise = message.timestamp >= self.openTimestamp
-        let isUnread = self.openReadStates?[message.id.peerId].map { !$0.isIncomingMessageIndexRead(message.index) } ?? false
+        let isUnread = self.isIncomingMessageRead.map { !$0(message.index) } ?? false
         guard !self.seenArrivals.contains(message.id), message.flags.contains(.Incoming), isUnread || rise else {
             return nil
         }
         return rise
     }
 
-    func requestArrival(_ message: Message) {
+    func requestArrival(_ message: EngineMessage) {
         guard let rise = self.arrivalRise(message) else {
             return
         }
@@ -168,7 +166,7 @@ public final class ChatWalletTransferAnimation {
         self.ensureLink()
     }
 
-    func cancelArrival(_ id: MessageId) {
+    func cancelArrival(_ id: EngineMessage.Id) {
         guard let arrival = self.arrivals.removeValue(forKey: id) else {
             return
         }
