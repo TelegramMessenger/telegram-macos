@@ -15,7 +15,7 @@ public enum PlatformFiles {
 
     public static let maximumLength = 16384
 
-    private static let unfinishedMark = ".writing-", sessionPrefix = "telegram-session-"
+    private static let unfinishedMark = ".writing-", queuedMark = ".queued", sessionPrefix = "telegram-session-"
 
     private static let uuid = "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}"
 
@@ -43,6 +43,23 @@ public enum PlatformFiles {
         guard kind(url) == .directory else { return _ = remove(url) }
         makeWritable(url)
         entries(url)?.forEach { removeFiles(url.appendingPathComponent($0)) }
+    }
+
+    public static func markAsQueued(_ folder: URL, for owner: [Int64]) -> URL {
+        let mark = URL(fileURLWithPath: ([folder.path] + owner.map(String.init)).joined(separator: ".") + queuedMark)
+        FileManager.default.createFile(atPath: mark.path, contents: nil)
+        return mark
+    }
+
+    public static func queuedMarks() -> [(mark: URL, owner: [Int64])] {
+        func user(_ url: URL) -> NSNumber? {
+            (try? FileManager.default.attributesOfItem(atPath: url.path))?[.ownerAccountID] as? NSNumber
+        }
+        let own = FileManager.default.temporaryDirectory, parent = own.deletingLastPathComponent()
+        let sessions = (entries(parent) ?? []).filter { $0.hasPrefix(sessionPrefix) && $0 != own.lastPathComponent }.map { parent.appendingPathComponent($0) }
+        return ([own] + sessions.filter { kind($0) == .directory && user($0) == user(own) }).flatMap { folder in
+            (entries(folder) ?? []).filter { $0.hasSuffix(queuedMark) }.map { (folder.appendingPathComponent($0), $0.split(separator: ".").compactMap { Int64($0) }) }
+        }
     }
 
     public static func exists(_ url: URL) -> Bool {
@@ -382,6 +399,11 @@ extension PlatformFiles {
         if descriptor >= 0 { _ = flock(descriptor, LOCK_SH | LOCK_NB) }
     }
 
+    private static func holdsQueuedFolder(_ session: URL) -> Bool {
+        let names = entries(session) ?? []
+        return names.contains { $0.hasSuffix(queuedMark) && names.contains(String($0.prefix { $0 != "." })) }
+    }
+
     private static func clean(_ shared: URL) {
         for name in entries(shared) ?? [] where name.hasPrefix(sessionPrefix) || isTemporaryName(name) {
             let url = shared.appendingPathComponent(name), descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -391,7 +413,7 @@ extension PlatformFiles {
             guard fstat(descriptor, &attributes) == 0, attributes.st_uid == getuid() else { continue }
             if isTemporaryName(name), attributes.st_mode & S_IFMT == S_IFREG, attributes.st_nlink == 1 { _ = fchmod(descriptor, S_IRUSR | S_IWUSR) }
             guard name.hasPrefix(sessionPrefix), name.utf8.count == sessionPrefix.utf8.count + 6, attributes.st_mode & (S_IFMT | 0o777) == S_IFDIR | S_IRWXU,
-                  let changed = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed.timeIntervalSinceNow < -60,
+                  let changed = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed.timeIntervalSinceNow < (holdsQueuedFolder(url) ? -30 * 24 * 60 * 60 : -60),
                   flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { continue }
             try? FileManager.default.removeItem(at: url)
         }

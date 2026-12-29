@@ -51,15 +51,14 @@ extension ChatHistoryMediaModeTests {
         var opened: [Int64] = []
         interaction.updateChatLocationThread = { if let id = $0 { opened.append(id) } }
         let frame = CGRect(x: 0, y: 0, width: 400, height: 200)
-        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
+        let (list, window) = try UITestBootstrap.historyList(context, size: frame.size)
+        defer { window.close() }
         func topic(_ title: String, _ id: Int64) throws -> ChatLoomHistoryTopicItem {
             try XCTUnwrap(ChatLoomHistorySeparatorItem.make(frame.size, entry: .topicSeparator(.absoluteLowerBound(), .topic(id, .init(title: title, icon: nil, iconColor: 0, isClosed: false)), .bubble, .init(nil, .init(monoforumState: .horizontal))), interaction: interaction, presentation: theme) as? ChatLoomHistoryTopicItem)
         }
         let item = try topic("Design Review", 17)
         let service = try XCTUnwrap(ChatLoomHistoryServiceItem.make(frame.size, entry: bubbleTestEntry(cardMessage(id: 5, chat: user(context.peerId, name: "Alice"), media: [TelegramMediaAction(action: .historyScreenshot)]), isRead: false),
                                                                     interaction: interaction, presentation: theme, anyAction: true))
-        let window = UITestBootstrap.window(size: frame.size, deferred: false)
-        window.mount(list.view); defer { window.close() }
         func publish(_ items: [HostedRowItem], width: CGFloat, settled: Bool) {
             list.set(newestFirst: items, animated: false, drawnWidth: .init(points: width, epoch: Int(width), isSettled: settled))
             list.view.updateNow()

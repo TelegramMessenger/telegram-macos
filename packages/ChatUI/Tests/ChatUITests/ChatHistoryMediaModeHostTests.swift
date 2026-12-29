@@ -105,13 +105,11 @@ extension ChatHistoryMediaModeTests {
         let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history), media = gramTransfer, rateData = gramRate
         let menuRow = try XCTUnwrap(prepareRows([.MessageEntry(cardMessage(chat: peer, media: [media], peers: [author]), cardMessage(chat: peer, media: [media], peers: [author]).index, true, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, rateData)], interaction: interaction).first as? ChatLoomHistoryServiceItem)
-        let frame = CGRect(x: 0, y: 0, width: 460, height: 260), window = UITestBootstrap.window(size: frame.size, deferred: false); defer { window.close() }
+        let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 260)); defer { window.close() }
         let content = try XCTUnwrap(window.contentView)
-        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
         let root = try XCTUnwrap(list.loomView), mountedCard = MountedCard(), origMedia = root.media
         root.media = { el, ch in el.style.id == "walletTransfer" ? mountedCard : origMedia?(el, ch) }
-        content.addSubview(list.view)
-        list.set(newestFirst: [menuRow], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
+        list.set(newestFirst: [menuRow], animated: false, drawnWidth: .init(points: 460, epoch: 1, isSettled: true))
         let card = mountedCard.view; XCTAssertTrue(card.window === window)
         let prevPresenter = LoomAppMenuHooks.customPresenter; defer { LoomAppMenuHooks.customPresenter = prevPresenter }
         for x in [card.bounds.minX + 8, card.bounds.maxX - 8] {
@@ -159,12 +157,8 @@ extension ChatHistoryMediaModeTests {
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
         let quoteMsg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 10), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: "Message to quote", peers: EngineSimpleDictionary([peer.id: peer]))
         let quoteItem = try XCTUnwrap(prepareRows([.MessageEntry(quoteMsg, quoteMsg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: interaction).first as? ChatCompactTextItem)
-        let frame = CGRect(x: 0, y: 0, width: 460, height: 160)
-        let window = UITestBootstrap.window(size: frame.size, deferred: false); defer { window.close() }
-        let content = try XCTUnwrap(window.contentView)
-        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
-        content.addSubview(list.view)
-        list.set(newestFirst: [quoteItem], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
+        let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 160), rows: [quoteItem])
+        defer { window.close() }
         let view = try XCTUnwrap(list.loomView), qKey = list.key(for: quoteItem), qRect = try XCTUnwrap(list.drawnRowRect(key: qKey))
         let target = try XCTUnwrap(list.floatingMessageTarget(atWindowPoint: view.convert(CGPoint(x: qRect.midX, y: qRect.midY), to: nil)))
         XCTAssertTrue(target.message.id == quoteMsg.id && target.bubble != nil)

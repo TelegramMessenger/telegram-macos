@@ -151,9 +151,8 @@ extension ChatHistoryMediaModeTests {
         let assistant = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_990_777_001))
         let interaction = ChatInteraction(chatLocation: .peer(assistant), context: context, mode: .customChatContents(contents: AssistantContents(.aiAssistant(title: "Assistant", status: ""))))
         let frame = CGRect(x: 0, y: 0, width: 420, height: 300)
-        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
-        let window = UITestBootstrap.window(size: frame.size, deferred: false)
-        window.mount(list.view); defer { window.close() }
+        let (list, window) = try UITestBootstrap.historyList(context, size: frame.size)
+        defer { window.close() }
         func show(_ card: TestAssistantCard) throws -> ChatCompactEmbeddedCardItem {
             let message = makeChatTestMessage(stableId: 9, id: EngineMessage.Id(peerId: assistant, namespace: Namespaces.Message.Local, id: 9), timestamp: 1, flags: [.Incoming], author: nil,
                                               attributes: [ChatEmbeddedCardAttribute(card)])

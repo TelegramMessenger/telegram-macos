@@ -1,5 +1,6 @@
 import AppAnalytics
 import CaptureExclusion
+import ChatHistoryModel
 import ChatMessageContent
 import ChatModeTypes
 import DataUsageUI
@@ -134,6 +135,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     open func deferredStartup() {
+        Sender.resumeArchives(engine)
         subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(engine: engine, basePath: account.basePath))
         _ = engine.payments.keepStarGiftsUpdated().start()
         _ = engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStandalone()

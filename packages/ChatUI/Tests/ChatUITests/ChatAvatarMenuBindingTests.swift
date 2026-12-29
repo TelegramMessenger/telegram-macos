@@ -178,10 +178,9 @@ extension ChatHistoryMediaModeTests {
         let sticker = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(2, media: [stickerFile]), interaction: interaction, presentation: theme))
         _ = text.makeSize(width, oldWidth: 0); _ = sticker.makeSize(width, oldWidth: 0)
         let frame = CGRect(x: 0, y: 0, width: width, height: 320), side = CGSize(width: 36, height: 36)
-        let window = UITestBootstrap.window(size: frame.size, deferred: false); defer { window.close() }
-        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
+        let (list, window) = try UITestBootstrap.historyList(context, size: frame.size)
+        defer { window.close() }
         let root = list.root
-        window.mount(list.view)
         var opened = [EngineMessage.Id](), toggled = 0
         interaction.openChatPeerStories = { message, peer, _ in XCTAssertEqual(peer, text.peer?.id); opened.append(message) }
         interaction.toggleUnderMouseMessage = { toggled += 1 }
