@@ -1,10 +1,26 @@
 component ChatListTopicChip(lines, width, height) {
     let a = lines[0]
-    ZStack {
-        ZStack(alignment: .topLeading) {
-            Rect().background("highlight").cornerRadius(min(11, a[2] / 2)).frame(width: a[1], height: a[2]).margin(top: a[0])
-        }.frame(width: width, height: height).layoutDirection(.leftToRight)
-    }
-        .frame(width: width, height: height)
+    let two = count(lines) > 1
+    let b = two ? lines[1] : a
+    let top = a[1] + 6
+    let bottom = b[1] + 6
+    let narrow = min(top, bottom)
+    let under = top <= bottom
+    let seam = under ? b[0] : b[0] + 6
+    let r = min(7, abs(top - bottom) / 2)
+    let k = r * 0.4477152502
+    ZStack(alignment: .topLeading) {
+        Rect().background("highlight").cornerRadius(min(11, a[2] / 2)).frame(width: top, height: !two ? a[2] : under ? seam + 11 : seam).margin(top: a[0])
+        if two {
+            Rect().background("highlight").cornerRadius(11).frame(width: bottom, height: under ? height - seam : height - seam + 11).margin(top: under ? seam : seam - 11)
+            Rect().background("highlight").frame(width: 11, height: 22).margin(top: seam - 11)
+            if r > 0 {
+                Path(under ? "M0 0 L0 \(r) L\(r) \(r) C\(k) \(r) 0 \(r - k) 0 0 Z" : "M0 \(r) L0 0 L\(r) 0 C\(k) 0 0 \(k) 0 \(r) Z").fill("highlight")
+                    .frame(width: r, height: r).margin(leading: narrow, top: under ? seam - r : seam)
+            } else {
+                Rect().background("highlight").frame(width: 11, height: 22).margin(leading: narrow - 11, top: seam - 11)
+            }
+        }
+    }.frame(width: max(top, bottom), height: height, alignment: .topLeading).margin(leading: -3).layoutDirection(.leftToRight)
         .accessibility(role: "none")
 }
