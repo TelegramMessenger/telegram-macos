@@ -10,10 +10,7 @@ final class RemoteAnimationsCacheTests: XCTestCase {
         try? FileManager.default.createDirectory(at: self.root, withIntermediateDirectories: true)
     }
 
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: self.root)
-        super.tearDown()
-    }
+    override func tearDown() { try? FileManager.default.removeItem(at: self.root); super.tearDown() }
 
     private let content = Data("lottie content".utf8)
 
@@ -21,9 +18,7 @@ final class RemoteAnimationsCacheTests: XCTestCase {
     private lazy var sha = remoteAnimationSha256(content)
 
     private func plantLink(at path: String, to destination: String) throws {
-        do {
-            try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: destination)
-        } catch {
+        do { try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: destination) } catch {
             #if os(Windows)
             throw XCTSkip("Creating symbolic links is unavailable on this host")
             #else
@@ -57,12 +52,16 @@ final class RemoteAnimationsCacheTests: XCTestCase {
         XCTAssertTrue(cache.write(content, sha256: sha))
         XCTAssertTrue(cache.write(content, sha256: sha))
         XCTAssertEqual(cache.read(size: Int64(content.count), sha256: sha), content)
+        #if os(Linux)
+        let slashed = RemoteAnimationsCache(directory: root.path + "//é")
+        XCTAssertTrue(slashed.write(content, sha256: sha))
+        XCTAssertEqual(slashed.read(size: Int64(content.count), sha256: sha), content)
+        #endif
     }
 
     func testSameSizeDifferentBytesAreRejected() {
         XCTAssertTrue(cache.prepareDirectory())
-        var forged = content
-        forged[0] ^= 0x01
+        var forged = content; forged[0] ^= 0x01
         FileManager.default.createFile(atPath: cache.path(sha256: sha), contents: forged)
         XCTAssertNil(cache.read(size: Int64(content.count), sha256: sha))
     }
