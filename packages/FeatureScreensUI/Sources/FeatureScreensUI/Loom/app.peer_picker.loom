@@ -41,6 +41,7 @@ state query = ""
 state viewportHeight = 400
 state highlighted = ""
 state recentLimit = 100
+state lastRecentCount = 0
 state selected = []
 state selectedMap = [:]
 state initialized = false
@@ -129,7 +130,8 @@ on change(name) {
 }
 
 on scrollEnd() {
-    if (list.query ?? "") == "" && count(list.items) > recentLimit - 100 {
+    if query == "" && list.query == "" && count(list.items) > lastRecentCount {
+        lastRecentCount = count(list.items)
         recentLimit += 100
         emit("request", ["loadMore", recentLimit])
     }
