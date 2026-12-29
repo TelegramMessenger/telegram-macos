@@ -55,6 +55,19 @@ pub struct Run {
 }
 
 impl Style {
+    fn append(self, runs: &mut Vec<Run>, lower: i32, upper: i32, previous: Style) {
+        if self == Style::default() {
+            return;
+        }
+        if previous == self
+            && let Some(last) = runs.last_mut()
+        {
+            last.length = upper.saturating_sub(last.location);
+        } else {
+            runs.push(self.run(lower, upper));
+        }
+    }
+
     fn run(self, lower: i32, upper: i32) -> Run {
         let both = self.bold && self.italic;
         Run {
@@ -154,6 +167,16 @@ impl Active {
 }
 
 pub fn runs(marks: &[Mark]) -> Vec<Run> {
+    if marks.windows(2).all(|pair| pair[0].upper <= pair[1].lower) && marks.iter().all(|m| m.lower < m.upper) {
+        let mut runs = Vec::with_capacity(marks.len());
+        let mut previous = Mark::default();
+        for &mark in marks {
+            let adjacent = if previous.upper == mark.lower { previous.style } else { Style::default() };
+            mark.style.append(&mut runs, mark.lower, mark.upper, adjacent);
+            previous = mark;
+        }
+        return runs;
+    }
     let mut borders = Vec::with_capacity(marks.len() * 2);
     for (index, mark) in marks.iter().enumerate() {
         if mark.lower < mark.upper {
@@ -175,15 +198,7 @@ pub fn runs(marks: &[Mark]) -> Vec<Run> {
             continue;
         }
         let style = active.style(marks, lower);
-        if style != Style::default() {
-            if previous == style
-                && let Some(last) = runs.last_mut()
-            {
-                last.length = upper.saturating_sub(last.location);
-            } else {
-                runs.push(style.run(lower, upper));
-            }
-        }
+        style.append(&mut runs, lower, upper, previous);
         previous = style;
     }
     runs

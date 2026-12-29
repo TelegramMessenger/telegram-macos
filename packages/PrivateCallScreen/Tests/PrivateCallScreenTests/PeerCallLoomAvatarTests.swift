@@ -1,6 +1,5 @@
 import XCTest
 import TelegramCore
-import Postbox
 import Colors
 import InputDataUI
 import Localization
@@ -23,15 +22,15 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
 
 
     final class Source: PeerCallAvatarImages {
-        var peers: [PeerId] = []
+        var peers: [EnginePeer.Id] = []
         var loads: [(name: String, size: CGSize)] = []
         var onLoad: ((String) -> Void)?
 
-        func update(_ peers: [Peer]) {
+        func update(_ peers: [EnginePeer]) {
             self.peers.append(contentsOf: peers.map(\.id))
         }
 
-        func imageName(_ peerId: PeerId) -> String {
+        func imageName(_ peerId: EnginePeer.Id) -> String {
             "testCallAvatar:\(peerId.toInt64())"
         }
 

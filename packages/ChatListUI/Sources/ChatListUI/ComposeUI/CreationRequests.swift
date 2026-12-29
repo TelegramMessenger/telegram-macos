@@ -2,7 +2,6 @@ import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -21,10 +20,10 @@ extension CreationPhoto: LoomPageBackend {
     func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        let peers = backend.engine.peers, created: Signal<PeerId, Value>
+        let peers = backend.engine.peers, created: Signal<EnginePeer.Id, Value>
         switch write.fields {
         case let .createChannel(title, about, username):
-            created = peers.createChannel(title: title, description: about.isEmpty ? nil : about) |> mapError(Self.failure) |> mapToSignal { id -> Signal<PeerId, Value> in
+            created = peers.createChannel(title: title, description: about.isEmpty ? nil : about) |> mapError(Self.failure) |> mapToSignal { id -> Signal<EnginePeer.Id, Value> in
                 guard !username.isEmpty else { return .single(id) }
                 return peers.updateAddressName(domain: .peer(id), name: username) |> map { _ in id } |> deliverOnMainQueue |> `catch` { [context = self.context] _ in
                     Self.linkRefused(id, translate(key: "Groups.Actions.ChannelUsernameUnavailable", [title, username]), isChannel: true, context)
@@ -36,7 +35,7 @@ extension CreationPhoto: LoomPageBackend {
             guard supergroup else {
                 created = peers.createGroup(title: title, peerIds: members, ttlPeriod: period) |> mapError(Self.failure)
                 |> beforeNext { [weak self] in self?.missing = $0?.result.forbiddenPeers.map { ($0.peer.id, .restricted($0)) } ?? [] }
-                |> mapToSignal { result -> Signal<PeerId, Value> in result.map { .single($0.peerId) } ?? .fail("failed") }
+                |> mapToSignal { result -> Signal<EnginePeer.Id, Value> in result.map { .single($0.peerId) } ?? .fail("failed") }
                 break
             }
             let name = username.isEmpty ? nil : username, context = context, categories = context.peerChannelMemberCategoriesContextsManager
@@ -50,7 +49,7 @@ extension CreationPhoto: LoomPageBackend {
         return true
     }
 
-    private static func linkRefused(_ id: PeerId, _ text: String, isChannel: Bool, _ context: any AccountContextProtocol) {
+    private static func linkRefused(_ id: EnginePeer.Id, _ text: String, isChannel: Bool, _ context: any AccountContextProtocol) {
         LoomAppUI.info(text, for: context.window) { _ in
             let state: [String: Value] = ["peerId": .string(String(id.toInt64())), "isChannel": .bool(isChannel)]
             guard let page = LoomScreens.controller("channel.visibility", context: context, state: state) as? LoomScreenController else { return }

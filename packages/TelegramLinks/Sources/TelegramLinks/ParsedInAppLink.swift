@@ -1,9 +1,8 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 public struct inAppSecureIdRequest {
-    public let peerId: PeerId
+    public let peerId: EnginePeer.Id
     public let scope: String
     public let callback: String?
     public let publicKey: String
@@ -28,7 +27,7 @@ public struct inAppSecureIdRequest {
         }
     }
 
-    public init(peerId: PeerId, scope: String, callback: String?, publicKey: String, nonce: Data, isModern: Bool) {
+    public init(peerId: EnginePeer.Id, scope: String, callback: String?, publicKey: String, nonce: Data, isModern: Bool) {
         self.peerId = peerId
         self.scope = scope
         self.callback = callback
@@ -50,7 +49,7 @@ public enum ParsedInAppLink {
     case hashtag(String)
     case shareUrl(link: String, String, String?)
     case joinchat(link: String, String)
-    case stickerPack(link: String, ParsedStickerPack, peerId:PeerId?)
+    case stickerPack(link: String, ParsedStickerPack, peerId:EnginePeer.Id?)
     case confirmPhone(link: String, phone: String, hash: String)
     case nothing
     case socks(link: String, ProxyServerSettings)
@@ -69,7 +68,7 @@ public enum ParsedInAppLink {
     case urlAuth(link: String)
     case loginCode(link: String, code: String)
     case folder(link: String, slug: String)
-    case story(link: String, username: String, storyId: Int32, messageId: MessageId?)
+    case story(link: String, username: String, storyId: Int32, messageId: EngineMessage.Id?)
     case boost(link: String, username: String)
     case gift(link: String, slug: String)
     case businessLink(link: String, slug: String)
@@ -85,7 +84,7 @@ public enum ParsedInAppLink {
     case addStyle(link: String, slug: String)
     case noPaidMessagesToken(link: String, username: String, token: String)
     case contactToken(link: String, token: String, freeToken: String?)
-    case peer(link: String, peerId: PeerId, messageId: Int32?, openChat: Bool)
+    case peer(link: String, peerId: EnginePeer.Id, messageId: Int32?, openChat: Bool)
 
     public var link: String {
         switch self {
@@ -116,7 +115,7 @@ public enum ParsedChatLinkAction: Equatable {
 
     case start(parameter: String, behavior: ChatInitialActionBehavior)
     case inputText(text: String, behavior: ChatInitialActionBehavior)
-    case source(MessageId, Int32?)
+    case source(EngineMessage.Id, Int32?)
     case joinVoiceChat(String?)
     case attachBot(String, String?, [String]?)
     case makeWebview(appname: String, command: String?)
@@ -127,8 +126,8 @@ public enum ParsedChatLinkAction: Equatable {
 }
 
 public struct InAppLinkParsingOptions {
-    public var peerId: PeerId?
-    public var messageId: MessageId?
+    public var peerId: EnginePeer.Id?
+    public var messageId: EngineMessage.Id?
     public var urlAuthDomains: [String]
     public var hasContext: Bool
     public var hasOpenInfo: Bool
@@ -137,7 +136,7 @@ public struct InAppLinkParsingOptions {
     public var hasApplyProxy: Bool
     public var confirm: Bool
 
-    public init(peerId: PeerId? = nil, messageId: MessageId? = nil, urlAuthDomains: [String] = [], hasContext: Bool = false, hasOpenInfo: Bool = false, hasHashtag: Bool = false, hasCommand: Bool = false, hasApplyProxy: Bool = false, confirm: Bool = false) {
+    public init(peerId: EnginePeer.Id? = nil, messageId: EngineMessage.Id? = nil, urlAuthDomains: [String] = [], hasContext: Bool = false, hasOpenInfo: Bool = false, hasHashtag: Bool = false, hasCommand: Bool = false, hasApplyProxy: Bool = false, confirm: Bool = false) {
         self.peerId = peerId
         self.messageId = messageId
         self.urlAuthDomains = urlAuthDomains

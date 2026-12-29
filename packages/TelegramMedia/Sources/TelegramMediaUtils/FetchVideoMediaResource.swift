@@ -1,12 +1,12 @@
 import TelegramMediaImages
 import Foundation
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramHelpers
 import TelegramMediaResources
 import TelegramUtils
 
-func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     if let events = PendingVideoRenders.shared.events(for: resource.path) {
         return Signal { subscriber in
             subscriber.putNext(.reset)
@@ -45,7 +45,7 @@ func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<Medi
     return copyMovMediaResource(resource: resource)
 }
 
-private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
         let exportPath = temporaryMediaFolder + "\(resource.randomId).mp4"
@@ -64,16 +64,13 @@ private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Sign
     }
 }
 
-func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
         let source: ArchiveSource = .resource(resource)
-        let disposable = archiver.archive(source, startIfNeeded: true).start(next: { status in
+        return archiver.fetch(source).start(next: { status in
             switch status {
             case let .done(url):
-                if resource.path.contains("tg_temp_archive_") {
-                    try? FileManager.default.removeItem(atPath: resource.path)
-                }
                 subscriber.putNext(.moveLocalFile(path: url.path))
                 subscriber.putCompletion()
             case .fail:
@@ -83,13 +80,10 @@ func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signa
                 break
             }
         })
-        return ActionDisposable {
-            disposable.dispose()
-        }
     }
 }
 
-func fetchLottieSoundData(resource: LottieSoundMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+func fetchLottieSoundData(resource: LottieSoundMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
         let remuxedPath = temporaryMediaFolder + "\(UUID().uuidString).mp4"

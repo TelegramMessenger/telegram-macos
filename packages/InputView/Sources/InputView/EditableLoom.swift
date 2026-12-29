@@ -7,7 +7,7 @@ enum EditableLoom {
         return try? Document(data: Data(contentsOf: url), limits: .bundled)
     }
 
-    static func runtime(_ name: String) -> LoomRuntime? {
-        document(name).map { LoomRuntime(document: $0, lazy: true, trust: .app) }
+    static func runtime(_ name: String) -> LoomRule? {
+        document(name).map { LoomRule(document: $0, trust: .app) }
     }
 }

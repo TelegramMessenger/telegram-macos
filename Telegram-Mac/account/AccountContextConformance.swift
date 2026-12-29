@@ -1,4 +1,3 @@
-import PlatformServices
 #if SHARE
 import TelegramContextShare
 #else

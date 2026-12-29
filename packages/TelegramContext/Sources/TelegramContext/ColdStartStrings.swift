@@ -1,18 +1,17 @@
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 
 public struct LaunchLocalization {
-    private let entry: PreferencesEntry?
+    private let entry: EnginePreferencesEntry?
     public let settings: LocalizationSettings?
 
-    public init(_ entry: PreferencesEntry?) {
+    public init(_ entry: EnginePreferencesEntry?) {
         self.settings = entry?.get(LocalizationSettings.self)
         self.entry = settings == nil ? nil : entry
     }
 
-    func settings(for entry: PreferencesEntry) -> LocalizationSettings? {
+    func settings(for entry: EnginePreferencesEntry) -> LocalizationSettings? {
         if self.entry == entry {
             return settings
         }
@@ -26,7 +25,7 @@ struct LocalizationEntryFingerprint: Equatable {
 }
 
 extension LocalizationEntryFingerprint {
-    init(_ entry: PreferencesEntry) {
+    init(_ entry: EnginePreferencesEntry) {
         var hasher = Hasher()
         hasher.combine(entry.data)
         self.init(count: entry.data.count, hash: hasher.finalize())
@@ -41,7 +40,7 @@ final class AppliedLocalization {
         self.launch = launch
     }
 
-    func update(_ entry: PreferencesEntry, fingerprint: LocalizationEntryFingerprint) -> LocalizationSettings? {
+    func update(_ entry: EnginePreferencesEntry, fingerprint: LocalizationEntryFingerprint) -> LocalizationSettings? {
         guard self.fingerprint != fingerprint else {
             return nil
         }

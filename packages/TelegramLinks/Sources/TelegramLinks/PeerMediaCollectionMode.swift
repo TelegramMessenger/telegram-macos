@@ -1,4 +1,4 @@
-import Postbox
+import TelegramCore
 
 public enum PeerMediaCollectionMode : Int32 {
     case stories = -6
@@ -17,7 +17,7 @@ public enum PeerMediaCollectionMode : Int32 {
     case similarChannels = 7
     case similarBots = 8
     case polls = 9
-    public var tagsValue: MessageTags {
+    public var tagsValue: EngineMessage.Tags {
         switch self {
         case .photoOrVideo: return .photoOrVideo
         case .file: return .file

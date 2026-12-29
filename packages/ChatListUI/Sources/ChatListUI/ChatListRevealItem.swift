@@ -1,7 +1,6 @@
 import Foundation
 import LoomUI
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import InAppSettings
 import TelegramContext
@@ -29,7 +28,7 @@ final class ChatListRevealItem {
     }
 
     func menuItems(for item: ChatListFilter, unreadCount: Int?) -> Signal<[ContextMenuItem], NoError> {
-        let id = item.folderSharingId
+        let id = item.folderId
         guard let context = self.context else {
             return .complete()
         }
@@ -37,7 +36,7 @@ final class ChatListRevealItem {
         let filterPeersAreMuted: Signal<Bool, NoError> = context.engine.peers.currentChatListFilters()
         |> take(1)
         |> mapToSignal { filters -> Signal<Bool, NoError> in
-            guard let filter = filters.first(where: { $0.folderSharingId == id }) else {
+            guard let filter = filters.first(where: { $0.folderId == id }) else {
                 return .single(false)
             }
             guard case let .filter(_, _, _, data) = filter else {

@@ -73,41 +73,6 @@ fn trimmed(text: &str) -> &str {
     &text[..end]
 }
 
-pub fn literal_ranges(text: &str, marks: &[Mark]) -> Vec<Range<usize>> {
-    let source: Vec<_> = text.encode_utf16().collect();
-    let mut protected: Vec<_> = marks
-        .iter()
-        .filter(|m| matches!(m.kind, Kind::Pre | Kind::Code | Kind::Mention | Kind::Url) && m.start < m.end && m.start >= 0)
-        .map(|m| m.start as usize..m.end as usize)
-        .collect();
-    if source.len() <= 16384 && source.contains(&96) {
-        literals(&source, &mut protected);
-    }
-    protected
-}
-
-impl Shortcuts {
-    pub fn find(&self, text: &str, skipping: &[Range<usize>]) -> Vec<(Range<usize>, String)> {
-        let source: Vec<_> = text.encode_utf16().collect();
-        let mut matches = Vec::new();
-        let mut start = 0;
-        for token in source.split(|&u| space(u) || u == 0x200b) {
-            let end = start + token.len();
-            if token.len() >= 2 {
-                let first = token[0] as usize;
-                if (first >= 128 || self.starts[first / 64] & (1 << (first % 64)) != 0)
-                    && let Some(emoji) = self.table.get(token)
-                    && !skipping.iter().any(|r| r.start < end && start < r.end)
-                {
-                    matches.push((start..end, String::from_utf16_lossy(emoji)));
-                }
-            }
-            start = end + 1;
-        }
-        matches
-    }
-}
-
 pub fn expand_shortcuts(text: &str, marks: &[Mark], selection: Range<usize>, shortcuts: &Shortcuts) -> Draft {
     let text = if marks.is_empty() { trimmed(text) } else { text };
     if !(marks.is_empty() && text.contains('\u{2028}')) && !shortcuts.may_expand(text) {

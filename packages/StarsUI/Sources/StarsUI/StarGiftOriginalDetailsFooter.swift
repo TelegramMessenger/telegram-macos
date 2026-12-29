@@ -10,13 +10,12 @@ enum StarGiftOriginalDetailsFooter {
     static func footer(context: any AccountContextProtocol, details: Value) -> ModalAlertData.Footer? {
         guard let document = try? source.bundledDocument() else { return nil }
         let provider = context as? LoomUIContextProviding
-        let measure = LoomRuntime(document: document, environment: provider?.loomUI.context.makeEnvironment(), libraries: .standard, trust: .app)
+        let measure = LoomRule(document: document, environment: provider?.loomUI.context.makeEnvironment(), libraries: .standard, trust: .app)
         let region = ModalAlertData.LoomRegion(
             source: source,
             state: ["info": details, "flat": .bool(theme.colors.listBackground == theme.colors.background)],
             height: { width in
-                guard measure.handle("measure", [details, .int(Int(width))]) else { return 0 }
-                return measure.value(of: "measuredHeight")?.asDouble ?? 0
+                measure.run("measure", [details, .int(Int(width))], reading: "measuredHeight")?.asDouble ?? 0
             },
             account: context,
             images: provider?.loomImages

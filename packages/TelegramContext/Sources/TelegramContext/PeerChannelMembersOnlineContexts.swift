@@ -1,14 +1,14 @@
 import Dispatch
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 
 final class PeerChannelMembersOnlineContexts {
     private final class Subscription: Disposable {
         private weak var owner: PeerChannelMembersOnlineContexts?
-        private let peerId: PeerId
+        private let peerId: EnginePeer.Id
         private(set) var isDisposed = false
 
-        init(owner: PeerChannelMembersOnlineContexts, peerId: PeerId) {
+        init(owner: PeerChannelMembersOnlineContexts, peerId: EnginePeer.Id) {
             self.owner = owner
             self.peerId = peerId
         }
@@ -47,9 +47,9 @@ final class PeerChannelMembersOnlineContexts {
         }
     }
 
-    private var contexts: [PeerId: Context] = [:]
+    private var contexts: [EnginePeer.Id: Context] = [:]
 
-    func subscribe(peerId: PeerId, request: @autoclosure () -> Signal<Int32, NoError>, updated: @escaping (Int32) -> Void) -> Disposable {
+    func subscribe(peerId: EnginePeer.Id, request: @autoclosure () -> Signal<Int32, NoError>, updated: @escaping (Int32) -> Void) -> Disposable {
         let context: Context
         if let current = contexts[peerId] {
             context = current
@@ -79,7 +79,7 @@ final class PeerChannelMembersOnlineContexts {
         return subscription
     }
 
-    private func remove(_ subscription: Subscription, peerId: PeerId) {
+    private func remove(_ subscription: Subscription, peerId: EnginePeer.Id) {
         guard let context = contexts[peerId],
               let index = context.subscribers.firstIndex(where: { $0.token === subscription }) else { return }
         context.subscribers.remove(at: index)

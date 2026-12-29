@@ -8,7 +8,7 @@ import TelegramTheme
 
 public enum PremiumLoomScreens {
     public static func register() {
-        AppActions.register(.featureFileSizeLimitExceed) { fileSizeLimitExceed(context: $0, fileSize: $1) }
+        AppActions.register(.featureFileSizeLimitExceed) { $1 <= $0.limit(.uploadBytes) }
         AppActions.register(.featureShowFileLimit) { showFileLimit(context: $0, fileSize: $1) }
     }
 

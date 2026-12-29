@@ -1,5 +1,5 @@
 title "Telegram.AppearanceViewController"
-meta titleState = "heading"
+meta accountInfoTitle = "AccountSettings.ChatSettings"
 meta analytics = "settings.appearance"
 meta rightButton = "more"
 meta priority = "medium"
@@ -18,7 +18,6 @@ import "./settings.scale.shared.loom"
 import shades from "telegram:colors"
 import chatPreview from "./appearance.chatpreview.shared.loom"
 
-state heading = accountInfoLayout == 1 ? "AccountSettings.ChatSettings" : ""
 state data = ["ready": false, "bubbled": false, "dark": false, "nameColors": nil] from themes.catalog()
 state monochromeFirst = nil
 state focus = ""
@@ -243,7 +242,7 @@ func cloudMenu(target, canEdit) = (canEdit ? [cloudMenuItem(target, "edit", l10n
        ["title": l10n("Appearance.Theme.Remove"), "id": ["action": "remove", "target": target], "destructive": true, "icon": "menu_delete"]]
 func themeActions() = [["title": l10n("Appearance.NewTheme"), "id": "new", "icon": "menu_change_colors"], ["title": l10n("Appearance.ExportTheme"), "id": "export", "icon": "menu_save_as"]] + (data.activeCloud != nil ? [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"]] : []) + (data.activeCloud != nil || data.customAccent ? [["title": l10n("Appearance.Reset"), "id": "reset", "icon": "menu_reset"]] : [])
 
-on appear() { if focus != "" { ui.reveal(focus) } }
+on appeared() { if focus != "" { ui.reveal(focus) } }
 
 on open(id) {
     if id == "createSkin" || id == "importSkin" {

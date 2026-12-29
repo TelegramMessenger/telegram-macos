@@ -18,15 +18,20 @@ state appearance = nil from app.theme()
 state headerTitle = ""
 state bgColor = "background"
 state name = ""
+state opened = nil
 state finished = false
 state saving = false
 state submitted = ""
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !saving && opened != nil && name != opened
 
 on input(id, text) {
     if saving { name = submitted }
 }
 
 on appear() {
+    if opened == nil { opened = name }
     headerTitle = renaming ? "StoryMedia.Album.Update.Title" : "StoryMedia.Album.New.Title"
     emit("appearanceChanged")
 }

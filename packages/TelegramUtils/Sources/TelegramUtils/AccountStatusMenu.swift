@@ -2,12 +2,11 @@ import Foundation
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import TelegramContext
 import TelegramCore
 
 public extension PlatformStatusMenu {
-    init(_ shared: any SharedAccountContextProtocol, primary: AccountRecordId?, accounts: [AccountWithInfo], photos: [PeerId: LoomPixelImage] = [:], isLocked: Bool = false, more: [PlatformStatusMenuRow] = [],
+    init(_ shared: any SharedAccountContextProtocol, primary: AccountRecordId?, accounts: [AccountWithInfo], photos: [EnginePeer.Id: LoomPixelImage] = [:], isLocked: Bool = false, more: [PlatformStatusMenuRow] = [],
          notifications: (enabled: Bool, toggle: () -> Void)? = nil, isWindowShown: @escaping () -> Bool, showWindow: @escaping () -> Void) {
         let call = shared.callStatusBarMenuItems?().map { item in
             PlatformStatusMenuRow(item.title, image: item.image?.identity, isChecked: item.state == .on) { item.handler?() }

@@ -80,7 +80,7 @@ func updatedAddressName() {
         : (data.kind == "group" && editedName != nil && editedName != "" ? editedName : nil)
 }
 func address() = effective() == "public" ? (edited ? username : data.addressName ?? "") : ""
-func hasDraft() = busy == "" && !saved && data.kind != "none" && (address() != (data.addressName ?? "")
+func hasDraft() = !saved && data.kind != "none" && (address() != (data.addressName ?? "")
     || allowed() == data.copyProtected || (mode() == "members") != data.joinToSend || approved() != data.requestToJoin)
 func mode() = joinToSend ?? (data.joinToSend ? "members" : "everyone")
 func approved() = approve ?? data.requestToJoin

@@ -62,7 +62,7 @@ extension StoryStagePlacement {
 }
 
 final class StoryListView {
-    private lazy var stageLayout = StoryStagePlacement.document.map { LoomRuntime(document: $0, trust: .app) }
+    private lazy var stageLayout = StoryStagePlacement.document.map { LoomRule(document: $0, trust: .app) }
     var motionHost: (() -> LoomView?)?
 
     fileprivate let ready: ValuePromise<Bool> = ValuePromise(false, ignoreRepeated: true)

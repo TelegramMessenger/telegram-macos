@@ -1,6 +1,5 @@
 import PlatformServices; import Foundation
 import FoundationUtils
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import InAppSettings
@@ -218,7 +217,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         if let loomView = list.loomView {
             ChatListDropTarget.register(loomView) { [weak list] point in
                 list?.loomView?.chatListDropTarget(atWindowPoint: point) { id in
-                    guard let id = Int64(id), let peer = (list?.images as? any LoomPeerAvatarSource)?.peer(PeerId(id)) else { return nil }
+                    guard let id = Int64(id), let peer = (list?.images as? any LoomPeerAvatarSource)?.peer(EnginePeer.Id(id)) else { return nil }
                     return .peer(peer)
                 }
             }
@@ -284,7 +283,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     public static func openSearch(in navigation: LoomNavigationHost, context: Context, source: LoomScreenController, query: String, peerId: String?, isSuperTag: Bool, cached: CachedSearchMessages?) {
-        let peer = peerId.flatMap(Int64.init).flatMap { (source.images as? any LoomPeerAvatarSource)?.peer(PeerId($0)) }.map { EnginePeer($0) }
+        let peer = peerId.flatMap(Int64.init).flatMap { (source.images as? any LoomPeerAvatarSource)?.peer(EnginePeer.Id($0)) }.map { EnginePeer($0) }
         if let page = navigation.controller as? LoomScreenController, page.screenId == "chatlist.community" {
             CommunityDialogs.openGlobalSearch(in: page, context: context, query: query, peer: peer, cached: cached, isSuperTag: isSuperTag)
         } else {
@@ -302,7 +301,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             let broadcast: Bool
             if case let .channel(channel) = peer, case .broadcast = channel.info { broadcast = true } else { broadcast = false }
             let mode = self.commands.decide("chooseHashtag", .bool(peer != nil), .bool(broadcast),
-                                            .bool(peer?._asPeer().addressName?.isEmpty == false), .bool(isSuperTag))
+                                            .bool(peer?.addressName?.isEmpty == false), .bool(isSuperTag))
             self.makeHashtag(.init(mode: mode.asInt == -5 ? .hashtagPublicPosts : .hashtagThisChat, peer: peer, text: query), cached: cached)
             self.pane.searchView.change(state: .Focus, false)
         }
@@ -463,12 +462,13 @@ public class PeerListSession<Context: AccountContextProtocol> {
         }, revealStoriesState: { [weak self] in
             self?.revealStoriesState()
         }, setupFilter: { [weak self] filter in
-            if self?.stateValue.with({ $0.filterData.filter }) != filter {
+            let reselected = self?.filterValue.filter.folderId == filter.folderId
+            if !reselected {
                 Analytics.shared.send(AnalyticsEvents.chatListFolderSelect(folderKind: filter == .allChats ? .allChats : .custom, via: .click))
             }
             self?.navigationController?.back()
             self?.selectFilter(filter)
-            self?.scrollup(force: true)
+            if reselected { self?.scrollup(force: true) }
         }, tabsMenuItems: { filter, unreadCount, allMuted in
             ChatListAgentsFolder.isAgents(filter) ? [] : (AppActions.perform(.chatListFilterContextMenuItems, context, (filter, unreadCount, allMuted)) ?? [])
         }, getController: { [weak self] in self?.page }, navigationBarLeftPosition: { [weak self] in
@@ -606,7 +606,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func listContains(_ id: UIChatListEntryId) -> Bool { false }
     public func listChangeSelection(_ id: UIChatListEntryId?) {}
 
-    public func changeSelection(_ location: ChatLocation?, globalForumId: PeerId?) {
+    public func changeSelection(_ location: ChatLocation?, globalForumId: EnginePeer.Id?) {
         guard !isContacts else { return }
         let aiChat = location.flatMap { AppActions.perform(.chatListOpenedAIChat, context, $0.peerId) ?? nil }
         if previousLocation != location || previousAIChat != aiChat {
@@ -631,7 +631,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         case ("empty", _): row = .empty
         case ("topic", .thread(let data)): row = .chatId(.forum(data.threadId), peer, -1)
         case ("saved", .thread(let data)):
-            let saved = PeerId(data.threadId)
+            let saved = EnginePeer.Id(data.threadId)
             row = .chatId(.chatList(saved), saved, -1)
         case ("forum", _): row = .forum(peer)
         default: row = .chatId(.chatList(peer), peer, -1)
@@ -706,23 +706,23 @@ public class PeerListSession<Context: AccountContextProtocol> {
         self.searchPages = (tags, searchSection, false)
         searchSection.onSelect?(index)
 
-        let signal = searchSection.selected.ready.get() |> take(1) |> deliverOnMainQueue
-        searchReady.set(signal.start(next: { [weak searchSection, weak self] _ in
+        searchReady.set((searchSection.selected.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak searchSection, weak self] _ in
             if let searchSection, let self, self.searchSection === searchSection {
-                let frame = self.pane.searchViewRect
-                let tabs = makePeerSearchTabs(context: self.context, section: searchSection.pager, frame: frame)
+                let tabs = makePeerSearchTabs(context: self.context, section: searchSection.pager, frame: self.pane.searchViewRect)
                 let slot = LoomHostedControl(tabs?.view ?? searchSection.pager.view, opacity: true, motion: self.searchOverlay)
+                let ids = LoomCore.Value.list(tags.map { .string(String($0.rawValue)) })
+                let moveTab: ((Bool, Int) -> Void)? = tabs.map { panel in { [weak panel] back, page in _ = panel?.handle("moveTab", [.bool(back), ids, .int(page)]) } }
                 var mounted = false
                 tabs?.onEvent = { [weak self, weak searchSection, weak slot] action, args in
                     guard let self, let searchSection, self.searchSection === searchSection else { return }
                     if action == "mountOverlay", let slot { mounted = true; self.pane.presentSearch(slot, animated: true); return }
-                    if action == "entered" { searchSection.appear(true, on: self.page); return }
+                    if action == "entered" { searchSection.appear(true, on: self.page, onTab: moveTab); return }
+                    if action == "selectPage", let index = args.first?.asInt { searchSection.send("select", index, true); return }
                     guard let id = args.first?.asString else { return }
                     if action == "selectTab", let raw = Int32(id), let tag = Tag(rawValue: raw) {
                         self.callbacks?.selectSearchTag(tag)
                     } else if action == "selectIcon", case .forum = target, id.isEmpty || Int64(id) != nil {
-                        let topics = ChatListSearchSession<Context>.binding(searchSection.pages.first)
-                        topics?.updateForumTopicIcon(Int64(id))
+                        ChatListSearchSession<Context>.binding(searchSection.pages.first)?.updateForumTopicIcon(Int64(id))
                     }
                 }
                 configurePeerSearchTabs(tabs, state: self.state ?? state)
@@ -735,7 +735,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                     tabs.handle("enter", [LoomSkinHost.chat?.tokens ?? .null])
                 } else {
                     if !animated { self.completeUndefiedStates(animated: false) }
-                    searchSection.appear(animated, on: self.page)
+                    searchSection.appear(animated, on: self.page, onTab: moveTab)
                 }
                 self.searchTabs = tabs
                 if !mounted { self.pane.presentSearch(slot, animated: animated) }
@@ -786,7 +786,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         return pages.tags[pages.container.pager.selectedIndex].searchTags(state.peerTag?.id, hashtag: state.hashtag)
     }
 
-    public func open(with entryId: UIChatListEntryId, messageId:MessageId? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false) ->Void {
+    public func open(with entryId: UIChatListEntryId, messageId:EngineMessage.Id? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false) ->Void {
 
         let navigation = context.bindings.rootNavigation()
         let selectionStyle: ViewControllerStyle? = (instantSelection || context.layout != .single) ? ViewControllerStyle.none : nil
@@ -941,7 +941,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         updateHighlight(context.globalLocationId?.peerId)
     }
 
-    private func updateHighlight(_ peerId: PeerId?) {
+    private func updateHighlight(_ peerId: EnginePeer.Id?) {
         guard !mode.isForumLike else { return }
         changeState { current in
             current.selectedForum = peerId

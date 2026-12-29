@@ -61,7 +61,7 @@ public enum AppHooks {
         connectChatPages()
         ChatNavigationHooks.openVoiceChat = openVoiceChat
         ChatNavigationHooks.startPhoneCall = { context, peerId, isVideo in
-            (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult(context, $0) })
+            (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult($0) })
         }
         ChatNavigationHooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map { _ in } }
         ChatNavigationHooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }

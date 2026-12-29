@@ -11,6 +11,7 @@ import Postbox
 import Strings
 import TelegramTheme
 import TelegramCore
+import TelegramRust
 
 extension LoomCaptionSpans {
     public struct Colors {
@@ -18,19 +19,12 @@ extension LoomCaptionSpans {
         public let link: PlatformColor
         public let code: PlatformColor
         public let quote: (Bool) -> TextViewBlockQuoteData
-        public let underlineLinks: Bool
-        public let pre: PlatformColor
-        public let codeBlock: (String?) -> TextViewBlockQuoteData
 
-        public init(text: PlatformColor, link: PlatformColor, code: PlatformColor, quote: @escaping (Bool) -> TextViewBlockQuoteData, underlineLinks: Bool,
-                    pre: PlatformColor = theme.colors.monospacedPre, codeBlock: @escaping (String?) -> TextViewBlockQuoteData = LoomCaptionSpans.plainCodeBlock) {
+        public init(text: PlatformColor, link: PlatformColor, code: PlatformColor, quote: @escaping (Bool) -> TextViewBlockQuoteData) {
             self.text = text
             self.link = link
             self.code = code
             self.quote = quote
-            self.underlineLinks = underlineLinks
-            self.pre = pre
-            self.codeBlock = codeBlock
         }
     }
 
@@ -46,23 +40,18 @@ extension LoomCaptionSpans {
         var styled: [MessageTextEntity] = []
         var custom: [Value] = []
         let displayed = NSMutableString(string: resolved.text)
-        var replacements: [NSRange] = []
-        for item in items.reversed() {
-            guard case .CustomEmoji = item.type, item.range.lowerBound >= (replacements.last.map(NSMaxRange) ?? 0),
-                  item.range.upperBound <= source.length, !item.range.isEmpty else { continue }
-            replacements.append(NSRange(item.range))
+        let input = items.flatMap { item -> [Int64] in
+            let emoji: Int64; if case .CustomEmoji = item.type { emoji = 1 } else { emoji = 0 }
+            return [Int64(item.range.lowerBound), Int64(item.range.upperBound), emoji]
         }
-        let placeholder = "🤡"
-        for range in replacements.reversed() { displayed.replaceExactly(in: range, with: placeholder) }
-        func mapped(_ offset: Int) -> Int {
-            var result = min(max(0, offset), source.length)
-            for range in replacements where range.location < offset {
-                result += offset < NSMaxRange(range) ? range.location - offset : placeholder.utf16.count - range.length
-            }
-            return result
+        let sourceLength = source.length
+        var output = [Int64](repeating: 0, count: items.count * 3)
+        guard items.isEmpty || telegram_caption_offsets(UInt64(sourceLength), input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else {
+            self.init(spans: [.init(resolved.text, font: .normal(fontSize), color: colors.text.cgColor)], formats: []); return
         }
-        for item in items {
-            let lower = mapped(item.range.lowerBound), upper = mapped(item.range.upperBound)
+        for (index, item) in items.enumerated() where output[index * 3 + 2] & 1 != 0 { displayed.replaceExactly(in: NSRange(item.range), with: "🤡") }
+        for (index, item) in items.enumerated() {
+            let lower = Int(output[index * 3]), upper = Int(output[index * 3 + 1])
             guard lower < upper else { continue }
             let range = NSRange(location: lower, length: upper - lower)
             func original() -> String {
@@ -76,12 +65,12 @@ extension LoomCaptionSpans {
             case .Underline: formats.append((range, .underline))
             case .Spoiler: formats.append((range, .spoiler))
             case let .Pre(language):
-                formats.append((range, .quote(colors.codeBlock(language))))
+                formats.append((range, .quote(Self.plainCodeBlock(language))))
                 formats.append((range, .codeLanguage(language ?? "")))
                 formats.append((range, .monospace))
             case let .BlockQuote(collapsable): formats.append((range, .quote(colors.quote(collapsable))))
             case let .CustomEmoji(_, fileId):
-                guard replacements.contains(NSRange(item.range)) else { continue }
+                guard output[index * 3 + 2] & 2 != 0 else { continue }
                 let file = associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
                 let emoji = original()
                 formats.append((range, .customEmoji(TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: emoji))))
@@ -95,7 +84,6 @@ extension LoomCaptionSpans {
                 if case .Code = item.type { formats.append((range, .monospace)) }
                 if let link = resolve(item.type, original()) {
                     formats.append((range, .link(link)))
-                    if colors.underlineLinks, Self.underlines(item.type) { formats.append((range, .linkUnderline)) }
                     if case .Custom = item.type {
                         custom.append(.record(["type": .string("custom"), "offset": .int(lower), "length": .int(range.length)]))
                     }
@@ -119,20 +107,13 @@ extension LoomCaptionSpans {
             let ink: PlatformColor
             switch fields["color"]?.asString {
             case "monospacedCode": ink = colors.code
-            case "monospacedPre": ink = colors.pre
+            case "monospacedPre": ink = darkAppearance.colors.monospacedPre
             case "link": ink = colors.link
             default: ink = colors.text
             }
             return .init(text, font: font, color: ink.cgColor)
         } ?? [.init(displayed as String, font: .normal(fontSize), color: colors.text.cgColor)]
         self.init(spans: spans, formats: formats)
-    }
-
-    private static func underlines(_ type: MessageTextEntityType) -> Bool {
-        switch type {
-        case .Url, .Email, .Mention, .Hashtag, .TextUrl, .TextMention: return true
-        default: return false
-        }
     }
 
 }
@@ -168,13 +149,11 @@ extension LoomCaptionSpans {
 }
 
 extension LoomCaptionSpans {
-    public static var plainCodeBlock: (String?) -> TextViewBlockQuoteData {
-        { language in
-            let title = language.flatMap { $0.isEmpty ? nil : $0 } ?? L.context.copy.lowercased()
-            let color = theme.chat.bubble(false, false).activity
-            let header = LoomCoreTextBackend.LabelLayout(.init(title.prefixWithDots(15), font: .medium(.text), color: color.cgColor))
-            return TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: color.cgColor, secondary: nil, tertiary: theme.colors.isDark ? .black : color.cgColor),
-                                          isCode: true, space: 4, header: header)
-        }
+    private static func plainCodeBlock(_ language: String?) -> TextViewBlockQuoteData {
+        let title = language.flatMap { $0.isEmpty ? nil : $0 } ?? L.context.copy.lowercased()
+        let color = darkAppearance.chat.bubble(false, false).activity
+        let header = LoomCoreTextBackend.LabelLayout(.init(title.prefixWithDots(15), font: .medium(.text), color: color.cgColor))
+        return TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: color.cgColor, secondary: nil, tertiary: .black),
+                                      isCode: true, space: 4, header: header)
     }
 }

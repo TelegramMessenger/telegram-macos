@@ -8,7 +8,6 @@ import FoundationUtils; import Colors
 import PlatformServices
 import LoomTelegram
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -44,7 +43,7 @@ func testUser(id: Int64 = 1, firstName: String? = "User", lastName: String? = ni
               phone: String? = nil, botInfo: BotUserInfo? = nil, flags: UserInfoFlags = [],
               nameColor: PeerColor? = nil, profileColor: PeerNameColor? = nil) -> TelegramUser {
     TelegramUser(
-        id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)),
+        id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)),
         accessHash: nil, firstName: firstName, lastName: lastName, username: username, phone: phone, photo: [],
         botInfo: botInfo, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil,
         nameColor: nameColor, backgroundEmojiId: nil, profileColor: profileColor, profileBackgroundEmojiId: nil,
@@ -56,7 +55,7 @@ func testChannel(id: Int64, title: String = "Group", flags: TelegramChannelFlags
                  adminRights: TelegramChatAdminRights? = nil, broadcast: Bool = false,
                  defaultBans: TelegramChatBannedRights? = nil) -> TelegramChannel {
     TelegramChannel(
-        id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)),
+        id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)),
         accessHash: nil, title: title, username: nil, photo: [], creationDate: 0, version: 0,
         participationStatus: .member, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])),
         flags: flags, restrictionInfo: nil, adminRights: adminRights, bannedRights: nil, defaultBannedRights: defaultBans,
@@ -66,15 +65,15 @@ func testChannel(id: Int64, title: String = "Group", flags: TelegramChannelFlags
     )
 }
 
-func testUserArgs(context: EntryTestContext = EntryTestContext(), peerId: PeerId, state: UserInfoState = UserInfoState()) -> UserInfoArguments<EntryTestContext> {
+func testUserArgs(context: EntryTestContext = EntryTestContext(), peerId: EnginePeer.Id, state: UserInfoState = UserInfoState()) -> UserInfoArguments<EntryTestContext> {
     UserInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
 }
 
-func testGroupArgs(context: EntryTestContext = EntryTestContext(), peerId: PeerId, state: PeerInfoManagedState = PeerInfoManagedState()) -> GroupInfoArguments<EntryTestContext> {
-    GroupInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
+func testGroupArgs(context: EntryTestContext = EntryTestContext(), peerId: EnginePeer.Id, state: PeerInfoManagedState = PeerInfoManagedState(), navigation: LoomNavigationHost? = nil) -> GroupInfoArguments<EntryTestContext> {
+    GroupInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { navigation }, mediaController: { nil })
 }
 
-func testChannelArgs(context: EntryTestContext = EntryTestContext(), peerId: PeerId, state: PeerInfoManagedState = PeerInfoManagedState()) -> ChannelInfoArguments<EntryTestContext> {
+func testChannelArgs(context: EntryTestContext = EntryTestContext(), peerId: EnginePeer.Id, state: PeerInfoManagedState = PeerInfoManagedState()) -> ChannelInfoArguments<EntryTestContext> {
     ChannelInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
 }
 
@@ -105,7 +104,7 @@ enum PeerInfoEditPageRuntime {
 class EntryTestContext: TestAccountContext {
     var clock: Int32 = 1_800_000_000
     private let stored: Account?
-    init(window: PlatformWindow? = nil, fixturePeerId: PeerId? = nil, account: Account? = nil) { stored = account; super.init(peerId: fixturePeerId ?? account?.peerId, window: window, strict: account == nil) }
+    init(window: PlatformWindow? = nil, fixturePeerId: EnginePeer.Id? = nil, account: Account? = nil) { stored = account; super.init(peerId: fixturePeerId ?? account?.peerId, window: window, strict: account == nil) }
     override var account: Account { stored! }
     override var engine: TelegramEngine { TelegramEngine(account: account) }
     override var timestamp: Int32 { clock }

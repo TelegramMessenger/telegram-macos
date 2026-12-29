@@ -10,7 +10,6 @@ let deps: [(String, String)] = [
     ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramTheme", "../TelegramTheme"),
 
 ]
 

@@ -1,0 +1,9 @@
+component WalletHomeFact(icon, title, text) {
+    HStack(spacing: 0, alignment: .top) {
+        Icon(name: icon, size: 24).margin(leading: 48, trailing: 18)
+        VStack(spacing: 3, alignment: .leading) {
+            TintedLabel(text: title, font: 15, ink: "#222222|#e9e8e8", weight: "semibold").lineLimit(1)
+            TintedLabel(text: text, font: 14, ink: "#999999|#74a2ca")
+        }.fillWidth()
+    }.padding(v: 10).padding(trailing: 54).fillWidth()
+}

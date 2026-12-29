@@ -69,8 +69,8 @@ final class StrokeKeyframesTests: WindowTestCase {
         }
         """)
         let s = try shape(view, "arc")
-        let start = try XCTUnwrap(s.animation(forKey: "loom.kf.strokeStart") as? CAKeyframeAnimation)
-        let end = try XCTUnwrap(s.animation(forKey: "loom.kf.strokeEnd") as? CAKeyframeAnimation)
+        let start = try XCTUnwrap(s.animation(forKey: "strokeStart") as? CAKeyframeAnimation)
+        let end = try XCTUnwrap(s.animation(forKey: "strokeEnd") as? CAKeyframeAnimation)
         XCTAssertEqual(start.keyPath, "strokeStart")
         XCTAssertEqual(end.keyPath, "strokeEnd")
         XCTAssertEqual(start.duration, 1.25, accuracy: 1e-9)
@@ -101,29 +101,29 @@ final class StrokeKeyframesTests: WindowTestCase {
         """)
         view.setAndUpdate("on", .bool(false))
         let s = try shape(view, "p")
-        XCTAssertNil(s.animation(forKey: "loom.kf.strokeEnd"))
+        XCTAssertNil(s.animation(forKey: "strokeEnd"))
     }
 
     func testPerTrackCurveOverridesCurveForOtherTracksToo() throws {
         let view = try makeView("""
-        ZStack { Rect().frame(width: 40, height: 4).keyframes(opacity: [0, 1], opacityCurve: "easeOut", x: [0, 10], curve: "linear", duration: 1).id("r") }
+        ZStack { Rect().background(.accent).frame(width: 40, height: 4).keyframes(opacity: [0, 1], opacityCurve: "easeOut", x: [0, 10], curve: "linear", duration: 1).id("r") }
         """)
-        let l = try XCTUnwrap(view.element(id: "r")?.renderObject as? CALayer)
-        let opacity = try XCTUnwrap(l.animation(forKey: "loom.kf.opacity") as? CAKeyframeAnimation)
-        let x = try XCTUnwrap(l.animation(forKey: "loom.kf.x") as? CAKeyframeAnimation)
+        let layers = paintLayers(view, "r")
+        let fade = try XCTUnwrap(layers.first { $0.animation(forKey: "opacity") != nil })
+        let opacity = try XCTUnwrap(fade.animation(forKey: "opacity") as? CAKeyframeAnimation)
+        let x = try XCTUnwrap(layers.compactMap { $0.animation(forKey: "transform.translation.x") as? CAKeyframeAnimation }.first)
         XCTAssertTrue(same(opacity.timingFunctions?.first, .named("easeOut")))
         XCTAssertTrue(same(x.timingFunctions?.first, .named("linear")))
     }
 
+    private func rotatingLayer(_ view: LoomView, _ id: String) throws -> CALayer {
+        try XCTUnwrap(paintLayers(view, id).first { $0.animation(forKey: "transform.rotation.z") != nil })
+    }
+
     func testInactiveWindowsPauseEndlessAnimationsOnly() throws {
-        let view = try makeView("""
-        ZStack {
-            Rect().frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("spin")
-            Rect().frame(width: 20, height: 20).id("still")
-        }
-        """, window: true)
-        let spin = try XCTUnwrap(view.element(id: "spin")?.renderObject as? CALayer)
-        let still = try XCTUnwrap(view.element(id: "still")?.renderObject as? CALayer)
+        let view = try makeView(uiFixture("paused-spin"), window: true)
+        let spin = try rotatingLayer(view, "spin")
+        let still = try XCTUnwrap(view.attachmentLayer(id: "still"))
         XCTAssertFalse(view.window?.isKeyWindow ?? true)
         view.pausesWhenInactive = true
         XCTAssertEqual(spin.speed, 0)
@@ -139,24 +139,15 @@ final class StrokeKeyframesTests: WindowTestCase {
     }
 
     func testInactivePauseCanBeScopedToOneSubtree() throws {
-        let view = try makeView("""
-        state more = false
-        ZStack {
-            ZStack {
-                Rect().frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("typing")
-                if more { Rect().frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("recording") }
-            }.id("activities")
-            Rect().frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("panel")
-        }
-        """, window: true)
-        let typing = try XCTUnwrap(view.element(id: "typing")?.renderObject as? CALayer)
-        let panel = try XCTUnwrap(view.element(id: "panel")?.renderObject as? CALayer)
+        let view = try makeView(uiFixture("paused-activities"), window: true)
+        let typing = try rotatingLayer(view, "typing")
+        let panel = try rotatingLayer(view, "panel")
         view.inactivePauseRootId = "activities"
         view.pausesWhenInactive = true
         XCTAssertEqual(typing.speed, 0)
         XCTAssertEqual(panel.speed, 1)
         view.setAndUpdate("more", .bool(true))
-        let recording = try XCTUnwrap(view.element(id: "recording")?.renderObject as? CALayer)
+        let recording = try rotatingLayer(view, "recording")
         XCTAssertEqual(recording.speed, 0)
         view.pausesWhenInactive = false
         XCTAssertEqual(typing.speed, 1)
@@ -165,19 +156,12 @@ final class StrokeKeyframesTests: WindowTestCase {
     }
 
     func testInactiveWindowsPauseOnlyNewLayersAfterRendersAndResetRecycledOnes() throws {
-        let view = try makeView("""
-        state more = false
-        state spinning = true
-        ZStack {
-            if spinning { Rect().frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("spin") }
-            if more { Rect().frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("late") }
-        }
-        """, window: true)
+        let view = try makeView(uiFixture("paused-reuse"), window: true)
         view.pausesWhenInactive = true
-        let spin = try XCTUnwrap(view.element(id: "spin")?.renderObject as? CALayer)
+        let spin = try rotatingLayer(view, "spin")
         XCTAssertEqual(spin.speed, 0)
         view.setAndUpdate("more", .bool(true))
-        let late = try XCTUnwrap(view.element(id: "late")?.renderObject as? CALayer)
+        let late = try rotatingLayer(view, "late")
         XCTAssertEqual(late.speed, 0)
         XCTAssertTrue(view.inactivePausedLayers.contains(late))
         view.setAndUpdate("spinning", .bool(false))
@@ -187,32 +171,23 @@ final class StrokeKeyframesTests: WindowTestCase {
     }
 
     func testInactiveWindowsPauseRowsCreatedByScrolling() throws {
-        let view = try makeView("""
-        ScrollView {
-            List(spacing: 0) {
-                for i in range(200) { Rect().frame(height: 40).fillWidth().keyframes(rotation: [0, 360], duration: 1, repeat: true).id("r\\(i)") }
-            }
-        }
-        """, window: true)
+        let view = try makeView(uiFixture("paused-scroll"), window: true)
         view.pausesWhenInactive = true
         XCTAssertTrue(view.inactivePaused)
         let scroll = try XCTUnwrap(view.firstScroll())
-        XCTAssertNil(view.element(id: "r150")?.renderObject)
+        XCTAssertNil(view.attachmentLayers(id: "r150").first)
         view.scroll(scroll, by: 150 * 40)
-        let late = try XCTUnwrap(view.element(id: "r150")?.renderObject as? CALayer)
+        let late = try rotatingLayer(view, "r150")
         XCTAssertEqual(late.speed, 0)
         XCTAssertTrue(view.inactivePausedLayers.contains(late))
         XCTAssertTrue(view.renderer.createdSincePause.isEmpty)
     }
 
     func testHostedMediaFollowTheGlassPressAndSpringBack() throws {
-        let box = PressBox()
-        let view = try makeView("""
-        ZStack {
-            ZStack { Media("badge").frame(width: 20, height: 20).id("m") }.frame(width: 120, height: 40).glass(radius: 16, interactive: true).id("pill")
-        }
-        """, media: ["badge": box], window: true, glass: true)
+        let box = PressBox(), sibling = PressBox()
+        let view = try makeView(uiFixture("pressed-media"), media: ["badge": box, "other": sibling], window: true, glass: true)
         let layer = try XCTUnwrap(box.view.layer)
+        let outside = try XCTUnwrap(sibling.view.layer)
         let rest = box.view.frame
         var pressed = CATransform3DMakeScale(1.1, 0.9, 1)
         pressed.m41 = 4
@@ -220,6 +195,7 @@ final class StrokeKeyframesTests: WindowTestCase {
         XCTAssertEqual(layer.transform.m11, 1.1, accuracy: 1e-9)
         XCTAssertEqual(layer.transform.m22, 0.9, accuracy: 1e-9)
         XCTAssertFalse(view.pressedGlass.isEmpty)
+        XCTAssertTrue(CATransform3DIsIdentity(outside.transform))
         view.runtime.invalidateAllLayout()
         view.updateNow()
         XCTAssertEqual(box.view.frame, rest, "a pass during the press keeps the unpressed frame")
@@ -227,6 +203,7 @@ final class StrokeKeyframesTests: WindowTestCase {
         XCTAssertTrue(view.pressGlass(id: "pill", transform: CATransform3DIdentity, spring: LoomSpring.liftOff))
         XCTAssertTrue(CATransform3DIsIdentity(layer.transform))
         XCTAssertNotNil(layer.animation(forKey: LoomGlassTouch.key))
+        XCTAssertNil(outside.animation(forKey: LoomGlassTouch.key))
         XCTAssertTrue(view.pressedGlass.isEmpty)
     }
 }

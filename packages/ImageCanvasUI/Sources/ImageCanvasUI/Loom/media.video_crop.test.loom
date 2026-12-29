@@ -5,10 +5,57 @@ test "Crop editor completes once with the selected orientation and rectangle" {
     expectCall("ui.done", args: [["degrees": 90, "mirrored": true, "crop": ["x": 0.125, "y": 0.25, "w": 0.5, "h": 0.25]]], count: 1)
 }
 
-test "Cancel returns no crop even after changing the orientation" {
+test "Cancel asks after changing the orientation and then returns no crop" {
+    handle("appear")
     handle("rotate")
     expect(state("degrees") == 90)
     handle("cancel")
+    expectCall("ui.confirm", args: ["discard", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("degrees") == 90)
+    handle("discard")
+    expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "closing asks before a drawn crop is dropped" {
+    set(stillWidth: 16, stillHeight: 9, width: 720, height: 600)
+    handle("appear")
+    handle("cropDrag", args: [-100, -100, false, 670, 376])
+    handle("cropDrag", args: [-100, -100, true, 670, 376])
+    expect(selectedCrop() != nil)
+    handle("close")
+    expectCall("ui.confirm", args: ["discard", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a crop that was not changed closes without a question" {
+    set(degrees: 90, mirrored: true, selection: ["x": 0.125, "y": 0.25, "w": 0.5, "h": 0.25])
+    handle("appear")
+    handle("close")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "a drawn crop that was flipped or turned back closes without a question" {
+    set(stillWidth: 16, stillHeight: 9, selection: ["x": 0.123, "y": 0.234, "w": 0.345, "h": 0.456])
+    handle("appear")
+    handle("mirror")
+    handle("mirror")
+    handle("rotate")
+    handle("rotate")
+    handle("rotate")
+    handle("rotate")
+    handle("cancel")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "an orientation that was turned back closes without a question" {
+    handle("appear")
+    handle("mirror")
+    handle("mirror")
+    handle("cancel")
+    expectCall("ui.confirm", count: 0)
     expectCall("ui.done", args: [nil], count: 1)
 }
 

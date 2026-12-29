@@ -59,7 +59,6 @@ public struct LoomAppDataAccountHooks {
     public package(set) var openURL: (String, LoomCall) -> Void = { Self.unset("openURL", $1) }, share: (String, LoomCall) -> Void = { Self.unset("share", $1) }
     public var textEntities: (String, Value) -> [MessageTextEntity] = { _, _ in [] }
     public var entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }
-    public var confirmClearHistory: (PeerId, LoomCall, @escaping (Bool) -> Void) -> Void = { Self.unset("confirmClearHistory", $1); $2(false) }
     func dialogs(_ call: LoomCall) -> LoomDialogWindow? { hostObject("dialogs", call) as? LoomDialogWindow }
     public var walletBalance: () -> Signal<Int64?, NoError> = { .single(nil) }
     public typealias Discovery = (recent: () -> [PeerId], avatars: ([(Account, Peer, Bool)], LoomCall) -> Void, icon: (String, Int32, Bool) -> TelegramMediaFile)
@@ -1479,7 +1478,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setSponsoredEnabled(let enabled): complete(call, engine.accountData.updateAdMessagesEnabled(enabled: enabled))
         case .setUsername(let name): complete(call, engine.peers.updateAddressName(domain: .account, name: name ?? ""))
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")
-        case .toggleAntispam(let inputPeerId, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .addMembers(let inputPeerId, _):
+        case .toggleAntispam(let inputPeerId, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .addMembers(let inputPeerId, _):
             guard let id = peerId(inputPeerId) else { return call.fail("invalid") }
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("hidden") }) { [weak self] in self?.write(on: id, requestWrite, call) }
@@ -1497,7 +1496,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .removeFactCheck(_, let message):
             complete(call, engine.messages.deleteMessageFactCheck(messageId: cloudMessage(id, message)))
         case .setAutoremove(_, let seconds):
-            withChatRules(id) { [weak self] rules in
+            withChatRules(id) { [weak self] _, rules in
                 guard let self, rules["canSetAutoremove"] == true, id != engine.account.peerId else { return call.fail("failed") }
                 complete(call, engine.setAutoremove(Int32(clamping: seconds), in: id))
             }
@@ -1521,16 +1520,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
             }
             complete(call, request |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
-        case .clearHistory(_, let inputForEveryone):
-            let forEveryone = (inputForEveryone.map(Value.bool) ?? .null) == true
-            withChatRules(id) { [engine, hooks] rules in
-                guard rules["canClearHistory"] == true, !forEveryone || rules["canClearForEveryone"] == true else { return call.fail("failed") }
-                hooks.confirmClearHistory(id, call) { authorized in
-                    guard authorized else { return call.fail("denied") }
-                    _ = engine.messages.clearHistoryInteractively(peerId: id, threadId: nil, type: forEveryone ? .forEveryone : .forLocalPeer).startStandalone()
-                    call.reply()
-                }
-            }
         case .setUsernameActive(_, let inputName, let inputActive):
             let name = inputName, active = inputActive
             complete(call, usernamePeer(id, ToggleAddressNameActiveError.generic) |> mapToSignal { [engine] peer, domain in
@@ -1570,9 +1559,19 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
 
-    private func withChatRules(_ id: PeerId, _ body: @escaping ([String: Value]) -> Void) {
+    public func whenClearable(_ rawId: String, forEveryone: Bool, _ call: LoomCall, _ body: @escaping (PeerId, String) -> Void) {
+        guard let id = peerId(rawId) else { return call.fail("invalid") }
+        call.waiveTimeout()
+        whenVisible(id, otherwise: { call.fail("hidden") }) { [weak self] in
+            self?.withChatRules(id) { peer, rules in
+                guard rules["canClearHistory"] == true, !forEveryone || rules["canClearForEveryone"] == true else { return call.fail("failed") }
+                body(id, peer?._asPeer().compactDisplayTitle ?? "")
+            }
+        }
+    }
+    private func withChatRules(_ id: PeerId, _ body: @escaping (EnginePeer?, [String: Value]) -> Void) {
         _ = (engine.data.get(EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id), EngineItem.Configuration.Limits()) |> deliverOnMainQueue).start(next: { [accountPeerId = engine.account.peerId] in
-            body(LoomAppDataRecords.chatRules($0, cachedData: $1, limits: $2, accountPeerId: accountPeerId))
+            body($0, LoomAppDataRecords.chatRules($0, cachedData: $1, limits: $2, accountPeerId: accountPeerId))
         })
     }
     private func pollTimeline(_ id: MessageId) -> AppDataSignal {

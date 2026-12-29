@@ -41,3 +41,23 @@ fn a_reset_can_outlast_one_field_and_uncover_another() {
     let actual: Vec<_> = runs(&marks).iter().map(|r| (r.location, r.length, r.ink, r.strike)).collect();
     assert_eq!(actual, [(0, 2, Some(0), true), (3, 1, Some(1), false), (6, 4, None, true)]);
 }
+
+#[test]
+fn ordered_marks_merge_only_touching_equal_styles() {
+    use telegram_text_runs::{Mark, Style};
+
+    let link = Style { ink: Some(1), ..Style::default() };
+    let marks = [
+        Mark { lower: 0, upper: 3, style: link, reset: false },
+        Mark { lower: 3, upper: 5, style: link, reset: true },
+        Mark { lower: 6, upper: 7, style: link, reset: false },
+        Mark { lower: 7, upper: 9, reset: true, ..Mark::default() },
+        Mark { lower: 9, upper: 11, style: link, reset: false },
+    ];
+    let ordered = runs(&marks);
+    let spans: Vec<_> = ordered.iter().map(|r| (r.location, r.length, r.ink)).collect();
+    assert_eq!(spans, [(0, 5, Some(1)), (6, 1, Some(1)), (9, 2, Some(1))]);
+    let mut reversed = marks;
+    reversed.reverse();
+    assert_eq!(ordered, runs(&reversed));
+}

@@ -2,7 +2,7 @@ import ChatModeTypes
 import AppAnalytics
 import InputDataUI
 import Foundation; import LoomCore; import PlatformServices
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import LoomUI
@@ -22,7 +22,7 @@ private enum ForumControllerOriginKey: LoomControllerAttachmentKey { typealias V
 final class ForumNavigationOrigin {
     let context: AnalyticsContext?
 
-    init(context: any AccountContextProtocol, peerId: PeerId, inherited: AnalyticsContext?) {
+    init(context: any AccountContextProtocol, peerId: EnginePeer.Id, inherited: AnalyticsContext?) {
         self.context = inherited.map {
             Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: $0)
         }

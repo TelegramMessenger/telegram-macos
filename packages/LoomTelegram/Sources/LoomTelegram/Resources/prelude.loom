@@ -29,6 +29,13 @@ let profileMediaList = 0
 let profileFieldLayout = 0
 let profileGiftGlass = 1
 let walletCardFlight = 0
+let walletCardInset = 0
+let walletCardFold = 0
+let walletActionInset = 0
+let walletRowInset = 14
+let walletRowAvatar = 40
+let walletRowText = 13
+let walletRowGap = 2
 let giftDetailWidth = 0
 let modalCloseTrailing = 0
 let toastMeasureInWindow = 0
@@ -732,7 +739,7 @@ component FilledSearchInput(text, fill) {
     SearchField(l10n("SearchField.Search"), text: text).background(fill)
 }
 component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, counter = false, transforms = true, linkHosts = [], placeholderLines = 1, emoji = false, play = "loop", inline = false, padded = true) {
-    let inset = padded ? (inline ? 14 : rowInset) : 0
+    let inset = padded ? rowInset : 0
     HStack(spacing: 0) {
         TextFieldFrame(focused: focusedField == id, error: counter && limit > 0 && utf16(text) > limit, placeholder: placeholder, filled: text != "", inline: inline, rich: true) {
             slot input(fill, hint) {
@@ -2476,15 +2483,20 @@ component NavigationBarContent(bar, width, height, leading = 0) {
             Spacer()
             HStack(spacing: 10, alignment: .center) {
                 for a in actions key a.id {
+                    let motion = bar.menuMotion.anchor == "navigation.action." + a.id ? bar.menuMotion : nil
                     if (a.title ?? "") != "" {
                         TextButton(title: a.title, size: 14, weight: a.style == "plain" ? "regular" : "medium", color: ink, padH: 20, height: 40, enabled: a.enabled != false, loading: a.loading == true)
                             .frame(minWidth: a.loading == true ? 40 : nil).glass(radius: 999, tint: bar.tint, interactive: true)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? a.title).id("navigation.action." + a.id)
                     } else if bar.tint != nil {
                         ImageButton(image: a.image, width: 40, height: 40, enabled: a.enabled != false, hardImage: true).glass(radius: 999, tint: bar.tint, interactive: true)
+                            .opacity(motion.open == true ? 0 : 1)
+                            .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? "").id("navigation.action." + a.id)
                     } else {
                         BarImageButton(image: a.image, enabled: a.enabled != false)
+                            .opacity(motion.open == true ? 0 : 1)
+                            .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? "").id("navigation.action." + a.id)
                     }
                 }
@@ -3326,10 +3338,11 @@ component StickerSilhouetteBlock(color, radius) {
     Rect().fill(color).cornerRadius(radius)
 }
 component MemberPickerCard(placeholder, text, tokens) {
+    let inset = min(pageInset, 10)
     VStack(spacing: 0, alignment: .leading) {
         HStack(spacing: 0) {
             RecipientInput(placeholder: placeholder, text: text, tokens: tokens).fillWidth()
-        }.padding(h: 10, v: 10).fillWidth().id("top")
+        }.padding(h: inset, v: inset).fillWidth().id("top")
         content
     }.background(.card).cornerRadius(16, curve: "continuous").clip()
 }

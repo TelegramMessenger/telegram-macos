@@ -99,7 +99,7 @@ test "a failed gift purchase gives the Send title back and shows the alert" {
 test "a sent gift closes the modals with the spinner still in Send" {
     scenario("done")
     expectCall("gifts.send", count: 1)
-    expectCall("ui.closeModals", count: 1)
+    expectCall("ui.closeModals", args: [true], count: 1)
     expect(state("button").loading == true)
 }
 

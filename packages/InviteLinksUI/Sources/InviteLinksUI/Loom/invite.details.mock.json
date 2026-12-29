@@ -5,13 +5,20 @@
         "time.now": {"value": 1700000000},
         "peers.inviteLinkDetails": {
             "value": {
-                "link": "https://t.me/+AbCdEfGhIjKlMnOp",
-                "revoked": false,
-                "permanent": false,
-                "expiresAt": null,
-                "usageLimit": null,
-                "usedCount": 3,
-                "pricing": null,
+                "invite": {
+                    "url": "https://t.me/+AbCdEfGhIjKlMnOp",
+                    "title": null,
+                    "permanent": false,
+                    "revoked": false,
+                    "approval": false,
+                    "price": null,
+                    "expires": null,
+                    "date": 1699995600,
+                    "start": null,
+                    "limit": null,
+                    "joined": 3,
+                    "requested": 2
+                },
                 "admin": {"id": "1", "date": 1699995600, "bot": false, "user": {"firstName": "Alice", "lastName": "Smith"}},
                 "requestedCount": 2,
                 "requested": [
@@ -35,13 +42,20 @@
             "libraries": {
                 "peers.inviteLinkDetails": {
                     "value": {
-                        "link": "https://t.me/+Paid",
-                        "revoked": false,
-                        "permanent": false,
-                        "expiresAt": null,
-                        "usageLimit": null,
-                        "usedCount": 1,
-                        "pricing": {"stars": "250", "nanos": 0},
+                        "invite": {
+                            "url": "https://t.me/+Paid",
+                            "title": null,
+                            "permanent": false,
+                            "revoked": false,
+                            "approval": false,
+                            "price": {"stars": "250", "nanos": 0},
+                            "expires": null,
+                            "date": 1699995600,
+                            "start": null,
+                            "limit": null,
+                            "joined": 1,
+                            "requested": 0
+                        },
                         "admin": {"id": "1", "date": 1699995600, "user": {"firstName": "Alice", "lastName": null}, "bot": false},
                         "requestedCount": 0,
                         "requested": [],
@@ -59,13 +73,20 @@
             "libraries": {
                 "peers.inviteLinkDetails": {
                     "value": {
-                        "link": "https://t.me/+Limited",
-                        "revoked": false,
-                        "permanent": false,
-                        "expiresAt": null,
-                        "usageLimit": 10,
-                        "usedCount": null,
-                        "pricing": null,
+                        "invite": {
+                            "url": "https://t.me/+Limited",
+                            "title": null,
+                            "permanent": false,
+                            "revoked": false,
+                            "approval": false,
+                            "price": null,
+                            "expires": null,
+                            "date": 1699995600,
+                            "start": null,
+                            "limit": 10,
+                            "joined": null,
+                            "requested": 1
+                        },
                         "admin": null,
                         "requestedCount": 1,
                         "requested": [

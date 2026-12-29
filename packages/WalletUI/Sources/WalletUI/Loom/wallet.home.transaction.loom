@@ -5,10 +5,11 @@ import "./wallet.transfer.motion.loom"
 import text
 import amounts from "telegram:amounts"
 
-let homeRowWidth = 360
-let homeRowInset = 14
-let homeTextWidth = 282
 let homeAddressSize = [152, 22]
+
+func homeRowWidth() = 400 - 2 * pageInset
+func homeGlyphShift() = walletRowText > 13 ? 2 : -2
+func homeTextWidth() = homeRowWidth() - 2 * walletRowInset - walletRowAvatar - 10
 
 func asset(name) = "icon." + name
 
@@ -113,8 +114,8 @@ func homeGeometry(d, row) {
     let amount = text.measure(spans, ["weight": "semibold"], nil, 1)
     let giftCount = row.hasGiftCount ? text.measure(row.giftCount, ["size": 15, "weight": "semibold"], nil, 1)[0] : 0
     let zone = max(amount[0], giftCount) + row.iconSpacing + 18
-    let titleWidth = max(0, homeTextWidth - zone - 12)
-    let chipWidth = max(0, homeTextWidth - (row.hasGiftCount ? zone + 8 : 0))
+    let titleWidth = max(0, homeTextWidth() - zone - 12)
+    let chipWidth = max(0, homeTextWidth() - (row.hasGiftCount ? zone + 8 : 0))
     let chipSubtitle = row.hasCollectible ? text.measure(row.collectibleSubtitle, ["size": 13, "weight": row.gift ? "semibold" : "regular"], max(0, chipWidth - 58), row.subtitleLines == 1 ? 1 : nil)[1] : 0
     return ["amount": amount, "titleWidth": titleWidth, "chipScale": min(14 / 17, titleWidth / homeAddressSize[0]), "chipWidth": chipWidth, "chipHeight": max(44, 28 + chipSubtitle)]
 }
@@ -124,21 +125,21 @@ func homeTransfer(d, row, box) {
     let lines = row.subtitleLines == 1 ? 1 : nil
     let title = text.measure(row.title, ["size": 14, "weight": "medium"], box.titleWidth, 1)[1]
     let titleHeight = d.stakingAction == nil ? title : max(title, homeAddressSize[1] * box.chipScale)
-    let subtitle = text.measure(d.stakingAction == nil || row.failed ? row.subtitle : l10n("Wallet.Staking.Deposit"), 13, homeTextWidth, lines)[1]
-    let date = text.measure(row.date, 13, homeTextWidth, 1)[1]
-    let height = row.hasCollectible ? 132 + box.chipHeight - 44 : max(58, 7 + titleHeight + 2 + subtitle + 3 + date + 7)
-    let avatarY = row.hasCollectible ? 7 : homeFloorPixel((height - 40) / 2, d.pixelScale)
-    let iconX = homeRowWidth - homeRowInset - 18
+    let subtitle = text.measure(d.stakingAction == nil || row.failed ? row.subtitle : l10n("Wallet.Staking.Deposit"), walletRowText, homeTextWidth(), lines)[1]
+    let date = text.measure(row.date, walletRowText, homeTextWidth(), 1)[1]
+    let height = row.hasCollectible ? 132 + box.chipHeight - 44 : max(58, 7 + titleHeight + walletRowGap + subtitle + walletRowGap + 1 + date + 7)
+    let avatarY = row.hasCollectible || walletRowAvatar > 40 ? 7 : homeFloorPixel((height - 40) / 2, d.pixelScale)
+    let iconX = homeRowWidth() - walletRowInset - 18
     let amountX = iconX - row.iconSpacing - box.amount[0]
     let amountY = 7 + homeFloorPixel((title - box.amount[1]) / 2, d.pixelScale)
     let shownMiddle = 7 + homeFloorPixel((titleHeight - box.amount[1]) / 2, d.pixelScale) + box.amount[1] / 2
     let shift = height / 2 - shownMiddle
-    return [...transfer, "w": homeRowWidth, "h": height, "vOff": shift,
-        "iconX": iconX + 9, "iconY": amountY + homeFloorPixel((box.amount[1] - 18) / 2, d.pixelScale) - 2 + 9,
+    return [...transfer, "w": homeRowWidth(), "h": height, "vOff": shift,
+        "iconX": iconX + 9, "iconY": amountY + homeFloorPixel((box.amount[1] - 18) / 2, d.pixelScale) + homeGlyphShift() + 9,
         "amountEnd": amountX + box.amount[0], "amountMid": amountY + box.amount[1] / 2,
-        "pendingX": transfer.collectible ? amountX + box.amount[0] - 19 + 2 + transferGiftSize[0] / 2 : homeRowWidth - homeRowInset - 18.5,
+        "pendingX": transfer.collectible ? amountX + box.amount[0] - 19 + 2 + transferGiftSize[0] / 2 : homeRowWidth() - walletRowInset - 18.5,
         "pendingY": transfer.collectible ? amountY + box.amount[1] / 2 + shift : height / 2,
-        "clockX": homeRowInset + 40 - 5.5 - 8.5, "clockY": avatarY + 40 - 5.5 - 8.5]
+        "clockX": walletRowInset + walletRowAvatar - 5.5 - 8.5, "clockY": avatarY + walletRowAvatar - 5.5 - 8.5]
 }
 
 func homeTransaction(d) {
@@ -176,7 +177,7 @@ func homeTransaction(d) {
         "title": title.title, "chip": title.chip, "chipMuted": giftLayout,
         "subtitle": displaySubtitle, "subtitleLines": priceChange ? 99 : 1, "failed": failed, "pending": pending,
         "date": date, "sending": sending, "avatar": homeAvatar(d, direction, itemDirection, giftLayout, giftCount, collectibleIncoming),
-        "integral": first(amountParts) ?? "", "fraction": count(amountParts) > 1 ? d.decimal + join(slice(amountParts, 1), d.decimal) : "",
+        "integral": first(amountParts) ?? "", "fraction": count(amountParts) > 1 ? d.decimal + join(slice(amountParts, 1), d.decimal) : "", "decimal": amount.currency ? d.decimal : "",
         "amountColor": amount.color, "amountIcon": amount.icon, "iconSpacing": hasCollectible ? 1 : 3,
         "hasGiftCount": giftCount, "giftCount": giftText, "giftCountColor": giftColor, "giftCountIcon": giftCount ? collectibleIcon(giftColor) : "",
         "leadsWithGrams": leadsWithGrams, "gift": giftLayout, "hasCollectible": hasCollectible,

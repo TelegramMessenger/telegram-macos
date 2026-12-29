@@ -1,5 +1,7 @@
 import AccountTestSupport
 import ChatModeTypes
+import ColorPalette
+import Colors
 import InputDataUI
 import LoomCore; import LoomUI
 import NetworkPrimitives
@@ -7,11 +9,19 @@ import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramTheme
+import ThemeSettings
 import UITestSupport
 import XCTest
 @testable import GalleryUI
 
 extension XCTestCase {
+    func waits(_ seconds: TimeInterval = 5, until isDone: () -> Bool) -> Bool {
+        let end = Date(timeIntervalSinceNow: seconds)
+        while !isDone(), Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        return isDone()
+    }
+
     func image(_ id: Int64) -> TelegramMediaImage {
         TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1, size: 4), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
@@ -117,6 +127,20 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(GPreviewValue.image(image, nil).size, image.size)
     }
 
+    func testACaptionCanBeReadOnItsDarkGroundInEveryTheme() {
+        let shown = theme, types: [MessageTextEntityType] = [.Code, .FormattedDate(format: nil, date: 1), .BlockQuote(isCollapsed: false), .Pre(language: nil)]
+        defer { telegramUpdateTheme(shown, animated: false) }
+        let entities = types.enumerated().map { MessageTextEntity(range: $0 * 5 ..< $0 * 5 + 4, type: $1) }
+        let message = message(1).withUpdatedText("code date\ntold\nlet a").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
+        for palette in [dayClassicPalette, whitePalette, nightAccentPalette, systemPalette, monochromePalette, monochromeDarkPalette] {
+            telegramUpdateTheme(generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper()), animated: false)
+            let item = MGalleryItem(TestAccountContext(), .media(image(1), 0, message), CGSize(width: 600, height: 400))
+            let inks = item.caption?.sections.flatMap { $0.content.runs.compactMap(\.ink) + $0.content.blockData.map(\.colors.main) } ?? []
+            XCTAssertGreaterThanOrEqual(inks.count, 6)
+            XCTAssertEqual(inks.filter { PlatformColor($0).lightness < 0.35 }, [], palette.name)
+        }
+    }
+
     func testOnlyTheOriginalPreviewReusesRecognitionGeometry() {
         let id = MediaId(namespace: Namespaces.Media.CloudImage, id: 7)
         let preview = LoomImage(size: CGSize(width: 13, height: 17))
@@ -175,6 +199,14 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(gallery.pager.selectedMagnifyView).view.frame.midX, 350, accuracy: 1)
     }
 
+    func testTheNameInTheViewerKeepsTheBoxesOfOtherWindows() throws {
+        let windows = (0 ..< 2).map { _ in TestWindow.make(CGSize(width: 900, height: 600)) }, environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        defer { windows.forEach { LoomModals.closeAll(in: $0) } }
+        try windows.forEach { XCTAssertTrue(LoomScreens.present(LoomScreenModal(try LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: environment)), for: $0, style: .overlay.animated(false))) }
+        GalleryViewer(context: GalleryAdReportTests.Context(window: windows[0]), media: [image(1)], firstIndex: 0, parent: message(1), cachedPeerData: nil).openInfo(peerId)
+        XCTAssertEqual(windows.map { LoomModals.has(in: $0) }, [false, true])
+    }
+
     func testTheFullListOpensTheChosenPhotoButLeavesTheOneThatWasPagedTo() {
         TestTheme.install()
         let context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600)))
@@ -231,15 +263,11 @@ final class GalleryEntryTests: XCTestCase {
         let photos = (0 ..< 4).map { page($0, $0, in: context) }
         let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
         gallery.showPhotos(photos, selected: 3)
-        func wait(until isReady: () -> Bool) {
-            let end = Date(timeIntervalSinceNow: 10)
-            while !isReady(), end.timeIntervalSinceNow > 0 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
-        }
         func order(after request: Int) -> [Int] {
             let count = notices.count
-            wait { server.requests.with { $0.count > request } }
+            XCTAssertTrue(waits(10) { server.requests.with { $0.count > request } })
             server.refuse(request)
-            wait { notices.count > count }
+            XCTAssertTrue(waits(10) { notices.count > count })
             return shown()
         }
         func shown() -> [Int] { gallery.pager.items.compactMap { item in photos.firstIndex { $0.stableId == item.stableId } } }

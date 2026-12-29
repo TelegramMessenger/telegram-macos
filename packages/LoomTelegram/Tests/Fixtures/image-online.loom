@@ -5,7 +5,7 @@ ScrollView {
                 Image("peer:\(i)").frame(width: 36, height: 36).margin(leading: 10, top: 7)
                 Text("Peer \(i)").margin(leading: 56, top: 10)
                 if i != 1 { Circle().frame(width: 12, height: 12).fill("#ff0000").margin(leading: 38, top: 35) }
-            }.frame(height: 50).fillWidth()
+            }.frame(height: 50).fillWidth().id("row\(i)")
         }
     }
 }

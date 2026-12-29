@@ -267,7 +267,7 @@ mod tests {
         assert!(check_name(3, b"manifest.json", &mut []));
         assert!(check_name(4, b"sources/a.loom", &mut []));
         assert!(!check_name(99, b"chat.row", &mut []));
-        assert!(format!("{:?}", signed(0, b"unsigned")).ends_with("state: 0 }"));
-        assert!(format!("{:?}", manifest_parse(0, b"{}")).ends_with("state: 0 }"));
+        assert!(signed(0, b"unsigned").state == 0);
+        assert!(manifest_parse(0, b"{}").state == 0);
     }
 }

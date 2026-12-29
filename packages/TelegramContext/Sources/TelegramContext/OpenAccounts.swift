@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -22,7 +21,7 @@ public final class OpenAccounts {
     }
 
     private struct Person: Hashable {
-        let peerId: PeerId, isTesting: Bool
+        let peerId: EnginePeer.Id, isTesting: Bool
     }
 
     public private(set) var state: State?

@@ -3,9 +3,6 @@ import PlatformServices
 import TelegramRust
 
 final class WindowsPCMProcessor {
-    static let minimumSpeed = 0.2
-    static let maximumSpeed = 4.0
-
     let format: PlatformPCMFormat
     private let id: UInt64?
     private var pullBytes: [UInt8] = []
@@ -20,11 +17,6 @@ final class WindowsPCMProcessor {
 
     deinit {
         if let id { _ = loom_bridge_free(id) }
-    }
-
-    static func sanitizeSpeed(_ speed: Double) -> Double {
-        guard speed.isFinite, speed > 0 else { return 1.0 }
-        return min(max(speed, minimumSpeed), maximumSpeed)
     }
 
     func reset() {
@@ -54,12 +46,5 @@ final class WindowsPCMProcessor {
         }
         let isDone = telegram_sound_speed_render(id, pullBytes, inputCount, &bytes, usableBytes) == TELEGRAM_RUST_DONE
         for i in (isDone ? usableBytes : 0) ..< clampedCount { bytes[i] = 0 }
-    }
-
-    static func applyGain(_ gain: Float, to bytes: inout [UInt8], count: Int) {
-        let limit = min(count, bytes.count) & ~1
-        guard limit > 0 else { return }
-        let input = Array(bytes[0 ..< limit])
-        _ = telegram_sound_speed_apply_gain(UInt64(gain.bitPattern), input, limit, &bytes, limit)
     }
 }

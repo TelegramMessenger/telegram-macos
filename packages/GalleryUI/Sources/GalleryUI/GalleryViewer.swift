@@ -939,8 +939,8 @@ public class GalleryViewer {
 
     public func openInfo(_ peerId: PeerId, _ toChat: Bool = false, _ messageId: MessageId? = nil, _ initialAction: ChatInitialAction? = nil) {
         close()
-        LoomModals.closeAll()
         context.whereShown {
+            LoomModals.closeAll(in: $0.window)
             toChat ? $0.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction, additional: true, reuse: .focus(.CenterEmpty)) : $0.openProfile(peerId)
         }
     }

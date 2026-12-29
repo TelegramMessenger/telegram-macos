@@ -1,0 +1,3 @@
+state pb = null
+state p = 0.2
+VStack { Slider(p, lineWidth: 2).linear(["align": "bottom"]).playback(pb).frame(width: 200, height: 2).id("bar") }

@@ -58,15 +58,8 @@ final class ChatListMessageCounters {
     }
 
     static func visibleThreads(in view: LoomView, item: (String) -> EngineChatList.Item?) -> Set<PeerAndThreadId> {
-        guard let scroll = view.firstScroll() else { return [] }
-        var frame = view.absoluteFrame(scroll)
-        let top = max(scroll.contentInsetTop, view.scrollerInsets.top)
-        frame.origin.y += top
-        frame.size.height = max(0, frame.height - top - scroll.contentInsetBottom)
-        let viewport = frame.intersection(view.visibleRect)
-        guard !viewport.isEmpty else { return [] }
         var result = Set<PeerAndThreadId>()
-        for row in view.renderedRows() where !row.rect.intersection(viewport).isEmpty {
+        for row in view.visibleRows() {
             guard let key = row.key.asString, let chat = item(key) else { continue }
             let peerId = chat.renderedPeer.peerId
             guard peerId.namespace != Namespaces.Peer.SecretChat else { continue }

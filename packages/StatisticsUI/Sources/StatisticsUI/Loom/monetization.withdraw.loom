@@ -25,8 +25,11 @@ state data = [
     "configuredMaximum": nil
 ]
 state amountText = ""
-state filled = false
+state initialAmount = nil
 state submitted = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !submitted && initialAmount != nil && amountText != initialAmount
 
 func balance() = data.availableBalance ?? data.openingBalance
 func minimum() = data.configuredMinimum ?? 1000
@@ -45,9 +48,9 @@ on change(name) {
             "configuredMaximum": configuredMaximum == false ? nil : configuredMaximum
         ]
     }
-    if data.ready && !filled {
-        filled = true
+    if data.ready && initialAmount == nil {
         amountText = str(balance())
+        initialAmount = amountText
     }
 }
 
@@ -60,6 +63,13 @@ on input(raw) {
         amountText = typed
     }
 }
+
+on dismiss() {
+    if hasDraft() { ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK")) }
+    else { ui.done() }
+}
+
+on discarded() { ui.done() }
 
 on primary() {
     if !submitted && invalid() {
@@ -80,7 +90,7 @@ FillScreen(bottom: 0) {
         ZStack {
             HStack(spacing: 0) {
                 SheetIconButton(image: "icon.glassClose")
-                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("dismiss") }.id("dismiss")
                 Spacer()
                 VStack(spacing: 0, alignment: .leading) {
                     Label(text: trim(l10n("Star.Purchase.Balance", "")), role: .text).offset(x: 0, y: 2)

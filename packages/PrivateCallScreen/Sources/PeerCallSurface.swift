@@ -44,8 +44,8 @@ final class PeerCallMedia: LoomScreenLibrary {
     }
 
     func update(_ update: PeerCallSurfaceUpdate) {
-        let peer = update.state.peer?._asPeer()
-        avatars?.update([peer].compactMap { $0 } + update.state.externalState.participants.map { $0._asPeer() })
+        let peer = update.state.peer
+        avatars?.update([peer].compactMap { $0 } + update.state.externalState.participants)
         let appearance = PeerCallSurfaceAppearance(metal: PeerCallBackdropMedia.isAvailable, avatar: peer.flatMap { avatars?.imageName($0.id) } ?? "")
         chrome.update(update.state, arguments: update.arguments, size: update.size, animated: update.animated, appearance: appearance, videos: video.bind(update.videos))
     }

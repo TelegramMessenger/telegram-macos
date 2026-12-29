@@ -1,6 +1,5 @@
 import Foundation
 import Localization
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 

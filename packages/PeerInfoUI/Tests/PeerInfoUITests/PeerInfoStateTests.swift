@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -13,7 +12,7 @@ final class PeerInfoStateTests: XCTestCase {
     }
 
     func testUserStateSnapshotsAndManagedBalances() {
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(24))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(24))
         let start = UserInfoState(editingState: .init(editingFirstName: "Before", editingLastName: "Surname", editingNotes: nil),
                                   savingData: true, updatingPhotoState: nil, suggestingPhotoState: nil,
                                   businessHoursRevealed: false, businessHoursDisplayMyTimezone: true, showsBotInfo: false)

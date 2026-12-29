@@ -14,11 +14,6 @@ import TelegramUtils
 extension PremiumBoardingSession: LoomPageBackend {
     private typealias StatusPack = (info: StickerPackCollectionInfo?, emoji: Int64)
     static let supportedMonths: Set<Int32> = [1, 6, 12, 24]
-    private static let defaultStatusPackIds: Set<Int64> = [773947703670341676, 2964141614563343]
-    private static let businessPerkIds: Set<String> = [
-        "business_location", "business_hours", "quick_replies", "greeting_message",
-        "away_message", "business_bots", "business_intro", "business_links",
-    ]
 
     public func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard read.operation == .premiumBoarding else { return nil }
@@ -54,10 +49,10 @@ extension PremiumBoardingSession: LoomPageBackend {
         disposables.add(combineLatest(queue: .mainQueue(), products, engine.data.get(EngineItem.Configuration.PremiumPromo()), stickers,
             engine.data.subscribe(EngineItem.Peer.Peer(id: me)), engine.data.subscribe(EngineItem.Peer.AdsEnabled(id: me)),
             engine.data.subscribe(EngineItem.Configuration.App()), shownPeer(engine)).start(next: { [weak self] products, promo, stickers, account, adsEnabled, configuration, shownPeer in
-            let perks = Self.perkOrder(configuration)
+            let perks = PremiumPromoOrder(appConfiguration: configuration).premiumValues
             if !logged {
                 logged = true
-                engine.accountData.addAppLogEvent(time: Date().timeIntervalSince1970, type: "premium.promo_screen_show", peerId: me, data: ["premium_promo_order": perks, "source": source.value])
+                engine.accountData.addAppLogEvent(time: Date().timeIntervalSince1970, type: "premium.promo_screen_show", peerId: me, data: ["premium_promo_order": perks.map(\.rawValue), "source": source.value])
             }
             self?.receive(promo, stickers, products)
             let prices = promo.premiumProductOptions.map { option in (option, products.first { $0.id == option.storeProductId }?.priceCurrencyAndAmount) }
@@ -78,7 +73,7 @@ extension PremiumBoardingSession: LoomPageBackend {
             emit(LoomAppDataUpdate([
                 "revision": .int(revision), "source": .string(kind), "isPremium": .bool(account?._asPeer().isPremium ?? false), "header": .record(LoomRecord(header)), "gift": gift,
                 "periods": .list(periods), "optionPrices": .list(prices.map { ["months": .integer($0.months), "amount": .integer($1?.amount ?? $0.amount)] }),
-                "perkOrder": .list(perks.map { ["id": .string($0), "business": .bool(Self.businessPerkIds.contains($0))] }),
+                "perkOrder": .list(perks.map { ["id": .string($0.rawValue), "business": .bool($0.isBusiness)] }),
                 "newPerks": .list(newPerks), "statusText": .string(promo.status), "statusEntities": linkEntities(promo.status, promo.statusEntities),
                 "adsEnabled": .bool(adsEnabled), "stickerCount": .int(stickers.count),
             ]))
@@ -92,8 +87,6 @@ extension PremiumBoardingSession: LoomPageBackend {
         return true
     }
 
-    public func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-
     private func shownPeer(_ engine: TelegramEngine) -> Signal<(Peer?, StatusPack?), NoError> {
         switch source {
         case let .profile(id):
@@ -102,8 +95,7 @@ extension PremiumBoardingSession: LoomPageBackend {
                 return engine.stickers.resolveInlineStickers(fileIds: [status.fileId]) |> mapToSignal { files in
                     guard let file = files[status.fileId],
                           let reference = file.attributes.lazy.compactMap({ if case let .CustomEmoji(_, _, _, pack) = $0 { pack } else { nil } }).first else { return .single((peer, nil)) }
-                    if case let .id(id, _) = reference, Self.defaultStatusPackIds.contains(id) { return .single((peer, (nil, file.fileId.id))) }
-                    if reference == .iconStatusEmoji { return .single((peer, (nil, file.fileId.id))) }
+                    if isDefaultStatusesPackId(reference) { return .single((peer, (nil, file.fileId.id))) }
                     return engine.stickers.loadedStickerPack(reference: reference, forceActualized: false) |> mapToSignal { pack in
                         guard case let .result(info, items, _) = pack else { return .complete() }
                         return .single((peer, (info._parse(), (items.first?.file._parse() ?? file).fileId.id)))
@@ -114,22 +106,10 @@ extension PremiumBoardingSession: LoomPageBackend {
         default: return .single((nil, nil))
         }
     }
-
-    private static func perkOrder(_ configuration: AppConfiguration) -> [String] {
-        guard let data = configuration.data else { return [] }
-        let order = ["premium_promo_order", "business_promo_order"].flatMap { data[$0] as? [String] ?? [] }.filter { PremiumValue(rawValue: $0) != nil }
-        #if DEBUG
-        return order + [PremiumValue.rich_formatting.rawValue]
-        #else
-        return order
-        #endif
-    }
 }
 
 extension PremiumFeaturePages: LoomPageBackend {
-    public func observe(_: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
     public func perform(_ action: LoomActionRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { backend.logPremiumAccept(action) }
-    public func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 }
 
 private extension LoomAppDataAccountBackend {
@@ -157,7 +137,4 @@ final class PremiumLimitUsage: LoomBoundLibrary, LoomPageBackend {
         }
         return (count |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate(LoomAppData.limitUsage(kind: kind, count: $0))) }).dispose
     }
-
-    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-    func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 }

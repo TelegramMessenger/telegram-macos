@@ -5,7 +5,7 @@ import TelegramCore
 import TelegramUtils
 
 extension TelegramEngine {
-    func searchLoadedPeer(_ id: PeerId) -> Signal<Peer, NoError> { account.postbox.loadedPeerWithId(id) }
+    func searchLoadedPeer(_ id: PeerId) -> Signal<Peer, NoError> { data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { peer -> Signal<Peer, NoError> in peer.map { .single($0._asPeer()) } ?? .complete() } |> take(1) }
 
     func searchPeerViews(_ ids: [PeerId]) -> Signal<[PeerView], NoError> { combineLatest(ids.map { account.postbox.peerView(id: $0) }) }
 

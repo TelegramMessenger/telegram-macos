@@ -89,9 +89,8 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         }
     }
 
-    private func changeControllers(_ peer: Peer?) {
+    private func changeControllers(_ peer: Peer) {
         guard let navigation = pullNavigation() else { return }
-        guard let peer else { navigation.back(); return }
         prepareChatAndInfo(peer: peer, context: context, navigation: navigation, beforeLoading: { navigation.removeAll() }) { nav, chat, info in
             guard let nav else { return }
             nav.stackInsert(nav.empty, at: 0)
@@ -102,22 +101,12 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         }
     }
 
-    func report() {
-        guard let peer else { return }
-        AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle)))
-    }
-
     func preHistorySetup() {
         manageStep?(.toggleHistoryVisible)
-        let context = self.context
-        var complete: ((PeerId?) -> Void)? = { [weak self] resultPeerId in
-            _ = (loadOptionalPeer(resultPeerId, context: context) |> deliverOnMainQueue).start(next: { [weak self] in self?.changeControllers($0) })
+        pushLoomScreen("peerinfo.prehistory", state: ["group": .bool(peerId.namespace == Namespaces.Peer.CloudGroup)], native: ["peerId": peerId]) { [weak self] result in
+            guard let self, let upgraded = PeerId(loomArgument: result) else { return }
+            _ = (context.engine.profileLoadedPeer(upgraded) |> deliverOnMainQueue).start(next: { [weak self] in self?.changeControllers($0) })
         }
-        pushLoomScreen("peerinfo.prehistory", state: ["group": .bool(peerId.namespace == Namespaces.Peer.CloudGroup)], native: ["peerId": peerId]) { result in
-            let finish = complete
-            complete = nil
-            finish?(PeerId(loomArgument: result))
-        }?.onDeinit = { complete?(nil) }
     }
 
     func openForumSettings() {

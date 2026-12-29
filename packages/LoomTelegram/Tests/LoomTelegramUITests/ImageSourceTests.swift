@@ -213,7 +213,7 @@ final class ImageSourceTests: XCTestCase {
         let layer = try XCTUnwrap(imageLayers(view).first)
         view.runtime.set("show", .bool(false))
         view.updateForReorder(animation: 0.1, curve: nil)
-        XCTAssertNotNil(layer.animation(forKey: "retire"))
+        XCTAssertEqual(try XCTUnwrap(layer.animation(forKey: "retire")).duration, 0.1, accuracy: 0.0001)
         XCTAssertEqual(source.live, 1, "the image stays while it fades out")
         let deadline = Date().addingTimeInterval(2)
         while layer.superlayer != nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
@@ -256,70 +256,72 @@ final class ImageSourceTests: XCTestCase {
         for _ in 0..<20 { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002)) }
     }
 
+    private typealias PaintedRow = (row: Element, layers: [CALayer], images: [CALayer])
+    private func paintedRows(_ view: LoomView) -> [PaintedRow] {
+        view.elements(where: { $0.style.id.hasPrefix("row") }).compactMap { row in
+            let layers = view.attachmentLayers(id: row.style.id)
+            guard !layers.isEmpty else { return nil }
+            let icon = FakeImageSource.image("peer:" + row.style.id.dropFirst(3))
+            return (row, layers, layers.filter { $0.contents as AnyObject? === icon })
+        }
+    }
+
     func testFlattenedRowsKeepOneImageLayerOverTheBitmap() throws {
         let source = FakeImageSource()
         let view = try make(uiFixture("image-list"), source, height: 600)
         pumpIdle(view)
-        var rows = 0
-        func visit(_ e: Element) {
-            if e.kind == .hstack, e.layoutParent?.kind == .list, let flat = e.renderObject as? FlatLayer, flat.superlayer != nil {
-                rows += 1
-                let images = (flat.sublayers ?? []).compactMap { $0 as? ImageLayer }
-                XCTAssertEqual(images.count, 1)
-                XCTAssertEqual(images.first?.frame, CGRect(x: 14, y: 7, width: 36, height: 36))
-                XCTAssertNotNil(images.first?.contents)
-                return
-            }
-            e.children.forEach(visit)
+        let rows = paintedRows(view)
+        for (row, layers, images) in rows {
+            XCTAssertEqual(layers.count, 3)
+            XCTAssertEqual(images.count, 1)
+            let image = try XCTUnwrap(images.first)
+            let frame = view.rect(of: row)
+            XCTAssertEqual(image.frame.offsetBy(dx: -frame.minX, dy: -frame.minY), CGRect(x: 14, y: 7, width: 36, height: 36))
+            XCTAssertNotNil(image.contents)
+            XCTAssertNotNil(image.superlayer)
         }
-        visit(view.runtime.root)
-        XCTAssertGreaterThan(rows, 10)
-        XCTAssertEqual(source.live, rows, "one request per live row")
+        XCTAssertGreaterThan(rows.count, 10)
+        XCTAssertEqual(source.live, rows.count, "one request per live row")
     }
 
     func testFlattenedSiblingAfterASourceImageDrawsAboveIt() throws {
         let source = FakeImageSource()
         let view = try make(uiFixture("image-online"), source, height: 300)
         pumpIdle(view)
-        var rows: [FlatLayer] = []
-        func visit(_ e: Element) {
-            if e.layoutParent?.kind == .list, let flat = e.renderObject as? FlatLayer { rows.append(flat); return }
-            e.children.forEach(visit)
-        }
-        visit(view.runtime.root)
+        let rows = paintedRows(view)
         XCTAssertEqual(rows.count, 3)
-        let dotImages = rows.compactMap { $0.sublayers?.first { $0 is FlatLayer }?.contents as CFTypeRef? }
-        XCTAssertEqual(dotImages.count, 2)
-        XCTAssertTrue(dotImages.first === dotImages.last, "rows with the same dot share one bitmap")
-        for (i, flat) in rows.enumerated() {
-            let subs = flat.sublayers ?? []
-            let image = try XCTUnwrap(subs.firstIndex { $0 is ImageLayer })
-            let dots = subs.indices.filter { subs[$0] is FlatLayer }
+        let dotInks = rows.flatMap { $0.layers.compactMap(\.backgroundColor) }
+        XCTAssertEqual(dotInks.count, 2)
+        XCTAssertTrue(dotInks.first === dotInks.last, "rows with the same dot share its paint")
+        for (i, group) in rows.enumerated() {
+            let image = try XCTUnwrap(group.images.first)
+            let flat = try XCTUnwrap(image.superlayer)
+            let subs = try XCTUnwrap(flat.sublayers)
+            let index = try XCTUnwrap(subs.firstIndex(of: image))
+            let dots = group.layers.filter { $0.backgroundColor != nil }
             if i == 1 {
-                XCTAssertTrue(dots.isEmpty, "a row without an overlapping sibling keeps one bitmap")
+                XCTAssertTrue(dots.isEmpty, "a row without an overlapping sibling has no overlay")
                 continue
             }
-            let scale = 2
-            let w = Int(flat.bounds.width) * scale, h = Int(flat.bounds.height) * scale
-            var px = [UInt32](repeating: 0, count: w * h)
-            px.withUnsafeMutableBytes { b in
-                let ctx = CGContext(data: b.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: LoomRasterSpace.sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-                ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
-                if !flat.isGeometryFlipped && !(flat.superlayer?.contentsAreFlipped() ?? false) {
-                    ctx.translateBy(x: 0, y: flat.bounds.height)
-                    ctx.scaleBy(x: 1, y: -1)
-                }
-                flat.render(in: ctx)
+            let row = view.rect(of: group.row)
+            let bitmap = try XCTUnwrap(CGContext(data: nil, width: 600, height: 100, bitsPerComponent: 8, bytesPerRow: 0, space: LoomRasterSpace.sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue))
+            bitmap.scaleBy(x: 2, y: 2)
+            if !flat.isGeometryFlipped && !(flat.superlayer?.contentsAreFlipped() ?? false) {
+                bitmap.translateBy(x: 0, y: row.height)
+                bitmap.scaleBy(x: 1, y: -1)
             }
-            func pixel(_ x: Int, _ y: Int) -> UInt32 { px[(h - 1 - y * scale) * w + x * scale] }
-            let red = pixel(44, 41)
-            XCTAssertEqual((red >> 16) & 0xff, 0xff, String(format: "dot centre %08x", red))
-            XCTAssertLessThan((red >> 8) & 0xff, 0x20, String(format: "dot centre %08x", red))
+            bitmap.translateBy(x: -row.minX, y: -row.minY)
+            flat.render(in: bitmap)
+            let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(bitmap.makeImage()))
+            let red = try XCTUnwrap(pixels.colorAt(x: 44 * 2, y: pixels.pixelsHigh - 1 - 41 * 2))
+            XCTAssertEqual(red.redComponent, 1)
+            XCTAssertLessThan(red.greenComponent * 255, 0x20)
             XCTAssertEqual(dots.count, 1)
-            guard let dot = dots.first else { continue }
-            XCTAssertGreaterThan(dot, image, "the dot is above the avatar")
-            XCTAssertEqual(subs[dot].frame, CGRect(x: 38, y: 35, width: 12, height: 12))
-            XCTAssertNotNil(subs[dot].contents)
+            let dot = try XCTUnwrap(dots.first)
+            XCTAssertGreaterThan(try XCTUnwrap(subs.firstIndex(of: dot)), index, "the dot is above the avatar")
+            XCTAssertEqual(dot.frame.offsetBy(dx: -row.minX, dy: -row.minY), CGRect(x: 38, y: 35, width: 12, height: 12))
+            XCTAssertNotNil(dot.backgroundColor)
+            XCTAssertEqual(dot.cornerRadius, 6)
         }
     }
 
@@ -344,20 +346,13 @@ final class ImageSourceTests: XCTestCase {
     }
 
     func census(_ view: LoomView) -> (rows: Int, flats: Int, images: Int, attachedImages: Int) {
-        var rows = 0, flats = 0, images = 0, attached = 0
-        func visit(_ e: Element) {
-            if e.kind == .hstack, e.layoutParent?.kind == .list {
-                if e.rendered { rows += 1 }
-                if e.renderObject is FlatLayer { flats += 1 }
-            }
-            if let l = e.renderObject as? ImageLayer {
-                images += 1
-                if l.superlayer is FlatLayer, l.superlayer?.superlayer != nil { attached += 1 }
-            }
-            e.children.forEach(visit)
+        let rows = paintedRows(view)
+        let images = rows.flatMap(\.images)
+        let complete = rows.filter { group in
+            guard let host = group.layers.first?.superlayer, host.superlayer != nil else { return false }
+            return group.layers.count == 3 && group.layers.allSatisfy { $0.superlayer === host && hasGlyphs($0) }
         }
-        visit(view.runtime.root)
-        return (rows, flats, images, attached)
+        return (rows.count, complete.count, images.count, images.filter { $0.superlayer?.superlayer != nil }.count)
     }
 
     func testScrollingAwayReleasesRequestsAndLayers() throws {
@@ -372,7 +367,7 @@ final class ImageSourceTests: XCTestCase {
                 let c = census(view)
                 XCTAssertEqual(source.live, c.rows, "a request lives exactly as long as its row")
                 XCTAssertEqual(c.images, c.rows, "one image layer per row")
-                XCTAssertEqual(c.attachedImages, c.rows, "every image layer sits on its row's bitmap")
+                XCTAssertEqual(c.attachedImages, c.rows, "every image is attached to its row")
                 XCTAssertEqual(c.flats, c.rows)
             }
         }
@@ -403,6 +398,97 @@ final class TrustedFirstRenderTests: XCTestCase {
 }
 
 final class ScrollMarksTests: XCTestCase {
+    func testBodyInkThroughoutArrival() throws {
+        func read(_ id: String) throws -> Document {
+            let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../ChatUI/Sources/ChatUI/Loom/\(id).loomb").standardizedFileURL
+            return try Document(data: LoomScreenBuild.binary(at: url, profile: .telegram), limits: .bundled)
+        }
+        let document = try read("chat.history.list.drawn"), policy = LoomRowMotion.Policy(document: try read("chat.history.row-motion"))
+        for theme in [LoomTheme.dark, .light] {
+            var context = LoomUIContext(theme: theme, localize: { $0 })
+            context.libraries = LoomTelegramLibraries.registry()
+            let registry = LoomHostText(limit: 32)
+            func host(_ text: String) throws -> Value {
+                let string = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: theme.identity == LoomTheme.dark.identity ? NSColor.white : NSColor.black])
+                let shaped = try XCTUnwrap(TextSystem.shapeAttributedText(string, maxWidth: 300, alignment: .natural))
+                let layout = try XCTUnwrap(LoomHostTextLayout(lines: shaped.lines, origins: shaped.origins, size: shaped.size, lineHeight: shaped.lineHeight, string: string, paletteIdentity: theme.identity, supported: true))
+                return LoomHostText.spans(id: text, generation: registry.register(text, layout), text: text)
+            }
+            let short = try host("Welcome"), long = try host(String(repeating: "Longer body ", count: 5))
+            context.libraries.implement("app.rowData") { args in
+                let n = args[0].asInt ?? 0, outgoing = n % 2 == 1
+                let text = (args[1].asInt ?? 1) > 1 ? "Revised" : n >= 26 ? String(repeating: outgoing ? "Longer answer " : "Longer body ", count: 5) : n < 24 ? "Earlier \(n)" : outgoing ? "Hello" : "Welcome"
+                return .record(["list": .bool(true), "out": .bool(outgoing), "tx": .int(outgoing ? 88 : 40), "ty": .int(18), "dx": .int(320), "dy": .int(40),
+                    "time": .list([.record(["text": .string("14:30"), "size": .int(11), "color": .string("grayText")])]),
+                    "tf": n >= 30 ? .null : .record(["id": .string("body\(n)")]),
+                    "text": n == 28 || n == 30 ? short : n == 29 && (args[1].asInt ?? 1) == 1 ? long : .list([.record(["text": .string(text), "size": .int(13), "color": .string("text")])])])
+            }
+            var rows = (0..<24).map { Value.record(["k": .int($0), "h": .int(70), "r": .int(1)]) }
+            let view = LoomView(document: document, context: context, initialState: ["rows": .list(rows)], frame: CGRect(x: 0, y: 0, width: 480, height: 420), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: registry)
+            view.configureTable(from: document)
+            let window = makeTestWindow(showing: view)
+            defer { closeTestWindow(window, detach: true) }
+            window.orderFrontRegardless()
+            view.updateNow()
+            let page = try XCTUnwrap(view.rustPage), scroll = try XCTUnwrap(view.firstScroll()), motion = LoomRowMotion(policy: policy)
+            var now = Date().timeIntervalSince1970
+            page.clock = { now }
+            for n in 24...31 {
+                let id = "body\(n)"
+                func body() -> CALayer? {
+                    if n < 30 { return view.attachmentLayer(id: id) }
+                    return view.attachmentLayers(id: "m\(n)").first { $0.bounds.width > 40 }
+                }
+                func assertInk(_ frame: Int, fadingTo target: Float? = nil) throws {
+                    let part = try XCTUnwrap(body(), "\(id) at \(frame)")
+                    XCTAssertGreaterThan(target ?? part.opacity, 0, "\(id) at \(frame)")
+                    let leaf = part.sublayers?.first
+                    let layer = try XCTUnwrap(n >= 30 ? leaf?.sublayers?.first ?? leaf : leaf, "\(id) at \(frame)")
+                    let copied = try XCTUnwrap(LoomCapturedProperties(layer, presentation: true, drawsMissingContents: false)).make()
+                    for surface in [layer, copied] {
+                        let image = try XCTUnwrap(LoomLayerSnapshot.image(of: surface, native: (scale: 2, space: CGColorSpaceCreateDeviceRGB())))
+                        let pixels = try XCTUnwrap(image.dataProvider?.data) as Data
+                        XCTAssertTrue(pixels.contains(where: { $0 > 0 }), "\(id) at \(frame), copied = \(surface === copied)")
+                    }
+                }
+                motion.begin(view: view, rows: { [:] })
+                rows.append(.record(["k": .int(n), "h": .int(70), "r": .int(1), "ins": .int(n < 30 ? 1 : 0)]))
+                view.setAndUpdate("rows", .list(rows))
+                page.flushPendingSync()
+                view.scroll(scroll, toOffset: CGFloat(rows.count * 70 - 420), animated: false)
+                page.flushPendingSync()
+                let row = try XCTUnwrap(page.motionRow("m\(n)"))
+                motion.end(LoomRowMotionPlan(slides: true, enterOffset: [n: 70]), view: view, rows: { [n: row] })
+                let moving = try XCTUnwrap(body())
+                let fade = moving.animation(forKey: "opacity") as? CABasicAnimation
+                let fadeTarget = (fade?.toValue as? NSNumber)?.floatValue
+                let slide = try XCTUnwrap((moving.animation(forKey: LoomRowMotion.enterKey) ?? moving.animation(forKey: LoomRowMotion.positionKey)) as? CABasicAnimation)
+                XCTAssertGreaterThan(slide.duration, 0)
+                XCTAssertEqual((slide.fromValue as? NSValue)?.pointValue.y, 70)
+                let width = moving.bounds.width
+                let start = CACurrentMediaTime()
+                for frame in 0...15 {
+                    RunLoop.main.run(until: Date(timeIntervalSinceNow: max(0, start + Double(frame) / 60 - CACurrentMediaTime())))
+                    now += 1.0 / 60
+                    page.sync(.motion)
+                    page.flushPendingSync()
+                    if frame == 6 && (n == 26 || n == 27 || n == 29) {
+                        rows[n] = .record(["k": .int(n), "h": .int(70), "r": .int(2)])
+                        view.setAndUpdate("rows", .list(rows))
+                        page.flushPendingSync()
+                        XCTAssertLessThan(try XCTUnwrap(view.attachmentLayer(id: id)).bounds.width, width)
+                    }
+                    try assertInk(frame, fadingTo: Double(frame + 1) / 60 < slide.duration ? fadeTarget : nil)
+                }
+                view.scroll(scroll, toOffset: 0, animated: false)
+                page.flushPendingSync()
+                view.scroll(scroll, toOffset: CGFloat(rows.count * 70 - 420), animated: false)
+                page.flushPendingSync()
+                try assertInk(16)
+            }
+        }
+    }
+
     func testStableChatRows() throws { try check("ChatListUI", "chatlist.list", prefix: "c") }
     func testStableChatHistoryRows() throws { try check("ChatUI", "chat.history.list.drawn", prefix: "m") }
 

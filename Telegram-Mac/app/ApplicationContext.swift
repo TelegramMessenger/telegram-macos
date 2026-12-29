@@ -26,7 +26,6 @@ import ChatUI
 import AuthUI
 import EntertainmentUI
 import GalleryUI
-import GroupCallScreenUI
 
 import TelegramCallsCore
 import WebAppUI

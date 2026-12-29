@@ -2,16 +2,16 @@ import InputDataUI
 import LoomCore
 import Foundation
 import LoomUI
-import Postbox
+import TelegramCore
 import TelegramContext
 import TelegramTheme
 import FoundationUtils
 
 public enum ChatListPluginHooks {
-    public static var menu: ((any AccountContextProtocol, PeerId) -> [ContextMenuItem])?
+    public static var menu: ((any AccountContextProtocol, EnginePeer.Id) -> [ContextMenuItem])?
     public static var headerMenu: ((any AccountContextProtocol) -> [ContextMenuItem])?
     public static var hasBadges: ((any AccountContextProtocol) -> Bool)?
-    public static var badge: ((any AccountContextProtocol, PeerId) -> LoomView?)?
+    public static var badge: ((any AccountContextProtocol, EnginePeer.Id) -> LoomView?)?
 
     public static func headerMenuItems(_ groups: [ChatListPluginMenuGroup]) -> [ContextMenuItem] {
         var actions: [() -> Void] = []

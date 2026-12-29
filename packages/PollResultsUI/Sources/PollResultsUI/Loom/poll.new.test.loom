@@ -622,3 +622,11 @@ test "picked countries stay while the country limit is off" {
     expect(countrySummary() == "France")
     expect(pollDraft().countries == ["FR"])
 }
+
+test "the question, the description and the options start at the row inset of the design" {
+    expect(contains([0, 16, 20], element("shuffleOptions").frame.x))
+    expect(element("question").frame.x == element("shuffleOptions").frame.x + (element("shuffleOptions").frame.x == 0 ? 22 : 14))
+    expect(element("description").frame.x == element("question").frame.x)
+    expect(element("opt_1").frame.x > element("question").frame.x)
+    expect(element("opt_2").frame.x == element("opt_1").frame.x)
+}

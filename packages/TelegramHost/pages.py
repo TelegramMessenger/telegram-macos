@@ -42,6 +42,7 @@ STARTUP = 90
 PRESSES = 60
 SURROUNDINGS = {"motion", "theme", "time"}
 MAC = re.compile(r"\b(?:Macs?|macOS|Dock|Finder|Safari|Keychain|Touch ID|App ?Store|System Settings)\b|iCloud|macos\.telegram")
+LINK = re.compile(r"\b[A-Za-z][\w+.-]*://\S*")
 
 
 def documents():
@@ -206,7 +207,15 @@ def clean(line):
     line = re.sub(r"0x[0-9a-fA-F]+", "0x…", line)
     if "/" not in line and "\\" not in line:
         return line[:300]
-    return re.sub(r"(?:[A-Za-z]:)?[\w./\\-]*[/\\]([\w+-]+\.\w+)|[\w./\\-]+(?!:)", lambda match: match[1] or match[0], line)[:300]
+    links = []
+
+    def keep(match):
+        links.append(match[0])
+        return f"\0{len(links) - 1}\0"
+
+    line = LINK.sub(keep, line)
+    line = re.sub(r"(?:[A-Za-z]:)?[\w./\\-]*[/\\]([\w+-]+\.\w+)|[\w./\\-]+(?!:)", lambda match: match[1] or match[0], line)
+    return re.sub(r"\0(\d+)\0", lambda match: links[int(match[1])], line)[:300]
 
 
 class PageLog:
@@ -302,7 +311,9 @@ class Program:
                     process.kill()
                 process.wait()
 
-    def resume(self, what, page, opened, early):
+    def resume(self, what, page, opened, early, *, failed=True):
+        if failed:
+            self.interrupted.set()
         print("\n".join([f"The program {what} after {page['id']} had closed, the next one goes on from there:", *early]), file=sys.stderr, flush=True)
         return opened
 
@@ -331,12 +342,14 @@ class Program:
                     page["end"] = "crashes"
                     self.interrupted.set()
                     return opened
-                if 0 < opened < len(pages):
-                    return self.resume("ended", pages[opened - 1], opened, early)
                 try:
                     status = process.wait(timeout=max(0, deadline - time.monotonic()))
                 except subprocess.TimeoutExpired:
+                    if 0 < opened < len(pages):
+                        return self.resume("closed its output without exiting", pages[opened - 1], opened, early)
                     sys.exit("The program closed its output without exiting:\n" + "\n".join(early))
+                if 0 < opened < len(pages):
+                    return self.resume(f"ended with {status}", pages[opened - 1], opened, early, failed=status != 0)
                 sys.exit(f"The program ended with {status} between two pages:\n" + "\n".join(early))
             mark = MARK.match(line.strip())
             if mark and not line.endswith("\n"):
@@ -453,7 +466,8 @@ def row(page, header, source, code, locate=None, needed=None):
 
 
 def cell(text):
-    return str(text).replace("|", "\\|").replace("\n", " ")
+    escaped = str(text).replace("\\", "\\\\").replace("|", "\\|")
+    return re.sub(r"\r\n?|\n", " ", escaped)
 
 
 def names(items):
@@ -520,6 +534,10 @@ def table(pages, sources, runs, facts, code):
              f"| Account hooks that nobody sets | {names(idle)} |",
              f"| App actions that nobody registers | {names(sorted(actions - set(facts.get('actions', []))))} |", ""]
     return "\n".join(head + ["| Page | Opened | Shows | Not available | Its caller gives | Asked for in vain | Errors in the log |", "|---|---|---|---|---|---|---|"] + lines) + "\n"
+
+
+def save(path, text):
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def answer(result, *, discovery=False):
@@ -592,13 +610,15 @@ def main():
     parser.add_argument("--jobs", type=int, default=4, help="concurrent programs per appearance, or in total with --click")
     parser.add_argument("--only", nargs="+", metavar="PAGE", help="open only these pages")
     parser.add_argument("--click", action="store_true", help="press visible controls and first-level menu items by day and night in the sample account")
-    parser.add_argument("--fail-on-crash-or-hang", action="store_true", help="exit with status 1 after the report if any page crashed or hung")
+    parser.add_argument("--fail-on-crash-or-hang", action="store_true", help="exit with status 1 after the report if a page or a worker between pages crashed or hung")
     options = parser.parse_args()
     if options.jobs < 1:
         parser.error("--jobs must be positive")
     if not 0 < options.limit <= threading.TIMEOUT_MAX:
         parser.error(f"--limit must be positive and at most {threading.TIMEOUT_MAX} seconds")
     program = (options.program or default_program()).resolve()
+    if not program.parent.is_dir():
+        sys.exit(f"There is no folder beside the program: {program.parent}. Pass --program with the path printed by build.py.")
     pages = registry(program.parent)
     if options.only:
         selected = set(options.only)
@@ -629,7 +649,7 @@ def main():
                 break
         text = table(pages, sources, runs, facts, Code())
     if options.output:
-        options.output.write_text(text, encoding="utf-8")
+        save(options.output, text)
     else:
         sys.stdout.reconfigure(encoding="utf-8")
         print(text)

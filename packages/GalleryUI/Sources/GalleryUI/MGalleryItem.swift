@@ -279,9 +279,8 @@ public class MGalleryItem {
             if let adAttribute = message.adAttribute {
                 context.engine.messages.markAdAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: false)
             }
-            let colors = LoomCaptionSpans.Colors(text: PlatformColor(0xffffff), link: theme.colors.link, code: theme.colors.monospacedCode,
-                                                 quote: { TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: theme.colors.accent.cgColor), space: 4, collapsable: $0) },
-                                                 underlineLinks: false)
+            let colors = LoomCaptionSpans.Colors(text: PlatformColor(0xffffff), link: darkAppearance.colors.link, code: darkAppearance.colors.monospacedCode,
+                                                 quote: { TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: darkAppearance.colors.accent.cgColor), space: 4, collapsable: $0) })
             let source = LoomCaptionSpans(text: text, entities: entities, fontSize: .text, colors: colors, associatedMedia: message.associatedMedia) {
                 AppActions.perform(.galleryCaptionLink, context, (message, $0, $1)) ?? nil
             }

@@ -1,0 +1,3 @@
+Screen {
+    Footer(text: "First words here\nSecond part with a link end", selectable: true)
+}

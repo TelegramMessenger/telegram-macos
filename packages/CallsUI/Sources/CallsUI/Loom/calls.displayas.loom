@@ -69,7 +69,7 @@ func peerStatus(p) = p.subscribers == nil ? l10n("Chat.ChannelBadge")
 func userTitle(user, compact) = compact ? people.shortName(user) : people.longName(user)
 
 func peerTitle(peer, compact) = peer.user != nil ? userTitle(peer.user, compact)
-    : (peer.title || peer.isStoryRepost ? peer.title : " ")
+    : (peer.title || " ")
 
 func selectedPeer() = data.account.id == selected ? data.account : find(data.peers, p => p.id == selected)
 

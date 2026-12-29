@@ -546,7 +546,7 @@ enum ChatListLoomRows {
     }
 
     static let chatRecordShape = LoomShape.of(sorted: [
-        "activity", "archived", "assistant", "avatar", "badge", "badgeMuted", "call", "canDrop", "canMove",
+        "activity", "archived", "assistant", "avatar", "avatarVideo", "badge", "badgeMuted", "call", "canDrop", "canMove",
         "canPreview", "chatType", "closed", "closedTopic", "community", "date", "dateContext", "failed", "forum", "forumOpen", "forumSelected", "forwarded", "gram",
         "hidden", "id", "inset", "kind", "mediaPreviews", "mention", "miniApp",
         "miniAppButton", "miniAppTextWidth", "monoforum", "muted", "myNotes", "next", "online", "outgoingRead", "peerId", "peerKind", "peerStatus", "pinned", "poll",
@@ -715,8 +715,7 @@ enum ChatListLoomRows {
         if let channel = peer as? TelegramChannel, !channel.hasPermission(.sendSomething) { draft = nil }
         if draft?.text.isEmpty == true { draft = nil }
 
-        let title: Value
-        let avatar: String
+        let title: Value, avatar: String
         var myNotes: Value = .null
         var topicIcon = ""
         if let thread {
@@ -883,6 +882,7 @@ enum ChatListLoomRows {
             .bool(groupId != .root),
             .bool(assistantReply),
             .string(avatar),
+            peer.hasVideo && thread == nil && peer.id != context.peerId ? .string(String(peer.id.toInt64())) : .null,
             .string(badge),
             .bool(item.readCounters?.isMuted == true),
             .bool(channel?.flags.contains(.hasActiveVoiceChat) == true),

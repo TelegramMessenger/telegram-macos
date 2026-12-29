@@ -599,6 +599,46 @@ Text(title).onTap { emit("Separator()") }''')
         json_screen.with_suffix(".mock.json").write_text(json.dumps({"scenarios": {"compact": {}, "empty": {}}}))
         self.assertEqual(verify.mock_scenarios(json_screen), ["default", "compact", "empty"])
 
+    def test_desktop_shots_follow_loom_blocks_instead_of_lines(self):
+        screen = self.screen("plain", "Page()")
+        screen.with_suffix(".mock.loom").write_text(
+            '\ufeffscenario "start" {} scenario /* name */ "compact" {}\n'
+            '/*\nscenario "comment" {}\n*/\n'
+            'scenario "default" { strings(text: """\nscenario "literal" {}\n""") }\n'
+            'scenario "café" {}', encoding="utf-8")
+        runner = self.fake_desktop_runner()
+        validated = []
+
+        def run(command, env):
+            if "--validate" in command:
+                validated.append(command[command.index("--scenario") + 1] if "--scenario" in command else "default")
+                return 0, "[]"
+            command[command.index("--shot") + 1].write_bytes(b"image")
+            command[command.index("--tree") + 1].write_text("[]")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run):
+            errors, shots = verify.check_shots(screen, "builtin", None, {})
+        self.assertEqual(errors, [])
+        self.assertEqual(validated, ["default", "start", "compact", "café"])
+        self.assertEqual(len(shots), 8)
+
+    def test_mock_names_keep_quoted_and_raw_strings(self):
+        screen = self.screen("plain", "Page()")
+        screen.with_suffix(".mock.loom").write_text('scenario "say \\"hi\\"" {} scenario """\nraw""" {}')
+        self.assertEqual(verify.mock_scenarios(screen), ["default", 'say "hi"', "raw"])
+
+    def test_malformed_mock_blocks_stop_desktop_shots(self):
+        screen = self.screen("plain", "Page()")
+        runner = self.fake_desktop_runner()
+        for invalid in ('scenario "other" {', 'scenario "default" {}', 'scenario """\n""" {}', 'scenario 42 {}'):
+            with self.subTest(invalid=invalid), patch.object(verify, "run") as run_mock:
+                screen.with_suffix(".mock.loom").write_text('scenario "default" {}\n' + invalid)
+                errors = verify.run_desktop_shots(runner, screen, "builtin", {}, self.root / "shots", self.root)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("plain.mock.loom:2:", errors[0])
+                run_mock.assert_not_called()
+
     def test_desktop_runner_never_overwrites_macos_goldens(self):
         path = verify.golden_path("builtin")
         path.parent.mkdir(parents=True, exist_ok=True)

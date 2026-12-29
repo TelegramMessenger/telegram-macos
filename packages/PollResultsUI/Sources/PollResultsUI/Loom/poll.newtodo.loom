@@ -38,10 +38,10 @@ func taskLimit() = max(0, data.taskLimit)
 func canAddTask() = count(tasks) < taskLimit()
 func taskRowId(index) = "task." + str(index + 1)
 func emptyTask(id) = ["id": id, "text": "", "entities": [], "enabled": true, "taskId": nil]
-func startsWithEmptyTask() = data.mode != "edit" && count(data.tasks) < taskLimit()
+func startsWithEmptyTask() = data.mode != "edit" && count(data.tasks) < taskLimit() && !(appending() && any(data.tasks, task => task.taskId == nil))
 func initialTasks() {
     let editable = !appending()
-    let existing = map(data.tasks, (task, i) => ["id": taskRowId(i), "text": task.text, "entities": task.entities, "enabled": editable, "taskId": task.taskId])
+    let existing = map(data.tasks, (task, i) => ["id": taskRowId(i), "text": task.text, "entities": task.entities, "enabled": editable || task.taskId == nil, "taskId": task.taskId])
     return startsWithEmptyTask() ? existing + [emptyTask(taskRowId(count(existing)))] : existing
 }
 func initialFocus() {
@@ -261,7 +261,7 @@ component TaskInput(task) {
     let trail = 47 + (premium ? 24 : 0)
     ZStack(alignment: .topTrailing) {
         HStack(spacing: 0) {
-            TextFieldFrame(focused: focusedField == task.id, placeholder: l10n("NewTodo.Input.Task.Placeholder"), filled: task.text != "", inline: true) {
+            TextFieldFrame(focused: focusedField == task.id, placeholder: l10n("NewTodo.Input.Task.Placeholder"), filled: task.text != "", inline: true, rich: true) {
                 slot input(fill, hint) {
                     RichFieldInput(placeholder: hint, value: task.text, options: ["entities": task.entities, "transforms": false, "counter": task.enabled, "emoji": task.enabled && premium], limit: data.taskTextLimit, id: task.id, fill: fill).fillWidth()
                         .disabled(!task.enabled).opacity(task.enabled ? 1 : 0.5)
@@ -269,7 +269,7 @@ component TaskInput(task) {
                         .onTap { emit("submit", task.id) }
                 }
             }
-        }.padding(leading: 14, top: 12, bottom: 12, trailing: trail).fillWidth()
+        }.padding(leading: rowInset, top: 12, bottom: 12, trailing: trail).fillWidth()
         if task.enabled {
             ImageButton(image: "icon.recentDismiss", width: 24, height: 24)
                 .id("remove." + task.id)
@@ -293,7 +293,7 @@ FormPage(ready: data.ready, sections: [
                 if appending() {
                     HStack(spacing: 0) {
                         RichFieldInput(placeholder: l10n("NewTodo.Input.Title.Placeholder"), value: checklistTitle, options: ["entities": titleEntities, "transforms": false], limit: data.titleLimit, id: "title").fillWidth().disabled(true).opacity(0.5)
-                    }.padding(leading: 14, top: 12, bottom: 12, trailing: premium ? 42 : 18).fillWidth()
+                    }.padding(leading: rowInset, top: 12, bottom: 12, trailing: premium ? 42 : 18).fillWidth()
                 } else {
                     RichInputRow(text: $checklistTitle, id: "title", entities: titleEntities, placeholder: l10n("NewTodo.Input.Title.Placeholder"), limit: data.titleLimit, counter: true, transforms: false, emoji: premium, inline: true)
                 }

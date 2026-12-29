@@ -138,8 +138,10 @@ private enum ChatPreviewWidgetLayout {
 
     private static func plan(_ name: String, _ arguments: [Value]) -> Value? {
         guard let document else { return nil }
-        let runtime = LoomRuntime(document: document, trust: .app)
-        return runtime.handle(name, arguments) ? runtime.value(of: "output") : nil
+        let storage = Thread.current.threadDictionary, key = "chat.preview.widget"
+        let runtime = storage[key] as? LoomRule ?? LoomRule(document: document, trust: .app)
+        storage[key] = runtime
+        return runtime.run(name, arguments, reading: "output")
     }
 
     static func renderWidth(_ width: CGFloat, declared: CGFloat) -> CGFloat? {

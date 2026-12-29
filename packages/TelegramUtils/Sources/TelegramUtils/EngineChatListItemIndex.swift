@@ -1,8 +1,7 @@
-import Postbox
 import TelegramCore
 
 public extension EngineChatList.Item {
-    var chatListIndex: ChatListIndex {
+    var chatListIndex: EngineChatListIndex {
         switch index {
         case let .chatList(index):
             return index
@@ -15,7 +14,7 @@ public extension EngineChatList.Item {
             } else {
                 pinning = nil
             }
-            return ChatListIndex(pinningIndex: pinning, messageIndex: MessageIndex(id: MessageId(peerId: renderedPeer.peerId, namespace: namespace, id: id), timestamp: timestamp))
+            return EngineChatListIndex(pinningIndex: pinning, messageIndex: EngineMessage.Index(id: EngineMessage.Id(peerId: renderedPeer.peerId, namespace: namespace, id: id), timestamp: timestamp))
         }
     }
 }

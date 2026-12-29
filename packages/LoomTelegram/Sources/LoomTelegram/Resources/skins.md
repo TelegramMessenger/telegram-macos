@@ -107,6 +107,13 @@ The integer keys in `style.tokens` follow these ranges.
 | pickerRowHeight, pickerRowPhoto, pickerRowInset | 32–72, 24–56, 0–24 | Peer picker rows (create group members, choose peers): row height, avatar size and leading inset, 42, 32 and 10 by default |
 | menuIconGap | 4–24 | Space between a menu item's 18 point icon and its title, 6 by default; rows without an icon in a menu with icons indent by 18 plus this gap |
 | walletCardFlight | 0–1 | Use the slide and turn presentation for a profile balance card. Defaults to 0. |
+| walletCardInset | 0–80 | Side margins of the card on the wallet home; 0 uses infoInset. Default 0 |
+| walletCardFold | 0–1 | Fold the card on the wallet home against its lower edge while the page scrolls, for a solid title bar. 0 shrinks it towards its middle. Default 0 |
+| walletActionInset | 0–80 | Side margins of the wallet home's buttons; 0 uses infoInset. Default 0 |
+| walletRowInset | 8–30 | Side margins of a transaction row on the wallet home. Default 14 |
+| walletRowAvatar | 32–48 | Side of a transaction row's picture; above 40 it stands at the top of the row. Default 40 |
+| walletRowText | 12–15 | Size of the lines below a transaction row's title; above 13 the currency mark sits lower with them. Default 13 |
+| walletRowGap | 0–6 | Space below a transaction row's title; the date gets one point more. Default 2 |
 | giftDetailWidth | 0–480 | Collectible gift dialog width with an integrated action button. Zero keeps the standard modal footer. |
 | toastMeasureInWindow | 0–1 | Measure toasts within the window instead of using an unbounded layout. |
 | newsInterestSemibold | 0–1 | Measure the News interest label using semibold (1) or medium (0, default). |

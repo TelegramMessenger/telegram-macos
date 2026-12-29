@@ -48,7 +48,7 @@ extension ChatController {
             .null
         }
         switch ChatModePolicy.output([
-            "kind": .string("escape"), "sidebar": .bool(context.bindings.panes?.showsEmoji == true),
+            "kind": .string("escape"), "preview": .bool(mode == .preview), "sidebar": .bool(context.bindings.panes?.showsEmoji == true),
             "textSelected": .bool(context.window.focusTarget === selectManager.focus && selectManager.marksText(in: genericView.history)),
             "transcribing": .bool(chatInteraction.voiceTranscription?.isActive == true),
             "themeEditing": .bool(state.interfaceState.themeEditing), "botMenu": .bool(state.botMenu?.revealed == true),

@@ -16,7 +16,7 @@ final class MotionFollowUpTests: XCTestCase {
     }
 
     func layer(_ view: LoomView, _ id: String) -> CALayer? {
-        view.element(id: id)?.renderObject as? CALayer
+        view.attachmentLayer(id: id)
     }
 
     func testPerAxisScaleGrowsFromTheAnchor() throws {

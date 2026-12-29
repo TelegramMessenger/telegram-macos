@@ -273,3 +273,12 @@ fn crash_window_and_retry_delays() {
     state.succeeded("a");
     assert!(!state.contains("a", "c", 310.));
 }
+
+#[test]
+fn language_aliases_keep_the_diff_prefix_in_requests() {
+    for (input, expected) in [("RUST", "rust"), ("Diff-Swift", "diff-swift"), ("DIFF-C++", "diff-cpp"), ("F#", "fsharp")] {
+        let request = Request::new("x", input).unwrap();
+        assert_eq!(request.language, expected);
+        assert_eq!(Request::parse(&request.payload()).as_ref(), Some(&request));
+    }
+}

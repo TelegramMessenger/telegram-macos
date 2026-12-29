@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import NetworkPrimitives
 import Strings
@@ -64,9 +63,9 @@ private func linkedNumber(_ text: String?) -> Int64? {
     return value
 }
 
-private func linkedPeerId(_ text: String?, namespace: PeerId.Namespace) -> PeerId? {
+private func linkedPeerId(_ text: String?, namespace: EnginePeer.Id.Namespace) -> EnginePeer.Id? {
     guard let value = linkedNumber(text), value < largestLinkedPeerId else { return nil }
-    return PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(value))
+    return EnginePeer.Id(namespace: namespace, id: EnginePeer.Id.Id._internalFromInt64Value(value))
 }
 
 private func parsePeerByIdLink(_ link: String, opensChat: Bool, vars: [String: String]) -> ParsedInAppLink? {

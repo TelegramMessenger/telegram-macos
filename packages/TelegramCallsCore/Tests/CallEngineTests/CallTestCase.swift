@@ -33,7 +33,6 @@ class CallTestCase: XCTestCase {
 
         func strength(of frequency: Double) -> Double {
             guard heard.count == 24_000 else { return 0 }
-            // Goertzel measures the same frequency bin without per-sample trigonometry.
             let angle = 2 * .pi * frequency / 48_000, cosine = cos(angle), coefficient = 2 * cosine
             var parts = (0.0, 0.0)
             for sample in heard { parts = (Double(sample) + coefficient * parts.0 - parts.1, parts.0) }

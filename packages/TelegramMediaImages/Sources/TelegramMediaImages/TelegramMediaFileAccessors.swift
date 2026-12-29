@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 
 public extension TelegramMediaFile {
     var videoSize:NSSize {

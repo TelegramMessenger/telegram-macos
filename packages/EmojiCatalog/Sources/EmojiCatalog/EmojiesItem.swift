@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 
 public struct EmojiesItem: Equatable {
@@ -13,8 +12,8 @@ public struct EmojiesItem: Equatable {
         static let template = Flags(rawValue: 1 << 5)
     }
 
-    public let fileId: MediaId
-    public let collectionId: ItemCollectionId?
+    public let fileId: EngineMedia.Id
+    public let collectionId: EngineItemCollectionId?
     let flags: Flags
     let label: String
     public let attached: StickerPackItem?
@@ -24,15 +23,15 @@ public struct EmojiesItem: Equatable {
     }
 
     public init(file: TelegramMediaFile) {
-        let item = StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: 0), file: file, indexKeys: [])
+        let item = StickerPackItem(index: EngineItemCollectionItemIndex(index: 0, id: 0), file: file, indexKeys: [])
         self.init(accessor: item, collectionId: nil, attached: true, bundle: file.mimeType.hasPrefix("bundle"))
     }
 
-    public init(light item: StickerPackItem, collectionId: ItemCollectionId) {
+    public init(light item: StickerPackItem, collectionId: EngineItemCollectionId) {
         self.init(accessor: item, collectionId: collectionId, attached: false)
     }
 
-    private init(accessor item: StickerPackItem, collectionId: ItemCollectionId?, attached: Bool, bundle: Bool = false) {
+    private init(accessor item: StickerPackItem, collectionId: EngineItemCollectionId?, attached: Bool, bundle: Bool = false) {
         let file = item.file
         var flags: Flags = []
         if file.isPremiumEmoji { flags.insert(.premium) }
@@ -73,13 +72,13 @@ public struct EmojiesItem: Equatable {
     }
 
     public func stickerPackItem(_ file: TelegramMediaFile) -> StickerPackItem {
-        attached ?? StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: file.fileId.id), file: file, indexKeys: [])
+        attached ?? StickerPackItem(index: EngineItemCollectionItemIndex(index: 0, id: file.fileId.id), file: file, indexKeys: [])
     }
 
-    public static func parseKey(_ key: String) -> MediaId? {
+    public static func parseKey(_ key: String) -> EngineMedia.Id? {
         guard let separator = key.firstIndex(of: "_"), let namespace = Int32(key[..<separator]), let id = Int64(key[key.index(after: separator)...]) else {
             return nil
         }
-        return MediaId(namespace: namespace, id: id)
+        return EngineMedia.Id(namespace: namespace, id: id)
     }
 }

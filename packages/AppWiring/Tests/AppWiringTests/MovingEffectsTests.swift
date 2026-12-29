@@ -2,7 +2,6 @@ import AppWiring
 import FeatureNavigation
 import Foundation
 import InputDataUI
-import LoomCore
 import XCTest
 @testable import LoomUI
 @testable import SettingsUI

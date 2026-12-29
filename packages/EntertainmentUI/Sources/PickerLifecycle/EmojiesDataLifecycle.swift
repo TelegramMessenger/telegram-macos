@@ -9,7 +9,7 @@ package final class EmojiesDataLifecycle {
         let rebuild: () -> Void
     }
 
-    private let runtime: LoomRuntime
+    private let runtime: LoomRule
     private let schedule: Schedule
     private var cancelTimer: (() -> Void)?
     private var handlers: Handlers?
@@ -18,7 +18,7 @@ package final class EmojiesDataLifecycle {
     package var isVisible: Bool { runtime.value(of: "visible") == .bool(true) }
 
     package init(document: Document, timeout: Double? = nil, schedule: @escaping Schedule = EmojiesDataLifecycle.onMainQueue) {
-        self.runtime = LoomRuntime(document: document, initialState: timeout.map { ["timeout": .double($0)] } ?? [:], trust: .app)
+        self.runtime = LoomRule(document: document, initialState: timeout.map { ["timeout": .double($0)] } ?? [:], trust: .app)
         self.schedule = schedule
     }
 
@@ -49,8 +49,7 @@ package final class EmojiesDataLifecycle {
     private func dispatch(_ event: String, onStage: @escaping (Bool) -> Void = { _ in }, beforeDisappearing: () -> Void = {},
                           callback: (() -> Void)? = nil, capturedHandlers: Handlers? = nil) {
         let handlers = capturedHandlers ?? self.handlers
-        guard runtime.handle("step", [.string(event), .bool(handlers != nil)]),
-              let effects = runtime.value(of: "effects")?.asList else { return }
+        guard let effects = runtime.run("step", [.string(event), .bool(handlers != nil)], reading: "effects")?.asList else { return }
         for effect in effects {
             switch effect.asString {
             case "stageOn": onStage(true)

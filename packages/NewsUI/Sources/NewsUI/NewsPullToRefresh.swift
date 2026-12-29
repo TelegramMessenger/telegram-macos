@@ -5,13 +5,13 @@ import LoomUI
 import SwiftSignalKit
 import PlatformServices
 
-final class NewsPullToRefresh: LoomRuntimeDelegate {
+final class NewsPullToRefresh {
     private struct PageReference {
         weak var value: NewsFeedPage?
     }
 
     private static let source = LoomScreenSource.bundled(id: "news.refresh.gesture", bundle: .module)
-    private let session: any LoomStateSession
+    private let session: LoomRule
     private var pages: [Int: PageReference] = [:]
     private var nextPage = 0
     private let loadingDisposable = MetaDisposable()
@@ -23,9 +23,8 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
 
     init?() {
         guard let document = try? Self.source.bundledDocument() else { return nil }
-        let runtime = LoomRuntime(document: document, trust: .app)
-        session = runtime
-        runtime.delegate = self
+        session = LoomRule(document: document, trust: .app)
+        session.onEmit = { [weak self] in self?.receive($0, $1) }
     }
 
     deinit { loadingDisposable.dispose() }
@@ -55,13 +54,13 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
         })
     }
 
-    func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+    private func receive(_ name: String, _ args: [Value]) {
         guard let key = args.first, let id = key.asInt else { return }
         guard let page = pages[id]?.value else {
             pages[id] = nil
             if name != "dismissDrop" {
                 loadingDisposable.set(nil)
-                runtime.handle("removePullPage", [key])
+                session.handle("removePullPage", [key])
             }
             return
         }
@@ -88,6 +87,4 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
             break
         }
     }
-
-    func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
 }

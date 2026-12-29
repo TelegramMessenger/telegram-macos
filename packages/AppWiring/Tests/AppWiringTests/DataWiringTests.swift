@@ -14,15 +14,12 @@ import LoomTelegramAPI
 import LoomUI
 @testable import OnDeviceSpeech
 @testable import PeerInfoUI
-import PeerMediaUI
-import PlatformServices
 import PollResultsUI
 import Postbox
 @testable import SettingsUI
 @testable import StarsUI
 import SwiftSignalKit
 import TelegramApi
-import TelegramContext
 @testable import TelegramCore
 import TelegramTheme
 import XCTest
@@ -331,15 +328,15 @@ final class DataWiringTests: WiringTestCase {
 
     func testClearingAHistoryAsksTheLockdown() throws {
         restoreLockdown(.destructiveActions)
-        let context = try account(), call = try call(from: context)
-        var answers: [Bool] = []
-        LockdownMode.isEnabled = false
-        context.hooks.confirmClearHistory(friend, call) { answers.append($0) }
-        waitUntil("The history may be cleared") { answers == [true] }
-        LockdownMode.isEnabled = true
-        LockdownMode.setRule(.never, for: .destructiveActions)
-        context.hooks.confirmClearHistory(friend, call) { answers.append($0) }
-        waitUntil("The history stays") { answers == [true, false] }
+        let context = try account(), _ = try store([], in: context), write = try XCTUnwrap(LoomWriteRequest(.clearHistory, [.peerKey(friend), false]))
+        let page = try XCTUnwrap(LoomScreens.configuration("settings.chatautodelete", account: context, state: [:])?.hosts.first as? any LoomPageBackend)
+        var results: [Result<Value, LoomCallError>] = []
+        let ask: () throws -> Void = { XCTAssertTrue(page.write(write, try self.call(from: context, token: LoomCallToken { results.append($0) }), context.loomAppData)) }
+        LockdownMode.isEnabled = false; try ask()
+        waitUntil("The history may be cleared") { results.count == 1 && (try? results.first?.get()) == .null }
+        LockdownMode.isEnabled = true; LockdownMode.setRule(.never, for: .destructiveActions); try ask()
+        waitUntil("The history stays") { results.count == 2 }
+        guard case let .failure(error)? = results.last, error.value == "denied" else { return XCTFail("Expected a lockdown denial") }
     }
 
     func testTheTimerForExistingChatsAsksWhichOnes() throws {

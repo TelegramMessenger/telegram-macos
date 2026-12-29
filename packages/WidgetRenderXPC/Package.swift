@@ -31,7 +31,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "PlatformMac", path: "../PlatformMac"),
-        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
@@ -40,7 +40,7 @@ let package = Package(
     targets: [
         .target(
             name: "WidgetRenderContract",
-            dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")],
             path: "Sources/WidgetRenderContract"),
         .target(
             name: "WidgetRenderCore",

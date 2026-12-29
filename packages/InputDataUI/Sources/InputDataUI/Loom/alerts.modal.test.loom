@@ -109,6 +109,9 @@ test "raw markdown fields render info, description and options" {
     expect(element("primary").disabled == true)
     handle("toggleOption", args: [0])
     expect(element("primary").disabled == false)
+    handle("link", args: ["https://telegram.org/faq"])
+    advance(200)
+    expectCall("ui.closeModals", args: [true], count: 1)
 }
 
 test "rich info maps entity marks to spans and keeps the alert open on a link" {

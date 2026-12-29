@@ -1,12 +1,29 @@
-import Postbox
+import InputDataUI
+import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import PeerInfoUI
 
+private final class ScreenTestContext: EntryTestContext, LoomUIContextProviding { let loomUI = testLightEnvironment() }
+
 final class PeerInfoManagedEditingTests: XCTestCase {
+    func testLeavingTheHistoryPageShowsThePageItWasOpenedFrom() {
+        let edit = LoomScreenHost(), navigation = LoomNavigationHost(LoomScreenHost(), nil)
+        edit.readyOnce()
+        navigation.push(edit, false)
+        let group = testGroupArgs(context: ScreenTestContext(), peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), navigation: navigation)
+        for leave in [{ (navigation.controller as? LoomScreenController)?.finish(.null) ?? () }, { navigation.back() }] {
+            group.preHistorySetup()
+            weak var page = navigation.controller
+            XCTAssertEqual(navigation.stack.count, 3)
+            leave()
+            XCTAssertTrue(page == nil && navigation.controller === edit)
+        }
+    }
+
     func testGroupAndChannelEditsPublishTheSameStateAndAnalytics() {
-        let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
         for arguments: PeerInfoManagedArguments<EntryTestContext> in [testGroupArgs(peerId: peer), testChannelArgs(peerId: peer)] { checkEditing(arguments) }
     }
 

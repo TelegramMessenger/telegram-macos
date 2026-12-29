@@ -327,8 +327,7 @@ package struct LoomPluginReview {
             guard entries.indices.contains(index) else { complete(trace); return }
             guard ProcessInfo.processInfo.systemUptime < deadline else {
                 trace.limited = true
-                complete(trace)
-                return
+                return complete(trace)
             }
             let entry = entries[index]
             guard let document = package.document(entry.document) else { run(index + 1); return }
@@ -357,7 +356,10 @@ package struct LoomPluginReview {
                 }
             }
             let context = fixtureContext(entry).value(grants.contains)
-            let engine = LoomRuntime(document: document, initialState: ["context": context], lazy: false, libraries: libraries, trust: .user)
+            guard let engine = LoomHeadlessPage.open(document: document, initialState: ["context": context], lazy: false, libraries: libraries, trust: .user) else {
+                trace.limited = true
+                return run(index + 1)
+            }
             if let kind = entry.point.eventKind { trace.operations.insert(kind.sourceName) }
             engine.activateSources()
             _ = engine.handle("invoke", [context])
@@ -378,9 +380,8 @@ package struct LoomPluginReview {
     }
 
     private static func settle(_ engine: LoomRuntime, deadline: TimeInterval, turns: Int = 0, complete: @escaping () -> Void) {
-        if engine.pendingAwaitCount > 0, turns < 8, ProcessInfo.processInfo.systemUptime < deadline {
-            DispatchQueue.main.async { settle(engine, deadline: deadline, turns: turns + 1, complete: complete) }
-        } else { complete() }
+        guard engine.pendingAwaitCount > 0, turns < 8, ProcessInfo.processInfo.systemUptime < deadline else { return complete() }
+        DispatchQueue.main.async { settle(engine, deadline: deadline, turns: turns + 1, complete: complete) }
     }
 
     private static func sampleControls(in engine: LoomRuntime, deadline: TimeInterval) -> Bool {

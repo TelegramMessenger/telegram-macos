@@ -1,0 +1,12 @@
+component WalletHomeTabs(home) {
+    HStack(spacing: 24) {
+        for title, i in [l10n("Wallet.Controller.Transactions"), l10n("Wallet.Controller.Collectibles")] key i {
+            let selected = (home.tab == "collectibles" ? 1 : 0) == i
+            VStack(spacing: 0) {
+                TintedLabel(text: title, font: 14, ink: selected ? "#0479e6|#199bff" : "#999999|#74a2ca", weight: "semibold").lineLimit(1).frame(height: 21)
+                Rect().frame(height: 3).fillWidth().cornerRadius(topLeading: 2, topTrailing: 2, bottomLeading: 0, bottomTrailing: 0).background(selected ? "#0b85ff|#1088f8" : "clear")
+            }.accessibility(title, role: "radioButton", value: selected).onTap { if !selected { emit("walletHomeTabsChange", i) } }
+        }
+        Spacer()
+    }.frame(height: 24).fillWidth().accessibility(role: "tabGroup").id("tabs")
+}

@@ -30,12 +30,13 @@ state name = ""
 state address = ""
 state recipient = ""
 state collapse = 0
+state folds = false
 state folded = false
 state reduceMotion = false from motion.reduced()
 state accent = "#6DDCFF"
 state addressColor = "#005DDA"
 state edge = ["#000000", "#000000"]
-state surfaceClock = 0 from time.frame(60, nil, surfaceMoving(), true)
+state surfaceClock = 0
 state chipPhase = 0
 state chipRendered = nil
 state integralBox = ["width": 0, "height": 0]
@@ -154,8 +155,12 @@ func currencyAlpha() = 1 - smooth(collapse / 0.25)
 func collapsePitch() = 3.141592653589793 / 3 * collapseFraction() * (2 - collapseFraction())
 func collapseScale() = 1 + (0.19 - 1) * collapseFraction()
 func collapseDepth() = -collapseFraction() / 650
-func collapseMatrix() = collapseMatrixOf(collapseScale(), sin(collapsePitch()), cos(collapsePitch()), collapseDepth(), -collapseDepth() * size[0] / 2, -collapseDepth() * size[1] / 2)
+func collapseMatrix() = folds ? foldMatrix(min(collapseFraction(), 0.99)) : collapseMatrixOf(collapseScale(), sin(collapsePitch()), cos(collapsePitch()), collapseDepth(), -collapseDepth() * size[0] / 2, -collapseDepth() * size[1] / 2)
 func collapseMatrixOf(k, sn, cn, depth, a, b) = [k, 0, 0, 0, k * sn * a, k * cn + k * sn * b, k * sn, k * sn * depth, cn * a, -sn + cn * b, cn, cn * depth, 0, 0, 0, 1]
+func foldMatrix(fold) = foldMatrixOf(1 - 0.08 * fold, (1 - 0.08 * fold) * (1 - 0.2 * fold), size[1] / 2, size[1] * (fold - 0.5))
+func foldMatrixOf(bottom, top, y, topY) = foldRows((1 / bottom + 1 / top) / 2, (1 / bottom - 1 / top) / size[1], (y / bottom - topY / top) / size[1], (y / bottom + topY / top) / 2)
+func foldRows(w, tilt, height, shift) = [1 / w, 0, 0, 0, 0, height / w, 0, tilt / w, 0, 0, 1, 0, 0, shift / w, 0, 1]
+func foldAlpha() = folds ? 1 - pow(collapseFraction(), 4) : 1
 
 func diamondFrame() = diamondGeometry(s(), s(), gramIcon(s(), s())).diamond
 
@@ -453,6 +458,14 @@ on spinning(rotation, time) {
 }
 on tick(dt) {
     gem = gemTick(gem, gemFacts(), g3d.time(), dt)
+    if surfaceMoving() {
+        surfaceClock = gem.m.time
+        let phase = 0.12 * sin(surfaceClock * 0.45)
+        if chipRendered == nil || abs(phase - chipRendered) >= 0.003 {
+            chipRendered = phase
+            chipPhase = surfaceClock
+        }
+    }
     emit("spinning", gem.m.yaw, gem.m.time)
 }
 
@@ -460,13 +473,6 @@ on change(name) {
     if name == "swayClock" {
         sway = swayRoll(sway, spinRate, clamp((swayClock - swaySeen) / 1000, 0, 1 / 30.0))
         swaySeen = swayClock
-    }
-    if name == "surfaceClock" {
-        let phase = 0.12 * sin(surfaceClock / 1000 * 0.45)
-        if chipRendered == nil || abs(phase - chipRendered) >= 0.003 {
-            chipRendered = phase
-            chipPhase = surfaceClock / 1000
-        }
     }
     if name == "styleClock" && styleWave != nil {
         let progress = min(1, styleClock / 1000 / styleWave.duration)
@@ -1438,11 +1444,11 @@ ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             if !transfer {
                 WalletCardEdge(edge: edge, cardRadius: cardRadius(), size: size, collapseMatrix: collapseMatrix(), roll: sway, suspended: tiltSuspended(), frozen: folded)
-                    .accessibility(role: "none")
+                    .opacity(foldAlpha()).accessibility(role: "none")
             }
             Face()
                 .pointerTransform(reference: "card", pitch: 6.5, yaw: 6.5, perspective: 800, origin: [0, 0], fit: !transfer, thickness: 9 * size[0] / 370, returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded)
-                .transform(matrix: collapseMatrix()).accessibility(role: "none").id("face")
+                .transform(matrix: collapseMatrix()).opacity(foldAlpha()).accessibility(role: "none").id("face")
             if !transfer && selection[2] > 0 {
                 ZStack(alignment: .topLeading) {
                     StickerSelection()

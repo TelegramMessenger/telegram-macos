@@ -1,4 +1,5 @@
 title "AutoremoveMessages.Title"
+meta host = "SettingsUI.PrivacyFollowUpPage"
 meta navigationTitleState = "barTitle"
 meta presentation = "modal"
 meta button = "Modal.Done"

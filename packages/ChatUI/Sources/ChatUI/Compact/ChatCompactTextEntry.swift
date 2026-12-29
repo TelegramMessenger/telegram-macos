@@ -29,15 +29,14 @@ enum ChatCompactTextEntry {
     }
 
     static func eligible(_ entry: ChatHistoryEntry, interaction: ChatInteraction, context: any AccountContextProtocol) -> Bool {
-        guard case let .MessageEntry(message, _, _, renderType, itemType, _, data) = entry else { return false }
+        guard case let .MessageEntry(message, _, _, _, _, _, data) = entry else { return false }
         let scheduled = interaction.mode == .scheduled
         let business = businessInput(interaction.mode)
         guard scheduled || business ? interaction.chatLocation.threadMsgId == nil : ChatCompactChrome.supportsHistory(message, interaction: interaction, threadRoot: true),
               business || interaction.mode.customChatContents == nil || ChatCompactChrome.localConversation(interaction.mode),
               !interaction.isGlobalSearchMessage, !interaction.isMemberTagPreview,
               admitsMessageId(message, mode: interaction.mode), message.adAttribute == nil,
-              ChatCompactChrome.chat(message, interaction: interaction, text: true) != nil,
-              !ChatCompactChrome.hasTopicLink(message, renderType: renderType, itemType: itemType, interaction: interaction) else { return false }
+              ChatCompactChrome.chat(message, interaction: interaction, text: true) != nil else { return false }
         let restricted = message.restrictedText(context.contentSettings) != nil
         let richDocument = self.richDocument(message, entry: entry) != nil
         guard message.media.isEmpty || editedOriginal(message, entry: entry, interaction: interaction) != nil || webpage(message, entry: entry, interaction: interaction) != nil || ChatHistoryReply.isExpiredStoryMessage(message) || isLoadingStory(message, context: context),

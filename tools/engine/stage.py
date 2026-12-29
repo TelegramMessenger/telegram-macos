@@ -10,7 +10,7 @@ from pathlib import Path
 
 import files
 from files import extended, read, write
-from generated import generated_sources, prepared_flat_inputs, source_stamp
+from generated import generated_sources, prepared_flat_inputs, prepared_lean, source_stamp
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -198,7 +198,7 @@ def copy_generated(base, cache, *, jobs=None):
         "Sources/TelegramCore/State/Core/SwiftPMGenerated": (SUB / "TelegramCore/Sources/State/Core/SwiftPMGenerated", "TelegramCore"),
         "Sources/Postbox/SwiftPMGenerated": (SUB / "Postbox/Sources/SwiftPMGenerated", "Postbox"),
     }
-    if all(source.is_dir() and any(source.iterdir()) for source, _ in prepared.values()):
+    if prepared_lean(REPO, [source for source, _ in prepared.values()]):
         chosen = {target: source for target, (source, _) in prepared.items()}
         flat = SUB / "TelegramCore/FlatSerialization"
         stamp = REPO / ".build/flat-serialization.stamp"

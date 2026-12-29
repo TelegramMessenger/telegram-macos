@@ -53,7 +53,7 @@ func groupRights() = participant.kind == "member" && participant.rights != nil ?
     : minus(info.mask, ["addAdmins", "anonymous"])
 func openedRights() = info.kind == "group" ? groupRights() : channelRights()
 func rights() = edits ?? openedRights()
-func hasDraft() = !updating && editable() && (!sameSet(rights(), openedRights()) || (rank ?? "") != (initialRank ?? ""))
+func hasDraft() = (!updating || busy == "save") && editable() && (!sameSet(rights(), openedRights()) || (rank ?? "") != (initialRank ?? ""))
 func canEditRights() = info.kind == "group" ? info.creator
     : info.creator ? true
     : participant.kind == "creator" ? false

@@ -10,8 +10,8 @@ const MISSING: u32 = u32::MAX - WINDOW as u32;
 const SIZE_SAMPLE: usize = 16 * SEGMENT;
 
 #[derive(Default)]
-struct Block {
-    data: Vec<u8>,
+struct Block<Data = Vec<u8>> {
+    data: Data,
     start: usize,
     dropped: u32,
     tokens: Vec<Token>,
@@ -25,9 +25,6 @@ impl Block {
             tokens: Vec::with_capacity(if compressed { count.min(SEGMENT) / 4 + 1 } else { 0 }),
             ..Self::default()
         }
-    }
-    fn input(&self) -> &[u8] {
-        &self.data[self.start..]
     }
 }
 
@@ -65,12 +62,15 @@ fn blocks(bytes: &[u8], stride: usize, compressed: bool, mut send: impl FnMut(Bl
 struct Stream {
     pending: Pending,
     adler: Adler,
+    raw: bool,
 }
 
 impl Stream {
-    fn write(&mut self, file: &mut Vec<u8>, part: &Block, total: usize) {
+    fn write(&mut self, file: &mut Vec<u8>, part: &Block<impl AsRef<[u8]>>, total: usize) {
         let bytes = part.input();
-        self.adler.update(bytes);
+        if !self.raw {
+            self.adler.update(bytes);
+        }
         if part.tokens.is_empty() || !part.compressed(&mut self.pending, file) {
             self.pending.put(Code::new(u32::from(part.last), 3));
             self.pending.align(file);
@@ -81,12 +81,46 @@ impl Stream {
         }
         if part.last {
             self.pending.align(file);
-            file.extend_from_slice(&self.adler.value().to_be_bytes());
-        } else if part.dropped as usize + part.data.len() == SIZE_SAMPLE && !part.tokens.is_empty() {
+            if !self.raw {
+                file.extend_from_slice(&self.adler.value().to_be_bytes());
+            }
+        } else if part.dropped as usize + part.data.as_ref().len() == SIZE_SAMPLE && !part.tokens.is_empty() {
             let estimate = (file.len() as u64 * total as u64 / SIZE_SAMPLE as u64) as usize;
             let capacity = (estimate + estimate / 8).min(total);
             file.reserve_exact(capacity.saturating_sub(file.len()));
         }
+    }
+}
+
+pub fn compress(bytes: &[u8], stores: bool, raw: bool) -> Option<Vec<u8>> {
+    if bytes.len() > i32::MAX as usize {
+        return None;
+    }
+    let capacity =
+        if stores { bytes.len() + 5 * bytes.len().div_ceil(SEGMENT) + 6 } else { bytes.len().min(256 * 1024) };
+    let mut file = Vec::with_capacity(capacity);
+    if !raw {
+        file.extend_from_slice(&[0x78, 1]);
+    }
+    let mut stream = Stream { raw, ..Stream::default() };
+    let mut heads = if stores { Vec::new() } else { vec![MISSING; WINDOW] };
+    let mut part = Block::<&[u8]>::default();
+    let mut start = 0;
+    loop {
+        let end = bytes.len().min(start + SEGMENT);
+        let base = start.saturating_sub(WINDOW);
+        part.data = &bytes[base..end];
+        part.start = start - base;
+        part.dropped = base as u32;
+        part.last = end == bytes.len();
+        if !stores && start < end {
+            part.matches::<false>(&mut heads);
+        }
+        stream.write(&mut file, &part, bytes.len());
+        if part.last {
+            return Some(file);
+        }
+        start = end;
     }
 }
 
@@ -104,7 +138,7 @@ pub fn write(file: &mut Vec<u8>, bytes: &[u8], stride: usize, compressed: bool, 
     let mut heads = if compressed { vec![MISSING; WINDOW] } else { Vec::new() };
     blocks(bytes, stride, compressed, |mut part| {
         if compressed {
-            part.matches(&mut heads);
+            part.matches::<true>(&mut heads);
         }
         stream.write(file, &part, total);
         Some(part)
@@ -136,7 +170,7 @@ fn parallel(file: &mut Vec<u8>, bytes: &[u8], stride: usize, workers: usize) -> 
         let produce = |sender: SyncSender<Block>, mut dictionary: Option<&mut [u32]>| {
             blocks(bytes, stride, true, |mut part| {
                 if let Some(heads) = dictionary.as_deref_mut() {
-                    part.matches(heads);
+                    part.matches::<true>(heads);
                 }
                 let last = part.last;
                 sender.send(part).ok()?;
@@ -148,7 +182,7 @@ fn parallel(file: &mut Vec<u8>, bytes: &[u8], stride: usize, workers: usize) -> 
             let search = thread::Builder::new()
                 .spawn_scoped(scope, move || {
                     for mut part in parts {
-                        part.matches(&mut heads);
+                        part.matches::<true>(&mut heads);
                         to_writer.send(part).ok()?;
                     }
                     Some(())
@@ -175,17 +209,23 @@ impl Default for Adler {
 }
 
 impl Adler {
+    #[inline(never)]
+    fn word_sums(words: &[[u8; 16]]) -> ([u16; 16], [u32; 16]) {
+        let mut sums = [0u16; 16];
+        let mut prefix = [0u32; 16];
+        for word in words {
+            for i in 0..16 {
+                prefix[i] += u32::from(sums[i]);
+                sums[i] += u16::from(word[i]);
+            }
+        }
+        (sums, prefix)
+    }
+
     fn update(&mut self, bytes: &[u8]) {
         for chunk in bytes.chunks(4096) {
             let (words, tail) = chunk.as_chunks::<16>();
-            let mut sums = [0u16; 16];
-            let mut prefix = [0u32; 16];
-            for word in words {
-                for i in 0..16 {
-                    prefix[i] += u32::from(sums[i]);
-                    sums[i] += u16::from(word[i]);
-                }
-            }
+            let (sums, prefix) = Self::word_sums(words);
             self.high += self.low * words.len() as u32 * 16;
             for i in 0..16 {
                 let n = u32::from(sums[i]);
@@ -241,7 +281,11 @@ struct Token {
     slot: u8,
 }
 
-impl Block {
+impl<Data: AsRef<[u8]>> Block<Data> {
+    fn input(&self) -> &[u8] {
+        &self.data.as_ref()[self.start..]
+    }
+
     fn compressed(&self, pending: &mut Pending, file: &mut Vec<u8>) -> bool {
         let bytes = self.input();
         let last = self.last;
@@ -281,15 +325,10 @@ impl Block {
         let mut cursor = 0;
         for token in &self.tokens {
             let end = cursor + token.run as usize;
-            let mut i = cursor;
-            while i < end {
-                pending.put(literals[bytes[i] as usize]);
-                i += 1;
-                if pending.count >= 32 {
-                    pending.drain(file, &mut pos);
+            for group in bytes[cursor..end].chunks(3) {
+                for &byte in group {
+                    pending.put(literals[byte as usize]);
                 }
-            }
-            if pending.count > 15 {
                 pending.drain(file, &mut pos);
             }
             if token.length == 0 {
@@ -335,12 +374,16 @@ impl Block {
         (literals, distances)
     }
 
-    fn matches(&mut self, heads: &mut [u32]) {
-        let input = &self.data;
+    fn matches<const TAGGED: bool>(&mut self, heads: &mut [u32]) {
+        let input = self.data.as_ref();
         let start = self.start;
         let dropped = self.dropped;
         let end = input.len();
-        debug_assert!(dropped + (end as u32) < (1 << POSITION_BITS) - WINDOW as u32);
+        debug_assert!(!TAGGED || dropped + (end as u32) < (1 << POSITION_BITS) - WINDOW as u32);
+        let entry = |hash: u32, i: usize| {
+            let position = dropped + i as u32;
+            if TAGGED { (hash << POSITION_BITS) | position } else { position }
+        };
         self.tokens.clear();
         let mut i = start;
         let mut first = start;
@@ -349,9 +392,9 @@ impl Block {
             let next = word(input, i);
             let hash = match_hash(next);
             let head = &mut heads[(hash >> 17) as usize];
-            let entry = (hash << POSITION_BITS) | (dropped + i as u32);
-            let distance = entry.wrapping_sub(*head) as usize;
-            *head = entry;
+            let current = entry(hash, i);
+            let distance = current.wrapping_sub(*head) as usize;
+            *head = current;
             if distance <= WINDOW && word(input, i - distance) == next {
                 let candidate = i - distance;
                 let length = match_length(input, candidate, i);
@@ -365,7 +408,7 @@ impl Block {
                 i += length;
                 if length > 4 && i + 2 < end {
                     let hash = match_hash(word(input, i - 1));
-                    heads[(hash >> 17) as usize] = (hash << POSITION_BITS) | (dropped + (i - 1) as u32);
+                    heads[(hash >> 17) as usize] = entry(hash, i - 1);
                 }
                 first = i;
                 misses = 0;

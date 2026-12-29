@@ -137,9 +137,18 @@ def framed(inputs):
 
 
 def answers(program, inputs, label):
-    (out / f"{label}.in").write_bytes(framed(inputs))
-    subprocess.run([program, out / f"{label}.in", out / f"{label}.out"], check=True)
-    return (out / f"{label}.out").read_bytes().split(b"\n")[:-1]
+    source, result = out / f"{label}.in", out / f"{label}.out"
+    source.write_bytes(framed(inputs))
+    result.unlink(missing_ok=True)
+    subprocess.run([program, source, result], check=True)
+    lines = result.read_bytes().split(b"\n")
+    if lines.pop():
+        raise SystemExit(f"{label}: incomplete last answer")
+    if len(lines) != len(inputs):
+        raise SystemExit(f"{label}: expected {len(inputs)} answers, got {len(lines)}")
+    if b"" in lines:
+        raise SystemExit(f"{label}: empty answer")
+    return lines
 
 
 fixed = [("text/uri-list", (start + ("" if start.lower().startswith("file") else "h.io") + path + "\r\n").encode()) for start in ["file://", "http://"] for path in PATHS]
@@ -173,7 +182,6 @@ if args.bench:
     raise SystemExit
 inputs = fixed + [one() for _ in range(args.count)]
 swift, rust = answers(swift_program, inputs, "swift"), answers(rust_program, inputs, "rust")
-assert len(swift) == len(rust) == len(inputs), (len(swift), len(rust), len(inputs))
 different = [(item, a, b) for item, a, b in zip(inputs, swift, rust) if a != b]
 for item, a, b in different[:14]:
     first = next(i for i, (x, y) in enumerate(zip(a + b"\1", b + b"\2")) if x != y)

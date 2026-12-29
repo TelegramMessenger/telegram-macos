@@ -18,7 +18,7 @@ import TelegramTheme
 import TelegramUtils
 
 public final class PremiumBoardingSession: LoomBoundLibrary {
-    private let environment: LoomUIEnvironment?, focus: PremiumBoardingEntryTag?
+    private let environment: LoomUIEnvironment?
     let context: any AccountContextProtocol
     let source: PremiumLogEventsSource
     let openFeatures: Bool
@@ -41,7 +41,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         screen.environment = environment.map { Self.periodEnvironment($0, presentation: presentation) }
         screen.state.merge([
             "hostStyle": hostStyleRecord(),
-            "focus": .string(focus == .toggleAds ? "toggle_ads" : ""),
             "openInitialFeature": .bool(openFeatures),
         ]) { $1 }
         screen.meta["analytics"] = .string(Self.analytics(source).rawValue)
@@ -82,7 +81,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         source = arguments.native("source") ?? PremiumLogEventsSource(loomName: arguments.state["sourceName"]?.text ?? "settings")
         openFeatures = arguments.state["openFeatures"] == .bool(true)
         presentation = arguments.native("theme") ?? theme
-        focus = arguments.native("focus")
         let analytics: AnalyticsContext? = arguments.native("analytics")
         analyticsContext = analytics ?? Analytics.shared.unresolvedContext()
         presented = analytics?.beginPresentation()

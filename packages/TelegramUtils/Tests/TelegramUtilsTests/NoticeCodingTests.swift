@@ -1,5 +1,5 @@
 import Foundation
-import Postbox
+import TelegramCore
 @testable import TelegramUtils
 import XCTest
 
@@ -15,7 +15,7 @@ final class NoticeCodingTests: XCTestCase {
         XCTAssertEqual(played.values, ["281474976710657_42"])
         XCTAssertEqual(try encoder.encode(count), counter)
         XCTAssertEqual(try encoder.encode(played), messages)
-        XCTAssertEqual(CodableEntry(count)?.get(ApplicationSpecificCounterNotice.self)?.value, 17)
-        XCTAssertEqual(CodableEntry(played)?.get(ApplicationSpecificMessageIdSetNotice.self)?.values, played.values)
+        XCTAssertEqual(EngineCodableEntry(count)?.get(ApplicationSpecificCounterNotice.self)?.value, 17)
+        XCTAssertEqual(EngineCodableEntry(played)?.get(ApplicationSpecificMessageIdSetNotice.self)?.values, played.values)
     }
 }

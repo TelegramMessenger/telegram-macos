@@ -169,7 +169,7 @@ mod tests {
     fn kept(answer: LoomBridgeAnswer) -> Option<u64> {
         let text = format!("{answer:?}");
         let id = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
-        text.ends_with("state: 0 }").then_some(id)
+        (answer.state == 0).then_some(id)
     }
 
     #[test]

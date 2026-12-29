@@ -60,11 +60,9 @@ final class RichInputRowTests: XCTestCase {
     func testRichFieldCarriesEntitiesAndReportsTheirEdits() throws {
         var inputs: [FakeRichInput] = []
         let doc = try LoomCompiler.compile(Self.source, prelude: LoomPrelude.telegram)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
         let view = LoomView(document: doc, context: Self.context { inputs.append($0) }, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        window.contentView = view
+        let window = makeTestWindow(showing: view)
+        defer { window.close() }
         view.updateNow()
 
         let rich = try XCTUnwrap(view.element(id: "fact"))
@@ -98,17 +96,17 @@ final class RichInputRowTests: XCTestCase {
 
     func testRichAndPlainRowsLayOutWithTheirLegacyInsets() throws {
         let doc = try LoomCompiler.compile(Self.source, prelude: LoomPrelude.telegram)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
         var context = Self.context { _ in }
         context.measureNativeControl = { _, width in CGSize(width: width, height: 16) }
         let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        window.contentView = view
+        let window = makeTestWindow(showing: view)
+        defer { window.close() }
         view.updateNow()
         let rich = try XCTUnwrap(view.element(id: "fact"))
-        XCTAssertEqual(rich.frame, CGRect(x: 14, y: 12, width: 400 - 14 - 14, height: 16))
-        XCTAssertEqual(rich.parent?.frame.height, 40)
+        let content = try XCTUnwrap(rich.parent), row = try XCTUnwrap(content.parent)
+        XCTAssertEqual(rich.frame, CGRect(origin: .zero, size: content.frame.size))
+        XCTAssertEqual(content.frame, CGRect(x: 14, y: 12, width: 400 - 14 - 14, height: 16))
+        XCTAssertEqual(row.frame.height, 40)
     }
 
     func testReactionRowCarriesItsModeAndReachesTheTrailingEdge() throws {

@@ -2,7 +2,6 @@ import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -12,8 +11,8 @@ import TelegramUtils
 public final class FolderLinkBinding: LoomBoundLibrary, LoomAppDataHost {
     public let id: Int32
     public let link: ExportedChatFolderLink?
-    public let included: [PeerId]
-    public let exposed: [PeerId]
+    public let included: [EnginePeer.Id]
+    public let exposed: [EnginePeer.Id]
     public var saved: ExportedChatFolderLink?
     public var deleted = false
 
@@ -27,7 +26,7 @@ public final class FolderLinkBinding: LoomBoundLibrary, LoomAppDataHost {
         (self.context, self.filter, self.updated, link) = (context, filter, updated, arguments.native("link"))
         avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let visibility = HiddenChatsContext.context(for: context.account).current
-        id = filter.folderSharingId
+        id = filter.folderId
         included = (filter.data?.includePeers.peers ?? []).filter { visibility.isVisible($0) }
         exposed = (link?.peerIds ?? []).filter { visibility.isVisible($0) }
     }
@@ -41,7 +40,7 @@ public final class FolderLinkBinding: LoomBoundLibrary, LoomAppDataHost {
 
     public func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         guard case .linkPeers = request.fields else { return {} }
-        var seen = Set<PeerId>()
+        var seen = Set<EnginePeer.Id>()
         let ids = (exposed + included).filter { seen.insert($0).inserted }
         let list = context.engine.data.subscribe(EngineDataList(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))))
         let visibility = HiddenChatsContext.context(for: context.account).visibility
@@ -70,10 +69,10 @@ public final class FolderLinkBinding: LoomBoundLibrary, LoomAppDataHost {
 
     private func editFolderLink(_ title: String, _ peers: [Value], _ call: LoomCall) {
         guard let link else { return call.fail("failed") }
-        let selected = Set(peers.compactMap(PeerId.init(loomArgument:))), original = Set(link.peerIds), additions = selected.subtracting(original), removals = original.intersection(exposed).subtracting(selected)
+        let selected = Set(peers.compactMap(EnginePeer.Id.init(loomArgument:))), original = Set(link.peerIds), additions = selected.subtracting(original), removals = original.intersection(exposed).subtracting(selected)
         guard !selected.isEmpty, additions.isSubset(of: included), selected.intersection(original).isSubset(of: exposed) else { return call.fail("failed") }
         let engine = context.engine, visibility = HiddenChatsContext.context(for: context.account).visibility
-        let latest = additions.isEmpty && removals.isEmpty ? .single(nil) : engine.peers.getExportedChatFolderLinks(id: id) |> castError(String.self) |> mapToSignal { links -> Signal<[PeerId]?, String> in
+        let latest = additions.isEmpty && removals.isEmpty ? .single(nil) : engine.peers.getExportedChatFolderLinks(id: id) |> castError(String.self) |> mapToSignal { links -> Signal<[EnginePeer.Id]?, String> in
             guard let now = links?.first(where: { $0.slug == link.slug })?.peerIds else { return .fail("failed") }
             return .single(now.filter { !removals.contains($0) } + additions.subtracting(now).sorted())
         }

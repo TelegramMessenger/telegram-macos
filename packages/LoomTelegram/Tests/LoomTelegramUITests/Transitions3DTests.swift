@@ -77,7 +77,7 @@ final class Transitions3DTests: WindowTestCase {
 
     func testBackfaceTurnsDoubleSidedOff() throws {
         let view = try makeView("state b = false\nVStack { Rect().frame(width: 20, height: 20).backface(b).id(\"r\") }")
-        let l = try XCTUnwrap(view.element(id: "r")?.renderObject as? LoomLayer)
+        let l = try XCTUnwrap(view.attachmentLayer(id: "r"))
         XCTAssertFalse(l.isDoubleSided)
         view.setAndUpdate("b", .bool(true))
         XCTAssertTrue(l.isDoubleSided)

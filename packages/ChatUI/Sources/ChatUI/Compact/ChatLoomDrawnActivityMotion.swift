@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 
 enum ChatLoomDrawnActivityMotion {
@@ -10,42 +10,42 @@ enum ChatLoomDrawnActivityMotion {
         case bang
     }
 
-    private static let pipe = ValuePipe<MessageId>()
+    private static let pipe = ValuePipe<EngineMessage.Id>()
     private static var revision = 0
-    private(set) static var live: [MessageId: Set<Part>] = [:]
-    static var fadeIns: [MessageId: Set<Part>] = [:]
-    static var concealsAfterBang = Set<MessageId>()
+    private(set) static var live: [EngineMessage.Id: Set<Part>] = [:]
+    static var fadeIns: [EngineMessage.Id: Set<Part>] = [:]
+    static var concealsAfterBang = Set<EngineMessage.Id>()
 
-    static func signal(_ id: MessageId) -> Signal<Int, NoError> {
+    static func signal(_ id: EngineMessage.Id) -> Signal<Int, NoError> {
         pipe.signal() |> filter { $0 == id } |> map { _ in revision }
     }
 
-    static func notify(_ id: MessageId) {
+    static func notify(_ id: EngineMessage.Id) {
         revision += 1
         pipe.putNext(id)
     }
 
-    static func parts(_ id: MessageId) -> Set<Part> {
+    static func parts(_ id: EngineMessage.Id) -> Set<Part> {
         live[id] ?? []
     }
 
-    static func add(_ part: Part, _ id: MessageId) {
+    static func add(_ part: Part, _ id: EngineMessage.Id) {
         guard live[id]?.contains(part) != true else { return }
         live[id, default: []].insert(part)
         notify(id)
     }
 
-    static func remove(_ part: Part, _ id: MessageId) {
+    static func remove(_ part: Part, _ id: EngineMessage.Id) {
         guard live[id]?.remove(part) != nil else { return }
         if live[id]?.isEmpty == true { live[id] = nil }
         notify(id)
     }
 
-    static func requestFade(_ part: Part, _ id: MessageId) {
+    static func requestFade(_ part: Part, _ id: EngineMessage.Id) {
         fadeIns[id, default: []].insert(part)
     }
 
-    static func consumeFade(_ part: Part, _ id: MessageId) -> Bool {
+    static func consumeFade(_ part: Part, _ id: EngineMessage.Id) -> Bool {
         guard fadeIns[id]?.remove(part) != nil else { return false }
         if fadeIns[id]?.isEmpty == true { fadeIns[id] = nil }
         return true
@@ -62,7 +62,7 @@ enum ChatLoomDrawnActivityMotion {
         conceal(item)
     }
 
-    static func schedule(_ id: MessageId, at time: Double) {
+    static func schedule(_ id: EngineMessage.Id, at time: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, time - PlatformClock.now)) {
             notify(id)
         }

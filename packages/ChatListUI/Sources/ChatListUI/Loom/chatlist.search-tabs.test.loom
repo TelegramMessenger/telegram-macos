@@ -271,3 +271,37 @@ test "overlay attaches before its first frame and suppresses interrupted complet
     advance(130)
     expectEvent("entered", count: 0)
 }
+
+test "Tab wraps in both directions without going through the hidden hashtag pages" {
+    handle("configureTabs", args: [["selected": "-4"]])
+    handle("moveTab", args: [true, ["-4", "-2", "2", "-7", "-6", "-5"], 0])
+    expectEvent("selectPage", args: [2], count: 1)
+    handle("configureTabs", args: [["selected": "2"]])
+    handle("moveTab", args: [false, ["-4", "-2", "2", "-7", "-6", "-5"], 2])
+    expectEvent("selectPage", args: [0], count: 1)
+    expectEvent("selectTab", count: 0)
+}
+
+test "Tab follows the displayed order when the hashtag changes in the same search" {
+    handle("configureTabs", args: [["hasHashtag": true, "selected": "-4"]])
+    handle("moveTab", args: [false, ["-4", "-2", "2", "-7", "-6", "-5"], 0])
+    expectEvent("selectPage", args: [5], count: 1)
+    handle("configureTabs", args: [["hashtagPeer": "Team", "selected": "-5"]])
+    handle("moveTab", args: [true, ["-4", "-2", "2", "-7", "-6", "-5"], 5])
+    expectEvent("selectPage", args: [4], count: 1)
+    handle("configureTabs", args: [["hashtagPeer": "Team", "selected": "-6"]])
+    handle("moveTab", args: [true, ["-4", "-2", "2", "-7", "-6", "-5"], 4])
+    expectEvent("selectPage", args: [3], count: 1)
+}
+
+test "Tab skips a download tab with no loaded page and tracks a loaded one" {
+    handle("configureTabs", args: [["hasDownloads": true, "selected": "-4"]])
+    handle("moveTab", args: [false, ["-4", "-2", "-1"], 0])
+    expectEvent("selectPage", args: [1], count: 1)
+    handle("configureTabs", args: [["hasDownloads": true, "selected": "-2"]])
+    handle("moveTab", args: [true, ["-4", "-3", "-2", "-1"], 2])
+    expectEvent("selectPage", args: [1], count: 2)
+    handle("configureTabs", args: [["hasDownloads": true, "selected": "-3"]])
+    handle("moveTab", args: [false, ["-4", "-2", "-1"], 0])
+    expectEvent("selectPage", args: [1], count: 3)
+}

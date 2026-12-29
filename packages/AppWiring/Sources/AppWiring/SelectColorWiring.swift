@@ -1,4 +1,3 @@
-import ChatHistoryModel
 import ChatUI
 import Foundation
 import Postbox

@@ -81,11 +81,14 @@ test "badge options are inert while the badge is off" {
     expectEvent("disabled", count: 0)
 }
 
-test "the box of the Desktop skin takes the name of its Settings row" {
-    expect(contains(["", "AccountSettings.Notifications"], state("heading")))
-}
-
 test "a preview override counts only in its message category" {
     set(prefs: ["exceptions": [["kind": "user", "mute": "default", "sound": "default", "previews": "show", "storyMute": "default", "storyHideSender": "default"]]])
     expect(exceptionCount("privateChats") == 1 && exceptionCount("groupChats") == 0 && storyExceptions() == 0)
+}
+
+test "a link reveals its row when the page is on screen" {
+    set(focus: "badgeEnabled")
+    expectCall("ui.reveal", count: 0)
+    handle("appeared")
+    expectCall("ui.reveal", args: ["badgeEnabled"], count: 1)
 }

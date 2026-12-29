@@ -64,6 +64,8 @@ extension ChatHistoryMediaModeTests {
         paste("d")
         runMain { opened.count == 4 }
         XCTAssertEqual(opened.last, "d")
+        let reply = MessageId(peerId: chat.peerId, namespace: Namespaces.Message.Cloud, id: 1)
+        chat.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(.init(messageId: reply, quote: nil, innerSubject: nil)) } }
         for _ in 0 ..< 7 { answer.signal() }
         runMain { opened.count == 5 }
         XCTAssertEqual(opened, ["slow a", "b", "c", "d", "slow"])

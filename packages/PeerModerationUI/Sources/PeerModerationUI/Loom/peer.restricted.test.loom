@@ -16,7 +16,7 @@ test "media expansion, dependency toggles, disabled voice toast and normalize ma
     expect(state("editedFlags") == 167248272)
 
     handle("primary")
-    expectCall("ui.done", args: [["flags": 167248376, "until": 2147483647]])
+    expectCall("ui.done", args: [["flags": 167248376, "until": 2147483647, "draft": draft()]])
 }
 
 test "Tab goes from one right to the next and never stops on the switch of the same row" {
@@ -44,7 +44,7 @@ test "exception normalizes banReadMessages and gif flags with defaults and check
     expect(contains(element("timeout").text, "Forever"))
 
     handle("primary")
-    expectCall("ui.done", args: [["flags": 131192, "until": 2147483647]])
+    expectCall("ui.done", args: [["flags": 131192, "until": 2147483647, "draft": draft()]])
 }
 
 test "stray stickers flag clears when gifs is not banned" {
@@ -52,7 +52,7 @@ test "stray stickers flag clears when gifs is not banned" {
     tap("right_32768")
     tap("right_32768")
     handle("primary")
-    expectCall("ui.done", args: [["flags": 525312, "until": 2147483647]])
+    expectCall("ui.done", args: [["flags": 525312, "until": 2147483647, "draft": draft()]])
 }
 
 test "links go off alone and text takes the links with it" {
@@ -189,7 +189,7 @@ test "the media switch follows a saved ban on all media and one tap allows it" {
 
     tap("toggle_right_4")
     handle("primary")
-    expectCall("ui.done", args: [["flags": 0, "until": 2147483647]])
+    expectCall("ui.done", args: [["flags": 0, "until": 2147483647, "draft": draft()]])
 }
 
 test "the media switch turns off with one media type and on with the last one" {
@@ -272,7 +272,7 @@ test "a right changed after the end is sent with the length on the screen" {
     handle("toggleRight", args: [32768, false])
     handle("primary")
     expect(until() == forever)
-    expectCall("ui.done", args: [["flags": unionFlags(completeRights(flags()), 131072), "until": 2147483647]], count: 1)
+    expectCall("ui.done", args: [["flags": unionFlags(completeRights(flags()), 131072), "until": 2147483647, "draft": draft()]], count: 1)
 }
 
 test "an end within half a minute counts as run out" {
@@ -289,7 +289,7 @@ test "choosing forever for a restriction that has run out is sent" {
     scenario("run out")
     handle("durationPicked", args: [2147483647])
     handle("primary")
-    expectCall("ui.done", args: [["flags": unionFlags(completeRights(flags()), 131072), "until": 2147483647]], count: 1)
+    expectCall("ui.done", args: [["flags": unionFlags(completeRights(flags()), 131072), "until": 2147483647, "draft": draft()]], count: 1)
 }
 
 test "bot presence exclusion and grouped sub-rights work" {
@@ -334,21 +334,21 @@ test "a ban set elsewhere stays with its end when another right is switched" {
     scenario("banned elsewhere")
     handle("toggleRight", args: [32768, false])
     handle("primary")
-    expectCall("ui.done", args: [["flags": 33718400, "until": 1800086400]], count: 1)
+    expectCall("ui.done", args: [["flags": 33718400, "until": 1800086400, "draft": ["editedFlags": 163840, "editedUntil": nil, "editedInterval": nil]]], count: 1)
 }
 
 test "only the end that was chosen here replaces the one set elsewhere" {
     scenario("banned elsewhere")
     handle("durationPicked", args: [2592000])
     handle("primary")
-    expectCall("ui.done", args: [["flags": 33685632, "until": 1802592000]], count: 1)
+    expectCall("ui.done", args: [["flags": 33685632, "until": 1802592000, "draft": ["editedFlags": nil, "editedUntil": 1802592000, "editedInterval": 2592000]]], count: 1)
 }
 
 test "a right allowed here is allowed and the other bans stay" {
     scenario("banned elsewhere")
     handle("toggleRight", args: [131072, true])
     handle("primary")
-    expectCall("ui.done", args: [["flags": 33554560, "until": 1800086400]], count: 1)
+    expectCall("ui.done", args: [["flags": 33554560, "until": 1800086400, "draft": draft()]], count: 1)
 }
 
 test "a ban lifted elsewhere stays lifted" {
@@ -362,7 +362,7 @@ test "a right forbidden here is sent alone when the other ban was lifted elsewhe
     scenario("lifted elsewhere")
     handle("toggleRight", args: [32768, false])
     handle("primary")
-    expectCall("ui.done", args: [["flags": 32768, "until": 1800604800]], count: 1)
+    expectCall("ui.done", args: [["flags": 32768, "until": 1800604800, "draft": draft()]], count: 1)
 }
 
 test "somebody removed elsewhere is not let back in and the window says so" {
@@ -392,7 +392,7 @@ test "somebody without an exception keeps the ban set elsewhere" {
     set(banFlags: nil, banUntil: nil, bannedBy: nil, bannedAt: nil)
     handle("toggleRight", args: [32768, false])
     handle("primary")
-    expectCall("ui.done", args: [["flags": 33718400, "until": 1800086400]], count: 1)
+    expectCall("ui.done", args: [["flags": 33718400, "until": 1800086400, "draft": draft()]], count: 1)
 }
 
 test "a member who left gets no ban and the window says so" {

@@ -4,7 +4,6 @@ import LoomCore
 import FoundationUtils; import Colors
 import LoomUI
 import PeerInfoRules
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramLinks
@@ -115,9 +114,9 @@ final class PeerMediaLoomRulesTests: PeerInfoInstalledTestCase {
     }
 
     func testTheOwnerOfTheTabsIsReadFromItsPeer() {
-        let own = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101))
-        func owner(_ namespace: PeerId.Namespace, bot: Bool = false) -> PeerMediaOwner {
-            PeerMediaOwner(PeerId(namespace: namespace, id: ._internalFromInt64Value(202)), account: own, isBot: bot, isThread: false, isProfile: true)
+        let own = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101))
+        func owner(_ namespace: EnginePeer.Id.Namespace, bot: Bool = false) -> PeerMediaOwner {
+            PeerMediaOwner(EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(202)), account: own, isBot: bot, isThread: false, isProfile: true)
         }
         for (namespace, bot, gifts, members, directory) in [
             (Namespaces.Peer.CloudUser, false, true, false, true), (Namespaces.Peer.CloudUser, true, false, false, true), (Namespaces.Peer.CloudChannel, false, true, true, true),

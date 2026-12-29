@@ -1,10 +1,10 @@
 import LoomCore
 
 package final class PanelCatalogLoading {
-    private let runtime: LoomRuntime?
+    private let runtime: LoomRule?
 
     package init(document: Document?) {
-        runtime = document.map { LoomRuntime(document: $0, trust: .app) }
+        runtime = document.map { LoomRule(document: $0, trust: .app) }
     }
 
     package struct Mode {
@@ -96,7 +96,7 @@ package final class PanelCatalogLoading {
     }
 
     private func result(_ name: String, after event: String, _ args: [Value]) -> LoomRecord? {
-        guard let runtime, runtime.handle(event, args), case let .record(record)? = runtime.value(of: name) else { return nil }
+        guard case let .record(record)? = runtime?.run(event, args, reading: name) else { return nil }
         return record
     }
 }

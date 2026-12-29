@@ -17,11 +17,10 @@ final class GalleryInteractionPolicy {
         return document
     }()
 
-    private lazy var runtime = LoomRuntime(document: Self.document, trust: .app)
+    private lazy var runtime = LoomRule(document: Self.document, trust: .app)
 
     func decide(_ name: String, _ arguments: Value...) -> Value {
-        runtime.handle(name, arguments)
-        return runtime.value(of: "decision") ?? .null
+        runtime.run(name, arguments, reading: "decision") ?? .null
     }
 
     func gifPlayerFrame(size: CGSize, quarterTurn: Bool) -> CGRect {

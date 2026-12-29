@@ -133,7 +133,7 @@ public final class InputSwapSuggestionsPanel {
         }
         guard let screen, draftIsCurrent() else { return }
 
-        let runtime = LoomRuntime(document: screen.view.pageDocument, lazy: true, trust: screen.trust)
+        let runtime = LoomRule(document: screen.view.pageDocument, trust: screen.trust)
         guard runtime.handle("beginReplacement", [.int(query.location), .int(query.length), .bool(allowed)]) else { return }
         while case let .record(step)? = runtime.value(of: "replacementRun") {
             if case let .int(location)? = step["next"] {
@@ -247,9 +247,9 @@ private func swapIdentity(_ id: MediaId) -> Value {
 public func InputSwapSuggestionsPanelItems(_ query: String, peerId: PeerId, context: any AccountContextProtocol, ignorePremium: Bool = false) -> Signal<[TelegramMediaFile], NoError> {
     guard let source = LoomScreenRegistry.entry("input.swap.suggestions")?.source,
           let document = try? source.bundledDocument() else { return .single([]) }
-    let runtime = LoomRuntime(document: document, lazy: true, trust: .app)
-    runtime.handle("eligibility", [.bool(ignorePremium), .bool(peerId == context.peerId), .bool(context.isPremium), .bool(FastSettings.suggestSwapEmoji)])
-    guard runtime.value(of: "permitted")?.isTruthy == true else { return .single([]) }
+    let runtime = LoomRule(document: document, trust: .app)
+    let eligibility: [Value] = [.bool(ignorePremium), .bool(peerId == context.peerId), .bool(context.isPremium), .bool(FastSettings.suggestSwapEmoji)]
+    guard runtime.run("eligibility", eligibility, reading: "permitted")?.isTruthy == true else { return .single([]) }
 
     let query = query.emojiUnmodified
     return context.engine.emojiSwapCandidates(query) |> map { installed, featured, recent in
@@ -260,8 +260,8 @@ public func InputSwapSuggestionsPanelItems(_ query: String, peerId: PeerId, cont
                 "alt": customEmojiAltText(item.file._parse()).map(Value.string) ?? .null,
             ])
         }
-        runtime.handle("rank", [.list(local), .list(other), .list(recent.animated.map(swapIdentity)), .string(query)])
-        guard case let .list(indices)? = runtime.value(of: "ranked") else { return [] }
+        let candidates: [Value] = [.list(local), .list(other), .list(recent.animated.map(swapIdentity)), .string(query)]
+        guard case let .list(indices)? = runtime.run("rank", candidates, reading: "ranked") else { return [] }
         let items = installed + featured
         return indices.compactMap { position in
             guard case let .int(index) = position, items.indices.contains(index) else { return nil }

@@ -74,54 +74,12 @@ private final class ChatLoomAvatarArtwork: LoomSlotArtwork, LoomInteractionSnaps
     }
 }
 
-final class ChatLoomAvatarVideo: LoomHostedArtwork {
+enum ChatLoomAvatarVideo {
     static let prefix = "layer:sender:"
-    private let surface = MediaPlayerSurface(hidesUntilReady: true)
-    private let photos = MetaDisposable()
-    private var player: MediaPlayer?
-    private var resource: MediaResourceId?
-
-    static func make(_ source: String, row: (Int) -> (any ChatFloatingAvatarRow)?) -> ChatLoomAvatarVideo? {
+    static func make(_ source: String, row: (Int) -> (any ChatFloatingAvatarRow)?) -> LoomMediaPlayerLayer? {
         guard source.hasPrefix(prefix), let key = Int(source.dropFirst(prefix.count).prefix { $0 != ":" }),
               let item = row(key), let peer = item.peer else { return nil }
-        return ChatLoomAvatarVideo(context: item.chatInteraction.interactionContext, peer: peer)
-    }
-
-    init(context: any AccountContextProtocol, peer: Peer) {
-        super.init(surface.layer)
-        nativeContent.isHidden = true
-        photos.set((peerPhotos(context: context, peerId: peer.id) |> deliverOnMainQueue).start(next: { [weak self] photos in
-            let video = photos.first?.image.videoRepresentations.first
-            guard let self, self.resource != video?.resource.id else { return }
-            self.resource = video?.resource.id
-            if let player = self.player {
-                player.pause()
-                self.surface.detachPlayer()
-            }
-            self.player = video.map { Self.makeVideoPlayer($0, context: context, peer: peer) }
-            self.player?.attachPlayerSurface(self.surface)
-            if self.isPlayable { self.player?.play() }
-        }))
-    }
-
-    deinit { photos.dispose(); player?.pause() }
-
-    override func playbackChanged() {
-        nativeContent.isHidden = !isPlayable
-        if isPlayable { player?.play() } else { player?.pause() }
-    }
-
-    override func arrange(_ element: LoomCore.Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        surface.bounds = CGRect(origin: .zero, size: size)
-    }
-
-    private static func makeVideoPlayer(_ video: TelegramMediaImage.VideoRepresentation, context: any AccountContextProtocol, peer: Peer) -> MediaPlayer {
-        let reference: MediaResourceReference = PeerReference(peer).map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource)
-        let player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(peer.id), userContentType: .avatar, reference: reference,
-                                 streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
-        player.actionAtEnd = .loop(nil)
-        if let seekTo = video.startTimestamp { player.seek(timestamp: seekTo) }
-        return player
+        return LoomMediaPlayerLayer(context: item.chatInteraction.interactionContext, peer: peer)
     }
 }
 
@@ -131,7 +89,7 @@ final class ChatLoomAvatar {
     private let artwork = ChatLoomAvatarArtwork()
     private var loadingToken = 0
     private var storyRequest: Disposable?
-    private var video: ChatLoomAvatarVideo?
+    private var video: LoomMediaPlayerLayer?
     private var videoPeer: Peer?
     private weak var videoAccount: Account?
     private var photoGeneration = 0
@@ -255,7 +213,7 @@ final class ChatLoomAvatar {
         if enabled && videoAccount === context.account && videoPeer?.isEqual(peer) == true { return }
         videoAccount = enabled ? context.account : nil
         videoPeer = enabled ? peer : nil
-        video = enabled ? ChatLoomAvatarVideo(context: context, peer: peer) : nil
+        video = enabled ? LoomMediaPlayerLayer(context: context, peer: peer) : nil
         photoGeneration &+= 1
         view.handle("showAvatarVideo", [video == nil ? .null : .string(String(photoGeneration))])
     }

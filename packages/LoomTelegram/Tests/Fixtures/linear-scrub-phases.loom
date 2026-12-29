@@ -1,0 +1,5 @@
+state p = 0.1
+state phases = ""
+state last = -1
+state changes = 0
+VStack { Slider(p, lineWidth: 4).linear(["live": false]).padding(h: 10).onChange { p = newValue; changes = changes + 1 }.onScrub { phases = phases + phase + ","; last = value }.frame(width: 200, height: 10).id("bar") }

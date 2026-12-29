@@ -1,11 +1,10 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatListRules
 
 final class PeerListModeTests: XCTestCase {
     func testModeHeaderFamilies() {
-        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
         let cases: [(PeerListMode, Bool, Bool, Bool)] = [
             (.plain, true, false, false), (.folder(.archive), true, false, false),
             (.folder(.root), false, false, false), (.filter(5), false, false, false),
@@ -20,7 +19,7 @@ final class PeerListModeTests: XCTestCase {
     }
 
     func testAListThatLosesItsForumDrawsAgainAndOnlyTheForumPageLeaves() {
-        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
         let cases: [(PeerListMode, Bool, Bool, Bool, Bool)] = [
             (.plain, false, false, true, false), (.folder(.archive), false, false, true, false),
             (.plain, true, false, true, false), (.plain, true, true, true, false),

@@ -27,6 +27,15 @@ scenario "default" {
             ["id": "32", "title": "Regular", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "member", "rank": "Guide", "removable": true, "invitedAt": 1700000400]
         ]
     ])
+    library("ui.ask", ["value": ["button": "ok", "ok": true, "checked": false]])
+}
+
+scenario "declined" {
+    library("ui.ask", ["value": ["button": "cancel", "ok": false, "checked": false]])
+}
+
+scenario "slowAnswer" {
+    library("ui.ask", ["value": ["button": "ok", "ok": true, "checked": false], "delayMs": 100])
 }
 
 scenario "smallGroup" {

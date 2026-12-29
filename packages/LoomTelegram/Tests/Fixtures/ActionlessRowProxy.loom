@@ -1,0 +1,12 @@
+state shown = true
+ScrollView {
+    VStack(spacing: 0) {
+        if shown {
+            HStack {
+                Rect().frame(width: 45, height: 28).accessibility("Accept", role: "button").onTap { emit("accept") }
+                Rect().frame(width: 45, height: 28).accessibility("Revoke", role: "button").onTap { emit("revoke") }
+            }.frame(width: 100, height: 32).id("proxy").accessibility("New login", role: "groupWithChildren", value: "Desktop")
+        }
+        Rect().frame(width: 100, height: 400)
+    }
+}.frame(width: 100, height: 100).id("scroll")

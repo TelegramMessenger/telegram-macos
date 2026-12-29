@@ -159,21 +159,21 @@ enum LoomAlertsBackend {
             return .record(["title": .string(row.title), "titleLines": .int(row.titleLineLimit ?? 0), "value": .string(row.value), "color": row.valueColor.map { .string($0.loomValue) } ?? .null, "link": row.link.map(Value.string) ?? .null, "valueLines": .int(row.valueLineLimit ?? 0), "badge": row.badge.map { .string($0.text) } ?? .null, "badgeColor": row.badge?.color.map { .string(ModalAlertData.TableColor.fixed($0).loomValue) } ?? .null, "icon": .string(iconName), "iconLabel": .string(row.icon?.accessibilityLabel ?? "")])
         }
         let source = LoomScreenSource.bundled(id: "alerts.table_footer", bundle: .module)
-        let runtime = (try? source.bundledDocument()).map { LoomRuntime(document: $0, libraries: .standard, trust: .app) }
-        runtime?.handle("prepare", [.list(records), titleColor.map { .string($0.loomValue) } ?? .null])
-        return ModalAlertData.LoomRegion(source: source, state: ["table": runtime?.value(of: "table") ?? .null], height: { proposed in
-            runtime?.handle("measure", [.double(Double(proposed))]); return CGFloat(runtime?.value(of: "measuredHeight")?.asDouble ?? 0)
+        let runtime = (try? source.bundledDocument()).map { LoomRule(document: $0, libraries: .standard, trust: .app) }
+        let table = runtime?.run("prepare", [.list(records), titleColor.map { .string($0.loomValue) } ?? .null], reading: "table")
+        return ModalAlertData.LoomRegion(source: source, state: ["table": table ?? .null], height: { proposed in
+            CGFloat(runtime?.run("measure", [.double(Double(proposed))], reading: "measuredHeight")?.asDouble ?? 0)
         }, images: icons.isEmpty ? nil : FixedImages(icons), onEvent: onEvent)
     }
 
-    static func presentProgress(_ window: HandlerWindow, cancellable: Bool, cancel: @escaping () -> Void) -> (() -> Void)? {
+    static func presentProgress(_ window: HandlerWindow, cancellable: Bool, cancelOnDismiss: Bool, cancel: @escaping () -> Void) -> (() -> Void)? {
         var disposed = false, closed = false
         func cancelOnce() { guard cancellable, !disposed else { return }; disposed = true; cancel() }
         var closeModal: () -> Void = {}
         let data: Value = .record(["mode": .string("pending"), "cancellable": .bool(cancellable), "hairline": .double(Double(System.pixel))])
         guard let env = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.controller("alerts.progress_modal", environment: env, state: ["data": data], onResult: { r in if r == .string("cancel") { cancelOnce() }; closed = true; closeModal() }) as? LoomScreenController else { return nil }
-        controller.onClose = { if !closed { closed = true; cancelOnce() } }
+        controller.onClose = { if cancelOnDismiss && !closed { closed = true; cancelOnce() } }
         guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window, closable: false) else { return nil }
         closeModal = notice
         return { [weak controller] in closed = true; if let controller, controller.handle("dismiss") { return }; notice() }

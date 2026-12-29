@@ -5,9 +5,9 @@ import LoomCore
 private enum ChatOpeningRows {
     static let document = try? LoomScreenSource.bundled(id: "chat.history.opening-rows", bundle: .module).bundledDocument()
 
-    static func start(_ handler: String, _ arguments: [Value]) -> LoomRuntime? {
+    static func start(_ handler: String, _ arguments: [Value]) -> LoomRule? {
         guard let document else { return nil }
-        let runtime = LoomRuntime(document: document, trust: .app)
+        let runtime = LoomRule(document: document, trust: .app)
         return runtime.handle(handler, arguments) ? runtime : nil
     }
 }
@@ -26,7 +26,8 @@ func chatInitialCenteredRows<Item>(count: Int, anchor: Int, viewportHeight: CGFl
     var upper = anchor + 1
     var before: [Item] = []
     var after: [Item] = []
-    while let index = selection.value(of: "nextRow")?.asInt, index >= 0, index < count,
+    var next = selection.value(of: "nextRow")
+    while let index = next?.asInt, index >= 0, index < count,
           index == lower - 1 || index == upper {
         let item = makeItem(index)
         if index < anchor {
@@ -36,7 +37,7 @@ func chatInitialCenteredRows<Item>(count: Int, anchor: Int, viewportHeight: CGFl
             after.append(item)
             upper = index + 1
         }
-        guard selection.handle("centeredRow", [.double(Double(height(item)))]) else { break }
+        next = selection.run("centeredRow", [.double(Double(height(item)))], reading: "nextRow")
     }
     return (lower ..< upper, before.reversed() + [anchorItem] + after)
 }
@@ -44,8 +45,9 @@ func chatInitialCenteredRows<Item>(count: Int, anchor: Int, viewportHeight: CGFl
 func chatUnreadOpeningAnchorIndex(divider: Int, previous: Int, available: CGFloat, height: (Int) -> CGFloat) -> Int {
     guard let selection = ChatOpeningRows.start("unread", [.int(divider), .int(previous), .double(Double(available))]) else { return divider }
     var expected = divider
-    while let index = selection.value(of: "nextRow")?.asInt, index >= 0, index == expected {
-        guard selection.handle("unreadRow", [.double(Double(height(index)))]) else { break }
+    var next = selection.value(of: "nextRow")
+    while let index = next?.asInt, index >= 0, index == expected {
+        next = selection.run("unreadRow", [.double(Double(height(index)))], reading: "nextRow")
         expected -= 1
     }
     return selection.value(of: "openingAnchor")?.asInt ?? divider

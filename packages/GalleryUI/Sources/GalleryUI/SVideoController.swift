@@ -352,8 +352,8 @@ public final class SVideoController {
         let context = self.context
         var advance: ((Message) -> Void)?
         let arguments = SVideoAdsArguments(removeAd: { [weak self] current, all, intime in
-            guard let window = self?.window else { return }
             guard intime else { advance?(current); return }
+            guard let window = self?.window else { return }
             if context.isPremium {
                 let request = all ? context.engine.accountData.updateAdMessagesEnabled(enabled: false) : .complete()
                 _ = (request |> deliverOnMainQueue).startStandalone(error: { _ in LoomAppUI.info(L.unscoped.unknownError, for: window) }, completed: { LoomAppUI.toast(L.chat.disableAdTooltip, for: window) })
@@ -361,7 +361,7 @@ public final class SVideoController {
             } else {
                 context.showPremium(.no_ads, features: true, in: window)
             }
-        }, maybeNext: { advance?($0) }, markAsSeen: { [weak self] current in
+        }, markAsSeen: { [weak self] current in
             if let adAttribute = current.adAttribute { self?.adContext?.markAsSeen(opaqueId: adAttribute.opaqueId) }
         }, invoke: { [weak self] current in
             if let adAttribute = current.adAttribute {
@@ -428,7 +428,6 @@ public final class SVideoController {
             guard let self else { return }
             let live = (Platform.current.input.pressedMouseButtons & (1 << 0)) != 0 && self.view.mouseDownIncontrols
             if let result {
-                self.view.showScrubblerPreviewIfNeeded(live: live)
                 self.view.setCurrentScrubblingState(result, live: live)
             } else {
                 self.view.hideScrubblerPreviewIfNeeded(live: live)
@@ -463,7 +462,6 @@ public final class SVideoController {
             self?.view.status = self?.view.status?.withUpdatedVolume(value)
         }, toggleFullScreen: { [weak self] in self?.toggleFullScreen() },
            togglePictureInPicture: { [weak self] in self?.togglePictureInPicture() },
-           closePictureInPicture: { closePipVideo() },
            setBaseRate: { [weak self] in self?.setBaseRate($0) },
            pause: { [weak self] in
                guard self?.isPaused == false else { return }

@@ -8,8 +8,15 @@ import subprocess
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PACKAGES = ROOT / "packages"
 HERE = pathlib.Path(__file__).resolve().parent
+REVISION = "abe8be161dc45d21a405f7cf8e652b3e75714224"
 
 STUBS = r'''import Foundation
+
+let rejectNul = CommandLine.arguments.dropFirst().first == "--reject-nul"
+func colorNumber(_ text: String) -> Double? {
+    if rejectNul && text.utf8.contains(0) { return nil }
+    return Double(text)
+}
 
 public struct PlatformColor: Equatable {
     var components: [CGFloat]
@@ -82,7 +89,7 @@ while let line = readLine() {
 
 
 def source(path):
-    return (PACKAGES / path).read_text(encoding="utf-8")
+    return subprocess.check_output(["git", "show", f"{REVISION}:packages/{path}"], cwd=HERE, encoding="utf-8")
 
 
 def block(text, start):
@@ -107,6 +114,11 @@ def swift():
     extension.append("}\n")
     palette = source("ColorPalette/Sources/ColorPalette/ColorPalette.swift")
     file = source("ColorPalette/Sources/ColorPalette/PaletteFile.swift")
+    for name in ("alpha", "amount"):
+        call = f"let {name} = Double("
+        if file.count(call) != 1:
+            raise SystemExit(f"Cannot locate the {name} reader in {REVISION}")
+        file = file.replace(call, f"let {name} = colorNumber(")
     patched = block(file, "    public static func patched(")
     loop = patched[patched.index("        var parsed = "):patched.index("        guard !parsed.isEmpty")]
     file = file.replace(patched, "    static func parsed(_ hexColors: [String: String]) -> [String: PlatformColor] {\n" + loop
@@ -243,12 +255,23 @@ def document(rng):
     return data
 
 
+def answers(command, folder, lines, count):
+    output = subprocess.run(command, cwd=folder, input=lines, stdout=subprocess.PIPE, text=True, check=True).stdout
+    records = output.split("\n")
+    tail = records.pop()
+    if tail or len(records) != count or "" in records:
+        raise SystemExit(f"{command[0]}: expected {count} complete answers, got {len(records)} lines")
+    return records
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("out", type=pathlib.Path)
     parser.add_argument("--count", type=int, default=100000)
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
+    if args.count < 0:
+        parser.error("--count must be non-negative")
     args.out.mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)
     folder = PACKAGES / "ColorPalette/Sources/ColorPalette/Palettes"
@@ -259,18 +282,21 @@ def main():
     subprocess.run(["swiftc", "-O", "main.swift", "-o", "swift-answers"], cwd=args.out, check=True)
     values = [color(rng) for _ in range(args.count)]
     values += ["#" + noise(rng, 4) + "".join(rng.choice("0123456789aF\u0301 :g\r\n") for _ in range(8)) for _ in range(args.count)]
+    values += ["#ffffff:1.\0", "#ffffff:0\0.5", "darker(#ffffff,0.2\0x)", "#ffffff:0.5", "darker(#ffffff,0.2)"]
     lines += "".join("p" + value.encode("utf-8", "replace").hex() + "\n" for value in values)
     inputs += values
-    theirs = subprocess.run([args.out.resolve() / "swift-answers"], input=lines, capture_output=True, text=True, check=True)
-    ours = subprocess.run(["cargo", "run", "--release", "-q", "--example", "answers"], cwd=HERE, input=lines,
-                          capture_output=True, text=True, check=True)
-    pairs = list(zip(inputs, theirs.stdout.split("\n"), ours.stdout.split("\n")))
+    swift_bin = args.out.resolve() / "swift-answers"
+    native = answers([swift_bin], args.out, lines, len(inputs))
+    expected = answers([swift_bin, "--reject-nul"], args.out, lines, len(inputs))
+    actual = answers(["cargo", "run", "--release", "-q", "--example", "answers"], HERE, lines, len(inputs))
+    print(sum(a != b for a, b in zip(native, expected)), "Swift answers changed by rejecting NUL in numbers")
+    pairs = list(zip(inputs, expected, actual))
     different = [p for p in pairs if p[1] != p[2]]
     accepted = sum(p[1].startswith("ok") for p in pairs)
     for data, swift_line, rust_line in different[:8]:
         print(data, "\n  Swift", swift_line[:400], "\n  Rust ", rust_line[:400])
-    print(f"{len(inputs)} inputs ({accepted} read, {len(inputs) - accepted} refused): {len(different)} differences")
-    raise SystemExit(bool(different) or len(theirs.stdout.split("\n")) != len(ours.stdout.split("\n")))
+    print(f"{len(inputs)} inputs ({accepted} read, {len(inputs) - accepted} refused): {len(different)} differences with NUL rejection")
+    raise SystemExit(bool(different))
 
 
 if __name__ == "__main__":

@@ -26,6 +26,19 @@ test "a pasted number is split into its code and number" {
     expect(state("country").id == "RU")
 }
 
+test "pasting an international number over the country code replaces the old number" {
+    set(data: ["ready": true, "locked": false, "error": "", "region": "US", "countries": [
+        ["id": "US", "name": "United States", "codes": [["code": "1", "patterns": [], "prefixes": []]]],
+        ["id": "GB", "name": "United Kingdom", "codes": [["code": "44", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    type("phoneNumber", "2025550173")
+    handle("paste", args: ["phoneCode", "+44 7700 900123"])
+    expect(state("country").id == "GB" && state("number") == "7700900123")
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+447700900123"])
+}
+
 test "a whole number pasted into the number field is split too" {
     set(country: nil, dialing: nil, resolved: false, code: "+")
     set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [
@@ -37,6 +50,12 @@ test "a whole number pasted into the number field is split too" {
     type("phoneNumber", "+7 999 000-00-00")
     expect(state("code") == "+7" && state("number") == "9990000000")
     expect(state("country").id == "RU")
+
+    set(number: "", shownNumber: "")
+    type("phoneNumber", " +49 151 12345678")
+    expect(state("country").id == "DE")
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+4915112345678"])
 }
 
 test "a code and a number typed with the digits of another keyboard are read" {
@@ -271,4 +290,35 @@ test "Next accepts a full international number without a country list" {
     focus("phoneNumber")
     key("return")
     expectCall("auth.submitPhone", args: ["+4930123456"])
+}
+
+test "a short phone page scrolls to the sign-in options" {
+    scenario("short")
+    scroll(to: 600, id: "phone-scroll")
+    expect(element("phone-scroll").scrollOffset > 0)
+    expect(element("passkey").frame.y + element("passkey").frame.height <= element("phone-scroll").frame.height)
+    tap("qr")
+    expectCall("auth.useQr")
+}
+
+test "typing on a short phone page switches from sign-in options to Next" {
+    scenario("short")
+    type("phoneNumber", "501234567")
+    expect(!showsQr() && canSubmit())
+}
+
+test "a short phone page scrolls to Next and submits the edited number" {
+    scenario("shortTyped")
+    type("phoneNumber", "1234567")
+    expect(state("code") == "+971" && state("number") == "50 123 4567")
+    scroll(to: 600, id: "phone-scroll")
+    expect(element("phone-scroll").scrollOffset > 0)
+    expect(element("next").frame.y + element("next").frame.height <= element("phone-scroll").frame.height)
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+97150 123 4567"])
+}
+
+test "a tall phone page needs no scrolling" {
+    scroll(to: 600, id: "phone-scroll")
+    expect(element("phone-scroll").scrollOffset == 0)
 }

@@ -33,6 +33,21 @@ test "tapping tiles toggles membership and submit hands the changes in first-tap
     expect(isSelected("s1"))
 }
 
+test "only unsubmitted changes to album membership ask before closing" {
+    expectCall("ui.unsaved", args: [true], count: 0)
+    tap("s1")
+    expectCall("ui.unsaved", args: [true])
+    tap("s1")
+    expect(!hasDraft())
+    tap("s2")
+    expect(hasDraft())
+    handle("primary")
+    handle("submitted", args: ["wait"])
+    expect(hasDraft())
+    handle("submitted", args: ["done"])
+    expect(!hasDraft())
+}
+
 test "a story that cannot be picked ignores taps" {
     set(data: mergeRecord(state("data"), ["items": [["id": "s9", "hasThumbnail": true, "duration": nil, "streamable": false, "seenCount": nil, "live": false, "timestamp": 0, "spokenDuration": nil, "selectable": false]]]))
     handle("toggle", args: ["s9"])

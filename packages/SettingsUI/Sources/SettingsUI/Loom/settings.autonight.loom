@@ -22,8 +22,9 @@ state locating = false
 func hour(h) = padStart(str(h), 2, "0") + ":00"
 func hours() = map(range(24), h => ["title": hour(h), "id": h])
 func risesAndSets(sun) = sun != nil && (sun.sunset - sun.sunrise) % 86400 != 0
+func hasLocation(schedule) = schedule.latitude != 0 || schedule.longitude != 0
 func sunText() = risesAndSets(night.sun)
-    ? l10n("AutoNight.Settings.Sunrise.Desc", night.schedule.latitude == 0 ? "N/A" : format.time(night.sun.sunset), night.schedule.longitude == 0 ? "N/A" : format.time(night.sun.sunrise))
+    ? l10n("AutoNight.Settings.Sunrise.Desc", hasLocation(night.schedule) ? format.time(night.sun.sunset) : "N/A", hasLocation(night.schedule) ? format.time(night.sun.sunrise) : "N/A")
     : l10n("AutoNight.Settings.Sunrise.Desc.NA")
 
 let offeredThemes = ["nightAccent", "system", "monochromeDark"]

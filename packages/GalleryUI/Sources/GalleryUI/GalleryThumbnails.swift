@@ -10,7 +10,7 @@ final class GalleryThumbnails {
     private var itemsByKey: [String: MGalleryItem] = [:]
     private var imageKeys: Set<String> = []
     private static let selectionDocument = try? LoomScreenSource.bundled(id: "gallery.thumbnail-selection", bundle: .module).bundledDocument()
-    private lazy var selectionRuntime = Self.selectionDocument.map { LoomRuntime(document: $0, trust: .app) }
+    private lazy var selectionRuntime = Self.selectionDocument.map { LoomRule(document: $0, trust: .app) }
     private var nextKey = 0
     private var revision = 0
     private var selectedKey: String?
@@ -91,8 +91,7 @@ final class GalleryThumbnails {
     func thumbnailSelection(count: Int, requested: Int, entry: (Int) -> GalleryEntry) -> (index: Int, range: Range<Int>) {
         guard let selectionRuntime else { return (requested, 0 ..< 0) }
         let facts = (0 ..< count).map { Self.thumbnailFacts(entry($0)) }
-        selectionRuntime.handle("select", [.list(facts), .int(requested)])
-        guard case let .record(selection) = selectionRuntime.value(of: "selection"),
+        guard case let .record(selection) = selectionRuntime.run("select", [.list(facts), .int(requested)], reading: "selection"),
               let index = selection["index"]?.asInt,
               let start = selection["start"]?.asInt, let end = selection["end"]?.asInt,
               start >= 0, start <= end, end <= count else { return (requested, 0 ..< 0) }

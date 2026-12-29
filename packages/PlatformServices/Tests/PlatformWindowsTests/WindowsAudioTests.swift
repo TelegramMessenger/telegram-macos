@@ -484,36 +484,6 @@ final class WindowsAudioTests: XCTestCase {
         watching?.cancel()
     }
 
-    func testGainScalingAndClamping() {
-        var bytes: [UInt8] = []
-        let input: [Int16] = [0, 1000, -1000, 20000, -20000]
-        for sample in input {
-            let u = UInt16(bitPattern: sample)
-            bytes.append(UInt8(truncatingIfNeeded: u))
-            bytes.append(UInt8(truncatingIfNeeded: u >> 8))
-        }
-
-        var unity = bytes
-        WindowsPCMProcessor.applyGain(1.0, to: &unity, count: unity.count)
-        XCTAssertEqual(decodeInt16(unity), input)
-
-        var half = bytes
-        WindowsPCMProcessor.applyGain(0.5, to: &half, count: half.count)
-        XCTAssertEqual(decodeInt16(half), [0, 500, -500, 10000, -10000])
-
-        var muted = bytes
-        WindowsPCMProcessor.applyGain(0.0, to: &muted, count: muted.count)
-        XCTAssertEqual(decodeInt16(muted), [0, 0, 0, 0, 0])
-
-        var nanMuted = bytes
-        WindowsPCMProcessor.applyGain(.nan, to: &nanMuted, count: nanMuted.count)
-        XCTAssertEqual(decodeInt16(nanMuted), [0, 0, 0, 0, 0])
-
-        var boosted = bytes
-        WindowsPCMProcessor.applyGain(2.0, to: &boosted, count: boosted.count)
-        XCTAssertEqual(decodeInt16(boosted), [0, 2000, -2000, Int16.max, Int16.min])
-    }
-
     func testTimeStretcherPreservesPitchAndMatchesPlaybackRate() {
         let format = PlatformPCMFormat(sampleRate: 44100, channels: 2)
         for speed in [0.2, 0.5, 1.5, 2.0] {
@@ -563,12 +533,6 @@ final class WindowsAudioTests: XCTestCase {
     }
 
     func testMonoStretchingExtremeSpeedsAndSilence() {
-        XCTAssertEqual(WindowsPCMProcessor.sanitizeSpeed(.nan), 1.0)
-        XCTAssertEqual(WindowsPCMProcessor.sanitizeSpeed(-2.0), 1.0)
-        XCTAssertEqual(WindowsPCMProcessor.sanitizeSpeed(0.0), 1.0)
-        XCTAssertEqual(WindowsPCMProcessor.sanitizeSpeed(0.05), WindowsPCMProcessor.minimumSpeed)
-        XCTAssertEqual(WindowsPCMProcessor.sanitizeSpeed(12.0), WindowsPCMProcessor.maximumSpeed)
-
         let monoFormat = PlatformPCMFormat(sampleRate: 48000, channels: 1)
         let tone = SinePCMSource(sampleRate: 48000, channels: 1, frequency: 440, amplitude: 18000)
         let processor = WindowsPCMProcessor(format: monoFormat)

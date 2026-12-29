@@ -273,8 +273,7 @@ public struct PortablePDF {
     }
 
     private mutating func finishPage() -> Bool {
-        guard pages.count < layout.maximumPages else { return false }
-        let page = PortablePDFFile.deflated(commands, stores: stores)
+        guard pages.count < layout.maximumPages, let page = PlatformDeflate.compress(commands, stores: stores) else { return false }
         total += page.count
         pages.append(page)
         commands.removeAll(keepingCapacity: true)
@@ -323,10 +322,13 @@ public struct PortablePDF {
         descriptor += " /ItalicAngle \(number(typeface.italicAngle)) /Ascent \(number(typeface.ascent * 1000)) /Descent \(number(-typeface.descent * 1000))"
         descriptor += " /CapHeight \(number(typeface.capHeight * 1000)) /StemV 80 /FontFile2 \(first + 3) 0 R >>"
         file.object(first + 2, descriptor)
-        file.stream(first + 3, " /Length1 \(program.count)", compressed: PortablePDFFile.deflated(program, stores: stores))
+        guard let font = PlatformDeflate.compress(program, stores: stores) else { return false }
+        file.stream(first + 3, " /Length1 \(program.count)", compressed: font)
         let glyphs = typeface.codes.flatMap { [UInt8($0.glyph >> 8), UInt8($0.glyph & 0xFF)] }
-        file.stream(first + 4, "", compressed: PortablePDFFile.deflated(glyphs, stores: stores))
-        file.stream(first + 5, "", compressed: PortablePDFFile.deflated(Array(unicodeMap(typeface.codes).utf8), stores: stores))
+        guard let mapping = PlatformDeflate.compress(glyphs, stores: stores),
+              let unicode = PlatformDeflate.compress(Array(unicodeMap(typeface.codes).utf8), stores: stores) else { return false }
+        file.stream(first + 4, "", compressed: mapping)
+        file.stream(first + 5, "", compressed: unicode)
         return true
     }
 

@@ -5,7 +5,6 @@ import LoomCore
 import Colors
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -186,7 +185,7 @@ final class ProfileGiftOrbitDriver {
     private var refreshScheduled = false
     private let music = ProfileGiftMusic()
     private let musicSubscription = MetaDisposable()
-    private var musicPeerId: PeerId?
+    private var musicPeerId: EnginePeer.Id?
     private var giftsDisposable: Disposable?
     private var giftsContext: ProfileGiftsContext?
     private var context: (any AccountContextProtocol)?

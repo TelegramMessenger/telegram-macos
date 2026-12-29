@@ -8,10 +8,13 @@ parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--count", type=int, default=100_000, help="number of random inputs")
 parser.add_argument("--seed", type=int, default=1)
 args = parser.parse_args()
+if args.count < 0:
+    parser.error("--count must be non-negative")
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
-source = crate.parents[1] / "packages/LoomTelegramAPI/Sources/LoomTelegramAPI/TelegramPowerQueries.swift"
+revision = "c0a39f1f72a5c2862e5b8dc2a0fa7d7b20ec2cc7"
+source = "packages/LoomTelegramAPI/Sources/LoomTelegramAPI/TelegramPowerQueries.swift"
 rng = random.Random(args.seed)
 
 DRIVER = r'''
@@ -62,7 +65,7 @@ BUILDER
 }
 '''
 
-text = source.read_text(encoding="utf-8")
+text = subprocess.check_output(["git", "show", f"{revision}:{source}"], cwd=crate, encoding="utf-8")
 builder = text[text.index("public enum TelegramThreadTreeBuilder"):]
 builder = builder[: builder.index("\n}") + 2]
 (out / "driver.swift").write_text(DRIVER.replace("BUILDER", builder))
@@ -94,10 +97,18 @@ def run(binary, data, *options):
     return subprocess.run([binary, *options], input=data.encode(), stdout=subprocess.PIPE, check=True).stdout
 
 
+def answers(binary, data, count):
+    output = run(binary, data)
+    lines = output.splitlines()
+    if (output and not output.endswith(b"\n")) or len(lines) != count or b"" in lines:
+        raise SystemExit(f"{binary}: expected {count} complete answers, got {len(lines)} lines")
+    return lines
+
+
 cases = [case() for _ in range(args.count)]
 data = "".join(cases)
-swift, rust = (run(binary, data).split(b"\n")[:-1] for binary in [out / "swift", out / "target/release/examples/thread"])
-assert len(swift) == len(cases) == len(rust), (len(cases), len(swift), len(rust))
+binaries = [out / "swift", out / "target/release/examples/thread"]
+swift, rust = (answers(binary, data, len(cases)) for binary in binaries)
 differing = [index for index, (a, b) in enumerate(zip(swift, rust)) if a != b]
 trees = sum(line.startswith(b"[") for line in swift)
 print(f"seed {args.seed}: {len(cases)} inputs, {trees} with a tree, {len(differing)} differ")
@@ -107,6 +118,6 @@ for index in differing[:3]:
 for name, messages, depth in [("20 messages", 20, 4), ("200 messages", 200, 8), ("2,000 messages", 2000, 8)]:
     lines = [f"m{n} {'-' if n == 0 else f'm{(n - 1) // 3}'} {n}" for n in range(messages)]
     data = "\n".join([f"m0 {depth} 200 {messages}", *lines]) + "\n"
-    times = [run(binary, data, "time").decode().strip() for binary in [out / "swift", out / "target/release/examples/thread"]]
+    times = [run(binary, data, "time").decode().strip() for binary in binaries]
     print(f"{name}: swift {times[0]} us, rust {times[1]} us")
 raise SystemExit(1 if differing else 0)

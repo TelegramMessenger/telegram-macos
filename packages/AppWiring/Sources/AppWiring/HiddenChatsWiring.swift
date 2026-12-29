@@ -4,14 +4,12 @@ import PlatformServices
 import HTMLBubbles
 import GalleryUI
 import TelegramMedia
-import ChatListUI
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import HiddenChats
 import LoomUI
 import TelegramScreenBackend
-import TelegramUtils
 import InAppSettings
 import InputDataUI
 
@@ -291,6 +289,9 @@ private func scrubHiddenChatTraces(context: any AppAccountContext, peerIds: Set<
         exact.insert("pendingRequests2_\(described)")
         exact.insert("qrStudioLook_\(numeric)")
         prefixes.append("\(described)_confirm_paid_")
+        prefixes.append("\(described)_m_muted_")
+        prefixes.append("\(described)_monoforum_state_")
+        prefixes.append("pendingRequests2_\(described)_")
         prefixes.append("\(described)_kConfirmWebApp")
         prefixes.append("_biometric_bot_\(numeric)_")
         suffixed.append((prefix: "wk2_bot_access_", suffix: "_\(numeric)"))

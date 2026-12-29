@@ -20,13 +20,17 @@ pub fn normalized_language(language: &str) -> Option<String> {
     }
     let normalized = language.to_lowercase();
     let label = normalized.strip_prefix("diff-");
-    let grammar = match label.unwrap_or(&normalized) {
+    let name = label.unwrap_or(&normalized);
+    let grammar = match name {
         "c++" => "cpp",
         "c#" => "csharp",
         "f#" => "fsharp",
         label => label,
     };
     SUPPORTED.binary_search(&grammar).ok()?;
+    if grammar == name {
+        return Some(normalized);
+    }
     Some(if label.is_some() { format!("diff-{grammar}") } else { grammar.to_owned() })
 }
 

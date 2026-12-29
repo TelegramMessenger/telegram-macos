@@ -1,21 +1,13 @@
 import CallsUI
-import FeatureNavigation
 import LoomUI
 import Foundation
 import InputDataUI
-import PremiumUI
 import QrStudioUI
 import SettingsUI
 import StarsUI
 import SwiftSignalKit
-import TelegramTheme
 import TelegramCore
 import TelegramLinks
-import ChatListUI
-import ChatModeTypes
-import PlatformServices
-import Postbox
-import TelegramEngineBackend
 import TelegramUtils
 
 private func notificationCategoryFocus(_ row: String?) -> String {
@@ -137,8 +129,8 @@ extension LinkResolver {
                 DispatchQueue.main.async { account?.focusSearch(animated: true) }
             })
         case let .business(subSection):
-            LoomScreens.open("premium.boarding", context: context, state: ["sourceName": "businessStandalone"],
-                native: ["focus": (subSection == .do_not_hide_ads ? PremiumBoardingEntryTag.toggleAds : nil) as Any], presentation: .push, navigation: navigation)
+            LoomScreens.open("premium.boarding", context: context,
+                state: ["sourceName": "businessStandalone", "focus": .string(subSection == .do_not_hide_ads ? "toggle_ads" : "")], presentation: .push, navigation: navigation)
         case .stars(nil): context.showStars(in: window)
         case .stars(.top_up): context.showStars(.buy(), in: window)
         case .stars(.stats): return page("monetization.stars", native: ["peerId": context.peerId])

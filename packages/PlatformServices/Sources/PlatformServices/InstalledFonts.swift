@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public final class InstalledFonts: PlatformFonts {
     struct Face {
@@ -7,20 +8,15 @@ public final class InstalledFonts: PlatformFonts {
         let hasOutlines: Bool
     }
 
-    private struct Place: Hashable {
-        let path: String
-        let face: Int
-    }
-
     private static let emojiName = "AppleColorEmoji"
     private let directories: [String]
     private let emojiFamilies: [String]
     private let textFamilies: [String]
     private let fallbackFamilies: [String]
     private let lock = NSLock()
-    private var places: [String: Place]?
+    private var catalog: (handle: OpenTypeHandle, emojiPlaces: [UInt64])?
     private var listed: [Face] = []
-    private var fonts: [Place: OpenTypeFont?] = [:]
+    private var fonts: [PlatformFontFile: OpenTypeFont?] = [:]
 
     public init(directories: [String], emoji: [String], text: [String], fallbacks: [String] = []) {
         (self.directories, emojiFamilies, textFamilies, fallbackFamilies) = (directories, emoji, text, fallbacks)
@@ -29,8 +25,8 @@ public final class InstalledFonts: PlatformFonts {
     public func typeface(named name: String?, size: CGFloat) -> PlatformTypeface {
         let isEmoji = name == Self.emojiName
         let (text, emoji) = lock.withLock { () -> (Typeface.Source?, Typeface.Source?) in
-            let places = installed(), others = places.keys.filter { $0.lowercased().contains("emoji") }.sorted()
-            return (source((isEmoji ? [] : [name].compactMap { $0 }) + textFamilies), source(emojiFamilies + others))
+            installed()
+            return (source((isEmoji ? [] : [name].compactMap { $0 }) + textFamilies), source(emojiFamilies) ?? (catalog?.emojiPlaces ?? []).lazy.compactMap { self.font(at: self.listed[Int($0)].file) }.first.map { (Self.emojiName, $0) })
         }
         guard let font = (isEmoji ? emoji : text ?? emoji)?.font else { return Platform.headless().fonts.typeface(named: name, size: size) }
         let fallbacks = fallbackFamilies.lazy.compactMap { [self] family in lock.withLock { source([family]) } }
@@ -39,41 +35,45 @@ public final class InstalledFonts: PlatformFonts {
 
     func installedFaces() -> [Face] {
         lock.withLock {
-            _ = installed()
+            installed()
             return listed
         }
     }
 
     private func source(_ names: [String]) -> Typeface.Source? {
-        let places = installed()
-        return names.lazy.compactMap { name in places[name].flatMap(self.font).map { (name, $0) } }.first
+        guard let catalog else { return nil }
+        return names.lazy.compactMap { [self] name -> Typeface.Source? in
+            let input = Array(name.decomposedStringWithCanonicalMapping.utf8); var index: UInt64 = .max
+            guard telegram_installed_fonts_named(catalog.handle.id, input, input.count, &index, 8) == TELEGRAM_RUST_DONE, index < UInt64(listed.count) else { return nil }
+            return font(at: listed[Int(index)].file).map { (name, $0) }
+        }.first
     }
 
-    private func font(at place: Place) -> OpenTypeFont? {
+    private func font(at place: PlatformFontFile) -> OpenTypeFont? {
         if let font = fonts[place] { return font }
         let faces = Self.faces(place.path), font = faces.indices.contains(place.face) ? OpenTypeFont(faces[place.face]) : nil
         fonts[place] = .some(font)
         return font
     }
 
-    private func installed() -> [String: Place] {
-        if let places { return places }
-        var regular: [String: Place] = [:], styled: [String: Place] = [:], all: [Face] = []
+    private func installed() {
+        guard catalog == nil else { return }
+        var all: [Face] = []
         for directory in directories {
             for file in ((try? FileManager.default.subpathsOfDirectory(atPath: directory)) ?? []).sorted() where ["ttf", "otf", "ttc", "otc"].contains((file as NSString).pathExtension.lowercased()) {
                 for (index, face) in Self.faces(directory + "/" + file).enumerated() {
-                    let place = Place(path: directory + "/" + file, face: index), names = face.names
-                    let isStyled = names.style.contains { style in ["Bold", "Italic", "Oblique"].contains { style.contains($0) } }
-                    for name in names.family { if isStyled { styled[name] = styled[name] ?? place } else { regular[name] = regular[name] ?? place } }
-                    for name in names.postScript { regular[name] = regular[name] ?? place }
-                    all.append(Face(file: PlatformFontFile(path: place.path, face: index), names: names, hasOutlines: face.has("glyf")))
+                    all.append(Face(file: PlatformFontFile(path: directory + "/" + file, face: index), names: face.names, hasOutlines: face.has("glyf")))
                 }
             }
         }
-        let found = regular.merging(styled) { place, _ in place }
-        places = found
+        func wire(_ values: [String]) -> [UInt8] { OpenTypeCodec.u32(UInt32(values.count)) + values.flatMap { value in let bytes = Array(value.decomposedStringWithCanonicalMapping.utf8); return OpenTypeCodec.u32(UInt32(bytes.count)) + bytes } }
+        let order = Set(all.flatMap { $0.names.family + $0.names.postScript }).filter { $0.lowercased().contains("emoji") }.sorted()
+        let input = OpenTypeCodec.u32(UInt32(all.count)) + all.flatMap { wire($0.names.family) + OpenTypeCodec.u32($0.names.style.contains { style in ["Bold", "Italic", "Oblique"].contains { style.contains($0) } } ? 1 : 0) + wire($0.names.postScript) } + wire(order)
+        let answer = telegram_installed_fonts_open(0, input, input.count)
         listed = all
-        return found
+        guard answer.state == TELEGRAM_RUST_DONE else { return }
+        let handle = OpenTypeHandle(answer.id); var indices = [UInt64](repeating: 0, count: answer.length)
+        if telegram_installed_fonts_emoji(answer.id, [], 0, &indices, indices.count * 8) == TELEGRAM_RUST_DONE { catalog = (handle, indices.filter { $0 < UInt64(all.count) }) }
     }
 
     static func faces(_ path: String, files: PlatformRegularFiles = PlatformRegularFiles()) -> [OpenTypeFace] {

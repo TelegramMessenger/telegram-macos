@@ -52,9 +52,7 @@ extension ChatController {
            user.restrictionText(context.contentSettings) == nil {
             facts["botForum"] = .record(["managedByUser": .bool(botInfo.flags.contains(.forumManagedByUser))])
             actions["search"] = { [weak self] in
-                self?.chatInteraction.update { current in
-                    current.updatedSearchMode(.init(inSearch: true))
-                }
+                self?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
                 self?.genericView.header.applySearchResponder()
             }
             actions["createTopic"] = { [weak self] in
@@ -261,8 +259,7 @@ extension ChatController {
                 guard let self, self.navigationController?.controller === self.page else { return }
                 self.openPeerInfoFromHeader()
             }), true, analyticsContext: chatInteraction.captureAnalyticsContext(sourcePeerId: peerId))
-        } else if chatInteraction.mode == .history, chatInteraction.peerId != chatInteraction.interactionContext.peerId,
-                  let peer = chatInteraction.presentation.mainPeer, let large = peer.largeProfileImage {
+        } else if let peer = headerVideoPeer, let large = peer.largeProfileImage {
             chatInteraction.interactionContext.openGallery(.photos(peer.id, stableId: large.resource.id.stringRepresentation), from: bubbles)
         } else {
             openPeerInfoFromHeader()

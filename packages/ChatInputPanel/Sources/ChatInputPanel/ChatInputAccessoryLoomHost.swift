@@ -38,7 +38,7 @@ final class ChatInputAccessoryProvider {
 
     private weak var chatInteraction: ChatInteraction?
     let nodeReady = Promise<Bool>()
-    private lazy var policy = ChatInputDocumentKinds.document("chat.input.accessory.policy").map { LoomRuntime(document: $0, trust: .app) }
+    private lazy var policy = ChatInputDocumentKinds.document("chat.input.accessory.policy").map { LoomRule(document: $0, trust: .app) }
     private var visibility: (mode: String, visible: Bool)?
     private var publication: ChatInputAccessoryResolution?
     private var lastMeasurementWidth: CGFloat?
@@ -140,8 +140,8 @@ final class ChatInputAccessoryProvider {
         guard publication?.model != nil, let chatInteraction else { return false }
         let mode = ChatInputView.stateKind(chatInteraction.presentation.state)
         if let visibility, visibility.mode == mode { return visibility.visible }
-        guard let policy, policy.handle("accessoryVisibility", [.string(mode)]) else { return false }
-        let visible = policy.value(of: "output") == .bool(true)
+        guard let output = policy?.run("accessoryVisibility", [.string(mode)], reading: "output") else { return false }
+        let visible = output == .bool(true)
         visibility = (mode, visible)
         return visible
     }

@@ -1,0 +1,4 @@
+ZStack {
+    Rect().background(.accent).frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("spin")
+    Rect().background(.accent).frame(width: 20, height: 20).id("still")
+}

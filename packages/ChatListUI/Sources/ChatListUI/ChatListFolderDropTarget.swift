@@ -8,7 +8,7 @@ public final class ChatListFolderDropTarget: PlatformDropHandler {
 
     public init(context: any AccountContextProtocol, view: LoomView, scrollId: String, horizontal: Bool, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (ChatListFilter, NSRect)? = { nil }) {
         let filter: (Int32) -> ChatListFilter? = { id in
-            targets().first(where: { $0.0.folderSharingId == id })?.0
+            targets().first(where: { $0.0.folderId == id })?.0
         }
         let policy = ChatListFolderDropSurface.Policy(isFrozen: { context.isFrozen }, canScroll: {
             ChatListFolderDrop.canScroll($0, context: context)
@@ -22,15 +22,15 @@ public final class ChatListFolderDropTarget: PlatformDropHandler {
             return ChatListFolderDrop.perform(sender, context: context, filter: filter, destinationFrame: destination, completed: completed)
         })
         surface = ChatListFolderDropSurface(policy: policy, view: view, scrollId: scrollId, horizontal: horizontal, targets: {
-            targets().map { ($0.0.folderSharingId, $0.1, $0.2) }
+            targets().map { ($0.0.folderId, $0.1, $0.2) }
         }, appearance: appearance, selectionFrame: {
-            selectionFrame().map { ($0.0.folderSharingId, $0.1) }
+            selectionFrame().map { ($0.0.folderId, $0.1) }
         })
     }
 
     static func stripTargets(_ tabs: [ChatListFilter], in view: LoomView) -> [(ChatListFilter, String, [String])] {
         return tabs.map { filter in
-            let id = String(filter.folderSharingId)
+            let id = String(filter.folderId)
             return (filter, "folder." + id, ["folder.title." + id, "folder.badge." + id].filter { view.pageRect(id: $0) != nil })
         }
     }

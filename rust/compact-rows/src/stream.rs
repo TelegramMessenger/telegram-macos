@@ -76,6 +76,7 @@ struct Track {
 }
 
 fn utf16_len(text: &str) -> i64 {
+    if text.is_ascii() { return text.len() as i64; }
     text.bytes()
         .map(|b| match b {
             0x80..=0xbf => 0,
@@ -96,6 +97,24 @@ fn reusable_prefix(old: &str, new: &str) -> usize {
         start -= 1;
     }
     start
+}
+
+pub fn prefix_and_length(old: &str, new: &str) -> (i64, i64) {
+    let start = reusable_prefix(old, new);
+    let base = utf16_len(&new[..start]);
+    let tail = &new[start..];
+    let prefix = base + old[start..].encode_utf16().zip(tail.encode_utf16()).take_while(|(a,b)| a == b).count() as i64;
+    (prefix, base + utf16_len(tail))
+}
+
+pub fn map_prefix(old_len: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if output.len() != 16 || input.len() > i64::MAX as usize { return false; }
+    let Some((old,new)) = usize::try_from(old_len).ok().and_then(|n| input.split_at_checked(n)) else { return false; };
+    let (Ok(old), Ok(new)) = (std::str::from_utf8(old), std::str::from_utf8(new)) else { return false; };
+    let (prefix,len)=prefix_and_length(old,new);
+    output[..8].copy_from_slice(&prefix.to_le_bytes());
+    output[8..].copy_from_slice(&len.to_le_bytes());
+    true
 }
 
 #[derive(Default)]

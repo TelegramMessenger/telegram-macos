@@ -1,4 +1,5 @@
 import text
+import amounts from "telegram:amounts"
 import counts from "telegram:counts"
 import rights from "telegram:rights"
 import "./peer.info.identity.loom"
@@ -220,7 +221,7 @@ func affiliateTerms(d) {
         : months < 12 ? l10nPlural("Timer.Months", months) : l10nPlural("Timer.Years", floor(months / 12))
     let whole = floor(d.commission / 10)
     let tenth = d.commission - whole * 10
-    return str(whole) + (tenth == 0 ? "" : "." + str(tenth)) + "%, " + term
+    return str(whole) + (tenth == 0 ? "" : amounts.decimalSeparator() + str(tenth)) + "%, " + term
 }
 
 func blockTitle(d) = l10n(d.bot ? (d.blocked ? "PeerInfo.RestartBot" : "PeerInfo.StopBot") : d.blocked ? "PeerInfo.UnblockUser" : "PeerInfo.BlockUser")

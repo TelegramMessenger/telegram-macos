@@ -1,6 +1,5 @@
 import Dispatch
 import Foundation
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 
@@ -21,7 +20,7 @@ public final class AnalyticsContext {
         return privacy != .ordinary || scope?.isExcluded == true
     }
 
-    public func restricting(peerId: PeerId) -> AnalyticsContext {
+    public func restricting(peerId: EnginePeer.Id) -> AnalyticsContext {
         guard let analytics = analytics else { return self }
         let destination = AnalyticsPrivacy(peerId: peerId)
         return AnalyticsContext(analytics: analytics, privacy: isExcluded ? privacy : destination, scope: scope)
@@ -149,7 +148,7 @@ public final class AnalyticsDecision {
 }
 
 extension AnalyticsPrivacy {
-    init(peerId: PeerId) {
+    init(peerId: EnginePeer.Id) {
         switch peerId.namespace {
         case Namespaces.Peer.SecretChat:
             self = .excluded
@@ -166,11 +165,11 @@ public extension Analytics {
         return AnalyticsContext(analytics: self, privacy: .unresolved, scope: nil)
     }
 
-    func privacyContext(peerId: PeerId) -> AnalyticsContext {
+    func privacyContext(peerId: EnginePeer.Id) -> AnalyticsContext {
         return AnalyticsContext(analytics: self, privacy: AnalyticsPrivacy(peerId: peerId), scope: nil)
     }
 
-    func captureContext(engine: TelegramEngine, peerId: PeerId, inherited: AnalyticsContext? = nil) -> AnalyticsContext {
+    func captureContext(engine: TelegramEngine, peerId: EnginePeer.Id, inherited: AnalyticsContext? = nil) -> AnalyticsContext {
         return captureContext(owner: engine.account, privacy: AnalyticsPrivacy(peerId: peerId), inherited: inherited)
     }
 }

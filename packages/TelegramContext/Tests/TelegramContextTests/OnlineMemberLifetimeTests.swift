@@ -1,5 +1,5 @@
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 import XCTest
 @testable import TelegramContext
 
@@ -8,14 +8,14 @@ final class OnlineMemberLifetimeTests: XCTestCase {
         Queue.mainQueue().sync {
             let owner = PeerChannelMembersOnlineContexts()
             let values = ValuePipe<Int32>()
-            let first = owner.subscribe(peerId: PeerId(1), request: values.signal()) { count in
+            let first = owner.subscribe(peerId: EnginePeer.Id(1), request: values.signal()) { count in
                 if count == 1 { values.putNext(2) }
             }
             var received: [Int32] = []
-            let second = owner.subscribe(peerId: PeerId(1), request: .never()) { received.append($0) }
+            let second = owner.subscribe(peerId: EnginePeer.Id(1), request: .never()) { received.append($0) }
             values.putNext(1)
             XCTAssertEqual(received, [0, 2])
-            let late = owner.subscribe(peerId: PeerId(1), request: .never()) { XCTAssertEqual($0, 2) }
+            let late = owner.subscribe(peerId: EnginePeer.Id(1), request: .never()) { XCTAssertEqual($0, 2) }
             late.dispose()
             values.putNext(2)
             XCTAssertEqual(received, [0, 2, 2])
@@ -31,7 +31,7 @@ final class OnlineMemberLifetimeTests: XCTestCase {
         var token: Disposable?
         var seen: [Int32] = []
         Queue.mainQueue().sync {
-            token = owner.subscribe(peerId: PeerId(1), request: values.signal()) { seen.append($0) }
+            token = owner.subscribe(peerId: EnginePeer.Id(1), request: values.signal()) { seen.append($0) }
             let sent = DispatchSemaphore(value: 0)
             DispatchQueue.global().async {
                 values.putNext(1)
@@ -48,7 +48,7 @@ final class OnlineMemberLifetimeTests: XCTestCase {
         }
         wait(for: [drained], timeout: 2)
         Queue.mainQueue().sync {
-            let late = owner.subscribe(peerId: PeerId(1), request: .never()) { seen.append($0) }
+            let late = owner.subscribe(peerId: EnginePeer.Id(1), request: .never()) { seen.append($0) }
             XCTAssertEqual(seen, [0, 2, 3, 4, 4])
             late.dispose()
             token?.dispose()
@@ -60,9 +60,9 @@ final class OnlineMemberLifetimeTests: XCTestCase {
             let owner = PeerChannelMembersOnlineContexts()
             let values = ValuePipe<Int32>()
             var second: Disposable?
-            let first = owner.subscribe(peerId: PeerId(1), request: values.signal()) { _ in second?.dispose() }
+            let first = owner.subscribe(peerId: EnginePeer.Id(1), request: values.signal()) { _ in second?.dispose() }
             var received: [Int32] = []
-            second = owner.subscribe(peerId: PeerId(1), request: .never()) { received.append($0) }
+            second = owner.subscribe(peerId: EnginePeer.Id(1), request: .never()) { received.append($0) }
             values.putNext(1)
             values.putNext(2)
             XCTAssertEqual(received, [0])
@@ -76,7 +76,7 @@ final class OnlineMemberLifetimeTests: XCTestCase {
         }
         Queue.mainQueue().sync {
             let owner = PeerChannelMembersOnlineContexts()
-            let first = owner.subscribe(peerId: PeerId(1), request: .never()) { _ in }
+            let first = owner.subscribe(peerId: EnginePeer.Id(1), request: .never()) { _ in }
             let count = 256
             func measureReaders() -> Int {
                 weak var last: Reader?
@@ -86,7 +86,7 @@ final class OnlineMemberLifetimeTests: XCTestCase {
                 for _ in 0..<count {
                     let reader = Reader()
                     last = reader
-                    subscriptions.append(owner.subscribe(peerId: PeerId(1), request: .never()) { reader.count = $0 })
+                    subscriptions.append(owner.subscribe(peerId: EnginePeer.Id(1), request: .never()) { reader.count = $0 })
                 }
                 let after = liveBlocks()
                 XCTAssertNotNil(last)
@@ -108,10 +108,10 @@ final class OnlineMemberLifetimeTests: XCTestCase {
         var live: Disposable?
         var received: [Int32] = []
         Queue.mainQueue().sync {
-            let closed = owner.subscribe(peerId: PeerId(1), request: values.signal(), updated: {
+            let closed = owner.subscribe(peerId: EnginePeer.Id(1), request: values.signal(), updated: {
                 XCTAssertEqual($0, 0)
             })
-            live = owner.subscribe(peerId: PeerId(1), request: .never(), updated: { count in
+            live = owner.subscribe(peerId: EnginePeer.Id(1), request: .never(), updated: { count in
                 XCTAssertTrue(Thread.isMainThread)
                 received.append(count)
                 if count == 42 { delivered.fulfill() }
@@ -130,7 +130,7 @@ final class OnlineMemberLifetimeTests: XCTestCase {
             Queue.mainQueue().sync {
                 XCTAssertEqual(received, [0, 42])
                 var replay: [Int32] = []
-                let late = owner.subscribe(peerId: PeerId(1), request: .never(), updated: { replay.append($0) })
+                let late = owner.subscribe(peerId: EnginePeer.Id(1), request: .never(), updated: { replay.append($0) })
                 XCTAssertEqual(replay, [42])
                 late.dispose()
                 live?.dispose()
@@ -145,7 +145,7 @@ final class OnlineMemberLifetimeTests: XCTestCase {
                 return ActionDisposable { cancellations += 1 }
             }
             var owner: PeerChannelMembersOnlineContexts? = PeerChannelMembersOnlineContexts()
-            let subscription = owner!.subscribe(peerId: PeerId(1), request: request, updated: { _ in })
+            let subscription = owner!.subscribe(peerId: EnginePeer.Id(1), request: request, updated: { _ in })
             XCTAssertEqual(cancellations, 0)
             owner = nil
             XCTAssertEqual(cancellations, 1)
@@ -169,7 +169,7 @@ final class OnlineMemberLifetimeTests: XCTestCase {
                 let owner = PeerChannelMembersOnlineContexts()
                 retained = owner
                 for _ in 0..<3 {
-                    let subscription = owner.subscribe(peerId: PeerId(2), request: request, updated: { values.append($0) })
+                    let subscription = owner.subscribe(peerId: EnginePeer.Id(2), request: request, updated: { values.append($0) })
                     subscription.dispose()
                     XCTAssertEqual(cancellations, 0)
                 }

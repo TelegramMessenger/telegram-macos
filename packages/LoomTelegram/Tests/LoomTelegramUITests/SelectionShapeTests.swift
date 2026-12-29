@@ -91,21 +91,17 @@ final class SelectionShapeTests: WindowTestCase {
     }
 
     func testSelectionLayerHasNoImplicitAnimation() throws {
-        let source = """
-        Screen {
-            Footer(text: "First words here\\nSecond part with a link end", selectable: true)
-        }
-        """
-        let view = try testView(source)
+        let view = try testView(uiFixture("selectable-footer"))
         mountWindow(view, titled: true)
         view.updateNow()
-        var footer: Element?
-        view.runtime.root.forEachDescendant { if footer == nil, $0.kind == .text, $0.style.text.hasPrefix("First") { footer = $0 } }
-        let e = try XCTUnwrap(footer)
-        view.setTextSelection(e, NSRange(location: 0, length: 20))
-        let layer = try XCTUnwrap(e.renderObject as? TextLayer)
-        XCTAssertNotNil(layer.selection)
+        let target = try text(view, prefix: "First")
+        view.setTextSelection(target, NSRange(location: 0, length: 20))
+        let mark = try XCTUnwrap(view.rustPage?.selectionMark)
+        XCTAssertNotNil(mark.path)
+        let layer = try XCTUnwrap(mark.superlayer)
+        XCTAssertEqual(try drawnSelection(view, target), NSRange(location: 0, length: 20))
         for key in ["contents", "path", "frame", "bounds", "position", "opacity"] {
+            XCTAssertTrue(mark.action(forKey: key) is NSNull, key)
             XCTAssertTrue(layer.action(forKey: key) is NSNull, key)
             for sub in layer.sublayers ?? [] { XCTAssertTrue(sub.action(forKey: key) is NSNull || sub.action(forKey: key) == nil, key) }
         }

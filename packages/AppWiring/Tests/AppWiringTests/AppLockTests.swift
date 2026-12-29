@@ -1,7 +1,5 @@
 import Foundation
 import InputDataUI
-import LoomSignalBridge
-import LoomUI
 import PlatformServices
 import Postbox
 import Strings

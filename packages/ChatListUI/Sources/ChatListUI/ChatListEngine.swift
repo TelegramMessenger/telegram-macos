@@ -29,22 +29,20 @@ extension TelegramEngine {
     }
 
     func chatListConfiguration() -> Signal<AppConfiguration, NoError> {
-        account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration]) |> map {
-            $0.values[PreferencesKeys.appConfiguration]?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
-        }
+        data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
     }
 
     func chatListBirthdays(_ birthdays: [PeerId: TelegramBirthday], dismissed: [String]) -> Signal<[UIChatListBirthday], NoError> {
-        account.postbox.transaction { transaction in
-            guard !dismissed.contains(ServerProvidedSuggestion.todayBirthdays.id) else { return [] }
-            return birthdays.compactMap { id, birthday in
-                transaction.getPeer(id).map { UIChatListBirthday(birthday: birthday, peer: .init($0)) }
+        guard !dismissed.contains(ServerProvidedSuggestion.todayBirthdays.id) else { return .single([]) }
+        return data.get(EngineDataMap(birthdays.keys.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { peers in
+            birthdays.compactMap { id, birthday in
+                (peers[id] ?? nil).map { UIChatListBirthday(birthday: birthday, peer: $0) }
             }
         }
     }
 
     func chatListActivities() -> Signal<PeerListState.InputActivities, NoError> {
-        let postbox = account.postbox
+        let data = data
         let previousPeerCache = Atomic<[PeerId: Peer]>(value: [:])
         let previousActivities = Atomic<PeerListState.InputActivities?>(value: nil)
         return account.allPeerInputActivities()
@@ -66,12 +64,12 @@ extension TelegramEngine {
                     }
                 }
                 if foundAllPeers { return .single(cachedResult) }
-                return postbox.transaction { transaction in
+                return data.get(EngineDataMap(Set(activitiesByPeerId.values.joined().map(\.0)).map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { peers in
                     var result: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [:]
                     var peerCache: [PeerId: Peer] = [:]
                     for (chatPeerId, activities) in activitiesByPeerId {
                         result[chatPeerId] = activities.compactMap { peerId, activity in
-                            guard let peer = transaction.getPeer(peerId) else { return nil }
+                            guard let peer = (peers[peerId] ?? nil)?._asPeer() else { return nil }
                             peerCache[peerId] = peer
                             return .init(peer, activity)
                         }

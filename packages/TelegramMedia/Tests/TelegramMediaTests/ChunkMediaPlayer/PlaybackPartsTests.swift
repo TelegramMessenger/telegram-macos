@@ -2,18 +2,18 @@ import AccountTestSupport
 import MediaDecodeXPC
 import MediaPlayerCore
 import PlatformServices
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import XCTest
 @testable import TelegramMedia
 
 final class PlaybackPartsTests: XCTestCase {
-    private var files: [TempBoxFile] = []
-    override func tearDown() { files.forEach { TempBox.shared.dispose($0) }; files.removeAll(); super.tearDown() }
+    private var files: [EngineTempBoxFile] = []
+    override func tearDown() { files.forEach { EngineTempBox.shared.dispose($0) }; files.removeAll(); super.tearDown() }
 
     private func part(_ start: Double, _ end: Double, clipped: Double? = nil) -> ChunkMediaPlayerPart {
         ensureTestTempBox()
-        let file = TempBox.shared.tempFile(fileName: UUID().uuidString); files.append(file)
+        let file = EngineTempBox.shared.tempFile(fileName: UUID().uuidString); files.append(file)
         return ChunkMediaPlayerPart(startTime: start, clippedStartTime: clipped, endTime: end, content: .init(file: file), codecName: "h264", offsetTime: start)
     }
 

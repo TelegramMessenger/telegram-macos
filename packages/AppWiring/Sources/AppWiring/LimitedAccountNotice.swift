@@ -3,7 +3,6 @@ import InputDataUI
 import Localization
 import PlatformServices
 import SwiftSignalKit
-import TelegramContext
 
 func showLimitedAccountNotices(_ events: Signal<Void, NoError>, in window: PlatformWindow, isAllowed: @escaping () -> Bool, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) -> Disposable {
     var next: TimeInterval = 0

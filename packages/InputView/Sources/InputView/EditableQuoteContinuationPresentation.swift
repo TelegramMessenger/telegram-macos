@@ -11,14 +11,11 @@ enum EditableQuoteContinuationPresentation {
         let previous = Int(text.character(at: previousIndex))
         let next: Value = selection.location < text.length ? .int(Int(text.character(at: selection.location))) : .null
         let quote = originalValue(storage.attribute(TextInputAttributes.quote, at: previousIndex, effectiveRange: nil)) as? TextInputTextQuoteAttribute
-        guard runtime.handle("resolveContinuation", [.int(selection.length), .int(previous), next, .bool(quote != nil)]),
-              runtime.value(of: "continuesQuote")?.isTruthy == true else { return nil }
-        return quote
+        let args: [Value] = [.int(selection.length), .int(previous), next, .bool(quote != nil)]
+        return runtime.run("resolveContinuation", args, reading: "continuesQuote")?.isTruthy == true ? quote : nil
     }
 
     static func appliesPendingQuote(at location: Int, selection: NSRange) -> Bool {
-        guard let runtime,
-              runtime.handle("resolvePendingQuote", [.int(location), .int(selection.location), .int(selection.length)]) else { return false }
-        return runtime.value(of: "appliesQuote")?.isTruthy == true
+        runtime?.run("resolvePendingQuote", [.int(location), .int(selection.location), .int(selection.length)], reading: "appliesQuote")?.isTruthy == true
     }
 }

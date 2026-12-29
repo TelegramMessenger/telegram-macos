@@ -1,7 +1,6 @@
 import Foundation; import PlatformServices
 import HostedRows
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramContext
@@ -133,8 +132,8 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         return legacyActionIds.isEmpty || rows.allSatisfy { $0 is PersonalChannelRowItem || $0 is UnofficialWarningItem }
     }
 
-    var avatarPeer: Peer? {
-        communityRow?.peer ?? rows.lazy.compactMap { ($0 as? PersonalChannelRowItem)?.peer._asPeer() }.first
+    var avatarPeer: EnginePeer? {
+        communityRow?.peer ?? rows.lazy.compactMap { ($0 as? PersonalChannelRowItem)?.peer }.first
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {

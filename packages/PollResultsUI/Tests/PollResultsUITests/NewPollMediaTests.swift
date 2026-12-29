@@ -17,6 +17,19 @@ final class NewPollMediaTests: XCTestCase {
         XCTAssertFalse(NewPollMedia.cloud(map).hasThumbnail)
     }
 
+    func testARefusedChecklistEditComesBackWithWhatWasTyped() {
+        let server: LoomRecord = ["title": "Trip", "tasks": .list([["text": "Pack", "taskId": 1], ["text": "Added by a friend", "taskId": 3]])]
+        let typed: LoomRecord = ["title": "Trip to Rome", "tasks": .list([["text": "Pack", "taskId": 1], ["text": "Tickets"]])]
+        func texts(_ record: LoomRecord) -> [String] {
+            (record["tasks"]?.asList ?? []).compactMap { guard case let .record(task) = $0 else { return nil }; return task["text"]?.asString }
+        }
+        let edit = ChecklistScreen.restored(server, kept: typed, opened: [1, 2], appends: false)
+        XCTAssertEqual(edit["title"]?.asString, "Trip to Rome")
+        XCTAssertEqual(texts(edit), ["Pack", "Tickets", "Added by a friend"])
+        let appended = ChecklistScreen.restored(server, kept: ["title": "Trip", "tasks": .list([["text": "Tickets"]])], opened: [1], appends: true)
+        XCTAssertEqual(texts(appended), ["Pack", "Added by a friend", "Tickets"])
+    }
+
     func testNewTasksOfAChecklistGetIdsThatNobodyUses() {
         let tasks: [Value] = [["text": "Pack", "taskId": 3], ["text": "Tickets"], ["text": "Water", "taskId": 9]]
         func ids(_ tasks: [Value], _ current: [Int32], appends: Bool = false) -> [Int32] { ChecklistScreen.items(tasks, opened: [3, 5, 9], current: current.map { .init(text: "", entities: [], id: $0) }, appends: appends).map(\.id) }

@@ -40,7 +40,7 @@ final class StartFolder {
         let owned = Self.isOwn(folder)
         if owned {
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
-            guard performPendingLocalWipe(rootPath: folder.path, keeping: Self.kept, deleteDeviceKey: { _ in DatabaseKey.forget(in: folder, secrets: Platform.current.secrets) }) != .failed else { throw DatabaseKey.Failure.unerased }
+            try Self.finishErasing(folder, secrets: Platform.current.secrets, pagesIn: Self.isHome(folder) ? folder.deletingLastPathComponent() : nil)
             DispatchQueue.global(qos: .utility).async { _ = removeLocalWipeLeftovers(rootPath: folder.path) }
         }
         let temporary = folder.appendingPathComponent("temp/app")
@@ -65,7 +65,21 @@ final class StartFolder {
 
     static func isMarked(_ folder: URL) -> Bool { PlatformFiles.kind(folder.appendingPathComponent(own)) == .file }
 
-    static func isOwn(_ folder: URL) -> Bool { folder.standardizedFileURL.path == home.standardizedFileURL.path || isMarked(folder) }
+    static func isHome(_ folder: URL) -> Bool { folder.standardizedFileURL.path == home.standardizedFileURL.path }
+
+    static func isOwn(_ folder: URL) -> Bool { isHome(folder) || isMarked(folder) }
+
+    static func finishErasing(_ folder: URL, secrets: PlatformSecrets, pagesIn data: URL?, attempts: Int = 50) throws {
+        var left: Error?
+        if isLocalWipePending(rootPath: folder.path), let data {
+            do { try DataRemoval.removePages(in: data, attempts: attempts) } catch { left = error }
+        }
+        let wipe = performPendingLocalWipe(rootPath: folder.path, keeping: kept, keepsMarker: left != nil) { _ in DatabaseKey.forget(in: folder, secrets: secrets) }
+        guard wipe != .failed else { throw DatabaseKey.Failure.unerased }
+        guard let left else { return }
+        _ = removeLocalWipeLeftovers(rootPath: folder.path)
+        throw left
+    }
 
     func erase() -> Bool {
         guard Self.isOwn(url), writeLocalWipeMarker(rootPath: url.path) else { return false }
@@ -99,6 +113,12 @@ enum StartAccounts {
         _ = listCopy.restore()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: accessChallenge(key), encryptionParameters: encryption)
+        let wallpapers = "\(root)/\(ApiEnvironment.prefix)/Wallpapers", frames = "\(root)/\(ApiEnvironment.prefix)/lottie-animations"
+        [wallpapers, frames].forEach(manager.mediaBox.protect)
+        Queue.concurrentBackgroundQueue().after(MediaBox.migrationDelay) {
+            [wallpapers, frames].forEach { _ = MediaBoxContent.removeUnreadableFiles(inDirectory: $0) }
+            _ = MediaBoxContent.encryptPlainFiles(inDirectory: wallpapers)
+        }
         _ = manager.accountRecords().start(next: { _ in listCopy.store() })
         let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
         ApiEnvironment.systemDeviceModel = Platform.current.application.deviceModelName

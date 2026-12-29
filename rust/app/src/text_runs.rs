@@ -176,3 +176,7 @@ mod tests {
         assert!(!shared_links_ranges(4, &inp, &mut buf[..16]));
     }
 }
+
+pub fn emoji_ranges(length: u64, input: &[u8], output: &mut [u8]) -> bool {
+    telegram_text_runs::replacements::emoji_range_wire(length, input, output)
+}

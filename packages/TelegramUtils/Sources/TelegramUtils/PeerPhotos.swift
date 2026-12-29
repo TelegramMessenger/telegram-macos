@@ -46,7 +46,7 @@ public func peerPhotos(context: any AccountContextProtocol, peerId: PeerId, forc
     let initial = Signal<[TelegramPeerPhoto], NoError>.single(cached?.photos ?? [])
     if !force, let cached, cached.time > Date().timeIntervalSince1970 { return initial }
     let updated = combineLatest(
-        context.engine.peers.requestPeerPhotos(peerId: peerId),
+        context.engine.peers.requestPeerPhotos(peerId: peerId) |> `catch` { _ in .single(cached?.photos ?? []) },
         getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> take(1)
     ) |> delay(0.4, queue: .concurrentDefaultQueue()) |> map { photos, cachedData in
         updateCachedPeerPhotos(account: account, peerId: peerId, photos: photos, cachedData: cachedData)

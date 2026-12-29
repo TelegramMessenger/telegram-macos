@@ -10,7 +10,7 @@ func glassEvent(_ view: LoomView, _ type: NSEvent.EventType, _ p: CGPoint) -> NS
                        windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
 }
 
-final class GlassGroupTests: XCTestCase {
+final class GlassGroupTests: WindowTestCase {
     final class FakeGlass: LoomHostedGlass {
         let view = NSView()
         var updatedSizes: [CGSize] = []
@@ -68,12 +68,10 @@ final class GlassGroupTests: XCTestCase {
         }
     }
 
-    private var windows: [NSWindow] = []
     private var groups: [FakeGroup] = []
 
     override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
+        closeTestWindows(detach: true)
         groups = []
         super.tearDown()
     }
@@ -86,8 +84,7 @@ final class GlassGroupTests: XCTestCase {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.makeGlass = { _ in FakeGlass() }
         if grouping { context.makeGlassGroup = { [unowned self] spacing in let g = FakeGroup(spacing: spacing); self.groups.append(g); return g } }
-        let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: frame, rendersInitially: false)
+        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 300), rendersInitially: false)
         return mountTestView(view, windows: &windows, adoptingBacking: true)
     }
 
@@ -96,7 +93,7 @@ final class GlassGroupTests: XCTestCase {
     }
 
     private func groupSlot(_ view: LoomView, _ id: String = "group") throws -> LoomHostedGlassGroupSlot {
-        try XCTUnwrap(layer(view, id).surface?.glassGroup, id)
+        try XCTUnwrap(view.attachmentLayers(id: id).lazy.compactMap { $0.rustGlassLayer?.surface?.glassGroup }.first, id)
     }
 
     private func assertOrder(_ ids: [String], in view: LoomView, group id: String = "group") throws {
@@ -279,17 +276,14 @@ final class GlassGroupTests: XCTestCase {
         try assertOrder(["blending"], in: comp)
 
         groups.removeAll()
-        let toggle = try makeView("""
-        state middle = true
-        on toggleMiddle() { withAnimation(0.4) { middle = !middle } }
-        ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("a"); if middle { ZStack { Text("b") }.frame(width: 40, height: 40).glass(radius: 16).transition("grow|shrink/0.4").id("b") }; ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("c") }.glassGroup(spacing: 5).id("group")
-        """)
+        let toggle = try makeView(uiFixture("glass-toggle"))
         let oldB = try glass(toggle, "b")
         XCTAssertTrue(toggle.runtime.handle("toggleMiddle")); toggle.updateNow()
         XCTAssertNil(oldB.group)
         try assertOrder(["a", "c"], in: toggle)
         XCTAssertTrue(toggle.runtime.handle("toggleMiddle")); toggle.updateNow()
         try assertOrder(["a", "b", "c"], in: toggle)
+        XCTAssertEqual(try glass(toggle, "b").glass.view.alphaValue, 0, accuracy: 0.001)
 
         groups.removeAll()
         let reorder = try makeView("state items = [\"a\", \"b\", \"c\"]\nZStack { for item in items key item { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id(item) } }.glassGroup(spacing: 5).id(\"group\")")
@@ -302,18 +296,16 @@ final class GlassGroupTests: XCTestCase {
         XCTAssertTrue(try glass(reorder, "a") === rA)
         try assertOrder(["c", "a", "b"], in: reorder)
 
-        let paint = try makeView("""
-        state painted = true
-        ZStack { ZStack {}.frame(width: 60, height: 40).glass(radius: 16).id("child") }.frame(width: 120, height: 80).glass(radius: 20, appearance: "chrome").background(painted ? "accent" : "clear").cornerRadius(topLeading: 7, bottomTrailing: 10).gradient(colors: painted ? [] : ["accent", "red"]).glassGroup(spacing: 5).id("group")
-        """)
+        let paint = try makeView(uiFixture("glass-overlay-order"))
         let pGroup = try groupSlot(paint), pLayer = try XCTUnwrap(pGroup.layer), pTier = try XCTUnwrap(pGroup.tiers.first?.host.layer)
         for painted in [true, false, true] {
             paint.runtime.set("painted", .bool(painted)); paint.updateNow()
-            let layers = try XCTUnwrap(pLayer.sublayers)
+            XCTAssertTrue(try XCTUnwrap(pLayer.sublayers).contains { $0 === pTier })
+            let layers = paintLayers(paint, "group")
             let ti = try XCTUnwrap(layers.firstIndex { $0 === pTier })
             XCTAssertTrue(layers[..<ti].contains { $0 === (try? glass(paint, "group").layer) })
-            XCTAssertTrue(layers[..<ti].contains { painted ? ($0 is LoomBoxFillLayer) : ($0 is LoomGradientLayer) })
-            XCTAssertTrue(layers.dropFirst(ti + 1).first === (try layer(paint, "child")))
+            XCTAssertTrue(layers[..<ti].contains { painted ? ($0 as? CAShapeLayer)?.fillColor != nil : $0 is CAGradientLayer })
+            XCTAssertTrue(layers.dropFirst(ti + 1).first(where: { $0 is LoomLayer }) === (try layer(paint, "child")))
         }
 
         let sw = try makeView("state blend = false\nZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id(\"a\"); ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id(\"b\") }.glassGroup(spacing: blend ? 5 : 0).id(\"group\")")
@@ -358,7 +350,7 @@ final class GlassGroupTests: XCTestCase {
                 for j in 0..<3 {
                     let l = try layer(listView, "c\(i)-\(j)")
                     XCTAssertNotNil(l.surface?.hostedGlass)
-                    XCTAssertNotNil(listView.element(id: "t\(i)-\(j)")?.renderObject)
+                    XCTAssertNotNil(listView.attachmentLayer(id: "t\(i)-\(j)"))
                 }
             }
         }
@@ -389,12 +381,12 @@ final class GlassGroupTests: XCTestCase {
                     XCTAssertNil(l.animation(forKey: "appear"))
                     let gl = try layer(v, "g\(i)")
                     XCTAssertTrue(l.surface?.hostedGlass != nil || gl.surface?.hostedGlass != nil)
-                    XCTAssertNotNil(v.element(id: "t\(i)")?.renderObject)
+                    XCTAssertNotNil(v.attachmentLayer(id: "t\(i)"))
                 }
             }
             v.runtime.set("items", makeItems(210)); v.updateNow()
             v.scroll(sc, by: sc.contentSize.height - 300 - sc.scrollOffset.y); v.updateNow()
-            XCTAssertNotNil(v.element(id: "t209")?.renderObject)
+            XCTAssertNotNil(v.attachmentLayer(id: "t209"))
         }
         LoomHostedGlassSlot.lazyHostedGlass = wasLazy
 
@@ -464,10 +456,13 @@ final class GlassGroupTests: XCTestCase {
         """)
         let cG = try glass(ps, "centered"), oG = try glass(ps, "offset"), ph = try XCTUnwrap(cG.group?.group as? FakeGroup), ppt = try center(ps, "card")
         ps.mouseDown(with: glassEvent(ps, .leftMouseDown, ppt))
+        ps.rustPage?.flushPendingSync()
         XCTAssertEqual(ph.presses.count, 2)
-        let second = try XCTUnwrap(ph.presses.first { $0.glass == ObjectIdentifier(oG.glass) })
-        XCTAssertEqual(second.transform.m41, 0.1 * (oG.placed.midX - cG.placed.midX), accuracy: 0.000001)
+        let second = ph.presses.first { $0.glass == ObjectIdentifier(oG.glass) }
+        let offset = oG.placed.midX - cG.placed.midX
         ps.mouseUp(with: glassEvent(ps, .leftMouseUp, ppt))
+        ps.rustPage?.flushPendingSync()
+        XCTAssertEqual(try XCTUnwrap(second).transform.m41, 0.1 * offset, accuracy: 0.000001)
         XCTAssertEqual(ph.presses.count, 4)
 
         let nb = try makeView("ZStack { ZStack { ZStack {}.frame(width: 20, height: 20).glass(radius: 10).offsetX(28).id(\"offset\") }.frame(width: 120, height: 80).pressScale(1.1).onTap { }.id(\"card\") }.frame(width: 200, height: 100).glassGroup(spacing: 0).id(\"group\")")

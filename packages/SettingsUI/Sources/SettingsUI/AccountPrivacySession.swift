@@ -9,6 +9,7 @@ import InAppSettings
 import TelegramTheme
 import TelegramContext
 import InputDataUI
+import LockdownDialogs
 import LoomCore
 import LoomUI
 import LoomTelegram
@@ -227,6 +228,15 @@ final class PrivacyFollowUpPage: LoomBoundLibrary, LoomPageBackend {
             let view = call.origin as? LoomView
             HiddenChatsEntry.shared.updatePhrase(account: context.account, phrase: view?.secretField("hiddenchats.phrase").text ?? "",
                                                  repeated: view?.secretField("hiddenchats.repeat").text ?? "", change: change, reply: done)
+        case let .clearHistory(peerId, everyone):
+            let forEveryone = everyone == true, window = context.window, clear = localizedString("PeerInfo.Confirm.Clear")
+            backend.whenClearable(peerId, forEveryone: forEveryone, call) { id, title in
+                confirmLockdownDestructiveAction(for: window, title: clear, information: title, action: clear) { authorized in
+                    guard authorized else { return call.fail("denied") }
+                    _ = engine.messages.clearHistoryInteractively(peerId: id, threadId: nil, type: forEveryone ? .forEveryone : .forLocalPeer).startStandalone()
+                    call.reply()
+                }
+            }
         case let .applyTimer(seconds):
             guard let timeout = Int32(exactly: seconds) else { call.reply(false); return true }
             call.waiveTimeout()

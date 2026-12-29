@@ -5,8 +5,15 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
+extension WindowTestCase {
+    func sliderPaint(_ view: LoomView) throws -> (track: CALayer, fill: [CALayer], knob: CALayer) {
+        let parts = view.attachmentLayers(id: "slider")
+        return try (XCTUnwrap(parts.first), Array(parts.dropFirst().dropLast()), XCTUnwrap(parts.dropFirst().last))
+    }
+}
+
 final class VerticalSliderTests: WindowTestCase {
-    private static let volume = "ZStack(alignment: .topLeading) { Slider(value: $v, step: 0.1, vertical: true).tint(\"#0000ff\").background(\"#00ff00\").foreground(\"#ffffff\").borderColor(\"#ff0000\").offTint(\"#888888\").padding(h: 6, v: 11).frame(width: 30, height: 100) }.frame(width: 60, height: 140)"
+    private static let volume = "ZStack(alignment: .topLeading) { Slider(value: $v, step: 0.1, vertical: true).id(\"slider\").tint(\"#0000ff\").background(\"#00ff00\").foreground(\"#ffffff\").borderColor(\"#ff0000\").offTint(\"#888888\").padding(h: 6, v: 11).frame(width: 30, height: 100) }.frame(width: 60, height: 140)"
 
     private func makeView(_ source: String, value: Double = 0.8) throws -> LoomView {
         try mountTitled(testView("state v = \(value)\n" + source, 60, 140))
@@ -29,18 +36,18 @@ final class VerticalSliderTests: WindowTestCase {
 
     func testLaysOutLikeHorizontalSliderControl() throws {
         let view = try makeView(Self.volume)
-        let e = try firstElement(view, .slider)
-        let layer = try XCTUnwrap(e.renderObject as? BarLayer)
-        XCTAssertEqual(layer.bounds.size, CGSize(width: 30, height: 100))
+        let layer = try sliderPaint(view)
+        XCTAssertEqual(view.rect(of: try firstElement(view, .slider)).size, CGSize(width: 30, height: 100))
         XCTAssertEqual(layer.track.frame, CGRect(x: 13, y: 20, width: 4, height: 60))
         XCTAssertEqual(layer.track.cornerRadius, 2)
         XCTAssertEqual(layer.knob.frame, CGRect(x: 6, y: 23, width: 18, height: 18))
-        XCTAssertEqual(layer.fill.frame, CGRect(x: 13, y: 32, width: 4, height: 48))
+        let fill = try XCTUnwrap(layer.fill.first)
+        XCTAssertEqual(fill.frame, CGRect(x: 13, y: 32, width: 4, height: 48))
         XCTAssertEqual(layer.knob.cornerRadius, 9)
         XCTAssertEqual(layer.knob.borderWidth, 2)
         XCTAssertEqual(layer.knob.borderColor, LoomTheme.rgb(0xff0000))
         XCTAssertEqual(layer.knob.backgroundColor, LoomTheme.rgb(0xffffff))
-        XCTAssertEqual(layer.fill.backgroundColor, LoomTheme.rgb(0x0000ff))
+        XCTAssertEqual(fill.backgroundColor, LoomTheme.rgb(0x0000ff))
         XCTAssertEqual(layer.track.backgroundColor, LoomTheme.rgb(0x00ff00))
         XCTAssertEqual(layer.knob.shadowRadius, 5)
         XCTAssertEqual(layer.knob.shadowOffset, CGSize(width: 0, height: 2))
@@ -48,19 +55,22 @@ final class VerticalSliderTests: WindowTestCase {
         XCTAssertNil(layer.knob.contents)
 
         view.setAndUpdate("v", .double(0))
-        XCTAssertEqual(layer.knob.frame.minY, 71)
-        XCTAssertEqual(layer.fill.frame.height, 0)
-        XCTAssertEqual(layer.knob.borderColor, LoomTheme.rgb(0x888888), "the ring takes offTint at the minimum, as legacy's grayIcon border at 0")
+        let empty = try sliderPaint(view)
+        XCTAssertEqual(empty.knob.frame.minY, 71)
+        XCTAssertEqual(empty.fill.reduce(CGFloat.zero) { $0 + $1.frame.height }, 0)
+        XCTAssertEqual(empty.knob.borderColor, LoomTheme.rgb(0x888888), "the ring takes offTint at the minimum, as legacy's grayIcon border at 0")
 
         view.setAndUpdate("v", .double(1))
-        XCTAssertEqual(layer.knob.frame.minY, 11)
-        XCTAssertEqual(layer.fill.frame, CGRect(x: 13, y: 20, width: 4, height: 60))
+        let full = try sliderPaint(view)
+        XCTAssertEqual(full.knob.frame.minY, 11)
+        XCTAssertEqual(try XCTUnwrap(full.fill.first).frame, CGRect(x: 13, y: 20, width: 4, height: 60))
     }
 
     func testHorizontalSliderKeepsItsLookAfterLeavingVertical() throws {
-        let view = try makeView("state vertical = true\nZStack { Slider(value: $v, vertical: vertical).frame(width: 30, height: 22) }")
-        let layer = try XCTUnwrap(try firstElement(view, .slider).renderObject as? BarLayer)
+        let view = try makeView("state vertical = true\nZStack { Slider(value: $v, vertical: vertical).id(\"slider\").frame(width: 30, height: 22) }")
+        XCTAssertEqual(try XCTUnwrap(view.attachmentLayers(id: "slider").last).borderWidth, 2)
         view.setAndUpdate("vertical", .bool(false))
+        let layer = try sliderPaint(view)
         XCTAssertEqual(layer.track.frame.height, 4)
         XCTAssertEqual(layer.knob.borderWidth, 0)
         XCTAssertEqual(layer.knob.shadowOpacity, 0.25)
@@ -81,7 +91,8 @@ final class VerticalSliderTests: WindowTestCase {
         view.updateNow()
         XCTAssertEqual(value(view), 0.3, accuracy: 0.0001, "1 - round(42 / 60 * 10) / 10")
 
-        let knob = try XCTUnwrap(e.renderObject as? BarLayer).knob.frame
+        let thumb = try sliderPaint(view).knob
+        let knob = thumb.convert(thumb.bounds, to: view.layer)
         let center = CGPoint(x: knob.midX, y: knob.midY)
         view.mouseDown(with: mouse(.leftMouseDown, view, e, center))
         view.mouseDragged(with: mouse(.leftMouseDragged, view, e, CGPoint(x: center.x, y: center.y - 10)))
@@ -105,7 +116,8 @@ final class VerticalSliderTests: WindowTestCase {
     func testDragAccumulatesBetweenFlushesAndClampsEveryEvent() throws {
         let view = try makeView(Self.volume, value: 0.5)
         let e = try firstElement(view, .slider)
-        let knob = try XCTUnwrap(e.renderObject as? BarLayer).knob.frame
+        let thumb = try sliderPaint(view).knob
+        let knob = thumb.convert(thumb.bounds, to: view.layer)
         let center = CGPoint(x: knob.midX, y: knob.midY)
         view.mouseDown(with: mouse(.leftMouseDown, view, e, center))
         view.mouseDragged(with: mouse(.leftMouseDragged, view, e, CGPoint(x: center.x, y: center.y - 6)))
@@ -154,7 +166,8 @@ final class VerticalSliderTests: WindowTestCase {
         window.makeFirstResponder(nil)
         let before = window.firstResponder
         let e = try firstElement(view, .slider)
-        let knob = try XCTUnwrap(e.renderObject as? BarLayer).knob.frame
+        let thumb = try sliderPaint(view).knob
+        let knob = thumb.convert(thumb.bounds, to: view.layer)
         view.mouseDown(with: mouse(.leftMouseDown, view, e, CGPoint(x: knob.midX, y: knob.midY)))
         view.mouseUp(with: mouse(.leftMouseUp, view, e, CGPoint(x: knob.midX, y: knob.midY)))
         view.mouseDown(with: mouse(.leftMouseDown, view, e, CGPoint(x: 3, y: 62)))
@@ -167,11 +180,11 @@ final class VerticalSliderTests: WindowTestCase {
         let view = try makeView("on volume(x) { v = x\n emit(\"volume\", x) }\n" + Self.volume)
         var got: [Double] = []
         view.onEmit = { _, args in got.append(args.first?.asDouble ?? -1) }
-        let layer = try XCTUnwrap(try firstElement(view, .slider).renderObject as? BarLayer)
+        _ = try sliderPaint(view)
         for x in [0.0, 0.0, 1.0] {
             XCTAssertTrue(view.handle("volume", [.double(x)]))
             view.updateNow()
-            XCTAssertEqual(layer.knob.frame.minY, x == 0 ? 71 : 11)
+            XCTAssertEqual(try sliderPaint(view).knob.frame.minY, x == 0 ? 71 : 11)
         }
         XCTAssertEqual(got, [0, 0, 1], "as legacy popover.value, an unchanged value is reported again")
     }

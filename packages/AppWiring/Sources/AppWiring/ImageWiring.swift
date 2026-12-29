@@ -1,4 +1,3 @@
-import ChatInputText
 import ColorPalette
 import InlineStickerLayer
 import InputDataUI

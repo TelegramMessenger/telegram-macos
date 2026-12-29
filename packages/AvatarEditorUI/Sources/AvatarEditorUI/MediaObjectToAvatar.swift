@@ -5,13 +5,13 @@ import PlatformServices
 import TelegramCore
 import SwiftSignalKit
 import FoundationUtils; import LoomUI; import TelegramTheme
-import Postbox
 import ColorPalette
 import ThemeSettings
 import LottiePlayer
 import TelegramMediaImages
 import TelegramMedia
 import TelegramContext
+import FeatureNavigation
 
 private func avatarPatternBackground(_ signal: Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments) -> Signal<LoomPixelImage, NoError> {
     signal |> filter { $0.data.fullSizeComplete } |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> mapToSignal { value in
@@ -21,15 +21,15 @@ private func avatarPatternBackground(_ signal: Signal<ImageDataTransformation, N
 }
 
 private final class StickerToMp4Context {
-    private let statusPromise: ValuePromise<StickerToMp4.Status> = ValuePromise(ignoreRepeated: true)
+    private let statusPromise: ValuePromise<VideoAvatarState> = ValuePromise(ignoreRepeated: true)
     
-    var statusValue: Signal<StickerToMp4.Status, NoError> {
+    var statusValue: Signal<VideoAvatarState, NoError> {
         return statusPromise.get()
     }
     
     static let queue: Queue = Queue(name: "org.telegram.sticker-to-mp4")
     
-    private var status: StickerToMp4.Status = .initializing("") {
+    private var status: VideoAvatarState = .start(thumb: "") {
         didSet {
             statusPromise.set(status)
         }
@@ -133,7 +133,7 @@ private final class StickerToMp4Context {
             self.finish(path: nil)
             return
         }
-        self.status = .initializing(thumbPath)
+        self.status = .start(thumb: thumbPath)
         var previousFrame: RenderedFrame? = firstFrame
         let cancelled = self.cancelled
         export.start(queue: Self.queue.queue, isCancelled: { cancelled.with { $0 } }, next: { [weak self] in
@@ -148,7 +148,7 @@ private final class StickerToMp4Context {
             }
             previousFrame = rendered
             guard let still = avatarCompositedImage(from: image, zoom: self.zoom, offset: self.offset, background: background) else { return .failed }
-            self.status = .converting(sample.progress)
+            self.status = .progress(sample.progress)
             return .frame(PlatformImage(still), sample.time)
         }, completed: { [weak self] path in
             self?.finish(path: path)
@@ -161,7 +161,7 @@ private final class StickerToMp4Context {
         self.dataDisposable.dispose()
         if let path, let thumbnailPath = self.thumbnailPath, !self.cancelled.with({ $0 }) {
             self.thumbnailPath = nil
-            self.status = .done(path, thumbnailPath)
+            self.status = .complete(thumb: thumbnailPath, video: path, keyFrame: nil)
         } else {
             if let path {
                 try? FileManager.default.removeItem(atPath: path)
@@ -171,7 +171,7 @@ private final class StickerToMp4Context {
                 self.thumbnailPath = nil
                 try? FileManager.default.removeItem(atPath: thumbnailPath)
             }
-            self.status = .failed
+            self.status = .error
         }
     }
 
@@ -183,13 +183,6 @@ private final class StickerToMp4Context {
 }
 
 private final class StickerToMp4 {
-    
-    enum Status : Equatable {
-        case initializing(String)
-        case converting(Float)
-        case done(String, String)
-        case failed
-    }
     
     private let cancelled = Atomic(value: false)
     private let context:QueueLocalObject<StickerToMp4Context>
@@ -212,7 +205,7 @@ private final class StickerToMp4 {
         self.context.with { $0.cancel() }
     }
 
-    var status:Signal<Status, NoError> {
+    var status:Signal<VideoAvatarState, NoError> {
         return self.context.signalWith { context, subscriber in
             return context.statusValue.start(next: { next in
                 subscriber.putNext(next)
@@ -223,61 +216,6 @@ private final class StickerToMp4 {
     }
 }
 
-
-private final class FetchStickerToImage {
-    private let statusValue = ValuePromise<Result<LoomPixelImage, AvatarMediaPreparationError>>()
-    var status: Signal<Result<LoomPixelImage, AvatarMediaPreparationError>, NoError> {
-        self.statusValue.get() |> take(1)
-    }
-    private let context: any AccountContextProtocol
-    private let file: TelegramMediaFile
-    private let disposable = MetaDisposable()
-    private let background: Signal<LoomPixelImage, NoError>
-    private let zoom: CGFloat
-    private let offset: CGPoint
-    private var started = false
-    private var completed = false
-
-    init(context: any AccountContextProtocol, background: Signal<LoomPixelImage, NoError>, zoom: CGFloat, offset: CGPoint, file: TelegramMediaFile) {
-        self.context = context
-        self.file = file
-        self.background = background
-        self.zoom = zoom
-        self.offset = offset
-    }
-
-    deinit {
-        self.disposable.dispose()
-    }
-
-    func start() {
-        guard !self.started else { return }
-        self.started = true
-        let resource = avatarMediaResourcePath(context: self.context, fileReference: .standalone(media: self.file))
-        self.disposable.set((combineLatest(self.background |> castError(AvatarMediaPreparationError.self) |> then(.fail(.generic)) |> take(1), resource) |> take(1) |> deliverOn(StickerToMp4Context.queue)).start(next: { [weak self] background, path in
-            guard let self else { return }
-            guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let webp = isolatedCGImage(data: data, maxPixelSize: 512) else {
-                self.finish(.failure(.generic))
-                return
-            }
-            guard let image = avatarCompositedImage(from: webp, zoom: self.zoom, offset: self.offset, background: background) else {
-                self.finish(.failure(.generic))
-                return
-            }
-            self.finish(.success(image))
-        }, error: { [weak self] _ in
-            self?.finish(.failure(.generic))
-        }, completed: { [weak self] in
-            self?.finish(.failure(.generic))
-        }))
-    }
-
-    private func finish(_ result: Result<LoomPixelImage, AvatarMediaPreparationError>) {
-        guard !self.completed else { return }
-        self.completed = true
-        self.statusValue.set(result)
-    }
-}
 
 public final class MediaObjectToAvatar {
     public struct Object {
@@ -309,26 +247,12 @@ public final class MediaObjectToAvatar {
         }
     }
     
-    public struct Result {
-        public enum Status {
-            case initializing(String)
-            case converting(Float)
-            case done(String, String)
-            case failed
-        }
-        public enum Result {
-            case image(LoomPixelImage)
-            case video(String, String)
-        }
-        public var status: Status?
-        public var result: Result?
+    public enum Result {
+        case image(LoomPixelImage)
+        case video(VideoAvatarState)
     }
     
-    
-    
     private var animated_c:StickerToMp4?
-
-    private var fetch_i: FetchStickerToImage?
 
     public let object: Object
     private let context: any AccountContextProtocol
@@ -347,12 +271,11 @@ public final class MediaObjectToAvatar {
         let codec = self.codec
         return Signal { subscriber in
             let operation = MediaObjectToAvatar(context: context, object: object, codec: codec)
-            let signal = operation.generate() |> then(.single(Result(status: .failed, result: nil))) |> take(until: { value in
+            let signal = operation.generate() |> then(.single(Result.video(.error))) |> take(until: { value in
                 let terminal: Bool
-                if case .failed = value.status {
-                    terminal = true
-                } else {
-                    terminal = value.result != nil
+                switch value {
+                case .image, .video(.complete), .video(.error): terminal = true
+                case .video(.start), .video(.progress): terminal = false
                 }
                 return SignalTakeAction(passthrough: true, complete: terminal)
             })
@@ -367,7 +290,7 @@ public final class MediaObjectToAvatar {
     private func generate() -> Signal<Result, NoError> {
         let foreground = self.object.foreground
         guard foreground.zoom.isFinite, foreground.zoom > 0, foreground.offset.x.isFinite, foreground.offset.y.isFinite else {
-            return .single(.init(status: .failed, result: nil))
+            return .single(.video(.error))
         }
         let background: Signal<LoomPixelImage, NoError>
 
@@ -398,23 +321,12 @@ public final class MediaObjectToAvatar {
             let stickerToMp4: StickerToMp4 = .init(context: context, background: background, zoom: object.foreground.zoom, offset: object.foreground.offset, fileReference: .standalone(media: file), codec: codec)
             self.animated_c = stickerToMp4
             
-            signal = stickerToMp4.status |> map { value -> Result in
-                switch value {
-                case let .initializing(path):
-                    return .init(status: .initializing(path), result: nil)
-                case .failed:
-                    return .init(status: .failed, result: nil)
-                case let .done(path, thumb):
-                    return .init(status: .done(path, thumb), result: .video(path, thumb))
-                case let .converting(progress):
-                    return .init(status: .converting(progress), result: nil)
-                }
-            }
+            signal = stickerToMp4.status |> map { Result.video($0) }
             stickerToMp4.start()
         case let .emoji(text, fontSize):
             signal = background |> mapToSignal { value in
-                guard let emoji = avatarMonogramImage(text, size: fontSize, background: value) else { return .single(.init(status: .failed, result: nil)) }
-                return .single(.init(status: nil, result: .image(emoji)))
+                guard let emoji = avatarMonogramImage(text, size: fontSize, background: value) else { return .single(.video(.error)) }
+                return .single(.image(emoji))
             }
             
         case let .gif(file):
@@ -424,21 +336,19 @@ public final class MediaObjectToAvatar {
                 |> mapToSignal { path in AvatarVideoFiles.prepare(path: path, identity: file.resource.id.stringRepresentation, queue: queue) }
                 |> map { files -> Result in
                     files.transfer()
-                    return .init(status: nil, result: .video(files.videoPath, files.thumbnailPath))
+                    return .video(.complete(thumb: files.thumbnailPath, video: files.videoPath, keyFrame: nil))
                 }
-                |> `catch` { _ in .single(.init(status: .failed, result: nil)) }
+                |> `catch` { _ in .single(.video(.error)) }
         case let .sticker(file):
-            let fetch_i = FetchStickerToImage(context: context, background: background, zoom: object.foreground.zoom, offset: object.foreground.offset, file: file)
-            self.fetch_i = fetch_i
-            signal = fetch_i.status |> map { result in
-                switch result {
-                case let .success(image):
-                    return .init(status: nil, result: .image(image))
-                case .failure:
-                    return .init(status: .failed, result: nil)
+            let zoom = object.foreground.zoom, offset = object.foreground.offset
+            signal = combineLatest(background |> castError(AvatarMediaPreparationError.self) |> then(.fail(.generic)) |> take(1), avatarMediaResourcePath(context: context, fileReference: .standalone(media: file)))
+                |> take(1)
+                |> deliverOn(StickerToMp4Context.queue)
+                |> map { background, path -> Result in
+                    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let webp = isolatedCGImage(data: data, maxPixelSize: 512), let image = avatarCompositedImage(from: webp, zoom: zoom, offset: offset, background: background) else { return .video(.error) }
+                    return .image(image)
                 }
-            }
-            fetch_i.start()
+                |> `catch` { _ in .single(.video(.error)) }
         }
         return signal
     }
