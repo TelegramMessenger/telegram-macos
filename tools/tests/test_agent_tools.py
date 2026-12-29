@@ -422,7 +422,10 @@ class PrecommitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             tools = Path(root, "tools")
             tools.mkdir()
-            for name in ("tgprecommit", "check-markdown-links.py", "lint-deps", "lint_deps.py", "lint_common.py", "checkout_links.py", "lint_deps_manifest.py", "xcode_project.py"):
+            for name in (
+                "tgprecommit", "check-markdown-links.py", "lint-deps", "lint_deps.py", "lint_common.py",
+                "checkout_links.py", "lint_deps_manifest.py", "swift_masking.py", "xcode_project.py",
+            ):
                 shutil.copy(ROOT / "tools" / name, tools)
             shutil.copytree(ROOT / "tools/tgdocs", tools / "tgdocs")
             Path(root, "Guide.md").write_text("[Guide](Guide.md)\n")
@@ -431,7 +434,7 @@ class PrecommitTests(unittest.TestCase):
 
             def run():
                 return subprocess.run([sys.executable, "-B", "tools/tgprecommit", "--quick", "Guide.md"],
-                                      cwd=root, stdout=subprocess.PIPE, timeout=300)
+                                      cwd=root, env=dict(os.environ, PYTHONPATH=""), stdout=subprocess.PIPE, timeout=300)
 
             result = run()
             self.assertIn(b"ok    markdown links", result.stdout)
