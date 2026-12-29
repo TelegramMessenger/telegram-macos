@@ -301,7 +301,7 @@ final class PeerMediaListSource: LoomPageBackend {
             guard let file = message.file, tags != .webPage, resources[key] == nil else { continue }
             let resource = RowResource(file.resource.id.stringRepresentation)
             resources[key] = resource
-            let status = chatMessageFileStatus(context: context, message: message, file: file)
+            let status = chatMessageFileStatus(context: context, messageId: message.id, file: file)
             let data = context.engine.observeSharedMedia(message.id, file.resource.id, tags == .voiceOrInstantVideo && isUnsent(message.flags), status)
             resource.observation.set((data |> deliverOnMainQueue).start(next: { [weak self, weak resource] status, complete, path in
                 guard let self, let resource else { return }

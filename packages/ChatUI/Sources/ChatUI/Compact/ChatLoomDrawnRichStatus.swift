@@ -470,7 +470,7 @@ enum ChatLoomDrawnRichMediaStatus {
             }
         } else if let file = media as? TelegramMediaFile {
             snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
-                chatMessageFileStatus(context: context, message: message, file: file) |> map { ChatLoomDrawnRichSnapshot($0) }
+                chatMessageFileStatus(context: context, messageId: message.id, file: file) |> map { ChatLoomDrawnRichSnapshot($0) }
             }
         } else {
             return true
@@ -491,7 +491,7 @@ enum ChatLoomDrawnRichMediaStatus {
     }
 
     static func fileSignal(_ file: TelegramMediaFile, message: Message, context: any AccountContextProtocol, archives: Bool) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
-        let status = chatMessageFileStatus(context: context, message: message, file: file)
+        let status = chatMessageFileStatus(context: context, messageId: message.id, file: file)
         return fileStatus(status, message: message, context: context, archive: archives ? file.resource as? LocalFileArchiveMediaResource : nil)
     }
 

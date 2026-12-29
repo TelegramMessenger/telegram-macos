@@ -589,7 +589,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
             fetchDisposable.set(automatic ? messageMediaFileInteractiveFetched(context: context, messageId: parent.id, messageReference: MessageReference(parent),
                                                                               file: video, userInitiated: false).start() : nil)
         }
-        statusDisposable.set((chatMessageFileStatus(context: context, message: parent, file: video) |> deliverOnMainQueue).start(next: { [weak self] status in
+        statusDisposable.set((chatMessageFileStatus(context: context, messageId: parent.id, file: video) |> deliverOnMainQueue).start(next: { [weak self] status in
             if case .Local = status {
                 self?.makePlayer(reference, context: context)
             }

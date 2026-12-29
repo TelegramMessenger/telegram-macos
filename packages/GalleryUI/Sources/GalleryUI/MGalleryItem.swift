@@ -353,7 +353,7 @@ public class MGalleryItem {
     }
 
     final func resourceFileStatus(_ file: TelegramMediaFile) -> Signal<MediaResourceStatus, NoError> {
-        entry.message.map { chatMessageFileStatus(context: context, message: $0, file: file) } ?? context.account.postbox.mediaBox.resourceStatus(file.resource)
+        entry.message.map { chatMessageFileStatus(context: context, messageId: $0.id, file: file) } ?? context.account.postbox.mediaBox.resourceStatus(file.resource)
     }
 
     final func publishVideoPreview(_ signal: Signal<ImageDataTransformation, NoError>, size: CGSize) {

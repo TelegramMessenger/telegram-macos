@@ -842,7 +842,7 @@ final class NewsFeedRows {
             NewsFeedTrace.log("file \(id) download cancelled")
             return
         }
-        let status = chatMessageFileStatus(context: context, message: message, file: file.file)
+        let status = chatMessageFileStatus(context: context, messageId: message.id, file: file.file)
         _ = (status |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak self] current in
             guard let self else { return }
             if case .Local = current {
