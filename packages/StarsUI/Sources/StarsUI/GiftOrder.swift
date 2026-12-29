@@ -5,7 +5,6 @@ import InputDataUI
 import LoomCore
 import PlatformServices
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

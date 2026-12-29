@@ -5,7 +5,6 @@ import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -99,7 +98,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
     }
 
     func preserve<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> { analytics.preservingPresentation(signal) }
-    func liability(_ peer: PeerId, accept: Bool) -> Signal<Bool, NoError> {
+    func liability(_ peer: EnginePeer.Id, accept: Bool) -> Signal<Bool, NoError> {
         let manager = context.sharedContext.accountManager
         if accept { return ApplicationSpecificNotice.setBotPaymentLiability(accountManager: manager, peerId: peer) |> map { true } }
         return ApplicationSpecificNotice.getBotPaymentLiability(accountManager: manager, peerId: peer)

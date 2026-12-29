@@ -882,6 +882,14 @@ final class Host {
         self.assertNotIn("postId", plain["state"])
         self.assertNotIn("venue", plain["state"])
 
+    def test_translation_survey_supplies_caller_arguments_not_a_translation(self):
+        page = pages.request({"id": "translate.modal"}, "")
+        control = pages.request({"id": "chat.screen"}, 'state text = ""\nstate toLang = ""')
+        self.assertEqual(page, {**control, "id": "translate.modal",
+                                "state": {**control["state"], "text": "Good morning", "toLang": "es"}})
+        self.assertNotIn("text", control["state"])
+        self.assertNotIn("toLang", control["state"])
+
     def test_poll_results_uses_the_voted_poll_in_message_lab(self):
         poll = pages.request({"id": "poll.results", "requires": ["account"]}, 'state peerId = ""\nstate messageId = 0')
         self.assertEqual(poll["state"]["peerId"], (1 << 32) + 7770300)

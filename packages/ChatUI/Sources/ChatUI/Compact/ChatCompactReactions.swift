@@ -58,7 +58,7 @@ enum ChatCompactReactions {
             }
         }, starReact: {
             reactionMessageAction { current in
-                if let controller = LoomScreens.modal("stars.reaction", context: context, native: ["message": current]) {
+                if let controller = LoomScreens.modal("stars.reaction", context: context, native: ["message": EngineMessage(current)]) {
                     LoomScreens.present(controller, for: context.window)
                 }
             }

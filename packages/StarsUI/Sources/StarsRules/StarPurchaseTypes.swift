@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 
 public enum StarPurchaseType {
@@ -20,7 +19,7 @@ public enum StarPurchaseType {
 }
 
 public enum StarPurchaseCompletionStatus : Equatable {
-    case paid(messageId: MessageId?, peerId: PeerId?)
+    case paid(messageId: EngineMessage.Id?, peerId: EnginePeer.Id?)
     case cancelled
     case failed
 

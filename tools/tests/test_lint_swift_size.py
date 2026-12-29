@@ -77,6 +77,119 @@ class LintSwiftSizeTests(unittest.TestCase):
                 self.assertEqual(measure(tree), {"packages/Demo:sources": 2})
                 self.assertEqual(measure(), {"packages/Demo:sources": 3})
 
+    def test_exact_materialized_links_do_not_add_swift_lines_or_new_units(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        root = Path(directory.name)
+        os.chdir(root)
+        subprocess.run(["git", "init", "-q"], check=True)
+
+        def git(*args, data=None):
+            return subprocess.run(["git", *args], input=data, capture_output=True, check=True).stdout
+
+        git("config", "core.symlinks", "false")
+        body = b"let a = 1\nlet b = 2\n"
+        source = "packages/A/Sources/A/Real.swift"
+        same = "packages/A/Sources/A/Copy.swift"
+        alias = "packages/A/Sources/Shared/Alias.swift"
+        cross = "packages/B/Sources/B/Alias.swift"
+
+        def write(path, data):
+            file = root / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
+
+        def link(path, target):
+            oid = git("hash-object", "-w", "--stdin", data=target.encode()).decode().strip()
+            git("update-index", "--add", "--cacheinfo", f"120000,{oid},{path}")
+            git("checkout-index", "-f", "--", path)
+            self.assertFalse((root / path).is_symlink())
+            self.assertEqual((root / path).read_text(), target)
+
+        write(source, body)
+        write(same, body)  # arbitrary identical untracked source must still count
+        git("add", source)
+        link(alias, "../A/Real.swift")
+        link(cross, "../../../A/Sources/A/Real.swift")
+        tree = git("write-tree").decode().strip()
+        self.assertEqual(measure(tree), {"packages/A:sources": 2})
+        write(alias, body)
+        write(cross, body)
+        self.assertEqual(measure(), {"packages/A:sources": 4})
+
+        baseline = root / "tools/lint-swift-size.baseline.json"
+        baseline.parent.mkdir()
+        data = {"policy": runpy.run_path(str(TOOL))["POLICY"], "total": 4, "units": {"packages/A:sources": 4}}
+        baseline.write_text(json.dumps(data, indent=1) + "\n")
+        before = baseline.read_bytes()
+        for flags in (["--ci"], ["--update-baseline"]):
+            result = subprocess.run([sys.executable, "-B", str(TOOL), *flags], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(baseline.read_bytes(), before)
+
+        # An edited materialized file is not an exact source copy, and a staged regular file is real Swift.
+        write(alias, body + b"let c = 3\n")
+        self.assertEqual(measure(), {"packages/A:sources": 7})
+        result = subprocess.run([sys.executable, "-B", str(TOOL), "--ci"], capture_output=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        oid = git("hash-object", "-w", "--stdin", data=body).decode().strip()
+        git("update-index", "--add", "--cacheinfo", f"100644,{oid},{cross}")
+        self.assertEqual(measure(), {"packages/A:sources": 7, "packages/B:sources": 2})
+        write(alias, body)
+        self.assertEqual(measure(), {"packages/A:sources": 4, "packages/B:sources": 2})
+        # In a native-link checkout a regular replacement is a genuine working-tree type change.
+        git("config", "core.symlinks", "true")
+        self.assertEqual(measure(), {"packages/A:sources": 6, "packages/B:sources": 2})
+
+    def test_materialized_link_targets_must_themselves_be_counted_tracked_swift(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        root = Path(directory.name)
+        os.chdir(root)
+        subprocess.run(["git", "init", "-q"], check=True)
+
+        def git(*args, data=None):
+            return subprocess.run(["git", *args], input=data, capture_output=True, check=True).stdout
+
+        git("config", "core.symlinks", "false")
+        body = b"let a = 1\nlet b = 2\n"
+        real = "packages/A/Sources/A/Real.swift"
+        other = "packages/A/Sources/A/Other.swift"
+        excluded = "packages/Loom/Sources/Excluded.swift"
+        text = "packages/A/Sources/A/Text.txt"
+        untracked = "packages/A/Sources/A/Untracked.swift"
+        external = "submodules/private/External.swift"
+
+        def write(path, data):
+            file = root / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
+
+        def link(path, target):
+            oid = git("hash-object", "-w", "--stdin", data=target.encode()).decode().strip()
+            git("update-index", "--add", "--cacheinfo", f"120000,{oid},{path}")
+            git("checkout-index", "-f", "--", path)
+            self.assertFalse((root / path).is_symlink())
+            write(path, body)
+
+        for path in (real, other, excluded, text, untracked, external):
+            write(path, body)
+        git("add", real, other, excluded, text, external)
+        # Only the direct package-to-counted canonical source is an exact materialized copy to ignore.
+        link("packages/A/Sources/Shared/Direct.swift", "../A/Real.swift")
+        link("packages/A/Sources/Shared/Retargeted.swift", "../A/Real.swift")
+        oid = git("hash-object", "-w", "--stdin", data=b"../A/Other.swift").decode().strip()
+        git("update-index", "--add", "--cacheinfo", f"120000,{oid},packages/A/Sources/Shared/Retargeted.swift")
+        self.assertEqual(measure(), {"packages/A:sources": 6})
+        link("packages/A/Sources/Shared/Chain.swift", "Direct.swift")
+        link("packages/A/Sources/Shared/Excluded.swift", "../../../Loom/Sources/Excluded.swift")
+        link("packages/A/Sources/Shared/Text.swift", "../A/Text.txt")
+        link("packages/A/Sources/Shared/Untracked.swift", "../A/Untracked.swift")
+        link("packages/A/Sources/Shared/External.swift", "../../../../submodules/private/External.swift")
+        self.assertEqual(measure(), {"packages/A:sources": 16})
+
     def test_failed_revision_blob_read_is_not_counted_as_empty(self):
         from unittest.mock import patch
 

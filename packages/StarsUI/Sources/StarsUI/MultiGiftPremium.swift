@@ -4,7 +4,6 @@ import LoomUI
 import TelegramCore
 import TelegramEngineBackend
 import SwiftSignalKit
-import Postbox
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
@@ -18,7 +17,7 @@ public enum MultigiftType {
     case both
 }
 
-public func multigift(context: any AccountContextProtocol, type: MultigiftType = .both, selected: [PeerId] = [], morphSource: (() -> PlatformHost?)? = nil) {
+public func multigift(context: any AccountContextProtocol, type: MultigiftType = .both, selected: [EnginePeer.Id] = [], morphSource: (() -> PlatformHost?)? = nil) {
     
     
     var type = type
@@ -31,14 +30,10 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             $0.value.isEligble
         }
     } |> take(1) |> mapToSignal { values in
-        return context.account.postbox.transaction { transaction in
-            var birthdays:[UIChatListBirthday] = []
-            for (key, value) in values {
-                if let peer = transaction.getPeer(key) {
-                    birthdays.append(.init(birthday: value, peer: .init(peer)))
-                }
+        return context.engine.data.get(EngineDataMap(values.keys.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { peers in
+            values.compactMap { key, value in
+                (peers[key] ?? nil).map { UIChatListBirthday(birthday: value, peer: $0) }
             }
-            return birthdays
         }
     } |> deliverOnMainQueue
     
@@ -58,7 +53,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
         case .both: (1, "gift.any")
         }
         let source: PeerPickerSource = .contacts(settings: [.contacts, .remote, .excludeBots], blocks: blocks, defaultSelected: selected, topAction: addBirthday, isLookSavedMessage: false, savedStatus: L.premium.giftContactSelectionBuySelf)
-        let confirmation: ([PeerId]) -> Signal<Bool, NoError> = { peerIds in
+        let confirmation: ([EnginePeer.Id]) -> Signal<Bool, NoError> = { peerIds in
             switch type {
             case .premium:
                 LoomScreens.open("premium.gifting", context: context, native: ["order": PremiumGiftOrder(context: context, recipients: peerIds)])

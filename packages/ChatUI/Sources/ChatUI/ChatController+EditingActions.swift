@@ -95,7 +95,7 @@ extension ChatController {
             }
 
             if let message, message.media.first is TelegramMediaTodo, let self {
-                self.chatInteraction.showChecklist(.edit(message, taskId: nil))
+                self.chatInteraction.showChecklist(.edit(EngineMessage(message), taskId: nil))
                 return
             }
             
@@ -113,7 +113,7 @@ extension ChatController {
                     context.showPremium(.todo, features: true)
                 })
             } else {
-                self.chatInteraction.showChecklist(.addOption(message))
+                self.chatInteraction.showChecklist(.addOption(EngineMessage(message)))
             }
         }
 
