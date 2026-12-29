@@ -194,7 +194,7 @@ component HeaderContent(fold) {
         }
         if !p.fadeStories {
             let searchSlot = p.oneRow ? [field[0] + 4, field[1] + inner, max(0, field[2] - 8 - reserve - lock - (locks ? 36 : 0)), 30] : field
-            Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? 3 : 1) : 0).id("header-search")
+            Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? p.contactsPlacement : 1) : 0).id("header-search")
         }
         if p.forumTitle && facts.forum && progress < 1 {
             ForumHeader(r: f.forum, alpha: 1 - progress, inset: p.full ? f.forumInset : nil)

@@ -599,3 +599,9 @@ test "A pasted image keeps its saved pixels when the canvas resizes or the photo
     handle("canvasSize", args: [808, 608])
     expect(state("items")[0].w == 225 && round(state("items")[0].w * state("items")[0].mx) == 1500)
 }
+
+test "right to left the frame and an added picture stay on their part of the photo" {
+    scenario("rtl")
+    expect(element("tl-v").frame.x == 40)
+    expect(element("item-1").frame.x == 62)
+}

@@ -149,7 +149,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                     guard let peer else { return .single(nil) }
                     let size = CGSize(width: maxPixelSize, height: maxPixelSize)
                     return peerAvatarImage(account: account,
-                                           photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil),
+                                           photo: .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil),
                                            displayDimensions: size, scale: 1, font: .systemFont(ofSize: size.height / 3), genCap: false)
                         |> map { $0.0 }
                         |> filter { $0 != nil }

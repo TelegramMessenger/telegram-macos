@@ -83,7 +83,7 @@ extension TelegramChatColors {
     private static let quoteBaseImage = themeImage(.iconQuote)
 
     private func replyQuote(_ message: EngineRawMessage?, context: any AccountContextProtocol, app: TelegramPresentationTheme, incoming: Bool, bubbled: Bool, hasBubble: Bool) -> LoomPixelImage {
-        if !app.colors.parent.isMonochrome, incoming || !bubbled, let nameColor = replyAuthor(message)?.namePeerColor {
+        if !app.colors.parent.isMonochrome, incoming || !bubbled, let nameColor = replyAuthor(message).flatMap({ EnginePeer($0).namePeerColor }) {
             let color = context.peerNameColors.get(nameColor).main
             return Self.quoteBaseImage.precomposed(color.cgColor)
         }

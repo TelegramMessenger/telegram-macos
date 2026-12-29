@@ -1,11 +1,14 @@
 import InAppSettings
+import LoomRenderer
 import LoomSignalBridge
 import PlatformServices
 import Strings
 import TelegramUtils
 
 enum StartMenuKeys {
-    static var usual: [KeyboardKey: () -> Void] {
+    static func install(_ custom: [KeyboardKey: () -> Void]? = nil, in window: PortableWindow, factor: @escaping (PortableWindow) -> Double = { window in
+        Double(RenderWindows.all.first { $0.stage?.window === window }?.interfaceScale ?? 1)
+    }) {
         var keys: [KeyboardKey: () -> Void] = [.Q: AppQuit.quit, .M: { Platform.current.application.hide() }]
         #if os(macOS)
         keys[.H] = keys[.M]
@@ -14,13 +17,11 @@ enum StartMenuKeys {
             if let main = StartContext.current?.window, main.perform(shortcut: "show_settings") == .invoked { main.makeKeyAndOrderFront(nil) }
         }
         for (key, step) in [(KeyboardKey.Zero, 0), (.Minus, -1), (.Equal, 1)] {
-            keys[key] = { FastSettings.interfaceScale = FastSettings.steppedScale(FastSettings.interfaceScale, displayed: 100, step: step) }
+            keys[key] = { [weak window] in
+                FastSettings.interfaceScale = FastSettings.steppedScale(FastSettings.interfaceScale, displayed: Int(((window.map(factor) ?? 1) * 100).rounded()), step: step)
+            }
         }
-        return keys
-    }
-
-    static func install(_ keys: [KeyboardKey: () -> Void] = usual, in window: PortableWindow) {
-        for (key, action) in keys.merging([.W: { [weak window] in window?.closeOrHide() }], uniquingKeysWith: { given, _ in given }) {
+        for (key, action) in (custom ?? keys).merging([.W: { [weak window] in window?.closeOrHide() }], uniquingKeysWith: { given, _ in given }) {
             window.set(key, .command, with: window) { event in
                 guard !Shortcuts.shared.belongsToCall(event), event.modifiers.isDisjoint(with: key == .Equal ? [.option, .control] : [.shift, .option, .control]) else { return .rejected }
                 action()

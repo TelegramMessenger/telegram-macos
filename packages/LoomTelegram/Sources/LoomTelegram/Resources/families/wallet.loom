@@ -8,7 +8,7 @@ component SegmentBar(titles, selected, width, height = 28, id = "") {
                 SegmentBarItem(title: t, selected: i == selected, separator: i != n - 1 && i != selected && !(selected > 0 && i == selected - 1), width: w, height: height).onTap { emit("select", id, i) }
             }
         }
-    }.frame(width: width, height: height).cornerRadius(10).accessibility(role: "tabGroup")
+    }.frame(width: width, height: height).background(.surface).cornerRadius(10).accessibility(role: "tabGroup")
 }
 component DiamondHero(source, height, square, id = "", balance = false) {
     ZStack {
@@ -801,7 +801,6 @@ component WalletPreviousWalletRow(address, spoken, subtitle, id, pending) {
 }
 component WalletImportWordCount(data) {
     SegmentBar(titles: [l10n("Wallet.ImportController.TwelveWords"), l10n("Wallet.ImportController.TwentyFourWords")], selected: count(data.words) == 24 ? 1 : 0, width: 320, height: 30, id: "word_count")
-        .background(.surface)
         .accessibility(l10n("VoiceOver.Segment.RecoveryPhraseLength"), role: "tabGroup")
 }
 component WalletImportTestInfo(wordNumber, wordNumber2, wordNumber3) {

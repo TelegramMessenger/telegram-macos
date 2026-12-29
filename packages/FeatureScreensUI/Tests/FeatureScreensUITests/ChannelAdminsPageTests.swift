@@ -41,7 +41,7 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
 
     func testSavingAnAdminChangesOnlyWhatWasSwitched() throws {
         let server = Server(), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), member = testUser(2, accessHash: .personal(1))
-        try open(server) { $0.updatePeersInternal([chat, member]) { $1 } }
+        try open(server, peers: [chat, member])
         let info = ChannelParticipantAdminInfo(rights: .init(rights: [.canChangeInfo, .canDeleteMessages, .canBanUsers]), promotedBy: context.peerId, canBeEditedByAccountPeer: true)
         let seen = ChannelParticipant.member(id: member.id, invitedAt: 1, adminInfo: info, banInfo: nil, rank: "old", subscriptionUntilDate: nil), all: [Value] = ["changeInfo", "deleteMessages", "banUsers"]
         func admin(_ rights: Int32) -> Data { words(885242707, 5, 2, 0, 1, 0, 1, 1605510357, rights) + title("now") }
@@ -69,7 +69,7 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
 
     func testTurningJoinRequestsOffTakesThemFromTheBot() throws {
         let server = JoinServer(), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), bot = testUser(2, accessHash: .personal(1))
-        try open(server) { $0.updatePeersInternal([chat, bot]) { $1 } }
+        try open(server, peers: [chat, bot])
         let page = try XCTUnwrap(ChannelAdminPage(LoomScreenArguments(account: context, native: ["peerId": chat.id, "adminId": bot.id])))
         for on in [true, false] {
             page.perform(try XCTUnwrap(LoomActionRequest(.channelAdminJoinRequests, [.string(String(chat.id.toInt64())), .string(String(bot.id.toInt64())), "", .bool(on)])), call: LoomCall { _, _ in })
