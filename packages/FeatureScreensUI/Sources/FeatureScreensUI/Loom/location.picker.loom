@@ -470,4 +470,4 @@ Surface(role: .card) {
             .onTap { emit("toggleNearby") }
     }
   }.fillWidth().fillHeight()
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().onChange(of: query) { mark = nil }

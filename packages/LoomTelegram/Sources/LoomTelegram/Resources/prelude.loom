@@ -343,7 +343,7 @@ component InfoColumn(blocks: [InfoBlock], ready = true, color = "background", bo
     }.background(color).fillHeight()
 }
 component InfoClose(image = "icon.glassClose", inset = 10) {
-    ImageButton(image: image, width: 36, height: 36, scale: 1.03).glass(radius: 18, interactive: true).margin(top: inset, leading: inset)
+    SheetIconButton(image: image).margin(top: inset, leading: inset)
         .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { emit("dismiss") }
 }
 component InfoBlockView(b: InfoBlock) {
@@ -915,9 +915,7 @@ component TextButton(title, size = 13, weight = "regular", color = "accent", bac
         .pressScale(scale).pressOpacity(1).cornerRadius(radius, curve: "continuous").clip().disabled(!enabled || loading).cursor(cursor)
 }
 component InviteLinkButton(title, id, enabled = true) {
-    Button { Text(title).font(.body).fontWeight("medium").color(.accentText).lineLimit(1).textAlign(.center).fillWidth().opacity(enabled ? 1 : 0.5) }
-        .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
-        .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous").disabled(!enabled).id(id)
+    ActionButton(title: title, enabled: enabled, variant: "solid").disabled(!enabled).id(id)
 }
 component InviteLinkBox(id, text, url = nil, copy = nil, menu = nil, textColor = "text", state = "active", short = false, usage = "", usageColor = "secondary", avatars = [], usageShift = 0, pending = false) {
     let target = menu ?? url
@@ -1805,7 +1803,7 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
         if g.ribbon != nil {
             if g.ribbon.outline { ZStack { Image("theme:GiftRibbon").tint(.background).frame(width: 66, height: 66).contentMode("stretch").flipsForRightToLeft() }.padding(leading: width - 66).frame(width: 66, height: 66).offsetX(6.5).offsetY(-4) }
             ZStack(alignment: .topLeading) {
-                GiftRibbon(text: g.ribbon.text, colors: g.ribbon.colors, glass: g.ribbon.glass, textColor: g.ribbon.textColor, direction: g.ribbon.direction).id("gift.ribbon." + g.key)
+                GiftRibbon(text: g.ribbon.text, colors: g.ribbon.colors, glass: g.ribbon.glass, textColor: g.ribbon.textColor, direction: g.ribbon.direction, glassBacking: !(catalog && bakedPrice)).id("gift.ribbon." + g.key)
             }.padding(leading: width - 58).frame(width: 58, height: 58).offsetX(2).offsetY(-2)
         }
         if g.avatar != "" { Avatar(image: g.avatar, size: 20).offsetX(4).offsetY(4) }
@@ -1838,8 +1836,13 @@ component GiftPillText(p, height, ink, relief = false) {
         Spacer().frame(height: height - p.textHeight - top)
     }
 }
-component GiftPillLabel(p, variant, width) {
-    if variant.textHeight != nil {
+component GiftPillLabel(p, variant, width, baked) {
+    if baked && p.tint != nil && startsWith(variant.spans[0].emoji ?? "", "giftStar.") {
+        HStack(spacing: 4, alignment: .center) {
+            Image("theme:star_small:" + variant.spans[0].color).frame(width: 12, height: 12)
+            Text(trim(variant.spans[1].text)).font(size: variant.spans[1].size, weight: variant.spans[1].weight).color(p.ink).lineLimit(1)
+        }.pixelCenter("round").accessibility(role: "none")
+    } else if variant.textHeight != nil {
         GiftPillText(p: variant, height: variant.height, ink: p.ink, relief: p.relief)
     } else if p.short != nil {
         VStack(spacing: 0) {
@@ -1872,7 +1875,7 @@ component GiftPill(p, cardWidth, baked = false) {
                     .gradient(colors: ["white@0.22", "white@0.14", "white@0.18"], angle: 90, stops: [0, 0.55, 1])
                     .border("black@0.32", 0.5).accessibility(role: "none")
             }
-            GiftPillLabel(p: p, variant: variant, width: width)
+            GiftPillLabel(p: p, variant: variant, width: width, baked: baked)
             if p.effect != "" {
                 ZStack { StarsSparkles(width: width + 10, height: variant.height + 10, white: false) }
                     .frame(width: width, height: variant.height).hitThrough().id(p.effect)
@@ -1880,7 +1883,7 @@ component GiftPill(p, cardWidth, baked = false) {
         }.frame(width: width, height: variant.height).glass(radius: radius, tint: tint, tintAlpha: tintAlpha, customTint: nativeText && tint != nil, appearance: p.dark ? "dark" : "light", shadow: false, border: !baked, look: baked || !nativeText ? "baked" : nil)
     } else {
         ZStack {
-            GiftPillLabel(p: p, variant: variant, width: width)
+            GiftPillLabel(p: p, variant: variant, width: width, baked: baked)
             if p.effect != "" {
                 ZStack { StarsSparkles(width: width + 10, height: variant.height + 10, white: false) }
                     .frame(width: width, height: variant.height).hitThrough().id(p.effect)
@@ -2019,7 +2022,7 @@ component TrimTimeline(t, id = "timeline", label = l10n("VoiceOver.Media.Trimmed
             TrimTimelineHandle(id: id, left: t.handleLeftX, top: t.stripY, width: t.handleW, height: t.stripH)
             TrimTimelineHandle(id: id, left: t.handleRightX, top: t.stripY, width: t.handleW, height: t.stripH)
         }
-    }.frame(width: t.w, height: t.h)
+    }.frame(width: t.w, height: t.h).layoutDirection(.leftToRight)
 }
 component TrimWaveform(levels, width, height) {
     let tiles = max(1, floor(count(levels) / 10))

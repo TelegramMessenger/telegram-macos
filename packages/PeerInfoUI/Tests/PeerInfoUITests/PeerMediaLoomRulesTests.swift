@@ -1,6 +1,4 @@
 import InputDataUI
-import Localization
-import LoomCore
 import FoundationUtils; import Colors
 import LoomUI
 import PeerInfoRules

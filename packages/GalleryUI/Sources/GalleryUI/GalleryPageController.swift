@@ -145,13 +145,13 @@ final class GMagnifyView: HostedPage {
 
 enum GalleryControlsOverlayLayout {
     static func place(badge: PlatformHost?, caption: PlatformHost?, in pager: LoomLayerSlot, above controls: PlatformHost?,
-                      isPhotoCaption: Bool = true, sponsored: GallerySponsoredButton? = nil, policy: GalleryInteractionPolicy = GalleryInteractionPolicy()) {
+                      isPhotoCaption: Bool = true, stripCount: Int = 0, sponsored: GallerySponsoredButton? = nil, policy: GalleryInteractionPolicy = GalleryInteractionPolicy()) {
         let host = pager.view
         let controlsBottom = controls.map { Value.double(host.measuredFromBottom($0.rect($0.bounds, toHost: host)).maxY) } ?? .null
         let size = GalleryInteractionPolicy.sizeValue
         guard case let .record(plan) = policy.decide("pagerOverlays", .double(host.frame.width), controlsBottom,
             badge.map { size($0.frame.size) } ?? .null, caption.map { size($0.frame.size) } ?? .null, .bool(isPhotoCaption),
-            sponsored.map { size($0.view.frame.size) } ?? .null) else { return }
+            sponsored.map { size($0.view.frame.size) } ?? .null, .int(stripCount)) else { return }
         badge?.frame.origin = host.measuredFromBottom(plan.frame("badge")).origin
         caption?.frame.origin = host.measuredFromBottom(plan.frame("caption")).origin
         sponsored?.view.setFrameOrigin(host.measuredFromBottom(plan.frame("sponsored")).origin)
@@ -567,7 +567,7 @@ public final class GalleryPageController: PageStripSource {
             adButton = nil
         }
         GalleryControlsOverlayLayout.place(badge: publicPhotoBadge?.view, caption: nextHasCaption ? panel?.view : nil,
-                                           in: pager, above: controlsView, isPhotoCaption: item.photoCaption != nil, sponsored: adButton, policy: interactionPolicy)
+                                           in: pager, above: controlsView, isPhotoCaption: item.photoCaption != nil, stripCount: thumbsControl.items.count, sponsored: adButton, policy: interactionPolicy)
         if let video = item as? MGalleryVideoItem, let player = video.singleView() as? SVideoView {
             player.messageCaption = nextHasCaption ? panel : nil
         }

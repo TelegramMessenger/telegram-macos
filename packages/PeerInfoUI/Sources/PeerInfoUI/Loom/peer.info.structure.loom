@@ -310,7 +310,7 @@ func userEditorRoles(d) {
     ] : [...common,
         "suggestBirthday": ["tone": "accent", "title": l10n("PeerInfo.SuggestBirthday")],
         "setPhoto": ["tone": "accent", "title": l10n("UserInfo.SetPhoto", name)],
-        "suggestPhoto": ["tone": "accent", "title": l10n("UserInfo.SuggestPhoto", name), "loading": d.suggesting == true],
+        "suggestPhoto": ["tone": "accent", "title": l10n("UserInfo.SuggestPhoto", name), "loading": d.suggesting != nil, "progress": d.suggesting],
         "photoInfo": ["footer": "photoFooter", "title": l10n("UserInfo.SetPhoto.BlockInfo", name)],
         "resetPhoto": [...userRowRoles.resetPhoto, "tone": "accent", "title": l10n("UserInfo.ResetPhoto")]
     ]

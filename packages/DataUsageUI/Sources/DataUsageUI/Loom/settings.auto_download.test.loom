@@ -12,6 +12,22 @@ test "the size section needs a file size" {
     expect(!element("size").exists)
 }
 
+test "video preloading follows the size limit and remembers the preference" {
+    scenario("video")
+    set(data: [...data, "fileSize": 5_242_879])
+    expect(element("preload").disabled)
+    handle("toggle", args: ["preload"])
+    expectCall("autoDownload.setPreload", count: 0)
+    expect(!preloadOn())
+
+    set(data: [...data, "fileSize": 5_242_880])
+    expect(!element("preload").disabled && preloadOn())
+    tap("preload")
+    expectCall("autoDownload.setPreload", args: [false], count: 1)
+    set(data: [...data, "preload": false])
+    expect(!preloadOn())
+}
+
 test "size writes use bytes and reject out-of-bounds steps" {
     scenario("files")
     handle("select", args: ["size", 1])

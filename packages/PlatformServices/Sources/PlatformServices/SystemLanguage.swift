@@ -104,7 +104,7 @@ public struct SystemLanguage: Equatable {
         let fields = (parts.first ?? "").prefix { $0 != "." }.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "_" || $0 == "-" }).map(String.init)
         guard let language = fields.first?.lowercased(), 2 ... 3 ~= language.count,
               fields.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } }) else { return nil }
-        let script = parts.count > 1 ? ["latin": "Latn", "cyrillic": "Cyrl"][parts[1].lowercased()] : nil
+        let script = parts.count > 1 ? ["latin": "Latn", "cyrillic": "Cyrl"][parts[1].prefix { $0 != "." }.lowercased()] : nil
         return ([language, script].compactMap { $0 } + fields.dropFirst()).joined(separator: "-")
     }
 

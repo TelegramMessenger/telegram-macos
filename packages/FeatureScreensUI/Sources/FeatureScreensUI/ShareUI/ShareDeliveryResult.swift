@@ -1,4 +1,5 @@
 import HiddenChats
+import FoundationUtils
 import InputDataUI
 import SwiftSignalKit
 import TelegramContext
@@ -11,11 +12,6 @@ public enum SharePickerResult: String, Hashable {
         let statuses = deliveries.map(\.status)
         self = statuses.isEmpty || statuses.contains(.notAttempted) ? .unknown : (Self.statusMap[aggregateDeliveryStatus(statuses)] ?? .unknown)
     }
-}
-
-func shareUnique<T: Hashable>(_ items: [T]) -> [T] {
-    var seen = Set<T>()
-    return items.filter { seen.insert($0).inserted }
 }
 
 enum ShareDeliveryStatus: Equatable { case accepted, partial, rejected, unknown, notAttempted }
@@ -58,7 +54,7 @@ enum ShareMessageDeliveryState {
 struct ShareMessageDeliveryOutcome { let id: EngineMessage.Id, failed: Bool, failureReason: PendingMessageFailureReason? }
 
 func shareAwaitMessageDelivery(ids: [EngineMessage.Id], status: @escaping (EngineMessage.Id) -> Signal<ShareMessageDeliveryState, NoError>) -> Signal<[ShareMessageDeliveryOutcome], NoError> {
-    let uniqueIds = shareUnique(ids)
+    let uniqueIds = ids.uniqueElements
     guard !uniqueIds.isEmpty else { return .single([]) }
     let outcomes = uniqueIds.map { id in
         status(id) |> mapToSignal { state -> Signal<ShareMessageDeliveryOutcome, NoError> in
@@ -101,7 +97,7 @@ func shareObserveDelivery(_ deliveries: [ShareRecipientDelivery], context: any A
 
 func shareRefusal(_ outcomes: [ShareMessageDeliveryOutcome], visible: (EnginePeer.Id) -> Bool) -> (peerIds: [EnginePeer.Id], reason: PendingMessageFailureReason?) {
     let failed = outcomes.filter { visible($0.id.peerId) }
-    let peerIds = shareUnique(failed.map(\.id.peerId))
+    let peerIds = failed.map(\.id.peerId).uniqueElements
     let reason = failed.first?.failureReason
     return (peerIds, failed.allSatisfy { $0.failureReason == reason } ? reason : nil)
 }

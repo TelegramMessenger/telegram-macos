@@ -1,5 +1,4 @@
 import InlineResultRules
-import TelegramCore
 import XCTest
 
 final class InlineResultPagesTests: XCTestCase {

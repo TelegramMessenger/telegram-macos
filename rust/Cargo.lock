@@ -43,7 +43,6 @@ version = "0.1.0"
 dependencies = [
  "loom-animation-clock",
  "loom-ascii-3d",
- "loom-aseprite-import",
  "loom-asset-values",
  "loom-audio-mixer",
  "loom-audio-payload",
@@ -201,6 +200,7 @@ version = "0.1.0"
 dependencies = [
  "loom-ascii-3d",
  "loom-glass",
+ "loom-model-poses",
  "loom-motion",
  "loom-pixels",
  "loom-raster-3d",
@@ -1067,6 +1067,7 @@ dependencies = [
  "telegram-animation-catalog",
  "telegram-app-manifest",
  "telegram-assistant-motion",
+ "telegram-avatar-video",
  "telegram-call-parts",
  "telegram-call-pixels",
  "telegram-canvas-strokes",
@@ -1108,6 +1109,8 @@ dependencies = [
  "telegram-images",
  "telegram-input-context",
  "telegram-installed-fonts",
+ "telegram-isolated-frame",
+ "telegram-isolated-session",
  "telegram-jpeg-writer",
  "telegram-language-model",
  "telegram-link-parts",

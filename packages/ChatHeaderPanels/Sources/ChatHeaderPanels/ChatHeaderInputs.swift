@@ -6,37 +6,35 @@ import HiddenChats
 import InAppSettings
 import InputDataUI
 import LoomCore
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramUtils
 
 public struct ChatHeaderInputs {
     public var isOwnChat = false
-    public var peer: PeerView?
-    public var titlePeer: PeerView?
+    public var peer: EngineRawPeerView?
+    public var titlePeer: EngineRawPeerView?
     public var stories: PeerExpiringStoryListContext.State?
     public var counters = ChatTitleCounters()
     public var pinned: ChatPinnedMessage?
     public var groupCall: GroupCallPanelData?
     public var attachItems: [AttachMenuBot] = []
-    public var topic: MessageHistoryThreadData?
+    public var topic: EngineMessageHistoryThreadData?
     public var isGeneralTopicClosed = false
     public var topics: [EngineChatList.Item]?
     public var savedTopicLayout = MonoforumUIState.vertical
     public var savedTags = SavedMessageTagsValue(tags: [], files: [:])
-    public var account: Peer?
+    public var account: EnginePeer?
     public var senders: [SendAsPeer]?
-    public var savedChatsAsTopics = false
     public var shortcuts: ShortcutMessageList?
     public var connectedBot: ChatBotManagerData?
-    public var playedEffects: [MessageId]?
-    public var ad: Message?
+    public var playedEffects: [EngineMessage.Id]?
+    public var ad: EngineMessage?
     public var stars: StarsContext.State?
     public var notifications = GlobalNotificationSettings.defaultSettings
     public var translate: ChatLiveTranslateContext.State?
     public var hasScheduled = false
-    public var sending: [MessageId] = []
+    public var sending: [EngineMessage.Id] = []
 
     public init() {}
 
@@ -55,7 +53,7 @@ public struct ChatHeaderInputs {
 
     private var sendAsPeers: [SendAsPeer]? {
         guard let senders, let account, let channel = peer.flatMap(peerViewMainPeer) as? TelegramChannel else { return nil }
-        let all = (channel.hasPermission(.canBeAnonymous) ? [] : [SendAsPeer(peer: .init(account), subscribers: nil, isPremiumRequired: false)]) + senders
+        let all = (channel.hasPermission(.canBeAnonymous) ? [] : [SendAsPeer(peer: account, subscribers: nil, isPremiumRequired: false)]) + senders
         return all.count == 1 && all[0].peer.id == account.id ? [] : all
     }
 
@@ -89,7 +87,7 @@ public struct ChatHeaderInputs {
         }
     }
 
-    private func applySettings(to header: inout ChatPresentationInterfaceState.Header, view: PeerView, peer: Peer, showsAsStranger: Bool, timestamp: Int32) {
+    private func applySettings(to header: inout ChatPresentationInterfaceState.Header, view: EngineRawPeerView, peer: EngineRawPeer, showsAsStranger: Bool, timestamp: Int32) {
         header.starsState = stars
         header.hasScheduled = hasScheduled
         if let settings = view.notificationSettings as? TelegramPeerNotificationSettings {
@@ -119,7 +117,7 @@ public struct ChatHeaderInputs {
         }
     }
 
-    private func applyGroup(to header: inout ChatPresentationInterfaceState.Header, mode: ChatMode, peer: Peer, channel: CachedChannelData?, group: CachedGroupData?) {
+    private func applyGroup(to header: inout ChatPresentationInterfaceState.Header, mode: ChatMode, peer: EngineRawPeer, channel: CachedChannelData?, group: CachedGroupData?) {
         let isShown = mode != .preview && mode.customChatLink == nil, joinHash = header.groupCall?.joinHash
         let channel = isShown ? channel : nil, group = isShown ? group : nil
         header.groupCall = (group?.activeCall ?? (mode.isThreadMode ? nil : channel?.activeCall)).map {
@@ -131,8 +129,8 @@ public struct ChatHeaderInputs {
         header.isNotAccessible = channel?.isNotAccessible ?? false
     }
 
-    private func applyPanels(to header: inout ChatPresentationInterfaceState.Header, view: PeerView, peer: Peer, mainPeer: Peer, showsPeerPin: Bool) {
-        var status: (canAdd: Bool, settings: PeerStatusSettings?)?, pinnedId: MessageId?
+    private func applyPanels(to header: inout ChatPresentationInterfaceState.Header, view: EngineRawPeerView, peer: EngineRawPeer, mainPeer: EngineRawPeer, showsPeerPin: Bool) {
+        var status: (canAdd: Bool, settings: PeerStatusSettings?)?, pinnedId: EngineMessage.Id?
         switch view.cachedData {
         case let user as CachedUserData: (status, pinnedId) = ((!view.peerIsContact, user.peerStatusSettings), user.pinnedMessageId)
         case let channel as CachedChannelData: (status, pinnedId) = ((false, channel.peerStatusSettings), channel.pinnedMessageId)
@@ -148,14 +146,13 @@ public struct ChatHeaderInputs {
            let amount = channel.sendPaidMessageStars, let owner = channel.linkedMonoforumId.flatMap({ view.peers[$0] }) as? TelegramChannel, owner.hasPermission(.sendSomething) {
             header.removePaidMessageFeeData = .init(peer: .init(payer), amount: amount)
         }
-        header.accountPeer = account
+        header.accountPeer = account?._asPeer()
         header.savedMessageTags = savedTags
-        header.displaySavedChatsAsTopics = savedChatsAsTopics
         header.attachItems = attachItems
         header.shortcuts = shortcuts
         header.connectedBot = connectedBot
         header.playedMessageEffects = playedEffects ?? []
-        if peer.isBot { header.adMessage = ad }
+        if peer.isBot { header.adMessage = ad?._asMessage() }
         header.discussionGroupId = linkedDiscussionGroupId(peer: mainPeer, cachedData: view.cachedData)
         header.peerStatus = status.map { ChatPeerStatus(canAddContact: $0.canAdd, peerStatusSettings: $0.settings) }
         header.presence = view.peerPresences[view.peerId] as? TelegramUserPresence

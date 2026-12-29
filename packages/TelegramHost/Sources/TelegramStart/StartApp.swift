@@ -104,7 +104,7 @@ final class StartApp {
         openings.isClosed = { [chats] in $0.isExternal && !chats.isOpen($0) }
         installLinks(openings)
         chats.register()
-        StartChat.install(chats)
+        Self.installChat()
         StartMapPictures.install()
         installCalls()
         HiddenChatsCoordinator.shared.install(rootPath: folder.url.path, accountManager: shared.accountManager, isPasscodeLocked: shared.isPasscodeLocked, context: { [weak self] in self?.context },
@@ -125,6 +125,14 @@ final class StartApp {
         subscriptions.add(ActionDisposable { termination.cancel(); AppQuit.asking = { $0() } })
         shared.observeSettings(); shared.followSkin()
         subscriptions.add(language.follow(shared.accountManager))
+    }
+
+    static func installChat() {
+        installEntertainment()
+        AppHooks.installMediaRecorder()
+        AppHooks.installChat()
+        AppHooks.installProfile()
+        ChatLoomScreens.register()
     }
 
     func open(_ arrival: StartArrival, receivedWhileLocked: Bool) {
@@ -277,14 +285,18 @@ final class StartApp {
     private var waitingQuit: (() -> Void)?
     private func leave(_ windows: ArraySlice<(HandlerWindow, LoomNavigationHost)>, then quit: @escaping () -> Void) {
         if shared.lock.state.isLocked {
-            if windows.contains(where: { window, pages in pages.asksWhenReplaced || LoomModals.controllers(in: window).contains { $0.holdsInput && !shared.lock.isLockScreen($0) } }) { waitingQuit = quit }
+            if MediaExport.hasUnfinishedSaves || windows.contains(where: { window, pages in pages.asksWhenReplaced || LoomModals.controllers(in: window).contains { $0.holdsInput && !shared.lock.isLockScreen($0) } }) { waitingQuit = quit }
             else { quit() }
             return
         }
         let window = windows.first?.0 ?? window, next = { [weak self] in
             guard let self, !windows.isEmpty else {
-                AppQuit.isAgreed = self?.shared.lock.state.isLocked == false
-                return quit()
+                let finish = {
+                    AppQuit.isAgreed = self?.shared.lock.state.isLocked == false
+                    quit()
+                }
+                if let self, MediaExport.asksBeforeLosingSaves(in: self.window, then: finish) { return self.window.makeKeyAndOrderFront(nil) }
+                return finish()
             }
             leave(windows.dropFirst(), then: quit)
         }

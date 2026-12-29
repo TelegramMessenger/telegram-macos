@@ -37,7 +37,7 @@ InfoSheet(bottom: 35, blocks: [
                 Label(text: l10n("FreezeAccount.Title"), role: .title).textAlign(.center)
             }.padding(h: infoInset, top: 20).fillWidth().pixelCenter("round")
             //TODOLOOM(K-004) Match the legacy interactive liquid glass close button.
-            ModalChromeButton(image: "icon.glassClose").margin(top: 10, leading: 10)
+            SheetIconButton(image: "icon.glassClose", hardImage: true, appearance: "chrome").margin(top: 10, leading: 10)
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { ui.done() }
         }.frame(height: 165).fillWidth().id("header")
     }

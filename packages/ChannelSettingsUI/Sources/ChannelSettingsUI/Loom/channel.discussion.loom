@@ -55,7 +55,7 @@ func confirmPeer(peer, fallbackId, fallbackTitle) = [
     "addressName": peer != nil && peer.username != "" ? peer.username : nil
 ]
 
-func clearSearch() { searching = false; query = "" }
+func clearSearch() { searching = false; emit("search", "") }
 func beginLink(target, channel, group, visible) { updating = true; linking = target; emit("link", channel, group, visible) }
 
 on change(name) {
@@ -72,11 +72,11 @@ on change(name) {
 on rightButton() {
     if canSearch() {
         searching = !searching
-        query = ""
+        emit("search", "")
     }
 }
 
-on search(text) { query = text }
+on search(text) { if query != text { query = text; mark = nil } }
 
 on candidatesFailed() { loadFailed = true }
 

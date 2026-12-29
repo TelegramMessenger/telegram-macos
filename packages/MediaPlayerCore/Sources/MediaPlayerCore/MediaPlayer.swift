@@ -1,7 +1,6 @@
 import Foundation
 import LottiePlayer
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 @_exported import MediaPlayerAudio
 import PlatformServices
@@ -159,14 +158,14 @@ final class MediaPlayerContext {
     private var pausedForVisibility = false
     private var sleepObservation: PlatformObservation?
     
-    init(queue: Queue, playerStatus: ValuePromise<MediaPlayerStatus>, postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, playAndRecord: Bool, audioFeatureTap: (any MediaPlayerAudioTap)?, resourceSize: Int64?, appliesContentFilter: Bool) {
+    init(queue: Queue, playerStatus: ValuePromise<MediaPlayerStatus>, engine: TelegramEngine, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, playAndRecord: Bool, audioFeatureTap: (any MediaPlayerAudioTap)?, resourceSize: Int64?, appliesContentFilter: Bool) {
         assert(queue.isCurrent())
         
         self.queue = queue
         self.playerStatus = playerStatus
         self.audioFeatureTap = audioFeatureTap
         self.makeFrameSource = { audio in
-            IsolatedMediaFrameSource(queue: queue, postbox: postbox, userLocation: userLocation, userContentType: userContentType, resourceReference: resourceReference, streamable: streamable, video: video, audio: audio, preferSoftwareDecoding: preferSoftwareDecoding, fetchAutomatically: fetchAutomatically, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
+            IsolatedMediaFrameSource(queue: queue, engine: engine, userLocation: userLocation, userContentType: userContentType, resourceReference: resourceReference, streamable: streamable, video: video, audio: audio, preferSoftwareDecoding: preferSoftwareDecoding, fetchAutomatically: fetchAutomatically, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
         }
         self.enableSound = enableSound
         self.baseRate = baseRate
@@ -728,7 +727,7 @@ public final class MediaPlayer {
         }
     }
     
-    public init(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, reference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool = false, enableSound: Bool, baseRate: Double = 1.0, volume: Float = cbrt(0.8), fetchAutomatically: Bool, playAndRecord: Bool = false, extractsAudioFeatures: Bool = false, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
+    public init(engine: TelegramEngine, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, reference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool = false, enableSound: Bool, baseRate: Double = 1.0, volume: Float = cbrt(0.8), fetchAutomatically: Bool, playAndRecord: Bool = false, extractsAudioFeatures: Bool = false, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
         
         self.statusValue.set(MediaPlayerStatus(generationTimestamp: 0.0, duration: 0.0, dimensions: CGSize(), timestamp: 0.0, baseRate: baseRate, volume: volume, seekId: 0, status: .paused))
         
@@ -738,7 +737,7 @@ public final class MediaPlayer {
         
         let queue = self.queue
         self.contextRef = QueueLocalObject(queue: queue, generate: {
-            return MediaPlayerContext(queue: queue, playerStatus: statusValue, postbox: postbox, userLocation: userLocation, userContentType: userContentType, resourceReference: reference, streamable: streamable, video: video, preferSoftwareDecoding: preferSoftwareDecoding, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: fetchAutomatically, playAndRecord: playAndRecord, audioFeatureTap: audioFeatureTap, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
+            return MediaPlayerContext(queue: queue, playerStatus: statusValue, engine: engine, userLocation: userLocation, userContentType: userContentType, resourceReference: reference, streamable: streamable, video: video, preferSoftwareDecoding: preferSoftwareDecoding, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: fetchAutomatically, playAndRecord: playAndRecord, audioFeatureTap: audioFeatureTap, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
 
         })
         

@@ -475,9 +475,6 @@ public final class LoomPluginComposer {
 }
 
 enum LoomPluginComposerContrast {
-    static let textRatio: CGFloat = 4.5
-    static let markRatio: CGFloat = 3
-
     struct RGB: Equatable {
         let red: CGFloat, green: CGFloat, blue: CGFloat
     }

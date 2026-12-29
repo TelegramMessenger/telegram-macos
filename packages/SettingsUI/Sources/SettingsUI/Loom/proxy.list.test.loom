@@ -247,3 +247,17 @@ test "a replacement saved proxy needs its own confirmation" {
     handle("removeConfirmed")
     expectCall("proxy.remove", args: ["p5"], count: 1)
 }
+
+test "the saved proxy list explains that the last server is gone" {
+    scenario("confirmed")
+    set(measureButtons: false)
+    set(known: ["saved": [state("known").saved[0]], "active": state("known").saved[0]])
+    expect(element("p1").exists && !element("emptyServers").exists)
+    handle("askRemove", args: ["p1"])
+    expectCall("proxy.remove", args: ["p1"], count: 1)
+    set(known: ["saved": [], "active": state("known").active])
+    expect(element("p1").exists && !element("emptyServers").exists)
+    set(known: ["saved": [], "active": nil])
+    expect(!element("p1").exists && element("add").exists)
+    expect(element("emptyServers").exists && element("emptyServers").text == "Your saved proxy list will be here.")
+}

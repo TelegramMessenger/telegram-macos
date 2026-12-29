@@ -125,6 +125,8 @@ func foundSection(pack) {
                   "installed": pack.installed, "count": pack.count]
     return ["header": header, "height": 55, "items": premiumLast(pack.items)]
 }
+func isInstalled(id) = any(packs.installed ?? [], pack => pack.packId == id)
+func withInstallation(found) = map(found, pack => mergeRecord(pack, ["installed": isInstalled(pack.packId)]))
 func firstInstalledId() {
     let pack = first(packs.installed ?? [], p => count(eligible(p.items, packs.premiumBlocked ?? false)) > 0)
     return pack != nil ? "pack." + pack.packId : ""
@@ -231,6 +233,9 @@ func cellMenu(section, item) = mode != "common" || (item.premium && !isPremium) 
         : (section.kind == "saved" ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]] : []))
 
 on change(name) {
+    if name == "packs" && search.found != nil {
+        search = mergeRecord(search, ["found": withInstallation(search.found)])
+    }
     if name == "released" {
         if released.active {
             savedPosition = keepViewport(released.position) ? released.position : nil
@@ -249,7 +254,7 @@ on change(name) {
                 stickers.search("searched", generation, search.request, searchCategory(route), searchPreviewLimit(), searchOptions(route))
             }
         }
-    } else if name == "packs" && (selected == "saved" || selected == "recent") && count(resolvePacks(packs)[selected]) == 0 {
+    } else if name == "packs" && (selected == "saved" || selected == "recent" || selected == "specific") && count(resolvePacks(packs)[selected]) == 0 {
         selected = ""
         emit("clearScrollPin")
     } else if name == "viewport" && viewport != nil {
@@ -315,7 +320,7 @@ on searched(requested, raw, revision) {
     if requested == generation && search != nil {
         let result = searchResult(raw)
         stickers.retainSearch(revision, searchFiles(result), map(result.found, "packId"))
-        search = mergeRecord(result, ["request": search.request])
+        search = mergeRecord(result, ["request": search.request, "found": withInstallation(result.found)])
     }
 }
 
@@ -371,7 +376,11 @@ on selectTab(id) {
             query = ""
             search = nil
         }
-        emit("scrollToSection", id)
+        if id == "specific" && packs.group != nil && count(resolvePacks(packs).specific) == 0 {
+            stickerPanel.openStickerSet(packs.group.packId)
+        } else {
+            emit("scrollToSection", id)
+        }
     }
 }
 

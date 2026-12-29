@@ -69,7 +69,7 @@ on select(id, next) {
             index = 0
             hexText = selectedColor()
         }
-    } else if next >= 0 && next < count(colors) {
+    } else if next != index && next >= 0 && next < count(colors) {
         index = next
         await tint()
     }
@@ -86,6 +86,8 @@ on remove(id) {
     index = min(index, count(colors) - 1)
     await tint()
 }
+func parseAccentIncomplete() = !regexMatches(hexText, "^#[0-9A-F]{6}$")
+
 on hex(id, text) {
     let up = upper(text)
     let next = up == "" ? "#" : (startsWith(up, "#") ? up : "#" + up)
@@ -111,6 +113,7 @@ on key(name) {
     if name == "return" { emit("primary") } else { ui.pass() }
 }
 on primary() {
+    if parseAccentIncomplete() { ui.shake("colors.hex"); return }
     ui.publish("save")
     await time.sleep(100)
     ui.done()

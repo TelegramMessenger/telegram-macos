@@ -37,7 +37,7 @@ extension ChatController {
 
         let selection = ChatScreenLoomLayout.presentation("selectionPresentation", [
             "selecting": .bool(value.selectionState != nil), "wasSelecting": .bool(oldValue.selectionState != nil),
-            "selectionChanged": .bool(value.selectionState != oldValue.selectionState), "reportChanged": .bool(value.reportMode != oldValue.reportMode),
+            "selectionChanged": .bool(value.selectionState != oldValue.selectionState),
             "tagChanged": .bool(value.searchMode.tag != oldValue.searchMode.tag), "showAll": .bool(value.searchMode.showAll),
             "wasShowingAll": .bool(oldValue.searchMode.showAll)
         ])
@@ -113,9 +113,6 @@ extension ChatController {
                 showHistory(.Initial(count: requestCount, scrollPosition: .down(true)), chatLocation: value.chatLocation, tag: loader?.tag)
             }
             updateAnalyticsScreen(chatLocation: value.chatLocation)
-        }
-        if chrome?["reportSearch"]?.isTruthy == true {
-            genericView.updateHistorySearch(value, animated: animated)
         }
         if value.peer != nil && oldValue.peer == nil {
             page?.analyticsPeer = analyticsPeerValue
@@ -303,7 +300,7 @@ extension ChatController {
             "title": (value.mainPeer?.displayTitle).map(Value.string) ?? .null, "oldTitle": (oldValue.mainPeer?.displayTitle).map(Value.string) ?? .null,
             "thread": value.chatLocation.threadId.map { .string(String($0)) } ?? .null,
             "oldThread": oldValue.chatLocation.threadId.map { .string(String($0)) } ?? .null,
-            "hidePin": .bool(value.hidePinnedMessage), "oldHidePin": .bool(oldValue.hidePinnedMessage), "reportChanged": .bool(value.reportMode != oldValue.reportMode),
+            "hidePin": .bool(value.hidePinnedMessage), "oldHidePin": .bool(oldValue.hidePinnedMessage),
             "historyCount": value.historyCount.map(Value.int) ?? .null, "oldHistoryCount": oldValue.historyCount.map(Value.int) ?? .null,
             "peer": .bool(value.peer != nil), "oldPeer": .bool(oldValue.peer != nil),
             "inaccessible": .bool(value.isNotAccessible), "oldInaccessible": .bool(oldValue.isNotAccessible),

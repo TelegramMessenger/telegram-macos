@@ -617,7 +617,7 @@ final class ScreensTests: XCTestCase {
     }
 
     func testTheProgramInstallsTheHooksOfTheProfile() {
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         XCTAssertNotNil(LoomScreenRegistry.entry("peermedia.photos"))
         XCTAssertTrue(AppActions.isRegistered(.peerInfoMakeInviteLinksManager))
     }

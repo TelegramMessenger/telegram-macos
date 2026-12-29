@@ -41,6 +41,7 @@ state options = [emptyOption("opt_1"), emptyOption("opt_2")]
 state nextOptionId = 3
 state rightAnswer = ""
 
+state beforeQuiz = ["mode": "normal", "adding": false]
 state mode = "normal"
 state isAnonymous = true
 state allowAddingOptions = false
@@ -171,10 +172,6 @@ on appear() {
         options = [emptyOption("opt_1")]
         nextOptionId = 2
     }
-    if deadlineDate != nil && deadlineDate <= app.now() {
-        deadlineDate = nil
-        deadlineTimeout = 86400
-    }
     titleKey = isAddOption() ? "NewPoll.AddOptionTitle" : (preset.isQuiz == true ? "NewPoll.Title.Quiz" : "NewPoll.Title")
     button = buttonFor()
 }
@@ -290,8 +287,14 @@ on quizAnchor(id) {
 on toggleQuiz() {
     let wasQuiz = mode == "quiz"
     options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": !wasQuiz && o.id == rightAnswer])
-    mode = wasQuiz ? "normal" : "quiz"
-    if !wasQuiz { allowAddingOptions = false }
+    if wasQuiz {
+        mode = beforeQuiz.mode
+        allowAddingOptions = beforeQuiz.adding && !isAnonymous
+    } else {
+        beforeQuiz = ["mode": mode, "adding": allowAddingOptions]
+        mode = "quiz"
+        allowAddingOptions = false
+    }
     button = buttonFor()
     if !wasQuiz && count(options) > 0 {
         emit("quizHint")
@@ -389,6 +392,16 @@ on returnPressed() {
     emit("submit", focusedField ?? "")
 }
 
+func expiredDeadline() = limitDuration && deadlineDate != nil && deadlineDate <= (app.now() ?? 0)
+
+on expired() {
+    messages.cancelPollRewrite()
+    pendingRewrite = nil
+    ui.reveal("deadline", false)
+    ui.shake("deadline")
+    ui.pickDate("customDeadlinePicked", nil, l10n("NewPoll.Deadline"), l10n("NewPoll.SetDeadline"), 86400)
+}
+
 on primary() {
     if isUploading() {
         ui.toast(l10n("NewPoll.MediaUploading"))
@@ -405,6 +418,8 @@ on primary() {
         } else if preset.isChannel && limitByCountry && count(countries) == 0 {
             ui.reveal("allowedCountries", false)
             ui.shake("allowedCountries")
+        } else if expiredDeadline() {
+            emit("expired")
         } else if pendingRewrite != nil {
             messages.cancelPollRewrite()
             pendingRewrite = nil
@@ -429,7 +444,7 @@ on rewriteFinished(replacement) {
     let requested = pendingRewrite
     pendingRewrite = nil
     if requested != nil && requested.draft == pollDraft() && requested.media == rewriteMedia() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
-        messages.sendPoll(applyRewrite(requested.draft, replacement))
+        if expiredDeadline() { emit("expired") } else { messages.sendPoll(applyRewrite(requested.draft, replacement)) }
     }
 }
 

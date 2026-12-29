@@ -58,15 +58,23 @@ struct ChatHistoryFrame {
 
 struct ChatHistoryStep {
     let view: ChatHistoryView
+    let applied: ChatHistoryProjector.Applied
     let transition: ChatHistoryTransition
     let opening: ChatHistoryOpeningPosition?
-    let initialData: ChatHistoryCombinedInitialData
-    let isLoading: Bool
-    let isLast: Bool
     let isUnchanged: Bool
+    let next: (() -> ChatHistoryStep?)?
+    var isLast: Bool { next == nil }
 }
 
 final class ChatHistoryProjector {
+    struct Applied {
+        let frame: ChatHistoryFrame
+        let view: ChatHistoryView
+        let isLoading: Bool
+        let isPartial: Bool
+        let hasOpened: Bool
+    }
+
     private let context: any AccountContextProtocol
     private let interaction: ChatInteraction
     private let plainContent: Bool
@@ -74,9 +82,7 @@ final class ChatHistoryProjector {
     private let peerId: PeerId
     private let floor: Int32?
     private let hiddenChats: HiddenChatsContext
-    private var last: (frame: ChatHistoryFrame, view: ChatHistoryView, isLoading: Bool)?
     private var ranks: (view: MessageHistoryView, value: CachedChannelAdminRanks?)?
-    private var hasOpened = false
 
     init(context: any AccountContextProtocol, interaction: ChatInteraction, plainContent: Bool, size: Atomic<CGSize>) {
         self.context = context
@@ -91,34 +97,39 @@ final class ChatHistoryProjector {
     private var mode: ChatMode { interaction.mode }
     private var contents: (any ChatCustomContentsProtocol)? { mode.customChatContents }
 
-    func project(_ frame: ChatHistoryFrame, visible: NSRange, isCancelled: @escaping () -> Bool, _ emit: @escaping (ChatHistoryStep) -> Void) {
-        let previous = last
+    func project(_ frame: ChatHistoryFrame, after previous: Applied?, visible: NSRange, isCancelled: @escaping () -> Bool) -> ChatHistoryStep {
         let view = view(frame, after: previous)
         let isLoading = view.originalView.map {
             chatHistoryViewAwaitsMessages($0, location: frame.answer.input.chatLocation, peer: frame.inputs.peer?.peer?._asPeer())
         } ?? true
-        last = (frame, view, isLoading)
-        let isSameView = previous.map { $0.view.originalView === view.originalView && $0.view.theme === view.theme && $0.isLoading == isLoading } == true
+        let isSameView = previous.map { !$0.isPartial && $0.view.originalView === view.originalView && $0.view.theme === view.theme && $0.isLoading == isLoading } == true
+        var hasOpened = previous?.hasOpened ?? false
         var opens = false
         if case .Initial = frame.change.type { (opens, hasOpened) = (!hasOpened, hasOpened || !isLoading) }
-        let restyles = previous.map { $0.frame.inputs.style.appearance.presentation != frame.inputs.style.appearance.presentation } == true
-        ChatHistoryRowBuilder(
+        let restyles = previous.map { !$0.isPartial && $0.frame.inputs.style.appearance.presentation != frame.inputs.style.appearance.presentation } == true
+        let batch = ChatHistoryRowBuilder(
             from: previous?.view, to: view, change: frame.change, opens: opens, visible: restyles && visible.location != NSNotFound ? visible : nil,
             size: size.with { $0 }, timeDifference: frame.timeDifference, interaction: interaction, isCancelled: isCancelled
-        ).build { transition, opening, isLast in
+        ).build()
+        func wrap(_ batch: ChatHistoryRowBuilder.Batch) -> ChatHistoryStep {
             var isUnchanged = false
-            if isSameView, opening == nil, transition.isEmpty, case .none = transition.state { isUnchanged = true }
-            emit(ChatHistoryStep(view: view, transition: transition, opening: opening, initialData: frame.answer.initialData, isLoading: isLoading, isLast: isLast,
-                                 isUnchanged: isUnchanged))
+            if isSameView, batch.opening == nil, batch.transition.isEmpty, case .none = batch.transition.state { isUnchanged = true }
+            let appliedView = batch.shownEntries.map {
+                ChatHistoryView(originalView: view.originalView, filteredEntries: $0, theme: view.theme, locationInput: view.locationInput)
+            } ?? view
+            let applied = Applied(frame: frame, view: appliedView, isLoading: isLoading, isPartial: batch.shownEntries != nil, hasOpened: hasOpened)
+            return ChatHistoryStep(view: view, applied: applied, transition: batch.transition, opening: batch.opening,
+                                   isUnchanged: isUnchanged, next: batch.next.map { next in { next().map(wrap) } })
         }
+        return wrap(batch)
     }
 
-    private func view(_ frame: ChatHistoryFrame, after previous: (frame: ChatHistoryFrame, view: ChatHistoryView, isLoading: Bool)?) -> ChatHistoryView {
+    private func view(_ frame: ChatHistoryFrame, after previous: Applied?) -> ChatHistoryView {
         let theme = frame.inputs.style.presentation, input = frame.answer.input
         guard let view = frame.answer.view, frame.inputs.peer?.peer?._asPeer().restrictionText(context.contentSettings) == nil else {
             return ChatHistoryView(originalView: frame.answer.view, filteredEntries: [], theme: theme, locationInput: input)
         }
-        if let previous, let patched = patched(view, frame, from: previous.frame, previous.view) { return patched }
+        if let previous, !previous.isPartial, let patched = patched(view, frame, from: previous.frame, previous.view) { return patched }
         let rows = entries(ChatHistoryViewPatch.Slice(entries: messages(view, frame), atStart: true, atEnd: true), of: view, frame)
         return ChatHistoryView(originalView: view, filteredEntries: rows, theme: theme, locationInput: input)
     }

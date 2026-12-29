@@ -22,7 +22,7 @@ struct ChatHeaderFacts: LoomEncodableRecord {
     struct Pin: Encodable { var dismissed, restricted: Bool }
     var width: CGFloat; var mode: String; var layout: String?; var peerId, accountId: String
     var messages: Int?; var peer, mainPeer, bot: Bool; var premium: Bool?
-    var blocked, restricted, search, reporting, hidePin, photo, promo, translate, fee: Bool
+    var blocked, restricted, search, hidePin, photo, promo, translate, fee: Bool
     var tags: Int?; var requests: Int32?; var requesters: Int?
     var channel: Channel?; var topic: Topic?; var call: Call?; var pin: Pin?; var status: ChatPeerStatusFacts?
 }
@@ -73,7 +73,7 @@ enum ChatScreenHeaderLibrary {
             messages: interfaceState.historyCount, peer: interfaceState.peer != nil, mainPeer: interfaceState.mainPeer != nil,
             bot: interfaceState.mainPeer?.isBot == true, premium: interfaceState.accountPeer?.isPremium, blocked: interfaceState.isBlocked == true,
             restricted: interfaceState.peer?.restrictionText(interfaceState.contentSettings) != nil,
-            search: interfaceState.searchMode.inSearch, reporting: interfaceState.reportMode != nil, hidePin: interfaceState.hidePinnedMessage,
+            search: interfaceState.searchMode.inSearch, hidePin: interfaceState.hidePinnedMessage,
             photo: interfaceState.managedBotNeedsPhoto, promo: promo != nil, translate: interfaceState.translateState?.canTranslate == true,
             fee: fee != nil, tags: interfaceState.savedMessageTags?.tags.count, requests: interfaceState.inviteRequestsPending,
             requesters: interfaceState.inviteRequestsPendingPeers?.count,
@@ -177,9 +177,10 @@ extension ChatControllerView {
         let animated = animated && window != nil
 
         guard let screenLayout, let panel = ChatScreenHeaderLibrary.panel(interfaceState, chatInteraction: chatInteraction, search: searchInteractions, topics: monoforumHorizontalData, width: frame.width, layout: screenLayout) else { return }
+        let changed = header.state != panel.state
         header.updateState(panel.state, animated: animated, width: panel.width)
         if view.superview != nil {
-            movePanels(animated: animated)
+            if changed || !isPlaced { movePanels(animated: animated) }
         } else if let screen = screenPlan() {
             updateHeaderInsets(screen)
         }

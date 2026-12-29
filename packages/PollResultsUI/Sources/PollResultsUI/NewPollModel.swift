@@ -25,7 +25,7 @@ struct KeptPoll {
 
     static let fieldNames = [
         "question", "questionEntities", "description", "descriptionEntities", "explanation", "explanationEntities",
-        "options", "nextOptionId", "rightAnswer", "mode", "isAnonymous", "allowAddingOptions", "allowRevoting", "shuffleOptions",
+        "options", "nextOptionId", "rightAnswer", "beforeQuiz", "mode", "isAnonymous", "allowAddingOptions", "allowRevoting", "shuffleOptions",
         "limitDuration", "deadlineTimeout", "deadlineDate", "hideResults", "restrictToSubscribers", "limitByCountry", "countries",
     ]
 

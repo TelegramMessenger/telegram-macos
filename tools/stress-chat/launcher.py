@@ -27,6 +27,12 @@ MAC = sys.platform == "darwin"
 _owner = ContextVar("stress_chat_session", default=None)
 
 
+def rates(args, defaults):
+    if args.rate is not None:
+        return [args.rate]
+    return [100] if args.hard else list(defaults)
+
+
 def application(given, *, sampling=False):
     if given:
         path = Path(given).expanduser().resolve()
@@ -222,6 +228,27 @@ def desktop_command(binary, home, profile, peer, night):
             "--peer", str(peer), "--night" if night else "--day"]
 
 
+def _discard_unpublished(home, process, error):
+    if process is not None:
+        try:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=6)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=6)
+        except (OSError, subprocess.SubprocessError) as cleanup:
+            raise OSError(f"{error}; could not stop unpublished child {process.pid}: {cleanup}") from error
+    if not FARM:
+        try:
+            shutil.rmtree(home)
+        except FileNotFoundError:
+            pass
+        except OSError as cleanup:
+            raise OSError(f"{error}; could not remove unpublished profile {home}: {cleanup}") from error
+
+
 def _start_locked(args, rate, profile, rows=None):
     sampling = args.action in ("glitches", "measure")
     app = application(args.app, sampling=sampling)
@@ -245,55 +272,46 @@ def _start_locked(args, rate, profile, rows=None):
     _stop_locked()
     fixtures.prepare(SEED, rows)
     profile, home, peer, env = isolated(args, rate, profile)
-    if args.action == "measure":
-        REDRAWS.write_bytes(b"")
-        env["TG_RUST_UI_TIMES"] = str(REDRAWS)
-    if getattr(args, "frames", None):
-        env["TG_OFFLINE_SEED_STRESS_FRAMES"] = str(args.frames)
-        env["TG_OFFLINE_SEED_STRESS_DRAFT"] = fixtures.CONTENT["text"]["draft"]
-    log = CACHE / "app.log"
     process = None
-    if FARM and native:
-        if app.resolve() != (CACHE.parent / "dd/Build/Products/Debug/Telegram.app").resolve():
-            raise ValueError("fw runs the slot's Debug product")
-        subprocess.run(["fw", "app", "run", "-AppleInterfaceStyle", "Dark" if args.night else "Light"], env=env, check=True)
-        pid = int((CACHE / "app.pid").read_text())
-        marker = str(CACHE / "Telegram.app")
-    else:
-        if native:
-            sys.path.insert(0, str(ROOT / "tools/render-compare"))
-            import apps
-            copy = home / "Telegram.app"
-            missing = [tool for tool in ("codesign", "xcrun") if not shutil.which(tool)]
-            if missing:
-                raise ValueError("Install the Xcode command line tools for " + ", ".join(missing))
-            apps.own_copy(app, copy)
-            env["CFFIXED_USER_HOME"] = str(home)
-            command = [str(copy / "Contents/MacOS/Telegram"), "-DevInspectorEnabled", "YES", "-DevInspectorAllowInput", "YES",
-                       "-ApplePersistenceIgnoreState", "YES", "-AppleInterfaceStyle", "Dark" if args.night else "Light", "-StressSession", profile]
-        else:
-            command = desktop_command(binary, home, profile, peer, args.night)
-        marker = profile
-        with log.open("w") as output:
-            process = subprocess.Popen(command, env=env, cwd=CACHE, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
-        pid = process.pid
-    inspector = home / "Library/Application Support/Telegram Desktop Dev" / f"inspector-{profile}.json"
-    pending = home / "running.json"
     try:
+        if args.action == "measure":
+            REDRAWS.write_bytes(b"")
+            env["TG_RUST_UI_TIMES"] = str(REDRAWS)
+        if getattr(args, "frames", None):
+            env["TG_OFFLINE_SEED_STRESS_FRAMES"] = str(args.frames)
+            env["TG_OFFLINE_SEED_STRESS_DRAFT"] = fixtures.CONTENT["text"]["draft"]
+        log = CACHE / "app.log"
+        if FARM and native:
+            if app.resolve() != (CACHE.parent / "dd/Build/Products/Debug/Telegram.app").resolve():
+                raise ValueError("fw runs the slot's Debug product")
+            subprocess.run(["fw", "app", "run", "-AppleInterfaceStyle", "Dark" if args.night else "Light"], env=env, check=True)
+            pid = int((CACHE / "app.pid").read_text())
+            marker = str(CACHE / "Telegram.app")
+        else:
+            if native:
+                sys.path.insert(0, str(ROOT / "tools/render-compare"))
+                import apps
+                copy = home / "Telegram.app"
+                missing = [tool for tool in ("codesign", "xcrun") if not shutil.which(tool)]
+                if missing:
+                    raise ValueError("Install the Xcode command line tools for " + ", ".join(missing))
+                apps.own_copy(app, copy)
+                env["CFFIXED_USER_HOME"] = str(home)
+                command = [str(copy / "Contents/MacOS/Telegram"), "-DevInspectorEnabled", "YES", "-DevInspectorAllowInput", "YES",
+                           "-ApplePersistenceIgnoreState", "YES", "-AppleInterfaceStyle", "Dark" if args.night else "Light", "-StressSession", profile]
+            else:
+                command = desktop_command(binary, home, profile, peer, args.night)
+            marker = profile
+            with log.open("w") as output:
+                process = subprocess.Popen(command, env=env, cwd=CACHE, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+            pid = process.pid
+        inspector = home / "Library/Application Support/Telegram Desktop Dev" / f"inspector-{profile}.json"
+        pending = home / "running.json"
         pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
         pending.replace(STATE)
-    except OSError as error:
-        if process is not None:
-            try:
-                if process.poll() is None:
-                    process.terminate()
-                    try:
-                        process.wait(timeout=6)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait(timeout=6)
-            except (OSError, subprocess.SubprocessError) as cleanup:
-                raise OSError(f"{error}; could not stop unpublished child {pid}: {cleanup}") from error
+    except BaseException as error:
+        if not STATE.is_file():
+            _discard_unpublished(home, process, error)
         raise
     return home, native, peer, pid, marker, log
 

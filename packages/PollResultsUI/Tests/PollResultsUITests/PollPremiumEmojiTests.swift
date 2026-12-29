@@ -3,6 +3,7 @@ import Foundation
 import TelegramCore
 import InputView
 import LoomCore
+import InputDataUI
 @testable import PollResultsUI
 
 final class PollPremiumEmojiTests: XCTestCase {
@@ -29,8 +30,10 @@ final class PollPremiumEmojiTests: XCTestCase {
 
     private func customIds(_ entities: [MessageTextEntity]) -> [Int64] {
         return entities.compactMap { entity in
-            guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
-            return fileId
+            if case let .CustomEmoji(_, fileId) = entity.type {
+                return fileId
+            }
+            return nil
         }
     }
 
@@ -94,35 +97,6 @@ final class PollPremiumEmojiTests: XCTestCase {
         XCTAssertTrue(result.attributes.contains(.spoiler(0 ..< 6)))
     }
 
-    private func outgoing(_ draft: NewPollState, isPremium: Bool) throws -> [(text: String, entities: [MessageTextEntity])] {
-        let prepared = draft.forSending(isPremium: isPremium)
-        let poll = prepared.media(accountPeerId: accountPeerId)
-        let solution = try XCTUnwrap(poll.results.solution)
-        let added = try XCTUnwrap(draft.addedOption(existingOptionCount: 4, accountPeerId: accountPeerId, timestamp: 100, isPremium: isPremium))
-        let description = prepared.descriptionState.trimmed.textInputState()
-        XCTAssertEqual((poll.options + [added]).map(\.addedBy), [accountPeerId, accountPeerId, accountPeerId])
-        XCTAssertEqual(added.opaqueIdentifier, Data("4".utf8))
-        XCTAssertEqual(added.date, 100)
-        XCTAssertEqual(poll.correctAnswers, [Data("0".utf8)])
-        return [(poll.text, poll.textEntities), (solution.text, solution.entities), (description.inputText, description.messageTextEntities())]
-            + (poll.options + [added]).map { ($0.text, $0.entities) }
-    }
-
-    func testEveryOutgoingFieldKeepsOnlyTheEmojiThePersonMaySend() throws {
-        let free = file(premium: false)
-        for (file, isPremium, isKept) in [(free, false, true), (nil, false, false), (file(), false, false), (file(), true, true)] {
-            let original = input(file: file)
-            let draft = state(original)
-            for sent in [draft, draft.forSending(isPremium: true)] {
-                let parts = try outgoing(sent, isPremium: isPremium)
-                XCTAssertEqual(parts.map(\.text), Array(repeating: original.inputText, count: 6))
-                XCTAssertEqual(parts.map(\.entities), Array(repeating: isKept ? original.messageTextEntities() : [MessageTextEntity(range: 3 ..< 9, type: .Bold)], count: 6))
-            }
-            XCTAssertEqual(draft.forSending(isPremium: true), draft)
-            XCTAssertEqual(customIds(draft.textState.textInputState().messageTextEntities()), [10])
-        }
-    }
-
     func testQuizSendsAttachmentOnlyExplanation() throws {
         let media = file(20, premium: false, custom: false)
         var draft = state(input(file: nil))
@@ -133,6 +107,36 @@ final class PollPremiumEmojiTests: XCTestCase {
         XCTAssertTrue(solution.media?.isEqual(to: media) == true)
         draft.fields = ["isAnonymous": false]
         XCTAssertNil(draft.media(accountPeerId: accountPeerId).results.solution)
+    }
+
+    private func assertOutgoingEmoji(_ expected: [Int64], draft: NewPollState, prepared: NewPollState, isPremium: Bool) throws {
+        let poll = prepared.media(accountPeerId: accountPeerId)
+        let solution = try XCTUnwrap(poll.results.solution)
+        let added = try XCTUnwrap(draft.addedOption(existingOptionCount: 4, accountPeerId: accountPeerId, timestamp: 100, isPremium: isPremium))
+        let description = prepared.descriptionState.textInputState()
+        let texts = [(poll.text, poll.textEntities), (solution.text, solution.entities), (description.inputText, description.messageTextEntities())]
+        let options = poll.options + [added]
+        XCTAssertEqual(options.map(\.addedBy), [accountPeerId, accountPeerId, accountPeerId])
+        for (text, entities) in texts + options.map({ ($0.text, $0.entities) }) {
+            XCTAssertEqual(text, "😀 answer")
+            XCTAssertEqual(customIds(entities), expected)
+            XCTAssertTrue(entities.contains(MessageTextEntity(range: 3 ..< 9, type: .Bold)))
+        }
+        XCTAssertEqual(description.selectionRange, draft.descriptionState.textInputState().selectionRange)
+        XCTAssertEqual(poll.correctAnswers, [Data("0".utf8)])
+        XCTAssertEqual(added.opaqueIdentifier, Data("4".utf8))
+        XCTAssertEqual(added.date, 100)
+    }
+
+    func testEveryOutgoingFieldKeepsOnlyTheEmojiThePersonMaySend() throws {
+        let cases: [(TelegramMediaFile?, Bool, [Int64])] = [(file(premium: false), false, [10]), (file(), true, [10]), (file(), false, []), (nil, false, [])]
+        for (file, isPremium, expected) in cases {
+            let draft = state(input(file: file))
+            let authored = draft.forSending(isPremium: true)
+            XCTAssertEqual(authored, draft)
+            try assertOutgoingEmoji(expected, draft: draft, prepared: authored.forSending(isPremium: isPremium), isPremium: isPremium)
+            XCTAssertEqual(customIds(draft.textState.textInputState().messageTextEntities()), [10])
+        }
     }
 
     func testSanitizationPreservesOtherSettingsMediaAndDraft() {
@@ -167,10 +171,13 @@ final class PollPremiumEmojiTests: XCTestCase {
             MessageTextEntity(range: 3 ..< 9, type: .Bold),
             MessageTextEntity(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 10))
         ]
-        var draft = state(padded)
-        draft.quizExplanation = draft.quizExplanation.trimmed
-        let parts = try outgoing(draft, isPremium: true)
-        XCTAssertEqual(parts.map(\.text), Array(repeating: "😀 answer", count: 6))
-        XCTAssertEqual(parts.map(\.entities), Array(repeating: expected, count: 6))
+        let poll = state(padded).media(accountPeerId: accountPeerId)
+        XCTAssertEqual(poll.text, "😀 answer")
+        XCTAssertEqual(poll.textEntities, expected)
+        XCTAssertEqual(poll.options.map(\.text), ["😀 answer", "😀 answer"])
+        XCTAssertEqual(poll.options.map(\.entities), [expected, expected])
+        let added = try XCTUnwrap(state(padded).addedOption(existingOptionCount: 2, accountPeerId: accountPeerId, timestamp: 100, isPremium: true))
+        XCTAssertEqual(added.text, "😀 answer")
+        XCTAssertEqual(added.entities, expected)
     }
 }

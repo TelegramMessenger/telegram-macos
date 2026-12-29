@@ -6,7 +6,7 @@ package struct HTMLMultiplayerLink: Equatable {
     package let watching: Bool
 
     package init?(_ text: String, host: String, forceWatch: Bool) {
-        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme == "https", url.host == host,
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme?.lowercased() == "https", url.host?.lowercased() == host.lowercased(),
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false), let key = components.queryItems?.first(where: { $0.name == "key" })?.value,
               key.count >= 24, key.count <= 100 else {
             return nil
@@ -31,6 +31,7 @@ package struct HTMLMultiplayerLink: Equatable {
 }
 
 package struct HTMLMultiplayerConnection {
+    private static let actionNames = ["raid": "attack", "reset": "rematch"]
     static let pendingLimit = 8
     static let pingInterval: TimeInterval = 5
 
@@ -80,13 +81,8 @@ package struct HTMLMultiplayerConnection {
             return nil
         }
         var action = action
-        switch action["type"] as? String {
-        case "raid":
-            action["type"] = "attack"
-        case "reset":
-            action["type"] = "rematch"
-        default:
-            break
+        if let type = action["type"] as? String, let name = Self.actionNames[type] {
+            action["type"] = name
         }
         action["requestId"] = id
         pending[id] = action

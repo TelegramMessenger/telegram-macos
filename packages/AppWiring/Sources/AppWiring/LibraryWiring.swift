@@ -177,9 +177,9 @@ public enum AppLibrary {
         }
         accountAction("ui.pickCalendarDay") { context, args, call in
             guard args.count == 3, let view = call.origin as? LoomView, let location = view.popoverLocation(args[1].text), let frame = location() else { return }
-            let state = args[2].asDouble.map { ["initialDate": Value.int(Int($0))] } ?? [:]
+            let state = args[2].asInt.map { ["initialDate": Value.int($0)] } ?? [:]
             guard let controller = LoomScreens.controller("calendar.picker", context: context, state: state, onResult: { result in
-                guard location() != nil, let seconds = result.asDouble else { return }
+                guard location() != nil, let seconds = result.asFiniteDouble, abs(seconds) < 9e18 else { return }
                 let calendar = Calendar.current, start = calendar.startOfDay(for: Date(timeIntervalSince1970: seconds))
                 let next = calendar.dateInterval(of: .day, for: start)?.end
                 call.send(args[0].text, [.record(["start": .int(Int(start.timeIntervalSince1970)), "next": next.map { .int(Int($0.timeIntervalSince1970)) } ?? .null])])
@@ -220,8 +220,8 @@ public enum AppLibrary {
         }
         libraries.implementAction("ui.pickDay") { args, call in
             guard args.count >= 3, let context = account(call), let view = call.origin as? LoomView, let win = view.window as? HandlerWindow, !LoomPopovers.has(in: win), let location = view.popoverLocation(args[1].text) else { return }
-            let now = Date().timeIntervalSince1970, limit = args.count > 3 ? args[3].asDouble.map { Value.int(Int(now + $0 * 86400)) } : nil
-            guard let controller = LoomScreens.controller("calendar.picker", context: context, state: ["initialDate": .int(Int(args[2].asDouble ?? now)), "onlyFuture": true, "limitDate": limit ?? .null], onResult: { if location() != nil { call.send(args[0].text, [$0]) } }) as? LoomScreenHost else { return }
+            let now = Date().timeIntervalSince1970, limit = args.count > 3 ? args[3].asFiniteDouble.flatMap { Value.double(now + $0 * 86400).asInt }.map(Value.int) : nil
+            guard let controller = LoomScreens.controller("calendar.picker", context: context, state: ["initialDate": .int(args[2].asInt ?? Int(now)), "onlyFuture": true, "limitDate": limit ?? .null], onResult: { if location() != nil { call.send(args[0].text, [$0]) } }) as? LoomScreenHost else { return }
             controller.analyticsContext = LoomScreenController.owner(of: view)?.hostModal?.analyticsContext ?? Analytics.shared.unresolvedContext()
             LoomPopovers.show(controller, in: view, rect: location, edge: .maxY, inset: NSMakePoint(-8, -60))
         }
@@ -267,7 +267,7 @@ public enum AppLibrary {
                 context.engine.peers.getChannelBoostStatus(peerId: peerId) |> take(1) |> map { $0?.prepaidGiveaways.first { String($0.id) == id } }
             } ?? .single(nil)
             _ = (prepaid |> deliverOnMainQueue).startStandalone(next: { prize in
-                guard prepaidId == nil || prize != nil else { return }
+                guard prepaidId == nil || prize != nil else { return LoomAppUI.info(L.unscoped.unknownError, for: window(call) ?? context.window) }
                 LoomScreens.present("boost.giveaway", context: context, native: ["peerId": peerId, "prepaid": prize as Any, "isGroup": group], window: window(call) ?? context.window)
             })
         }
@@ -278,7 +278,7 @@ public enum AppLibrary {
             let features = boostSource == nil && args.count > 1 && args[1].isTruthy
             let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
             _ = (combineLatest(peer, context.engine.peers.getChannelBoostStatus(peerId: peerId), context.engine.peers.getMyBoostStatus()) |> take(1) |> deliverOnMainQueue).startStandalone(next: { peer, status, myStatus in
-                guard let peer, let status else { return }
+                guard let peer, let status else { return LoomAppUI.info(L.unscoped.unknownError, for: window(call) ?? context.window) }
                 var native: [String: Any] = ["peer": peer._asPeer(), "boosts": status, "myStatus": myStatus as Any, "onlyFeatures": features]
                 if let boostSource { native["infoOnly"] = true; native["source"] = boostSource }
                 LoomScreens.present("boosts.overview", context: context, native: native, window: window(call) ?? context.window)
@@ -488,7 +488,7 @@ public enum AppLibrary {
         accountAction("navigate.username") { context, args, _ in
             guard !args[0].text.isEmpty else { return }
             _ = (namedPeer(args[0].text, context: context) |> deliverOnMainQueue).start(next: { peer in
-                if let peer { context.pushChat(peer.id) }
+                if let peer { context.pushChat(peer.id) } else { LoomAppUI.info(L.alert.userDoesntExists, for: context.window) }
             })
         }
         func communityAction(_ name: String, _ body: @escaping (CommunityDialogs, [Value], LoomCall) -> Void) {

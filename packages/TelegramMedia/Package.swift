@@ -62,12 +62,12 @@ package = Package(
         .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom, path: "VideoTrimming"),
         .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom),
         .target(name: "HLSStreaming", dependencies: [.product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")], path: "HLSStreaming"),
-        .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")]),
+        .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "SharedCore", package: "SharedCore")]),
         media,
         .testTarget(
             name: "TelegramMediaTests",
             dependencies: [
-                "TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
+                "TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices"), .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"),
@@ -100,7 +100,7 @@ let engineTargets: [Target] = [
     .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", platform] + trimming, path: "VideoTrimming"),
     .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", platform] + trimming),
     .target(name: "HLSStreaming", dependencies: ["InAppSettings", platform] + streaming, path: "HLSStreaming"),
-    .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming"] + streaming),
+    .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming", .product(name: "AccountTestSupport", package: "TelegramContext")] + streaming),
 ]
 let macTests = [
     "AudioPlayerCore/ChunkPlayerIntegrationTests.swift", "AudioPlayerCore/WindowsPlaybackOwnerTests.swift", "ChunkMediaPlayer/VideoSeekTests.swift",
@@ -108,7 +108,7 @@ let macTests = [
 ]
 let mediaTargets: [Target] = [media, .testTarget(
     name: "TelegramMediaTests",
-    dependencies: ["TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices")] + ["LockdownMode", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramMediaImages", "TelegramTheme"].map { .product(name: $0, package: $0) } + loom,
+    dependencies: ["TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices")] + ["InputDataUI", "LockdownMode", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramMediaImages", "TelegramTheme"].map { .product(name: $0, package: $0) } + loom,
     path: "Tests/TelegramMediaTests",
     exclude: macTests)]
 package = Package(

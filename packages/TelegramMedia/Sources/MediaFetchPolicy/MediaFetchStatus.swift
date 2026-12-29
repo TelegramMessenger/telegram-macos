@@ -1,4 +1,3 @@
-import TelegramMediaImages
 import TelegramMediaResources
 import SwiftSignalKit
 import TelegramContext

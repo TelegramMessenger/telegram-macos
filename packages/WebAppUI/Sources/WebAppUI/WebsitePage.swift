@@ -246,7 +246,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func receiveLogin(_ url: String?, from sender: PlatformWebOrigin?) {
-        guard let sender, let origin = sender.scheme == "tonsite" ? "tonsite://\(sender.host)" + (sender.port.map { ":\($0)" } ?? "") : webAppOrigin(sender) else { return }
+        guard let sender, let origin = sender.scheme.lowercased() == "tonsite" ? "tonsite://\(sender.host.lowercased())" + (sender.port.map { ":\($0)" } ?? "") : webAppOrigin(sender) else { return }
         loginOrigin = origin
         guard let url, url.utf8.count <= 65536 else { return send("oauthRequest", [""]) }
         let token = UUID().uuidString

@@ -358,3 +358,25 @@ test "the album strip clears the controls in a narrow viewer" {
     expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("zoomOut").frame.y)
     expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("name").frame.y)
 }
+
+test "deleting an own profile photo waits for the answer" {
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    expectCall("ui.ask", args: [["title": "Delete a profile photo?", "text": "This action can't be undone", "ok": "Delete", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("ui.publish", count: 0)
+}
+
+test "Cancel keeps the profile photo" {
+    scenario("cancelled")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.publish", count: 0)
+}
+
+test "a yes deletes the profile photo once, other picks run at once" {
+    scenario("confirmed")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    expectCall("ui.publish", args: [["perform": "deleteProfile"]], count: 1)
+    handle("controlsMenuPick", args: ["mainPhoto"])
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.publish", args: [["perform": "mainPhoto"]], count: 1)
+}

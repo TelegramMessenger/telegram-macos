@@ -7,6 +7,26 @@ test "device rows open their menus and captions toggle" {
     expectCall("ui.publish", args: [true], count: 1)
 }
 
+test "each device menu marks its own selection" {
+    scenario("connected-without-default")
+    set(devices: [...devices, "output": [["id": "headset", "title": "Headset"]], "selected": [...devices.selected, "output": ""]])
+    expect(where(deviceMenu("camera"), "checked", true)[0].id == "cam-saved" && count(where(deviceMenu("camera"), "checked", true)) == 1)
+    expect(where(deviceMenu("input"), "checked", true)[0].id == "mic-saved" && count(where(deviceMenu("input"), "checked", true)) == 1)
+    expect(where(deviceMenu("output"), "checked", true)[0].id == "" && count(where(deviceMenu("output"), "checked", true)) == 1)
+    set(devices: [...devices, "selected": [...devices.selected, "output": "headset"]])
+    expect(where(deviceMenu("output"), "checked", true)[0].id == "headset" && count(where(deviceMenu("output"), "checked", true)) == 1)
+    set(devices: [...devices, "output": []])
+    expect(where(deviceMenu("output"), "checked", true)[0].id == "" && count(where(deviceMenu("output"), "checked", true)) == 1)
+}
+
+test "the device checkmark follows the saved selection while it is listed" {
+    scenario("disconnected")
+    expect(where(deviceMenu("input"), "checked", true)[0].id == "mic-saved" && count(where(deviceMenu("input"), "checked", true)) == 1)
+    expect(first(where(deviceMenu("input"), "checked", true)).enabled == false)
+    set(devices: [...devices, "input": where(devices.input, "id", devices.defaultInput)])
+    expect(where(deviceMenu("input"), "checked", true)[0].id == "" && count(where(deviceMenu("input"), "checked", true)) == 1)
+}
+
 test "captions hide when they are unavailable" {
     scenario("none")
     expect(!element("captions").exists)

@@ -309,7 +309,7 @@ public func chatMenuItems(for message: Message, entry: ChatHistoryEntry?, textLa
     let selectedIds = chatInteraction.presentation.selectionState?.selectedIds
     let selectedMessages: Signal<[Message], NoError>
     if let selectedIds {
-        guard selectedIds.contains(message.id), chatInteraction.presentation.reportMode == nil else { return .single([]) }
+        guard selectedIds.contains(message.id) else { return .single([]) }
         selectedMessages = selectedIds.count == 1
             ? .single([message])
             : chatInteraction.getMessages(Array(selectedIds), false) |> take(1)
@@ -576,7 +576,7 @@ func buildChatMenuItems(
     let items = LoomMenuHost.items("chat.message.menu", bundle: .module, data: .record(LoomRecord(facts)), custom: { fields in
         customRows[fields["custom"]?.text ?? ""]?(fields) ?? []
     }, pick: { id in
-        if selectionIds != nil && (chatInteraction.presentation.selectionState?.selectedIds != selectionIds || chatInteraction.presentation.reportMode != nil) { return }
+        if selectionIds != nil && chatInteraction.presentation.selectionState?.selectedIds != selectionIds { return }
         actions[chatMenuKey(id)]?()
     })
     if facts["ad"] == nil {
@@ -594,7 +594,7 @@ private func rescheduleMessages(_ targets: [Message], selection: Set<MessageId>?
         let prepare = interaction.context.engine.messages.prepareScheduledRichText(targets)
         _ = (prepare |> deliverOnMainQueue |> mapToSignal { interaction.selectionMessages(ids) } |> take(1) |> deliverOnMainQueue).start(next: { [weak interaction] messages, allowed in
             guard allowed, let interaction, interaction.presentation.selectionState?.selectedIds == selection,
-                  interaction.presentation.reportMode == nil, selection == nil || interaction.presentation.canSendSelectionNow,
+                  selection == nil || interaction.presentation.canSendSelectionNow,
                   messages.allSatisfy({ $0.pendingProcessingAttribute == nil }) else { return }
             var groups = Set<Int64>()
             let ordered = messages.sorted { $0.index < $1.index }.filter { message in
@@ -659,18 +659,22 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             LoomAppUI.toast(L.share.linkCopied, for: context.window)
         }
         actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(EngineMessage(message), taskId: taskId)) }
-        actions["todoDelete"] = {
-            let items = todo.items.filter { $0.id != taskId }
-            if items.isEmpty {
-                data.chatInteraction.deleteMessages([data.message.id], nil)
-            } else {
-                let mediaUpdated = TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId })
-                LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
-                    guard answer.ok else { return }
-                    context.editChecklist(EngineMessage(message), to: mediaUpdated)
+        func deleteTask(confirmed: Bool) {
+            context.withChecklist(messageId) { message, todo in
+                let items = todo.items.filter { $0.id != taskId }
+                guard items.count < todo.items.count else { return }
+                if items.isEmpty {
+                    return data.chatInteraction.deleteMessages([message.id], nil)
                 }
+                guard confirmed else {
+                    return LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
+                        if answer.ok { deleteTask(confirmed: true) }
+                    }
+                }
+                context.editChecklist(message, to: TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId }))
             }
         }
+        actions["todoDelete"] = { deleteTask(confirmed: false) }
     }
 
     if data.canViewAuthor {

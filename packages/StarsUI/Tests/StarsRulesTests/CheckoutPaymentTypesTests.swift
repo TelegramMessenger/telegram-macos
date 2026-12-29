@@ -17,9 +17,9 @@ final class CheckoutPaymentTypesTests: XCTestCase {
     }
 
     func testSmartGlocalTokenIsAnAddressOnlyOnItsOwnHost() throws {
-        for address in ["https://smart-glocal.com/token", "https://pay.smart-glocal.com/token"] {
+        for address in ["https://smart-glocal.com/token", "https://pay.smart-glocal.com/token", "HTTPS://smart-glocal.com/token", "https://PAY.smart-glocal.com/token", "https://SMART-GLOCAL.COM/token", "https://pay.SMART-GLOCAL.COM/token"] {
             let method = try XCTUnwrap(requestedPaymentMethod(provider: "smartglocal", params: #"{"public_token":"\#(address)"}"#))
-            XCTAssertEqual(method.2, .smartglocal(address))
+            XCTAssertEqual(method.2, .smartglocal(address), address)
         }
         for token in ["token", "http://smart-glocal.com/token", "https://not-smart-glocal.com/token", "https://smart-glocal.com.example.org/token"] {
             let method = try XCTUnwrap(requestedPaymentMethod(provider: "smartglocal", params: #"{"public_token":"\#(token)"}"#))

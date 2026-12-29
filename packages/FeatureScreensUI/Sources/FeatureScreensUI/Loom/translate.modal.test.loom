@@ -206,6 +206,13 @@ test "the saved tone, the style author and the prompt style are derived from raw
     expect(selectedAuthor() == "durov" && count(activeStyles()) == 1)
 }
 
+test "copy waits while the custom instruction is changing" {
+    scenario("style")
+    expect(element("copy_button").exists)
+    handle("input", args: ["custom_prompt", "Shorter"])
+    expect(!element("copy_button").exists)
+}
+
 test "the standalone original is as wide as its measured text and reveals with a measured Show More" {
     scenario("standalone")
     expect(fromCanReveal() && element("standalone_reveal_from").exists)
@@ -347,6 +354,13 @@ test "the default tone and the always-use switch come from the raw style, mode a
     expect(!canToggleAlwaysUse())
 }
 
+test "a second tap during translation keeps the request in flight" {
+    scenario("style")
+    tap("tab_translate")
+    tap("tab_translate")
+    expectCall("translate.request", count: 1)
+}
+
 test "Show More reveals the original in the document and keeps it revealed when the data updates" {
     set(data: [
         "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
@@ -395,6 +409,15 @@ test "a failed translation shows an error without enabling copy or send" {
     expectCall("translate.copyTranslation", count: 0)
 }
 
+test "a delayed prompt does not replace a proofreading request" {
+    scenario("style")
+    handle("input", args: ["custom_prompt", "Shorter"])
+    tap("tab_fix")
+    handle("promptChanged")
+    expect(data.customPrompt == "Shorter")
+    expectCall("translate.request", count: 1)
+}
+
 test "only the input editor with a send callback shows the secondary action" {
     set(data: ["isInputMode": true, "hasSend": true, "translated": "Hello", "isTranslating": false])
     expect(primaryButton().extraImage == "icon.sendMessageLarge" && primaryButton().enabled)
@@ -429,6 +452,15 @@ test "only the latest translation can replace the output" {
     expect(data.translated == "Hallo" && !data.isTranslating)
     handle("translationFailed", args: [1, true])
     expect(!data.limitExceeded)
+}
+
+test "a limit reply cannot send the original as a rewrite" {
+    scenario("style")
+    set(data: [...data, "hasSend": true])
+    handle("translationFailed", args: [state("revision"), true])
+    handle("extraAction")
+    expectCall("translate.apply", count: 0)
+    expect(primaryButton().extraImage == nil && primaryButton().enabled)
 }
 
 test "the editor restores a saved slug before its style catalog arrives" {
@@ -471,6 +503,15 @@ test "deleting the selected custom style in its editor returns to the original d
     expect(data.styleId == "" && count(data.styles) == 0)
     expectCall("translate.request", args: [3, "original", "en", "es", "", nil, false])
     expectCall("translate.deleteStyle", count: 0)
+}
+
+test "a refused language can be retried with Always Use on" {
+    scenario("style")
+    handle("restore", args: ["translate", "es", false, nil])
+    handle("pickTo", args: ["lang:de"])
+    handle("alwaysUseFailed")
+    handle("pickTo", args: ["lang:de"])
+    expectCall("translate.save", args: ["translate", "de", "", false], count: 2)
 }
 
 test "a deleted style leaves the list only when Telegram agrees" {

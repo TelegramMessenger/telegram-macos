@@ -125,6 +125,38 @@ test "classifies raw call actions and group direction" {
     expect(recentFirst(["oldest", "newer", "newest"]) == ["newest", "newer", "oldest"])
 }
 
+test "projects a recent call from raw peer and message facts" {
+    set(data: ["ready": true, "calls": [[
+        "id": "a",
+        "peer": ["user": ["firstName": "Ada", "lastName": "L"]],
+        "first": ["incoming": false, "duration": 95],
+        "last": ["incoming": false, "timestamp": 1700000100],
+        "action": ["kind": "phone"], "messageIds": ["a"],
+    ]]])
+    expect(element("a").exists)
+    expect(callDisplay(callPresentation(data.calls[0])) == ["title": "Ada L", "failed": false, "durationSeconds": 95])
+    expect(callPresentation(data.calls[0]).timestamp == 1700000100)
+    expect(callIcon(callPresentation(data.calls[0])) == "icon.callOutgoing")
+    handle("menu", args: [callPresentation(data.calls[0])])
+    expectCall("ui.menu", args: ["deleteGroup", [["title": "Delete", "id": ["messageIds": ["a"], "peerName": "Ada"], "destructive": true, "icon": "menu_delete"]]])
+}
+
+test "a call name keeps the same fallbacks as the peer title" {
+    expect(callPresentation(["peer": ["user": ["firstName": "", "lastName": "L"]]]).title == "L")
+    expect(callPresentation(["peer": ["user": ["firstName": "", "lastName": "", "phone": "123"]]]).title == "123")
+    expect(callPresentation(["peer": ["user": ["phone": "123"]]]).title == "Deleted Account")
+    expect(callPresentation(["peer": ["user": ["phone": "123"]]]).peerName == "123")
+    expect(callPresentation(["peer": ["user": ["firstName": "Ada", "anonymous": true]]]).title == "Author Hidden")
+    expect(callPresentation(["peer": ["title": ""]]).title == " ")
+    expect(callPresentation(["peer": nil]).peerName == " ")
+}
+
+test "call direction and duration stay unknown when raw messages are absent" {
+    expect(callIcon(callPresentation(["action": ["kind": "phone"], "last": nil])) == "")
+    expect(callIcon(callPresentation(["action": ["kind": "conference"], "first": nil, "firstIncoming": nil])) == "")
+    expect(callPresentation(["action": ["kind": "phone"], "first": nil]).durationSeconds == 0)
+}
+
 test "deleting one call keeps the question and respects an unchecked option" {
     scenario("deleteOne")
     menu("team")
@@ -154,13 +186,13 @@ test "cancelling a grouped deletion keeps both calls" {
 
 test "an incoming callback updates the grouped call status" {
     set(data: ["ready": true, "calls": [["id": "b", "action": ["kind": "phone"],
-        "messageIds": ["a", "b"], "firstIncoming": false, "incoming": true]]])
+        "messageIds": ["a", "b"], "first": ["incoming": false], "last": ["incoming": true]]]])
     expect(callStatus(callPresentation(data.calls[0]), false, 0, "Group", "Missed", "Outgoing", "Incoming") == "Incoming")
 }
 
 test "an outgoing callback updates the grouped call status" {
     set(data: ["ready": true, "calls": [["id": "b", "action": ["kind": "phone"],
-        "messageIds": ["a", "b"], "firstIncoming": true, "incoming": false]]])
+        "messageIds": ["a", "b"], "first": ["incoming": true], "last": ["incoming": false]]]])
     expect(callStatus(callPresentation(data.calls[0]), false, 0, "Group", "Missed", "Outgoing", "Incoming") == "Outgoing")
 }
 
@@ -173,9 +205,20 @@ test "only a call you made has the icon of an outgoing call" {
 
 test "a grouped incoming busy call cannot be both missed and outgoing" {
     set(data: ["ready": true, "calls": [["id": "b", "action": ["kind": "phone", "discardReason": 3],
-        "messageIds": ["a", "b"], "firstIncoming": false, "incoming": true]]])
-    expect(callFailed(callPresentation(data.calls[0])))
-    expect(!callPresentation(data.calls[0]).outgoing)
+        "peer": ["title": "Broadcast"], "messageIds": ["a", "b"],
+        "first": ["incoming": false, "duration": 95], "last": ["incoming": true, "timestamp": 1700000200]]]])
+    expect(callDisplay(callPresentation(data.calls[0])) == ["title": "Broadcast (2)", "failed": true, "durationSeconds": 0])
+    expect(callPresentation(data.calls[0]).peerName == "Broadcast")
+    expect(callPresentation(data.calls[0]).timestamp == 1700000200)
+    expect(callPresentation(data.calls[0]).messageIds == ["a", "b"])
+    expect(callIcon(callPresentation(data.calls[0])) == "")
+}
+
+test "a conference keeps the first participant direction" {
+    set(data: ["calls": [["action": ["kind": "conference", "isMissed": false],
+        "messageIds": ["a", "b"], "first": ["incoming": false], "last": ["incoming": true]]]])
+    expect(callIcon(callPresentation(data.calls[0])) == "icon.callOutgoing")
+    expect(callStatus(callPresentation(data.calls[0]), false, 0, "Group", "Missed", "Outgoing", "Incoming") == "Group")
 }
 
 test "callWhen words today, yesterday and older calls" {

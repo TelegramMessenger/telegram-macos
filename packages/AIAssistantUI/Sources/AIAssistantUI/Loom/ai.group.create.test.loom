@@ -38,6 +38,16 @@ test "member rows toggle and the new agent row opens the creator" {
 }
 
 
+test "the submitted lead stays selected during group creation" {
+    scenario("agents")
+    handle("primary")
+    handle("toggleMember", args: [2])
+    expect(members == [2, 1])
+    handle("groupCreated", args: [["kind": "stopped"]])
+    handle("toggleMember", args: [2])
+    expect(members == [1])
+}
+
 test "primary checks the length of the trimmed title" {
     scenario("agents")
     set(name: "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ")

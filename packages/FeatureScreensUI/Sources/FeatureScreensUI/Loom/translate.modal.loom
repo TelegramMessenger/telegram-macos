@@ -167,7 +167,7 @@ func primaryButton() = mergeRecord([
     "enabled": canFinish(),
     "badge": data.limitExceeded ? "X50" : "",
     "imageInset": data.limitExceeded ? 6 : 0
-], data.isInputMode && data.hasSend ? ["extraImage": "icon.sendMessageLarge"] : [:])
+], data.isInputMode && data.hasSend && !data.limitExceeded ? ["extraImage": "icon.sendMessageLarge"] : [:])
 
 func languageName(code) {
     let key = languages.languageKey(code)
@@ -223,7 +223,7 @@ state revision = 0
 state restoredTone = false
 state restoredStyle = nil
 state lastSaved = nil
-state previousAlwaysUse = false
+state previousPreference = nil
 
 func selection() = data.mode == "fix" ? "" :
     data.mode == "translate" ? (restoredTone ? "restored" : data.toneId == "neutral" ? "" : data.toneId) :
@@ -235,7 +235,7 @@ func preference() = !data.alwaysUse || !alwaysUseHasSettings() ? nil :
 func persist() {
     let current = preference()
     if data.hasAlwaysUse && current != lastSaved && (current != nil || !data.alwaysUse) {
-        previousAlwaysUse = lastSaved != nil
+        previousPreference = lastSaved
         lastSaved = current
         let settings = current ?? ["", "", "", false]
         translate.save(settings[0], settings[1], settings[2], settings[3])
@@ -331,8 +331,10 @@ on translationFailed(id, limited) {
 }
 
 func changeMode(mode) {
-    data["mode"] = mode
-    request()
+    if mode != data.mode || !data.isTranslating {
+        data["mode"] = mode
+        request()
+    }
 }
 
 func chooseStyle(id) {
@@ -388,7 +390,7 @@ on primary() {
 }
 
 on extraAction() {
-    if canFinish() && data.isInputMode && data.hasSend {
+    if canFinish() && data.isInputMode && data.hasSend && !data.limitExceeded {
         translate.apply(true)
         ui.done()
     }
@@ -455,7 +457,7 @@ on submit(id) {
 on promptChanged() {
     if trim(customPrompt) != data.customPrompt {
         data["customPrompt"] = trim(customPrompt)
-        request()
+        if data.mode == "style" && data.styleId == "prompt" { request() }
     }
 }
 
@@ -469,8 +471,8 @@ on toggle(id) {
 }
 
 on alwaysUseFailed() {
-    data["alwaysUse"] = previousAlwaysUse
-    lastSaved = preference()
+    data["alwaysUse"] = previousPreference != nil
+    lastSaved = previousPreference
     ui.info(l10n("UnknownError"))
 }
 
@@ -612,7 +614,7 @@ Screen {
         let isStyleMode = data.isInputMode && data.mode == "style"
         let isLoading = awaitingResult()
         let showEmojify = data.isInputMode && data.mode != "fix" && !data.limitExceeded
-        let showCopy = hasTranslated() && !isLoading && data.canCopy
+        let showCopy = hasTranslated() && !isLoading && !promptWaiting() && data.canCopy
         let toLangLabel = toLanguageLabel()
 
         Spacer().frame(height: 10)

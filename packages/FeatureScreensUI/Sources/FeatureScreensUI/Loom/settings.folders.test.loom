@@ -30,6 +30,15 @@ test "folder placement and appearance dispatch separate preferences" {
     expectCall("settings.set", args: ["app.folder_tabs", "icons"])
 }
 
+test "a stale menu cannot share a folder that is private now" {
+    set(data: [...data, "filters": [["id": "2", "all": false, "title": "People", "shared": true, "count": 2]]])
+    handle("menu", args: ["2"])
+    expectCall("ui.menu", count: 1)
+    set(data: [...data, "filters": [[...data.filters[0], "shared": false]]])
+    handle("folderMenu", args: [["share", "2"]])
+    expectCall("folders.share", count: 0)
+}
+
 test "All Chats does not take a folder slot with Premium" {
     set(limits: ["premium": true, "current": ["folders": 4], "max": ["folders": 4]])
     expect(element("add").exists)
@@ -151,6 +160,20 @@ test "the page waits for local folder data and becomes ready even with no folder
     set(limits: ["premium": false, "current": ["folders": 10], "max": ["folders": 30]])
     handle("change", args: ["limits"])
     expect(ready == true && !element("folder-skeleton-0").exists && element("add").exists)
+}
+
+test "folder editing help is shown only with ready custom folders" {
+    set(data: [...data, "ready": true, "filters": []])
+    expect(element("tags").frame.y - element("add").frame.y - element("add").frame.height < 30)
+
+    set(data: [...data, "filters": [["id": "-1", "all": true, "title": "All Chats", "icon": "", "iconWidth": 24, "count": 0, "shared": false]]])
+    expect(element("tags").frame.y - element("add").frame.y - element("add").frame.height < 30)
+
+    set(data: [...data, "filters": data.filters + [["id": "1", "all": false, "title": "Work", "icon": "", "iconWidth": 24, "count": 0, "shared": false]]])
+    expect((element("tags").frame.y - element("add").frame.y - element("add").frame.height >= 30) == !compactIntro())
+
+    set(data: [...data, "ready": false])
+    expect(element("tags").frame.y - element("add").frame.y - element("add").frame.height < 30)
 }
 
 test "focus reveals after local folder data is ready" {

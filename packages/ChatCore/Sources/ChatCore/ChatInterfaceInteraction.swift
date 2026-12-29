@@ -539,8 +539,7 @@ public final class ChatInteraction {
             invalidateDeferredSendActions(includingDocumentPastes: changesMediaTarget)
         }
         if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.engine) }
-        if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds
-            || (oldValue.reportMode != nil) != (presentation.reportMode != nil) {
+        if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds {
             forwardSelection.reset()
         }
         if changesMediaTarget {
@@ -584,7 +583,6 @@ public final class ChatInteraction {
         if entry == nil { journey?.discard() } else { journey?.restrict(to: origin) }
         presentForwardingPicker(messages, origin, entry, entry == nil ? nil : journey)
     }
-    public var reportMessages:(ReportReasonValue, [EngineMessage.Id]) -> Void = { _, _ in }
     public var sendMessage: (Bool, Schedule?, AvailableMessageEffects.MessageEffect?) -> Void = { _, _, _ in }
     public private(set) var appliedAIEditorDraft: ChatTextInputState?
 
@@ -599,15 +597,20 @@ public final class ChatInteraction {
     public var alwaysUseAIEditorPeerId: EnginePeer.Id? {
         isHistoryThreadOrScheduled && peerId.namespace != Namespaces.Peer.SecretChat ? peerId : nil
     }
+    public func observePresentation<T>(inherited: AnalyticsContext? = nil, peerId: EnginePeer.Id? = nil, restrict: (AnalyticsContext) -> Void = { _ in }, _ body: (AnalyticsContext) -> T) -> T {
+        let captured = captureAnalyticsContext(inherited: inherited ?? Analytics.shared.unresolvedContext())
+        let origin = peerId.map { captured.restricting(peerId: $0) } ?? captured
+        restrict(origin)
+        return origin.withChatPresentation { body(origin) }
+    }
+
     public var sendMessageWithAnalytics: ((Bool, Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsMediaSubmission?, Int) -> Void)?
     public func sendMessageObserved(_ silent: Bool, _ schedule: Schedule?, _ effect: AvailableMessageEffects.MessageEffect?, submission: AnalyticsMediaSubmission?, part: Int) {
-        let origin = captureAnalyticsContext(inherited: submission?.context ?? Analytics.shared.unresolvedContext())
-        submission?.restrict(to: origin)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendMessageWithAnalytics { return sendMessageWithAnalytics(silent, schedule, effect, submission, part) }
-        submission?.discard()
-        sendMessage(silent, schedule, effect)
+        observePresentation(inherited: submission?.context, restrict: { submission?.restrict(to: $0) }) { _ in
+            if let sendMessageWithAnalytics { return sendMessageWithAnalytics(silent, schedule, effect, submission, part) }
+            submission?.discard()
+            sendMessage(silent, schedule, effect)
+        }
     }
     public var sendPlainText: (String) -> Void = {_ in}
     
@@ -646,43 +649,36 @@ public final class ChatInteraction {
     public var sendRecordingMediaWithAnalytics: RecordingSend?
     public var pendingRecordingSend: (() -> RecordingSend)?
     public func sendRecordingMediaObserved(_ media: [MediaSenderContainer], analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?, schedule: Schedule? = nil) {
-        let origin = captureAnalyticsContext(inherited: analyticsContext)
-        request?.restrict(to: origin)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendRecordingMediaWithAnalytics { return sendRecordingMediaWithAnalytics(media, origin, request, schedule) }
-        request?.end()
-        sendMediaObserved(media, journey: nil, analyticsContext: origin)
+        observePresentation(inherited: analyticsContext, restrict: { request?.restrict(to: $0) }) { origin in
+            if let sendRecordingMediaWithAnalytics { return sendRecordingMediaWithAnalytics(media, origin, request, schedule) }
+            request?.end()
+            sendMediaObserved(media, journey: nil, analyticsContext: origin)
+        }
     }
     public func sendMediaObserved(_ media: [MediaSenderContainer], journey: AnalyticsMediaJourney?, analyticsContext: AnalyticsContext? = nil) {
-        let origin = captureAnalyticsContext(inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
-        journey?.restrict(to: origin)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendMediaWithJourney { return sendMediaWithJourney(media, journey, origin) }
-        journey?.discard()
-        sendMedia(media)
+        observePresentation(inherited: analyticsContext, restrict: { journey?.restrict(to: $0) }) { origin in
+            if let sendMediaWithJourney { return sendMediaWithJourney(media, journey, origin) }
+            journey?.discard()
+            sendMedia(media)
+        }
     }
     public var sendCreatedStickerWithAnalytics: ((TelegramMediaFile, AnalyticsContext, AnalyticsStickerSendRequest?) -> Void)?
     public var sendAppFile:(TelegramMediaFile, Bool, String?, Bool, EngineItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?) -> Void = { _,_, _, _, _, _, _ in}
     public var sendAppFileWithContext: ((TelegramMediaFile, Bool, String?, Bool, EngineItemCollectionId?, ChatTextInputState?, Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsContext) -> Void)?
     public func sendAppFileObserved(_ file: TelegramMediaFile, _ silent: Bool, _ query: String?, _ scheduled: Bool, _ collectionId: EngineItemCollectionId?, _ caption: ChatTextInputState?, _ schedule: Schedule?, effect: AvailableMessageEffects.MessageEffect? = nil, analyticsContext: AnalyticsContext) {
-        let origin = captureAnalyticsContext(inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendAppFileWithContext { return sendAppFileWithContext(file, silent, query, scheduled, collectionId, caption, schedule, effect, origin) }
-        sendAppFile(file, silent, query, scheduled, collectionId, caption, schedule)
+        observePresentation(inherited: analyticsContext) { origin in
+            if let sendAppFileWithContext { return sendAppFileWithContext(file, silent, query, scheduled, collectionId, caption, schedule, effect, origin) }
+            sendAppFile(file, silent, query, scheduled, collectionId, caption, schedule)
+        }
     }
     public var sendMedias:([EngineRawMedia], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool) -> Void = {_,_,_,_,_,_,_,_, _ in}
     public var sendMediasWithAnalytics: (([EngineRawMedia], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool, AnalyticsMediaSubmission?, Int, Set<Int>) -> Void)?
     public func sendMediasObserved(_ medias: [EngineRawMedia], _ caption: ChatTextInputState, _ collage: Bool, _ additionalText: ChatTextInputState?, _ silent: Bool, _ schedule: Schedule?, _ spoiler: Bool, _ effect: AvailableMessageEffects.MessageEffect?, _ leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int, spoilerIndices: Set<Int> = []) {
-        let origin = captureAnalyticsContext(inherited: submission?.context ?? Analytics.shared.unresolvedContext())
-        submission?.restrict(to: origin)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let sendMediasWithAnalytics { return sendMediasWithAnalytics(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText, submission, part, spoilerIndices) }
-        submission?.discard()
-        sendMedias(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText)
+        observePresentation(inherited: submission?.context, restrict: { submission?.restrict(to: $0) }) { _ in
+            if let sendMediasWithAnalytics { return sendMediasWithAnalytics(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText, submission, part, spoilerIndices) }
+            submission?.discard()
+            sendMedias(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText)
+        }
     }
     public var focusInputField:()->Void = {}
     public var openInfo:(EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void = {_,_,_,_  in}
@@ -1124,10 +1120,10 @@ public final class ChatInteraction {
 
     public func sendScheduledNow(targets: Set<EngineMessage.Id>? = nil, single: Bool = false, confirmed: Bool = false) {
         let selection = presentation.selectionState?.selectedIds
-        guard mode == .scheduled, presentation.reportMode == nil, targets == nil || selection == nil,
+        guard mode == .scheduled, targets == nil || selection == nil,
               let ids = targets ?? selection, !ids.isEmpty, !single || targets?.count == 1 else { return }
         _ = (selectionMessages(ids, allowPaid: single) |> take(1)).start(next: { [weak self] messages, allowed in
-            guard let self, self.presentation.selectionState?.selectedIds == selection, self.presentation.reportMode == nil else { return }
+            guard let self, self.presentation.selectionState?.selectedIds == selection else { return }
             guard allowed, targets != nil || self.presentation.canSendSelectionNow else { return self.showRestrictionToast(L.unscoped.unknownError) }
             let state = self.presentation, data = state.cachedData as? CachedChannelData
             let result = sendPresentationSpec("scheduledSend", [
@@ -1152,7 +1148,7 @@ public final class ChatInteraction {
         guard let ids = presentation.selectionState?.selectedIds, !ids.isEmpty else { return }
         var origin = captureAnalyticsContext()
         for id in ids { origin = origin.restricting(peerId: id.peerId) }
-        forwardSelection.load(ids: ids, analyticsContext: origin, trackForwarding: presentation.reportMode == nil,
+        forwardSelection.load(ids: ids, analyticsContext: origin,
                               request: { context.engine.chatMessages(Array(ids)) }) { [weak self] messages, journey in
             guard let self, self.presentation.selectionState?.selectedIds == ids else { journey?.discard(); return }
             self.forwardMessagesObserved(messages, analyticsContext: origin, entry: .messageSelection, journey: journey)
@@ -1169,11 +1165,10 @@ public final class ChatInteraction {
     }
 
     @discardableResult public func appendTextObserved(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>? = nil, analyticsContext: AnalyticsContext) -> Range<Int> {
-        let origin = captureAnalyticsContext(inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        let input = origin.isExcluded || origin.scope?.isValid != true ? text.excludingAnalytics : text
-        return appendText(input, selectedRange: selectedRange)
+        observePresentation(inherited: analyticsContext) { origin in
+            let input = origin.isExcluded || origin.scope?.isValid != true ? text.excludingAnalytics : text
+            return appendText(input, selectedRange: selectedRange)
+        }
     }
 
     @discardableResult public func appendText(_ text: Updated_ChatTextInputState, selectedRange:Range<Int>? = nil) -> Range<Int> {
@@ -1274,28 +1269,20 @@ public final class ChatInteraction {
         case let .openMedia(timemark):
             openFocusedMedia(timemark)
             clearInitialAction()
-        case let .selectToReport(reason):
-            update(animated: animated) {
-                $0.withSelectionState().withoutInitialAction().withUpdatedRepotMode(reason)
-            }
         case let .attachBot(botname, payload, _):
-            let analyticsContext = captureAnalyticsContext()
-            let context = self.context
-            let peerId = self.peerId
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
             let replyId = presentation.interfaceState.replyMessageId?.messageId
             let threadId = presentation.chatLocation.threadId
-            clearInitialAction()
-            chatOpenAttachBot(context: context, peerId: peerId, threadId: threadId, replyId: replyId, botname: botname, payload: payload, analyticsContext: analyticsContext)
+            let analyticsContext = captureAnalyticsContext()
+            analyticsContext.withChatPresentation {
+                clearInitialAction()
+                chatOpenAttachBot(context: context, peerId: peerId, threadId: threadId, replyId: replyId, botname: botname, payload: payload, analyticsContext: analyticsContext)
+            }
         case let .openWebview(botPeer, botApp, result):
             let analyticsContext = captureAnalyticsContext().restricting(peerId: botPeer.id)
-            let context = self.context
-            let peerId = self.peerId
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            clearInitialAction(animated: animated)
-            ChatNavigationHooks.openBrowserTabObserved(context, .straight(bot: .init(botPeer.peer), peerId: peerId, title: botApp.title, result: result), analyticsContext: analyticsContext)
+            analyticsContext.withChatPresentation {
+                clearInitialAction(animated: animated)
+                ChatNavigationHooks.openBrowserTabObserved(context, .straight(bot: .init(botPeer.peer), peerId: peerId, title: botApp.title, result: result), analyticsContext: analyticsContext)
+            }
         case .makeWebview, .openTopic, .direct, .album:
             clearInitialAction(animated: animated)
         case let .joinVoiceChat(joinHash):

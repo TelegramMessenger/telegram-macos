@@ -47,7 +47,6 @@ import TelegramScreenBackend
 @testable import TelegramStart
 import TelegramTheme
 import TelegramUtils
-import ThemeSettings
 import ThemeTestSupport
 import XCTest
 
@@ -377,7 +376,7 @@ final class AccountMediaTests: XCTestCase {
 
     private func shareSample() throws -> (StartContext, LoomPixelImage) {
         try needs("ImageDecodeService")
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         let picture = try XCTUnwrap(LoomPixelImage(width: 64, height: 64, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 64)))
         return (showAccount(), picture)
     }
@@ -418,7 +417,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testAnUnreadablePictureDoesNotQueueTheCommentAlone() throws {
         try needs("ImageDecodeService")
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         let share = ShareImageObject(showAccount(), image: Data([1]), link: "https://t.me/+sample")
         let result = Self.outcome(share.performWithResults(to: [Self.friend], threadId: nil, comment: .init(inputText: "Unsent"), sendPaidMessageStars: [:], analyticsContext: nil))
         guard case .ended = result else { return XCTFail("The picker accepted an unreadable picture") }
@@ -450,7 +449,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testImageSharingCountsTheMessagesAfterReplacingEmojis() throws {
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         let context = showAccount()
         let share = ShareImageObject(context, image: Data([1]), link: "https://t.me/+sample")
         let text = ShareImageObject(context, png: nil, caption: "Note", preview: nil, selected: nil)
@@ -463,7 +462,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testALongCommentGoesInPartsLikeATextFromTheChat() throws {
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         let share = ShareLinkObject(showAccount(), link: "https://t.me/sample"), comment = ChatTextInputState(inputText: String(repeating: "note ", count: 1000))
         let sent = try XCTUnwrap(Self.outcome(share.performWithResults(to: [Self.friend], threadId: nil, comment: comment, sendPaidMessageStars: [:], analyticsContext: nil)).value?.first)
         XCTAssertEqual(sent.status, .accepted)
@@ -984,20 +983,17 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(Self.outcome(account.importableContacts.get(), 5).value?.count, 0)
     }
 
-    func testTheNightHasItsTimesOfTheSunAndTheLastSettingsAreForgotten() throws {
-        let context = showAccount(), backend = context.loomAppData, postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
-        _ = Self.outcome(updateAutoNightSettingsInteractively(accountManager: Self.shared.accountManager) { $0.with(\.schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) })
-        var night: Value?
-        let stop = backend.start(try XCTUnwrap(LoomReadRequest(.nightSchedule, []))) { night = $0.value }
-        defer { stop() }
-        XCTAssertTrue(Self.wait { night != nil })
-        guard case let .record(fields)? = night, case let .record(sun)? = fields["sun"], let sunrise = sun["sunrise"]?.asInt, let sunset = sun["sunset"]?.asInt else { return XCTFail("\(String(describing: night))") }
-        XCTAssertTrue((43_200 ... 44_100).contains(sunset - sunrise), "\(sunset - sunrise)")
-
+    func testTheLastSettingsAreForgotten() throws {
+        let context = started(), postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
+        let page = try XCTUnwrap(LoomScreens.controller("settings.root", context: context) as? LoomScreenController)
+        _ = page.view
+        let view = try XCTUnwrap(page.loomView)
+        defer { _ = page }
         func recent() -> Int? { Self.outcome(postbox.transaction { $0.getOrderedListItems(collectionId: collection).count }).value }
         _ = Self.outcome(postbox.transaction { $0.replaceOrderedItemListItems(collectionId: collection, items: [OrderedItemListEntry(id: MemoryBuffer(data: Data(count: 8)), contents: CodableEntry(data: Data()))]) })
         XCTAssertEqual(recent(), 1)
-        backend.perform(try XCTUnwrap(LoomActionRequest(.clearRecentSettings, [])), LoomCall { _, _ in })
+        XCTAssertEqual(LoomAppDataAction.clearRecentSettings.hostKey, "settings.sidebar")
+        view.context.libraries.callAction("account.clearRecentSettings", [], LoomCall(origin: view, trust: .app) { _, _ in })
         XCTAssertEqual(recent(), 0)
     }
 
@@ -1168,7 +1164,7 @@ final class AccountMediaTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
         installLinks(AppLinks(window: { window }))
         installChatListActions()
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
 
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
         let id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox

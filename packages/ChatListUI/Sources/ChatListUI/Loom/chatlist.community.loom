@@ -99,7 +99,7 @@ on communityMenu(action) {
     if action == "edit" && isAdmin() { navigate.editCommunity() }
     if action == "add" { emit("addChat") }
     if action == "one" {
-        chats.collapseCommunity(false)
+        chats.collapseCommunity(data.collapsed != true)
         ui.done()
     }
 }
@@ -172,6 +172,7 @@ on removeConfirmed() {
 on communityViewFailed() { ui.info(l10n("CommunityList.ErrorGeneric")) }
 
 on search(text) {
+    mark = nil
     query = text
     page = 0
     if !searching {
@@ -183,6 +184,7 @@ on search(text) {
 }
 
 on globalSearch(text, peer, public) {
+    mark = nil
     query = text
     externalPeer = peer
     tagged = text != ""
@@ -194,6 +196,7 @@ on globalSearch(text, peer, public) {
 }
 
 on searchFilter(id) {
+    if filter != id || messageSource != "all" { mark = nil }
     filter = id
     messageSource = "all"
     page = 0
@@ -203,6 +206,7 @@ on searchSourceMenu() { ui.menu("searchSource", sourceOptions()) }
 
 on searchSource(id) {
     if find(searchSources(), source => source.id == id) != nil {
+        if messageSource != id { mark = nil }
         messageSource = id
         page = 0
     }

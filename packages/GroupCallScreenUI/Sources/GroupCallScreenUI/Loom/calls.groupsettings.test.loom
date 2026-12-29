@@ -56,6 +56,15 @@ test "push to talk shows the modes and the shortcut" {
     expect(!element("comments").exists)
 }
 
+test "Turning the input shortcut on again restores Always" {
+    set(call: [...call, "mode": "always"])
+    handle("toggle", args: ["ptt"])
+    expectCall("calls.setInputMode", args: ["none"], count: 1)
+    set(call: [...call, "mode": "none"])
+    handle("toggle", args: ["ptt"])
+    expectCall("calls.setInputMode", args: ["always"], count: 1)
+}
+
 test "suspended microphones cannot be selected in a group call" {
     set(devices: [...devices, "input": [["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true]]])
     handle("inputPicked", args: ["lid"])
@@ -176,6 +185,13 @@ test "a typed title is sent once, when the settings close" {
     expectCall("calls.setGroupTitle", count: 0)
     handle("willDisappear", args: [])
     expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
+}
+
+test "a stale recording name cannot request a stop" {
+    set(recordName: "Friday", call: [...call, "recordingStart": 100])
+    handle("submit", args: ["recordName"])
+    expectCall("ui.ask", count: 0)
+    expectCall("calls.recordGroup", count: 0)
 }
 
 test "a refused speaker link reset can be retried" {

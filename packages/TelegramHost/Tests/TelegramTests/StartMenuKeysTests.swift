@@ -61,6 +61,8 @@ final class StartMenuKeysTests: XCTestCase {
         window.onToggleFullScreen = { turns.append($0) }
         StartMenuKeys.install([:], in: window)
         for isARepeat in [false, true, true, false] { sendKeyPress(.F11, isARepeat: isARepeat, in: window) }
+        sendKeyPress(.W, .meta, isARepeat: true, in: window)
+        XCTAssertTrue(window.isVisible)
         sendKeyPress(.W, .meta, in: window)
         XCTAssertEqual(turns + [window.isVisible], [true, false, false])
     }

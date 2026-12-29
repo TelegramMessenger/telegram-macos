@@ -32,6 +32,17 @@ test "profile name follows only the selected peer" {
     expect(displayProfileName() == "Eve")
 }
 
+test "trying another action keeps each button draft separate" {
+    set(actionKind: "url", actionText: "https://example.org")
+    handle("actionPicked", args: ["copyText"])
+    expect(actionText == "")
+    set(actionText: "Copy me")
+    handle("actionPicked", args: ["url"])
+    expect(actionText == "https://example.org")
+    handle("actionPicked", args: ["copyText"])
+    expect(actionText == "Copy me")
+}
+
 test "The profile picker ignores non-users and keeps the current request version" {
     handle("actionPicked", args: ["userProfile"])
     handle("open", args: ["user"])
@@ -51,6 +62,15 @@ test "a copy button without a text to copy is not made" {
     set(actionText: "1234")
     handle("primary")
     expectCall("ui.done", args: [["label": "Code", "actionKind": "copyText", "actionText": "1234", "profileId": "", "style": "none"]])
+}
+
+test "copy text preserves a final separator in the unsaved check" {
+    set(actionKind: "copyText", actionText: "Code")
+    handle("appear")
+    set(actionText: "Code ")
+    expect(hasDraft())
+    set(actionText: "Code")
+    expect(!hasDraft())
 }
 
 test "a label over the limit keeps the editor open" {

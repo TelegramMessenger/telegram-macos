@@ -6,7 +6,6 @@ import InlineStickerLayer
 import Foundation; import InputTextView
 import PlatformServices
 import ChatModeTypes
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -16,7 +15,7 @@ import FoundationUtils; import Colors
 
 final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactionsRow {
     let kind: ChatLoomDrawnSticker.Kind
-    let media: Media?
+    let media: EngineRawMedia?
     private let emojiText: ChatTextSpans.Paragraph?
     private var emojiWidth: CGFloat = 0
     private(set) var emoji: TelegramTextLayout?
@@ -104,7 +103,7 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
                    overlay: bubbled, interactiveMedia: media?.isInteractiveMedia == true)
     }
 
-    static func bigEmojiText(_ message: Message, color: PlatformColor, font: LoomFont) -> ChatTextSpans.Paragraph {
+    static func bigEmojiText(_ message: EngineRawMessage, color: PlatformColor, font: LoomFont) -> ChatTextSpans.Paragraph {
         let emoji = message.entities.filter { if case .CustomEmoji = $0.type { return true } else { return false } }
         let spans = emoji.isEmpty ? nil : ChatTextSpans(message: message.text, entities: emoji, fontSize: font.pointSize, color: color,
                                                         emoji: .embedded(message.associatedMedia))

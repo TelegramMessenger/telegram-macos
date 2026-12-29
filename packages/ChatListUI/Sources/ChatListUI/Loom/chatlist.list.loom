@@ -1355,7 +1355,7 @@ func archiveRing(stories) {
 
 component ArchiveCollapsed(title, badge) {
     if tokens.chatArchiveBarHeight != nil { ArchiveSummary(title: title, badge: badge).frame(height: tokens.chatArchiveBarHeight).fillWidth() }
-    else { ArchiveSummary(title: title).margin(leading: 5, top: 5, trailing: 6) }
+    else { ArchiveSummary(title: title, badge: badge).margin(leading: 5, top: 5, trailing: 6) }
 }
 
 func archiveBarHeight(row) = tokens.chatArchiveBarHeight ?? row.height ?? 35

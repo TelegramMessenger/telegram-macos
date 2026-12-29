@@ -32,6 +32,34 @@
     }
   },
   "scenarios": {
+    "firstStory": {
+      "state": {
+        "data": {
+          "ready": true,
+          "hasStory": true,
+          "hasPrevSlice": false,
+          "hasNextSlice": false,
+          "itemAfter": true,
+          "hasLikePanel": false,
+          "prevPreview": null,
+          "nextPreview": null
+        }
+      }
+    },
+    "lastStory": {
+      "state": {
+        "data": {
+          "ready": true,
+          "hasStory": true,
+          "hasPrevSlice": false,
+          "hasNextSlice": false,
+          "itemBefore": true,
+          "hasLikePanel": false,
+          "prevPreview": null,
+          "nextPreview": null
+        }
+      }
+    },
     "deleteConfirmation": {
       "libraries": {
         "ui.confirm": {"sequence": [{"value": false}, {"value": true}]}

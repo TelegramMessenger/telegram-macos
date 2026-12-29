@@ -260,6 +260,17 @@ test "Return in a new folder opens its first chat even when the previous mark is
     expectCall("share.selectRecipient", args: ["recipientDone", "100", "", "", [], "returnKey"], count: 1)
 }
 
+test "Return waits for the newly selected folder" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    key("end")
+    tap("tab.folders.1")
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 0)
+    handle("change", args: ["items"])
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 1)
+}
+
 test "the first available folder replaces a stale selection" {
     handle("togglePeer", args: ["300", "Ada", true, ""])
     key("end")
@@ -373,6 +384,13 @@ test "return in the comment sends to the recipient picked with the keyboard" {
     expectCall("share.submit", count: 1)
 }
 
+test "an empty reply belongs to the search that returned it" {
+    set(query: "old", items: ["ready": true, "scope": "", "query": "old", "rows": []])
+    expect(element("empty").exists)
+    handle("searchChanged", args: ["new"])
+    expect(!element("empty").exists)
+}
+
 test "return in the comment sends to the picked chats and adds none of the found ones" {
     handle("togglePeer", args: ["300", "Lab Group", false, ""])
     set(query: "Design", items: ["ready": true, "query": "Design", "rows": [["kind": "peer", "id": "peer:400", "peerId": "400", "title": "Design", "selectable": true]]])
@@ -386,7 +404,7 @@ test "return in the comment sends to the picked chats and adds none of the found
 test "a pasted link searches for the person in it" {
     handle("searchChanged", args: ["https://t.me/ada"])
     expect(query == "https://t.me/ada")
-    expectCall("share.items", args: ["@ada", false, 0, "", "", false, true], count: 1)
+    expectCall("share.items", args: ["@ada", false, 0, "", "", false, true, 50], count: 1)
 }
 
 test "the smiley puts an emoji into the comment at the caret" {
@@ -605,4 +623,32 @@ test "a bought username says when and for how much it was bought" {
     expect(contains(element("share_collectible").text, "(~$2,000)."))
     tap("share_collectible")
     expectCall("navigate.link", args: ["https://fragment.com/username/durov"])
+}
+
+test "the end of a list with older chats asks for the next ones once" {
+    set(items: ["ready": true, "query": "", "rows": [["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada"]], "moreAfter": 50])
+    handle("scrollEnd")
+    handle("scrollEnd")
+    expect(chatLimit == 100)
+}
+
+test "the end of a short folder asks for nothing" {
+    set(items: ["ready": true, "query": "", "rows": [["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada"]], "moreAfter": 0])
+    handle("scrollEnd")
+    expect(chatLimit == 50)
+}
+
+test "a folder opened after a long list does not keep asking" {
+    set(chatLimit: 100, items: ["ready": true, "query": "", "rows": [["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada"]], "moreAfter": 0])
+    handle("scrollEnd")
+    handle("scrollEnd")
+    expect(chatLimit == 100)
+}
+
+test "the end of the whole list stops the asking" {
+    set(items: ["ready": true, "query": "", "rows": [["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada"]], "moreAfter": 50])
+    handle("scrollEnd")
+    set(items: ["ready": true, "query": "", "rows": [["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada"]], "moreAfter": 0])
+    handle("scrollEnd")
+    expect(chatLimit == 100)
 }

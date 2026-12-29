@@ -65,7 +65,7 @@ final class StoryViewerWiringTests: XCTestCase {
     }
 
     func testKeyBindingsTableUsesNilModifiersForArrowsAndDeleteAndRoutesUnderModalAllOverlay() throws {
-        let keys: [KeyboardKey] = [.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete]
+        let keys: [KeyboardKey] = [.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete, .ForwardDelete]
         var viewerHits: [String] = []
         for binding in StoryViewerLoomLibrary.keyBindings {
             if keys.contains(binding.key) {
@@ -81,6 +81,6 @@ final class StoryViewerWiringTests: XCTestCase {
         for key in keys {
             try send(key)
         }
-        XCTAssertEqual(viewerHits, ["left", "right", "up", "down", "delete"])
+        XCTAssertEqual(viewerHits, ["left", "right", "up", "down", "delete", "delete"])
     }
 }

@@ -110,6 +110,10 @@ on toggleMusic(id) {
     let first = count(picks) == 0
     let track = find(browse.saved + (browse.shared ?? []) + (results.tracks ?? []), track => track.id == id) ?? ["id": id, "resource": id]
     let same = pickOf(track)
+    if same == nil && count(picks) >= 100 {
+        ui.toast(l10n("GlobalSearch.Empty.Title.LimitReached"))
+        return
+    }
     if same == nil { pickedTracks = pickedTracks + [track] }
     picks = toggled(picks, same ?? id)
     if count(picks) == 0 {
@@ -282,7 +286,7 @@ if mediaSendDialog == 1 {
             }
         }.padding(h: 10).fillWidth().frame(height: 54)
     }.fillWidth().fillHeight()
-    }
+    }.onChange(of: query) { mark = nil }
 } else {
 ZStack {
     Screen {
@@ -331,5 +335,5 @@ ZStack {
             }.fillWidth()
         }
     }
-}
+}.onChange(of: query) { mark = nil }
 }

@@ -290,11 +290,17 @@ on revokePeerConfirmed() {
     }
 }
 
+func usernameQuestion(active) = isGroup()
+    ? (active ? [l10n("Channel.Username.Deactivate.Title.Group"), l10n("Channel.Username.Deactivate.Info.Group"), l10n("Channel.Username.Deactivate.Ok.Group")]
+        : [l10n("Channel.Username.Activate.Title.Group"), l10n("Channel.Username.Activate.Info.Group"), l10n("Channel.Username.Activate.Ok.Group")])
+    : (active ? [l10n("Channel.Username.Deactivate.Title.Channel"), l10n("Channel.Username.Deactivate.Info.Channel"), l10n("Channel.Username.Deactivate.Ok.Channel")]
+        : [l10n("Channel.Username.Activate.Title.Channel"), l10n("Channel.Username.Activate.Info.Channel"), l10n("Channel.Username.Activate.Ok.Channel")])
+
 on toggleUsername(name, active, editable) {
     if !editable {
         pendingName = ["name": name, "active": !active]
-        let key = active ? "Channel.Username.Deactivate" : "Channel.Username.Activate"
-        ui.confirm("toggleUsernameConfirmed", l10n(scoped(key + ".Title")), l10n(scoped(key + ".Info")), l10n(scoped(key + ".Ok")))
+        let question = usernameQuestion(active)
+        ui.confirm("toggleUsernameConfirmed", question[0], question[1], question[2])
     }
 }
 
@@ -419,10 +425,6 @@ component PublicLinkSection(groupBranch) {
     }
 }
 
-component InviteButton(title, id, enabled) {
-    ActionButton(title: title, enabled: enabled, variant: .solid).disabled(!enabled).id(id)
-}
-
 component PermanentLink(link, short, pending) {
     let url = link.url
     let display = link != nil ? replace(url, "https://", "") : l10n("ChannelVisibility.Loading")
@@ -442,9 +444,9 @@ component PermanentLink(link, short, pending) {
             .onTap { if link != nil { emit("copyLink", url) } }.onMenu { emit("linkMenu") }
         if !short {
             HStack(spacing: 10) {
-                InviteButton(title: l10n("ManageLinks.Context.Copy"), id: "linkCopy", enabled: link != nil)
+                InviteLinkButton(title: l10n("ManageLinks.Context.Copy"), id: "linkCopy", enabled: link != nil)
                     .onTap { emit("copyLink", url) }
-                InviteButton(title: l10n("ManageLinks.Context.Share"), id: "linkShare", enabled: link != nil)
+                InviteLinkButton(title: l10n("ManageLinks.Context.Share"), id: "linkShare", enabled: link != nil)
                     .onTap { if link != nil { emit("shareLink", url) } }
             }.padding(top: 12).fillWidth()
             HStack(spacing: 5) {

@@ -68,6 +68,7 @@ on change(name) {
 }
 
 on key(name, modifiers, repeated) {
+    if name == "return" && focusedField == "search" && page.pending == true { return }
     if name == "escape" && query != "" {
         query = ""
     } else {
@@ -249,4 +250,4 @@ FillScreen(bottom: 0, surface: "card") {
             }
         }
     }.loadMore(hasMore: page.loaded < page.total, token: [mode, sort, query, page.loaded])
-}
+}.onChange(of: query) { mark = nil }

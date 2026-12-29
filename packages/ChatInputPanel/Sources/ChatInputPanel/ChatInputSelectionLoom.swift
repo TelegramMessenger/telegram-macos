@@ -23,7 +23,7 @@ final class ChatInputSelectionProvider {
 
     private static func facts(_ state: ChatPresentationInterfaceState) -> Value? {
         guard let selection = state.selectionState else { return nil }
-        return ["count": .int(selection.selectedIds.count), "report": .bool(state.reportMode != nil),
+        return ["count": .int(selection.selectedIds.count),
                 "canDelete": .bool(state.canInvokeBasicActions.delete), "canForward": .bool(state.canInvokeBasicActions.forward),
                 "peerKind": .string(state.selectionPeerKind)]
     }
@@ -95,7 +95,6 @@ final class ChatInputSelectionProvider {
         switch action["kind"]?.asString {
         case "delete": interaction.deleteSelectedMessages(morphRegion: { [weak self] in self?.deleteMorphRegion() })
         case "forward": interaction.forwardSelectedMessages()
-        case "report": if let reason = interaction.presentation.reportMode, let ids = interaction.presentation.selectionState?.selectedIds, !ids.isEmpty { interaction.reportMessages(reason, Array(ids)) }
         case "cancel": interaction.update { $0.withoutSelectionState() }
         case "restriction": if let text = action["text"]?.asString { interaction.showRestrictionToast(text) }
         default: break

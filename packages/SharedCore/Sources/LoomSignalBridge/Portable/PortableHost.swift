@@ -171,6 +171,7 @@ final class PortableEvent: PlatformInputEvent, LoomInputEvent {
 
 open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, DesktopWindow, PlatformTrackedWindow, PlatformAppearanceWindow {
     public static var commands: (PlatformInputEvent) -> [String] = { _ in [] }
+    public static var menuKeys: (PortableWindow) -> Void = { _ in }
     public weak var rootController: LoomController?
     public var copyhandler: (() -> Void)?
     public var pastehandler: (() -> Bool)?
@@ -199,6 +200,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         set(.Z, .command, with: self) { [weak self] event in
             event.modifiers.isDisjoint(with: [.option, .control]) && self?.replaysHistory(backwards: !event.modifiers.contains(.shift)) == true ? .invoked : .rejected
         }
+        Self.menuKeys(self)
         observers = [(Self.didBecomeKeyNotification, PlatformApplicationEvent.windowDidBecomeKey), (Self.didResignKeyNotification, .windowDidResignKey)].map { name, event in
             watch(name, of: self) { [weak self] in
                 self.map { $0.key.set($0.isKeyWindow) }

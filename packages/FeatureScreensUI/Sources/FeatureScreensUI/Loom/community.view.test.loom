@@ -19,6 +19,14 @@ test "a refused change of one chat says so and keeps the switch" {
     expectCall("community.setCollapsed", args: ["9", true], count: 1)
 }
 
+test "a choice in an open menu does what it says after the chat changed" {
+    set(communityId: "9", community: ["title": "Community", "admin": true, "chats": [["id": "42", "title": "Team", "participation": 0, "muted": true, "visible": false]]])
+    handle("chatMenu", args: [["mute", "42", -1]])
+    expectCall("chats.mute", args: ["42", -1], count: 1)
+    handle("chatMenu", args: [["visibility", "42", false]])
+    expectCall("community.setLink", args: ["9", "42", false], count: 1)
+}
+
 test "A muted chat has a gray badge, also when it is only marked as unread" {
     expect(unreadBadge(["unread": 0, "markedUnread": true, "muted": true]) == ["text": " ", "state": "muted"])
     expect(unreadBadge(["unread": 1234, "markedUnread": false, "muted": true]) == ["text": "1234", "state": "muted"])

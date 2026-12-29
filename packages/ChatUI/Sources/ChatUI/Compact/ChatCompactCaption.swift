@@ -82,7 +82,6 @@ enum ChatCompactCaption {
         let spoilerColor: PlatformColor
         let spoilerRevealed: Bool
         let rules: CompactCaptionRules
-        var hasExpandableQuote: Bool { rules.hasExpandableQuote }
         let revealedQuotes: Set<Int>
         let messageId: EngineMessage.Id
         let interactions: TextViewInteractions

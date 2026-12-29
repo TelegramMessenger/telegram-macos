@@ -278,7 +278,7 @@ component PreviewForeground() {
             } else {
                 let size = foregroundFit(foreground.file, previewSide())
                 let offset = foregroundOffset(foreground.file, previewSide())
-                AvatarPreviewSticker(source: "avatarConstructor:sticker:" + foreground.file.key, width: size.width, height: size.height)
+                AvatarPreviewSticker(source: "avatarConstructor:" + foreground.file.key, width: size.width, height: size.height)
                     .offset(x: offset.x, y: offset.y).scale(previewScale())
                     .keyframes(opacity: [0, 1], scale: previewPop(), duration: 0.2, opacityCurve: "easeOut")
                     .transition(previewExit()).id(foreground.id)

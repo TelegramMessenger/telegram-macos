@@ -13,15 +13,17 @@ import "./chat.header.part.groupcall.loom"
 import timers from "telegram:timer"
 
 func panelHeights(m) = [
-    "monoforum": 40, "search": 40, "removepaid": 40, "botmanager": 40,
+    "monoforum": 40, "search": 40, "botmanager": 40,
     "pinned": m.pinnedPanelHeight ?? 40, "groupcall": m.callPanelHeight ?? 40,
     "pendingrequests": m.requestsPanelHeight ?? 36, "translate": m.translatePanelHeight ?? 36
 ]
 func panelHeight(slot, part, width, m) = slot.kind == "botad" ? botAdLayout([...part, "width": width]).height :
+    slot.kind == "requestchat" ? headerRequestData(part, width).height ?? 36 :
+    slot.kind == "removepaid" ? headerFeeHeight(part, width) :
     slot.kind == "search" && (slot.tags ?? "") != "" ? 75 :
     slot.kind == "actions" && part.kind == "report" && part.statusFileId != nil ? 66 : panelHeights(m)[slot.kind] ?? 36
-func panelContentHeight(kind) = kind == "pinned" || kind == "groupcall" || kind == "botmanager" || kind == "removepaid" ? 40 :
-    kind == "translate" || kind == "pendingrequests" || kind == "promo" || kind == "requestchat" || kind == "restarttopic" ? 36 : nil
+func panelContentHeight(kind) = kind == "pinned" || kind == "groupcall" || kind == "botmanager" ? 40 :
+    kind == "translate" || kind == "pendingrequests" || kind == "promo" || kind == "restarttopic" ? 36 : nil
 func panelContentY(kind, height) = panelContentHeight(kind) == nil ? 0 : floor((height - panelContentHeight(kind)) / 2)
 
 func actionPending(p, id) = p.pending != nil && p.pending != "" && p.pending == (id == "blockBot" ? "block" : id)
@@ -105,13 +107,14 @@ component HeaderRequestChat(p, width, ns) {
     ZStack(alignment: .topLeading) {
         let data = headerRequestData(p, width)
         ZStack {
-            TintedRichLabel(spans: data.spans, font: "body", ink: "text").frame(maxWidth: max(0, width - 60)).offset(y: data.overflowY)
-        }.pixelCenter("round").frame(width: width, height: 36)
+            TintedRichLabel(spans: data.spans, font: "body", ink: "text").frame(maxWidth: max(0, width - 60)).id(ns + "requestText")
+        }.pixelCenter("round").frame(width: width).fillHeight()
             .pressOpacity(1)
             .id(ns + "request")
             .accessibility(data.text, role: "button")
             .onTap {
-                if data.info != nil { ui.info(data.info) }
+                let info = headerRequestData(p, width).info
+                if info != nil { ui.info(info) }
                 emit("requestChat", ns)
             }
         Picture(name: "icon.chatHeaderDismiss")
@@ -127,7 +130,7 @@ component HeaderRemovePaid(p, width, ns, feePhase) {
     ZStack(alignment: .topLeading) {
         let data = headerFeeData(p)
         HStack(spacing: 0) {
-            TintedRichLabel(spans: data.spans, font: "body", ink: "secondary").textAlign(.center).frame(maxWidth: width)
+            TintedRichLabel(spans: data.spans, font: "body", ink: "secondary").textAlign(.center).frame(maxWidth: headerFeeTextWidth(width)).id(ns + "fee")
         }.justify(.center).pixelCenter("round").frame(width: width).margin(top: 5)
             .accessibility(data.text, role: "text")
         ZStack(alignment: .bottom) {
@@ -158,7 +161,7 @@ component HeaderRemovePaid(p, width, ns, feePhase) {
                         feePhase = ""
                     }
                 }
-        }.pixelCenter("round").padding(bottom: 5).frame(width: width, height: 40)
+        }.pixelCenter("round").padding(bottom: 5).frame(width: width, height: headerFeeHeight(p, width))
     }.fillWidth().fillHeight()
 }
 

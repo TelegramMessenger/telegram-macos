@@ -438,6 +438,19 @@ struct ChatLoomDrawnRowChrome {
         guard let fileId = peer.verificationIconFileId else { return }
         let file = Self.statusFile(fileId, message: message)
         badges.append(.init(region: .verification, frame: frame, artwork: .status(fileId: fileId, file: file, color: color)))
+        families.insert(.authorStatus)
+    }
+
+    mutating func addAuthorBadges(verification: EngineRawPeer?, verificationFrame: CGRect?, status: ChatCompactChrome.Header.Status?, statusFrame: CGRect?,
+                                  message: EngineRawMessage?, incoming: Bool, bubbled: Bool, presentation: TelegramPresentationTheme) -> Bool {
+        if let verification, let frame = verificationFrame {
+            guard ChatLoomTextBubble.valid(frame) else { return false }
+            addVerification(verification, message: message, color: ChatAuthorVerification.color(incoming: incoming, bubbled: bubbled, presentation: presentation), frame: frame)
+        }
+        if let status, let frame = statusFrame {
+            guard ChatCompactRowHelpers.addStatus(status, frame: frame, message: message, to: &self) else { return false }
+        }
+        return true
     }
 
     static func statusFile(_ fileId: Int64, message: EngineRawMessage?) -> TelegramMediaFile? {

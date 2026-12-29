@@ -2,6 +2,7 @@ import ChatModeTypes
 import InputView
 import TelegramUtils
 import InputDataUI
+import LoomCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -42,22 +43,19 @@ public enum BusinessLinkChats {
             let contents = contents(link, edit: { text, name in
                 pendingToast(context.engine.accountData.editBusinessChatLink(url: url, message: text.inputText, entities: text.messageTextEntities(), title: name.isEmpty ? nil : name) |> deliverOnMainQueue, for: context.window)
             }, askName: { name, answer in
-                LoomScreens.open("business.linkname", context: context, state: ["name": .string(name)], presentation: .modal, onResult: { answer($0.text) })
+                LoomScreens.open("business.linkname", context: context, state: ["name": .string(name)], presentation: .modal, onResult: answer)
             }, saved: { LoomAppUI.toast(L.business.linksTooltipSaved, for: context.window) }, refused: { LoomAppUI.info(L.unscoped.unknownError, for: context.window) })
             BusinessCustomChats.openChat(context, .customLink(contents: contents), action: .inputText(text: contents.text, behavior: .automatic))
         })
     }
 
-    static func contents(_ link: Link, edit: @escaping Edit, askName: @escaping (String, @escaping (String) -> Void) -> Void, saved: @escaping () -> Void, refused: @escaping () -> Void) -> ChatCustomLinkContent {
-        func state(_ text: String, _ attributes: [ChatTextInputAttribute]) -> ChatTextInputState {
-            ChatTextInputState(inputText: text, selectionRange: text.length ..< text.length, attributes: attributes)
-        }
-        let contents = ChatCustomLinkContent(link: link.url, name: link.title ?? "", text: state(link.message, chatTextAttributes(from: TextEntitiesMessageAttribute(entities: link.entities))))
+    static func contents(_ link: Link, edit: @escaping Edit, askName: @escaping (String, @escaping (Value) -> Void) -> Void, saved: @escaping () -> Void, refused: @escaping () -> Void) -> ChatCustomLinkContent {
+        let contents = ChatCustomLinkContent(link: link.url, name: link.title ?? "", text: .init(inputText: link.message, selectionRange: link.message.length ..< link.message.length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: link.entities))))
         let request = Request()
         contents.editName = { [weak contents] in
             guard let contents, !request.isRunning else { return }
-            askName(contents.name) { [weak contents] name in
-                guard let contents, !request.isRunning, contents.name != name else { return }
+            askName(contents.name) { [weak contents] result in
+                guard let name = result.asString, let contents, !request.isRunning, contents.name != name else { return }
                 let previous = contents.name
                 contents.name = name
                 _ = edit(contents.text, name).startStandalone(error: { [weak contents] _ in
@@ -71,7 +69,7 @@ public enum BusinessLinkChats {
             guard contents.text != input else { return close() }
             request.isRunning = true
             request.answer.set((edit(input, contents.name) |> afterDisposed { [weak request] in request?.isRunning = false }).start(next: { [weak contents] _ in
-                contents?.text = state(input.inputText, input.attributes)
+                contents?.text = input.withUpdatedRange(input.inputText.length ..< input.inputText.length)
                 saved()
                 close()
             }, error: { _ in refused() }))

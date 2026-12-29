@@ -40,7 +40,7 @@ func stickerEntries() {
 
 func notificationGroup(first, title, options, route) =
     [entry("notifications", first, title, nil, ["AccountSettings.Notifications", "NotificationSettings.MessageNotifications"], [...route, "focus": ""])]
-    + map(options, (option, i) => entry("notifications", first + 1 + i, option.title, nil, ["AccountSettings.Notifications", title], [...route, "focus": option.focus]))
+    + map(options, (option, i) => foundBy(entry("notifications", first + 1 + i, option.title, nil, ["AccountSettings.Notifications", title], [...route, "focus": option.focus]), option.words ?? []))
 
 func categoryEntries(category, first, title) {
     let head = category == "stories" ? [
@@ -48,11 +48,11 @@ func categoryEntries(category, first, title) {
         ["title": "NotificationSettings.Stories.Important", "focus": "important"],
         ["title": "NotificationSettings.Category.ShowSender", "focus": "previews"]
     ] : [
-        ["title": "NotificationSettings.Category.ShowNotifications", "focus": "enabled"],
+        ["title": "NotificationSettings.Category.ShowNotifications", "focus": "enabled", "words": ["NotificationSettings.EnableCategory"]],
         ["title": "NotificationSettings.MessagesPreview", "focus": "previews"]
     ]
     return notificationGroup(first, title, head + [
-        ["title": "NotificationSettings.Category.Sound", "focus": "sound"],
+        ["title": "NotificationSettings.Category.Sound", "focus": "sound", "words": category == "stories" ? [] : ["NotificationSettings.NotificationTone"]],
         ["title": "NotificationSettings.Exceptions.Add", "focus": "addException"],
         ["title": "NotificationSettings.Exceptions.DeleteAll", "focus": "deleteAll"]
     ], ["kind": "category", "category": category])

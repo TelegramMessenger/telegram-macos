@@ -40,6 +40,7 @@ state inputLevel = 0 from calls.inputLevel(visible && call.ready && !call.isStre
 state title = ""
 state titleLoaded = false
 state titleBase = nil
+state lastInputMode = "pushToTalk"
 state recordName = ""
 state recordVideo = true
 state portrait = false
@@ -131,15 +132,17 @@ on key(name) {
     if name == "return" { emit("submit", focused) } else { ui.pass() }
 }
 on submit(id) {
-    if id == "recordName" && recordName != "" { emit("open", "recording") } else { emit("primary") }
+    if id == "recordName" && recordName != "" {
+        if canRecord() && call.recordingStart == nil { emit("open", "recording") }
+    } else { emit("primary") }
 }
 
 on toggle(id) {
     if id == "comments" { calls.setGroupComments(!(call.messagesEnabled.isEnabled == true)) }
     if id == "recordVideo" { recordVideo = !recordVideo }
     if id == "ptt" {
-        if call.mode == "none" { ui.publish(["checkPermission"]) }
-        calls.setInputMode(call.mode == "none" ? "pushToTalk" : "none")
+        if call.mode == "none" { ui.publish(["checkPermission"]) } else { lastInputMode = call.mode }
+        calls.setInputMode(call.mode == "none" ? lastInputMode : "none")
     }
     if id == "noise" { calls.setNoiseSuppression(!call.noise) }
     if id == "captions" && captions.available { calls.setGroupCaptions(!captions.enabled) }

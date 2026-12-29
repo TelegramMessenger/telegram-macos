@@ -54,6 +54,13 @@ test "a picked track stays picked under its search result id" {
     expect(count(picks) == 0)
 }
 
+test "The music ceiling explains a refused selection" {
+    set(picks: range(100), pickedTracks: [])
+    handle("toggleMusic", args: ["extra"])
+    expectCall("ui.toast", count: 1)
+    expect(count(picks) == 100 && count(pickedTracks) == 0)
+}
+
 test "the music caption belongs to the current selection" {
     scenario("browse")
     handle("toggleMusic", args: ["saved_0_1_1"])
@@ -211,4 +218,18 @@ test "confirmed discard returns the new files, an empty picker closes directly" 
     handle("dismiss", args: [nil])
     expectCall("ui.confirm", count: 1)
     expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(showSearch: true, query: "velvet")
+    set(results: ["query": "velvet", "tracks": [["id": "one", "resource": "r1", "title": "Velvet"], ["id": "two", "resource": "r2", "title": "Velvet Sky"]]])
+    focus("search")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "two")
+    set(query: "")
+    set(query: "velvet")
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: [["tracks": ["one"]]], count: headed ? 1 : 0)
+    expect(headed || picks == ["one"])
 }

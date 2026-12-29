@@ -3,7 +3,6 @@ import TelegramMedia; import OnDeviceSpeech
 import FoundationUtils
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import InlineStickerLayer
@@ -260,7 +259,7 @@ enum ChatLoomDrawnWebpageMedia {
         return true
     }
 
-    static func hiddenPreviewName(_ image: TelegramMediaImage, parent: Message, account: Account, size: NSSize, corners: LoomImageOptions, token: String) -> String? {
+    static func hiddenPreviewName(_ image: TelegramMediaImage, parent: EngineRawMessage, account: Account, size: NSSize, corners: LoomImageOptions, token: String) -> String? {
         guard let imageToken = ChatLoomDrawnWebpage.mediaToken(image.imageId) else { return nil }
         let arguments = TransformImageArguments(corners: corners, imageSize: size, boundingSize: size)
         let reference = ImageMediaReference.message(message: MessageReference(parent), media: image)
@@ -330,7 +329,7 @@ enum ChatLoomDrawnWebpageMedia {
                                 boundingSize: size, resizeMode: blur ? .blurBackground : .none)
     }
 
-    static func addPhoto(_ image: TelegramMediaImage, parent: Message, account: Account, rect: CGRect, arguments: TransformImageArguments, id: String, token: String,
+    static func addPhoto(_ image: TelegramMediaImage, parent: EngineRawMessage, account: Account, rect: CGRect, arguments: TransformImageArguments, id: String, token: String,
                          secret: Bool = false, protected: Bool = false, automatic: Bool = false, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let imageToken = ChatLoomDrawnWebpage.mediaToken(image.imageId) else { return false }
         let reference = ImageMediaReference.message(message: MessageReference(parent), media: image)
@@ -357,17 +356,17 @@ enum ChatLoomDrawnWebpageMedia {
             && chrome.element(ChatLoomDrawnGeneratedImages.element(id + "Badge", badge, badgeFrame))
     }
 
-    static func fetchesFullPhoto(_ image: TelegramMediaImage, parent: Message, parameters: ChatMediaLayoutParameters?, hidden: Bool) -> Bool {
+    static func fetchesFullPhoto(_ image: TelegramMediaImage, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?, hidden: Bool) -> Bool {
         guard !hidden, let parameters, !image.isLocalResource else { return false }
         if LockdownContentPolicy.restrictsAutomaticMedia, !LockdownContentPolicy.trusts(parent) { return false }
         return parameters.automaticDownloadFunc(parent)
     }
 
-    static func previewParent(_ parent: Message) -> Message {
+    static func previewParent(_ parent: EngineRawMessage) -> EngineRawMessage {
         ChatLoomDrawnRichActions.isPending(parent) ? parent.withUpdatedFlags(parent.flags.subtracting([.Unsent, .Sending])) : parent
     }
 
-    static func addVideoStill(_ file: TelegramMediaFile, parameters: ChatMediaLayoutParameters, parent: Message, context: any AccountContextProtocol,
+    static func addVideoStill(_ file: TelegramMediaFile, parameters: ChatMediaLayoutParameters, parent: EngineRawMessage, context: any AccountContextProtocol,
                               rect: CGRect, position: PlatformCorners?, token: String, slot: String, player: String? = nil,
                               opensInViewer: Bool = false, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem else { return false }
@@ -433,7 +432,7 @@ enum ChatLoomDrawnWebpageMedia {
         return true
     }
 
-    static func addMusic(_ file: TelegramMediaFile, parameters: ChatMediaMusicLayoutParameters, parent: Message, account: Account, rect: CGRect,
+    static func addMusic(_ file: TelegramMediaFile, parameters: ChatMediaMusicLayoutParameters, parent: EngineRawMessage, account: Account, rect: CGRect,
                          token: String, slot: String, id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let cover = CGRect(x: rect.minX, y: rect.minY, width: 40, height: 40)
         guard chrome.element(ChatLoomDrawnGeneratedImages.element(id + ".placeholder", theme.icons[.chatMusicPlaceholder], cover)) else { return false }
@@ -566,7 +565,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
         return true
     }
 
-    private func updateLive(_ video: TelegramMediaFile, parent: Message, context: any AccountContextProtocol,
+    private func updateLive(_ video: TelegramMediaFile, parent: EngineRawMessage, context: any AccountContextProtocol,
                             parameters: ChatMediaLayoutParameters?, position: PlatformCorners?, automatic: Bool = false, webpage: TelegramMediaWebpage? = nil) {
         let corners = cornersOverride ?? LoomImageOptions.chatMedia(position, bubble: parameters?.bubbleCorners(), inner: .cornerRadius)
         let protected = parameters?.isProtected == true
@@ -614,7 +613,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
         surface.setVideoLayerGravity(.resizeAspectFill)
         surface.layer.opacity = 0
         surface.bounds = CGRect(origin: .zero, size: size)
-        let player = MediaPlayer(postbox: context.account.postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(file.resource), streamable: file.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
+        let player = MediaPlayer(engine: context.engine, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(file.resource), streamable: file.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
         player.actionAtEnd = kind == "video" || kind == "gvideo" || kind == "rvideo" || kind == "round" ? .loop(nil) : .stop
         layer.addSublayer(surface.layer)
         player.attachPlayerSurface(surface)

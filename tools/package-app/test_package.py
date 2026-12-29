@@ -790,6 +790,37 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux desktop resources")
+    def test_linux_desktop_files_are_checked_before_build(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            app = object.__new__(package.App)
+            app.tree, app.source_data = root, []
+            app.desktop = {"entry": "telegram.desktop", "icon": "logo.png"}
+            entry = root / app.desktop["entry"]
+            icon = root / app.desktop["icon"]
+            entry.write_text("[Desktop Entry]\n")
+            with self.assertRaisesRegex(SystemExit, "desktop icon is not a file"):
+                app.check_source_data()
+            icon.write_bytes(b"icon")
+            app.check_source_data()
+            entry.unlink()
+            with self.assertRaisesRegex(SystemExit, "desktop entry is not a file"):
+                app.check_source_data()
+            app.desktop = None
+            app.check_source_data()
+
+    def test_localization_directory_is_rejected_before_collection(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            localization = root / "en.lproj/Localizable.strings"
+            localization.mkdir(parents=True)
+            with self.assertRaisesRegex(SystemExit, "needs a regular localization file"):
+                package.data_files(root, "*.lproj/Localizable.strings")
+            resources = root / "zoneinfo"
+            resources.mkdir()
+            self.assertEqual(package.data_files(root, "zoneinfo"), [resources])
+
     def test_english_fallback_is_ready_for_binary_lookup(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -1620,6 +1651,18 @@ class LinuxPackageTests(unittest.TestCase):
         return binary
 
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_missing_library_is_reported_before_its_undefined_symbols(self):
+        library = self.native("lib/libfixture.so.1", "int fixture(void) { return 1; }", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1")
+        program = self.native("App", "int fixture(void); int main(void) { return fixture() != 1; }", library, "-Wl,-rpath,$ORIGIN/lib")
+        package.check_package(self.output, ["App"])
+        library.unlink()
+        report = subprocess.run(["ldd", "-r", str(program)], capture_output=True, text=True, check=True).stdout
+        self.assertIn("libfixture.so.1 => not found", report)
+        self.assertIn("undefined symbol: fixture", report)
+        with self.assertRaisesRegex(SystemExit, "needs libfixture.so.1, which was not found"):
+            package.check_package(self.output, ["App"])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
     def test_the_package_refuses_a_library_missing_a_required_symbol(self):
         library = self.native("lib/libfixture.so.1", "int fixture(void) { return 1; }", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1")
         program = self.native("App", "int fixture(void); int main(void) { return fixture() != 1; }", library, "-Wl,-rpath,$ORIGIN/lib")
@@ -1707,7 +1750,7 @@ int main(int argc, char **argv) {
     def test_links_and_paths_outside_the_package_are_found(self):
         self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
         self.assertIn("App would load libwindow.so from /src/target/libwindow.so", self.refused("libwindow.so => /src/target/libwindow.so"))
-        self.assertIn("App would load libwindow.so from not found", self.refused("libwindow.so => not found"))
+        self.assertIn("App needs libwindow.so, which was not found", self.refused("libwindow.so => not found"))
         library = self.put("output/lib/libwindow.so", linux_program("$ORIGIN:/src/target"))
         self.assertIn("lib/libwindow.so looks for libraries in /src/target", self.refused())
         library.unlink()

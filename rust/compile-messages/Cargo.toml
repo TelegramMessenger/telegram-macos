@@ -10,6 +10,4 @@ telegram-image-wire = { path = "../image-wire" }
 loom-compiler = { path = "../../packages/Loom/rust/compiler" }
 loom-tools = { path = "../../packages/Loom/rust/tools" }
 telegram-characters = { path = "../characters" }
-
-[dev-dependencies]
 loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }

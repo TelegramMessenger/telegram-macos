@@ -493,7 +493,11 @@ def answers(program, mode, given, *more):
 def split(path):
     data, parts, at = path.read_bytes(), [], 0
     while at < len(data):
+        if len(data) - at < 5:
+            raise SystemExit(f"incomplete frame header in {path.name}")
         end = at + 5 + struct.unpack_from("<I", data, at + 1)[0]
+        if end > len(data):
+            raise SystemExit(f"incomplete frame body in {path.name}")
         parts.append(data[at + 5:end])
         at = end
     return parts
@@ -508,7 +512,8 @@ def fingerprint(answer):
 
 def compare(swift, rust, path, name):
     cases, expected, found = (split(name) for name in (path, answers(swift, "answers", path), answers(rust, "answers", path)))
-    assert len(cases) == len(expected) == len(found)
+    if not cases or len(expected) != len(cases) or len(found) != len(cases):
+        raise SystemExit(f"expected {len(cases)} nonempty replies, got Swift {len(expected)} and Rust {len(found)}")
     different = [case for case in zip(cases, expected, found) if case[1] != case[2]]
     refused = sum(answer in (b"!", b"?") for answer in expected)
     print(f"{len(cases)} {name}, {refused} refused by Swift, {len(different)} different")
@@ -536,6 +541,8 @@ def main():
     parser.add_argument("--time", type=Path, nargs="+", default=[], help="Markdown documents to compare and to measure")
     parser.add_argument("--record", action="store_true", help="write the answers of Swift into the tests")
     arguments = parser.parse_args()
+    if not arguments.record and arguments.share <= 0:
+        parser.error("--share must be positive")
     sys.stdout.reconfigure(line_buffering=True)
     out = arguments.out.resolve()
     out.mkdir(exist_ok=True, parents=True)
@@ -544,7 +551,11 @@ def main():
     path = out / "random.bin"
     subprocess.run([str(rust), "cases", f"{seed},{share}", str(path)], check=True)
     if arguments.record:
-        (crate / "tests/swift.hashes").write_bytes(b"".join(map(fingerprint, split(answers(swift, "answers", path)))))
+        cases = split(path)
+        expected = split(answers(swift, "answers", path))
+        if not cases or len(expected) != len(cases):
+            raise SystemExit(f"expected {len(cases)} nonempty Swift replies, got {len(expected)}")
+        (crate / "tests/swift.hashes").write_bytes(b"".join(map(fingerprint, expected)))
         return
     faults = compare(swift, rust, path, "random messages")
     if arguments.time:

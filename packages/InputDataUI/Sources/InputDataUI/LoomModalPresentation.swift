@@ -51,6 +51,11 @@ public extension AccountContextProtocol {
     func sayIfRefused<T, E>(_ request: Signal<T, E>, answered: @escaping (Bool) -> Void = { _ in }) -> Disposable {
         (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window); answered(false) }, completed: { answered(true) })
     }
+    func withChecklist(_ id: EngineMessage.Id, _ use: @escaping (EngineMessage, TelegramMediaTodo) -> Void) {
+        _ = (engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> deliverOnMainQueue).startStandalone(next: { message in
+            if let message, let todo = message.media.compactMap({ $0 as? TelegramMediaTodo }).first { use(message, todo) }
+        })
+    }
     func editChecklist(_ message: EngineMessage, to todo: TelegramMediaTodo, answered: @escaping (Bool) -> Void = { _ in }) {
         account.pendingUpdateMessageManager.add(messageId: message.id, text: "", media: .update(.message(message: MessageReference(message._asMessage()), media: todo)), entities: nil, richText: nil, inlineStickers: [:], disableUrlPreview: false) { result in
             DispatchQueue.main.async {
@@ -60,8 +65,8 @@ public extension AccountContextProtocol {
             }
         }
     }
-    func setCopyProtection(_ enabled: Bool, in peerId: EnginePeer.Id) -> Signal<CopyProtectionResult, Void> {
-        engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> map(Optional.some) |> then(.single(nil)) |> take(1)
+    func setCopyProtection(_ enabled: Bool, in peerId: EnginePeer.Id, answering request: EngineMessage.Id? = nil) -> Signal<CopyProtectionResult, Void> {
+        engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled, requestMessageId: request) |> map(Optional.some) |> then(.single(nil)) |> take(1)
         |> castError(Void.self) |> mapToSignal { $0.map { .single($0) } ?? .fail(()) }
     }
     func setDefaultRights(_ rights: TelegramChatBannedRights, in peerId: EnginePeer.Id) -> Signal<Never, Void> {

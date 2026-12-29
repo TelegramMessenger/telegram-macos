@@ -3,6 +3,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,13 +34,17 @@ BUILD_RS = """fn main() {
 
 STUB_CARGO = """#!/bin/bash
 set -euo pipefail
+if [ "$1" = -vV ]; then
+    printf 'host: %s\\n' "${TELEGRAM_FIXTURE_HOST:-x86_64-pc-windows-msvc}${TELEGRAM_FIXTURE_CR:-}"
+    exit 0
+fi
 out="${TELEGRAM_FIXTURE_OUT:?}"
 printf '%s\\n' "$PATH" > "$out/path"
 printf '%s\\n' "$@" > "$out/args"
 env | grep -E '^CARGO_TARGET_[A-Za-z0-9_]*_LINKER=' > "$out/linker" || true
 kind=staticlib
-target=""
-target_dir="$out/target"
+target="${TELEGRAM_FIXTURE_TARGET:-}"
+target_dir="${CARGO_TARGET_DIR:-$out/target}"
 prev=""
 for arg in "$@"; do
     case "$prev" in
@@ -49,15 +54,16 @@ for arg in "$@"; do
     esac
     prev="$arg"
 done
-if [ -n "$target" ]; then
-    folder="$target_dir/$target/release"
-    name="libtelegram_rust.dylib"
-else
-    folder="$target_dir/release"
-    name="telegram_rust.lib"
+if [ -n "${TELEGRAM_FIXTURE_HOST:-}" ] && [ -n "$target" ]; then
+    [ "$target" = "$TELEGRAM_FIXTURE_HOST" ] || exit 1
 fi
+folder="$target_dir/$target/release"
 mkdir -p "$folder"
-printf 'stub\\n' > "$folder/$name"
+name=telegram_rust.lib
+if [ "$kind" = cdylib ]; then name=libtelegram_rust.dylib; fi
+for file in ${TELEGRAM_FIXTURE_FILES:-$name}; do
+    printf '%s' "$file" > "$folder/$file"
+done
 """
 
 STUB_RUSTC = """#!/bin/bash
@@ -112,6 +118,70 @@ def visual_studio_environment():
     return environment
 
 
+def stage_script(root, source):
+    for path in (source, ROOT / "core-xprojects/windows-msvc-path.sh"):
+        target = root / path.relative_to(ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+    return root / source.relative_to(ROOT)
+
+
+class NativeArtifacts(unittest.TestCase):
+    def check_outputs(self, system, host, project, target, files, case):
+        bash = bash_program()
+        if not bash:
+            self.skipTest("needs bash")
+        with tempfile.TemporaryDirectory(prefix="Cargo outputs ") as tmp:
+            root = Path(tmp).resolve()
+            script = root / project / "build.sh"
+            for folder in (script.parent, root / "packages/Loom/Devkit/media", root / "submodules/tlottie", root / "packages/TelegramHost"):
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "Cargo.toml").touch()
+            stage_script(root, ROOT / project / "build.sh")
+            for name, text in (("cargo", STUB_CARGO), ("rustup", "#!/bin/sh\nexit 0\n")):
+                stub = root / name
+                stub.write_bytes(text.encode("utf-8"))
+                stub.chmod(0o755)
+            env = root / "env.sh"
+            env.write_bytes((STUB_UNAME_ENV + """
+sed() { if [ "$1" = -b ]; then shift; fi; command sed "$@"; }
+""").encode("utf-8"))
+            if case == "stale":
+                flat = root / target / "release"
+                flat.mkdir(parents=True)
+                for name in files:
+                    (flat / name).write_bytes(b"stale")
+            settings = dict(PATH=os.pathsep.join([str(root), *bash_system_folders()]), HOME=root.as_posix(),
+                            BASH_ENV=env.as_posix(), TELEGRAM_FIXTURE_OUT=root.as_posix(), TELEGRAM_FIXTURE_UNAME=system,
+                            TELEGRAM_FIXTURE_HOST=host, TELEGRAM_FIXTURE_TARGET="" if case == "default" else host,
+                            TELEGRAM_FIXTURE_FILES=" ".join(files), TELEGRAM_FIXTURE_CR="\r" if "windows" in host else "")
+            if "SystemRoot" in os.environ:
+                settings["SystemRoot"] = os.environ["SystemRoot"]
+            done = subprocess.run([bash, script], cwd=root / "packages/TelegramHost", env=settings, capture_output=True, timeout=30)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            for source, name in files.items():
+                self.assertEqual((script.parent / "build" / name).read_bytes(), source.encode())
+
+    def test_windows_helpers_use_current_dlls_and_import_libraries(self):
+        for host in ("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"):
+            for project, target, files in (
+                ("rust/app", "rust/target", {"telegram_rust.lib": "loom_bridge.lib"}),
+                ("core-xprojects/tlottie", "core-xprojects/tlottie/build/lib", {"tlottie.dll": "tlottie.dll", "tlottie.dll.lib": "tlottie.lib"}),
+                ("core-xprojects/loom-media", "core-xprojects/loom-media/build/cargo", {"loom_media.dll": "loom_media.dll", "loom_media.dll.lib": "loom_media.lib"}),
+            ):
+                for case in ("default", "clean", "stale"):
+                    with self.subTest(host=host, project=project, case=case):
+                        self.check_outputs("MINGW64_NT-10.0", host, project, target, files, case)
+
+    def test_static_media_libraries_use_the_native_target(self):
+        for system, host, name, target in (("Linux", "x86_64-unknown-linux-gnu", "tlottie", "lib"),
+                                            ("Linux", "x86_64-unknown-linux-gnu", "loom-media", "cargo"),
+                                            ("Darwin", "aarch64-apple-darwin", "loom-media", "cargo")):
+            with self.subTest(system=system, name=name):
+                library = "lib" + name.replace("-", "_") + ".a"
+                self.check_outputs(system, host, "core-xprojects/" + name, f"core-xprojects/{name}/build/{target}", {library: library}, "stale")
+
+
 @unittest.skipUnless(platform.system() == "Windows", "Git for Windows linker path is Windows-specific")
 class Linker(unittest.TestCase):
     def setUp(self):
@@ -124,7 +194,7 @@ class Linker(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, True)
         app = root / "rust/app"
         (app / "src").mkdir(parents=True)
-        shutil.copyfile(script, app / "build.sh")
+        stage_script(root, script)
         (app / "Cargo.toml").write_text(CARGO_TOML, encoding="utf-8", newline="\n")
         (app / "src/lib.rs").write_text(LIB_RS, encoding="utf-8", newline="\n")
         (app / "build.rs").write_text(BUILD_RS, encoding="utf-8", newline="\n")
@@ -237,24 +307,46 @@ class RealBuild(unittest.TestCase):
         path = [str(self.user_bin), *(folder for folder in environment["PATH"].split(os.pathsep) if folder), str(Path(self.cargo).parent)]
         return {name: value for name, value in (os.environ | environment).items() if not name.startswith("CARGO_")} | {"PATH": os.pathsep.join(path), "CARGO_BUILD_JOBS": "2"}
 
-    def fixture(self, script_text):
+    def fixture(self, script=SCRIPT, crate="rust/app", manifest=CARGO_TOML):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, True)
-        app = root / "rust/app"
+        app = root / crate
         (app / "src").mkdir(parents=True)
-        (app / "build.sh").write_bytes(script_text)
-        (app / "Cargo.toml").write_text(CARGO_TOML, encoding="utf-8", newline="\n")
+        program = stage_script(root, script)
+        (app / "Cargo.toml").write_text(manifest, encoding="utf-8", newline="\n")
         (app / "src/lib.rs").write_text(LIB_RS, encoding="utf-8", newline="\n")
         (app / "build.rs").write_text(BUILD_RS, encoding="utf-8", newline="\n")
         done = subprocess.run([self.cargo, "generate-lockfile", "--offline"], cwd=str(app), capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
-        return root, app / "build.sh"
+        return root, program
 
     def test_the_fixed_script_builds_the_staticlib(self):
-        root, program = self.fixture(SCRIPT.read_bytes())
+        root, program = self.fixture()
         done = subprocess.run([str(self.bash), str(program)], cwd=str(root), env=self.environment, capture_output=True, text=True, errors="replace", timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr or done.stdout)
         self.assertTrue((root / "rust/app/build/loom_bridge.lib").is_file())
+
+    def test_media_scripts_build_loadable_dlls_and_stage_their_import_libraries(self):
+        toolchain = Path(subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()) / "bin"
+        for project, crate, name, folder in (("loom-media", "packages/Loom/Devkit/media", "loom_media", ""),
+                                             ("tlottie", "submodules/tlottie", "tlottie", ""),
+                                             ("tinyasr", "submodules/tinyasr", "tinyasr", "windows")):
+            with self.subTest(project=project):
+                manifest = CARGO_TOML.replace("telegram-rust", name).replace("staticlib", "cdylib") + "\n[features]\nc-api = []\n"
+                root, script = self.fixture(ROOT / "core-xprojects" / project / "build.sh", crate, manifest)
+                if project == "tinyasr":
+                    pin = root / "submodules/telegram-ios/third-party/mtproto-engine/rust-toolchain.toml"
+                    pin.parent.mkdir(parents=True)
+                    pin.write_bytes(b'channel = "stable"\n')
+                (root / "rustup").write_bytes(b"#!/bin/sh\nexit 0\n")
+                env = dict(self.environment, PATH=str(root) + os.pathsep + self.environment["PATH"], CARGO_NET_OFFLINE="true",
+                           CARGO=(toolchain / "cargo.exe").as_posix(), RUSTC=str(toolchain / "rustc.exe"))
+                run = subprocess.run([self.bash, script], cwd=root, env=env, capture_output=True, timeout=120)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                output = script.parent / "build" / folder
+                self.assertGreater((output / (name + ".lib")).stat().st_size, 0)
+                probe = "import ctypes, sys; print(ctypes.CDLL(sys.argv[1]).loom_bridge_probe())"
+                self.assertEqual(subprocess.check_output([sys.executable, "-c", probe, output / (name + ".dll")]).strip(), b"42")
 
     def msvc_linker(self):
         for folder in self.environment["PATH"].split(os.pathsep):
@@ -265,7 +357,7 @@ class RealBuild(unittest.TestCase):
     def test_an_explicit_linker_still_builds(self):
         linker = self.msvc_linker()
         environment = self.environment | {"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER": str(linker)}
-        root, program = self.fixture(SCRIPT.read_bytes())
+        root, program = self.fixture()
         done = subprocess.run([str(self.bash), str(program)], cwd=str(root), env=environment, capture_output=True, text=True, errors="replace", timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr or done.stdout)
         self.assertTrue((root / "rust/app/build/loom_bridge.lib").is_file())
@@ -275,7 +367,7 @@ class RealBuild(unittest.TestCase):
         path = [folder for folder in self.environment["PATH"].split(os.pathsep)
                 if not ((Path(folder) / "cl.exe").is_file() and (Path(folder) / "link.exe").is_file())]
         environment = self.environment | {"PATH": os.pathsep.join(path)}
-        root, program = self.fixture(SCRIPT.read_bytes())
+        root, program = self.fixture()
         config = program.parent / ".cargo/config.toml"
         config.parent.mkdir()
         config.write_text(f"[target.x86_64-pc-windows-msvc]\nlinker = {json.dumps(str(linker))}\n", encoding="utf-8")

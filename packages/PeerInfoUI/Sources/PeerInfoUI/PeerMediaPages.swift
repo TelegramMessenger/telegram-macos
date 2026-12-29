@@ -54,7 +54,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         "bot": .bool(false), "channel": .bool(false), "profile": .bool(false),
         "mode": .null, "hasSearchablePage": .bool(false), "searching": .bool(false),
         "storySelecting": .bool(false), "hasMessageSelection": .bool(false), "selected": .null,
-        "reporting": .bool(false), "canDelete": .bool(false), "canForward": .bool(false),
+        "canDelete": .bool(false), "canForward": .bool(false),
         "counts": .list([]),
     ]
     private var started = false
@@ -184,7 +184,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .setMainTab(_, inputTab) = action.fields else { return false }
         let tabs: [String: TelegramProfileTab] = ["media": .media, "files": .files, "links": .links, "music": .music, "voice": .voice, "gifs": .gifs, "posts": .posts, "gifts": .gifts]
-        if let tab = tabs[inputTab] {
+        if (peerId == context.peerId || peerId.namespace == Namespaces.Peer.CloudChannel), let tab = tabs[inputTab] {
             _ = context.engine.peers.setMainProfileTab(peerId: peerId, tab: tab).startStandalone()
         }
         return true
@@ -357,14 +357,12 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private struct Selection: Equatable {
         let ids: Set<EngineMessage.Id>?
         let isSelecting: Bool
-        let isReporting: Bool
         let canDelete: Bool
         let canForward: Bool
 
         init(_ presentation: ChatPresentationInterfaceState) {
             ids = presentation.selectionState?.selectedIds
             isSelecting = presentation.isSelecting
-            isReporting = presentation.reportMode != nil
             (canDelete, canForward) = presentation.canInvokeBasicActions
         }
     }
@@ -381,7 +379,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         set([
             "hasMessageSelection": .bool(selection.ids != nil),
             "selected": selection.ids.map { .int($0.count) } ?? .null,
-            "reporting": .bool(selection.isReporting),
             "canDelete": .bool(selection.canDelete),
             "canForward": .bool(selection.canForward),
         ])
@@ -460,7 +457,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private func updateGiftIcons() { tabsBar?.set(gifts: giftIcons, at: tabIds.firstIndex(of: .gifts)) }
 
     private func updateTabStripFacts() {
-        stripBar?.set(mainTabs: tabIds.map { $0.profileTab != nil }, own: context.peerId == peerId, canEdit: peer?.groupAccess.canEditGroupInfo == true)
+        stripBar?.set(mainTabs: tabIds.map { $0.profileTab != nil }, own: context.peerId == peerId, canEdit: peerId.namespace == Namespaces.Peer.CloudChannel && peer?.groupAccess.canEditGroupInfo == true)
     }
 
     func attachProfileScreen(_ screen: LoomScreenController) {

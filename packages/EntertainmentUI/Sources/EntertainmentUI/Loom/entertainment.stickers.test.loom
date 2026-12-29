@@ -216,7 +216,7 @@ test "virtual rows keep pack order across empty sections and an uneven split" {
 }
 
 test "search combines local and remote sets in order and chooses which media to retain" {
-    set(generation: 2, search: ["request": "cats", "categorySearch": false, "relatedFinal": true,
+    set(generation: 2, packs: ["installed": [["packId": "a", "items": []]]], search: ["request": "cats", "categorySearch": false, "relatedFinal": true,
         "relatedCount": 1, "related": [["id": "r", "token": 10]], "premium": [["id": "p", "token": 11]],
         "local": ["entryCount": 12, "infos": [["packId": "a", "title": "Installed title", "installed": true], ["packId": "empty"]], "entries": [
             ["packId": "a", "file": ["id": "a1", "token": 1]], ["packId": "a", "file": ["id": "a2", "token": 2]], ["packId": "a", "file": ["id": "a3", "token": 3]]
@@ -541,4 +541,54 @@ test "when every recent sticker is a favorite, the recent tab goes with its sect
 test "the search moves up with the grid instead of going at once" {
     scenario("scrolled")
     expect(element("searchBand").exists && element("searchBand").frame.y == 26)
+}
+
+test "a found pack follows what its own window adds or removes" {
+    set(query: "cat", packs: ["installed": [["packId": "b", "items": []]]], search: ["request": "cat", "found": [
+        ["packId": "a", "title": "Cats", "count": 8, "installed": false, "items": [["id": "1", "premium": false]]],
+        ["packId": "b", "title": "Kittens", "count": 9, "installed": true, "items": [["id": "2", "premium": false]]]
+    ]])
+    tap("title.found.b")
+    expectCall("stickerPanel.openStickerSet", args: ["b"])
+    set(packs: ["installed": [["packId": "a", "items": []]]])
+    handle("change", args: ["packs"])
+    expect(element("packAction.found.a").text == "Added")
+    expect(element("packAction.found.b").text == "Add")
+    tap("packAction.found.b")
+    expectCall("stickers.installSet", args: ["b"])
+}
+
+test "an installed pack that only the server finds says Added" {
+    set(query: "cat", generation: 1, search: ["request": "cat", "loading": true], packs: ["installed": [["packId": "a", "items": []]]])
+    handle("searched", args: [1, ["relatedCount": 0, "related": [], "premium": [], "local": ["infos": [], "entries": [], "entryCount": 0],
+        "remote": ["infos": [["packId": "a", "title": "Meow", "shortName": "meow", "count": 8, "installed": false]], "entries": [["packId": "a", "file": ["id": "1", "premium": false, "token": 0]]], "entryCount": 1]], 1])
+    expect(element("packAction.found.a").text == "Added")
+}
+
+test "a late search answer does not bring a removed pack back as added" {
+    set(query: "cat", generation: 1, search: ["request": "cat", "loading": true], packs: ["installed": []])
+    handle("searched", args: [1, ["relatedCount": 0, "related": [], "premium": [], "remote": ["infos": [], "entries": [], "entryCount": 0],
+        "local": ["infos": [["packId": "a", "title": "Meow", "shortName": "meow", "count": 8, "installed": true]], "entries": [["packId": "a", "file": ["id": "1", "premium": false, "token": 0]]], "entryCount": 1]], 1])
+    expect(element("packAction.found.a").text == "Add")
+}
+
+test "the group tab opens its set when every sticker is already in Favorites" {
+    set(packs: ["installed": [], "group": ["packId": "1_42", "title": "Group", "avatar": "peer:42", "items": [["id": "7", "premium": false]]]])
+    tap("tab.specific")
+    expectCall("stickerPanel.scrollMedia", args: ["h.specific", "specific", scrollRequest, "scrollPositioned"])
+    set(packs: [...packs, "saved": packs.group.items])
+    handle("change", args: ["packs"])
+    expect(activeTab() == "saved" && scrollPin == nil)
+    tap("tab.specific")
+    expectCall("stickerPanel.openStickerSet", args: ["1_42"])
+    expectCall("stickerPanel.scrollMedia", count: 1)
+}
+
+test "the group tab still works when its last sticker moves to Recent" {
+    set(packs: ["installed": [], "group": ["packId": "1_42", "title": "Group", "avatar": "peer:42", "items": [["id": "7", "premium": false]]],
+        "recent": [["id": "7", "premium": false]]])
+    expect(count(resolvePacks(packs).specific) == 0)
+    tap("tab.specific")
+    expectCall("stickerPanel.openStickerSet", args: ["1_42"])
+    expectCall("stickerPanel.scrollMedia", count: 0)
 }

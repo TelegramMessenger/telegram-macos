@@ -1118,7 +1118,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let arrivalsAnimate = animatesRows && !instantRowGeometry && changeViewport.following && historyChanges.hasLiveEdgeArrivals
         let engineAnimates = rowsAnimate || arrivalsAnimate
         let changes = ChatHistoryPositionBridge.RowChanges(removed: removed.map { $0.stableId }, inserted: insertedItems, updated: replacements.map { $0.1 })
-        let decision = bridge.transact(intents: intents, cause: cause, animated: engineAnimates, locations: locations, allowArrivals: !opensHistory, snapshot: preSnapshot, changes: changes)
+        let decision = bridge.transact(intents: intents, cause: cause, animated: engineAnimates, locations: locations, allowArrivals: !opensHistory && !remainder, snapshot: preSnapshot, changes: changes)
         let navigates = ChatLoomHistoryModel.movesContent(decision)
         if navigates {
             instantFades.removeAll()
