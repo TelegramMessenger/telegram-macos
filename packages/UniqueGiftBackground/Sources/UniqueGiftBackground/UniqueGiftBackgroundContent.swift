@@ -1,6 +1,5 @@
 import Strings
 import TelegramCore
-import Postbox
 import UniqueGiftRenderer
 import ColorPalette
 
