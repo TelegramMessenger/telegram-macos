@@ -383,7 +383,7 @@ final class ChatLoomDrawnRichImages: LoomLayeredImageSource {
             return .single((emptyAvatarImage(size, type: emptyAvatar, bubble: false), false))
         }
         let isForum = peer.isForumOrMonoForum || peer is TelegramCommunity
-        let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), message, nil)
+        let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), message, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: font, synchronousLoad: false, disableForum: !isForum)
     }
 }

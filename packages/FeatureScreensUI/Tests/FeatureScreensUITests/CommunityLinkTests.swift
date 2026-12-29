@@ -1,8 +1,6 @@
 @testable import AccountTestSupport
-import FeatureNavigation
 import InputDataUI; import LoomCore; import LoomUI
 import LoomTelegramAPI
-import TelegramContext
 import SwiftSignalKit; @testable import TelegramCore
 import TelegramEngineBackend
 import XCTest
@@ -12,7 +10,7 @@ final class CommunityAdminTests: OfflinePageTestCase {
     func testSavingACommunityAdminChangesOnlyWhatWasSwitched() throws {
         let server = ChannelAdminsPageTests.Server(), member = testUser(2, accessHash: .personal(1))
         let community = TelegramCommunity(id: testChannel(7).id, accessHash: .personal(1), title: "c", photo: [], creationDate: 0, participationStatus: .member, flags: [.isCreator], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
-        try open(server) { $0.updatePeersInternal([community, member]) { $1 } }
+        try open(server, peers: [community, member])
         func admin(_ rights: Int32) -> Data { words(885242707, 1, 2, 0, 1, 0, 1, 1605510357, rights) }
         let ban: Int32 = 16, info: Int32 = 1, linked: Int32 = 1 << 19
         let cases: [(name: String, now: Data?, wasAdmin: Bool, chosen: Value, saved: Int32?)] = [
@@ -39,23 +37,20 @@ final class CommunityAdminTests: OfflinePageTestCase {
 final class CommunityLinkTests: OfflinePageTestCase {
     func testCommunityChatsInheritMuteUnlessExplicitlyUnmuted() throws {
         let community = testChannel(7), inherited = testUser(2), audible = testUser(3)
-        try open { transaction in
+        context.offline = try OfflineAccount.open(at: root.path) { transaction in
             var global = GlobalNotificationSettings.defaultSettings
             global.remote.privateChats.enabled = false
             transaction.updatePreferencesEntry(key: PreferencesKeys.globalNotifications) { _ in EnginePreferencesEntry(global) }
             transaction.updatePeersInternal([community, inherited, audible]) { $1 }
             transaction.updatePeerCachedData(peerIds: [community.id]) { _, _ in CachedCommunityData().withUpdatedLinkedPeers([inherited, audible].map { .init(peerId: $0.id, visible: true) }) }
             transaction.updateCurrentPeerNotificationSettings([audible.id: TelegramPeerNotificationSettings.defaultSettings])
-        }
-        CommunityLoomScreens.register()
-        defer { AppActions.unregister(.featureCommunityViewSnapshot) }
-        defer { AppActions.unregister(.featureShowCommunityView) }
-        let snapshots = try XCTUnwrap(AppActions.perform(.featureCommunityViewSnapshot, context, (community.id, false)))
+        }.account
+        let snapshots = communityViewSnapshot(context: context, communityId: community.id, refresh: false)
         XCTAssertEqual(try OfflineAccount.first(snapshots |> filter { $0.previews.count == 2 }).previews.mapValues(\.isMuted), [inherited.id: true, audible.id: false])
     }
 
     func testAHiddenCommunityOrChatStaysClosed() throws {
-        try open { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in EnginePreferencesEntry(CommunitiesState(communityIds: [testChannel(1).id])) } }
+        context.offline = try OfflineAccount.open(at: root.path) { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in EnginePreferencesEntry(CommunitiesState(communityIds: [testChannel(1).id])) } }.account
         let community = testChannel(1).id, chat = testChannel(2).id, ids = [community, chat].map { String($0.toInt64()) }, both = ids.map(Value.string)
         let others = [LoomWriteRequest(.linkCommunity, both + [true]), LoomWriteRequest(.setCommunityAdmin, both + [.null, true])], all = LoomWriteRequest(.reviewAllCommunityRequests, [both[0], true]), review = LoomWriteRequest(.reviewCommunityRequest, both + [true])
         for (hidden, requests, answer) in [(community, others + [review, all], "hidden"), (chat, others + [review], "hidden"), (testChannel(3).id, [review, all], "generic")] {

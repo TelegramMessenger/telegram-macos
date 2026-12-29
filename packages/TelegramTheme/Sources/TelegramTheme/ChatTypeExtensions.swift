@@ -1,8 +1,7 @@
 import Foundation
 import TelegramCore
-import Postbox
 
-public extension Message {
+public extension EngineRawMessage {
     func isIncoming(_ account: Account, _ isBubbled: Bool) -> Bool {
         if isBubbled, let peer = coreMessageMainPeer(self) {
             if peer.isSupergroup, self.author?.id == account.peerId {
@@ -55,7 +54,7 @@ public extension TelegramThemeSettings {
     }
 }
 
-public func coreMessageMainPeer(_ message: Message) -> Peer? {
+public func coreMessageMainPeer(_ message: EngineRawMessage) -> EngineRawPeer? {
     guard let peer = message.peers[message.id.peerId] else {
         return nil
     }

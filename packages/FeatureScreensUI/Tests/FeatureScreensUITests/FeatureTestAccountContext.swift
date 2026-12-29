@@ -1,7 +1,6 @@
 import AccountTestSupport
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -38,11 +37,17 @@ class FeaturePageTestCase: XCTestCase {
 
 class OfflinePageTestCase: FeaturePageTestCase {
     let context = FeatureTestAccountContext()
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
-    func open(_ server: OfflineServer = OfflineServer(), _ fill: @escaping (Transaction) -> Void = { _ in }) throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        addTeardownBlock { OfflineAccount.removeAccountDirectory(root) }
-        context.offline = try OfflineAccount.open(at: root.path, server: server, fill).account
+    override func tearDown() {
+        OfflineAccount.removeAccountDirectory(root)
+        super.tearDown()
+    }
+
+    func open(_ server: OfflineServer = OfflineServer(), peers: [EngineRawPeer] = []) throws {
+        context.offline = try OfflineAccount.open(at: root.path, server: server) { transaction in
+            if !peers.isEmpty { transaction.updatePeersInternal(peers) { $1 } }
+        }.account
     }
 
     func wait(line: UInt = #line, until isDone: () -> Bool) throws {

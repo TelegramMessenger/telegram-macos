@@ -32,7 +32,7 @@ public enum CommunityLoomScreens {
     }
 }
 
-private func communityViewSnapshot(context: any AccountContextProtocol, communityId: EnginePeer.Id, refresh: Bool, editing: Bool = false) -> Signal<CommunityViewSnapshot, NoError> {
+func communityViewSnapshot(context: any AccountContextProtocol, communityId: EnginePeer.Id, refresh: Bool, editing: Bool = false) -> Signal<CommunityViewSnapshot, NoError> {
     if refresh { context.account.viewTracker.forceUpdateCachedPeerData(peerId: communityId) }
     let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: communityId))
     let cached = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: communityId)) |> map { $0 as? CachedCommunityData }
