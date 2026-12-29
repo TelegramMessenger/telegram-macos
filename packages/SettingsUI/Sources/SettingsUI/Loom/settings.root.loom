@@ -56,7 +56,7 @@ state settingsOffset = 0
 state bottomInset = 0
 state navigation = ["back": false, "focus": false]
 state hasAppeared = false
-state searchInput = nil from account.settingsCatalog(!searching ? "off" : query == "" ? "recent" : "all")
+state searchInput = nil from account.settingsCatalog(searchCatalogMode())
 state results = nil
 state resultRounds = 0
 state recentOrder = []
@@ -198,6 +198,8 @@ func icon(name) = rowIcon(name) ?? (name == "money" ? toned("icon.settingsMoney"
     : name == "notificationsDenied" ? toned("theme:Icon_MessageSentFailed")
     : name == "dictator" ? "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
     : "settingsRoot:\(data.g):\(name)")
+
+func searchCatalogMode() = !searching || features == nil ? "off" : query == "" ? "recent" : "all"
 
 func updateRecentOrder(previous, stored) {
     let ids = unique(stored)
