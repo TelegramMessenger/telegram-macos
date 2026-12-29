@@ -75,6 +75,7 @@ mod message_search;
 mod message_timecodes;
 
 mod text_runs;
+mod quote_paragraphs;
 mod link_overlay;
 mod block_split;
 mod bold_mark_plan;
@@ -353,6 +354,7 @@ loom_bridge::border! {
 
     fill telegram_text_preview_pieces = text_runs::preview_pieces;
     fill telegram_text_runs = text_runs::runs;
+    fill telegram_quote_paragraphs = quote_paragraphs::map;
     fill telegram_bold_mark_plan = bold_mark_plan::map;
     fill telegram_caption_bold_plan = caption_bold::map;
     fill telegram_caption_segments = caption_segments::map;
