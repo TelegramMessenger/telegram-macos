@@ -157,7 +157,7 @@ final class ChatSearchView {
         let text = pendingWords ?? query
         pendingWords = nil
         if query == text { field.onText?(text) } else { setString(text) }
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         field.textInput.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
         #else
         (field.textInput as? LoomViewInput)?.view?.surface.fieldSelection = text.utf16.count..<text.utf16.count
