@@ -1463,7 +1463,7 @@ extension ChatHistoryMediaModeTests {
 
     func testTheChatSendsTheNextTextAfterAForwardThatCouldNotGo() throws {
         let file = localTestFile(9, mime: "application/pdf", attributes: [.FileName(fileName: "a.pdf")]), files = [5, 6].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }
-        for (text, gone, banned, sent) in [("", [5, 6], nil, []), ("abc", [5, 6], nil, ["abc"]), ("", [5], nil, ["6"]), ("", [], .banSendFiles, []), ("abc", [], .banSendFiles, ["abc"])] as [(String, [Int32], TelegramChatBannedRightsFlags?, [String])] {
+        for (text, gone, banned, sent) in [("", [5, 6], nil, []), ("abc", [5, 6], nil, ["abc"]), ("", [5], nil, ["6"]), ("", [], .banSendFiles, []), ("abc", [], .banSendFiles, [])] as [(String, [Int32], TelegramChatBannedRightsFlags?, [String])] {
             let chat = try makeChat(), interaction = { chat.chat.chatInteraction }, group = channel(71, .group(.init(flags: [])), banned: banned), label = "\(text) \(gone) \(banned != nil)"
             chat.seed([group, anna], (1 ... 30).map { message($0, in: group, from: anna) } + [5, 6].map { message($0, in: anna, text: "\($0)", media: [file]) })
             chat.open(group)
@@ -1471,6 +1471,7 @@ extension ChatHistoryMediaModeTests {
             chat.delete(anna, gone)
             interaction().sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { !interaction().isPreparingForwardSend && chat.sent.map(\.text) == sent }, label)
+            if banned != nil { XCTAssertEqual([chat.text] + chat.forwards.map { "\($0.id)" }, [text, "5", "6"], label) }
             chat.type("note", in: group)
             interaction().sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { chat.sent.map(\.text) == ["note"] + sent }, label)
