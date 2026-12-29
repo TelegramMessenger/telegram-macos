@@ -120,7 +120,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
             player.setSoundEnabled(false)
             finishSeek(player, with: EndedAudio())
             XCTAssertNil(player.audioRenderer)
-            player.pause(lostAudioSession: false)
+            player.pause()
             player.setSoundEnabled(true)
             XCTAssertNil(player.audioRenderer)
             finishSeek(player, with: EndedAudio())

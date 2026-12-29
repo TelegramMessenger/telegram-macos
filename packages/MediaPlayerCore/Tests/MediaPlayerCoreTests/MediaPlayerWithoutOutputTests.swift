@@ -116,7 +116,7 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
                 player.actionAtEnd = action
                 player.play()
                 player.seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult(buffers: DecodedMediaPlaybackBuffers(audioBuffer: nil, videoBuffer: picture), timestamp: picture.duration))
-                player.pause(lostAudioSession: false)
+                player.pause()
                 picture.buffering = false
                 picture.statusUpdated()
                 XCTAssertEqual(loops, 0)

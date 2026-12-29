@@ -9,8 +9,11 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         let sample: MediaDecodeSampleBuffer
         let display: PlatformSampleDisplay
         var picture: Picture?
+        var hasStartedConverting = false
 
         init(_ sample: MediaDecodeSampleBuffer, _ display: PlatformSampleDisplay) { (self.sample, self.display) = (sample, display) }
+
+        func isReady(whenSeen isSeen: Bool) -> Bool { picture != nil || display == .hidden || !isSeen }
     }
 
     private struct Picture {
@@ -40,8 +43,11 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     private var entries: [Entry] = []
     private var marks: [ObjectIdentifier: PlatformSampleDisplay] = [:]
     private var shown: Picture?
+    private var undrawn: Entry?
+    private var wasSeen = true
+    private var occlusion: NSObjectProtocol?
     private var turns: Int
-    private var waiting: (queue: DispatchQueue, block: () -> Void)?
+    private let requests = PortableSampleRequests()
     private var turn = 0
     private let schedule: (Double, @escaping () -> Void) -> Void
 
@@ -54,7 +60,12 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
             lock.withLock { self.turns = self.layer.quarterTurns }
             draw()
         }
+        occlusion = NotificationCenter.default.addObserver(forName: LoomPlatformWindow.didChangeOcclusionStateNotification, object: nil, queue: nil) { [weak self] _ in
+            self?.onMain { $0.advance() }
+        }
     }
+
+    deinit { occlusion.map(NotificationCenter.default.removeObserver) }
 
     static func onTime() -> (Double, @escaping () -> Void) -> Void {
         let timer = PlatformTimer(queue: .main)
@@ -106,13 +117,24 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
 
     func enqueue(_ sample: AnyObject) {
         let display = lock.withLock { marks.removeValue(forKey: ObjectIdentifier(sample)) } ?? .normal
-        guard let sample = sample as? MediaDecodeSampleBuffer, case let .video(buffer) = sample.content else { return }
+        guard let sample = sample as? MediaDecodeSampleBuffer, case .video = sample.content else { return }
         let entry = Entry(sample, display)
-        let turns = lock.withLock {
+        let wasSeen = lock.withLock {
             entries.append(entry)
+            return self.wasSeen
+        }
+        guard display == .hidden || !wasSeen else { return convert(entry) }
+        onMain { $0.advance() }
+    }
+
+    private func convert(_ entry: Entry) {
+        guard case let .video(buffer) = entry.sample.content else { return }
+        let turns = lock.withLock { () -> Int? in
+            guard !entry.hasStartedConverting else { return nil }
+            entry.hasStartedConverting = true
             return self.turns
         }
-        guard display != .hidden else { return onMain { $0.advance() } }
+        guard let turns else { return }
         Self.decoding.async { [weak self] in
             let picture = Picture(buffer, turnedBy: turns, to: turns)
             DispatchQueue.main.async {
@@ -126,6 +148,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         lock.withLock {
             entries.removeAll()
             marks.removeAll()
+            undrawn = nil
             turn += 1
         }
     }
@@ -140,45 +163,47 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         }
     }
 
-    func stopRequestingMediaData() { lock.withLock { waiting = nil } }
+    func stopRequestingMediaData() { requests.stop() }
 
     func requestMediaDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
-        lock.withLock { waiting = (queue, block) }
-        askForMore()
+        requests.request(on: queue, using: block)
+        requests.ask(while: { isReadyForMoreMediaData })
     }
 
     func advance() {
         let (clock, observed) = lock.withLock { (source.clock as? PlatformMediaClock, source.observation != nil) }
         let rate = clock?.rate, now = clock?.seconds ?? -.infinity
-        let (due, next, asked) = lock.withLock { () -> (Entry?, Entry?, Int) in
+        let isSeen = shown == nil || layer.hostView?.window?.isOccluded != true
+        let (due, late, picture, next, asked) = lock.withLock { () -> (Entry?, [Entry], Picture?, Entry?, Int) in
             turn += 1
             var due: Entry?
             while let next = entries.first, next.display != .normal || next.sample.position.seconds <= now {
-                guard next.display == .hidden || next.picture != nil else { break }
+                guard next.isReady(whenSeen: wasSeen) else { break }
                 entries.removeFirst()
                 if next.display != .hidden { due = next }
             }
-            return (due, entries.first, turn)
+            undrawn = due ?? undrawn
+            let late = isSeen && !wasSeen ? ([undrawn].compactMap { $0 } + entries).filter { $0.display != .hidden } : []
+            let picture = isSeen ? undrawn?.picture : nil
+            if picture != nil { undrawn = nil }
+            wasSeen = isSeen
+            return (due, late, picture, entries.first, turn)
         }
-        if let due, let picture = due.picture {
+        late.forEach(convert)
+        if let picture {
             let first = shown == nil
             shown = picture
             draw()
             if first { readinessChanged?() }
-            presented?(due.sample)
         }
-        askForMore()
-        guard let rate, let next, next.display == .hidden || next.picture != nil, rate > 0 || !observed else { return }
+        if let due { presented?(due.sample) }
+        requests.ask(while: { isReadyForMoreMediaData })
+        guard let rate, let next, next.isReady(whenSeen: isSeen), rate > 0 || !observed else { return }
         let wait = rate > 0 ? min(0.1, max(0.001, (next.sample.position.seconds - now) / rate)) : 0.1
         schedule(wait) { [weak self] in
             guard let self, self.lock.withLock({ self.turn == asked }) else { return }
             self.advance()
         }
-    }
-
-    private func askForMore() {
-        guard isReadyForMoreMediaData, let waiting = lock.withLock({ waiting }) else { return }
-        waiting.queue.async(execute: waiting.block)
     }
 
     private func draw() {
