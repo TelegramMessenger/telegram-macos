@@ -14,6 +14,7 @@ import FeatureNavigation
 import InputDataUI
 import InputTextView
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import MediaRecorder
 import TelegramCallsCore
@@ -295,14 +296,15 @@ private func openStoryChat(_ context: any AccountContextProtocol, _ peerId: Engi
     }
 }
 
-private func showStoryRepost<Context: AccountContextProtocol>(_ story: StoryContentItem, context: Context) {
+private func showStoryRepost(_ story: StoryContentItem, context: any AccountContextProtocol) {
     guard story.sharable else { return }
     LoomScreens.present("stories.privacy", context: context, native: ["post": StoryPostMedia(context: context, presentation: darkAppearance, reason: .share(story))])
 }
 
 func storyReactionsWindow(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, selectedItems: [MessageReaction.Reaction]) -> Signal<PlatformWindow?, NoError> {
-    storyReactionsValues(context: context, peerId: peerId, react: react, onClose: onClose, name: "reactions", selectedItems: selectedItems) |> map { value in
-        guard let (panel, view) = value else { return nil }
+    storyReactions(context: context, peerId: peerId, react: react, onClose: onClose, name: "reactions", selectedItems: selectedItems) |> map { view in
+        guard let view else { return nil }
+        let panel = Hosts.current.popupPanel(view.frame, holding: nil)
         panel.contentHost?.attachSlot(view, below: nil)
         view.setFrameOrigin(.zero)
         view.autoresizingMask = [.width, .height]
@@ -310,11 +312,7 @@ func storyReactionsWindow(context: any AccountContextProtocol, peerId: EnginePee
     }
 }
 
-private func storyReactions(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, selectedItems: [MessageReaction.Reaction] = []) -> Signal<LoomView?, NoError> {
-    storyReactionsValues(context: context, peerId: peerId, react: react, onClose: onClose, selectedItems: selectedItems) |> map { $0?.1 }
-}
-
-private func storyReactionsValues(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<(PlatformWindow, LoomView)?, NoError> {
+private func storyReactions(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<LoomView?, NoError> {
     let builtin = context.reactions.stateValue
     let reactions: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
         let items = Reactions.recentItems(view.lists.last { $0.0 == Namespaces.OrderedItemList.CloudTopReactions })
@@ -343,8 +341,7 @@ private func storyReactionsValues(context: any AccountContextProtocol, peerId: E
 
         let width = ContextAddReactionsListView.width(for: min(available.count, 7), maxCount: 7)
         let rect = CGRect(x: 0, y: 0, width: width + 20, height: 60)
-        let panel = Hosts.current.popupPanel(rect, holding: nil)
-        return (panel, ContextAddReactionsListView.make(frame: rect, context: context, list: Array(available.prefix(7)), add: { value, _, fromRect in
+        return ContextAddReactionsListView.make(frame: rect, context: context, list: Array(available.prefix(7)), add: { value, _, fromRect in
             onClose()
             react(.init(item: value.toUpdate(), fromRect: fromRect))
         }, revealReactions: { source in
@@ -353,7 +350,7 @@ private func storyReactionsValues(context: any AccountContextProtocol, peerId: E
                 react(.init(item: file.stickerText.map { .builtin($0) } ?? .custom(fileId: file.fileId.id, file: file), fromRect: fromRect))
                 onClose()
             }, onClose, darkAppearance, name, nil, source))
-        }, presentation: darkAppearance, hasBubble: false))
+        }, presentation: darkAppearance, hasBubble: false)
     } |> deliverOnMainQueue
 }
 
@@ -428,8 +425,7 @@ public enum StoryViewerLoomLibrary {
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
 
-        guard let initialSignal = (context as? any LoomAppDataAccountProviding)?.loomAppData.resolveStory(storyId) else { emptyCallback?(); return }
-        let read = origin.preservingPresentation(origin.preservingPresentation(initialSignal) |> deliverOnMainQueue) |> beforeNext { storyId in
+        let read = origin.preservingPresentation(origin.preservingPresentation(context.engine.resolveStory(storyId)) |> deliverOnMainQueue) |> beforeNext { storyId in
             guard let storyId else { emptyCallback?(); return }
             let storyContent = SingleStoryContentContextImpl(source: StoryContentSource(context), storyId: storyId, readGlobally: true)
             presentWhenReady(context, storyContent: storyContent, origin: origin, initial: { _ in initialId })
@@ -498,7 +494,7 @@ public enum StoryViewerLoomLibrary {
         return story.media._asMedia() as? TelegramMediaFile
     }
 
-    final class Session: LoomScreenLibrary {
+    final class Session: LoomScreenLibrary, LoomPageBackend {
         let context: any AccountContextProtocol
         let stories: StoryContentContext
         var initialId: StoryInitialIndex?
@@ -589,7 +585,37 @@ public enum StoryViewerLoomLibrary {
 
         deinit { cleanup() }
 
-        private var playback: LoomAppDataAccountBackend.StoryPlayback?
+        let sessionKey = UUID().uuidString
+        private let viewerRequests = LoomAppDataRequests()
+
+        func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+            guard case let .storyViewer(session) = read.fields, session == sessionKey else { return nil }
+            statePublish = { emit(LoomAppDataUpdate($0)) }
+            startIfNeeded()
+            publishState()
+            return { [weak self] in self?.statePublish = nil }
+        }
+
+        func perform(_ action: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+            switch action.fields {
+            case .viewerMessage(let session, let key), .viewerPeer(let session, let key), .viewerLink(let session, let key),
+                 .viewerDelete(let session, let key), .viewerPin(let session, let key), .viewerReact(let session, let key),
+                 .viewerStealth(let session, let key), .viewerArchive(let session, let key), .viewerOpenPost(let session, let key):
+                guard !closed, session == sessionKey else { return false }
+                viewerRequests.start(action.operation, key)
+                return true
+            default: return false
+            }
+        }
+
+        private func sendViewer(_ action: LoomAppDataAction, _ start: @escaping () -> Void) {
+            guard !closed else { return }
+            viewerRequests.send(action, through: { [weak self] in self?.send("viewerRequest", [.string($0), .string($1)]) }, start)
+        }
+
+        private func runViewer<T, E>(_ action: LoomAppDataAction, _ signal: Signal<T, E>) -> Signal<T, E> {
+            closed ? .complete() : viewerRequests.run(action, through: { [weak self] in self?.send("viewerRequest", [.string($0), .string($1)]) }, signal)
+        }
 
         private func receive(_ value: Value) {
             guard case let .list(values) = value, let action = values.first?.asString else { return }
@@ -641,16 +667,6 @@ public enum StoryViewerLoomLibrary {
         }
 
         func bind(_ screen: inout LoomScreenConfiguration) {
-            guard let playback = (context as? any LoomAppDataAccountProviding)?.loomAppData.storyViewer(state: { [weak self] update in
-                guard let self else { return {} }
-                self.statePublish = update
-                self.startIfNeeded()
-                self.publishState()
-                return { [weak self] in self?.statePublish = nil }
-            }, dispatch: { [weak self] operation, ticket in
-                _ = self?.hostScreen?.handle("viewerRequest", [.string(operation), .string(ticket)])
-            }) else { return }
-            self.playback = playback
             wireArgumentsAndSubscriptions()
 
             screen.media = { [weak self] element, _ in
@@ -681,12 +697,13 @@ public enum StoryViewerLoomLibrary {
             screen.environment = InputDataUIHooks.loomEnvironment(darkAppearance)
             (screen.images, screen.presentation) = (imagePipeline, darkAppearance)
             screen.state["width"] = .int(Int(viewportSize.width))
-            screen.state["session"] = .string(playback.key)
+            screen.state["session"] = .string(sessionKey)
             screen.meta = ["width": .double(viewportSize.width), "height": .double(viewportSize.height)]
         }
 
         func attach(_ screen: LoomScreenController) {
             (hostModal, hostScreen) = (screen.hostModal, screen)
+            _ = screen.hostObject("page") { self }
             screen.onPublish = { [weak self] in self?.receive($0) }
             screen.hostedTextInputResponder = { [weak self] in self?.current?.textResponder }
             hostModal?.onAppear = { [weak self] in self?.handleAppear(modal: $0) }
@@ -1078,8 +1095,6 @@ public enum StoryViewerLoomLibrary {
             didCleanUp = true
             prepareClose()
             interactions.resumeAudio()
-            playback?.close()
-            playback = nil
             statePublish = nil
             presentationDisposables.dispose()
             disposable.dispose()
@@ -1183,11 +1198,13 @@ public enum StoryViewerLoomLibrary {
             updatePages(initial: initial)
 
             if updated {
-                if let slice = state.slice {
-                    let peerId = slice.mediaPeer.id
-                    let story = slice.item.storyItem
-                    let accept = peerId == context.peerId || (peerId == slice.peer.id && slice.additionalPeerData.canViewStats)
-                    storyViewList = accept ? playback?.viewers(peerId, story) : nil
+                if let slice = state.slice,
+                   slice.mediaPeer.id == context.peerId || (slice.mediaPeer.id == slice.peer.id && slice.additionalPeerData.canViewStats) {
+                    let peerId = slice.mediaPeer.id, story = slice.item.storyItem
+                    let views = story.views ?? .init(seenCount: 0, reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], hasList: false)
+                    let list = context.engine.messages.storyViewList(peerId: peerId, id: story.id, views: views, listMode: .everyone, sortMode: peerId.namespace == Namespaces.Peer.CloudChannel ? .repostsFirst : .reactionsFirst)
+                    list.loadMore()
+                    storyViewList = list
                 } else {
                     storyViewList = nil
                 }
@@ -1222,7 +1239,7 @@ public enum StoryViewerLoomLibrary {
 
         private func loadReactions() {
             guard let entryId = interactions.presentation.entryId else { return }
-            _ = storyReactions(context: context, peerId: entryId, react: makeReactAction(), onClose: { [weak self] in self?.send("closeReactions") }).start(next: { [weak self] host in
+            _ = storyReactions(context: context, peerId: entryId, react: { [weak self] in self?.reactToStory($0) }, onClose: { [weak self] in self?.send("closeReactions") }).start(next: { [weak self] host in
                 if let host { self?.showReactions(host) }
             })
         }
@@ -1309,8 +1326,8 @@ public enum StoryViewerLoomLibrary {
         func notice(_ kind: String) { send("notice", [.string(kind)]) }
 
         private func executeDelete(_ target: EngineStoryId) {
-            guard !closed, storyMutation.canStart, let playback else { return }
-            storyMutation.run(playback.delete(target.peerId, target.id), pending: menuProgress(target.id), failed: { [weak self] in self?.notice("error") }) { [weak self] _ in
+            guard !closed, storyMutation.canStart else { return }
+            storyMutation.run(runViewer(.viewerDelete, context.engine.messages.deleteStories(peerId: target.peerId, ids: [target.id])), pending: menuProgress(target.id), failed: { [weak self] in self?.notice("error") }) { [weak self] _ in
                 guard let self, !self.closed, let slice = self.stories.stateValue?.slice, slice.mediaId == target else { return }
                 _ = self.hostScreen?.handle("storyDeleted", [.bool(slice.nextItemId != nil), .bool(slice.previousItemId != nil)])
             }
@@ -1537,115 +1554,96 @@ public enum StoryViewerLoomLibrary {
             chatSession.attachFiles = { [weak self] in self?.handleSelectStoryAttachments($0) }
         }
 
-        private func makeOpenChatAction() -> (EnginePeer.Id, EngineMessage.Id?, ChatInitialAction?) -> Void {
-            return { [weak self, context] peerId, messageId, initial in
-                let open: () -> Void = {
-                    openStoryChat(context, peerId, messageId, initial)
-                    self?.requestClose()
-                }
-                guard let messageId else { open(); return }
-                guard let playback = self?.playback else { return }
-                _ = (playback.message(messageId) |> deliverOnMainQueue).startStandalone(next: { exists in
-                    if exists { open() } else { self?.notice("messageNotExist") }
-                })
-            }
-        }
-
         func openChat(_ peerId: EnginePeer.Id, _ messageId: EngineMessage.Id?, _ initial: ChatInitialAction?) {
-            makeOpenChatAction()(peerId, messageId, initial)
-        }
-
-        private func makeOpenPeerInfoAction() -> (EnginePeer.Id, PlatformHost?) -> Void {
-            let openChatAction = makeOpenChatAction()
-            return { [weak self, context] peerId, view in
-                guard peerId != context.peerId else {
-                    func openOwnStories<C: AccountContextProtocol>(_ account: C) {
-                        let list = PeerStoryListContext(account: account.account, peerId: account.peerId, isArchived: false, folderId: nil)
-                        StoryMediaSession.push(context: account, peerId: account.peerId, listContext: list, standalone: true)
-                    }
-                    openOwnStories(context)
-                    self?.requestClose()
-                    return
-                }
-                let openForce: () -> Void = {
-                    context.openProfile(peerId, shake: false)
-                    self?.requestClose()
-                    LoomModals.closeAll(in: context.hostWindow)
-                }
-                guard let view, let event = Platform.current.input.currentEvent else { openForce(); return }
-                guard let playback = self?.playback else { return }
-                _ = (playback.peer(peerId) |> deliverOnMainQueue).start(next: { [weak self, weak view] peer, about in
-                    guard let view, let pageClient = self?.hostScreen?.loomView else { return }
-                    pageClient.set("avatarMenuRows", .null)
-                    guard pageClient.dispatch("planAvatarMenu", [.record([
-                        "title": .string(peer._asPeer().displayTitle),
-                        "username": peer.addressName.map(Value.string) ?? .null,
-                        "about": .string(about),
-                        "isChannel": .bool(peer._asPeer().isChannel),
-                    ])]), let rows = pageClient.value(of: "avatarMenuRows") else { return }
-                    let items = LoomMenuHost.items(rows, custom: { fields in
-                        guard fields["custom"]?.text == "avatar",
-                              let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil else { return [] }
-                        return [item]
-                    }) { action in
-                        if action.text == "chat" { openChatAction(peerId, nil, nil) } else { openForce() }
-                    }
-                    LoomMenuHost.present(items, event: event, for: view, presentation: darkAppearance.colors)
-                })
+            let open: () -> Void = { [weak self, context] in
+                openStoryChat(context, peerId, messageId, initial)
+                self?.requestClose()
             }
+            guard let messageId else { open(); return }
+            let check = context.engine.messages.getMessagesLoadIfNecessary([messageId]) |> mapToSignal { result -> Signal<Bool, GetMessagesError> in
+                if case let .result(messages) = result { return .single(!messages.isEmpty) }
+                return .never()
+            }
+            _ = (runViewer(.viewerMessage, check) |> deliverOnMainQueue).startStandalone(next: { [weak self] exists in
+                if exists { open() } else { self?.notice("messageNotExist") }
+            })
         }
 
         func openPeerInfo(_ peerId: EnginePeer.Id, _ view: PlatformHost?) {
-            makeOpenPeerInfoAction()(peerId, view)
-        }
-
-        private func makeCopyLinkAction() -> (StoryContentItem) -> Void {
-            return { [weak self] story in
-                guard let self, let playback = self.playback, let peerId = story.peerId, story.canCopyLink else { return }
-                let id = story.storyItem.id
-                let pending = self.menuProgress(id)
-                self.storyMutation.runRequest(playback.link(peerId, id), progress: {
-                    StoryMutation.tracking($0, pending: pending)
-                }, next: { [weak self] link in
-                    if let link {
-                        Platform.current.pasteboard.copy(link)
-                        self?.showTooltip(.notice("linkCopied"))
-                    }
-                }, failed: {}, completed: { _ in })
+            guard peerId != context.peerId else {
+                func openOwnStories<C: AccountContextProtocol>(_ account: C) {
+                    let list = PeerStoryListContext(account: account.account, peerId: account.peerId, isArchived: false, folderId: nil)
+                    StoryMediaSession.push(context: account, peerId: account.peerId, listContext: list, standalone: true)
+                }
+                openOwnStories(context)
+                requestClose()
+                return
             }
+            let openForce: () -> Void = { [weak self, context] in
+                context.openProfile(peerId, shake: false)
+                self?.requestClose()
+                LoomModals.closeAll(in: context.hostWindow)
+            }
+            guard let view, let event = Platform.current.input.currentEvent else { openForce(); return }
+            let load = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.AboutText(id: peerId))
+            |> take(1) |> mapToSignal { peer, about -> Signal<(EnginePeer, String), NoError> in
+                guard let peer else { return .complete() }
+                if case let .known(text) = about { return .single((peer, text ?? "")) }
+                return .single((peer, ""))
+            }
+            _ = (runViewer(.viewerPeer, load) |> deliverOnMainQueue).start(next: { [weak self, weak view, context] peer, about in
+                guard let view, let pageClient = self?.hostScreen?.loomView else { return }
+                pageClient.set("avatarMenuRows", .null)
+                guard pageClient.dispatch("planAvatarMenu", [.record([
+                    "title": .string(peer._asPeer().displayTitle),
+                    "username": peer.addressName.map(Value.string) ?? .null,
+                    "about": .string(about),
+                    "isChannel": .bool(peer._asPeer().isChannel),
+                ])]), let rows = pageClient.value(of: "avatarMenuRows") else { return }
+                let items = LoomMenuHost.items(rows, custom: { fields in
+                    guard fields["custom"]?.text == "avatar",
+                          let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil else { return [] }
+                    return [item]
+                }) { [weak self] action in
+                    if action.text == "chat" { self?.openChat(peerId, nil, nil) } else { openForce() }
+                }
+                LoomMenuHost.present(items, event: event, for: view, presentation: darkAppearance.colors)
+            })
         }
 
         func copyLink(_ story: StoryContentItem) {
-            makeCopyLinkAction()(story)
+            guard let peerId = story.peerId, story.canCopyLink else { return }
+            let id = story.storyItem.id
+            let pending = menuProgress(id)
+            storyMutation.runRequest(runViewer(.viewerLink, context.engine.messages.exportStoryLink(peerId: peerId, id: id)), progress: {
+                StoryMutation.tracking($0, pending: pending)
+            }, next: { [weak self] link in
+                if let link {
+                    Platform.current.pasteboard.copy(link)
+                    self?.showTooltip(.notice("linkCopied"))
+                }
+            }, failed: {}, completed: { _ in })
         }
 
         func repost(_ story: StoryContentItem) {
             showStoryRepost(story, context: context)
         }
 
-        private func makeShareAction() -> (StoryContentItem) -> Void {
-            return { [weak self, context] story in
-                if let peerId = story.peerId, story.sharable {
-                    let media = TelegramMediaStory(storyId: .init(peerId: peerId, id: story.storyItem.id), isMention: false)
-                    LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.story(media, .init(peerId: peerId, id: story.storyItem.id), hasLink: story.canCopyLink) { showStoryRepost(story, context: context) }, "presentation": darkAppearance])
-                } else {
-                    self?.current?.showShareError()
-                }
-            }
-        }
-
         func share(_ story: StoryContentItem) {
-            makeShareAction()(story)
+            if let peerId = story.peerId, story.sharable {
+                let media = TelegramMediaStory(storyId: .init(peerId: peerId, id: story.storyItem.id), isMention: false)
+                LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.story(media, .init(peerId: peerId, id: story.storyItem.id), hasLink: story.canCopyLink) { [context] in showStoryRepost(story, context: context) }, "presentation": darkAppearance])
+            } else {
+                current?.showShareError()
+            }
         }
 
-        private func makeStatisticsAction() -> (StoryContentItem) -> Void {
-            return { [weak self, context] story in
-                if let peer = story.peer {
-                    let origin = self?.chatSession.captureAnalyticsContext(sourcePeerId: peer.id) ?? Analytics.shared.unresolvedContext()
-                    FeatureNavigationAppActions.openStoryStatsObserved(context, story.storyItem, peer, analyticsContext: origin)
-                }
-                self?.requestClose()
+        private func openStatistics(_ story: StoryContentItem) {
+            if let peer = story.peer {
+                let origin = chatSession.captureAnalyticsContext(sourcePeerId: peer.id)
+                FeatureNavigationAppActions.openStoryStatsObserved(context, story.storyItem, peer, analyticsContext: origin)
             }
+            requestClose()
         }
 
         func showEmojiPanel(_ control: LoomPresentationHost) {
@@ -1669,28 +1667,26 @@ public enum StoryViewerLoomLibrary {
             }
         }
 
-        private func makeReactAction() -> (StoryReactionAction) -> Void {
-            return { [weak self, weak interactions = self.interactions, context] reaction in
-                guard let entryId = interactions?.presentation.entryId, let id = interactions?.presentation.storyId else { return }
-                let analyticsContext = self?.captureStoryReplyContext(entryId) ?? Analytics.shared.unresolvedContext()
-                let presentation = analyticsContext.beginPresentation()
-                defer { presentation.end() }
-                switch reaction.pick.reply(subscribed: context.isPremium, premiumEmoji: \.isPremiumEmoji, text: \.customEmojiText) {
-                case let .apply((text, custom)):
-                    let input = custom.map { ChatTextInputState(inputText: text, selectionRange: 0..<0, attributes: [.animated(0..<text.length, text, $0.id, $0.file, nil)]) }
-                    self?.handleSendText(input: input ?? .init(inputText: text.normalizedEmoji), peerId: entryId, id: id, source: .reaction(reaction), stars: nil, inheritedContext: analyticsContext)
-                    self?.playReaction(reaction)
-                case .offerPremium:
-                    let premiumAction = interactions?.captureReplyAction()
-                    let premiumPresentation = analyticsContext.beginPresentation()
-                    LoomAppUI.toast(L.emojiPack.premiumAlert, for: context.hostWindow, callback: { _ in
-                        withExtendedLifetime(premiumPresentation) {
-                            guard premiumAction?() == true else { return }
-                            context.showPremium(.premium_stickers, theme: darkAppearance, analyticsContext: analyticsContext)
-                        }
-                    })
-                case .ignore: break
-                }
+        private func reactToStory(_ reaction: StoryReactionAction) {
+            guard let entryId = interactions.presentation.entryId, let id = interactions.presentation.storyId else { return }
+            let analyticsContext = captureStoryReplyContext(entryId)
+            let presentation = analyticsContext.beginPresentation()
+            defer { presentation.end() }
+            switch reaction.pick.reply(subscribed: context.isPremium, premiumEmoji: \.isPremiumEmoji, text: \.customEmojiText) {
+            case let .apply((text, custom)):
+                let input = custom.map { ChatTextInputState(inputText: text, selectionRange: 0..<0, attributes: [.animated(0..<text.length, text, $0.id, $0.file, nil)]) }
+                handleSendText(input: input ?? .init(inputText: text.normalizedEmoji), peerId: entryId, id: id, source: .reaction(reaction), stars: nil, inheritedContext: analyticsContext)
+                playReaction(reaction)
+            case .offerPremium:
+                let premiumAction = interactions.captureReplyAction()
+                let premiumPresentation = analyticsContext.beginPresentation()
+                LoomAppUI.toast(L.emojiPack.premiumAlert, for: context.hostWindow, callback: { [context] _ in
+                    withExtendedLifetime(premiumPresentation) {
+                        guard premiumAction() else { return }
+                        context.showPremium(.premium_stickers, theme: darkAppearance, analyticsContext: analyticsContext)
+                    }
+                })
+            case .ignore: break
             }
         }
 
@@ -1717,20 +1713,19 @@ public enum StoryViewerLoomLibrary {
         }
 
         func showViewers(_ story: StoryContentItem) {
-            let openPeerInfoAction = makeOpenPeerInfoAction()
             if story.storyItem.views?.seenCount == 0 {
                 showTooltip(.notice("noViews"))
             } else if let peerId = story.peer?.id, let list = storyViewList {
                 let viewers = StoryViewerImages(context: context, list: list, peerId: peerId, isChannel: story.peer?._asPeer().isChannel == true, story: story.storyItem, presentation: darkAppearance, analyticsContext: captureStoryReplyContext(peerId))
-                LoomScreens.present("stories.viewers", context: context, native: ["viewers": viewers, "analyticsContext": viewers.analytics], onResult: { value in
-                    if let id = value.asString.flatMap(Int64.init) { openPeerInfoAction(EnginePeer.Id(id), nil) }
+                LoomScreens.present("stories.viewers", context: context, native: ["viewers": viewers, "analyticsContext": viewers.analytics], onResult: { [weak self] value in
+                    if let id = value.asString.flatMap(Int64.init) { self?.openPeerInfo(EnginePeer.Id(id), nil) }
                 })
             }
         }
 
         private func togglePinned(_ story: StoryContentItem) {
-            guard !closed, let playback, let peerId = story.peerId, let peer = story.peer else { return }
-            storyMutation.run(playback.pin(peerId, story.storyItem), pending: menuProgress(story.storyItem.id), failed: { [weak self] in self?.notice("error") }) { [weak self] _ in
+            guard !closed, let peerId = story.peerId, let peer = story.peer else { return }
+            storyMutation.run(runViewer(.viewerPin, context.engine.messages.updateStoriesArePinned(peerId: peerId, ids: [story.storyItem.id: story.storyItem], isPinned: !story.storyItem.isPinned)), pending: menuProgress(story.storyItem.id), failed: { [weak self] in self?.notice("error") }) { [weak self] _ in
                 guard let self, !self.closed, let slice = self.stories.stateValue?.slice,
                       slice.peer.id == peerId, slice.item.storyItem.id == story.storyItem.id else { return }
                 self.showTooltip(.pinned(peer, !story.storyItem.isPinned))
@@ -1757,16 +1752,16 @@ public enum StoryViewerLoomLibrary {
             case let .channelMessage(_, messageId):
                 openChat(messageId.peerId, messageId, nil)
                 if messageId.namespace == Namespaces.Message.Cloud {
-                    playback?.opened(messageId)
+                    sendViewer(.viewerOpenPost) { [engine = context.engine] in
+                        engine.feed.reportEvent(peerId: messageId.peerId, messageId: messageId.id, action: .openPost, surface: .story)
+                    }
                 }
             case let .link(_, url):
-                let openChatAction = makeOpenChatAction()
-                let openPeerInfoAction = makeOpenPeerInfoAction()
                 let previous = context.bindings.rootNavigation().controller
                 context.openLink(url, completed: { [weak self, weak previous] _ in
                     if let self, self.context.bindings.rootNavigation().controller != previous { self.requestClose() }
-                }) { peerId, toChat, messageId, initialAction in
-                    if toChat { openChatAction(peerId, messageId, initialAction) } else { openPeerInfoAction(peerId, nil) }
+                }) { [weak self] peerId, toChat, messageId, initialAction in
+                    if toChat { self?.openChat(peerId, messageId, initialAction) } else { self?.openPeerInfo(peerId, nil) }
                 }
             default:
                 break
@@ -1778,7 +1773,9 @@ public enum StoryViewerLoomLibrary {
                   let slice = stories.stateValue?.slice,
                   slice.peer.id == peerId, slice.item.storyItem.id == story else { return }
             if current != nil { Analytics.shared.send(AnalyticsEvents.storiesReact()) }
-            playback?.react(peerId, slice.item.storyItem, current)
+            sendViewer(.viewerReact) { [engine = context.engine] in
+                _ = engine.messages.setStoryReaction(peerId: peerId, id: slice.item.storyItem.id, reaction: current, previousReaction: slice.item.storyItem.myReaction).start()
+            }
         }
 
         func showLikePanel(_ story: StoryContentItem) {
@@ -1920,30 +1917,6 @@ public enum StoryViewerLoomLibrary {
             }
         }
 
-        private func sendWithPaidReply(
-            analyticsContext: AnalyticsContext,
-            resolveOrigin: @escaping () -> AnalyticsContext?,
-            enqueue: @escaping (AnalyticsContext) -> Void,
-            onOpenConfirmation: () -> Void,
-            onCancelConfirmation: @escaping () -> Void,
-            onEnd: @escaping () -> Void
-        ) {
-            var awaitingTopUp = false
-            sendWithPaidStarsCheck(
-                analyticsContext: analyticsContext,
-                resolveOrigin: resolveOrigin,
-                enqueue: enqueue,
-                purchase: { [weak self] price, origin in
-                    guard let self else { onEnd(); return }
-                    awaitingTopUp = true
-                    self.purchaseStarsForReply(amount: Int64(price), origin: origin, cancelled: onEnd, send: enqueue)
-                },
-                onOpenConfirmation: onOpenConfirmation,
-                onCancelConfirmation: onCancelConfirmation,
-                onDismissConfirmation: { if !awaitingTopUp { onEnd() } }
-            )
-        }
-
         private func checkSendRateAndPermission(
             slice: StoryContentContextState.FocusedSlice?,
             rights: [TelegramChatBannedRightsFlags],
@@ -2056,16 +2029,11 @@ public enum StoryViewerLoomLibrary {
             pageClient.set("storyMenuRows", .null)
             guard pageClient.dispatch("planStoryMenu", [.record(flags)]), let rows = pageClient.value(of: "storyMenuRows"), !rows.isNull else { return nil }
 
-            let copyLinkAction = makeCopyLinkAction()
-            let shareAction = makeShareAction()
-            let statisticsAction = makeStatisticsAction()
             return StoryMenuPlan(rows: rows) { [weak self, context] action in
                 switch action {
-                case "copyLink":
-                    if !mine || self != nil { copyLinkAction(story) }
-                case "share":
-                    if !mine || self != nil { shareAction(story) }
-                case "statistics": statisticsAction(story)
+                case "copyLink": self?.copyLink(story)
+                case "share": self?.share(story)
+                case "statistics": self?.openStatistics(story)
                 case "quality":
                     _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.highQualityStories, !highQuality) }.startStandalone()
                     self?.notice(highQuality ? "qualityLowered" : "qualityRaised")
@@ -2082,13 +2050,13 @@ public enum StoryViewerLoomLibrary {
                     } else if let environment = InputDataUIHooks.loomEnvironment(darkAppearance) {
                         LoomScreens.present("stories.stealthmode", environment: environment, account: context, for: context.hostWindow, onResult: { result in
                             guard result == .bool(true) else { return }
-                            self?.playback?.stealth()
+                            self?.sendViewer(.viewerStealth) { _ = context.engine.messages.enableStoryStealthMode().start() }
                             self?.showTooltip(.notice("stealthModeActivate"))
                         })
                     }
                 case "archive", "unarchive":
                     let hide = action == "archive"
-                    self?.playback?.archive(peer.id, hide)
+                    self?.sendViewer(.viewerArchive) { context.engine.peers.updatePeerStoriesHidden(id: peer.id, isHidden: hide) }
                     self?.showTooltip(.notice(hide ? "archive" : "unarchive", argument: peer._asPeer().compactDisplayTitle))
                 case "delete": self?.deleteStory(story)
                 case "report": AppActions.perform(.featureReportContent, context, (.stories(peer.id, [story.storyItem.id]), L.report.complicatedStoryTitle))
@@ -2113,7 +2081,8 @@ public enum StoryViewerLoomLibrary {
                 onRestrict(origin)
                 return origin
             }
-            sendWithPaidReply(analyticsContext: analyticsContext, resolveOrigin: resolveOrigin, enqueue: { [weak self, weak interactions = self.interactions] origin in
+            var awaitingTopUp = false
+            let run: (AnalyticsContext) -> Void = { [weak self, weak interactions = self.interactions] origin in
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
                 interactions?.update { $0.lock = true }
@@ -2121,7 +2090,12 @@ public enum StoryViewerLoomLibrary {
                     if isCurrent?() == true { interactions?.update { $0.lock = false } }
                     self?.showTooltip(tooltip)
                 }
-            }, onOpenConfirmation: onOpenConfirmation, onCancelConfirmation: onCancelConfirmation, onEnd: onEnd)
+            }
+            sendWithPaidStarsCheck(analyticsContext: analyticsContext, resolveOrigin: resolveOrigin, enqueue: run, purchase: { [weak self] price, origin in
+                guard let self else { onEnd(); return }
+                awaitingTopUp = true
+                self.purchaseStarsForReply(amount: Int64(price), origin: origin, cancelled: onEnd, send: run)
+            }, onOpenConfirmation: onOpenConfirmation, onCancelConfirmation: onCancelConfirmation, onDismissConfirmation: { if !awaitingTopUp { onEnd() } })
         }
 
         private func handleSendStoryFile(file: TelegramMediaFile, silent: Bool = false, inheritedContext: AnalyticsContext?, stickerRequest: AnalyticsStickerSendRequest?) {
