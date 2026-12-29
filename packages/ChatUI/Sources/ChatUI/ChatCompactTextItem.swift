@@ -490,10 +490,10 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     static func layoutRich(_ page: InstantPage, width: CGFloat, theme: InstantPageTheme, presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool,
                            entry: ChatHistoryEntry, toggled: Set<Int>? = nil, reveal: Bool = false, draftGroups: [TypingDraftBlockGroup] = []) -> InstantPageV2Layout {
-        let collageMosaic: (([Media], CGFloat) -> [CGRect])? = entry.message.map { parent in
+        let collageMosaic: (([EngineMedia], CGFloat) -> [CGRect])? = entry.message.map { parent in
             { medias, maxWidth in
                 let messages = medias.enumerated().map { i, media in
-                    parent.withUpdatedMedia([media]).withUpdatedStableId(UInt32(truncatingIfNeeded: i &+ 1))
+                    parent.withUpdatedMedia([media._asMedia()]).withUpdatedStableId(UInt32(truncatingIfNeeded: i &+ 1))
                         .withUpdatedId(MessageId(peerId: parent.id.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i)))
                 }
                 let grouped = GroupedLayout(messages, type: .photoOrVideo)
