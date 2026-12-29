@@ -81,7 +81,9 @@ private func lowercaseTelegramHost(_ url: NSString) -> NSString {
         guard ["http", "https"].contains(String(string[..<separator.lowerBound])) else { return url }
         start = separator.upperBound
     }
-    let host = string[start...].prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+    let authority = string[start...].prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+    let hostPort = authority.lastIndex(of: "@").map { authority[authority.index(after: $0)...] } ?? authority
+    let host = hostPort.prefix { $0 != ":" }
     let lowered = host.lowercased()
     let isDomain = isTelegramWebHost(lowered)
     guard isDomain || lowered.hasSuffix(".t.me") else { return url }
