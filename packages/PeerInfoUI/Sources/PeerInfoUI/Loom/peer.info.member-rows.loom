@@ -47,4 +47,5 @@ component SidebarMember(row, facts) {
             }
         }.padding(h: memberRowInset).frame(height: memberRowHeight).fillWidth()
     }.onTap { ui.publish(["sidebarMember", row.id, "profile"]) }.id("sidebarMember:" + row.id).accessibility(row.title, role: "button")
+        .onMenu { emit("openMemberMenu", row.id) }
 }

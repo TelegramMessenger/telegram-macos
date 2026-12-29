@@ -1,4 +1,6 @@
 import "./peer.info.member-rows.loom"
+import "./peer.info.member-menu.loom"
+import removals from "telegram:removals"
 import ui
 import app
 import peers
@@ -33,6 +35,30 @@ on change(name) {
 }
 
 on loadMore(id) { if memberKey != "" { peers.loadMoreMembers(memberKey) } }
+
+func sidebarMember(id) = memberFacts.removing[id] ? nil : find(sidebarMembers, row => row.id == id)
+
+on openMemberMenu(id) {
+    let row = sidebarMember(id)
+    let items = row == nil ? [] : memberMenu(row, memberFacts)
+    if count(items) > 0 { ui.menu("memberPicked", items) }
+}
+
+on memberPicked(choice) {
+    let row = sidebarMember(choice.peer)
+    if row != nil && canPerform(row, memberFacts, choice.action) {
+        if choice.action == "remove" { emit("removeMember", row.id) }
+        else { ui.publish(["sidebarMember", row.id, choice.action]) }
+    }
+}
+
+on removeMember(id) {
+    let answer = await ui.ask(removals.member(sidebarMember(id).title, false))
+    let row = sidebarMember(id)
+    if answer.ok && row != nil && canRemove(row, memberFacts) { peers.removeMember(memberKey, id, "memberRemoveFailed") }
+}
+
+on memberRemoveFailed() { ui.info(l10n("UnknownError")) }
 
 state agentIcons = [:]
 state pressedValue = nil
