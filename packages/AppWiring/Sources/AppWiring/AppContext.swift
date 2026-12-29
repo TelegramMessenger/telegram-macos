@@ -58,6 +58,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
 
     override public init(engine: TelegramEngine, sharedContext: Shared, window: PlatformWindow, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil,
                          walletAvailability: ValuePromise<Bool>? = nil, configurationChanged: @escaping (AppConfiguration) -> Void = { _ in }) {
+        DesktopSettingsBackend.open(engine)
         let postbox = engine.account.postbox
         diceCache = DiceCache(postbox: postbox, engine: engine)
         dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
@@ -71,7 +72,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         observeChatThemes()
         if let context = self as? any AppAccountContext { subscriptions.add(followCloudTheme(context)) }
         if !isExternal {
-            subscriptions.add(CacheStorageEnforcement.enforce(accountManager: sharedContext.accountManager) { [weak files = postbox.mediaBox] in files?.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) })
+            subscriptions.add(CacheStorageEnforcement.enforce(folder: postbox.mediaBox.basePath, accountManager: sharedContext.accountManager) { [weak files = postbox.mediaBox] in files?.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) })
             observeFreeSpace()
             subscriptions.add((postbox.timestampBasedMessageAttributesView(tag: 1) |> mapToSignal { _ in engine.resources.removeExpiredMedia() } |> delay(2.0, queue: .mainQueue())).start())
         }

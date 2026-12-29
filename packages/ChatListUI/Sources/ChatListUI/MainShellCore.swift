@@ -273,7 +273,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         let width = split?.sidebarWidth
         guard width != skinSidebarWidth else { return }
         skinSidebarWidth = width
-        if context.layout == .dual { applySidebarWidth(width ?? FastSettings.leftColumnWidth) }
+        if context.layout == .dual { applySidebarWidth(width ?? DeviceSettings.leftColumnWidth) }
     }
 
     private func applySidebarWidth(_ width: CGFloat) {

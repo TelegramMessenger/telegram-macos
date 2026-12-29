@@ -15,16 +15,16 @@ final class ChatListRevealItem {
     let counters: ChatListFilterBadges
     let presentation = theme
     private let _menuItems: ((ChatListFilter, Int?, Bool?) -> [ContextMenuItem])?
-    let getCurrentStoriesState: () -> StoryListChatListRowItem.InterfaceState?
+    let storyReveal: StoryRevealModel?
 
-    init(context: any AccountContextProtocol, tabs: [ChatListFilter], selected: ChatListFilter, counters: ChatListFilterBadges, action: ((ChatListFilter) -> Void)? = nil, menuItems: ((ChatListFilter, Int?, Bool?) -> [ContextMenuItem])? = nil, getCurrentStoriesState: @escaping () -> StoryListChatListRowItem.InterfaceState? = { return nil }) {
+    init(context: any AccountContextProtocol, tabs: [ChatListFilter], selected: ChatListFilter, counters: ChatListFilterBadges, action: ((ChatListFilter) -> Void)? = nil, menuItems: ((ChatListFilter, Int?, Bool?) -> [ContextMenuItem])? = nil, storyReveal: StoryRevealModel?) {
         self.action = action
         self.context = context
         self.tabs = tabs
         self.selected = selected
         self.counters = counters
         self._menuItems = menuItems
-        self.getCurrentStoriesState = getCurrentStoriesState
+        self.storyReveal = storyReveal
     }
 
     func menuItems(for item: ChatListFilter, unreadCount: Int?) -> Signal<[ContextMenuItem], NoError> {

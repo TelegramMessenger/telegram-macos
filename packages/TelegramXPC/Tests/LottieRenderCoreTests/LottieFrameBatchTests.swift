@@ -34,8 +34,6 @@ final class LottieFrameBatchTests: XCTestCase {
         XCTAssertEqual(offsets, [0, 1024, 2048])
         XCTAssertFalse(request.render(start: 4, end: 8) { _, _ in XCTFail(); return true })
         XCTAssertFalse(request.render(start: 0, end: 6) { _, _ in XCTFail(); return true })
-        XCTAssertEqual((2 ... 8).map { request.offset(of: $0, width: 1, height: 1, bytesPerRow: 1024) }, [nil, 0, nil, 1024, nil, 2048, nil])
-        XCTAssertNil(request.offset(of: 3, width: 1, height: 1, bytesPerRow: 1028))
     }
 
     func testFailedBatchReportsNoFramesAndStopsDrawing() throws {

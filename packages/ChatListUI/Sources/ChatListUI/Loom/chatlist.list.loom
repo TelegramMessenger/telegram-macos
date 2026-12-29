@@ -212,7 +212,7 @@ component ChatTitleLine(chat, active, date, dense = false) {
                 .lineLimit(1).alignSelf(chat.monoforum ? .top : .center)
         }
         if status != "" || mark != "" {
-            if status != "" { Media(status).value(active ? 1 : 0).frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
+            if status != "" { TintedMedia(name: status, ink: active ? "listSelectionText" : "accent").frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
             else { Icon(name: active ? mark + "Active" : mark).margin(leading: 3).offset(x: mark == "icon.peerVerified" ? -1 : 0) }
         }
         if chat.muted {
@@ -498,7 +498,7 @@ component ChatAvatarRing(chat, lottie = "", ring = rowFields.storyRing(chat), st
 }
 
 component TopicIcon(chat, active, size) {
-    TopicIconMedia(name: "chatlist-topic:" + (active ? "1" : "0") + chat.topicIcon, active: active, size: size)
+    TopicIconMedia(name: rowFields.topicSource(chat, active), active: active, size: size)
 }
 
 func menuHighlighted(chat) = contextMenuRow.id == chat.id && !chat.forum

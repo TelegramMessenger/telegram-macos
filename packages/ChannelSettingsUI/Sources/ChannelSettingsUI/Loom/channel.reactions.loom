@@ -42,7 +42,7 @@ state canSave = true
 state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
-func reactionLimit() = max(1, min(maximum == nil || maximum == 0 ? floor(limit / 2) : maximum, limit))
+func reactionLimit() = max(1, min(maximum == nil || maximum == 0 ? limit : maximum, limit))
 func boostLevel() = boost?.status?.level
 func isText(v) = v != nil && v == str(v)
 func exactInt(v) = isText(v) && v == trim(v) ? parseInt(v) : nil

@@ -119,7 +119,7 @@ public final class QuickLookPreview {
             }
             return
         }
-        if protectedCopy == nil, ext == "pkpass" || !FastSettings.openInQuickLook(ext) {
+        if protectedCopy == nil, ext == "pkpass" || !DeviceSettings.openInQuickLook(ext) {
             Platform.current.workspace.openFile(path)
             return
         }

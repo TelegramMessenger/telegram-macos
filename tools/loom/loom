@@ -14,6 +14,7 @@ export LOOM_DEVELOPER_CLI=1
 run_loom_binary() {
     if [ "$2" = "--print-bin-path" ]; then printf '%s\n' "$1"; exit 0; fi
     case "$2" in
+        export-profile) unset LOOM_DEVELOPER_CLI ;;
         lsp|fuzz|fuzz-run|fuzz-input)
             if [[ "$OSTYPE" != darwin* && -z "${LOOM_BIN:-}" ]]; then
                 local swift="$1"
@@ -53,39 +54,88 @@ case "$(uname -s)" in
 esac
 tree_key() {
     local repo="$1"; shift
-    local standalone='rust/[a-zA-Z0-9_-]+/(tests|examples)/[a-zA-Z0-9_-]+\.rs' filter=
+    local standalone='rust/[a-zA-Z0-9_-]+/(tests|examples)/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.rs' filter=
     if [[ "$repo" = "$root" && "$mode" = standalone ]]; then
         filter="s,^100644 [0-9a-f]+ 0"$'\t'"($standalone)$,100644 standalone \\1,"
     fi
     git -C "$repo" ls-files -s -- "$@" | sed -E "$filter" &&
     git -C "$repo" ls-files -z -m -o --exclude-standard -- "$@" | while IFS= read -r -d '' file; do
         if [[ -n "$filter" && "$file" =~ ^$standalone$ && -f "$repo/$file" && ! -L "$repo/$file" &&
-              "$(git -C "$repo" ls-files -s -- "$file")" = "100644 "* ]]; then continue; fi
+              ! -x "$repo/$file" &&
+              "$(git -C "$repo" ls-files -s -- "$file")" = "100644 "*" 0"$'\t'"$file" ]]; then continue; fi
         if [ -f "$repo/$file" ]; then printf '%s %s\0' "$(git -C "$repo" hash-object -- "$file")" "$file"; else printf 'deleted %s\0' "$file"; fi
     done
 }
-standalone_sources() {
-    (cd "$rust" && python3 - "${CARGO_TARGET_DIR:-../target}" <<'PYTHON'
+standalone_key() {
+    (
+        cd "$rust" || exit 1
+        local target="${CARGO_TARGET_DIR:-../target}"
+        shopt -s nullglob
+        local files=("$target"/release/*telegram_rust.d "$target"/*/release/*telegram_rust.d)
+        [ "${#files[@]}" -gt 0 ] || exit 1
+        for file in "${files[@]}"; do
+            [[ -f "$file" && ! -L "$file" && -s "$file" ]] || exit 1
+        done
+        printf '%s\0' "$sources" "${files[@]}"
+        if [ "$1" = cached ]; then cat -- "${files[@]}"; exit; fi
+        python3 - "$stamp.key" "${files[@]}" <<'PYTHON'
 from pathlib import Path
 import re
+import subprocess
 import sys
 
-target = Path(sys.argv[1])
-files = [*target.glob("release/*telegram_rust.d"), *target.glob("*/release/*telegram_rust.d")]
-if not files:
+
+def dependencies(rule):
+    paths = re.split(r"(?<!\\) ", rule.partition(": ")[2])
+    return {Path(path.replace("\\ ", " ")) for path in paths}
+
+
+started = Path(sys.argv[1]).stat().st_mtime_ns
+workspace = Path.cwd().parent
+tree = subprocess.check_output(["cargo", "tree", "--locked", "--offline", "-p", "telegram-rust",
+                                "--features", "developer-cli", "--edges", "normal,build",
+                                "--target", "all", "--prefix", "none", "--format", "{lib}"], text=True)
+crates = {line.partition(" ")[0] for line in tree.splitlines()}
+if not {"telegram_rust", "loom_bridge"} <= crates:
     sys.exit(1)
-for file in files:
-    lines = file.read_text().splitlines()
-    if len(lines) != 1:
+for file in map(Path, sys.argv[2:]):
+    if file.stat().st_mtime_ns <= started:
         sys.exit(1)
-    paths = re.split(r"(?<!\\) ", lines[0].partition(": ")[2])
-    inputs = {Path(path.replace("\\ ", " ")).resolve() for path in paths}
-    if Path("src/lib.rs").resolve() not in inputs:
+    data = file.read_bytes()
+    lines = data.decode().splitlines()
+    if len(lines) != 1 or not data.endswith(b"\n"):
         sys.exit(1)
-    if any(p.name in ("tests", "examples") or p.match("*/tests/*.rs") or p.match("*/examples/*.rs") for p in inputs):
+    archive = Path(lines[0].partition(": ")[0].replace("\\ ", " "))
+    if not archive.is_file() or archive.with_suffix(".d").resolve() != file.resolve():
         sys.exit(1)
+    paths = dependencies(lines[0])
+    if any(not p.is_absolute() or not p.exists() for p in paths):
+        sys.exit(1)
+    inputs = {p.resolve() for p in paths}
+    if not {workspace / "app/src/lib.rs", workspace.parent / "packages/Loom/rust/bridge/src/lib.rs"} <= inputs:
+        sys.exit(1)
+    for path in inputs:
+        parts = path.relative_to(workspace).parts if path.is_relative_to(workspace) else path.parts
+        if path.name in ("tests", "examples"):
+            sys.exit(1)
+        if ("tests" in parts or "examples" in parts) and (path.suffix == ".rs" or path.is_dir()):
+            sys.exit(1)
+    deps = file.parent / "deps"
+    artifacts = {lib.stem[3:] for lib in deps.glob("lib*.rlib")}
+    artifacts.update(p.stem for p in deps.glob("telegram_rust-*.d"))
+    if not crates <= {name.rpartition("-")[0] for name in artifacts}:
+        sys.exit(1)
+    records = (deps / (name + ".d") for name in artifacts if name.rpartition("-")[0] in crates)
+    for record in records:
+        if record.is_symlink() or not record.is_file():
+            sys.exit(1)
+        with record.open() as f:
+            sources = dependencies(f.readline().rstrip("\n"))
+        if any((workspace / p) not in inputs and (workspace / p).resolve() not in inputs for p in sources):
+            sys.exit(1)
+    sys.stdout.buffer.write(data)
 PYTHON
-    )
+    ) | git hash-object --stdin
 }
 source_key() {
     local mode="$1"
@@ -102,12 +152,13 @@ source_key() {
         tree_key "$root/packages/Loom" "${inputs[@]}" rust && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"
     } 2>/dev/null | git hash-object --stdin
 }
-key="$(source_key standalone)"
+sources="$(source_key standalone)"
+key="$(standalone_key cached)" || key=
 full=
 bridge_file="$LOOM_RUST_LIBRARY/$bridge"
 if [ -f "$stamp" ] && [ -f "$stamp.key" ] && [ -f "$bridge_file" ] && [ -s "$bridge_file" ] && [ "${LOOM_FORCE_BUILD:-0}" != 1 ]; then
-    stamped_bin="$(cat "$stamp")"
-    saved="$(cat "$stamp.key")"
+    stamped_bin="$(<"$stamp")"
+    saved="$(<"$stamp.key")"
     if [ "$saved" != "$key" ]; then
         full="$(source_key full)"
         if [ "$saved" = "$full" ]; then key="$full"; fi
@@ -123,7 +174,7 @@ fi
 full="${full:-$(source_key full)}"
 : > "$stamp.key"
 "$rust/build.sh" >&2
-if ! standalone_sources; then key="$full"; fi
+key="$(standalone_key built)" || key="$full"
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$build/module-cache}"
 export SWIFT_MODULE_CACHE_PATH="${SWIFT_MODULE_CACHE_PATH:-$build/module-cache}"
 build_args=(--package-path "$package" --scratch-path "$build" -c release

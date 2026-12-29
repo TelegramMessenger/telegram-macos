@@ -377,7 +377,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         didStart = true
         makeWebViewIfNeeded()
         MiniAppAgentBridge.register(self)
-        if let peerId = bot?.id { FastSettings.markWebAppAsConfirmed(peerId, accountId: context.peerId) }
+        if let peerId = bot?.id { AccountPreferences(context.account.id.int64).markWebAppAsConfirmed(peerId, accountId: context.peerId) }
 
         if let requestData {
             switch requestData {
@@ -539,8 +539,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     private func allowCapture(_ kind: PlatformWebCapture, _ reply: PlatformReply<PlatformWebCaptureAnswer>) {
         guard let peer = requestData?.bot else { return reply(.deny) }
-        let accountId = context.peerId
-        if FastSettings.botAccessTo(kind.rawValue, peerId: peer.id, accountId: accountId) { return reply(.allow) }
+        let accountId = context.peerId, preferences = AccountPreferences(context.account.id.int64)
+        if preferences.botAccessTo(kind.rawValue, peerId: peer.id, accountId: accountId) { return reply(.allow) }
         let runConfirm: () -> Void = { [weak self] in
             let info = webAppAlertInformation { values in
                 switch kind {
@@ -553,7 +553,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             LoomAppUI.ask(plain: info, ok: L.webApp.accessAllow, for: window) { answer in
                 guard answer.ok else { return reply(.deny) }
                 reply(.allow)
-                FastSettings.allowBotAccessTo(kind.rawValue, peerId: peer.id, accountId: accountId)
+                preferences.allowBotAccessTo(kind.rawValue, peerId: peer.id, accountId: accountId)
             }
         }
         let permission: Signal<Bool, NoError>
@@ -711,7 +711,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             }
             LoomAppUI.ask(string, ok: L.webApp.accessAllow, cancel: L.webApp.accessDeny, plain: true, for: window) { [weak self] answer in
                 guard let self, self.biometryOperation.finish(operation), self.canSendSensitiveResponse else { return }
-                if answer.ok { FastSettings.allowBotAccessToBiometric(peerId: botPeer.id, accountId: accountId) }
+                if answer.ok { AccountPreferences(context.account.id.int64).allowBotAccessToBiometric(peerId: botPeer.id, accountId: accountId) }
                 biometryState.accessGranted = answer.ok; biometryState.accessRequested = true
                 self.sendBiometricInfo(biometryState: biometryState)
             }
@@ -815,7 +815,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             let minimumAge = context.appConfiguration.getGeneralValue("verify_age_min", orElse: 18)
             if let verified = MiniAppBridgeRules.verifyAge(parsed: payload, minimumAge: minimumAge, isVerifyAgeBot: MiniAppBridgeRules.isVerifyAgeBot(botUsername: bot?.addressName, configuredUsername: configuredBot)) {
                 LoomAppUI.toast(verified ? L.verifyAge.alertPassedInfo : L.verifyAge.alertFailedInfo, title: verified ? L.verifyAge.alertPassedHeader : L.verifyAge.alertFailedHeader, for: context.hostWindow)
-                FastSettings.lastAgeVerification = Date().timeIntervalSince1970
+                AccountPreferences(context.account.id.int64).lastAgeVerification = Date().timeIntervalSince1970
                 guard verified else { break }
                 services.enableSensitive()
                 context.contentConfig.sensitiveContentEnabled = true
@@ -1165,7 +1165,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         } ?? false
         if self.biometryState != biometryState, let bot = requestData?.bot { services.setBiometry(bot.id, biometryState) }
         self.biometryState = biometryState
-        sendEvent(MiniAppEventReply.biometryInfo(available: available, type: type, accessRequested: biometryState.accessRequested, accessGranted: biometryState.accessGranted, tokenSaved: tokenSaved, deviceId: FastSettings.defaultUUID()?.uuidString))
+        sendEvent(MiniAppEventReply.biometryInfo(available: available, type: type, accessRequested: biometryState.accessRequested, accessGranted: biometryState.accessGranted, tokenSaved: tokenSaved, deviceId: DeviceSettings.defaultUUID()?.uuidString))
     }
 
     private func invokeCustomMethod(_ call: MiniAppCustomMethod) {

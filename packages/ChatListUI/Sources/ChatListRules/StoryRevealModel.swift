@@ -110,7 +110,7 @@ package final class StoryRevealModel {
     package enum Decision: Equatable { case passThrough, consumed }
     package enum Presentation: Equatable { case revealed, concealed, moving(fraction: CGFloat, opening: Bool, tracking: Bool) }
 
-    static let span: CGFloat = 75
+    package static let span: CGFloat = 75
     package static let topTolerance: CGFloat = 0.5
     package static let scrolledAwayOffset: CGFloat = 4
     #if os(Android)

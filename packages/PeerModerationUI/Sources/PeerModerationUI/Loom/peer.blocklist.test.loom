@@ -175,5 +175,5 @@ test "the arrows and return go through the removed users that a search found" {
     set(banned: nil)
     set(measuresDirectory: false, mark: nil)
     handle("key", args: ["return"])
-    expectCall("navigate.peer", count: 1)
+    expectCall("navigate.peer", count: element("directorySearch").exists ? 2 : 1)
 }

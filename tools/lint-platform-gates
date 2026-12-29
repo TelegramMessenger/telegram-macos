@@ -89,11 +89,6 @@ def leaves_out_portable(root, package):
             index += 1
     code = "".join(cleaned)
 
-    # A package leaves its Portable folder out of one of the platforms when an
-    # exclude list names the bare folder, either inline or through a constant:
-    #     exclude: ["Portable"]
-    #     exclude: portableOnly ? [] : ["Portable"]
-    #     let nativeExclusions = isPortable ? [] : ["Portable"]; exclude: nativeExclusions
     constants = {match.group(1) for match in re.finditer(r'\blet\s+([A-Za-z_]\w*)\s*=\s*([^\n]*?)"Portable"', code)}
     for match in re.finditer(r"\bexclude\s*:", code):
         value = []

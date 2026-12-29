@@ -47,6 +47,7 @@ struct ChatLoomDrawnElement {
     var continuous = true
     var borderColor: PlatformColor?
     var borderWidth: CGFloat = 0
+    var frameFiles: [EmojiFrameEntry]?
     var image: LoomPixelImage?
     var webpageLabel: ChatLoomDrawnWebpage.Label?
     var name: String?
@@ -87,6 +88,10 @@ struct ChatLoomDrawnElement {
 
     static func media(_ id: String, kind: String, argument: String, _ frame: CGRect) -> Self {
         Self(kind: .media, id: id, frame: frame, name: "\(kind):\(argument)")
+    }
+
+    static func sticker(_ id: String, _ file: TelegramMediaFile, _ rect: CGRect) -> Self {
+        Self(kind: .media, id: id, frame: EmojiFrames.fitRect(for: file, in: rect), frameFiles: [EmojiFrameEntry(file: file)], name: "")
     }
 
     var images: [LoomPixelImage] {
@@ -153,15 +158,25 @@ struct ChatLoomDrawnElement {
         return .record(LoomRecord(fields))
     }
 
-    static func layers(_ elements: [ChatLoomDrawnElement], names: ArraySlice<String>, key: Int) -> (under: Value, over: Value) {
-        guard case let .list(all) = values(elements, names: names, key: key) else { return (.list([]), .list([])) }
+    static func layers(_ elements: [ChatLoomDrawnElement], names: ArraySlice<String>, key: Int, images: ChatLoomBubbleImages) -> (under: Value, over: Value) {
+        guard case let .list(all) = values(elements, names: names, key: key, images: images) else { return (.list([]), .list([])) }
         let pairs = zip(elements, all)
         return (.list(pairs.filter { !$0.0.overlay }.map(\.1)), .list(pairs.filter { $0.0.overlay }.map(\.1)))
     }
 
-    static func values(_ elements: [ChatLoomDrawnElement], names: ArraySlice<String>, key: Int) -> Value {
+    static func values(_ elements: [ChatLoomDrawnElement], names: ArraySlice<String>, key: Int, images: ChatLoomBubbleImages? = nil) -> Value {
         var index = names.startIndex
         return .list(elements.map { element in
+            if let files = element.frameFiles, let images {
+                if element.custom == "wpStickers" {
+                    var element = element
+                    element.extra["files"] = .list(files.map { file in
+                        .record(["media": .string(images.stickerSource(file) ?? "")])
+                    })
+                    return element.value(imageName: "", key: key)
+                }
+                return element.value(imageName: files.first.flatMap(images.stickerSource) ?? "", key: key)
+            }
             var imageName: String?
             if element.image != nil {
                 imageName = names[index]
@@ -268,9 +283,9 @@ enum ChatLoomDrawnRich {
         source.hasPrefix(mediaPrefix) && hostedKinds.contains { source.contains($0) }
     }
 
-    static let webpageStickerKinds = ["sticker", "tile", "prize", "gsticker"]
-    private static let hostedKinds = (["live", "glive", "video", "gvideo", "round", "emoji"] + webpageStickerKinds).map { ":wp:\($0)." }
-        + [":rt:video.", ":rt:sticker.", ":gw:"]
+    static let webpageStickerKinds = ["sticker", "prize"]
+    private static let hostedKinds = (["live", "glive", "video", "gvideo", "round"] + webpageStickerKinds).map { ":wp:\($0)." }
+        + [":rt:video.", ":gw:"]
 
     static func webpageStickerLayer(argument: String, host: ChatLoomWebpageHost) -> LoomHostedLayer? {
         guard let kind = argument.split(separator: ".", maxSplits: 1).first, webpageStickerKinds.contains(String(kind)) else { return nil }
@@ -279,21 +294,11 @@ enum ChatLoomDrawnRich {
         }
     }
 
-    static func richStickerLayer(argument: String, item: ChatCompactTextItem) -> LoomHostedLayer? {
-        let parts = argument.split(separator: ".").map(String.init)
-        guard parts.count == 2, parts[0] == "sticker", let index = Int(parts[1]) else { return nil }
-        return ChatLoomDrawnFileStickerLayer { [weak item] in
-            guard let item, let file = item.richMedia(index)?.media as? TelegramMediaFile else { return nil }
-            return (file, item.context)
-        }
-    }
-
     static func hostedLayer(owner: ChatLoomDrawnRows, source: String) -> LoomHostedLayer? {
         guard hostsLayer(source), let (key, kind, value) = parse(source, owner: owner) else { return nil }
         if kind == "gw" { return ChatLoomDrawnGiveaway.hostedLayer(argument: value) }
         if kind == "rt" {
             guard let item = owner.rowItem?(key) as? ChatCompactTextItem else { return nil }
-            if let sticker = richStickerLayer(argument: value, item: item) { return sticker }
             let video = value.split(separator: ".").map(String.init)
             guard video.count == 3, video[0] == "video", let index = Int(video[1]) else { return nil }
             return ChatLoomDrawnWebpageLiveLayer(richItem: item, index: index, square: video[2] == "1", round: video[2] == "2")
@@ -302,11 +307,6 @@ enum ChatLoomDrawnRich {
         if let sticker = webpageStickerLayer(argument: value, host: host) { return sticker }
         let argument = value.split(separator: ".", maxSplits: 1).map(String.init)
         guard argument.count == 2 else { return nil }
-        if argument[0] == "emoji" {
-            guard let context = host.webpageLayout?.context,
-                  let suffix = argument[1].split(separator: "~").last, let id = Int64(suffix) else { return nil }
-            return ChatLoomDrawnWebpageEmojiLayer(fileId: id, context: context)
-        }
         return ChatLoomDrawnWebpageLiveLayer(kind: argument[0], token: argument[1], item: host)
     }
 

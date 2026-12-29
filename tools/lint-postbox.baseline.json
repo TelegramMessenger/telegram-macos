@@ -10,7 +10,7 @@
  "packages/FeatureScreensUI:tests": 3,
  "packages/HTMLBubbles": 1,
  "packages/InAppSettings": 1,
- "packages/LottiePlayer": 2,
+ "packages/LottiePlayer": 1,
  "packages/PeerInfoUI:tests": 1,
  "packages/SettingsUI": 1,
  "packages/StoriesUI:tests": 1,

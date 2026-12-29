@@ -387,7 +387,9 @@ on dragSticker(pack, file, dx, dy, ended) {
 }
 
 component PackMedia(sourceName, w, h, preview = false, emoji = false) {
-    TintedMedia(name: sourceName).frame(width: w, height: h).clip().playback(mediaPlayback(!preview, emoji))
+    let sample = editing && !preview && !emoji ? badgeRevision : 0
+    TintedMedia(name: app.rowContent(sourceName, sample, w) ?? sourceName).id(sourceName)
+        .frame(width: w, height: h).clip().playback(mediaPlayback(!preview, emoji))
 }
 
 component StickerCell(pack, file) {

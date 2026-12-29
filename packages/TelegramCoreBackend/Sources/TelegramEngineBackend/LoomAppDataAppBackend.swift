@@ -120,7 +120,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.isMac, "grammarCheck": LoomAppSettingsCatalog.isMac, "accountWindows": LoomAppSettingsCatalog.isMac, "battery": LiteMode.current().battery != nil, "autostart": self.hooks.autostart != nil]) { $1 }.mapValues(Value.bool))) }
         case .callDevices, .callInputLevel: return callDevices.start(requestRead, emit)
         case .captureDefaults:
-            func send() { emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: FastSettings.defaultVideoShare().map { "camera:" + $0 }, screen: FastSettings.defaultScreenShare().map { "desktop:" + $0 }))) }
+            func send() { emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: DeviceSettings.defaultVideoShare().map { "camera:" + $0 }, screen: DeviceSettings.defaultScreenShare().map { "desktop:" + $0 }))) }
             let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in send() }
             send()
             return { NotificationCenter.default.removeObserver(observer) }
@@ -157,8 +157,8 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .checkUpdate, .downloadUpdate, .installUpdate, .installUpdateWithNotes: hooks.updateAction(requestAction.operation)
         case .requestCallAccess, .setCallDevice: callDevices.perform(requestAction, call)
         case .setCaptureSource(let id):
-            if id.hasPrefix("camera:") { FastSettings.setDefaultVideoShare(String(id.dropFirst("camera:".count))) } else if id.hasPrefix("desktop:") { FastSettings.setDefaultScreenShare(String(id.dropFirst("desktop:".count))) }
-        case .setCaptureMicrophone(let inputOn): FastSettings.updateVCShareMicro(inputOn)
+            if id.hasPrefix("camera:") { DeviceSettings.setDefaultVideoShare(String(id.dropFirst("camera:".count))) } else if id.hasPrefix("desktop:") { DeviceSettings.setDefaultScreenShare(String(id.dropFirst("desktop:".count))) }
+        case .setCaptureMicrophone(let inputOn): DeviceSettings.updateVCShareMicro(inputOn)
         case _ where requestAction.operation.hostKey != nil:
             (hostObject(requestAction.operation.hostKey!, call) as? any LoomAppDataHost)?.perform(requestAction, call: call)
         case .setShortcuts(let inputOverrides, let inputCustom):
@@ -247,34 +247,34 @@ package enum LoomAppSettingsCatalog {
             LoomAppSetting("app.preview_chats", .bool, observe: observing(additionalSettings(accountManager: accountManager) |> map { .bool($0.previewChats) }), write: { value in
                 _ = updateAdditionalSettingsInteractively(accountManager: accountManager) { $0.with(\.previewChats, value.isTruthy) }.startStandalone()
             }),
-            LoomAppSetting("app.interface_scale", .choice(FastSettings.interfaceScales.map(String.init)), observe: observing(FastSettings.interfaceScaleSignal |> map { .string(String($0)) }),
-                           write: { if let percent = Int($0.text) { FastSettings.interfaceScale = percent } }),
+            LoomAppSetting("app.interface_scale", .choice(DeviceSettings.interfaceScales.map(String.init)), observe: observing(DeviceSettings.interfaceScaleSignal |> map { .string(String($0)) }),
+                           write: { if let percent = Int($0.text) { DeviceSettings.interfaceScale = percent } }),
             stored("app.autostart", .bool, read: { .bool(autostart?.isOn() ?? false) }, write: { value in
                 autostart?.set(value.isTruthy)
                 NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
             }),
             stored("app.close_action", .choice(PlatformCloseAction.allCases.map(\.rawValue)), read: { .string(PlatformCloseAction.current.rawValue) }, write: { PlatformCloseAction.current = PlatformCloseAction(rawValue: $0.text) ?? .tray }),
-            fast("app.copy_formatting", { FastSettings.enableRTF }, { FastSettings.enableRTF = $0 }),
-            fast("app.empty_tips", { FastSettings.emptyTips }, FastSettings.updateEmptyTips),
+            fast("app.copy_formatting", { DeviceSettings.enableRTF }, { DeviceSettings.enableRTF = $0 }),
+            fast("app.empty_tips", { DeviceSettings.emptyTips }, DeviceSettings.updateEmptyTips),
             stored("app.folder_tabs", .choice(["default", "text", "both", "icons"]), read: { .string(UserDefaults.settings.string(forKey: "folderTabsAppearance") ?? "default") }, write: { UserDefaults.settings.set($0.text, forKey: "folderTabsAppearance") }),
-            fast("app.show_ids", { FastSettings.canViewPeerId }, { FastSettings.canViewPeerId = $0 }),
-            fast("app.in_app_sounds", { FastSettings.inAppSounds }, { FastSettings.toggleInAppSouds($0) }),
-            fast("emoji.replace", { FastSettings.isPossibleReplaceEmojies }, { FastSettings.toggleAutomaticReplaceEmojies($0) }),
-            fast("emoji.suggest_custom", { FastSettings.suggestSwapEmoji }, { FastSettings.toggleSwapEmoji($0) }),
-            fast("contacts.by_name", { FastSettings.contactsSort == .name }, { FastSettings.contactsSort = $0 ? .name : .lastSeen }),
-            fast("input.channel_hashtag_used", { FastSettings.hasHashtagChannelBadge }, { FastSettings.hasHashtagChannelBadge = $0 }),
-            fast("media.group_attachments", { FastSettings.isNeedCollage }, { FastSettings.isNeedCollage = $0 }),
-            fast("media.send_large_photos", { FastSettings.sendLargePhotos }, { FastSettings.sendLargePhotos($0) }),
+            fast("app.show_ids", { DeviceSettings.canViewPeerId }, { DeviceSettings.canViewPeerId = $0 }),
+            fast("app.in_app_sounds", { DeviceSettings.inAppSounds }, { DeviceSettings.toggleInAppSouds($0) }),
+            fast("emoji.replace", { DeviceSettings.isPossibleReplaceEmojies }, { DeviceSettings.toggleAutomaticReplaceEmojies($0) }),
+            fast("emoji.suggest_custom", { DeviceSettings.suggestSwapEmoji }, { DeviceSettings.toggleSwapEmoji($0) }),
+            fast("contacts.by_name", { DeviceSettings.contactsSort == .name }, { DeviceSettings.contactsSort = $0 ? .name : .lastSeen }),
+            fast("input.channel_hashtag_used", { DeviceSettings.hasHashtagChannelBadge }, { DeviceSettings.hasHashtagChannelBadge = $0 }),
+            fast("media.group_attachments", { DeviceSettings.isNeedCollage }, { DeviceSettings.isNeedCollage = $0 }),
+            fast("media.send_large_photos", { DeviceSettings.sendLargePhotos }, { DeviceSettings.sendLargePhotos($0) }),
             spelling("input.spell_check", "ContinuousSpellCheckingEnabled"), spelling("input.grammar_check", "GrammarCheckingEnabled"),
             spelling("input.auto_correct", "AutomaticSpellingCorrectionEnabled"), spelling("input.smart_quotes", "AutomaticQuoteSubstitutionEnabled"),
             stored("input.send_with", .choice(sendKeys.map(\.0)), read: {
-                .string(sendKeys.first(where: { $0.1 == FastSettings.sendingType })?.0 ?? "enter")
+                .string(sendKeys.first(where: { $0.1 == DeviceSettings.sendingType })?.0 ?? "enter")
             }, write: { value in
                 let type = sendKeys.first(where: { $0.0 == value.text })?.1 ?? .enter
-                if FastSettings.sendingType != type { sendKeyChanged(value.text) }
-                FastSettings.changeSendingType(type)
+                if DeviceSettings.sendingType != type { sendKeyChanged(value.text) }
+                DeviceSettings.changeSendingType(type)
             }), stored("app.force_touch", .choice(forceTouch.map(\.0)), read: {
-                .string(forceTouch.first(where: { $0.1 == FastSettings.forceTouchAction })?.0 ?? "react")
-            }, write: { value in FastSettings.toggleForceTouchAction(forceTouch.first(where: { $0.0 == value.text })?.1 ?? .react) })]
+                .string(forceTouch.first(where: { $0.1 == DeviceSettings.forceTouchAction })?.0 ?? "react")
+            }, write: { value in DeviceSettings.toggleForceTouchAction(forceTouch.first(where: { $0.0 == value.text })?.1 ?? .react) })]
     }
 }

@@ -1,4 +1,5 @@
 import InAppSettings
+import PlatformServices
 import TelegramCore
 import TelegramMedia
 @testable import ChatUI
@@ -77,36 +78,54 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private func drawnSticker(_ message: Message, _ interaction: ChatInteraction) throws -> (LoomView, InlineStickerItemLayer) {
-        let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
-        _ = item.makeSize(460, oldWidth: 0)
-        let owner = ChatLoomDrawnRows(textOffset: 0); owner.rowItem = { _ in item }
-        let player = ChatLoomDrawnStickerPlayer(owner: owner, key: 1)
-        let media = Node(kind: .media, props: [Prop(.image, .constant(.string("sticker"))), Prop(.maxWidth, .constant(.string("infinity"))), Prop(.maxHeight, .constant(.string("infinity")))])
-        let host = LoomView(document: Document(nodes: [media]), frame: CGRect(x: 0, y: 0, width: 200, height: 200), layers: { _ in player }, trust: .app)
-        host.updateNow()
-        return (host, try XCTUnwrap(player.layer.sublayers?.compactMap { $0 as? InlineStickerItemLayer }.first))
-    }
-
-    func testDrawnStickerKnowsTheViewThatHostsItsPlayer() throws {
-        try cardContext { _, peer, interaction in
-            let file = localTestFile(9_300_040, mime: "application/x-tgsticker", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
-            let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: SimpleDictionary([peer.id: peer]))
-            let (host, sticker) = try drawnSticker(message, interaction)
-            XCTAssertTrue(sticker.superview === host)
+    private final class StickerSource: FrameSourceProviding {
+        weak var token: FrameSourceRegistration?
+        func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? {
+            let next = FrameSourceRegistration(key: descriptor.contentId, onRelease: {})
+            token = next
+            return next
         }
+        func resolve(_ prefix: String, _ resolver: @escaping (String) -> FrameSourceResolved?) {}
+        func open(_ key: String) {}
+        func close(_ key: String) {}
+        func attach(_ sink: FrameSourceSink?) {}
+        func frames(_ request: UInt64, key: String, first: Int, count: Int, step: Int, width: Int32, height: Int32) {}
     }
 
     func testDrawnStickerPlaysOnceWithLoopingSwitchedOff() throws {
         try cardContext { context, peer, interaction in
+            let source = StickerSource(), previous = FrameSource.shared
+            FrameSource.install(source)
+            defer { FrameSource.install(previous) }
             defer { context.autoplayMedia = .defaultSettings }
             let file = localTestFile(9_300_041, mime: "application/x-tgsticker", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
             let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: SimpleDictionary([peer.id: peer]))
+            let rows = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
+            _ = rows.inlineEmoji.attach(context: context, fallback: nil)
+            let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
+            _ = item.makeSize(460, oldWidth: 0)
+            rows.rowItem = { _ in item }
             for loops in [true, false] {
                 context.autoplayMedia = AutoplayMediaPreferences.defaultSettings.with(\.loopAnimatedStickers, loops)
-                let (_, sticker) = try drawnSticker(message, interaction)
-                let policy = Mirror(reflecting: sticker).children.first { $0.label == "playPolicy" }?.value as? LottiePlayPolicy
-                XCTAssertEqual(policy, loops ? .loop : .onceEnd)
+                let expected = "frames:emoji/9300041:" + (loops ? "loop" : "once:end=last") + ":rate=30"
+                let sticker = ChatLoomDrawnElement.sticker("rt", file, CGRect(x: 0, y: 0, width: 80, height: 50))
+                XCTAssertEqual(sticker.frame, CGRect(x: 15, y: 0, width: 50, height: 50))
+                rows.images.beginScope()
+                let preview = ChatLoomDrawnElement.values([sticker, sticker], names: [String]()[...], key: 7, images: rows.images)
+                XCTAssertEqual(preview.asList?.compactMap { value -> String? in
+                    guard case let .record(fields) = value else { return nil }
+                    return fields["n"]?.asString
+                }, [expected, expected])
+                XCTAssertEqual(rows.images.frameRegistrations.count, 1)
+                _ = rows.images.endScope()
+                XCTAssertNil(source.token)
+                let lifetime = NSObject()
+                rows.begin(lifetime, key: 7, revision: 1, palette: LoomTheme.light.identity, candidate: .sticker(item.drawnSticker(textOffset: 0)))
+                guard case let .record(row) = rows.registration(for: 7)?.value, case let .record(media) = row["media"]?.asList?.first else { return XCTFail("Missing page sticker") }
+                XCTAssertEqual(media["s"]?.asString, expected)
+                XCTAssertNotNil(source.token)
+                rows.end(lifetime)
+                XCTAssertNil(source.token)
             }
         }
     }

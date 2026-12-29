@@ -22,13 +22,13 @@ final class LanguagePage: LoomAppDataHost, LoomBoundLibrary {
     func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         let account = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.LocalizationList(), TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
         let settings = baseAppSettings(accountManager: context.sharedContext.accountManager)
-        return combineLatest(queue: .mainQueue(), account, settings, languageSignal, FastSettings.rightToLeftInterfaceEnabledSignal).start(next: { account, settings, language, rightToLeft in
+        return combineLatest(queue: .mainQueue(), account, settings, languageSignal, DeviceSettings.rightToLeftInterfaceEnabledSignal).start(next: { account, settings, language, rightToLeft in
             let current = language.primaryLanguage.languageCode, base = language.baseLanguageCode
             let packs: ([LocalizationInfo]) -> [Value] = { $0.map { LoomAppData.languagePack(code: $0.languageCode, title: $0.title, localized: $0.localizedTitle) } }
             update(LoomAppData.languagesList(
                 current: current, baseLanguage: base, saved: packs(account.0.availableSavedLocalizations), official: packs(account.0.availableOfficialLocalizations),
                 translateChats: settings.translateChats, premium: account.1?.isPremium ?? false,
-                rightToLeftLanguage: FastSettings.isRightToLeftLanguage([current, base, language.pluralizationCode]), rightToLeftInterface: rightToLeft,
+                rightToLeftLanguage: InterfaceRules.isRightToLeftLanguage([current, base, language.pluralizationCode]), rightToLeftInterface: rightToLeft,
                 ignoredCodes: settings.doNotTranslate.sorted(), translationLanguages: Self.translations))
         }).dispose
     }
@@ -38,7 +38,7 @@ final class LanguagePage: LoomAppDataHost, LoomBoundLibrary {
         switch request.fields {
         case let .removeLanguage(code): _ = localization.removeSavedLocalization(languageCode: code).start()
         case let .dismissLanguageSuggestion(code): _ = localization.markSuggestedLocalizationAsSeenInteractively(languageCode: code).start()
-        case .toggleRTL: FastSettings.rightToLeftInterfaceEnabled.toggle()
+        case .toggleRTL: DeviceSettings.rightToLeftInterfaceEnabled.toggle()
         case .toggleTranslation: change { $0.with(\.translateChats, !$0.translateChats) }
         case let .toggleIgnoredLanguage(code): change { $0.with(\.doNotTranslate, $0.doNotTranslate.symmetricDifference([code])) }
         default: break

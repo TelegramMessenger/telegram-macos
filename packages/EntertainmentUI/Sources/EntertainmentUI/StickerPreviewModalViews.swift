@@ -153,7 +153,7 @@ public enum QuickPreviewPlayback {
                 modal?.close()
                 return
             }
-            if let artworkLayer = preview?.artwork(named: name)?.layer, artworkLayer.superlayer != nil, !artworkLayer.bounds.isEmpty {
+            if let artworkLayer = preview?.artwork(named: name)?.layer ?? root.attachmentLayer(id: name), artworkLayer.superlayer != nil, !artworkLayer.bounds.isEmpty {
                 modal.close(animationType: .scaleLayerToRect(releaseRect, artworkLayer, root, root.rect(of: artwork)))
             } else {
                 modal.close()
@@ -167,9 +167,9 @@ public enum QuickPreviewPlayback {
         private var revision = 0
         private var displayedRevision: Int?
         private var picture: (name: String, layer: LoomHostedLayer)?
-        private var effect: (name: String, layer: QuickPreviewAnimationLayer)?
-        var activeArtwork: String? { picture?.name }
-        private(set) lazy var descriptor = Self.descriptor(for: media, revision: revision)
+        private var frames: StickerPreviewFrames?
+        private(set) var activeArtwork: String?
+        private(set) lazy var descriptor = makeDescriptor()
 
         init(context: any AccountContextProtocol, media: QuickPreviewMedia) {
             self.context = context
@@ -188,7 +188,6 @@ public enum QuickPreviewPlayback {
         }
 
         func artwork(named name: String) -> LoomHostedLayer? {
-            if let effect, effect.name == name { return effect.layer }
             return picture?.name == name ? picture?.layer : nil
         }
 
@@ -196,7 +195,7 @@ public enum QuickPreviewPlayback {
             if self.media != media {
                 self.media = media
                 revision += 1
-                descriptor = Self.descriptor(for: media, revision: revision)
+                descriptor = makeDescriptor()
             }
             return descriptor
         }
@@ -213,25 +212,20 @@ public enum QuickPreviewPlayback {
             } else {
                 picture = nil
             }
-            if let effectName, let file = media.fileReference?.media, let load = QuickPreviewPlayback.effectSource(file, context: context) {
-                if let effect, effect.name == effectName {
-                    effect.layer.replaceSource(with: load)
-                } else {
-                    effect = (effectName, QuickPreviewAnimationLayer(load: load))
-                }
-            } else {
-                effect = nil
-            }
+            activeArtwork = name
             displayedRevision = revision
         }
 
-        private static func descriptor(for media: QuickPreviewMedia, revision: Int) -> Value {
+        private func makeDescriptor() -> Value {
             let file = media.fileReference?.media
+            frames = media.kind == .animatedSticker ? file.map { StickerPreviewFrames($0, context: context) } : nil
             let image = media.imageReference?.media
             let dimensions = file?.dimensions?.size ?? image.flatMap { largestImageRepresentation($0.representations)?.dimensions.size }
             return .record([
                 "revision": .int(revision),
                 "kind": .string(media.kind.rawValue),
+                "frames": frames?.sticker.map(Value.string) ?? .null,
+                "effectFrames": frames?.effect.map(Value.string) ?? .null,
                 "dimensions": StickerPremiumPreview.dimensionsRecord(dimensions),
                 "stickerText": file?.stickerText.map(Value.string) ?? .null,
                 "emojiText": file?.customEmojiText.map(Value.string) ?? .null,
@@ -258,76 +252,50 @@ public enum QuickPreviewPlayback {
             return QuickPreviewVideoLayer(player: player)
         case let .file(reference, .gif):
             return GifPreviewPlaybackLayer(account: context.account, reference: reference)
-        case let .file(reference, .animatedSticker):
-            return QuickPreviewAnimationLayer(load: animationSource(reference, context: context))
-        case .file(_, .image):
+        case .file(_, .animatedSticker), .file(_, .image):
             return nil
-        }
-    }
-
-    private static func animationSource(_ reference: FileMediaReference, context: any AccountContextProtocol) -> QuickPreviewAnimationLayer.Load {
-        let file = reference.media
-        let data: Signal<EngineMediaResource.ResourceData, NoError>
-        if let resource = file.resource as? LocalBundleResource {
-            data = LocalBundleResources.data(name: resource.name, ext: resource.ext) |> map { EngineMediaResource.ResourceData($0) }
-        } else {
-            data = context.engine.resources.data(resource: EngineMediaResource(file.resource), attemptSynchronously: true)
-        }
-        return { size, scale, textColor in
-            data |> map { resourceData -> LottieAnimation? in
-                guard resourceData.isComplete, let bytes = resourceData.read() else { return nil }
-                let format: LottieAnimationType = file.isWebm ? .webm : file.mimeType == "image/webp" ? .webp : .lottie
-                guard let source = file.isWebm ? resourceData.storagePath.data(using: .utf8) : bytes else { return nil }
-                let colors: [LottieColor] = file.isCustomTemplateEmoji ? [.init(keyPath: "", color: textColor)] : []
-                return LottieAnimation(compressed: source, key: .init(key: .media(file.id), size: size, backingScale: scale), type: format, cachePurpose: .none, colors: colors)
-            }
-        }
-    }
-
-    static func effectSource(_ file: TelegramMediaFile, context: any AccountContextProtocol) -> QuickPreviewAnimationLayer.Load? {
-        guard let effect = file.premiumEffect else { return nil }
-        let data = context.engine.resources.data(resource: EngineMediaResource(effect.resource)) |> filter { $0.isComplete } |> take(1)
-        return { size, scale, _ in
-            let key = LottieAnimationEntryKey(key: .bundle("_premium_\(file.fileId)"), size: size, backingScale: scale)
-            return data |> map { resource in
-                resource.read().map { LottieAnimation(compressed: $0, key: key, cachePurpose: .none, playPolicy: .loop) }
-            }
         }
     }
 }
 
-final class QuickPreviewAnimationLayer: LoomSlotArtwork {
-    typealias Load = (CGSize, Int, PlatformColor) -> Signal<LottieAnimation?, NoError>
+final class StickerPreviewFrames {
+    private let file: EmojiFrameRegistration?
+    private let animation: FrameSourceRegistration?
 
-    private let subscription = MetaDisposable()
-    private var source: Load
-    private var size: CGSize = .zero
-    private var scale = 0
-    private var textColor: PlatformColor?
-    private let player = LottieLayerPlayer(frame: .zero)
+    private var request: EmojiFirstFrameRequest?
+    private var revision = 0
+    var sticker: String? { source(still: false) }
+    func source(still: Bool) -> String? { file.map { $0.source(.loop, still: still) + ($0.tintable ? ":tint" : "") } }
 
-    init(load: @escaping Load) {
-        self.source = load
-        super.init(player.layer, playsMedia: false)
+    func sample(_ name: String, revision: Int, screen: LoomScreenController?) {
+        guard revision > 0, self.revision != revision, let screen, let file else { return }
+        self.revision = revision
+        request = EmojiFrames.firstFrame(key: file.key, size: CGSize(width: 60, height: 60)) { [weak self, weak screen] image in
+            guard let image, let sample = stickerEditBadgeSample(PlatformImage(image)) else { return }
+            DispatchQueue.main.async {
+                guard self?.revision == revision else { return }
+                screen?.handle("editBadgeSample", [.string(name), .int(revision), sample])
+            }
+        }
     }
 
-    deinit { subscription.dispose() }
+    var effect: String? { animation.map { "frames:\($0.key):loop:keep" } }
 
-    func replaceSource(with load: @escaping Load) {
-        source = load
-        size = .zero
-    }
-
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        let scale = scale.animationScale
-        let tint = PlatformColor(theme.color(nil, default: "text"))
-        guard size.width > 0, size.height > 0, size != self.size || scale != self.scale || tint != self.textColor else { return }
-        self.size = size
-        self.scale = scale
-        self.textColor = tint
-        player.resize(size)
-        subscription.set((source(size, scale, tint) |> deliverOnMainQueue).start(next: { [player] animation in
-            player.set(animation, saveContext: animation != nil && player.animation?.backingScale != scale)
-        }))
+    init(_ sticker: TelegramMediaFile, context: any AccountContextProtocol) {
+        file = EmojiFrames.register(file: sticker, context: context)
+        animation = sticker.premiumEffect.flatMap { thumbnail in
+            let descriptor = FrameSourceDescriptor(contentId: "sticker-effect/\(sticker.fileId.id)")
+            return FrameSource.shared?.register(descriptor) { [engine = context.engine] deliver in
+                let group = DisposableSet()
+                let reference = sticker.packFileReference
+                group.add(engine.resources.fetch(reference: reference.stickerResourceReference(thumbnail.resource),
+                                                  userLocation: reference.userLocation, userContentType: reference.userContentType).start())
+                group.add((engine.resources.data(resource: EngineMediaResource(thumbnail.resource))
+                    |> filter(\.isComplete) |> take(1) |> deliverOn(resourcesQueue)).start(next: { resource in
+                        deliver(resource.read().map { FrameSourceLoaded(data: $0) })
+                    }))
+                return group.dispose
+            }
+        }
     }
 }

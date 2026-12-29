@@ -69,7 +69,7 @@ final class ChatLoomDrawnRichTests: XCTestCase {
         XCTAssertEqual(ChatLoomDrawnRichTextContent.videoArgument(3, square: false, round: false), "video.3.0")
         XCTAssertEqual(ChatLoomDrawnRichTextContent.videoArgument(3, square: true, round: false), "video.3.1")
         XCTAssertEqual(ChatLoomDrawnRichTextContent.videoArgument(3, square: true, round: true), "video.3.2")
-        XCTAssertTrue(ChatLoomDrawnRich.hostsLayer("chatrich:3:rt:sticker.2"))
+        XCTAssertFalse(ChatLoomDrawnRich.hostsLayer("chatrich:3:rt:sticker.2"))
         XCTAssertTrue(ChatLoomDrawnRich.hostsLayer("chatrich:5:rt:video.3.2"))
         XCTAssertFalse(ChatLoomDrawnRich.hostsLayer("chatrich:5:rt:m.3.0.0.0."))
         XCTAssertFalse(ChatLoomDrawnRich.hostsLayer("chatrich:3:rt:model.2"))

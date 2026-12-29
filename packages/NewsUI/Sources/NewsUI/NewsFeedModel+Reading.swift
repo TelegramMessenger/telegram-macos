@@ -33,7 +33,7 @@ extension NewsFeedModel {
 
     func trackAddedReading(activity: Bool = false) {
         trackNewsReading(activity: activity)
-        guard isShown, isAttached, searchLink == nil, !addedAwaitingReposition, !FastSettings.newsSkipReadHistory, let feed = addedFeed,
+        guard isShown, isAttached, searchLink == nil, !addedAwaitingReposition, !DeviceSettings.newsSkipReadHistory, let feed = addedFeed,
               windowActivity.isReading, stateValue.with(\.tab) == .added else { return }
         let tableView = visibleReaderList ?? addedList.feed
         let viewport = visibleViewport(of: tableView).insetBy(dx: 0, dy: -0.5)

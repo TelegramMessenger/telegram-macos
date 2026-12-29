@@ -192,7 +192,7 @@ struct ChatLoomDrawnService {
             return true
         }
         guard collect(layers, at: .zero) else { return .unsupported }
-        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
+        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: owner.images, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost) { admitted in
             let cost = admitted.cost
 
@@ -229,7 +229,13 @@ struct ChatLoomDrawnService {
                         let item = owner.rowItem?(key)
                         let id = "asset.\(asset.rawValue)"
                         if asset == .topicIcon, let row = item as? ChatLoomHistoryTopicItem {
-                            let source = Self.topicIconSource(row, key: key, color: row.color, assets: owner.serviceAssets)
+                            let file = ChatLoomDrawnServiceAssets.topic(row)?.info.icon
+                            let source: Value
+                            if let file, file != 0, let name = owner.images.frameSource(file, file: nil, playback: .still) {
+                                source = .record(["frames": .string(name), "ink": .string(ChatLoomTextBubble.color(row.color))])
+                            } else {
+                                source = Self.topicIconSource(row, key: key, color: row.color, assets: owner.serviceAssets)
+                            }
                             values.append(layer("topicIcon", rect, source: source, key: id))
                         } else {
                             let name = ChatLoomDrawnServiceAssets.name(asset, key: key, item: item)

@@ -173,6 +173,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private var foundFrame = EmojiesFrame()
     private var hostItems: [EngineMedia.Id: EmojiesItem] = [:]
     private var segments: Value?
+    private let pickerFrames = PickerFrames()
     private let fileResolver = EmojiesFileResolver(capacity: 384)
     private var cachedTheme: TelegramPresentationTheme { presentation ?? theme }
     private var loadsReactionPacksFirst: Bool { rules.reactionsFirst }
@@ -199,7 +200,10 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         if !popupMaterial.isEmpty { panel.carryReactions = { [weak self] in self?.carryReactions($0) ?? [:] } }
         screen.state["width"] = popupMaterial.isEmpty ? 350 : 320
         screen.state["popoverBackground"] = glassSurface ? "clear" : ""
-        let libraries = LoomLibraries([LoomTelegramLibraries.emojiPanel])
+        let libraries = LoomLibraries([LoomTelegramLibraries.emojiPanel, LoomTelegramLibraries.app])
+        LoomListCommand.content(libraries) { [weak self] key, _, _ in
+            self?.mediaSource(key).map(Value.string) ?? .null
+        }
         LoomEmojiCommand.install(libraries, time: { PlatformClock.now }, controlClick: {
             Platform.current.input.currentEvent?.modifiers.contains(.control) == true
         }, selection: subscribeSelection, perform: apply)
@@ -506,6 +510,37 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         }
     }
 
+    private func mediaSource(_ key: String) -> String? {
+        guard let spec = mediaSpec(for: key) else { return nil }
+        let plan = playbackPlans[context.isLite(.emoji) ? 1 : 0]
+        let mode = plan.standard.frameMode()
+        switch spec.kind {
+        case let .file(file, single):
+            return pickerFrames.source(key, mode: single ? "still" : mode) { EmojiFrames.register(file: file, context: context) }
+        case let .emojiId(id, single):
+            return pickerFrames.source(key, mode: single ? "still" : mode) { EmojiFrames.register(fileId: id, context: context) }
+        case let .categoryId(id):
+            return pickerFrames.source(key, mode: mode == "still" ? "still:end=last" : "once:end=last") {
+                EmojiFrames.register(fileId: id, context: context, explicitColor: (presentation ?? theme).colors.grayIcon)
+            }
+        case let .item(item, _):
+            return pickerFrames.source(key, mode: mode) {
+                EmojiFrames.register(fileId: item.fileId.id, file: fileResolver.file(for: item), context: context, resolveFile: { [weak self] _ in
+                    Signal { subscriber in
+                        guard let self else {
+                            subscriber.putCompletion()
+                            return EmptyDisposable
+                        }
+                        return self.fileResolver.resolve(item) { file in
+                            subscriber.putNext(file)
+                            subscriber.putCompletion()
+                        } ?? EmptyDisposable
+                    } |> runOn(.mainQueue())
+                })
+            }
+        }
+    }
+
     func mediaFile(for key: String) -> TelegramMediaFile? {
         guard let spec = mediaSpec(for: key) else { return nil }
         switch spec.kind {
@@ -568,7 +603,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         #if DEBUG
         hostedCreates &+= 1
         #endif
-        let layer = EmojiesHostedLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, resolver: fileResolver, spec: spec, playback: playback)
+        let layer = EmojiesHostedLayer(account: context.account, resolver: fileResolver, spec: spec, playback: playback)
         if let size = element.mountedSize, let view {
             layer.updateSlot(element, size: size, theme: view.theme)
         }
@@ -927,7 +962,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         }
         let expirationDate: Int32? = peer?.emojiStatus?.expirationDate
         frame.fields["previewBudget"] = .int(budget)
-        frame.fields["categories"] = categories?.pickerRows ?? []
+        frame.fields["categories"] = categories?.pickerRows() ?? []
         frame.fields["messageEffects"] = .list((effects?.messageEffects ?? []).map { effect in
             ["hasAnimation": .bool(effect.effectAnimation != nil), "item": frame.add(EmojiesItem(file: effect.effectSticker._parse()))]
         })
@@ -957,6 +992,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         frame = EmojiesFrame()
         foundFrame = EmojiesFrame()
         hostItems = [:]
+        pickerFrames.reset()
         fileResolver.reset()
         hostedPool = [:]
         hostedPoolOrder = []
@@ -1090,7 +1126,6 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
         return container
     }
     private let account: Account
-    private let inlinePacksContext: InlineStickersContext
     private let resolver: EmojiesFileResolver
     private let spec: EmojiesMediaSpec
     let playback: EmojiesPlayback
@@ -1119,9 +1154,8 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
         }
     }
 
-    init(account: Account, inlinePacksContext: InlineStickersContext, resolver: EmojiesFileResolver, spec: EmojiesMediaSpec, playback: EmojiesPlayback) {
+    init(account: Account, resolver: EmojiesFileResolver, spec: EmojiesMediaSpec, playback: EmojiesPlayback) {
         self.account = account
-        self.inlinePacksContext = inlinePacksContext
         self.resolver = resolver
         self.spec = spec
         self.playback = playback
@@ -1211,47 +1245,24 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
         stars = nil
         fetchDisposable.set(nil)
         let color = tint ?? LoomColor.black
-        switch spec.kind {
-        case let .file(file, singleFrame):
-            install(file: file, tint: color, singleFrame: singleFrame, collectible: false, size: size)
-        case let .item(item, collectible):
-            if let file = previousFile ?? resolver.file(for: item) {
-                install(file: file, tint: color, singleFrame: false, collectible: collectible, size: size)
-            } else {
-                fetchDisposable.set(resolver.resolve(item) { [weak self] file in
-                    guard let self, self.lastSize == size, self.installedTint == tint, self.sticker == nil else { return }
-                    withoutLayerActions { self.install(file: file, tint: color, singleFrame: false, collectible: collectible, size: size) }
-                })
-            }
-        case let .emojiId(fileId, singleFrame):
-            attach(InlineStickerItemLayer(
-                account: account,
-                inlinePacksContext: inlinePacksContext,
-                emoji: .init(fileId: fileId, file: nil, emoji: ""),
-                size: size,
-                playPolicy: singleFrame ? playback.singleFrame : playback.standard,
-                tint: color
-            ), size: size)
-        case let .categoryId(fileId):
-            attach(InlineStickerItemLayer(
-                account: account,
-                inlinePacksContext: inlinePacksContext,
-                emoji: .init(fileId: fileId, file: nil, emoji: ""),
-                size: size,
-                playPolicy: playback.category,
-                getColors: { _ in [LottieColor(keyPath: "", cgColor: color)] },
-                ignorePreview: true
-            ), size: size)
+        guard case let .item(item, collectible) = spec.kind else { return }
+        if let file = previousFile ?? resolver.file(for: item) {
+            install(file: file, tint: color, collectible: collectible, size: size)
+        } else {
+            fetchDisposable.set(resolver.resolve(item) { [weak self] file in
+                guard let self, self.lastSize == size, self.installedTint == tint, self.sticker == nil else { return }
+                withoutLayerActions { self.install(file: file, tint: color, collectible: collectible, size: size) }
+            })
         }
     }
 
-    private func install(file: TelegramMediaFile, tint: LoomColor, singleFrame: Bool, collectible: Bool, size: CGSize) {
+    private func install(file: TelegramMediaFile, tint: LoomColor, collectible: Bool, size: CGSize) {
         let collectibleColor = collectible ? tint : nil
         let current = InlineStickerItemLayer(
             account: account,
             file: file,
             size: size,
-            playPolicy: singleFrame ? playback.singleFrame : playback.standard,
+            playPolicy: playback.standard,
             tint: tint,
             uniqueStarTint: collectibleColor,
             fetchMode: .whileVisible

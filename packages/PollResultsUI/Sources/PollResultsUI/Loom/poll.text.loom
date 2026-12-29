@@ -20,6 +20,14 @@ func remapEntity(item, total, dropped) {
 
 func remapEntities(entities, total, dropped) = filter(map(entities ?? [], item => remapEntity(item, total, dropped)), item => item != nil)
 
+func trimmedInput(text, entities) {
+    let kept = trim(text)
+    let lead = kept == "" ? 0 : utf16(substring(text, 0, indexOf(text, kept)))
+    let end = lead + utf16(kept)
+    return kept == text ? ["text": text, "entities": entities]
+        : ["text": kept, "entities": remapEntities(entities, utf16(text), [["pos": 0, "len": lead], ["pos": end, "len": utf16(text) - end]])]
+}
+
 func singleLineStep(acc, ch) {
     let u = utf16(ch)
     return isNewlineGrapheme(ch)

@@ -7,16 +7,11 @@ import TelegramContext
 import TelegramUtils
 
 public final class LoomPeerStatusBadge {
-    private static let document: Document? = {
-        guard let url = Bundle.module.url(forResource: "peer.status.badge", withExtension: "loomb", subdirectory: "Loom"),
-              let data = try? Data(contentsOf: url) else { return nil }
-        return try? Document(data: data, limits: .bundled)
-    }()
+    private static let document = bundledStatusDocument("peer.status.badge")
 
     public let view: LoomView
     let status = PremiumStatusLayer()
     private var published: (size: CGSize, label: String)?
-    var onSize: ((CGSize) -> Void)?
 
     public convenience init?(context: LoomUIContext) {
         self.init(theme: context.theme, localize: context.localize)
@@ -52,7 +47,6 @@ public final class LoomPeerStatusBadge {
                                                       "label": .string(label)])))
             view.updateNow()
         }
-        onSize?(size)
     }
 }
 

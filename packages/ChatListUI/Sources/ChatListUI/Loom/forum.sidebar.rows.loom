@@ -76,7 +76,7 @@ component ForumTitleLine(chat, active) {
     HStack(spacing: 0, alignment: .center) {
         if chat.secret { Icon(name: active ? "icon.chatListSecretActive" : "icon.chatListSecret").margin(trailing: 2) }
         ChatListText(text: chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, role: .title, active: active, ink: chat.secret ? "green" : "text").lineLimit(1)
-        if status != "" { Media(active ? status + ":selected" : status).frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
+        if status != "" { TintedMedia(name: status, ink: active ? "listSelectionText" : "accent").frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
         else if mark != "" { Icon(name: active ? mark + "Active" : mark).margin(leading: 3).offset(x: mark == "icon.peerVerified" ? -1 : 0) }
         if chat.muted { Icon(name: active ? "icon.chatListMutedActive" : "icon.chatListMuted").margin(leading: 4) }
         if chat.monoforum {
@@ -176,7 +176,7 @@ component ForumRingAvatar(chat, active = false, size = 50) {
 }
 
 component ForumTopicIcon(chat, active) {
-    TopicIconMedia(name: "chatlist-topic:" + (active ? "1" : "0") + chat.topicIcon, active: active)
+    TopicIconMedia(name: rowFields.topicSource(chat, active), active: active)
 }
 
 component ForumAvatarMarks(chat, active) {

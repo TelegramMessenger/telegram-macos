@@ -45,7 +45,6 @@ let messageMenuLayout = 0
 let compactPlayer = 0
 let chatDateCalendar = 0
 let datePillFullWidth = 0
-let messageShareAlways = 0
 let folderSettingsLayout = 0
 let proxySettingsLayout = 0
 let languagePackLayout = 0
@@ -53,10 +52,6 @@ let accountInfoLayout = 0
 let dataStorageLayout = 0
 let notificationSettingsLayout = 0
 let mediaSendDialog = 0
-let chatThemePanelHeight = 230
-let chatThemePreviewWidth = 70
-let chatThemePreviewHeight = 80
-let storyStripTitleSize = 10
 component Screen() {
     ScrollView { VStack(spacing: 0, alignment: .leading) { content; Spacer().frame(height: 20) } }.background(.background).fillHeight()
 }
@@ -218,9 +213,6 @@ type PageSection { id: string?, header: string?, footer: string?, rows: [PageRow
 func previousSection(sections, index) = last(filter(slice(sections, 0, index), x => x.hidden != true))
 component SettingsPage(sections: [PageSection], ready = true, gap = sectionGap, table = false) {
     SettingsScreen { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: gap, table: table, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
-}
-component FormPage(sections: [PageSection], ready = true) {
-    Screen { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
 }
 component FillFormPage(sections: [PageSection], ready = true, bottom = 20) {
     FillScreen(bottom: bottom) { VStack(spacing: 0, alignment: .leading) { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } } }
@@ -1562,9 +1554,6 @@ component BarTitle(title, status = "", height = 64) {
         Text(title).font(.row).fontWeight("medium").color(.text).lineLimit(1).padding(bottom: 2)
         if status != "" { Text(status).font(.body).color(.secondary).lineLimit(1) }
     }.pixelCenter().frame(height: height).fillWidth()
-}
-component GlassButton(image, size = 40, width = 0, height = 0, tint = nil, tintAlpha = nil, appearance = nil, interactive = true, enabled = true) {
-    ImageButton(image: image, width: width > 0 ? width : size, height: height > 0 ? height : size, enabled: enabled, hardImage: true).glass(radius: 999, tint: tint, tintAlpha: tintAlpha, appearance: appearance, interactive: interactive)
 }
 component BarBack(image = "icon.navigationBack", glass = true) { BarImageButton(image: image, glass: glass) }
 component BarImageButton(image, glass = true, enabled = true, tint = nil) {
@@ -2971,10 +2960,8 @@ component ModalChromeHeader(header, height, titleOpacity) {
     }.frame(height: height).fillWidth().id("modal.header")
 }
 func folderDisplayPath(path) = regexMatches(path ?? "", "^([A-Za-z]:[/\\\\]|//)") ? replace(path, "/", "\\") : path
-
 func acceptInk(destructive) = destructive == true ? "redText" : "accentText"
 func plainInk(destructive) = destructive == true ? "redText" : "accent"
-
 component ModalChromeFooter(f, width, cancel = "") {
     ZStack(alignment: .topLeading) {
         Rect().frame(height: f.height).fillWidth().background(f.flowsBehind ? "clear" : (f.layout == "single" ? "listBackground" : "background")).onTap {}.accessibility(role: "none")
@@ -4010,129 +3997,6 @@ component ProfileBioFrame(remaining) {
         Text(str(remaining)).color(remaining < 0 ? "red" : "secondary")
     }.padding(h: 14, v: 12).fillWidth()
 }
-component ContentCard(width = 0, height = 0, targeted = false, standalone = false, fill = "card", radius = 20, variant = "list") {
-    if variant == "widget" {
-        ZStack(alignment: .topLeading) { content }.frame(width: 320, height: 320).glass(radius: 20, shadow: true, border: true, tintAlpha: 1, forceBlur: true)
-    } else if variant == "code" {
-        ZStack { content }.frame(width: 240, height: 240).background("#ffffff").cornerRadius(16, curve: "continuous")
-    } else if variant == "preview" {
-        ZStack(alignment: .topLeading) { content }.frame(width: 220).background("#ffffff33").cornerRadius(24, curve: "continuous")
-    } else if variant == "pressable" {
-        ZStack { content }.background("card").pressColor("highlight")
-    } else if variant == "dropTarget" {
-        ZStack {
-            content
-        }.fillWidth().fillHeight().background(.card).cornerRadius(18)
-            .border(targeted ? "accent" : "separator", 2)
-    } else if variant == "dialog" {
-        ZStack { content }.frame(width: width, height: height).background("listBackground").cornerRadius(7).clip()
-    } else if variant == "translation" {
-        Surface(role: "card", shape: "card") { content }.corners(standalone ? ["curve": "drawn"] : nil).clip().fillWidth()
-    } else if variant == "editorPanel" {
-        ZStack(alignment: .topLeading) { content }
-            .background("#060606f0").cornerRadius(16).clip()
-    } else if variant == "bottomColumn" {
-        VStack(spacing: 0) {
-            content
-        }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20)
-    } else if variant == "outlined" {
-        VStack(spacing: 0) {
-            content
-        }.background(.card).cornerRadius(10, curve: "continuous").border(.separator, 1)
-    } else if variant == "similarChannel" {
-        ZStack(alignment: .bottomLeading) { content }.background(.card).cornerRadius(standalone ? 20 : 0).clip()
-    } else if variant == "shortcutCapture" {
-        Card { content }.shadow(color: .red, radius: 3, x: 0, y: 0, opacity: targeted ? 1 : 0)
-    } else if variant == "storyGrid" {
-        VStack(spacing: 0) { content }.frame(width: width).background(fill).cornerRadius(radius).clip()
-    } else if variant == "searchFill" {
-        Rect().frame(width: width, height: height).fill(fill).cornerRadius(radius, curve: "continuous")
-    } else {
-        VStack(spacing: 0) { content }.background(.card).cornerRadius(12, curve: "continuous").clip()
-    }
-}
-component ContentPill(fill = "card", focused = false, selectable = false, width = 0, height = 0, title = "", variant = "track") {
-    if variant == "tinted" {
-        ZStack(alignment: .topLeading) { content }.background(fill).cornerRadius(999, curve: "continuous")
-    } else if variant == "overlay" {
-        HStack(spacing: 0) {
-            content
-        }.pixelCenter("round").padding(h: 10).frame(height: 30).backdrop(material: "ultraDark").cornerRadius(15)
-    } else if variant == "search" {
-        ZStack { content }.background(.card).cornerRadius(15, curve: "continuous").border(.separator, 1, opacity: 0.75)
-    } else if variant == "chatSearch" {
-        Surface(role: .highlight, shape: .capsule) {}
-    } else if variant == "sidebarSearch" {
-        ZStack {
-            Rect().fillWidth().fillHeight().background("secondary@0.14").cornerRadius(15)
-            content
-        }
-    } else if variant == "recipient" {
-        HStack(spacing: 0) { content }.frame(height: 26).pixelCenter("round").background(selectable ? color(.accent, opacity: 0.2) : .track)
-            .cornerRadius(12.5, curve: "continuous")
-    } else if variant == "badge" {
-        ZStack {
-            content
-        }.frame(width: width, height: height)
-            .background(.accent, opacity: 0.2)
-            .cornerRadius(height / 2)
-    } else if variant == "savedSearch" {
-        HStack(spacing: 0, alignment: .center) {
-            Label(text: title, role: .textBold, tone: .onAccent).lineLimit(1)
-        }.padding(h: 18).frame(height: 36)
-            .glass(radius: 18, tint: .accent, tintAlpha: 0.88, interactive: true)
-    } else if variant == "connection" {
-        ZStack(alignment: .topLeading) { content }.frame(width: width, height: 40, alignment: .topLeading)
-            .glass(radius: 20, tintAlpha: 0.5, shadow: true, border: true)
-    } else if variant == "undo" {
-        ZStack(alignment: .center) {
-            content
-        }.fillWidth().frame(height: 44).cornerRadius(10).backdrop(material: "ultraDark")
-    } else if variant == "selection" {
-        ZStack { content }.glass(radius: 20, tint: fill == nil ? "background@0.4" : fill.background + [0.4], shadow: true, border: true)
-    } else if variant == "pickerBadge" {
-        ZStack { content }.background("accent@0.6").mask("capsule")
-    } else if variant == "boostLevel" {
-        ZStack(alignment: .leading) { content }.frame(width: width, height: 20)
-            .gradient(colors: ["#9076FF", "#B86DEA"], angle: 0).cornerRadius(4)
-    } else if variant == "banner" {
-        HStack(spacing: 0) {
-            Label(text: title, role: .textMedium, tone: .onAccent).lineLimit(1)
-            Spacer()
-        }.padding(horizontal: 20).fillWidth().frame(height: 35).background(.accent).cornerRadius(999).clip()
-            .accessibility(title, role: "button")
-    } else if variant == "topSenders" {
-        ZStack {
-            ZStack {
-                Label(text: l10n("Stars.ReactScreen.TopSenders"), role: .textMedium, tone: .onColor).offset(x: 0.25)
-            }.pixelCenter("round").padding(h: 10).frame(height: 36).gradient(colors: fill, angle: 0).cornerRadius(18, curve: "continuous").clip()
-        }.padding(h: 10).background(.card)
-    } else if variant == "action" {
-        HStack(spacing: 0) { content }.padding(horizontal: 14, vertical: 0).frame(height: 36).glass(radius: 999, appearance: "dark", interactive: true)
-    } else {
-        HStack(spacing: 10) { content }.background(.track).cornerRadius(12.5, curve: "continuous")
-    }
-}
-component TileBorderProgress(width = 80, height = 55, radius = 10, reduceMotion = false, variant = "tile") {
-    let w = width - 2
-    let h = height - 2
-    let r = clamp(radius - 1, 0, min(w, h) / 2)
-    let c = r * 0.448
-    let length = 2 * (w + h) - 1.7168 * r
-    let outline = "M\(r) 0 H\(w - r) C\(w - c) 0 \(w) \(c) \(w) \(r) V\(h - r) C\(w) \(h - c) \(w - c) \(h) \(w - r) \(h) H\(r) C\(c) \(h) 0 \(h - c) 0 \(h - r) V\(r) C0 \(c) \(c) 0 \(r) 0 Z"
-    ZStack {
-        Path(outline).border(color(.accent, 0.24), 2).frame(width: w, height: h)
-        Path(outline).border(.accent, 2).lineCap("round").dash([length * 0.32, length * 0.68]).frame(width: w, height: h)
-            .keyframes(lineDashPhase: reduceMotion ? [] : [0, -length], duration: 1.1, repeat: true, curve: "linear")
-    }.frame(width: width, height: height).margin(leading: variant == "themeCard" ? 10 : 0).hitThrough().accessibility(role: "none")
-}
-component MediaDuration(text, live = false, smooth = false, kind = "tile", variant = "standard") {
-    Text(text).font(size: 10).color(.white).lineLimit(1).smoothFonts(smooth)
-        .padding(leading: 6, trailing: 6, top: kind == "search" || smooth ? 4 : 3.5, bottom: kind == "search" || smooth ? 2 : 2.5).background(.black, opacity: 0.6)
-        .cornerRadius(live ? 8 : (kind == "search" ? 10 : 9.5), curve: kind == "search" ? "continuous" : nil)
-        .margin(leading: variant == "grid" ? 5 : 0, top: variant == "grid" ? 5 : 0)
-}
-
 func storyRingModel(count, unseen, size, active, close, live, rounded, colors, lineWidth, seenWidth, spacing, loading, upload) {
     let pi = 3.141592653589793
     let total = max(0, floor(count ?? 0))
@@ -4174,7 +4038,6 @@ func storyRingModel(count, unseen, size, active, close, live, rounded, colors, l
         "circle": progressing ? "M\(c) \(c - pr)A\(pr) \(pr) 0 1 1 \(c) \(c + pr)A\(pr) \(pr) 0 1 1 \(c) \(c - pr)" : ""
     ]
 }
-
 component StoryRing(count, unseen, size = 40, active = nil, close = false, live = false, rounded = false, colors = nil,
                     lineWidth = 2, seenWidth = 1, spacing = 1, loading = false, upload = nil) {
     let r = storyRingModel(count, unseen, size, active, close, live, rounded, colors, lineWidth, seenWidth, spacing, loading, upload)
@@ -4216,4 +4079,15 @@ component StoryRing(count, unseen, size = 40, active = nil, close = false, live 
             }
         }
     }.frame(width: size, height: size)
+}
+component BoxButton(title, color = "accent", enabled = true) {
+    TextButton(title: title, size: 14, weight: "semibold", color: enabled ? color : color + "@0.5", hover: color + "@0.08", highlight: color + "@0.14", radius: 4, height: 34, padH: 15, enabled: enabled)
+}
+func messageEmojiSource(e, rm) = "frames:\(e.k):\(rm ? "still" : e.m)"
+component MessageEmojiFrames(s, x = 0, y = 0, m = null, above = false) {
+    for e, i in s[0].em ?? [] key i {
+        let source = "frames:" + e.k + ":" + e.m + ":rate=30" + (e.c ? ":tint" : "")
+        Media(source).color(e.c ?? "text").frame(width: e.w, height: e.h)
+            .offset(x: x + e.x, y: y + e.y).animation(m).hitThrough().accessibility(role: "none").aboveNatives(above)
+    }
 }

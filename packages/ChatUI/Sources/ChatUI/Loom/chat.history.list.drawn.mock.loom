@@ -93,3 +93,19 @@ scenario "unavailable" {
     library("app.rowData", ["value": nil])
     state(rows: [["k": 1, "h": 44, "r": 0]])
 }
+
+scenario "inline-emoji" {
+    width(360)
+    height(160)
+    library("app.rowData", ["value": ["list": true, "tx": 20, "ty": 12, "text": [["text": "Hi 😀😀", "size": 13, "color": "text"]],
+        "tf": ["em": [
+            ["k": "fs_aaa", "m": "loop", "c": "#112233", "x": 18, "y": 1, "w": 18, "h": 18, "id": "em0"],
+            ["k": "fs_aaa", "m": "loop", "c": "#112233", "x": 38, "y": 1, "w": 18, "h": 18, "id": "em1"],
+            ["k": "fs_unk", "m": "loop", "p": true, "x": 58, "y": 1, "w": 18, "h": 18, "id": "em2"]
+        ]],
+        "blocks": [["s": [["text": "Quoted 😀", "size": 13, "color": "text"]], "x": 28, "y": 44,
+            "f": ["k": "q0", "block": "b0", "w": 212, "h": 40, "r": 0, "ink": "accent", "shown": false,
+                "em": [["k": "fs_bbb", "m": "loop", "x": 52, "y": 2, "w": 18, "h": 18, "id": "qem0"]]]]],
+        "dx": 316, "dy": 112, "time": [["text": "14:30", "size": 11, "color": "grayText"]]]])
+    state(rows: [["k": 1, "h": 140, "r": 0]])
+}

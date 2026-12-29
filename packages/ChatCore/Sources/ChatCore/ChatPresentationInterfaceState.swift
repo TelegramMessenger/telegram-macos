@@ -801,7 +801,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public init(chatLocation: ChatLocation, chatMode: ChatMode) {
         self.interfaceState = ChatInterfaceState()
         self.searchMode = .init(inSearch: false)
-        self.isEmojiSection = FastSettings.entertainmentState == .emoji
+        self.isEmojiSection = DeviceSettings.entertainmentState == .emoji
         self.chatLocation = chatLocation
         self.chatMode = chatMode
         self.canInvokeBasicActions = (delete: false, forward: false)

@@ -28,3 +28,23 @@ fn counts_that_promise_more_than_there_is_are_refused() {
     body.extend_from_slice(&u32::MAX.to_be_bytes());
     assert_eq!(Request::decode(Operation::Render, &body), None);
 }
+
+#[test]
+fn open_reply_is_28_bytes_with_dimensions_and_rejects_20_byte_legacy_and_draw_ops() {
+    use telegram_lottie_request::*;
+    let mut legacy = 1_i64.to_be_bytes().to_vec();
+    for v in [0_i32, 30, 30] {
+        legacy.extend_from_slice(&v.to_be_bytes());
+    }
+    assert_eq!(legacy.len(), 20);
+    assert_eq!(OpenReply::decode(&legacy), None);
+
+    let mut modern = legacy;
+    for v in [512_i32, 256] {
+        modern.extend_from_slice(&v.to_be_bytes());
+    }
+    assert_eq!(modern.len(), 28);
+    assert!(OpenReply::decode(&modern).is_some());
+    assert_eq!(Operation::from_raw(5), None);
+    assert_eq!(Operation::from_raw(6), None);
+}

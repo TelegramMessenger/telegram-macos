@@ -35,6 +35,7 @@ final class MiniAppPageTests: WebPageTestCase {
     }
 
     private func open(sameOrigin: Bool = false, simple: Bool = false, store: PlatformWebStore = .shared, serve: Bool = true) throws {
+        if context.offline == nil { try openAccount() }
         let data = WebpageModalBotData(bot: .user(bot), buttonText: "", keepAliveSignal: nil, sameOrigin: sameOrigin)
         let surface = try XCTUnwrap(WebpageSurface.make(context: context, url: launch, title: "Shop", requestData: simple ? .simple(url: launch, botdata: data, source: .generic) : .normal(url: launch, botdata: data), browser: link(), store: { store }))
         page = surface.page
@@ -245,7 +246,7 @@ final class MiniAppPageTests: WebPageTestCase {
         XCTAssertEqual(ask(.camera).value, .allow)
         XCTAssertEqual(ask(.cameraAndMicrophone).value, .deny)
         XCTAssertEqual(questions.count, 2)
-        FastSettings.allowBotAccessTo(1, peerId: bot.id, accountId: context.peerId)
+        AccountPreferences(context.account.id.int64).allowBotAccessTo(1, peerId: bot.id, accountId: context.peerId)
         XCTAssertEqual(ask(.microphone).value, .allow)
     }
 
