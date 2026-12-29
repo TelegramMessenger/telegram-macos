@@ -458,8 +458,14 @@ def check_package(output, programs):
             if not internal_library_folder(output, path, folder):
                 sys.exit(f"{name} looks for libraries in {folder}, which is outside the package")
     environment = {name: value for name, value in os.environ.items() if name not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
+    environment["LC_ALL"] = "C"
     for program in programs:
-        for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
+        checked = run("ldd", "-r", output / program, capture_output=True, text=True, env=environment)
+        lines = checked.stdout.splitlines()
+        for line in (*lines, *checked.stderr.splitlines()):
+            if re.fullmatch(r"(?:undefined symbol: .+\s+\(.+\)|.+: version [`'][^']+' not found \(required by .+\))", line.strip()):
+                sys.exit(f"{program} has unresolved library symbols: {line.strip()}")
+        for line in lines:
             name, arrow, found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", line.strip()).partition(" => ")
             if not arrow:
                 found = name
