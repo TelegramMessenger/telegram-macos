@@ -59,41 +59,34 @@ public struct LoomCaptionContent {
         source = caption
         let segments = CaptionSegments(caption)
         text = segments.text
-        let runs = segments.runs
-        self.runs = runs
+        runs = segments.runs
         marks = segments.occurrences(.embedded).map { Marker(range: $0.range, value: $0.value) }
         let quoted = segments.occurrences(.quote).compactMap { item in (item.value as? TextViewBlockQuoteData).map { (range: item.range, data: $0) } }
         quotes = quoted.map(\.range)
         blockData = quoted.map(\.data)
-        blocks = quoted.map { Self.block($0.data, range: $0.range) }
+        blocks = quoted.map { item in
+            let header = item.data.header.map { CGSize(width: $0.size.width, height: 20) } ?? .zero
+            return .init(range: item.range, padding: item.data.space, trailingInset: 20, headerSize: header)
+        }
         spoilers = segments.occurrences(.spoiler).map(\.range)
         formattedDates = segments.occurrences(.formattedDate).compactMap { item in (item.value as? TextViewFormattedDateData).map { (item.range, $0) } }
         let source = text as NSString
-        var links: [Link] = []
-        var hitLinks: [(range: NSRange, target: String)] = []
-        var linkIds: [Int: String] = [:]
-        for item in segments.occurrences(.link) {
-            let identifier = String(links.count)
-            links.append(Link(range: item.range, value: item.value))
-            for (index, run) in runs.enumerated() {
-                guard let hit = run.range.intersection(item.range), hit.length > 0 else { continue }
-                hitLinks.append((hit, identifier))
-                linkIds[index] = identifier
-            }
-        }
+        let links = segments.occurrences(.link).map { Link(range: $0.range, value: $0.value) }
         self.links = links
-        self.hitLinks = hitLinks
+        var linkIndex = 0
+        var hitLinks: [(range: NSRange, target: String)] = []
         shaped = LoomCoreTextBackend.Label(spans: runs.enumerated().map { index, run in
             var span = LoomCoreTextBackend.Label.Span(source.substring(with: run.range), font: run.font, color: run.embedded ? .clear : run.ink, underline: run.underline)
-            span.link = linkIds[index]
+            while linkIndex < links.count && NSMaxRange(links[linkIndex].range) <= run.range.location { linkIndex += 1 }
+            if linkIndex < links.count, let hit = run.range.intersection(links[linkIndex].range), hit.length > 0 {
+                let identifier = String(linkIndex)
+                hitLinks.append((hit, identifier))
+                span.link = identifier
+            }
             span.identity = index
             return span
         }, color: nil)
-    }
-
-    private static func block(_ value: TextViewBlockQuoteData, range: NSRange) -> TextSystem.AttributedParagraphBlock {
-        let header = value.header.map { CGSize(width: $0.size.width, height: 20) } ?? .zero
-        return .init(range: range, padding: value.space, trailingInset: 20, headerSize: header)
+        self.hitLinks = hitLinks
     }
 
     public func measure(width: CGFloat, lineLimit: Int?, reserve: CGFloat = 0) -> TextSystem.AttributedParagraphShape {
@@ -102,9 +95,7 @@ public struct LoomCaptionContent {
 
     public func codeText(from firstLine: NSRange) -> String {
         var end = NSMaxRange(firstLine)
-        while let quote = quotes.first(where: { NSLocationInRange(end, $0) }) {
-            end = NSMaxRange(quote)
-        }
+        while let quote = quotes.first(where: { NSLocationInRange(end, $0) }) { end = NSMaxRange(quote) }
         return (text as NSString).substring(with: NSRange(location: firstLine.location, length: end - firstLine.location))
     }
 }
@@ -137,14 +128,12 @@ private struct CaptionSegments {
                           strikethrough: false, underline: false, embedded: false, customEmoji: false)]
             return
         }
-        var fonts: [LoomFont] = [], inks: [LoomColor] = []
-        func key<T: Equatable>(_ value: T?, in values: inout [T]) -> Int32 {
-            guard let value else { return -1 }
-            if let index = values.firstIndex(of: value) { return Int32(index) }
-            values.append(value)
-            return Int32(values.count - 1)
+        var fontIndex = 0, inkIndex = 0
+        var input = spans.enumerated().flatMap { index, span -> [Int32] in
+            if span.font != spans[fontIndex].font { fontIndex = index }
+            if span.color != spans[inkIndex].color { inkIndex = index }
+            return [Int32(span.text.utf16.count), Int32(fontIndex), Int32(inkIndex)]
         }
-        var input = spans.flatMap { [Int32($0.text.utf16.count), key($0.font, in: &fonts), key($0.color, in: &inks)] }
         let length = text.utf16.count
         var objects: [AnyObject] = []
         #if canImport(ObjectiveC)
