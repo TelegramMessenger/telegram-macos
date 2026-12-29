@@ -431,7 +431,6 @@ def run(entry, scratch, prefix):
         os.environ["LOOM_PORTABLE_WEBP"] = "1"
     package = ROOT / "packages" / entry["package"]
     with ExitStack() as cleanup:
-        # Reserve the package before touching its build or report, and keep it until the report is read.
         copy = sibling_keeping_relative_paths(package, cleanup)
         if entry.get("loom_media"):
             build_rust_library("core-xprojects/loom-media")
@@ -525,7 +524,7 @@ def main():
         targets, count, result = run(entry, scratch, options.prefix)
         failed |= result != "passed"
         lines.append(f"| {entry['suite']} | {', '.join(name for name in targets if name != entry['suite'])} | {count} | {time.time() - started:.0f} | {result} |")
-    if PLATFORM == "linux":
+    if sys.platform == "linux":
         lines += ["", "Prerequisites in this job:", ""]
         lines += [f"- {name}: {'available' if present else 'missing'}" for name, present in sandbox().items()]
     print("\n".join(lines))

@@ -276,8 +276,6 @@ class SuiteTests(unittest.TestCase):
             for path in entry["submodules"]:
                 self.assertIn(f"path = {path}\n", modules)
 
-
-
     def test_suite_names_are_unique(self):
         self.assertEqual(len({entry["suite"] for entry in tool.SUITES}), len(tool.SUITES))
 
