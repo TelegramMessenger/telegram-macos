@@ -131,11 +131,12 @@ themes = [theme() for _ in range(args.count)]
 data = ("\n".join(themes) + "\n").encode()
 swift = subprocess.run([swift_program], input=data, stdout=subprocess.PIPE, check=True).stdout.decode().split("\n")
 rust = subprocess.run([rust_program], input=data, stdout=subprocess.PIPE, check=True).stdout.decode().split("\n")
-assert len(swift) == len(rust) == len(themes) + 1, (len(swift), len(rust), len(themes))
+if not len(swift) == len(rust) == len(themes) + 1 or swift[-1] or rust[-1]:
+    raise SystemExit(f"answers: {len(themes)} inputs, Swift {len(swift) - 1}, Rust {len(rust) - 1} or incomplete last line")
 different = [index for index in range(len(themes)) if swift[index] != rust[index]]
 for index in different[:20]:
     print(themes[index], "\n  swift", swift[index], "\n  rust ", rust[index])
 print(f"{len(themes)} themes, {len(different)} differences")
-if args.record:
+if args.record and not different:
     (crate / "tests/swift.txt").write_text("".join(f"{themes[index]}|{swift[index]}\n" for index in range(60)), encoding="utf-8")
 raise SystemExit(bool(different))
