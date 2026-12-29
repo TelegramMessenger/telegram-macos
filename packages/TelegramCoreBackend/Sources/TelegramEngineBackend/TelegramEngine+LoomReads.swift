@@ -63,6 +63,32 @@ extension TelegramEngine {
         account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: max(2, count),
                                                                fixedCombinedReadStates: nil, tag: tag, appendMessagesFromTheSameGroup: false, orderStatistics: [])
     }
+    public func loomReadLiveEdge(peerId: PeerId, above newest: MessageIndex) -> Signal<[MessageHistoryEntry], NoError> {
+        account.postbox.transaction { transaction in
+            var entries: [MessageHistoryEntry] = []
+            for namespace in [Namespaces.Message.Cloud, Namespaces.Message.Local] {
+                transaction.scanTopMessages(peerId: peerId, namespace: namespace, limit: 32) { message in
+                    guard message.index > newest else { return false }
+                    entries.append(MessageHistoryEntry(message: message, isRead: false, location: nil, monthLocation: nil,
+                        attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false)))
+                    return true
+                }
+            }
+            return entries.sorted { $0.index < $1.index }
+        }
+    }
+    public func loomWriteFailedAlbum(_ id: MessageId, delete: Bool) -> Signal<[MessageId], NoError> {
+        account.postbox.transaction { transaction in
+            guard let message = transaction.getMessage(id), message.flags.contains(.Failed) else { return [] }
+            let group = message.groupingKey == nil ? [message] : transaction.getMessageGroup(id) ?? [message]
+            let ids = group.filter { $0.flags.contains(.Failed) }.map(\.id)
+            if delete { transaction.deleteMessages(ids, forEachMedia: { _ in }) }
+            return ids
+        }
+    }
+    public func loomReadItemCollectionItems(namespace: ItemCollectionId.Namespace, count: Int) -> Signal<[ItemCollectionItem], NoError> {
+        account.postbox.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [namespace], aroundIndex: nil, count: count) |> map { $0.entries.map(\.item) }
+    }
     public func loomReadRecentMessages(_ peerId: EnginePeer.Id, count: Int) -> Signal<[EngineMessage], NoError> {
         loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, count: count) |> map { view, _, _ in view.entries.map { EngineMessage($0.message) } }
     }

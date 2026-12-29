@@ -5,8 +5,8 @@ import Strings
 import ChatHistoryModel
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import InAppSettings
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramContext
 import TelegramMedia
@@ -15,7 +15,7 @@ import TextDetection
 import HiddenChats
 
 public extension AccountContextProtocol {
-    func inlineResults(bot: PeerId, chat: PeerId, query: String, offset: String = "") -> Signal<ChatContextResultCollection?, NoError> {
+    func inlineResults(bot: EnginePeer.Id, chat: EnginePeer.Id, query: String, offset: String = "") -> Signal<ChatContextResultCollection?, NoError> {
         engine.messages.requestChatContextResults(botId: bot, peerId: chat, query: query, offset: offset)
             |> map { $0?.results }
             |> `catch` { _ in .complete() }
@@ -29,13 +29,13 @@ public struct ChatInputCommand: Equatable {
 
 public enum ChatPresentationInputQueryResult: ValueEquatable {
     case hashtags(String, [String], EnginePeer?)
-    case mentions([Peer])
+    case mentions([EngineRawPeer])
     case commands([ChatInputCommand])
     case shortcut([ShortcutMessageList.Item], String)
     case stickers([FoundStickerItem])
     case emoji([String], [TelegramMediaFile], Bool)
-    case searchMessages(([Message], SearchMessagesState?, (SearchMessagesState?) -> Void), [Peer], String)
-    case contextRequestResult(Peer, ChatContextResultCollection?)
+    case searchMessages(([EngineRawMessage], SearchMessagesState?, (SearchMessagesState?) -> Void), [EngineRawPeer], String)
+    case contextRequestResult(EngineRawPeer, ChatContextResultCollection?)
     indirect case previous(ChatPresentationInputQueryResult)
 
     public func isValueEqual(to rhs: ChatPresentationInputQueryResult) -> Bool {
@@ -72,7 +72,7 @@ public func contextQueryResultStateForChatInterfacePresentationState(_ chatPrese
     }
 }
 
-private func recentEmojiSuggestions(emojis: [String], recentAnimated: [MediaId], animated: [TelegramMediaFile.Accessor]) -> (emojis: [String], animated: [TelegramMediaFile]) {
+private func recentEmojiSuggestions(emojis: [String], recentAnimated: [EngineMedia.Id], animated: [TelegramMediaFile.Accessor]) -> (emojis: [String], animated: [TelegramMediaFile]) {
     guard !recentAnimated.isEmpty, !animated.isEmpty else { return (emojis, []) }
     var replacedEmoji: [String] = [], selected: [TelegramMediaFile] = []
     selected.reserveCapacity(recentAnimated.count)
@@ -103,15 +103,15 @@ private func emojiQueryResult(_ inputQuery: ChatPresentationInputQuery, query: S
         return (inputQuery, forSearch && firstWord ? .single({ _ in nil }) |> then(suggestions) : suggestions)
     }
 
-    let animated = combineLatest(queue: resourcesQueue, context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: 200) |> map {
-        $0.entries.compactMap { $0.item as? StickerPackItem }.map { $0.file }
+    let animated = combineLatest(queue: resourcesQueue, context.engine.loomReadItemCollectionItems(namespace: Namespaces.ItemCollection.CloudEmojiPacks, count: 200) |> map {
+        $0.compactMap { $0 as? StickerPackItem }.map { $0.file }
     }, context.account.viewTracker.featuredEmojiPacks()) |> map {
         Array($0 + $1.lazy.flatMap { pack in pack.topItems.lazy.map { $0.file } }.prefix(400))
     }
     if firstWord {
         return emptyQueryResult
     }
-    return (inputQuery, combineLatest(recentUsedEmoji(postbox: context.account.postbox), animated) |> map { emojis, animated -> ChatContextQueryUpdate in
+    return (inputQuery, combineLatest((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.recentEmoji)) |> map { $0?.get(RecentUsedEmoji.self) ?? .defaultSettings } |> deliverOn(.concurrentDefaultQueue())), animated) |> map { emojis, animated -> ChatContextQueryUpdate in
         let suggestions = recentEmojiSuggestions(emojis: emojis.emojies, recentAnimated: emojis.animated, animated: animated)
         return { _ in .emoji(suggestions.emojis, suggestions.animated, firstWord) }
     })
@@ -126,15 +126,15 @@ private func queryReset(_ currentQuery: ChatPresentationInputQuery?, replacing i
     }
 }
 
-private func recentMentionParticipants(context: any AccountContextProtocol, peerId: PeerId, chatLocation: ChatLocation, query: String, includeOwnAccountFirst: Bool) -> Signal<[Peer], NoError> {
+private func recentMentionParticipants(context: any AccountContextProtocol, peerId: EnginePeer.Id, chatLocation: ChatLocation, query: String, includeOwnAccountFirst: Bool) -> Signal<[EngineRawPeer], NoError> {
     searchPeerMembers(context: context, peerId: peerId, chatLocation: chatLocation, query: query)
     |> take(1)
-    |> mapToSignal { participants -> Signal<[Peer], NoError> in
+    |> mapToSignal { participants -> Signal<[EngineRawPeer], NoError> in
         context.account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(.peer(peerId: peerId, threadId: chatLocation.threadId), count: 100, tag: nil, orderStatistics: [], additionalData: [])
         |> take(1)
         |> map { view in
             let allows = hiddenChatsMessageFilter(context, peerId: peerId)
-            let latestIds = view.0.entries.reversed().compactMap { entry -> PeerId? in
+            let latestIds = view.0.entries.reversed().compactMap { entry -> EnginePeer.Id? in
                 guard !(entry.message.extendedMedia is TelegramMediaAction), allows(entry.message) else { return nil }
                 return entry.message.author?.id
             }
@@ -157,7 +157,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
         
     case let .stickers(query):
         
-        return (inputQuery, stickerSettings(postbox: context.account.postbox) |> take(1)
+        return (inputQuery, context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.stickerSettings)) |> map { $0?.get(StickerSettings.self) ?? .defaultSettings } |> take(1)
         |> mapToSignal { stickerSettings -> Signal<[FoundStickerItem], NoError> in
                 let scope: SearchStickersScope = switch stickerSettings.emojiStickerSuggestionMode {
                 case .none: []
@@ -172,14 +172,14 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
         return emojiQueryResult(inputQuery, query: query, firstWord: firstWord, forSearch: false, context: context)
     case let .mention(query: query, includeRecent: includeRecent):
         if let global = chatPresentationInterfaceState.peer {
-            var inlineSignal: Signal<[(Peer, Double)], NoError> = .single([])
+            var inlineSignal: Signal<[(EngineRawPeer, Double)], NoError> = .single([])
             if includeRecent {
                 inlineSignal = combineLatest(context.engine.peers.recentlyUsedInlineBots() |> take(1), HiddenChatsContext.context(for: context.account).visibility |> take(1)) |> map { bots, visibility in
                     bots.filter { visibility.isVisible($0.0.id) }.map { ($0.0._asPeer(), $0.1) }
                 }
             }
             
-            var pairedSignal: Signal<Peer?, NoError> = .single(nil)
+            var pairedSignal: Signal<EngineRawPeer?, NoError> = .single(nil)
             if includeRecent, let signal = AppActions.perform(.chatAgentPairedInlineBot, context) {
                 pairedSignal = signal |> take(1)
             }
@@ -247,7 +247,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
         if case let .contextRequest(currentAddressName, currentContextQuery)? = currentQuery { previous = (currentAddressName, currentContextQuery) }
         let requestDelay = inlineRequestDelay(bot: addressName, query: query, after: previous, isFirst: currentQuery == nil)
         let contextBot = context.engine.peers.resolvePeerByName(name: addressName, referrer: nil)
-            |> mapToSignal { result -> Signal<Peer?, NoError> in
+            |> mapToSignal { result -> Signal<EngineRawPeer?, NoError> in
                 switch result {
                 case .progress:
                     return .never()
@@ -290,7 +290,7 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
 
         let peers = combineLatest(chatLocations.map { context.engine.loadedChatPeer($0.peerId) })
         
-        let selfPeer: Signal<[Peer], NoError> = includeSelf ? context.engine.loadedChatPeer(context.peerId) |> map { [$0] } : .single([])
+        let selfPeer: Signal<[EngineRawPeer], NoError> = includeSelf ? context.engine.loadedChatPeer(context.peerId) |> map { [$0] } : .single([])
 
         let result = combineLatest(participants, peers, selfPeer) |> map { participants, peers, selfPeer -> ChatContextQueryUpdate in
             let filteredParticipants = ComposerSuggestions.searchedMentions(members: participants, chats: peers.filter { $0.isSupergroup }, account: selfPeer.first, query: query,
@@ -373,7 +373,7 @@ public func urlPreviewStateForChatInterfacePresentationState(_ chatPresentationI
     }
 }
 
-private func hiddenChatsMessageFilter(_ context: any AccountContextProtocol, peerId: PeerId) -> (Message) -> Bool {
+private func hiddenChatsMessageFilter(_ context: any AccountContextProtocol, peerId: EnginePeer.Id) -> (EngineRawMessage) -> Bool {
     let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
     guard hiddenChatsContext.current.opensWithoutHistory(peerId) else { return { _ in true } }
     return { hiddenChatsContext.isVisibleWithoutHistory($0.id, timestamp: $0.timestamp, floor: .max) }
