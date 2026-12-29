@@ -19,3 +19,21 @@ test "Pinning a topic is offered with the right to manage topics, not the right 
     expect(count(where(rowMenu(["kind": "topic", "pinMessages": true, "manageTopics": false]), "title", "Pin")) == 0)
     expect(count(where(rowMenu(["kind": "topic", "pinMessages": false, "manageTopics": true]), "title", "Pin")) == 1)
 }
+
+test "a person in the direct messages of a channel is marked as read or unread and is not pinned" {
+    expect(rowMenu(["peerId": true, "saved": true, "root": true, "direct": true, "folders": [], "unread": true])[0].title == "Mark As Read" && rowMenu(["peerId": true, "saved": true, "root": true, "direct": true, "folders": [], "unread": true])[0].id[0] == "read")
+    expect(rowMenu(["peerId": true, "saved": true, "root": true, "direct": true, "folders": []])[0].title == "Mark As Unread" && rowMenu(["peerId": true, "saved": true, "root": true, "direct": true, "folders": []])[0].id[0] == "unread")
+    expect(count(where(rowMenu(["peerId": true, "saved": true, "root": true, "direct": true, "folders": []]), "title", "Pin")) == 0)
+    expect(count(where(rowMenu(["peerId": true, "saved": true, "root": true, "direct": true, "folders": [], "pinned": true]), "title", "Unpin")) == 1)
+    expect(count(where(rowMenu(["peerId": true, "saved": true, "root": true, "direct": true, "folders": []]), "title", "Preview")) == 1)
+    expect(count(where(rowMenu(["peerId": true, "saved": true, "root": true, "direct": true, "folders": []]), "title", "Delete")) == 1)
+}
+
+test "topics, Saved Messages chats and ordinary chats are still pinned" {
+    expect(count(where(rowMenu(["peerId": true, "saved": true, "root": true, "direct": false, "folders": [], "unread": true]), "title", "Pin")) == 1)
+    expect(count(where(rowMenu(["peerId": true, "saved": true, "root": true, "direct": false, "folders": [], "unread": true]), "title", "Mark As Read")) == 0)
+    expect(count(where(rowMenu(["peer": true, "peerId": true, "root": true, "folders": [], "cloudSounds": []]), "title", "Pin")) == 1)
+    expect(count(where(rowMenu(["kind": "topic", "manageTopics": true]), "title", "Pin")) == 1)
+    expect(count(where(rowMenu(["kind": "savedPeer", "direct": true]), "title", "Pin")) == 0)
+    expect(count(where(rowMenu(["kind": "savedPeer", "direct": false]), "title", "Pin")) == 1)
+}

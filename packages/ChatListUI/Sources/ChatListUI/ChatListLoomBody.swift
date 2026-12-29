@@ -322,7 +322,7 @@ final class ChatListLoomBody {
             guard let self, let key = args.first?.asString else { return }
             if event == "applyToChats", let ids = args.last?.asList, !context.isFrozen {
                 let peers = ids.compactMap(PeerId.init(loomArgument:))
-                if key == "read" { ChatListRowItem.markAsRead(context: context, peerIds: peers) }
+                if key == "read" { ChatListRowItem.setUnread(false, context: context, peerIds: peers) }
                 else { ChatListRowItem.move(context: context, peerIds: peers, to: key == "archive" ? .archive : .root) }
                 return
             }
@@ -340,7 +340,7 @@ final class ChatListLoomBody {
                 case "read": item.toggleUnread()
                 case "archive": item.toggleArchive()
                 case "hide": item.toggleHideArchive()
-                case "collapse": item.collapseOrExpandArchive()
+                case "collapse": ChatListRowItem.collapseOrExpandArchive(context: context)
                 default: break
                 }
                 return

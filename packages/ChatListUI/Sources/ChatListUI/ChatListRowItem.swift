@@ -698,10 +698,6 @@ public class ChatListRowItem: ChatListRow {
         return !isSecret && !isUnreadMarked && badgeWidth == nil && !showsMentionSlot && !self.mode.savedMessages && peer?.isForumOrMonoForum != true
     }
     
-    public func collapseOrExpandArchive() {
-        ChatListRowItem.collapseOrExpandArchive(context: context)
-    }
-    
     public static func collapseOrExpandArchive(context: any AccountContextProtocol) {
         mainChatList(context)?.collapseOrExpandArchive()
     }
@@ -710,17 +706,9 @@ public class ChatListRowItem: ChatListRow {
         mainChatList(context)?.toggleHideArchive()
     }
 
-    public static func markAsUnread(context: any AccountContextProtocol, peerId: PeerId) {
-        _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: true).start()
-    }
-
-    public static func markAsRead(context: any AccountContextProtocol, peerId: PeerId) {
-        markAsRead(context: context, peerIds: [peerId])
-    }
-
-    static func markAsRead(context: any AccountContextProtocol, peerIds: [PeerId]) {
-        _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: peerIds, setToValue: false).start()
-        peerIds.forEach { _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: $0, threadId: nil).start() }
+    static func setUnread(_ unread: Bool, context: any AccountContextProtocol, peerIds: [PeerId]) {
+        _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: peerIds, setToValue: unread).start()
+        if !unread { peerIds.forEach { _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: $0, threadId: nil).start() } }
     }
 
     public static func markTopicAsRead(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64) {
@@ -730,7 +718,7 @@ public class ChatListRowItem: ChatListRow {
 
     public func toggleUnread() {
         guard let peerId, case .chat = mode else { return }
-        if markAsUnread { Self.markAsUnread(context: context, peerId: peerId) } else { Self.markAsRead(context: context, peerId: peerId) }
+        Self.setUnread(markAsUnread, context: context, peerIds: [peerId])
     }
     
     public func toggleMuted() {
@@ -794,12 +782,8 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public func toggleArchive() {
-        ChatListRowItem.toggleArchive(context: context, associatedGroupId: associatedGroupId, peerId: peerId)
-    }
-    
-    public static func toggleArchive(context: any AccountContextProtocol, associatedGroupId: EngineChatList.Group?, peerId: PeerId?) {
         guard let peerId else { return }
-        move(context: context, peerIds: [peerId], to: associatedGroupId == .root ? .archive : .root)
+        Self.move(context: context, peerIds: [peerId], to: associatedGroupId == .root ? .archive : .root)
     }
 
     static func move(context: any AccountContextProtocol, peerIds: [PeerId], to group: EngineChatList.Group) {
@@ -888,6 +872,7 @@ public class ChatListRowItem: ChatListRow {
         let isSecret = self.isSecret
         let markAsUnread = self.markAsUnread
         let hideStatus = self.hideStatus
+        let isDirect = mode.savedMessages && peerId != context.peerId
 
         let runCommon: (String) -> Void = { action in
             switch action {
@@ -970,6 +955,7 @@ public class ChatListRowItem: ChatListRow {
             record["peer"] = .bool(peer != nil && peerId != nil && resolvedPeer != nil)
             record["peerId"] = .bool(peerId != nil)
             record["saved"] = .bool(mode.savedMessages)
+            record["direct"] = .bool(isDirect)
             record["community"] = .bool(resolvedPeer?.isCommunity ?? false)
             record["ad"] = .bool(isAd)
             record["root"] = .bool(groupId == .root)
@@ -1014,29 +1000,22 @@ public class ChatListRowItem: ChatListRow {
                         context.sayIfRefused(context.engine.peers.toggleCommunityCollapsedInDialogs(communityId: peerId, collapsed: false))
                     }
                 case "archive":
-                    select(isArchived || associatedGroupId != .root ? .unarchive : .archive)
-                    if let peerId { ChatListRowItem.toggleArchive(context: context, associatedGroupId: isArchived ? .archive : associatedGroupId, peerId: peerId) }
-                case "muteFor":
+                    let archives = !isArchived && associatedGroupId == .root
+                    select(archives ? .archive : .unarchive)
+                    if let peerId { ChatListRowItem.move(context: context, peerIds: [peerId], to: archives ? .archive : .root) }
+                case "muteFor", "muteUntil":
                     select(.mute)
-                    if let effectivePeerId, let interval = ChatListRowMenu.argument(id)?.asInt {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: PeerMuteRules.Change(seconds: interval).muteInterval).start()
-                    }
-                case "muteUntil":
-                    select(.mute)
-                    guard let effectivePeerId else { return }
-                    presentDateSelector(context: context, window: context.window, request: .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), selectedAt: { date, _ in
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: PeerMuteRules.Change.until(date).muteInterval).start()
-                    })
+                    if let effectivePeerId { ChatListRowMenu.mute(id, context: context, peerId: effectivePeerId, threadId: threadId) }
                 case "sound":
                     guard let peerId, let tone = ChatListRowMenu.argument(id).flatMap({ ChatListRowMenu.sound(id: $0.text) }) else { return }
                     playSound(tone)
                     _ = context.engine.peers.updatePeerNotificationSoundInteractive(peerId: peerId, threadId: threadId, sound: tone).start()
-                case "unread":
-                    select(.markUnread)
-                    if let peerId { ChatListRowItem.markAsUnread(context: context, peerId: peerId) }
-                case "read":
-                    select(.markRead)
-                    if let peerId { ChatListRowItem.markAsRead(context: context, peerId: peerId) }
+                case let action where action == "read" || action == "unread":
+                    let unread = action == "unread"
+                    select(unread ? .markUnread : .markRead)
+                    guard let peerId else { return }
+                    guard isDirect, let threadId else { return ChatListRowItem.setUnread(unread, context: context, peerIds: [peerId]) }
+                    _ = context.engine.messages.togglePeerUnreadMarkInteractively(peerId: peerId, threadId: threadId, setToValue: unread).start()
                 case "hidePromo":
                     if let peerId { mainChatList(context)?.hidePromoItem(peerId) }
                 case "archiveExpand":
