@@ -63,9 +63,7 @@ extension ChatHistoryMediaModeTests {
         defer { ChatHistoryUIHooks.wallet = wallet }
         context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
         let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
-        let seeded = expectation(description: "seed")
-        let seed = context.account.postbox.transaction { $0.updatePeersInternal([author, peer], update: { _, u in u }) }.start(completed: { seeded.fulfill() })
-        wait(for: [seeded], timeout: 5); seed.dispose()
+        run(context.account.postbox) { $0.updatePeersInternal([author, peer], update: { _, u in u }) }
 
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
         let reaction = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .custom(1), count: 1, chosenOrder: 0)], recentPeers: [], topPeers: [])

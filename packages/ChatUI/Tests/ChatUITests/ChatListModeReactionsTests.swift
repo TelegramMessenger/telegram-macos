@@ -30,9 +30,7 @@ extension ChatHistoryMediaModeTests {
         let me = user(context.peerId, name: "Me")
         let others = [user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(31)), name: "Alice"), user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(32)), name: "Bob")]
         let group = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(30)), title: "Group", participantCount: 3)
-        let seeded = expectation(description: "seed")
-        let seed = context.account.postbox.transaction { $0.updatePeersInternal([me, group] + others, update: { _, u in u }) }.start(completed: { seeded.fulfill() })
-        wait(for: [seeded], timeout: 5); seed.dispose()
+        run(context.account.postbox) { $0.updatePeersInternal([me, group] + others, update: { _, u in u }) }
 
         let previousTheme = theme
         defer { telegramUpdateTheme(previousTheme, animated: false) }
