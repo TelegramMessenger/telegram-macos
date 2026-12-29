@@ -237,6 +237,8 @@ class BuildTests(unittest.TestCase):
             source = folder / target["path"]
             resources = sorted(source.glob("*.txt"))
             target["sources"] = [str(file.relative_to(source)) for file in source.rglob("*.swift")]
+            if (source / "code.c").exists():
+                target.update(module_type="ClangTarget", sources=["code.c"])
             if resources:
                 target["resources"] = [{"path": str(resource)} for resource in resources]
         return answer
@@ -375,6 +377,52 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.helpers(), [])
         (self.root / local).unlink()
         self.assertEqual(self.helpers(), ["FilmService"])
+
+    def test_an_ignored_header_counts_only_for_helpers_linking_its_clang_target(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        (target / "code.swift").rename(target / "code.c")
+        header = target / "build/private/Local Value.hpp"
+        self.helpers()
+        self.write(header, "one")
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.write(header.with_suffix(".log"), "ignored")
+        self.write("packages/Loom/Sources/Bytes/build/Local.h", "Swift target")
+        self.assertEqual(self.helpers(), [])
+        self.write(header, "two")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        moved = header.rename(header.with_suffix(".h"))
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.git("add", "-f", "--", str(moved))
+        self.assertEqual(self.helpers(), [])
+        moved.unlink()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.check()
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_clang_header_link_tracks_its_contents_and_lost_destination(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        (target / "code.swift").rename(target / "code.c")
+        source = target.parent.parent / "Shared.h"
+        self.write(source, "one")
+        link = target / "include/Value.h"
+        link.parent.mkdir()
+        link.symlink_to("../../../Shared.h")
+        (target / "Alias.h").symlink_to("include", target_is_directory=True)
+        self.git("add", str(link))
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        native = stamp.contents(target)
+        self.write(source, "two")
+        self.assertEqual(stamp.contents(target), native)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.check()
+        source.unlink()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
 
     @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
     def test_a_compiled_symlink_tracks_its_source_contents(self):
@@ -2500,6 +2548,25 @@ class UnchangedTests(unittest.TestCase):
 
 
 class LinkedSourcesTests(unittest.TestCase):
+    def test_helpers_share_one_header_scan_of_a_linked_clang_target(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            app = package("App", [("Reader", ["Core"], []), ("Writer", ["Core"], []), ("Core", [], []), ("Unused", [], [])])
+            core = root / "Sources/Core"
+            for name in ("public.h/Local.HH", ".build/cache.h", "Assets/copy.h"):
+                file = core / name
+                file.parent.mkdir(parents=True)
+                file.touch()
+            app["targets"][2].update(module_type="ClangTarget", sources=["core.c"], resources=[{"path": str(core / "Assets")}])
+            app["targets"][3].update(module_type="ClangTarget")
+            linked = LinkedSources(describe=lambda _: app)
+            with patch.object(os, "scandir", wraps=os.scandir) as scan:
+                for product in ("Reader", "Writer"):
+                    _, folders, resources = linked.of(root, product)
+                    self.assertEqual(folders[core], {"core.c", "public.h/Local.HH"})
+                    self.assertEqual(resources, {core / "Assets"})
+                self.assertCountEqual([Path(call.args[0]) for call in scan.call_args_list], [core, core / "public.h"])
+
     def test_distinct_products_resolve_the_same_dependency_once_per_walk(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
