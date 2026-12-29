@@ -20,7 +20,8 @@ state localAntispam = nil
 state antispamBusy = false
 state bar = ["title": "Navigation.Edit", "enabled": true, "hidden": true]
 
-func doneBar(editing, creator) = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true, "hidden": !creator]
+func canEdit(d) = d.creator == true && any(d.admins, a => adminEditable(a, d.creator, d.accountId))
+func doneBar(editing, canEdit) = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true, "hidden": !canEdit]
 func signOn(localSign, signed) = localSign ?? signed
 func showOn(localShow, showProfile) = localShow ?? showProfile
 func isReady(d) = d.kind != nil
@@ -44,20 +45,20 @@ component AdminRow(admin) {
     PeerRow(id: admin.id, avatar: adminAvatar(admin.id), title: admin.title, status: status(admin), height: adminHeight, photo: max(36, pickerRowPhoto), inset: max(14, pickerRowInset), deleting: editing, deletable: adminEditable(admin, data.creator, data.accountId))
 }
 
+func setEditing(active) {
+    editing = active && canEdit(data)
+    bar = doneBar(editing, canEdit(data))
+}
+
 on change(name) {
-    if name == "data" || name == "editing" { bar = doneBar(editing, data.creator) }
+    if name == "data" { setEditing(editing) }
     if name == "data" && !antispamBusy { localAntispam = nil }
     if name == "data" && data.signed == localSign && data.showProfile == localShow {
         localSign = nil
         localShow = nil
     }
 }
-on done() {
-    if data.creator || editing {
-        editing = !editing
-        bar = doneBar(editing, data.creator)
-    }
-}
+on done() { setEditing(!editing) }
 on open(id) {
     if id == "events" { channelAdmins.eventLog(peerId) }
     if id == "add" { channelAdmins.add(peerId) }

@@ -54,6 +54,32 @@ test "the list is assembled from the API records" {
     expect(data.peers[0].status.restrictedBy == "Alice" && data.peers[0].status.blocked)
 }
 
+test "an empty list offers no Edit and leaves edit mode" {
+    set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true, "canBan": true])
+    set(main: ["id": "1", "kind": "group", "title": "Group"])
+    set(banned: ["loading": false, "more": false, "members": []])
+    handle("change", args: ["banned"])
+    expect(count(bar) == 0 || (bar[0].hidden && bar[1].hidden))
+    set(banned: ["loading": false, "more": false, "members": [["peer": ["id": "7", "title": "Bob"], "invitedAt": 10]]])
+    handle("change", args: ["banned"])
+    expect(count(bar) == 0 || (!bar[0].hidden && !bar[1].hidden))
+    handle("barButton", args: ["edit"])
+    set(banned: ["loading": true, "more": false, "members": []])
+    handle("change", args: ["banned"])
+    expect(editing)
+    set(banned: ["loading": false, "more": false, "members": []])
+    handle("change", args: ["banned"])
+    expect(!editing && (count(bar) == 0 || (bar[0].hidden && bar[1].hidden)))
+}
+
+test "a search among removed users that finds nobody keeps Edit" {
+    set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true, "canBan": true])
+    set(main: ["id": "1", "kind": "group", "title": "Group"], searching: true, query: "harbour", editing: true)
+    set(banned: ["loading": false, "more": false, "members": []])
+    handle("change", args: ["banned"])
+    expect(editing && (count(bar) == 0 || (!bar[0].hidden && !bar[1].hidden)))
+}
+
 test "a community shows the community empty text and its analytics screen" {
     set(main: ["id": "1", "kind": "community", "title": "Community"])
     set(chat: ["defaults": nil, "isForum": false, "isGroup": false, "isChannel": false, "canBan": false])
