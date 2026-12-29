@@ -22,3 +22,33 @@ test "at the limit other countries are disabled and a second tap removes one" {
     tap("AE")
     expect(!element("AF").disabled)
 }
+
+test "the search leaves the countries with the typed words and keeps what was ticked" {
+    tap("AL")
+    type("search", "emir")
+    expect(element("AE").exists && !element("AL").exists && !element("AF").exists)
+    tap("AE")
+    set(query: "harbour")
+    expect(!element("AE").exists && contains(element("empty").text, "\"harbour\""))
+    set(query: "")
+    expect(element("AF").exists && element("AL").exists && !element("empty").exists)
+    handle("primary")
+    expectCall("ui.done", args: [[
+        ["countryCodes": ["355"], "hidden": false, "id": "AL", "localizedName": "Albania", "name": "Albania", "title": "🇦🇱 Albania"],
+        ["countryCodes": ["971"], "hidden": false, "id": "AE", "localizedName": "United Arab Emirates", "name": "United Arab Emirates", "title": "🇦🇪 United Arab Emirates"]
+    ]])
+}
+
+test "return ticks the found country and saves when nothing is searched" {
+    type("search", "alg")
+    handle("key", args: ["return"])
+    expect(count(selected) == 1 && selected[0].id == "DZ")
+    expectCall("ui.done", count: 0)
+    set(query: "harbour")
+    handle("key", args: ["return"])
+    expectCall("ui.done", count: 0)
+    set(query: "")
+    handle("key", args: ["return"])
+    expectCall("ui.done", count: 1)
+    expectCall("ui.pass", count: 1)
+}
