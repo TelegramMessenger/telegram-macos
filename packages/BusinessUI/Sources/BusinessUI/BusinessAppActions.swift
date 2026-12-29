@@ -2,7 +2,6 @@ import ChatModeTypes
 import InputView
 import TelegramUtils
 import InputDataUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

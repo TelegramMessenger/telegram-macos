@@ -1,12 +1,11 @@
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import BusinessUI
 
 final class BusinessPageTests: XCTestCase {
-    private let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+    private let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
 
     func testAMessageKeepsItsScheduleAndRecipients() throws {
         let ids: Value = ["existingChats", "contacts", .string("\(friend.toInt64())")]
@@ -31,16 +30,16 @@ final class BusinessPageTests: XCTestCase {
     }
 
     func testWhatAnotherDeviceChangedStays() {
-        let other = PeerId(8), third = PeerId(9)
-        func chats(_ peers: PeerId..., exclude: Bool = true) -> BusinessPage.Recipients { .init(categories: [], additionalPeers: Set(peers), excludePeers: [], exclude: exclude) }
+        let other = EnginePeer.Id(8), third = EnginePeer.Id(9)
+        func chats(_ peers: EnginePeer.Id..., exclude: Bool = true) -> BusinessPage.Recipients { .init(categories: [], additionalPeers: Set(peers), excludePeers: [], exclude: exclude) }
         func away(_ chats: BusinessPage.Recipients, offline: Bool = false) -> TelegramBusinessAwayMessage { .init(shortcutId: 5, recipients: chats, schedule: .always, sendWhenOffline: offline) }
-        func bot(_ id: PeerId, _ rights: TelegramBusinessBotRights, _ chats: BusinessPage.Recipients) -> TelegramAccountConnectedBot { .init(id: id, recipients: chats, rights: rights) }
+        func bot(_ id: EnginePeer.Id, _ rights: TelegramBusinessBotRights, _ chats: BusinessPage.Recipients) -> TelegramAccountConnectedBot { .init(id: id, recipients: chats, rights: rights) }
         func stays(_ mine: TelegramBusinessAwayMessage) -> TelegramBusinessAwayMessage? { BusinessPage.merged(.init(mine: mine, seen: away(chats(friend, other)), now: away(chats(friend, other, third)))) }
         XCTAssertEqual(stays(away(chats(friend, other), offline: true)), away(chats(friend, other, third), offline: true))
         XCTAssertEqual(stays(away(chats(friend))), away(chats(friend, third)))
         XCTAssertEqual(stays(away(chats(friend, exclude: false))), away(chats(friend, exclude: false)))
         let one = chats(other, exclude: false), two = chats(other, third, exclude: false)
-        func connects(_ mine: PeerId, now: PeerId) -> TelegramAccountConnectedBot? { BusinessPage.merged(.init(mine: bot(mine, [.reply, .readMessages], one), seen: bot(friend, .reply, one), now: bot(now, [], two))) }
+        func connects(_ mine: EnginePeer.Id, now: EnginePeer.Id) -> TelegramAccountConnectedBot? { BusinessPage.merged(.init(mine: bot(mine, [.reply, .readMessages], one), seen: bot(friend, .reply, one), now: bot(now, [], two))) }
         XCTAssertEqual(connects(friend, now: friend), bot(friend, .readMessages, two))
         XCTAssertEqual(connects(other, now: friend), bot(other, [.reply, .readMessages], two))
         XCTAssertNil(connects(friend, now: third))
