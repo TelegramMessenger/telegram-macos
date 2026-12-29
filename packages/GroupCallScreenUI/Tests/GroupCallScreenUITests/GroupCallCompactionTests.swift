@@ -8,7 +8,6 @@ import InAppSettings
 import InputDataUI
 import Colors
 import LoomCore
-import LoomUI
 import SwiftSignalKit
 import FoundationUtils
 @testable import TelegramCallsCore
