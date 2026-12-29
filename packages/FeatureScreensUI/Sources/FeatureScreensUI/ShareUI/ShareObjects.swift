@@ -558,3 +558,7 @@ func shareAIContent(_ share: ShareObject) -> ShareAIContent? {
 func canDisplaySharePeer(_ peer: Peer, share: ShareObject) -> Bool {
     peer.isCommunity ? (share.selectTopics || share.canSelectCommunity) : share.possibilityPerformTo(peer)
 }
+
+func canOfferSavedMessages(_ selfPeer: Peer, share: ShareObject) -> Bool {
+    !share.excludePeerIds.contains(selfPeer.id) && canDisplaySharePeer(selfPeer, share: share)
+}
