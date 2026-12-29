@@ -1094,7 +1094,7 @@ enum ChatListLoomRows {
     static func activityRecord(_ activities: [PeerListState.InputActivities.Activity], peerId: PeerId,
                                cache: @autoclosure () -> ActivityCache? = nil) -> (record: Value, key: String) {
         guard !activities.isEmpty,
-              let display = ChatActivityPresentation.resolve((peerId, activities.map { ($0.peer.peer, $0.activity) })) else { return (.null, "") }
+              let display = ChatActivityPresentation.resolve((peerId, activities.map { ($0.peer._asPeer(), $0.activity) })) else { return (.null, "") }
         return (cache() ?? ActivityCache()).record(display)
     }
 
