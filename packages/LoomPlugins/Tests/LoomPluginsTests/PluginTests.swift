@@ -296,6 +296,8 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertEqual(runtime.command("/run with words", peer: peer)?.1, .command(name: "run", arguments: "with words", peer: peer))
         XCTAssertNil(runtime.command("/run@realbot", peer: peer))
         XCTAssertEqual(runtime.link("tg://plugin?id=org.example.tests&route=open&payload=hello%20world")?.1, .link(route: "open", payload: "hello world"))
+        XCTAssertEqual(runtime.link("TG://plugin?id=org.example.tests&route=open&payload=hello%20world")?.1, .link(route: "open", payload: "hello world"))
+        XCTAssertEqual(runtime.link("tg://PLUGIN?id=org.example.tests&route=open")?.1, .link(route: "open", payload: ""))
         XCTAssertNil(runtime.link("tg://plugin?id=org.example.tests&id=second&route=open"))
         XCTAssertNil(runtime.link("https://plugin?id=org.example.tests&route=open"))
         XCTAssertThrowsError(try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.link).first), context: .link(route: "different", payload: "")))

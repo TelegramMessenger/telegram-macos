@@ -54,7 +54,7 @@ extension LoomPluginShareRequest {
         case let value:
             guard let raw = value.asString else { return nil }
             if !raw.isEmpty {
-                guard raw.utf8.count <= LoomPluginLimits.shareURLBytes, let url = LoomPluginRuntime.validatedExternalURL(raw),
+                guard raw.utf8.count <= LoomPluginLimits.shareURLBytes, let url = LoomPluginLinks.validatedExternalURL(raw),
                       url.scheme?.lowercased() == "https" else { return nil }
                 link = url
             }
