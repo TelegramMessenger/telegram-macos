@@ -19,6 +19,7 @@ state notice = ""
 state conflict = nil
 state picking = false
 state query = ""
+state resetRequest = nil
 
 func actionById(id) = find(catalog.actions, a => a.id == id)
 func overrideOf(id) = find(stored.overrides, o => o.id == id)
@@ -130,6 +131,7 @@ on open(id) {
     let action = actionById(id)
     if id == "reset_all" {
         stopRecording()
+        resetRequest = [stored.overrides, stored.custom]
         ui.confirm("resetAllConfirmed", l10n("ShortcutsController.ResetAll.Title"), l10n("ShortcutsController.ResetAll.Text"), l10n("NetworkUsage.ResetConfirm.Ok"), true)
     } else if id == "add_shortcut" {
         stopRecording()
@@ -193,7 +195,14 @@ on key(name) {
 }
 
 on resetAllConfirmed() {
-    app.setShortcuts([], [])
+    let requested = resetRequest
+    resetRequest = nil
+    if requested == nil || !hasChanges() { return }
+    if requested == [stored.overrides, stored.custom] {
+        app.setShortcuts([], [])
+    } else {
+        emit("open", "reset_all")
+    }
 }
 
 on change(name) {
