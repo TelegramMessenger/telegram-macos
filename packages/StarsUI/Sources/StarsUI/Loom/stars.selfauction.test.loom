@@ -43,3 +43,10 @@ test "a cancelled opening of the auction is no refusal" {
     expectCall("navigate.giftAuction", count: 1)
     expectCall("ui.toast", count: 0)
 }
+
+test "the gifts left are written with a separator" {
+    set(auction: ["dropSize": 40, "totalRounds": 1500, "giftsLeft": 18340])
+    expect(contains(element("availability").text, formatNumber(18340) + " left"))
+    expect(contains(element("availability").text, formatNumber(41660) + " sold"))
+    expect(startsWith(element("auction-info").text, formatNumber(18340) + " gifts"))
+}
