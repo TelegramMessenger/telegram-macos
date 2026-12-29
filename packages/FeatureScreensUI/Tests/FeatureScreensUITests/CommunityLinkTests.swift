@@ -1,6 +1,6 @@
-import AccountTestSupport
+@testable import AccountTestSupport
 import InputDataUI; import LoomCore; import LoomUI
-import LoomTelegramAPI; import NetworkPrimitives
+import LoomTelegramAPI
 import SwiftSignalKit; @testable import TelegramCore
 import TelegramEngineBackend
 import XCTest
@@ -34,9 +34,22 @@ final class CommunityAdminTests: OfflinePageTestCase {
     }
 }
 
-final class CommunityLinkTests: XCTestCase {
+final class CommunityLinkTests: OfflinePageTestCase {
+    func testCommunityChatsInheritMuteUnlessExplicitlyUnmuted() throws {
+        let community = testChannel(7), inherited = testUser(2), audible = testUser(3)
+        context.offline = try OfflineAccount.open(at: root.path) { transaction in
+            var global = GlobalNotificationSettings.defaultSettings
+            global.remote.privateChats.enabled = false
+            transaction.updatePreferencesEntry(key: PreferencesKeys.globalNotifications) { _ in EnginePreferencesEntry(global) }
+            transaction.updatePeersInternal([community, inherited, audible]) { $1 }
+            transaction.updatePeerCachedData(peerIds: [community.id]) { _, _ in CachedCommunityData().withUpdatedLinkedPeers([inherited, audible].map { .init(peerId: $0.id, visible: true) }) }
+            transaction.updateCurrentPeerNotificationSettings([audible.id: TelegramPeerNotificationSettings.defaultSettings])
+        }.account
+        let snapshots = communityViewSnapshot(context: context, communityId: community.id, refresh: false)
+        XCTAssertEqual(try OfflineAccount.first(snapshots |> filter { $0.previews.count == 2 }).previews.mapValues(\.isMuted), [inherited.id: true, audible.id: false])
+    }
+
     func testAHiddenCommunityOrChatStaysClosed() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), context = FeatureTestAccountContext()
         context.offline = try OfflineAccount.open(at: root.path) { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in EnginePreferencesEntry(CommunitiesState(communityIds: [testChannel(1).id])) } }.account
         let community = testChannel(1).id, chat = testChannel(2).id, ids = [community, chat].map { String($0.toInt64()) }, both = ids.map(Value.string)
         let others = [LoomWriteRequest(.linkCommunity, both + [true]), LoomWriteRequest(.setCommunityAdmin, both + [.null, true])], all = LoomWriteRequest(.reviewAllCommunityRequests, [both[0], true]), review = LoomWriteRequest(.reviewCommunityRequest, both + [true])
