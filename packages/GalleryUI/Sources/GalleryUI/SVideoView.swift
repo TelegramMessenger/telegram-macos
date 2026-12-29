@@ -4,16 +4,15 @@ import LoomCore; import LoomUI
 import RangeSet
 import MediaPlayerCore
 import TelegramCore
-import Postbox
 import TelegramTheme
 import TelegramContext
 import InputDataUI
 
 final class SVideoAdsArguments {
-    let removeAd: (Message, Bool, Bool) -> Void
-    let markAsSeen: (Message) -> Void
-    let invoke: (Message) -> Void
-    init(removeAd: @escaping (Message, Bool, Bool) -> Void, markAsSeen: @escaping (Message) -> Void, invoke: @escaping (Message) -> Void) {
+    let removeAd: (EngineRawMessage, Bool, Bool) -> Void
+    let markAsSeen: (EngineRawMessage) -> Void
+    let invoke: (EngineRawMessage) -> Void
+    init(removeAd: @escaping (EngineRawMessage, Bool, Bool) -> Void, markAsSeen: @escaping (EngineRawMessage) -> Void, invoke: @escaping (EngineRawMessage) -> Void) {
         self.removeAd = removeAd
         self.markAsSeen = markAsSeen
         self.invoke = invoke
@@ -199,7 +198,7 @@ public class SVideoView: LoomHostView {
         background = isInFullScreen ? .black : .clear
     }
 
-    func set(adMessage: Message?, arguments: SVideoAdsArguments?) { videoPlayback?.setAd(message: adMessage, arguments: arguments) }
+    func set(adMessage: EngineRawMessage?, arguments: SVideoAdsArguments?) { videoPlayback?.setAd(message: adMessage, arguments: arguments) }
     func setCaptionSource(_ file: FileMediaReference?) { videoPlayback?.setCaptionSource(file) }
     func refreshCaptions() { videoPlayback?.refreshCaptions() }
     public func refreshOptions() { videoPlayback?.refreshOptions() }
