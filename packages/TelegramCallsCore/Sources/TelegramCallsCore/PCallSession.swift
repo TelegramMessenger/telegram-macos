@@ -3,7 +3,6 @@ import CallEngine
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
-import Postbox
 import LoomCore
 import LoomUI
 
@@ -17,7 +16,7 @@ public enum PresentationCallConferenceState {
 
 public func getPrivateCallSessionData(_ account: Account, sharedContext: any SharedAccountContextProtocol, peerId: EnginePeer.Id) -> Signal<PCallSession.InitialData, NoError> {
     return combineLatest(
-        account.postbox.transaction { $0.getPeer(peerId) },
+        TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> map { $0?._asPeer() },
         voiceCallSettings(sharedContext.accountManager),
         sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> take(1) |> mapToSignal { view in
             callProxy(view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings, system: sharedContext.systemProxy)
