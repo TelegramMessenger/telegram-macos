@@ -4,7 +4,7 @@ import ui
 func affiliateLifetime() = 2147483647
 func affiliateCommission(permille) = amounts.permille(permille)
 func affiliateBotTitle(bot) = bot.title == "" ? l10n("Peer.DeletedUser") : bot.title
-func affiliateDuration(months) = months == affiliateLifetime() ? l10n("AffiliateProgram.DurationLifetime") : months < 12 ? l10nPlural("Timer.Months", months) : l10nPlural("Timer.Years", floor(months / 12))
+func affiliateDuration(months) = months == affiliateLifetime() ? l10n("AffiliateProgram.DurationLifetime") : months < 12 || months % 12 != 0 ? l10nPlural("Timer.Months", months) : l10nPlural("Timer.Years", floor(months / 12))
 
 component AffiliateCloseButton(id = "close") {
     SheetIconButton(image: "icon.glassClose").margin(top: 10, leading: 10).id(id).accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }
