@@ -422,7 +422,7 @@ package struct InstantPageSource {
         default: return nil
         }
         let index = gallery.count
-        gallery.append(InstantPageMedia(index: index, media: item.media, webpage: webPage, url: link, caption: caption.text, credit: caption.credit))
+        gallery.append(InstantPageMedia(index: index, media: item.media._asMedia(), webpage: webPage, url: link, caption: caption.text, credit: caption.credit))
         return (tile(nextKey(prefix), kind, item, ["index": .int(index)]), size)
     }
 }
