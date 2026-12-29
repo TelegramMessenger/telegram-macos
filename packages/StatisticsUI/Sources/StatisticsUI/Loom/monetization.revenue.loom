@@ -15,6 +15,7 @@ import navigate
 import text
 import time
 import ui
+import amounts from "telegram:amounts"
 import timer from "telegram:timer"
 
 state revenuePeerId = ""
@@ -52,6 +53,7 @@ func starsSelected() = (count(revenue.starRows) > 0 && currency == "XTR") || (co
 func adsUnlocked() = ads.boostLevel != nil && ads.level != nil && ads.boostLevel >= ads.level
 func hasDraft() = amountEntry && !finished && initialAmount != nil && amount != initialAmount
 func entered() = text.number(amount)
+func minimumText(value) = amounts.groupStars(l10n("Fragment.Stars.MinWithdraw", value), value)
 func validAmount() = entered() != nil && entered() > 0 && entered() >= withdrawalMinimum && entered() <= withdrawalMaximum
 
 on appear() {
@@ -83,7 +85,7 @@ on withdrawStars() {
         let maxAmount = revenue.stars.amount ?? 0
         ui.open("monetization.revenue", [
             "amountEntry": true,
-            "withdrawalBalance": revenue.withdrawalBalance ?? str(maxAmount),
+            "withdrawalBalance": amounts.stars(maxAmount, revenue.stars.nanos ?? 0),
             "withdrawalMaximum": maxAmount,
             "withdrawalMinimum": revenue.withdrawalMinimum ?? 1000,
             "amount": str(maxAmount),
@@ -112,7 +114,7 @@ on withdrawalChecked(result) {
     if checking {
         checking = false
         if result == "password" {
-            let minErr = withdrawal == nil ? l10n("FragmentMonetization.Controller.WithdrawMinimum") : l10n("Fragment.Stars.MinWithdraw", revenue.withdrawalMinimum ?? 1000)
+            let minErr = withdrawal == nil ? l10n("FragmentMonetization.Controller.WithdrawMinimum") : minimumText(revenue.withdrawalMinimum ?? 1000)
             monetization.authorizeWithdrawal(revenuePeerId, "withdrawalURL", withdrawal, l10n("Monetization.Withdraw.EnterPassword.Title"), l10n("Monetization.Withdraw.EnterPassword.Text"), l10n("Login.FloodWait"), l10n("Monetization.Withdraw.Error.Text"), minErr)
         }
         else {
@@ -281,13 +283,13 @@ component WithdrawalForm() {
                 .frame(height: 26).margin(top: 7).fillWidth().onChange { emit("input", newValue.text ?? newValue) }.onTap { emit("submit", "amount") }.id("amount")
         }.padding(h: 10).frame(height: 40).fillWidth() }.fillWidth()
         if validAmount() {
-            Surface(role: .accent, shape: .capsule) { TintedRichLabel(spans: withStar(l10n("Fragment.Star.WithdrawInput", "🤡" + amount)), font: 14, ink: "accentText", weight: "medium")
+            Surface(role: .accent, shape: .capsule) { TintedRichLabel(spans: withStar(l10n("Fragment.Star.WithdrawInput", "🤡" + amounts.stars(entered(), 0))), font: 14, ink: "accentText", weight: "medium")
                 .frame(height: 40).fillWidth().pixelCenter() }.fillWidth()
                 .pressScale(1.03).pressOpacity(1).onTap { emit("primary") }.margin(h: infoInset - pageInset).id("withdraw-confirm")
         } else {
             Surface(shape: .tile) { HStack(spacing: 10) {
                 TintedRichLabel(spans: withStar("🤡"), font: "row")
-                Label(text: l10n("Fragment.Stars.MinWithdraw", withdrawalMinimum), role: .title).markdown()
+                Label(text: minimumText(withdrawalMinimum), role: .title).markdown().id("withdraw-minimum")
             }.padding(h: 10).frame(height: 40).fillWidth().pixelCenter() }.fillWidth()
         }
     }.padding(h: pageInset).fillWidth()

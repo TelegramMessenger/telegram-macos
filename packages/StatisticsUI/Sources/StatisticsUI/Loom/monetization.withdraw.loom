@@ -37,6 +37,7 @@ func maximum() = data.configuredMaximum ?? 10000000
 func amount() = amounts.wholeStars(amountText) ?? 0
 func inRange() = amount() >= minimum() && amount() <= maximum()
 func invalid() = !inRange() || amount() > balance()
+func limitText(key, value) = amounts.groupStars(l10n(key, value), value)
 
 on change(name) {
     if name == "revenue" || name == "configuredMinimum" || name == "configuredMaximum" {
@@ -86,7 +87,7 @@ component StarLogo(size = 20) {
 
 FillScreen(bottom: 0) {
     if data.ready {
-        let balanceText = str(balance())
+        let balanceText = amounts.stars(balance(), 0)
         ZStack {
             HStack(spacing: 0) {
                 SheetIconButton(image: "icon.glassClose")
@@ -112,7 +113,7 @@ FillScreen(bottom: 0) {
                 .accessibility(l10n("Fragment.Star.AmountPlaceholder"), value: amountText)
             if !invalid() {
                 ButtonFrame(kind: .primary, shape: .capsule) {
-                    let title = l10n("Fragment.Star.WithdrawInput", "#" + str(amount()))
+                    let title = l10n("Fragment.Star.WithdrawInput", "#" + amounts.stars(amount(), 0))
                     let logo = indexOf(title, "#")
                     TintedRichLabel(spans: [["text": substring(title, 0, logo)], ["text": "🤡", "emoji": "lottie:star_currency_new"], ["text": " " + substring(title, logo + 1)]], font: 13, ink: "accentText", weight: "medium").lineLimit(1).accessibility(substring(title, 0, logo) + substring(title, logo + 1))
                 }.frame(height: 40).fillWidth().pressScale(1.03)
@@ -120,7 +121,7 @@ FillScreen(bottom: 0) {
             } else {
                 Surface(shape: .tile) { HStack(spacing: 10) {
                     StarLogo()
-                    Label(text: amounts.isFraction(amountText) ? l10n("MessagesPrivacy.Controller.EnterWholeNumber", min(balance(), maximum())) : amount() < minimum() ? l10n("Fragment.Stars.MinWithdraw", minimum()) : l10n("Fragment.Stars.MaxWithdraw", maximum()), role: .textMedium).markdown().lineLimit(2).id("limit-text")
+                    Label(text: amounts.isFraction(amountText) ? limitText("MessagesPrivacy.Controller.EnterWholeNumber", min(balance(), maximum())) : amount() < minimum() ? limitText("Fragment.Stars.MinWithdraw", minimum()) : limitText("Fragment.Stars.MaxWithdraw", maximum()), role: .textMedium).markdown().lineLimit(2).id("limit-text")
                     Spacer()
                 }.padding(h: 10).frame(height: 40).fillWidth() }.fillWidth().id("limit").transition(.opacity)
             }
