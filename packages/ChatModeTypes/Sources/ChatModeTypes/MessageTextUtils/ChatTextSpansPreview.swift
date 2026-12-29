@@ -133,15 +133,16 @@ extension ChatTextSpans {
         let added = detected.filter { $0.range.location >= 0 && $0.range.length > 0 && NSMaxRange($0.range) <= length }
         guard !added.isEmpty else { return self }
         let source = spans.rich.runs, token = "detectedLink"
-        func encode(_ range: NSRange) -> [Int32] { [Int32(clamping: range.location), Int32(clamping: NSMaxRange(range))] }
         var input = [Int32(source.count), Int32(links.count)]
-        input += source.flatMap { encode($0.range) + [$0.emoji != nil ? 2 : ($0.isPlain ? 0 : 1)] }
-        input += (links.map(\.range) + added.map(\.range)).flatMap(encode)
+        input.reserveCapacity(2 + 3 * source.count + 2 * (links.count + added.count))
+        func encode(_ range: NSRange) { input.append(Int32(clamping: range.location)); input.append(Int32(clamping: NSMaxRange(range))) }
+        for run in source { encode(run.range); input.append(run.emoji != nil ? 2 : (run.isPlain ? 0 : 1)) }
+        for link in links { encode(link.range) }
+        for link in added { encode(link.range) }
         var output = [Int32](repeating: 0, count: 7 + 8 * (source.count + added.count) + 3 * (links.count + 2 * added.count))
-        if telegram_link_overlay(UInt64(length), input, input.count * 4, &output, output.count * 4) != TELEGRAM_RUST_DONE {
+        while telegram_link_overlay(UInt64(length), input, input.count * 4, &output, output.count * 4) != TELEGRAM_RUST_DONE {
             guard Int(output[0]) > output.count else { return nil }
             output = [Int32](repeating: 0, count: Int(output[0]))
-            guard telegram_link_overlay(UInt64(length), input, input.count * 4, &output, output.count * 4) == TELEGRAM_RUST_DONE else { return nil }
         }
         let runs = (0 ..< Int(output[1])).map { i in
             let at = 3 + 4 * i, lower = Int(output[at]), upper = Int(output[at + 1]), index = Int(output[at + 2])
@@ -151,21 +152,19 @@ extension ChatTextSpans {
             return run
         }
         let base = faces ?? LoomCoreTextBackend.NativeFaces(bold: font, italic: font, boldItalic: font, mono: font)
-        let inks = base.inks.merging([token: linkColor.cgColor]) { _, new in new }
+        var inks = base.inks; inks[token] = linkColor.cgColor
         var result = self
         result.spans = LoomParsedSpans(LoomRichText(string: string, runs: runs))
         result.faces = .init(bold: base.bold, italic: base.italic, boldItalic: base.boldItalic, mono: base.mono, inks: inks, named: base.named)
-        let originals = links + added.map { Link(range: $0.range, value: $0.value) }, offset = 3 + 4 * Int(output[1])
+        let offset = 3 + 4 * Int(output[1])
         result.links = (0 ..< Int(output[2])).map { i in
-            let at = offset + 3 * i
+            let at = offset + 3 * i, index = Int(output[at + 2])
             return Link(range: NSRange(location: Int(output[at]), length: Int(output[at + 1] - output[at])),
-                        value: originals[Int(output[at + 2])].value)
+                        value: index < links.count ? links[index].value : added[index - links.count].value)
         }
         return result
     }
-}
 
-extension ChatTextSpans {
     public static func loomWeight(_ font: LoomFont) -> String {
         let weight = font.weight.rawValue
         if weight >= LoomFontWeight.bold.rawValue - 0.01 { return "bold" }

@@ -46,6 +46,7 @@ final class ChatTextSpansRecoloringTests: XCTestCase {
         XCTAssertEqual(message.links.map { $0.value as? String }, [url + "/ar", url])
         XCTAssertTrue(emoji.appending(message).recolored(PlatformColor(0xff0000)).spoken.contains("party"))
     }
+
     func testDetectedLinksKeepUncoveredPiecesAndRefuseEmojiCuts() throws {
         var source = ChatTextSpans("abcdef", color: .black, font: .systemFont(ofSize: 13))
         source.links = [.init(range: NSRange(location: 0, length: 6), value: "old")]
@@ -56,5 +57,4 @@ final class ChatTextSpansRecoloringTests: XCTestCase {
         let emoji = ChatTextSpans.customEmoji(7, color: .black, font: .systemFont(ofSize: 13))
         XCTAssertNil(emoji.overlaying(links: [(NSRange(location: 1, length: 1), "partial")], color: .black))
     }
-
 }
