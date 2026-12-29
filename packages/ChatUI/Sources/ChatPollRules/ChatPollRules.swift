@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramRust
 
@@ -15,7 +14,7 @@ public struct ChatPollRules {
 
     public struct Option {
         public let source: TelegramMediaPollOption
-        public let percent: Int?, share: Float?, voteCount: Int32, recentVoters: [PeerId]
+        public let percent: Int?, share: Float?, voteCount: Int32, recentVoters: [EnginePeer.Id]
         public let isSelected: Bool, isCorrect: Bool?, isPicked: Bool
 
         public var id: Data { source.opaqueIdentifier }

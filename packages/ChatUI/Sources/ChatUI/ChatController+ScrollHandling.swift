@@ -1,7 +1,6 @@
 import Foundation
 import LoomUI
 import TelegramCore
-import Postbox
 import ChatHistoryModel
 
 extension ChatController: ChatHistoryHost {

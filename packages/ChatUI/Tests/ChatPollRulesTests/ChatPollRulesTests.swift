@@ -1,6 +1,5 @@
 import ChatPollRules
 import Foundation
-import Postbox
 import TelegramCore
 import XCTest
 
@@ -11,7 +10,7 @@ final class ChatPollRulesTests: XCTestCase {
                       hidden: Bool = false, shuffled: Bool = false, open: Bool = false, timeout: Int32? = nil, number: Int64 = 1, solution: String? = nil) -> TelegramMediaPoll {
         let voters = votes.enumerated().map { TelegramMediaPollOptionVoters(selected: chosen.contains($0), opaqueIdentifier: id($0), count: $1, isCorrect: $0 == quiz) }
         let results = TelegramMediaPollResults(voters: voters, totalVoters: total, recentVoters: [], solution: solution.map { TelegramMediaPollResults.Solution(text: $0, entities: []) }, hasUnseenVotes: nil, canViewStats: false)
-        return TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: number), publicity: isPublic ? .public : .anonymous, kind: quiz == nil ? .poll(multipleAnswers: multiple) : .quiz(multipleAnswers: multiple),
+        return TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: number), publicity: isPublic ? .public : .anonymous, kind: quiz == nil ? .poll(multipleAnswers: multiple) : .quiz(multipleAnswers: multiple),
                                  text: "Question", textEntities: [], options: votes.indices.map { TelegramMediaPollOption(text: "Option", entities: [], opaqueIdentifier: id($0), date: nil, addedBy: nil) },
                                  correctAnswers: quiz.map { [id($0)] }, results: results, isClosed: closed, deadlineTimeout: timeout, deadlineDate: nil, pollHash: 0, openAnswers: open, revotingDisabled: false,
                                  shuffleAnswers: shuffled, hideResultsUntilClose: hidden, isCreator: false, attachedMedia: nil, restrictToSubscribers: false, countries: [])
