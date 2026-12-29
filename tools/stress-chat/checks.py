@@ -78,7 +78,8 @@ def scroll(d):
             break
     require(first - oldest >= 60, f"only {first - oldest} older messages loaded")
     d.scroll(-14000)
-    p = d.expect(lambda p: p.messages(LAST) and settled(p), "last row missing on return", 3)
+    p = d.read(lambda p: settled(p) and p.messages(LAST) == [p.rows[-1]], 3)
+    require(p.rows and p.messages(LAST) == [p.rows[-1]], "wrong last row on return")
     bottom(p)
 
 
@@ -291,6 +292,9 @@ def deleted(p, targets):
 
 
 def delete(d, targets):
+    lab_tail = getattr(d, "lab_tail", lambda p: p.messages(LAST))
+    if not lab_tail(d.page):
+        lab_tail = None
     for text in targets:
         d.type(text)
         d.submit()
@@ -320,9 +324,15 @@ def delete(d, targets):
     bottom(p)
     d.wait(.3)
     p = d.read()
+    verify_deletion(p, targets, neighbors, lab_tail)
+
+
+def verify_deletion(p, targets, neighbors, lab_tail):
     require(not any(p.messages(t) for t in targets), "deleted rows returned")
     require(neighbors.issubset(p.markers()), "Delete removed a neighboring probe")
     row(p, LAST)
+    if lab_tail:
+        require(lab_tail(p) == [p.rows[-1]], "Delete did not restore the previous last row")
 
 
 def switch(d):

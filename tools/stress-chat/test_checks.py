@@ -39,6 +39,36 @@ class CheckTests(unittest.TestCase):
         with self.assertRaises(live.Failure):
             checks.bottom(history(message=""))
 
+    def test_scroll_waits_for_one_last_probe_in_the_last_row(self):
+        end = history(message=checks.LAST)
+
+        def run(*frames):
+            d = live.Driver(None, None)
+            d.page = end
+            d.scroll = Mock()
+            d.wait = Mock()
+            older = [dict(loom=[dict(elements=[node("m4", 0, 50, "@0"),
+                                              node("", 8, 15, "@0.1", f"Probe {n}", "text")])])
+                     for n in (100, 70, 40)]
+            d.tree = Mock(side_effect=older + [p.meta for p in frames] + [frames[-1].meta] * 3)
+            with patch.object(live, "time") as clock:
+                clock.monotonic.side_effect = range(20)
+                checks.scroll(d)
+            self.assertEqual(d.tree.call_count, len(older) + len(frames))
+
+        run(end)
+        gap = history(message=checks.LAST, field=263)
+        with self.assertRaisesRegex(live.Failure, "history to field gap 163 pt"):
+            run(gap)
+        run(gap, end)
+        for text in ("stale", checks.LAST):
+            bad = history(node("m6", 100, 50, "@0.3"), node("", 110, 15, "@0.3.1", text, "text"),
+                          message=checks.LAST, field=158)
+            with self.subTest(text=text), self.assertRaisesRegex(live.Failure, "last row"):
+                run(bad)
+            with self.subTest(transient=text):
+                run(bad, end)
+
     def test_end_rejects_overlap_gap_and_scroll_displacement(self):
         for p in (history(field=96), history(field=195), history(offset=40)):
             with self.subTest(page=p.summary()), self.assertRaises(live.Failure):
@@ -65,6 +95,21 @@ class CheckTests(unittest.TestCase):
         self.assertFalse(checks.deleted(history(neighbor, node("primary", 0, 40, "@2")), targets))
         self.assertFalse(checks.deleted(history(neighbor, node("count", 0, 40, "@2", "1 message selected")), targets))
         self.assertTrue(checks.deleted(history(neighbor), targets))
+
+    def test_delete_restores_the_last_message_after_arrivals(self):
+        def tail(p):
+            return p.messages("staysafe")
+
+        def after(text):
+            return history(node("m6", 100, 50, "@0.3"), node("", 110, 15, "@0.3.1", text, "text"),
+                           message=checks.LAST, field=158)
+
+        for targets in (["erase"], ["first", "second"]):
+            checks.verify_deletion(after("staysafe"), targets, {130, 131}, tail)
+            checks.verify_deletion(history(message=checks.LAST), targets, {130, 131}, None)
+            for p in (history(message=checks.LAST), after("stale")):
+                with self.subTest(targets=targets, page=p.summary()), self.assertRaisesRegex(live.Failure, "last row"):
+                    checks.verify_deletion(p, targets, {130, 131}, tail)
 
     def test_toolbar_action_excludes_menu_and_alert_text(self):
         p = history(node("k8.delete", 10, 25, "@2", "Delete", "button"),
