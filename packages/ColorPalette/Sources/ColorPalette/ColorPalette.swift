@@ -95,7 +95,8 @@ public enum PaletteWallpaper : Equatable {
         case "builtin":
             self = .builtin
         default:
-            if string.hasPrefix("t.me/bg/") || string.hasPrefix("https://t.me/bg/") || string.hasPrefix("http://t.me/bg/") {
+            let lower = string.lowercased()
+            if ["t.me/bg/", "https://t.me/bg/", "http://t.me/bg/"].contains(where: lower.hasPrefix) {
                 self = .url(string)
             } else if let color = PlatformColor(hexString: string) {
                 self = .color(color)
