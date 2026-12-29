@@ -106,11 +106,6 @@ func applyDarkModeToggle(context: any AccountContextProtocol, disableAutoNight: 
     }
 }
 
-public func nightModeChanged(_ system: Bool) {
-    if system { sendThemeModeSystem() }
-    else { sendThemeModeChange(dark: theme.colors.isDark) }
-}
-
 func sendThemeModeChange(dark: Bool) {
     Analytics.shared.send(AnalyticsEvents.settingsChange(.appearanceThemeMode(dark ? .dark : .light)))
 }

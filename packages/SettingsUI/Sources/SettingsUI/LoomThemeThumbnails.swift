@@ -145,16 +145,19 @@ extension LoomThemeThumbnails {
 public final class AutoNightThemesPage: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol
     private let thumbnails: LoomThemeThumbnails
+    private let night: AutoNightMode
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
         self.context = context
+        self.night = AutoNightMode(manager: context.sharedContext.accountManager)
         self.thumbnails = LoomThemeThumbnails(context: context, presentation: theme, fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = thumbnails }
 
     public func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        if read.operation == .nightSchedule { return (night.schedule |> deliverOnMainQueue).start(next: emit).dispose }
         guard read.operation == .nightThemes else { return nil }
         let manager = context.sharedContext.accountManager
         let input = combineLatest(autoNightSettings(accountManager: manager), backend.engine.themes.themes(accountManager: manager))
@@ -188,17 +191,31 @@ public final class AutoNightThemesPage: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func perform(_ action: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
-        guard case let .setNightTheme(id) = action.fields else { return false }
-        guard let source = thumbnails.installSource(id) else { return true }
+        switch action.fields {
+        case let .setNightMode(mode): night.setMode(mode)
+        case let .setNightHours(from, to): night.setHours(from, to)
+        case let .setNightTheme(id): setTheme(id)
+        default: return false
+        }
+        return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+        guard write.operation == .locateNight else { return false }
+        night.locate(call)
+        return true
+    }
+
+    private func setTheme(_ id: String) {
+        guard let source = thumbnails.installSource(id) else { return }
         let chosen: DefaultTheme
         switch source {
         case let .local(palette): chosen = DefaultTheme(local: palette.parent, cloud: nil)
         case let .cloud(theme, cached):
-            guard let cached else { return true }
+            guard let cached else { return }
             let wallpaper = AssociatedWallpaper(cloud: cached.cloudWallpaper, wallpaper: cached.wallpaper)
             chosen = DefaultTheme(local: cached.palette.parent, cloud: DefaultCloudTheme(cloud: theme, palette: cached.palette, wallpaper: wallpaper))
         }
         _ = updateAutoNightSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.theme, chosen) }.startStandalone()
-        return true
     }
 }

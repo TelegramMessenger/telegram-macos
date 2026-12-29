@@ -62,6 +62,7 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
         case let .removeTheme(id): if let cloud = clouds[id] { removeTheme(cloud) }
         case let .dockIcon(id): selectDockIcon(id)
         case .resetTheme: resetTheme()
+        case let .setNightMode(mode): AutoNightMode(manager: accountManager).setMode(mode)
         case let .themeFontSize(size): savePreference { $0.withUpdatedFontSize(.init(size)) }
         case let .themeMonochrome(on): savePreference { $0.withUpdatedContentFilter(on ? .monochrome : .none) }
         case let .themeFontFamily(family): savePreference { $0.withUpdatedFontFamily(.init(rawValue: family) ?? $0.fontFamily) }
