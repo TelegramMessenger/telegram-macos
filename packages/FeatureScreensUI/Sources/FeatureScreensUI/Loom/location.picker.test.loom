@@ -1,3 +1,16 @@
+test "a tap cannot send a place kept from the previous search" {
+    set(mode: "expanded", query: "tea", venues: ["loading": false, "query": "cafe", "items": []],
+        venueRows: [["id": "cafeResult", "message": "mapLocation", "title": "Cafe", "color": "#008df2"]])
+    tap("cafeResult")
+    expectCall("locationPicker.confirm", count: 0)
+    set(venues: ["loading": true, "query": "tea", "items": []])
+    tap("cafeResult")
+    expectCall("locationPicker.confirm", count: 0)
+    set(venues: ["loading": false, "query": "tea", "items": []])
+    tap("cafeResult")
+    expectCall("locationPicker.confirm", args: ["confirmed", "cafeResult"], count: 1)
+}
+
 test "chat map menu marks the current layer and preserves the pin" {
     expect(state("mapLayer") == "map")
     tap("mapLayer")
