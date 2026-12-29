@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramContext
 import ChatModeTypes
@@ -13,11 +12,11 @@ private func hashtagSearchVisibleResult(_ result: (SearchMessagesResult, SearchM
     return (SearchMessagesResult(messages: messages, readStates: result.0.readStates, threadInfo: result.0.threadInfo, totalCount: max(0, result.0.totalCount - removed), completed: result.0.completed), result.1)
 }
 
-func hashtagSearchHistoryView(_ messages: [Message]) -> MessageHistoryView {
+func hashtagSearchHistoryView(_ messages: [EngineRawMessage]) -> EngineRawMessageHistoryView {
     let entries = messages.reversed()
-        .map { MessageHistoryEntry(message: $0, isRead: false, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false)) }
+        .map { EngineRawMessageHistoryEntry(message: $0, isRead: false, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false)) }
         .sorted { $0.message.index < $1.message.index }
-    return MessageHistoryView(tag: nil, namespaces: .just([Namespaces.Message.Cloud]), entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
+    return EngineRawMessageHistoryView(tag: nil, namespaces: .just([Namespaces.Message.Cloud]), entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
 }
 
 public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
@@ -27,9 +26,9 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
         private let query: String
         private let onlyMy: Bool
         private var currentSearchState: (SearchMessagesResult, SearchMessagesState)?
-        private(set) var mergedHistoryView: MessageHistoryView?
+        private(set) var mergedHistoryView: EngineRawMessageHistoryView?
         private var historyViewDisposable: Disposable?
-        let historyViewStream = ValuePipe<(MessageHistoryView, ViewUpdateType)>()
+        let historyViewStream = ValuePipe<(EngineRawMessageHistoryView, EngineViewUpdateType)>()
         var hashtagSearchResultsUpdate: ((SearchMessagesResult, SearchMessagesState)) -> Void = { _ in } {
             didSet { if let state = currentSearchState { hashtagSearchResultsUpdate(state) } }
         }
@@ -58,13 +57,13 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
             return signal |> map { hashtagSearchVisibleResult($0, account: account) } |> deliverOn(queue)
         }
 
-        private func updateHistoryView(messages: [Message], type: ViewUpdateType) {
+        private func updateHistoryView(messages: [EngineRawMessage], type: EngineViewUpdateType) {
             let history = hashtagSearchHistoryView(messages)
             mergedHistoryView = history
             historyViewStream.putNext((history, type))
         }
 
-        private func finishSearch(_ result: (SearchMessagesResult, SearchMessagesState), type: ViewUpdateType) {
+        private func finishSearch(_ result: (SearchMessagesResult, SearchMessagesState), type: EngineViewUpdateType) {
             updateHistoryView(messages: result.0.messages, type: type)
             currentSearchState = result
             Queue.mainQueue().async { self.hashtagSearchResultsUpdate(result) }
@@ -77,7 +76,7 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
             historyViewDisposable = search(from: currentSearchState.1).startStrict(next: { [weak self] in self?.finishSearch($0, type: .FillHole) })
         }
 
-        func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
+        func messagesAtIds(_ ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError> {
             let messages = mergedHistoryView?.entries.map(\.message) ?? []
             return .single(selectedMessagesWithAlbums(from: messages, ids: ids, includeAlbums: album, id: \.id, groupId: \.groupingKey))
         }
@@ -87,7 +86,7 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
     public var messageLimit: Int? { nil }
     private let impl: QueueLocalObject<Impl>
 
-    public var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> {
+    public var historyView: Signal<(EngineRawMessageHistoryView, EngineViewUpdateType), NoError> {
         impl.signalWith { impl, subscriber in
             if let merged = impl.mergedHistoryView { subscriber.putNext((merged, .Initial)) }
             return impl.historyViewStream.signal().start(next: subscriber.putNext)
@@ -108,9 +107,9 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
 
     public func deleteMessages(ids: [EngineMessage.Id]) {}
     public func loadMore() { impl.with { $0.loadMore() } }
-    public func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> { .complete() }
+    public func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?], NoError> { .complete() }
 
-    public func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
+    public func messagesAtIds(_ ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError> {
         impl.signalWith { impl, subscriber in
             impl.messagesAtIds(ids, album: album).startStandalone(next: {
                 subscriber.putNext($0)

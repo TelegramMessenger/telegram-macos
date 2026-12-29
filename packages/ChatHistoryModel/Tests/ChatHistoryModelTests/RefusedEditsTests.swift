@@ -1,21 +1,20 @@
 import ChatHistoryModel
 import ChatInputText
 import ChatModeTypes
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import XCTest
 
 final class RefusedEditsTests: XCTestCase {
-    private let me = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private let anna = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20))
-    private let boris = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21))
+    private let me = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let anna = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20))
+    private let boris = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21))
     private let edits = RefusedEdits()
 
-    private func message(_ id: Int32) -> Message {
-        Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: anna, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [], tags: [],
-                globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "sent", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
+    private func message(_ id: Int32) -> EngineRawMessage {
+        EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: anna, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [], tags: [],
+                globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "sent", attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
                 associatedThreadInfo: nil, associatedStories: [:])
     }
 
@@ -23,12 +22,12 @@ final class RefusedEditsTests: XCTestCase {
         ChatEditState(message: message(id), state: ChatTextInputState(inputText: text), loadingState: loading, editMedia: media)
     }
 
-    private func composer(_ text: String = "", forwards: [MessageId] = [], reply: Int32? = nil, edit: ChatEditState? = nil, offer: ChatInterfaceState.ChannelSuggestPost? = nil) -> ChatInterfaceState {
+    private func composer(_ text: String = "", forwards: [EngineMessage.Id] = [], reply: Int32? = nil, edit: ChatEditState? = nil, offer: ChatInterfaceState.ChannelSuggestPost? = nil) -> ChatInterfaceState {
         ChatInterfaceState().withUpdatedInputState(ChatTextInputState(inputText: text)).withUpdatedReplyMessageId(reply.map { .init(messageId: message($0).id, quote: nil, innerSubject: nil) })
             .withUpdatedForwardMessageIds(forwards).updatedEditState { _ in edit }.withUpdatedSuggestPost(offer)
     }
 
-    private func place(_ peer: PeerId? = nil, account: PeerId? = nil, thread: Int64? = nil, mode: ChatMode = .history) -> SubmittedEdit.Place {
+    private func place(_ peer: EnginePeer.Id? = nil, account: EnginePeer.Id? = nil, thread: Int64? = nil, mode: ChatMode = .history) -> SubmittedEdit.Place {
         let peer = peer ?? anna
         return .init(account: account ?? me, location: thread.map { .makeSaved(peer, threadId: $0, isMonoforum: true) } ?? .peer(peer), mode: mode)
     }
@@ -39,7 +38,7 @@ final class RefusedEditsTests: XCTestCase {
     }
 
     func testTheEditComesBackWithItsTextAndMediaAndIsNoLongerLoading() {
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 5), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 5), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let media = RequestEditMessageMedia.update(.standalone(media: photo))
         refuse(edit(7, "typed", loading: .progress(0.2), media: media))
         XCTAssertEqual(edits.next(in: place(), over: composer())?.id, message(7).id)
