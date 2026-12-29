@@ -35,7 +35,7 @@ func failed() = lookup != "" && !resolving() && found() == nil
 func shownPack() = loaded() != nil ? loaded() : (!edited ? initial.pack : nil)
 func selectedId() = loaded() != nil ? loaded().id : (!edited && initial.pack != nil ? initial.pack.id : "")
 func hasDraft() = edited && input != (initial.pack.shortName ?? "")
-func savable() = !saving && (loaded() != nil || (edited && input == ""))
+func savable() = !saving && hasDraft() && (loaded() != nil || input == "")
 func doneBar() = ["title": "Navigation.Done", "enabled": canSave || saving, "loading": saving]
 func syncBar() { canSave = savable(); bar = doneBar() }
 func stickerLink(prefix) = prefix == nil ? "" : prefix + "addstickers/"
@@ -65,23 +65,20 @@ on input(id, text) {
     if id == "packLink" { emit("editLink", packShortName(text, stickerLink(groupPack.displayPrefix(urlPrefix())))) }
 }
 
-on editLink(name) {
-    input = name
-    edited = true
-    picked = nil
-    lookup = name
+func choosePack(name, pack) {
+    if saving { return }
+    edited = pack != nil ? pack.id != initial.pack.id : name != (initial.pack.shortName ?? "")
+    input = edited ? name : (initial.pack.shortName ?? "")
+    picked = edited ? pack : nil
+    lookup = edited && pack == nil ? name : ""
     syncBar()
 }
 
+on editLink(name) { choosePack(name, nil) }
+
 on open(id) {
     let match = first(installed, pack => pack.id == id && pack.stored > 0)
-    if match != nil {
-        picked = match
-        input = picked.shortName
-        edited = true
-        lookup = ""
-        syncBar()
-    }
+    if match != nil { choosePack(match.shortName, match) }
 }
 
 on link(url) { navigate.username("stickers") }
