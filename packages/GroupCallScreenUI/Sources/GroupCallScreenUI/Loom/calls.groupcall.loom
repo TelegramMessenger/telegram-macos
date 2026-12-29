@@ -317,6 +317,7 @@ func captionExclusionTop() = max(captionTop(), captionBottom() - captionMaximumH
 func speakColors() = blobState(data) == "unmuted" ? ["#33c659", "#0ba8a5"] : (blobState(data) == "disabled" ? ["#3252ef", "#c64688"] : (blobState(data) == "muted" ? ["#55b3f8", "#55adfe"] : ["surface", "surface"]))
 func blobColor() = blobState(data) == "unmuted" ? "#33c758" : (blobState(data) == "disabled" ? "#914bad" : "#397cd8")
 func speakAccessibilityLabel() = isScheduled() ? (data.canManageCall ? l10n("VoiceChat.StartNow") : (data.subscribedToScheduled ? l10n("VoiceChat.RemoveReminder") : l10n("VoiceChat.SetReminder"))) : (data.isStream ? (data.windowIsFullscreen ? l10n("VoiceOver.Common.ExitFullscreen") : l10n("VoiceOver.Common.Fullscreen")) : (cantUnmute() ? l10n("VoiceOver.Common.RaiseHand") : (data.isMuted ? l10n("VoiceOver.Common.Unmute") : l10n("VoiceOver.Common.Mute"))))
+func speakAccessibilityValue() = !isScheduled() && !data.isStream && cantUnmute() && data.raisedHand ? l10n("VoiceOver.Common.On") : ""
 func messageOrSettingsLabel() = data.commentsEnabled ? l10n("VoiceChat.Video.Stream.Message") : l10n("VoiceChat.Settings")
 func messageOrSettingsIcon() = data.commentsEnabled ? "theme:Icon_GroupCall_Message:white" : "theme:Icon_GroupCall_Settings:white"
 
@@ -749,8 +750,8 @@ on peerMenuPicked(id, peerId) {
     } else if id == "profile" || id == "about" {
         ui.publish(["openPeerInfo", peerId])
     } else if id == "lowerHand" {
-        askedToSpeak = !data.raisedHand
-        calls.raiseHand(!data.raisedHand)
+        askedToSpeak = false
+        calls.raiseHand(false)
     } else if id == "pinVideo" {
         emit("pinVideo", member.videoEndpoint)
     } else if id == "pinScreencast" {
@@ -1536,7 +1537,7 @@ component ControlsBar(viewportWidth) {
                         .pressScale(0.95).pressOpacity(1).disabled(speakDisabled)
                         .onTap { emit("speakTap") }
                         .id("speak-btn")
-                        .accessibility(speakAccessibilityLabel(), role: "button")
+                        .accessibility(speakAccessibilityLabel(), role: "button", value: speakAccessibilityValue())
                 }.frame(width: 80, height: 80)
 
                 HStack(spacing: 16, alignment: .center) {
