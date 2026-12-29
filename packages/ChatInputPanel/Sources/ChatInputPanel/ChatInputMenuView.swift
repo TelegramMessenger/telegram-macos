@@ -1,6 +1,7 @@
 import ChatModeTypes
 import ChatCore
 import LoomCore
+import Foundation
 import FoundationUtils
 import InputDataUI
 
