@@ -394,10 +394,11 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             if page.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.selectRow(key, byClick: byClick, retry: isNew)?() }) { return {} }
         }
         if let peer = row.peer, peer.isCommunity {
-            guard byClick, let controller = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost else { return nil }
-            loomRows.pulseFocus(key)
-            if navigationController?.controller !== page { navigationController?.back(animated: false) }
-            navigationController?.push(controller)
+            if byClick, let controller = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost {
+                loomRows.pulseFocus(key)
+                if navigationController?.controller !== page { navigationController?.back(animated: false) }
+                navigationController?.push(controller)
+            }
             return nil
         }
         if row.groupId != .root {
