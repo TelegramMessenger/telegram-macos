@@ -1,7 +1,7 @@
 import DesktopTestFixtures
 import Foundation
 import PlatformServices
-import PlatformWindows
+@testable import PlatformWindows
 import XCTest
 
 final class WindowsNotificationCenterTests: XCTestCase {
@@ -34,16 +34,26 @@ final class WindowsNotificationCenterTests: XCTestCase {
         XCTAssertEqual(toasts.titles, [])
     }
 
-    func testEachActionIsReportedOnceAndLeavesNoRecord() {
+    func testActionsArrivingAfterTheToastLeavesWindowsHistory() {
         offerReply()
-        for (button, input, expected) in [(nil, nil, "opened"), ("Read", nil, "dismissed"), ("Send", "да", "replied да")] as [(String?, String?, String)] {
-            post("m1", category: "reply", dismiss: "Read")
-            let arguments = toasts.arguments("m1", button: button)
-            delegate.log = []
-            toasts.activate("m1", button: button, input: input)
-            toasts.emit(arguments, input)
-            XCTAssertEqual(delegate.log, [expected + " m1/1"])
-            XCTAssertEqual(delivered(), [])
+        var now: TimeInterval = 0
+        center.uptime = { now }
+        let actions = [(nil, nil, "opened"), ("Read", nil, "dismissed"), ("Send", "да", "replied да")] as [(String?, String?, String)]
+        for delay in [nil, 1, 6] as [TimeInterval?] {
+            for (button, input, expected) in actions {
+                post("m1", category: "reply", dismiss: "Read")
+                let arguments = toasts.arguments("m1", button: button)
+                delegate.log = []
+                toasts.dismiss("m1")
+                if let delay {
+                    XCTAssertEqual(delivered(), [])
+                    now += delay
+                }
+                toasts.emit(arguments, input)
+                toasts.emit(arguments, input)
+                XCTAssertEqual(delegate.log, (delay ?? 0) > 5 ? [] : [expected + " m1/1"])
+                XCTAssertEqual(delivered(), [])
+            }
         }
     }
 

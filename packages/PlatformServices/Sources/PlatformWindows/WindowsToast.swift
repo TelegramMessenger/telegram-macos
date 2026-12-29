@@ -15,21 +15,6 @@ enum WindowsToastAction: String {
     }
 }
 
-struct WindowsToastArguments {
-    let group: String
-    let tag: String
-    let action: WindowsToastAction
-    var text: String { "\(group).\(tag).\(action.rawValue)" }
-}
-
-extension WindowsToastArguments {
-    init?(_ text: String) {
-        let parts = text.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 3, let action = WindowsToastAction(rawValue: parts[2]) else { return nil }
-        self.init(group: parts[0], tag: parts[1], action: action)
-    }
-}
-
 public struct WindowsToast: Equatable {
     public static let sizeLimit = 5120
     public static let inputIdentifier = "text"
@@ -46,7 +31,7 @@ public struct WindowsToast: Equatable {
     public let xml: String
 
     init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, picture: URL?, tag: String, group: String, isSilent: Bool) {
-        func arguments(_ action: WindowsToastAction) -> String { WindowsToastArguments(group: group, tag: tag, action: action).text }
+        func arguments(_ action: WindowsToastAction) -> String { "\(group).\(tag).\(action.rawValue)" }
         func button(_ title: String, _ action: WindowsToastAction, _ hint: String = "") -> String {
             "<action content=\"\(Self.escaped(title, limit: FieldLimit.control, attribute: true))\" arguments=\"\(arguments(action))\" activationType=\"background\"\(hint)/>"
         }
