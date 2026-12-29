@@ -121,6 +121,8 @@ final class ShareBehaviorTests: OfflinePageTestCase {
 
         let link = ShareLinkObject(context, link: "https://t.me/hello%20world", text: " hi ")
         XCTAssertTrue(link.hasLink && link.messagesCount == 1 && link.outgoingMessageCount(comment: nil) == 1 && shareAIContent(link) == .text("hi\nhttps://t.me/hello%20world"))
+        XCTAssertEqual(ShareContactObject(context, user: u).outgoingMessageCount(comment: .init(inputText: String(repeating: "note ", count: 1000))), 3)
+        XCTAssertEqual(link.outgoingMessageCount(comment: .init(inputText: String(repeating: "note ", count: 1000))), 3)
         for url in ["https://example.com/a%20b", "https://example.com/?q=a%26b%2Bc&next=1", "https://example.com/100%"] {
             XCTAssertEqual(ShareLinkObject(context, link: url).link, url)
         }
