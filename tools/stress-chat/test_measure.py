@@ -175,6 +175,16 @@ class MeasurementTests(unittest.TestCase):
                                      "9.rows,chromeHover,ix\tmotion\t1.0\t1.7"])
         self.assertEqual(result, dict(all=3, history=2, history_ms=3.7, reasons={"scroll": 1, "motion": 1}))
 
+    def test_rust_draws_finds_adjacent_history_slots(self):
+        result = measure.rust_draws([
+            "9434.2816.48.15.4.menuMotion,rows,chromeHover,senderLoading,ix,live\tscroll\t1.0\t2.0",
+            "9.menuMotion,focus,ix,live,rows,chromeHover\tscroll\t1.0\t0.5",
+            "9.data,rows,height,scrollY,firstRow,chromeHover\tupdate\t1.0\t5",
+            "9.arrows,chromeHover,ix\tupdate\t1.0\t5",
+            "9.rows,chromeHovered,ix\tupdate\t1.0\t5",
+        ])
+        self.assertEqual(result, dict(all=5, history=2, history_ms=2.5, reasons={"scroll": 2}))
+
     def test_loading_interval(self):
         pending = ValueError("tgdev: not_found: Element history not found.")
         with patch.object(measure.launcher, "dev", side_effect=[pending, {"samples": [1]}]), patch.object(measure.time, "sleep"):

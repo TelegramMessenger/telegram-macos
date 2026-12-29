@@ -17,7 +17,7 @@ final class DirectPlaybackTests: XCTestCase {
     func testAnEmptyVoiceMessageDoesNotBlockTheQueueOrRepeat() throws {
         try withResource { res in
             res.account.postbox.mediaBox.storeResourceData(res.reference.resource.id, data: Data(), synchronous: true)
-            let player = MediaPlayer(postbox: res.account.postbox, userLocation: .other, userContentType: .audio, reference: res.reference,
+            let player = MediaPlayer(engine: TelegramEngine(account: res.account), userLocation: .other, userContentType: .audio, reference: res.reference,
                                      streamable: false, video: false, preferSoftwareDecoding: true, enableSound: true, fetchAutomatically: false, appliesContentFilter: false)
             let received = expectation(description: "The empty media file is rejected")
             var failure: MediaPlayerStatus?, ordinaryPause: MediaPlayerStatus?

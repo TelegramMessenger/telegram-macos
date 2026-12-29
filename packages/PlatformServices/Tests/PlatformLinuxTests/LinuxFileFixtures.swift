@@ -1,9 +1,9 @@
 import Foundation
 
-func writeFixture(_ text: String, to path: String, in root: URL) throws {
+func writeFixture(_ text: String, to path: String, in root: URL, options: Data.WritingOptions = []) throws {
     let file = root.appendingPathComponent(path)
     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data(text.utf8).write(to: file)
+    try Data(text.utf8).write(to: file, options: options)
 }
 
 func installSettingsFixture(_ value: String, in root: URL) throws {

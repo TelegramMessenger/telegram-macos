@@ -10,8 +10,6 @@ final class LinuxFileIconsTests: XCTestCase {
         let root = temporaryFolder()
         let home = root.appendingPathComponent("home")
         let fallback = root.appendingPathComponent("fallback")
-        try FileManager.default.createDirectory(at: home.appendingPathComponent("mime"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: fallback.appendingPathComponent("mime"), withIntermediateDirectories: true)
         let globs = """
         50:application/pdf:*.pdf
         50:application/xml:*.xml
@@ -27,9 +25,9 @@ final class LinuxFileIconsTests: XCTestCase {
         50:text/home:*.priority
         50:text/blocked:__NOGLOBS__
         """
-        try Data(globs.utf8).write(to: home.appendingPathComponent("mime/globs2"))
-        try Data("50:text/fallback:*.priority\n50:text/blocked:*.blocked\n".utf8).write(to: fallback.appendingPathComponent("mime/globs2"))
-        try Data("application/x-pdf application/pdf\ntext/xml application/xml\n".utf8).write(to: home.appendingPathComponent("mime/aliases"))
+        try writeFixture(globs, to: "mime/globs2", in: home)
+        try writeFixture("50:text/fallback:*.priority\n50:text/blocked:*.blocked\n", to: "mime/globs2", in: fallback)
+        try writeFixture("application/x-pdf application/pdf\ntext/xml application/xml\n", to: "mime/aliases", in: home)
         let database = LinuxFileIcons.Database(["XDG_DATA_HOME": home.path, "XDG_DATA_DIRS": fallback.path], home: "/none")
         XCTAssertEqual(database.mimeType(forExtension: "tar.gz"), "application/x-compressed-tar")
         XCTAssertEqual(database.mimeType(forExtension: ".C"), "text/cs")
@@ -100,9 +98,7 @@ final class LinuxFileIconsTests: XCTestCase {
             60:text/strong:*draft~
             """)
         ] {
-            let directory = root.appendingPathComponent(folder + "/mime")
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try Data(rules.utf8).write(to: directory.appendingPathComponent("globs2"))
+            try writeFixture(rules, to: folder + "/mime/globs2", in: root)
         }
         try Data("application/x-compressed-tar:archive\n".utf8).write(to: root.appendingPathComponent("own/mime/icons"))
         let database = LinuxFileIcons.Database(["XDG_DATA_HOME": root.path + "/own", "XDG_DATA_DIRS": root.path + "/system"], home: root.path)
@@ -205,9 +201,7 @@ final class LinuxFileIconsTests: XCTestCase {
     func testCanonicalIconOrderAcrossDataDirectories() throws {
         let root = temporaryFolder()
         func write(_ path: String, _ value: String) throws {
-            let file = root.appendingPathComponent(path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(value.utf8).write(to: file)
+            try writeFixture(value, to: path, in: root)
         }
         try write("own/mime/aliases", "# aliases\r\nimage/old text/middle\r\ntext/middle text/new # chain\r\ntext/a text/b\ntext/b text/a")
         try write("system/mime/aliases", "image/old image/wrong\ntext/base text/plain")
@@ -231,12 +225,10 @@ final class LinuxFileIconsTests: XCTestCase {
 
     func testMediaKeepsItsOwnGenericIconAheadOfItsParentTypes() throws {
         let root = temporaryFolder()
-        let mime = root.appendingPathComponent("mime")
-        try FileManager.default.createDirectory(at: mime, withIntermediateDirectories: true)
         let parents = "audio/ogg application/ogg\nimage/svg+xml application/xml\napplication/vnd.android.package-archive application/java-archive\n"
-        try Data(parents.utf8).write(to: mime.appendingPathComponent("subclasses"))
+        try writeFixture(parents, to: "mime/subclasses", in: root)
         let generic = "application/ogg:video-x-generic\napplication/xml:text-html\napplication/java-archive:package-x-generic\n"
-        try Data(generic.utf8).write(to: mime.appendingPathComponent("generic-icons"))
+        try writeFixture(generic, to: "mime/generic-icons", in: root)
         let database = LinuxFileIcons.Database(["XDG_DATA_HOME": root.path, "XDG_DATA_DIRS": "/none"], home: "/none")
         for name in ["audio-x-generic", "image-x-generic", "video-x-generic", "text-html", "package-x-generic", "application-x-generic"] {
             theme.entries[name] = [LinuxThemeIcon(identifier: name, pixels: 32...32)]

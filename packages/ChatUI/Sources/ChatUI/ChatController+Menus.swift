@@ -292,7 +292,7 @@ extension ChatController {
         }
         let origin = chatInteraction.captureAnalyticsContext()
         if chatInteraction.mode == .history {
-            guard chatInteraction.presentation.reportMode == nil, chatInteraction.peerId != repliesPeerId else { return }
+            guard chatInteraction.peerId != repliesPeerId else { return }
             if chatInteraction.peerId == chatInteraction.interactionContext.peerId {
                 if openSavedDirectory() { return }
                 let context = chatInteraction.interactionContext

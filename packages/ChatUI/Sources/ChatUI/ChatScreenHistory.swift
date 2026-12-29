@@ -23,7 +23,7 @@ extension ChatControllerView {
         let mode = chatInteraction.mode
         let user = presentation.mainPeer as? TelegramUser
         let plan = screenLayout?.request("historySearch", [.record([
-            "report": .bool(presentation.reportMode != nil), "preview": .bool(mode == .preview),
+            "preview": .bool(mode == .preview),
             "custom": .bool(presentation.chatMode.customChatContents != nil),
             "botForum": .bool(user?.botInfo?.flags.contains(.hasForum) == true),
             "pinned": .bool(mode == .pinned), "threadId": .bool(presentation.chatLocation.threadId != nil),

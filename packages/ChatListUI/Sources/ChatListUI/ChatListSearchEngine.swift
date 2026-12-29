@@ -10,7 +10,7 @@ extension TelegramEngine {
 
     func searchPeerViews(_ ids: [PeerId]) -> Signal<[PeerView], NoError> { combineLatest(ids.map { account.postbox.peerView(id: $0) }) }
 
-    func searchPeersInGroup(_ peers: [RenderedPeer], group: PeerGroupId) -> Signal<[RenderedPeer], NoError> {
+    func searchPeersInGroup(_ peers: [EngineRenderedPeer], group: PeerGroupId) -> Signal<[EngineRenderedPeer], NoError> {
         return account.postbox.transaction { tx in peers.filter { tx.getPeerChatListInclusion($0.peerId).groupId == group } }
     }
 

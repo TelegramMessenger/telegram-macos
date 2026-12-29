@@ -22,17 +22,8 @@ public enum DocumentLockdownMarkdown {
         guard let text = replace(imgTagRegex, containing: "<", in: markdown, with: { _ in "" }) else { return nil }
         guard let images = replace(imageRegex, containing: "![", in: text, with: { groups in
             let alt = groups[1].trimmingCharacters(in: .whitespaces)
-            let host = host(unescaped(groups[2]))
-            switch (alt.isEmpty, host) {
-            case (false, let host?):
-                return label(labels.imageWithAlt, alt: alt, host: host)
-            case (true, let host?):
-                return label(labels.image, alt: "", host: host)
-            case (false, nil):
-                return alt
-            case (true, nil):
-                return ""
-            }
+            guard let host = host(unescaped(groups[2])) else { return alt }
+            return label(alt.isEmpty ? labels.image : labels.imageWithAlt, alt: alt, host: host)
         }) else { return nil }
         return replace(linkRegex, containing: "](", in: images) { groups in
             let label = groups[1]
@@ -77,7 +68,7 @@ public enum DocumentLockdownMarkdown {
         guard let url = URL(string: link), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = url.host, !host.isEmpty else {
             return nil
         }
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        return host.lowercased().hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     private static func replace(_ regex: NSRegularExpression?, containing mark: String, in text: String, with transform: @escaping ([String]) -> String) -> String? {

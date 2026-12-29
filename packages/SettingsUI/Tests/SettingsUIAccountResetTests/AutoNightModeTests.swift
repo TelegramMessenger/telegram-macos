@@ -6,9 +6,9 @@ import SwiftSignalKit
 import TelegramCore
 import ThemeSettings
 import XCTest
-@testable import TelegramEngineBackend
+@testable import SettingsUI
 
-final class LoomNightModeTests: XCTestCase {
+final class AutoNightModeTests: XCTestCase {
     private final class Location: PlatformLocation {
         var answers: [(Result<PlatformLocationFix, PlatformLocationError>) -> Void] = [], cancelled = 0
         func requestFix(accuracy: PlatformLocationAccuracy, completion: @escaping (Result<PlatformLocationFix, PlatformLocationError>) -> Void) -> PlatformObservation {
@@ -29,11 +29,16 @@ final class LoomNightModeTests: XCTestCase {
     private let lisbon = PlatformLocationFix(latitude: 38.72, longitude: -9.14, accuracy: 100, date: Date())!
     private let north = PlatformLocationFix(latitude: 69.65, longitude: 18.96, accuracy: 100, date: Date())!
     private var answers: [String] = []
-    private lazy var manager = temporaryAccountManager()
-    private lazy var night = LoomAppDataNight(manager)
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("night-" + UUID().uuidString).path
+    private lazy var manager = OfflineAccount.manager(at: root)
+    private var night: AutoNightMode { AutoNightMode(manager: manager) }
 
     override func setUp() { Platform.install(Platform.headless(location: location, geocoder: Names())) }
-    override func tearDown() { Platform.install(platform) }
+
+    override func tearDown() {
+        Platform.install(platform)
+        OfflineAccount.removeAccountDirectory(URL(fileURLWithPath: root))
+    }
 
     private func locate(_ name: String) -> LoomCallToken {
         let token = LoomCallToken { [unowned self] result in
@@ -55,22 +60,16 @@ final class LoomNightModeTests: XCTestCase {
         return settings
     }
 
-    private func answer(_ index: Int, _ result: Result<PlatformLocationFix, PlatformLocationError>) {
-        location.answers[index](result)
-        let turn = expectation(description: "The answers")
-        DispatchQueue.main.async { DispatchQueue.main.async { turn.fulfill() } }
-        wait(for: [turn], timeout: 10)
-    }
-
     func testTheSunIsFollowedAtThePlaceOfTheComputer() {
         night.setMode("sunrise")
         XCTAssertEqual(settings().schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil))
         _ = locate("page")
-        answer(0, .success(lisbon))
-        XCTAssertEqual(answers, ["page done"])
+        location.answers[0](.success(lisbon))
+        wait { answers == ["page done"] }
         XCTAssertEqual(settings().schedule, .sunrise(latitude: 38.72, longitude: -9.14, localizedGeo: "Lisbon"))
         _ = locate("again")
-        answer(1, .success(north))
+        location.answers[1](.success(north))
+        wait { answers.last == "again done" }
         XCTAssertEqual(settings().schedule, .sunrise(latitude: 69.65, longitude: 18.96, localizedGeo: nil))
     }
 
@@ -79,17 +78,17 @@ final class LoomNightModeTests: XCTestCase {
         let theme = AutoNightThemePreferences.defaultSettings.theme
         let schedule = AutoNightSchedule.sunrise(latitude: 38.72, longitude: -9.14, localizedGeo: "Lisbon")
         let sun = try XCTUnwrap(SunTimes(date: noon, timeZone: zone, latitude: 38.72, longitude: -9.14))
-        XCTAssertEqual(LoomAppDataNight.record(AutoNightThemePreferences(schedule: schedule, theme: theme, systemBased: false), at: noon, timeZone: zone), [
+        XCTAssertEqual(AutoNightMode.record(AutoNightThemePreferences(schedule: schedule, theme: theme, systemBased: false), at: noon, timeZone: zone), [
             "ready": true, "system": false, "schedule": ["kind": "sunrise", "latitude": .double(38.72), "longitude": .double(-9.14), "geo": "Lisbon"],
             "sun": ["sunset": .int(Int(sun.sunset.timeIntervalSince1970)), "sunrise": .int(Int(sun.sunrise.timeIntervalSince1970))],
         ])
-        XCTAssertEqual(LoomAppDataNight.record(AutoNightThemePreferences(schedule: .timeSensitive(from: 22, to: 9), theme: theme, systemBased: false)),
+        XCTAssertEqual(AutoNightMode.record(AutoNightThemePreferences(schedule: .timeSensitive(from: 22, to: 9), theme: theme, systemBased: false)),
                        ["ready": true, "system": false, "schedule": ["kind": "hours", "from": 22, "to": 9], "sun": .null])
-        XCTAssertEqual(LoomAppDataNight.record(AutoNightThemePreferences(schedule: nil, theme: theme, systemBased: true)), ["ready": true, "system": true, "schedule": .null, "sun": .null])
+        XCTAssertEqual(AutoNightMode.record(AutoNightThemePreferences(schedule: nil, theme: theme, systemBased: true)), ["ready": true, "system": true, "schedule": .null, "sun": .null])
     }
 
     func testAnotherChoiceEndsTheSearchForThePlace() {
-        let choices: [() -> Void] = [{ self.night.setHours(22, 9) }, { self.night.setMode("disabled") }, { self.night.setMode("system") }]
+        let choices = [{ self.night.setHours(22, 9) }, { self.night.setMode("disabled") }, { self.night.setMode("system") }]
         for (index, choose) in choices.enumerated() {
             night.setMode("sunrise")
             _ = locate("search \(index)")
@@ -97,7 +96,7 @@ final class LoomNightModeTests: XCTestCase {
             XCTAssertEqual(location.cancelled, index + 1)
             XCTAssertEqual(answers.last, "search \(index) cancelled")
             let chosen = settings()
-            answer(index, .success(lisbon))
+            location.answers[index](.success(lisbon))
             XCTAssertEqual(settings(), chosen)
         }
         XCTAssertNil(settings().schedule)
@@ -108,7 +107,8 @@ final class LoomNightModeTests: XCTestCase {
         night.setHours(22, 9)
         _ = locate("page")
         _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.with(\.schedule, .timeSensitive(from: 21, to: 7)) }.start()
-        answer(0, .success(lisbon))
+        location.answers[0](.success(lisbon))
+        wait { answers == ["page done"] }
         XCTAssertEqual(settings().schedule, .timeSensitive(from: 21, to: 7))
     }
 
@@ -117,22 +117,24 @@ final class LoomNightModeTests: XCTestCase {
         locate("page").cancel()
         XCTAssertEqual(settings().schedule, .timeSensitive(from: 21, to: 7))
         XCTAssertEqual(location.cancelled, 0)
-        answer(0, .success(lisbon))
-        XCTAssertEqual(settings().schedule, .sunrise(latitude: 38.72, longitude: -9.14, localizedGeo: "Lisbon"))
+        location.answers[0](.success(lisbon))
+        wait { settings().schedule == .sunrise(latitude: 38.72, longitude: -9.14, localizedGeo: "Lisbon") }
         XCTAssertEqual(answers, [])
     }
 
     func testWithoutAPlaceThePageSaysSoAndKeepsTheLastOne() {
         night.setHours(21, 7)
         _ = locate("denied")
-        answer(0, .failure(.denied))
+        location.answers[0](.failure(.denied))
+        wait { answers == ["denied failed"] }
         XCTAssertEqual(settings().schedule, .timeSensitive(from: 21, to: 7))
         _ = locate("first")
-        answer(1, .success(lisbon))
+        location.answers[1](.success(lisbon))
+        wait { answers.last == "first done" }
         _ = locate("second")
         _ = locate("third")
-        answer(3, .failure(.denied))
-        XCTAssertEqual(answers, ["denied failed", "first done", "second cancelled", "third failed"])
+        location.answers[3](.failure(.denied))
+        wait { answers == ["denied failed", "first done", "second cancelled", "third failed"] }
         XCTAssertEqual(settings().schedule, .sunrise(latitude: 38.72, longitude: -9.14, localizedGeo: "Lisbon"))
     }
 }

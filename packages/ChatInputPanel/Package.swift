@@ -72,7 +72,6 @@ let package = Package(
             dependencies: [
                 "ChatDictation",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "AppTooltips", package: "MediaRecorder"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

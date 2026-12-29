@@ -135,7 +135,9 @@ on copyProtection(f) {
     let text = pending
         ? f.disabled ? l10n("ChatService.CopyProtection.WouldLikeDisable", name) : l10n("ChatService.CopyProtection.WouldLikeEnable", name)
         : f.disabled ? l10n("ChatService.CopyProtection.SharingDisabled", name) : l10n("ChatService.CopyProtection.SharingEnabled", name)
-    output = expiry != nil ? ["text": expiry] : ["text": text, "name": name]
+    let canAnswer = pending && f.privateChat && f.incoming && !f.byAccount
+    output = expiry != nil ? ["text": expiry] : ["text": text, "name": name,
+        "request": canAnswer ? f.disabled : nil, "accept": canAnswer ? f.disabled : nil, "reject": canAnswer ? f.previous : nil]
 }
 
 func groupCallText(f) {

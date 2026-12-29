@@ -1,7 +1,7 @@
 import ChatCore; import PlatformServices; import AppAnalytics
 import FoundationUtils; import Colors
 import SwiftSignalKit; import TelegramTheme; import TelegramUtils; import TelegramMedia; import InAppSettings; import OnDeviceSpeech
-import AppTooltips; import InputDataUI; import MediaRecorder
+import InputDataUI; import MediaRecorder
 import LoomCore; import LoomTelegram; import LoomUI; import Foundation
 
 enum ChatRecordingOverlayState: String { case voice, video, fixed }
@@ -625,12 +625,12 @@ final class ChatInputRecordingPanel {
     }
 
     private func showPauseTooltip() {
-        getAppTooltipLimited(for: .pauseRecording, callback: { value in
+        if let value = ChatRecordingTooltip.pauseRecording.nextText() {
             delay(0.35, closure: { [weak self] in
                 guard let self, let presenter = self.overlayScreen?.presenter, let element = presenter.view.element(id: "pause") else { return }
                 LoomTooltip.show(at: .init(view: presenter.view, rect: presenter.view.rect(of: element)), text: value)
             })
-        })
+        }
     }
 
     private func processMouseUp(_ event: PlatformInputEvent) -> KeyHandlerResult {

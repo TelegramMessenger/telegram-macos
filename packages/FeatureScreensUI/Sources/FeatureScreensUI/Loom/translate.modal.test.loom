@@ -206,6 +206,13 @@ test "the saved tone, the style author and the prompt style are derived from raw
     expect(selectedAuthor() == "durov" && count(activeStyles()) == 1)
 }
 
+test "copy waits while the custom instruction is changing" {
+    scenario("style")
+    expect(element("copy_button").exists)
+    handle("input", args: ["custom_prompt", "Shorter"])
+    expect(!element("copy_button").exists)
+}
+
 test "the standalone original is as wide as its measured text and reveals with a measured Show More" {
     scenario("standalone")
     expect(fromCanReveal() && element("standalone_reveal_from").exists)
@@ -345,6 +352,13 @@ test "the default tone and the always-use switch come from the raw style, mode a
         "hasAlwaysUse": false, "alwaysUse": false
     ])
     expect(!canToggleAlwaysUse())
+}
+
+test "a second tap during translation keeps the request in flight" {
+    scenario("style")
+    tap("tab_translate")
+    tap("tab_translate")
+    expectCall("translate.request", count: 1)
 }
 
 test "Show More reveals the original in the document and keeps it revealed when the data updates" {

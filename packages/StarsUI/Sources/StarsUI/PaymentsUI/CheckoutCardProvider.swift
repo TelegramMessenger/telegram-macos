@@ -139,7 +139,7 @@ public final class CheckoutCardProvider: LoomPageBackend {
             "expiration_year": (card["year"]?.text ?? ""),
             "security_code": (card["cvc"]?.text ?? ""),
         ]]
-        guard let url = URL(string: endpoint), url.scheme == "https", let body = try? JSONSerialization.data(withJSONObject: payload) else {
+        guard let url = URL(string: endpoint), url.scheme?.lowercased() == "https", let body = try? JSONSerialization.data(withJSONObject: payload) else {
             return .fail(CardTokenRequest.Failure.invalidResponse)
         }
         var request = URLRequest(url: url)

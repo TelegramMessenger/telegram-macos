@@ -1,7 +1,6 @@
 import AccountTestSupport
 import Foundation
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -9,29 +8,27 @@ import XCTest
 
 final class WebAppPermissionsStateTests: XCTestCase {
     private var folder: URL!
-    private var postbox: Postbox!
+    private var engine: TelegramEngine!
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("web-app-permissions-\(UUID().uuidString)")
-        postbox = try OfflineAccount.database(at: folder.path)
+        engine = TelegramEngine(account: try OfflineAccount.open(at: folder.path).account)
     }
 
     override func tearDown() {
-        if let box = postbox?.mediaBox { for storage in [box.storageBox, box.cacheStorageBox] { _ = outcome(storage.totalSize() |> take(1)) } }
-        postbox = nil
-        let folder = self.folder!
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) }
+        engine = nil
+        OfflineAccount.removeAccountDirectory(folder)
     }
 
-    private func entry(_ id: Int64) -> CodableEntry? {
-        let key = ValueBoxKey(length: 8)
+    private func entry(_ id: Int64) -> EngineCodableEntry? {
+        let key = EngineDataBuffer(length: 8)
         key.setInt64(0, value: id)
-        guard case let .value(entry) = outcome(postbox.transaction { $0.retrieveItemCacheEntry(id: ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.webAppPermissionsState, key: key)) }) else { return nil }
+        guard case let .value(entry) = outcome(engine.data.get(TelegramEngine.EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.webAppPermissionsState, id: key))) else { return nil }
         return entry
     }
 
     private func update(_ id: Int64, _ change: @escaping (WebAppPermissionsState?) -> WebAppPermissionsState?) {
-        _ = outcome(updateWebAppPermissionsStateInteractively(postbox: postbox, peerId: personId(id), change))
+        _ = outcome(updateWebAppPermissionsStateInteractively(postbox: engine.account.postbox, peerId: personId(id), change))
     }
 
     func testPermissionsOfABotAreKeptInTheDatabase() {
@@ -46,10 +43,9 @@ final class WebAppPermissionsStateTests: XCTestCase {
     }
 
     func testACancelledChangeIsNotWritten() {
-        let queue = Postbox.sharedQueue
         let release = DispatchSemaphore(value: 0)
-        queue.async { release.wait() }
-        let disposable = updateWebAppPermissionsStateInteractively(postbox: postbox, peerId: personId(1)) { _ in .init(location: nil, emojiStatus: .init(isRequested: true)) }.start()
+        _ = engine.account.postbox.transaction { _ in release.wait() }.start()
+        let disposable = updateWebAppPermissionsStateInteractively(postbox: engine.account.postbox, peerId: personId(1)) { _ in .init(location: nil, emojiStatus: .init(isRequested: true)) }.start()
         disposable.dispose()
         release.signal()
         XCTAssertNil(entry(1))

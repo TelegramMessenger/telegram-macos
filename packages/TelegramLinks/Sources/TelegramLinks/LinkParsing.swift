@@ -225,7 +225,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
     let initialURL = URL(string: urlString)
     if let initialURL, initialURL.scheme == "file" { return .nothing }
     if let initialURL, initialURL.scheme == "ton" {
-        if options.hasContext, initialURL.host == "transfer", let data = parseWalletUrl(initialURL) {
+        if options.hasContext, let data = parseWalletUrl(initialURL) {
             return .tonTransfer(link: urlString, data: data)
         }
         return .nothing
