@@ -331,8 +331,10 @@ on translationFailed(id, limited) {
 }
 
 func changeMode(mode) {
-    data["mode"] = mode
-    request()
+    if mode != data.mode || !data.isTranslating {
+        data["mode"] = mode
+        request()
+    }
 }
 
 func chooseStyle(id) {

@@ -539,8 +539,7 @@ public final class ChatInteraction {
             invalidateDeferredSendActions(includingDocumentPastes: changesMediaTarget)
         }
         if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.engine) }
-        if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds
-            || (oldValue.reportMode != nil) != (presentation.reportMode != nil) {
+        if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds {
             forwardSelection.reset()
         }
         if changesMediaTarget {
@@ -584,7 +583,6 @@ public final class ChatInteraction {
         if entry == nil { journey?.discard() } else { journey?.restrict(to: origin) }
         presentForwardingPicker(messages, origin, entry, entry == nil ? nil : journey)
     }
-    public var reportMessages:(ReportReasonValue, [EngineMessage.Id]) -> Void = { _, _ in }
     public var sendMessage: (Bool, Schedule?, AvailableMessageEffects.MessageEffect?) -> Void = { _, _, _ in }
     public private(set) var appliedAIEditorDraft: ChatTextInputState?
 
@@ -1124,10 +1122,10 @@ public final class ChatInteraction {
 
     public func sendScheduledNow(targets: Set<EngineMessage.Id>? = nil, single: Bool = false, confirmed: Bool = false) {
         let selection = presentation.selectionState?.selectedIds
-        guard mode == .scheduled, presentation.reportMode == nil, targets == nil || selection == nil,
+        guard mode == .scheduled, targets == nil || selection == nil,
               let ids = targets ?? selection, !ids.isEmpty, !single || targets?.count == 1 else { return }
         _ = (selectionMessages(ids, allowPaid: single) |> take(1)).start(next: { [weak self] messages, allowed in
-            guard let self, self.presentation.selectionState?.selectedIds == selection, self.presentation.reportMode == nil else { return }
+            guard let self, self.presentation.selectionState?.selectedIds == selection else { return }
             guard allowed, targets != nil || self.presentation.canSendSelectionNow else { return self.showRestrictionToast(L.unscoped.unknownError) }
             let state = self.presentation, data = state.cachedData as? CachedChannelData
             let result = sendPresentationSpec("scheduledSend", [
@@ -1152,7 +1150,7 @@ public final class ChatInteraction {
         guard let ids = presentation.selectionState?.selectedIds, !ids.isEmpty else { return }
         var origin = captureAnalyticsContext()
         for id in ids { origin = origin.restricting(peerId: id.peerId) }
-        forwardSelection.load(ids: ids, analyticsContext: origin, trackForwarding: presentation.reportMode == nil,
+        forwardSelection.load(ids: ids, analyticsContext: origin,
                               request: { context.engine.chatMessages(Array(ids)) }) { [weak self] messages, journey in
             guard let self, self.presentation.selectionState?.selectedIds == ids else { journey?.discard(); return }
             self.forwardMessagesObserved(messages, analyticsContext: origin, entry: .messageSelection, journey: journey)
@@ -1274,10 +1272,6 @@ public final class ChatInteraction {
         case let .openMedia(timemark):
             openFocusedMedia(timemark)
             clearInitialAction()
-        case let .selectToReport(reason):
-            update(animated: animated) {
-                $0.withSelectionState().withoutInitialAction().withUpdatedRepotMode(reason)
-            }
         case let .attachBot(botname, payload, _):
             let analyticsContext = captureAnalyticsContext()
             let context = self.context

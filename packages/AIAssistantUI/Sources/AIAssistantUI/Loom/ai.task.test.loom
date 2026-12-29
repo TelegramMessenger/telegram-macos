@@ -13,6 +13,13 @@ test "stop reports agent errors and refreshes after successful retry" {
     expectCall("ai.stopTask", args: ["stopResult"], count: 2)
 }
 
+test "a refresh failure stays visible with the last task transcript" {
+    set(reply: ["revision": 0, "detail": nil, "error": ["kind": "transport", "message": "offline"]])
+    handle("change", args: ["reply"])
+    expect(detail != nil && element("task-error").exists)
+    expect(pollArmed)
+}
+
 test "only matching task detail replies update the error and transport polling" {
     handle("open", args: ["task-action"])
     handle("stopResult", args: [nil])

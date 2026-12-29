@@ -309,7 +309,7 @@ public func chatMenuItems(for message: Message, entry: ChatHistoryEntry?, textLa
     let selectedIds = chatInteraction.presentation.selectionState?.selectedIds
     let selectedMessages: Signal<[Message], NoError>
     if let selectedIds {
-        guard selectedIds.contains(message.id), chatInteraction.presentation.reportMode == nil else { return .single([]) }
+        guard selectedIds.contains(message.id) else { return .single([]) }
         selectedMessages = selectedIds.count == 1
             ? .single([message])
             : chatInteraction.getMessages(Array(selectedIds), false) |> take(1)
@@ -576,7 +576,7 @@ func buildChatMenuItems(
     let items = LoomMenuHost.items("chat.message.menu", bundle: .module, data: .record(LoomRecord(facts)), custom: { fields in
         customRows[fields["custom"]?.text ?? ""]?(fields) ?? []
     }, pick: { id in
-        if selectionIds != nil && (chatInteraction.presentation.selectionState?.selectedIds != selectionIds || chatInteraction.presentation.reportMode != nil) { return }
+        if selectionIds != nil && chatInteraction.presentation.selectionState?.selectedIds != selectionIds { return }
         actions[chatMenuKey(id)]?()
     })
     if facts["ad"] == nil {
@@ -594,7 +594,7 @@ private func rescheduleMessages(_ targets: [Message], selection: Set<MessageId>?
         let prepare = interaction.context.engine.messages.prepareScheduledRichText(targets)
         _ = (prepare |> deliverOnMainQueue |> mapToSignal { interaction.selectionMessages(ids) } |> take(1) |> deliverOnMainQueue).start(next: { [weak interaction] messages, allowed in
             guard allowed, let interaction, interaction.presentation.selectionState?.selectedIds == selection,
-                  interaction.presentation.reportMode == nil, selection == nil || interaction.presentation.canSendSelectionNow,
+                  selection == nil || interaction.presentation.canSendSelectionNow,
                   messages.allSatisfy({ $0.pendingProcessingAttribute == nil }) else { return }
             var groups = Set<Int64>()
             let ordered = messages.sorted { $0.index < $1.index }.filter { message in

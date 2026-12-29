@@ -1,13 +1,21 @@
+import AccountTestSupport
+import AppAnalytics
 import FeatureNavigation
 import InAppSettings
 import InputDataUI
 @testable import LockdownMode
 import LoomCore
+import NetworkPrimitives
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import WebAppUI
+
+private final class RecordingServer: OfflineServer {
+    let sent = Atomic<[Data]>(value: [])
+    override func add(_ request: NetworkEngineRequest) -> Disposable { _ = sent.modify { $0 + [request.payload] }; return EmptyDisposable }
+}
 
 final class MiniAppPageTests: WebPageTestCase {
     private var disconnect: (() -> Void)?
@@ -38,6 +46,26 @@ final class MiniAppPageTests: WebPageTestCase {
 
     private func replies(_ name: String) -> [String] { view.scripts.filter { $0.contains("receiveEvent(\"\(name)\"") } }
     private func current(_ key: String) -> Value? { if case let .record(fields)? = states.last { return fields[key] } else { return nil } }
+
+    func testInstallingABotAsksFirstAndCancelSendsNothing() throws {
+        let server = RecordingServer(), make = AlertsLoomScreens.makeAlert, look = AlertsLoomScreens.environment
+        var alert: ModalAlertRequest?, menu = BrowserAttachMenu()
+        AlertsLoomScreens.makeAlert = { alert = $0; return nil }
+        AlertsLoomScreens.environment = { [context] _ in context?.loomUI }
+        defer { (AlertsLoomScreens.makeAlert, AlertsLoomScreens.environment) = (make, look) }
+        try openAccount(server) { [bot] in $0.updatePeersInternal([bot]) { $1 } }
+        menu.isInstalled = false
+        for agrees in [false, true] {
+            confirmWebBot(AttachMenuBot(peer: .user(bot), shortName: "Shop", icons: [:], peerTypes: [], flags: []), joins: true, context: context, analyticsContext: Analytics.shared.unresolvedContext()) {
+                _ = menu.start(install: true)
+                _ = $0.start()
+            }
+            if agrees { alert?.completion(ModalAlertResult()) } else { alert?.cancel() }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+            XCTAssertEqual(menu.item, agrees ? "none" : "install")
+            XCTAssertEqual(server.sent.with { $0.contains { $0.range(of: Data([0x69, 0x9d, 0xf5, 0x69])) != nil } }, agrees)
+        }
+    }
 
     func testThePageIsSetUpForMiniApps() throws {
         try open(store: .profile(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!), serve: false)

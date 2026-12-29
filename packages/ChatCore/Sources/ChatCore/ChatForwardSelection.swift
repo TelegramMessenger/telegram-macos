@@ -28,7 +28,7 @@ final class ChatForwardSelection {
         return returned == requested ? .complete : .partial
     }
 
-    func load(ids: Set<EngineMessage.Id>, analyticsContext: AnalyticsContext, trackForwarding: Bool, request: () -> Signal<[EngineRawMessage], NoError>, completion: @escaping ([EngineRawMessage], AnalyticsForwardPickerJourney?) -> Void) {
+    func load(ids: Set<EngineMessage.Id>, analyticsContext: AnalyticsContext, request: () -> Signal<[EngineRawMessage], NoError>, completion: @escaping ([EngineRawMessage], AnalyticsForwardPickerJourney?) -> Void) {
         guard !ids.isEmpty, selectedIds != ids else { return }
         let expectedGeneration = generation &+ 1
         reset()
@@ -37,8 +37,8 @@ final class ChatForwardSelection {
         let generation = self.generation
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
-        let journey = trackForwarding ? AnalyticsForwardPickerJourney(context: analyticsContext, entry: .messageSelection, sourceLookup: true) : nil
-        guard self.generation == generation, selectedIds != nil else { journey?.discard(); return }
+        let journey = AnalyticsForwardPickerJourney(context: analyticsContext, entry: .messageSelection, sourceLookup: true)
+        guard self.generation == generation, selectedIds != nil else { journey.discard(); return }
         self.journey = journey
         let pending = MetaDisposable()
         disposable.set(pending)
