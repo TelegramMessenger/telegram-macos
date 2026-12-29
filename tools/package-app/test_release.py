@@ -462,6 +462,14 @@ class ReleaseTests(unittest.TestCase):
                 self.run_script(package)
             signer.assert_not_called()
 
+    def test_parent_paths_are_refused_before_signing(self):
+        for name, program in (("windows.zip", windows_program(0x8664)), ("linux.tar.gz", linux_program(62))):
+            with self.subTest(name=name):
+                package = self.package(name, program, extra_files=[("../outside", b"outside")])
+                with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, "is not a package"):
+                    self.run_script(package)
+                signer.assert_not_called()
+
     def test_packages_with_more_than_one_root_are_refused_before_signing(self):
         for name, program in [("windows.zip", windows_program(0x8664)), ("linux.tar.gz", linux_program(62))]:
             for changes in [{"program_root": "other"}, {"extra_root": True}]:
