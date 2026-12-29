@@ -47,6 +47,7 @@ state selectedMap = [:]
 state initialized = false
 state interacted = false
 state confirming = false
+state offersChats = false
 state button = ["title": "", "enabled": false]
 
 func isSingle() = initData.limit == 1
@@ -112,6 +113,7 @@ on change(name) {
     }
     if name == "list" {
         list.items = list.facts != nil ? callRows(list.facts) : orderedEntries(list.items)
+        if any(list.items, x => x.group == true || x.channel == true) { offersChats = true }
         if list.facts != nil && list.facts.kind == "invite" && count(selected) > 0 {
             let unavailable = filter(list.facts.people + list.facts.global, p => (p.inCall || p.invited) && isSelected(p.row.peerId))
             if count(unavailable) > 0 {
@@ -153,7 +155,9 @@ on togglePeer(peerId) {
     } else {
         let change = togglePeerResult(list.items, selected, selectedMap, peerId, initData.limit)
         if change.status == "limit" {
-            if invitesToBot() { ui.toast(inviteRefusal("tooManyUsers")) } else { ui.info(l10n("SelectPeers.LimitReached", initData.limit)) }
+            if invitesToBot() { ui.toast(inviteRefusal("tooManyUsers")) }
+            else if offersChats && !startsWith(purpose, "request.") { ui.beep() }
+            else { ui.info(l10n("SelectPeers.LimitReached", initData.limit)) }
         } else if change.status != "noop" {
             selectedMap[change.peerId] = change.status == "added"
             selected = change.selected

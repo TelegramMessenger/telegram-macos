@@ -425,6 +425,23 @@ test "one person more than a bot can be sent to is refused with the limit" {
     expectCall("ui.beep", count: 0)
 }
 
+test "a chooser of chats doesn't call them users at its limit" {
+    set(initialized: true, initData: ["ready": true, "selected": [], "limit": 2],
+        list: ["ready": true, "items": [
+            ["id": "peer:1", "kind": "peer", "index": 0, "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true, "group": false, "channel": false],
+            ["id": "peer:2", "kind": "peer", "index": 1, "peerId": "2", "shortTitle": "News", "title": "News", "avatar": "peer:2", "enabled": true, "group": false, "channel": true]
+        ]])
+    handle("change", args: ["list"])
+    tap("1")
+    tap("2")
+    set(query: "bob", list: ["ready": true, "query": "bob", "items": [["id": "peer:3", "kind": "peer", "index": 0, "peerId": "3", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:3", "enabled": true, "group": false, "channel": false]]])
+    handle("change", args: ["list"])
+    tap("3")
+    expect(selectedIds() == ["1", "2"])
+    expectCall("ui.info", count: 0)
+    expectCall("ui.beep", count: 1)
+}
+
 test "escape clears the people search before the window closes" {
     set(initialized: true, query: "Bo", list: ["ready": true, "query": "Bo", "items": []])
     handle("key", args: ["escape"])
