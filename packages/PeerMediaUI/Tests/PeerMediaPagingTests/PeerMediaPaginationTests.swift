@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -170,7 +169,7 @@ final class PeerMediaPaginationTests: XCTestCase {
         let loadMore = ValuePipe<Void>()
         var requestCount = 0
         var receivedNilStateCount = 0
-        var emissions: [[Message]?] = []
+        var emissions: [[EngineRawMessage]?] = []
         var subscribers: [Subscriber<(SearchMessagesResult, SearchMessagesState), NoError>] = []
         var disposedFlags: [Bool] = []
 

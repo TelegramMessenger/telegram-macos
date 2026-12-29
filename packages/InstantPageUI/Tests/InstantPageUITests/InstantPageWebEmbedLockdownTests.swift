@@ -69,7 +69,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
     func testWebEmbedKeepsItsElementOnlyWhileTheKeyMatches() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "instantPage.article", withExtension: "loomb", subdirectory: "Loom"))
         let document = try Document(data: Data(contentsOf: url), limits: .bundled)
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(), lazy: false, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(), lazy: false, trust: .app)
         func media(_ key: String, height: Int) throws -> Element {
             runtime.set("doc", .record(["blocks": .list([.record([
                 "id": "b0", "kind": "media", "block": "media", "upper": "", "index": 0, "count": 1, "path": .list([]), "caption": .list([]), "credit": .list([]),
@@ -114,7 +114,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
         let environment = DefaultEnvironment(strings: ["Lockdown.Blocked.WebEmbeds": message])
         let pageTheme = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
         for (page, expected) in [(blocked, [message]), (allowed, [])] {
-            let runtime = LoomRuntime(document: document, environment: environment, initialState: ["doc": .record(LoomRecord(page.document(theme: pageTheme, ring: .black)))], lazy: false, trust: .app)
+            let runtime = LoomRustSession(document: document, environment: environment, initialState: ["doc": .record(LoomRecord(page.document(theme: pageTheme, ring: .black)))], lazy: false, trust: .app)
             _ = runtime.flush()
             var texts: [String] = []
             runtime.root.forEachDescendant { element in

@@ -189,6 +189,6 @@ ScrollView(anchor: .bottom) {
             }
         }.rowHeight(historyRowHeight(row))
     }
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().id("history.rows")
 
 }.fillWidth().fillHeight().opacity(covered ? 0 : 1).id("history")

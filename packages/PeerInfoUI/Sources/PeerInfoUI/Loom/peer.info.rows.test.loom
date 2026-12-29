@@ -1070,3 +1070,8 @@ test "labels of a profile keep the capitals of German nouns" {
     ]], appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
     expect(element("field-label:b").text == "Telefon")
 }
+
+test "the number of subscribers in a row of a channel has its thousands separator" {
+    expect(call("actionContext", [["contextCount": 12345]]) == formatNumber(12345) && count(formatNumber(12345)) > 5)
+    expect(call("actionContext", [["contextCount": 42]]) == "42")
+}

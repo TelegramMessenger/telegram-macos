@@ -204,7 +204,7 @@ func actionFacts(row, data) {
 
 func actionContext(r) {
     if r.context != nil && r.context != "" { return r.context }
-    return r.contextCount != nil && r.contextCount > 0 ? str(r.contextCount) : nil
+    return r.contextCount != nil && r.contextCount > 0 ? formatNumber(r.contextCount) : nil
 }
 
 func actionMeasured(r, data) {

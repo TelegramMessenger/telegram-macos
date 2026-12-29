@@ -1,7 +1,6 @@
 import XCTest
 import CallEngine
 import CallRules
-import Postbox
 import TelegramCore
 @testable import CallSessions
 

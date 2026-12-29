@@ -36,3 +36,8 @@ test "Show as One Chat asks once while the answer is awaited" {
     tap("collapse")
     expectCall("community.setCollapsed", args: ["9", true], count: 2)
 }
+
+test "pending requests of a community have a thousands separator" {
+    set(communityId: "9", community: ["title": "Community", "admin": true, "collapsed": false, "chats": [], "pending": 1234])
+    expect(contains(element("requests").text, formatNumber(1234)) && count(formatNumber(1234)) > 4)
+}

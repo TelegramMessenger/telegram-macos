@@ -44,7 +44,7 @@ final class RobustnessTests: TelegramLoomTestCase {
         checkMutations(valid, seed: 0x9E3779B97F4A7C15, iterations: 20_000)
     }
 
-    private func checkMutations(_ valid: [UInt8], seed: UInt64, iterations: Int, exercise: (Document, LoomRuntime) -> Void = { _, _ in }) {
+    private func checkMutations(_ valid: [UInt8], seed: UInt64, iterations: Int, exercise: (Document, LoomRustSession) -> Void = { _, _ in }) {
         var rng = Rng(state: seed)
         var decoded = 0
         for _ in 0..<iterations {
@@ -59,7 +59,7 @@ final class RobustnessTests: TelegramLoomTestCase {
             }
             if let doc = try? Document(data: Data(bytes)) {
                 decoded += 1
-                let runtime = LoomRuntime(document: doc)
+                let runtime = LoomRustSession(document: doc)
                 _ = runtime.root
                 exercise(doc, runtime)
             }
@@ -75,7 +75,7 @@ final class RobustnessTests: TelegramLoomTestCase {
             var source = ""
             for _ in 0..<(1 + rng.below(40)) { source += pieces[rng.below(pieces.count)] + " " }
             guard let doc = try? LoomCompiler.compile(source) else { continue }
-            let runtime = LoomRuntime(document: doc)
+            let runtime = LoomRustSession(document: doc)
             _ = runtime.root
             if let back = try? Document(data: doc.encoded()) { XCTAssertEqual(back, doc) }
         }
@@ -118,7 +118,7 @@ final class RobustnessTests: TelegramLoomTestCase {
         }
         for _ in 0..<2_000 {
             guard let doc = try? LoomCompiler.compile(view(0)), let decoded = try? Document(data: doc.encoded()) else { continue }
-            let rt = LoomRuntime(document: decoded)
+            let rt = LoomRustSession(document: decoded)
             _ = rt.flush()
             FixedMeasurer().layout(rt, in: CGSize(width: CGFloat(rng.below(500)), height: rng.below(2) == 0 ? .infinity : 300))
         }
@@ -161,13 +161,13 @@ final class RobustnessTests: TelegramLoomTestCase {
             }
             if let doc = try? Document(data: Data(bytes)) {
                 decoded += 1
-                let runtime = LoomRuntime(document: doc)
+                let runtime = LoomRustSession(document: doc)
                 _ = runtime.root
                 for a in doc.actions.indices { runtime.perform(action: Int32(a), on: nil, arguments: [1, 2, 3]) }
                 _ = runtime.flush()
 
                 for v in doc.vectors { XCTAssertNil(v.content.validate(.app)) }
-                _ = LoomRuntime(document: doc).root
+                _ = LoomRustSession(document: doc).root
             }
         }
         XCTAssertGreaterThan(decoded, 0)

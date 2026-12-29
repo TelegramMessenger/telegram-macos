@@ -155,3 +155,9 @@ test "a price set while direct messages stay off isn't unsaved" {
     tap("toggle")
     expect(!hasDraft())
 }
+
+test "the footer counts the dollars by the rate of the server" {
+    set(data: ["directMessages": true, "monoforumId": "43"], withdrawRate: 1000)
+    set(monoforum: ["paidMessageStars": 1000])
+    expect(contains(info(), "(~" + formatNumber(8.5) + "$)"))
+}

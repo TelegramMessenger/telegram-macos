@@ -58,3 +58,23 @@ test "a changed name counts as unsaved until it is saved, also while it is submi
     set(saving: false, last: "Smith ")
     expect(!hasDraft())
 }
+
+test "a missing save reply gives Edit Name back after 30 seconds" {
+    scenario("saveTimeout")
+    set(firstName: "Ada", lastName: "Lovelace")
+    handle("appear")
+    set(first: "Augusta")
+    handle("primary")
+    advance(29999)
+    expect(saving && element("firstName").disabled)
+    expectCall("ui.alert", count: 0)
+    advance(1)
+    expect(!saving && !element("firstName").disabled && first == "Augusta")
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("account.updateProfile", args: ["Augusta", nil, nil], count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}

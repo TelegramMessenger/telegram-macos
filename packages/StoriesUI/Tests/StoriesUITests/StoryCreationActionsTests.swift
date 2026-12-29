@@ -44,7 +44,7 @@ final class StoryCreationActionsTests: XCTestCase {
         Text("")
         """
         let code = try LoomCompiler.compile(source, libraries: libraries, trust: .app)
-        let runtime = LoomRuntime(document: try Document(data: code.encoded()), environment: DefaultEnvironment(), libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: try Document(data: code.encoded()), environment: DefaultEnvironment(), libraries: libraries, trust: .app)
         runtime.activateSources()
 
         func field(_ key: String, in state: String = "snapshot") -> Value? {

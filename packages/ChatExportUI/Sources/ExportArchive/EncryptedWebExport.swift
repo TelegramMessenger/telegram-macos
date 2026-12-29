@@ -49,10 +49,6 @@ public enum EncryptedWebExport {
         return "\(namePrefix) \(formatter.string(from: date))"
     }
 
-    static func finalName(_ base: String, attempt: Int) -> String {
-        attempt <= 1 ? base : "\(base) \(attempt)"
-    }
-
     static func isPartialName(_ name: String) -> Bool {
         let input = Array(name.utf8)
         var out: [UInt8] = [0]
@@ -60,22 +56,6 @@ public enum EncryptedWebExport {
             return false
         }
         return out[0] != 0
-    }
-
-    static func publish(_ partial: URL, in directory: URL, base: String, rename exclusive: (String, String) -> Int32 = ExportFiles.exclusiveRename) throws -> URL {
-        var attempt = 1
-        while true {
-            let candidate = directory.appendingPathComponent(finalName(base, attempt: attempt), isDirectory: true)
-            let code = ExportFiles.publishFallback(from: partial.path, to: candidate.path, code: exclusive(partial.path, candidate.path))
-            if code == 0 {
-                return candidate
-            }
-            if (code == EEXIST || code == ENOTEMPTY) && attempt < 10000 {
-                attempt += 1
-                continue
-            }
-            throw ExportArchiveError.io(operation: "rename", path: candidate.path, code: code)
-        }
     }
 
     enum SessionStep<T> {

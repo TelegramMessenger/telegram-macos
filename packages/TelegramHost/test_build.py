@@ -2077,8 +2077,10 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "quotes and backslashes in directory names")
     def test_escaped_engine_checkout_paths(self):
+        with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "tools/engine"), *sys.path]):
+            import stage
         manifest = self.engine / "Package.swift"
-        for name in (r"Release\new", r'Проект \"next"'):
+        for name in (r"Release\new", r'Проект \"next"', "a\tb\nc", r"literal\u{a}", "a\u0085b\u2028c"):
             with self.subTest(name=name), patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer):
                 checkout = self.root / name
                 self.write(checkout / "packages/Loom/Devkit/gpui/Cargo.toml")
@@ -2088,8 +2090,8 @@ class FfmpegPreflightTests(unittest.TestCase):
                     self.write(checkout / path)
                 services = checkout / "packages/PlatformServices"
                 services.mkdir()
-                literal = json.dumps(services.as_posix(), ensure_ascii=False)
-                manifest.write_text(f"let servicesPackage = {literal}\n", encoding="utf-8")
+                with patch.object(stage, "SERVICES", services):
+                    manifest.write_text(stage.manifest(), encoding="utf-8")
                 requirements.check(checkout, "Darwin", self.engine, [], [])
                 with self.assertRaises(SystemExit) as stopped:
                     requirements.check(self.root, "Darwin", self.engine, [], [])

@@ -10,12 +10,12 @@ struct StoryStageDocument {
         try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")
     }
 
-    private let runtime: LoomRuntime
+    private let runtime: LoomRustSession
 
     init() throws {
         let rules = try Self.source("stories.creation.policy.loom"), text = try Self.source("stories.creation.scroll.loom")
         let source = text.replacingOccurrences(of: "import \"./stories.creation.policy.loom\"\n", with: rules)
-        runtime = LoomRuntime(document: try LoomCompiler.compile(source, trust: .app, modules: { path, _ in
+        runtime = LoomRustSession(document: try LoomCompiler.compile(source, trust: .app, modules: { path, _ in
             let name = path.replacingOccurrences(of: "telegram:", with: "")
             return LoomModuleSource(id: path, text: try Self.source("../../../../LoomTelegram/Sources/LoomTelegram/Resources/modules/\(name).loom"))
         }), trust: .app)

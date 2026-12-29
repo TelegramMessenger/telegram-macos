@@ -50,15 +50,6 @@ public struct LinkResolver {
     }
 }
 
-public extension TelegramEngine.Messages {
-    func loadChatMessage(_ id: MessageId) -> Signal<Message?, GetMessagesError> {
-        getMessagesLoadIfNecessary([id]) |> mapToSignal { result -> Signal<Message?, GetMessagesError> in
-            guard case let .result(messages) = result else { return .complete() }
-            return .single(messages.first)
-        } |> take(1)
-    }
-}
-
 private extension LinkResolver {
     func contact(_ lookup: Signal<EnginePeer?, NoError>, freeToken: String?, callback: @escaping LinkPeerOpener) {
         _ = pending(lookup).start(next: { peer in

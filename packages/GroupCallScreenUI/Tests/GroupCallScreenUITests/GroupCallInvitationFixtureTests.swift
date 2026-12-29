@@ -57,13 +57,13 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
         return .record(["ready": .bool(true), "revision": .int(0), "items": .list([]), "facts": .record(rec)])
     }
 
-    private func open(_ list: Value) throws -> LoomRuntime {
+    private func open(_ list: Value) throws -> LoomRustSession {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         var file = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { file.deleteLastPathComponent() }
         file.appendPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/app.peer_picker.loom")
         let compiled = try LoomScreenBuild.compile(file: file, prelude: Self.prelude.get(), libraries: LoomTelegramLibraries.registry())
-        let runtime = LoomRuntime(document: try Document(data: XCTUnwrap(compiled.binary)), lazy: false, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: try Document(data: XCTUnwrap(compiled.binary)), lazy: false, libraries: libraries, trust: .app)
         runtime.set("initData", .record(["ready": true, "selected": .list([]), "limit": .int(5)]))
         runtime.set("list", list)
         runtime.activateSources()
@@ -73,7 +73,7 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
         return runtime
     }
 
-    private func items(_ runtime: LoomRuntime) throws -> [LoomRecord] {
+    private func items(_ runtime: LoomRustSession) throws -> [LoomRecord] {
         guard case let .record(list)? = runtime.value(of: "list") else { return [] }
         return try XCTUnwrap(list["items"]?.asList).map { value in
             guard case let .record(item) = value else { return [:] }

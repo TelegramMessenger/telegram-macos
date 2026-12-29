@@ -339,14 +339,14 @@ def build(folder, icon_rev, png_rev):
     env["RUSTFLAGS"] = (env.get("RUSTFLAGS", "") + " -C overflow-checks=on").strip()
     subprocess.run(
         [
-            "cargo", "build", "--release", "--locked", "--example", "compare",
+            "cargo", "build", "--release", "--locked", "--example", "compare_ico",
             "--manifest-path", CRATE.parent / "Cargo.toml",
-            "-p", "telegram-ico-pixels", "--target-dir", folder / "target",
+            "-p", "telegram-png-pixels", "--target-dir", folder / "target",
         ],
         env=env,
         check=True,
     )
-    return swift, folder / "target/release/examples" / ("compare" + EXE)
+    return swift, folder / "target/release/examples" / ("compare_ico" + EXE)
 
 
 def bench(folder, swift, rust):

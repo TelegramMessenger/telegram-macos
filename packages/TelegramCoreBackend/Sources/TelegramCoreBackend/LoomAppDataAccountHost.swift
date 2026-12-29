@@ -1,5 +1,4 @@
 import Foundation
-import LocalAgent
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
@@ -9,20 +8,18 @@ import TelegramCore
 @_exported import TelegramScreenBackend
 
 extension LoomAppDataAccountHooks {
-    public typealias AIUI = (openAgentCreator: (LoomCall, String) -> Void, createGroup: (LoomCall, String, String, [Int]) -> Void, pickChat: (LoomCall, @escaping (EnginePeer.Id) -> Void) -> Void, pickEmoji: (LoomCall, String, @escaping (String, Int64?) -> Void) -> Void, openDictatorRelease: (String) -> Void, clearHistory: () -> Void, openHarness: (Bool) -> Void, animatedEmojies: (Set<String>) -> Signal<[String: StickerPackItem], NoError>, saveAgentEditor: (LoomCall, String, String, Bool, @escaping (LocalAgentError?) -> Void) -> Void)
-    private var additions: LoomWalletAndAssistant? { features as? LoomWalletAndAssistant }
-    public var aiUI: AIUI? { get { additions?.aiUI } nonmutating set { additions?.aiUI = newValue } }
-    public init(wallet: (any LoomBackendFeatures)?, context: any AccountContextProtocol, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
+    public var assistant: (any LoomPageBackend)? { (features as? LoomWalletAndAssistant)?.assistant }
+    public init(wallet: (any LoomBackendFeatures)?, assistant: any LoomPageBackend, context: any AccountContextProtocol, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
         self.init(context: context, visibility: visibility)
-        features = LoomWalletAndAssistant(wallet: wallet)
+        features = LoomWalletAndAssistant(wallet: wallet, assistant: assistant)
     }
 }
 
 final class LoomWalletAndAssistant: LoomBackendFeatures {
     let wallet: (any LoomBackendFeatures)?
-    var aiUI: LoomAppDataAccountHooks.AIUI?
+    let assistant: any LoomPageBackend
 
-    init(wallet: (any LoomBackendFeatures)?) { self.wallet = wallet }
+    init(wallet: (any LoomBackendFeatures)?, assistant: any LoomPageBackend) { (self.wallet, self.assistant) = (wallet, assistant) }
 
     func observe(_ requestRead: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         wallet?.observe(requestRead, call, backend, emit)
@@ -35,7 +32,7 @@ final class LoomWalletAndAssistant: LoomBackendFeatures {
     func signal(_ requestRead: LoomReadRequest, _ backend: LoomAppDataAccountBackend) -> AppDataSignal? { wallet?.signal(requestRead, backend) }
 
     func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        backend.aiAssistantPerform(requestAction, call) || wallet?.perform(requestAction, call, backend) == true
+        backend.aiAssistantPerform(requestAction, call) || assistant.perform(requestAction, call, backend) || wallet?.perform(requestAction, call, backend) == true
     }
 
     func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {

@@ -48,6 +48,7 @@ state button = ["title": "EditInvitation.OK.Create"]
 state canSave = false
 state chat = nil from peers.peer(peerId)
 state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
+state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
 state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
 
@@ -80,7 +81,7 @@ func countSteps() = sort(unique([1, 10, 50, 100, never(), tempCount ?? uses, use
 func periodTitle(v) = v == never() ? "∞" : v == "custom" ? l10n("NewPoll.Custom") : timer.periodTitle(v)
 func countTitle(v) = v == never() ? "∞" : formatCompactNumber(v)
 func countText(v) = v == never() ? l10n("EditInvitation.Unlimited") : format.number(v)
-func usdText(amount) = l10n("Premium.Period.Price", "~$" + amounts.dollars(amount * 0.013))
+func usdText(amount) = l10n("Premium.Period.Price", "~$" + amounts.starsInDollars(amount, withdrawRate))
 func expiryText() = formatDate(expiresAt(), "dateTime", appLocale.language) ?? ""
 func buttonState() = ["title": isEditing ? "EditInvitation.OK.Save" : "EditInvitation.OK.Create", "loading": saving]
 

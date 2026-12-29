@@ -5,7 +5,7 @@ import LoomTelegram
 @testable import DataUsageUI
 
 final class StorageUsageScreenRecordTests: XCTestCase {
-    private func makeRuntime(_ record: Value) throws -> LoomRuntime {
+    private func makeRuntime(_ record: Value) throws -> LoomRustSession {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/DataUsageUI/Loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("storageUsageScreen.state") { _, _, update in
@@ -18,7 +18,7 @@ final class StorageUsageScreenRecordTests: XCTestCase {
             "StorageUsage.KeepMedia.Exceptions_other": "%d exceptions",
             "StorageUsage.Controller.UsageText": "Telegram uses **%1$@** of the total storage available on this device."
         ])
-        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["viewport": .int(800), "width": .int(600), "otherRevealed": .bool(true)], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: environment, initialState: ["viewport": .int(800), "width": .int(600), "otherRevealed": .bool(true)], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime

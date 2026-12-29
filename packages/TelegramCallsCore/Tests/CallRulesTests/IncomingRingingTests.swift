@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -56,7 +55,7 @@ final class IncomingRingingTests: XCTestCase {
     }
 
     func testAnInvitationRingsUntilItIsTakenBack() {
-        let media = Promise<[Media]>([invite()])
+        let media = Promise<[EngineRawMedia]>([invite()])
         var seen: [String] = [], isDone = false
         let watching = conferenceInvitationStates(media.get(), ringing: 60).start(next: { seen.append(self.name($0)) }, completed: { isDone = true })
         media.set(.single([invite(.isMissed)]))

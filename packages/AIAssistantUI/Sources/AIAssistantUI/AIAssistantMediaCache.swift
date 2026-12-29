@@ -1,10 +1,11 @@
 import Foundation
 import Postbox
 import TelegramCore
+import TelegramMediaImages
 import SwiftSignalKit
 import LocalAgent
 
-public final class AIAssistantMediaResource: TelegramMediaResource {
+public final class AIAssistantMediaResource: LocalMediaBoxResource {
     private let digest: String
     public let size: Int64? = nil
 

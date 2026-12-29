@@ -363,3 +363,9 @@ test "a date exactly one week ahead does not pin the relative week" {
     handle("select", args: ["period", 3])
     expect(creation(false, never()).expireDate == 1766404800)
 }
+
+test "the monthly fee in dollars follows the rate of the server" {
+    expect(usdText(1000) == "~$13/month")
+    set(withdrawRate: 1000)
+    expect(usdText(1000) == "~$10/month")
+}

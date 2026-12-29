@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -26,7 +25,7 @@ package enum ConferenceInvitationStatus: Equatable {
     case accepted
     case ended
 
-    package init(media: [Media]) {
+    package init(media: [EngineRawMedia]) {
         guard let action = media.lazy.compactMap({ $0 as? TelegramMediaAction }).first,
               case let .conferenceCall(invite) = action.action,
               !invite.flags.contains(.isMissed), invite.duration == nil else {
@@ -41,11 +40,11 @@ package func conferenceInvitationHasExpired(sentAt: Int32, timeout: Int32, now: 
     Int(sentAt) + Int(timeout) <= Int(now)
 }
 
-public func conferenceInvitationStates(_ engine: TelegramEngine, _ source: MessageId, ringing: Double = 90) -> Signal<CallSessionState, NoError> {
+public func conferenceInvitationStates(_ engine: TelegramEngine, _ source: EngineMessage.Id, ringing: Double = 90) -> Signal<CallSessionState, NoError> {
     conferenceInvitationStates(engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: source)) |> map { $0?.media ?? [] }, ringing: ringing)
 }
 
-func conferenceInvitationStates(_ media: Signal<[Media], NoError>, ringing: Double) -> Signal<CallSessionState, NoError> {
+func conferenceInvitationStates(_ media: Signal<[EngineRawMedia], NoError>, ringing: Double) -> Signal<CallSessionState, NoError> {
     let isMissed: Signal<Bool, NoError> = .single(false) |> then(.single(true) |> delay(ringing, queue: .mainQueue()))
     return combineLatest(queue: .mainQueue(), media, isMissed) |> map { media, isMissed -> CallSessionState in
         if ConferenceInvitationStatus(media: media) == .ended { return .terminated(id: nil, reason: .ended(.hungUp), options: []) }

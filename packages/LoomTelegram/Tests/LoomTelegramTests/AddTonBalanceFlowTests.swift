@@ -30,7 +30,7 @@ final class AddTonBalanceFlowTests: XCTestCase {
             "Fragment.Ton.AddFunds.Header.Info": "You can add funds to your balance via the third-party platform Fragment.",
             "Fragment.Ton.AddFunds.Link": "https://fragment.com/ads/topup",
         ])
-        let runtime = LoomRuntime(document: doc, environment: environment, initialState: ["tonAmount": amount], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, environment: environment, initialState: ["tonAmount": amount], libraries: libraries, trust: .app)
         _ = runtime.flush()
         var header: Element?
         var sticker: Element?
@@ -72,7 +72,7 @@ final class AddTonBalanceFlowTests: XCTestCase {
         let environment = DefaultEnvironment(strings: [
             "Fragment.Ton.AddFunds.Header.Amount": "Fragment.Ton.AddFunds.Header.Amount:%1$@",
         ])
-        let runtime = LoomRuntime(document: doc, environment: environment, initialState: ["tonAmount": amount], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, environment: environment, initialState: ["tonAmount": amount], libraries: libraries, trust: .app)
         _ = runtime.flush()
 
         var items: [String] = []

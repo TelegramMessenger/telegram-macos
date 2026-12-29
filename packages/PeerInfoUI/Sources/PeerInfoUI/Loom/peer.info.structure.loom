@@ -506,7 +506,7 @@ func managedBlocks(items, ids, channel) {
 
 func managedMedia(p, section) = p.media == nil ? [] : [["key": "media", "position": "single", "section": section, "visible": p.media]]
 
-func editorCount(n) = (n ?? 0) > 0 ? str(n) : ""
+func editorCount(n) = (n ?? 0) > 0 ? formatNumber(n) : ""
 
 func editorSwitch(on) = l10n(on ? "PeerInfo.DirectMessages.On" : "PeerInfo.DirectMessages.Off")
 
@@ -548,9 +548,9 @@ func managedEditorRoles(d, p, channel) {
         "stickerSet": ["title": l10n("PeerInfo.SetGroupStickersSet"), "detail": d.stickerTitle ?? ""],
         "permissions": ["title": l10n("PeerInfo.Permissions"), "detail": p.permissions ?? ""],
         "blocked": ["title": l10n(compact ? "PeerInfo.Manage.Removed" : "PeerInfo.BlackList"), "detail": editorCount(d.blockedCount)],
-        "members": ["title": l10n("PeerInfo.Members"), "detail": str(d.memberCount ?? 0)],
+        "members": ["title": l10n("PeerInfo.Members"), "detail": formatNumber(d.memberCount ?? 0)],
         "addToCommunity": ["tone": "accent", "title": l10n("GroupInfo.AddGroupToCommunity")],
-        "administrators": ["title": l10n("PeerInfo.Administrators"), "detail": d.basic || d.adminCount == nil ? "" : str(d.adminCount)],
+        "administrators": ["title": l10n("PeerInfo.Administrators"), "detail": d.basic || d.adminCount == nil ? "" : formatNumber(d.adminCount)],
         "recentActions": ["title": l10n(compact ? "PeerInfo.Manage.Recent" : "PeerInfo.RecentActions")]
     ]
 }
