@@ -1,7 +1,6 @@
 import AccountTestSupport
 import Foundation
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -12,12 +11,12 @@ final class CacheStorageFolderTests: XCTestCase {
     private var manager: AccountManager<TelegramAccountManagerTypes>!
 
     override func setUp() {
-        TempBox.initializeShared(basePath: folder.path, processType: "tests", launchSpecificId: 1)
+        EngineTempBox.initializeShared(basePath: folder.path, processType: "tests", launchSpecificId: 1)
         manager = OfflineAccount.manager(at: folder.path, isTemporary: true, useCaches: false)
         save(gigabytes: .max)
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
+    override func tearDown() { OfflineAccount.removeAccountDirectory(folder) }
 
     private func save(gigabytes: Int32, seconds: Int32 = .max) {
         let saved = expectation(description: "Settings saved")
@@ -29,15 +28,15 @@ final class CacheStorageFolderTests: XCTestCase {
         wait(for: [saved], timeout: 10)
     }
 
-    private func media(_ name: String) throws -> MediaBox {
-        let mediaBox = MediaBox(basePath: folder.appendingPathComponent(name).path, isMainProcess: true)
-        for day in 1 ... 5 { try write("telegram-cloud-document-2-\(day)", megabytes: 300, days: day, to: mediaBox) }
-        for day in [1, 6, 8] { try write("cache/preview-\(day)", megabytes: 1, days: day, to: mediaBox) }
-        return mediaBox
+    private func media(_ name: String) throws -> TelegramEngine {
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: folder.appendingPathComponent(name).path, manager: manager).account)
+        for day in 1 ... 5 { try write("telegram-cloud-document-2-\(day)", megabytes: 300, days: day, to: engine) }
+        for day in [1, 6, 8] { try write("cache/preview-\(day)", megabytes: 1, days: day, to: engine) }
+        return engine
     }
 
-    private func write(_ name: String, megabytes: UInt64, days: Int, to mediaBox: MediaBox) throws {
-        let path = mediaBox.basePath + "/" + name
+    private func write(_ name: String, megabytes: UInt64, days: Int, to engine: TelegramEngine) throws {
+        let path = engine.resources.mediaBasePath + "/" + name
         XCTAssertTrue(FileManager.default.createFile(atPath: path, contents: nil))
         let file = try XCTUnwrap(FileHandle(forWritingAtPath: path))
         try file.truncate(atOffset: megabytes << 20)
@@ -45,30 +44,30 @@ final class CacheStorageFolderTests: XCTestCase {
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-Double(days) * 86400)], ofItemAtPath: path)
     }
 
-    private func enforce(_ mediaBox: MediaBox) -> Disposable {
-        CacheStorageEnforcement.enforce(accountManager: manager) { [weak mediaBox] in mediaBox?.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) }
+    private func enforce(_ engine: TelegramEngine) -> Disposable {
+        CacheStorageEnforcement.enforce(accountManager: manager) { [weak engine] in engine?.resources.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) }
     }
 
-    private func files(_ mediaBox: MediaBox) throws -> [String] {
+    private func files(_ engine: TelegramEngine) throws -> [String] {
         try ["", "/cache"].flatMap { folder in
-            try FileManager.default.contentsOfDirectory(atPath: mediaBox.basePath + folder).filter { $0.hasPrefix("telegram-cloud-") || $0.hasPrefix("preview-") }.map { String($0.split(separator: "-").last!) + (folder.isEmpty ? "" : " preview") }
+            try FileManager.default.contentsOfDirectory(atPath: engine.resources.mediaBasePath + folder).filter { $0.hasPrefix("telegram-cloud-") || $0.hasPrefix("preview-") }.map { String($0.split(separator: "-").last!) + (folder.isEmpty ? "" : " preview") }
         }.sorted()
     }
 
-    private func megabytes(_ mediaBox: MediaBox) throws -> Int {
-        try FileManager.default.subpathsOfDirectory(atPath: mediaBox.basePath).reduce(0) { sum, path in
-            let attributes = try FileManager.default.attributesOfItem(atPath: mediaBox.basePath + "/" + path)
+    private func megabytes(_ engine: TelegramEngine) throws -> Int {
+        try FileManager.default.subpathsOfDirectory(atPath: engine.resources.mediaBasePath).reduce(0) { sum, path in
+            let attributes = try FileManager.default.attributesOfItem(atPath: engine.resources.mediaBasePath + "/" + path)
             return attributes[.type] as? FileAttributeType == .typeRegular ? sum + ((attributes[.size] as? NSNumber)?.intValue ?? 0) : sum
         } >> 20
     }
 
-    private func wait(_ mediaBox: MediaBox, for expected: [String]) throws {
+    private func wait(_ engine: TelegramEngine, for expected: [String]) throws {
         let end = Date().addingTimeInterval(40)
-        while try files(mediaBox) != expected, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
-        XCTAssertEqual(try files(mediaBox), expected)
+        while try files(engine) != expected, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
+        XCTAssertEqual(try files(engine), expected)
     }
 
-    private func entries(_ key: ValueBoxKey, after changes: (TelegramEngine) -> [Signal<Void, NoError>]) throws -> [EnginePreferencesEntry?] {
+    private func entries(_ key: EngineRawValueBoxKey, after changes: (TelegramEngine) -> [Signal<Void, NoError>]) throws -> [EnginePreferencesEntry?] {
         let engine = TelegramEngine(account: try OfflineAccount.open(at: folder.path).account), saved = expectation(description: "Settings saved")
         let read = engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key))
         var entries: [EnginePreferencesEntry?] = []

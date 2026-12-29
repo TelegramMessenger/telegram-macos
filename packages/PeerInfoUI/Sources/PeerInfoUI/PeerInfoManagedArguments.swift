@@ -3,7 +3,6 @@ import LoomCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramUtils
 
 struct PeerInfoManagedEditingState: Equatable {
     var editingName: String? = nil
@@ -14,17 +13,16 @@ struct PeerInfoManagedEditingState: Equatable {
     var texts: LoomRecord { ["title": editingName.map(Value.string) ?? .null, "about": .string(editingDescriptionText)] }
 }
 
-struct PeerInfoManagedState: PeerInfoState {
+struct PeerInfoManagedState: PeerInfoPhotoState {
     var editingState: PeerInfoManagedEditingState?
     var savingData = false
     var updatingPhotoState: PeerInfoUpdatingPhotoState?
 }
 
 class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArguments<Context> {
-    let updatePhotoDisposable = MetaDisposable()
     private let welcome = MetaDisposable()
     let visibilitySetupDisposable = MetaDisposable()
-    deinit { [updatePhotoDisposable, welcome, visibilitySetupDisposable].forEach { $0.dispose() } }
+    deinit { [welcome, visibilitySetupDisposable].forEach { $0.dispose() } }
 
     var isBroadcastInfo: Bool { false }
 
@@ -106,8 +104,6 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
     }
 
     func updateState(refreshRows: Bool = true, _ update: (inout PeerInfoManagedState) -> Void) { mutateInfoState(refreshRows: refreshRows, update) }
-
-    func updateAvatarPreview(_ update: (PeerInfoUpdatingPhotoState?) -> PeerInfoUpdatingPhotoState?) { updateState { $0.updatingPhotoState = update($0.updatingPhotoState) } }
 
     override func hasEdits(mainPeer: EngineRawPeer?, cachedData: EngineCachedPeerData?) -> Bool {
         peerInfoManagedChanges((state as? PeerInfoManagedState)?.editingState, opened: opened, peer: mainPeer, cachedData: cachedData, includesBasicGroups: !isBroadcastInfo).changed

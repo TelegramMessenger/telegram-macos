@@ -81,3 +81,17 @@ test "A dismissed confirmation releases its token" {
     expectCall("peers.finishFeeException", args: ["dismissed", false, false])
     expect(removeFeePhase == "")
 }
+
+test "a long name does not lie under the Remove Fee button" {
+    scenario("longName")
+    expect(panelHeight(["kind": "removepaid"], panel, width, [:]) == 56)
+    expect(element("fee").frame.y == 5)
+    expect(element("fee").frame.height == 32)
+    expect(element("removeFee").frame.y >= 35)
+    expect(element("removeFee").frame.y + element("removeFee").frame.height <= 51)
+}
+
+test "a short name keeps the height of the bar" {
+    expect(panelHeight(["kind": "removepaid"], ["amount": 250, "peerTitle": "Ann", "monoforum": false], 356, [:]) == 40)
+    expect(panelHeight(["kind": "removepaid"], nil, 356, [:]) == 40)
+}

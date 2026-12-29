@@ -54,6 +54,7 @@ ZStack {
         VStack(spacing: 0) {
             if count(rows) > 0 { SectionGap() }
             PeerMediaDrawnRows(rows: rows, ix: ix, live: live, hover: chromeHover, retracting: retracting)
+                .id("history.rows")
             if count(rows) > 0 { SectionGap() }
         }.fillWidth()
     }.fillWidth().fillHeight().id("polls_scroll")

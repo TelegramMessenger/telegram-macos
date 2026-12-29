@@ -5,7 +5,6 @@ import TelegramUtils
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import LoomUI; import PlatformServices; import Colors
 import LoomCore
 import LottiePlayer
@@ -18,19 +17,19 @@ import InlineStickersShare
 public enum InlineStickerResourceState {
     private final class Store {
         let lock = NSLock()
-        var complete: [MediaResourceId: Bool] = [:]
+        var complete: [EngineRawMediaResourceId: Bool] = [:]
     }
 
     private static let store = Store()
     private static let capacity = 4096
 
-    public static func isComplete(_ id: MediaResourceId) -> Bool? {
+    public static func isComplete(_ id: EngineRawMediaResourceId) -> Bool? {
         store.lock.lock()
         defer { store.lock.unlock() }
         return store.complete[id]
     }
 
-    public static func note(_ id: MediaResourceId, complete: Bool) {
+    public static func note(_ id: EngineRawMediaResourceId, complete: Bool) {
         store.lock.lock()
         defer { store.lock.unlock() }
         if store.complete[id] == nil, store.complete.count >= capacity {
@@ -41,14 +40,13 @@ public enum InlineStickerResourceState {
 
     private static let queue = DispatchQueue(label: "InlineStickerResourceState", qos: .utility)
 
-    public static func prepare(_ resource: MediaResource, mediaBox: MediaBox) {
+    public static func prepare(_ resource: EngineRawMediaResource, engine: TelegramEngine) {
         guard isComplete(resource.id) != true else { return }
+        let id = EngineMediaResource.Id(resource.id)
         if Thread.isMainThread {
-            queue.async {
-                note(resource.id, complete: mediaBox.completedResourceStoragePath(resource) != nil)
-            }
+            queue.async { note(resource.id, complete: engine.resources.completedResourceStoragePath(id: id) != nil) }
         } else {
-            note(resource.id, complete: mediaBox.completedResourceStoragePath(resource) != nil)
+            note(resource.id, complete: engine.resources.completedResourceStoragePath(id: id) != nil)
         }
     }
 }
@@ -222,7 +220,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
             return
         }
         if self.isVisibleForFetching, let account = self.account, let file = self.visibleFetchFile, let resource = self.visibleFetchResource {
-            self.fetchDisposable.set(fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: file.userLocation, userContentType: file.userContentType, reference: resource).start())
+            self.fetchDisposable.set(TelegramEngine(account: account).resources.fetch(reference: resource, userLocation: file.userLocation, userContentType: file.userContentType).start())
         } else {
             self.fetchDisposable.set(nil)
         }
@@ -595,11 +593,12 @@ public final class InlineStickerItemLayer : SimpleLayer {
             let reference = file.packFileReference
             let mediaResource = reference.stickerResourceReference(file.resource)
 
-            let data: Signal<MediaResourceData, NoError>
+            let engine = TelegramEngine(account: account)
+            let data: Signal<EngineRawMediaResourceData, NoError>
             if let resource = file.resource as? LocalBundleResource {
                 data = LocalBundleResources.data(name: resource.name, ext: resource.ext) |> runOn(resourcesQueue)
             } else {
-                data = account.postbox.mediaBox.resourceData(file.resource, attemptSynchronously: sync)
+                data = engine.resources.data(resource: EngineMediaResource(file.resource), attemptSynchronously: sync) |> map(\.mediaResourceData)
             }
             if file.isAnimatedSticker || file.isVideoSticker || (file.isCustomEmoji && (file.isSticker || file.isVideo)), playPolicy != .framesCount(1) {
                 self.resourceDisposable.set((data |> map { resourceData -> Data? in
@@ -638,7 +637,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
                 let fetched = self.fetchMode == .always
                 switch file.mimeType {
                 case "image/webp":
-                    signal = chatMessageSticker(postbox: account.postbox, file: reference, small: aspectSize.width <= 5, scale: scale, fetched: fetched)
+                    signal = chatMessageSticker(engine: engine, file: reference, small: aspectSize.width <= 5, scale: scale, fetched: fetched)
                 case "bundle/topic":
                     if let resource = file.resource as? ForumTopicIconResource {
                         signal = makeTopicIcon(resource.title, resource.iconColor)
@@ -646,7 +645,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
                         signal = .complete()
                     }
                 default:
-                    signal = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: aspectSize.width <= 5, scale: scale, size: aspectSize, fetched: fetched, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
+                    signal = chatMessageAnimatedSticker(engine: engine, file: reference, small: aspectSize.width <= 5, scale: scale, size: aspectSize, fetched: fetched, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
                 }
                 if self.fetchMode == .whileVisible && file.mimeType != "bundle/topic" {
                     self.visibleFetchFile = reference
@@ -674,8 +673,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
                     if known == true {
                         self.removePlaceholder()
                     } else {
-                        let dataSignal = account.postbox.mediaBox.resourceData(mediaResource.resource)
-                        |> map { $0.complete }
+                        let dataSignal = engine.resources.data(resource: EngineMediaResource(mediaResource.resource))
+                        |> map(\.isComplete)
                         |> take(1)
                         |> deliverOnMainQueue
 

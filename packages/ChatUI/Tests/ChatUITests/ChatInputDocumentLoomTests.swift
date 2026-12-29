@@ -10,7 +10,7 @@ import LoomAppKit; import PlatformLoom; import FoundationUtils; import Colors
 @testable import ChatUI
 @testable import ChatInputPanel
 
-final class ChatInputDocumentLoomTests: XCTestCase {
+final class ChatInputDocumentLoomTests: ChatUITestCase {
     private final class Flipped: NSView { override var isFlipped: Bool { true } }
     private func makeHost(frame: NSRect, textView: InputEditingSession = InputEditingSession(size: .zero), in parent: NSView? = nil) throws -> ChatInputDocumentHost {
         let size = parent?.bounds.size ?? frame.size, host = try ChatInputDocumentHost.inScene(composerEnvironment(), size: size, frame: parent?.isFlipped == false ? Self.flip(frame, height: size.height) : frame, textView: textView)
@@ -27,7 +27,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
     private static func flip(_ rect: NSRect, height: CGFloat) -> NSRect { NSRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height) }
     func testPartLifecycleButtonsGlassAndOverlayRetirement() throws {
-        UITestBootstrap.install()
         let f = CGRect(x: 24, y: 12, width: 40, height: 40)
         let slot = try XCTUnwrap(ChatInputPartScreen(.bundled(id: "chat.input.iconbutton", bundle: ChatInputPanelBundle.bundle), environment: composerEnvironment(), frame: .zero))
         let state: Value = ["role": "attach", "label": "Attach", "tap": true]
@@ -108,7 +107,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
 
     func testAttachMorphRegionFollowsTheButtonThroughMovesPressAndRemoval() throws {
-        UITestBootstrap.install()
         let (window, content) = makeWindow(NSSize(width: 600, height: 300), styleMask: [.titled]); defer { window.close() }
         let root = Flipped(frame: NSRect(x: 0, y: 248, width: 600, height: 52)); content.addSubview(root)
         let host = try makeHost(frame: root.frame, in: content)
@@ -132,7 +130,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
 
     func testPressingComposerButtonsPressesTheirOwnGlass() throws {
         try XCTSkipIf((CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true, "login session is locked")
-        UITestBootstrap.install()
         let (window, content) = makeWindow(NSSize(width: 600, height: 300), styleMask: [.titled]); defer { window.close() }
         let bar = NSRect(x: 0, y: 248, width: 600, height: 52), host = try makeHost(frame: bar, in: content)
         let rootGlass = ChatInputRootGlassLoomHost(chatTheme: theme)
@@ -170,7 +167,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
 
     func testRebuildingGroupedGlassKeepsTheComposerLayoutTarget() throws {
-        UITestBootstrap.install()
         guard System.liquidGlassAvailable else { throw XCTSkip("liquid glass is not available") }
         let wasEnabled = System.liquidGlass; System.liquidGlass = true; defer { System.liquidGlass = wasEnabled }
         let group = Platform.current.glass.group(frame: NSRect(x: 0, y: 0, width: 1000, height: 60), spacing: 5)
@@ -184,7 +180,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
 
     func testGlassCurvesTintDragBubblePlacementsAndStaleMoves() throws {
-        UITestBootstrap.install()
         let drag = ChatInputGlassDrag(); var calls: [(Bool, LoomGlassPressMotion)] = []
         drag.press = { calls.append(($0 != nil, $1)) }
         drag.drag(4, 2, false); drag.drag(8, 3, false); drag.drag(8, 3, true)
@@ -218,7 +213,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
 
     func testAnimatedAccessoryEntryKeepsAttachAlignedAndPublishesTheDismissTarget() throws {
-        UITestBootstrap.install()
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 52)), host = try makeHost(frame: root.bounds, in: root)
         var dismissals = 0
         let acc = ChatInputPartScreen(kind: "accessory", state: ["acc": ["content": "", "dismiss": "", "thumb": "", "progress": ""]], images: nil); acc.onEvent = { event, _ in if event == "partDismiss" { dismissals += 1 } }; acc.role = "accessory"
@@ -256,7 +250,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
 
     func testComposerCanvasStabilityAndWindowGrowthGuards() throws {
-        UITestBootstrap.install()
         do {
             let (window, content) = makeWindow(NSSize(width: 600, height: 1000)); defer { window.close() }
             let panel = Flipped(frame: NSRect(x: 0, y: 300, width: 600, height: 600)); panel.wantsLayer = true
@@ -308,7 +301,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
 
     func testDirectEditorMountHitRegionsMarkedTextAndFocusRestore() throws {
-        UITestBootstrap.install()
         do {
             let root = Flipped(frame: NSRect(x: 0, y: 0, width: 400, height: 88)), editor = InputEditingSession(size: .zero), host = try makeHost(frame: root.bounds, textView: editor, in: root)
             let field = NSRect(x: 24, y: 10, width: 300, height: 68), scroll = NSRect(x: 12, y: 24, width: 250, height: 31)
@@ -358,7 +350,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
 
     func testConvertTooltipFollowsTheAnchorAndRearmsAfterLeaving() throws {
-        UITestBootstrap.install()
         let parent = Window(contentRect: NSRect(x: -10_000, y: -10_000, width: 280, height: 200), styleMask: [.borderless], backing: .buffered, defer: false); parent.isReleasedWhenClosed = false
         let overlay = CompanionWindow(over: parent, margin: 120); overlay.attach(); defer { overlay.detach(); overlay.close(); parent.close() }
         let content = try XCTUnwrap(overlay.contentView), view = LoomView(document: try XCTUnwrap(ChatInputDocumentKinds.document("chat.input.recording.overlay")), frame: content.bounds, trust: .app)

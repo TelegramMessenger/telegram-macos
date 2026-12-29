@@ -34,6 +34,7 @@ func showOthers() = !isLoaded() || count(otherSessions()) > 0
 func showTtl() = showOthers() || (!groupedDevices && hasOtherSessions())
 func sessionIcon(s) = "theme:" + shared.deviceIcon(s.platform, s.deviceModel, s.systemVersion, data.monochrome).asset
 
+func ttlMenu() = map([7, 30, 90, 180, 365], days => ["title": ttlText(days), "id": days, "checked": days == data.ttlDays])
 func ttlText(days) =
     days >= 365 ? l10nPlural("Timer.Years", floor(days / 365)) :
     days >= 28 ? l10nPlural("Timer.Months", floor(days / 28)) :
@@ -87,7 +88,7 @@ on terminate(id) {
 }
 on select(id) {
     if isLoaded() && id == "ttl" && busy == "" {
-        ui.menu("ttlPicked", map([7, 30, 90, 180, 365], days => ["title": ttlText(days), "id": days]))
+        ui.menu("ttlPicked", ttlMenu())
     }
 }
 

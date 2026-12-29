@@ -136,8 +136,8 @@ on rowLink(rowId, url) {
     }
 }
 
-on messageNotExist() {
-    ui.toast(l10n("Chat.Open.MessageNotExist"))
+on messageNotExist(isClosed) {
+    ui.toast(l10n(isClosed == true ? "Alert.PrivateChannel.AccessError" : "Chat.Open.MessageNotExist"))
 }
 
 on badge(action, payload) {

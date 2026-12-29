@@ -163,6 +163,22 @@ test "a refused program keeps the page and says so" {
     expect(bar.enabled && !bar.loading)
 }
 
+test "the terms and the end wait for an update that is on its way" {
+    scenario("refused")
+    handle("update", args: ["commission", 0.5])
+    handle("select", args: ["duration", 3])
+    handle("done")
+    handle("applyConfirmed")
+    handle("update", args: ["commission", 0.7])
+    handle("select", args: ["duration", 4])
+    expect(data.commission == 500 && data.duration == 12)
+    handle("open", args: ["end"])
+    expectCall("ui.confirm", args: ["endConfirmed"], count: 0)
+    advance(25)
+    handle("select", args: ["duration", 4])
+    expect(data.duration == 24)
+}
+
 test "a cancelled program request is not called an error" {
     scenario("cancelled")
     handle("endConfirmed")
@@ -247,6 +263,35 @@ test "the cards stand in the middle of a wide page" {
 
 test "a commission takes the decimal mark of the region" {
     expect(affiliateCommission(155) == replace("15.5%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) && affiliateCommission(100) == "10%")
+}
+
+test "A duration change asks before leaving program setup" {
+    set(prepared: false, source: ["program": nil])
+    handle("change", args: ["source"])
+    handle("select", args: ["duration", 3])
+    expectCall("ui.unsaved", args: [true], count: 1)
+    handle("select", args: ["duration", 1])
+    expect(openedDuration == data.duration && initialPosition() == commission() && !hasDraft())
+}
+
+test "Commission limits arriving after the program do not create an edit" {
+    set(prepared: false, source: ["program": nil])
+    handle("change", args: ["source"])
+    set(maximumConfig: 900)
+    expect(permille() == 100 && !hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 0)
+}
+
+test "Only a change to the commission sent to Telegram asks before leaving" {
+    set(prepared: false, source: ["program": nil], minimumConfig: 10, maximumConfig: 800)
+    handle("change", args: ["source"])
+    handle("update", args: ["commission", 0.115])
+    expect(permille() == 100 && !hasDraft())
+    handle("update", args: ["commission", 0.5])
+    expect(permille() == 405 && hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 1)
+    handle("update", args: ["commission", 0.114])
+    expect(permille() == 100 && !hasDraft())
 }
 
 test "a program on its last day can't be changed" {

@@ -5,7 +5,7 @@ import ChatHistoryModel
 import ChatHistoryPosition
 import HostedRows
 import InputDataUI
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import LoomUI
 import TelegramContext
@@ -45,7 +45,7 @@ extension ChatInteraction {
 }
 
 extension ChatInteraction {
-    func toggleSelection(of targets: [Message], selected: Bool?) {
+    func toggleSelection(of targets: [EngineRawMessage], selected: Bool?) {
         withToggledSelectedMessage { current in
             let selected = selected ?? !targets.allSatisfy { current.isSelectedMessageId($0.id) }
             return targets.reduce(current) { current, message in

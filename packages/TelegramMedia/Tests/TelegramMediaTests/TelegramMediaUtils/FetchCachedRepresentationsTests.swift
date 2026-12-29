@@ -1,5 +1,4 @@
 import ImageDecodeXPC
-import LoomCore
 import LottiePlayer
 import PlatformServices
 import SwiftSignalKit

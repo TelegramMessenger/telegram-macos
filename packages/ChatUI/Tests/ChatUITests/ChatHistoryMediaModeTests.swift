@@ -18,7 +18,7 @@ import InstantPageRendering
 import Localization
 import LoomCore; import LoomUI
 import NetworkPrimitives
-import Postbox; import SwiftSignalKit
+import SwiftSignalKit
 import TelegramContext; import TelegramCore; import TelegramTheme; import TelegramUtils
 import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import InputView
@@ -32,9 +32,9 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
     }
     func testVideoTimecodeKeepsOneSpoilerAndLinksToThePrivateChannel() throws {
         let context = try sharedCardAccount()
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(123))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(123))
         let channel = makeChatTestChannel(id: peerId, title: "News", info: .broadcast(.init(flags: [])))
-        let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 42), timestamp: 0, author: channel, text: "intro 1:30")
+        let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 42), timestamp: 0, author: channel, text: "intro 1:30")
         let spans = try XCTUnwrap(ChatMessageEntities.bodySpans(message.text, entities: [.init(range: 0 ..< 5, type: .Spoiler)], message: EngineMessage(message), context: context, fontSize: 13,
             openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in }, applyProxy: { _ in }, textColor: .black, linkColor: .black, monospacedCode: .black,
             openPhoneNumber: nil, openTonAddress: nil, ignoreLinks: false, spoilers: true, mediaDuration: 120))
@@ -56,19 +56,24 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
             (.emoji(["🙂"], [], true), [.emoji(["🙂"], [], true)]),
             (.searchMessages(([], nil, { _ in }), [second, first], "query"), [.peer(second), .peer(first)])
         ]
-        for (query, expected) in cases {
-            let received = expectation(description: "rows")
-            let d = (helper.entries(for: query, initialSize: .init(width: 400, height: 100), chatInteraction: interaction) |> deliverOnMainQueue).start(next: {
-                XCTAssertEqual($0, expected); received.fulfill()
-            })
+        func expectFirst<T: Equatable>(_ signal: Signal<T, NoError>, _ expected: T) {
+            let received = expectation(description: "\(expected)")
+            let d = (signal |> take(1) |> deliverOnMainQueue).start(next: { XCTAssertEqual($0, expected); received.fulfill() })
             wait(for: [received], timeout: 3); d.dispose()
         }
+        for (query, expected) in cases {
+            expectFirst(helper.entries(for: query, initialSize: .init(width: 400, height: 100), chatInteraction: interaction), expected)
+        }
 
-        let typed = interaction.presentation.withUpdatedEffectiveInputState(.init(inputText: "#ne", selectionRange: 3 ..< 3, attributes: []))
-        let (_, updates) = try XCTUnwrap(contextQueryResultStateForChatInterfacePresentationState(typed, context: context, currentQuery: .hashtag("n")))
-        let marked = expectation(description: "The list of the old text is marked"), old = ChatPresentationInputQueryResult.hashtags("n", ["news"], nil)
-        let d = (updates |> take(1)).start(next: { XCTAssertEqual($0(old), .previous(old)); marked.fulfill() })
-        wait(for: [marked], timeout: 3); d.dispose()
+        func updates(_ text: String, after current: ChatPresentationInputQuery) throws -> Signal<ChatContextQueryUpdate, NoError> {
+            let typed = interaction.presentation.withUpdatedEffectiveInputState(.init(inputText: text, selectionRange: text.count ..< text.count, attributes: []))
+            return try XCTUnwrap(contextQueryResultStateForChatInterfacePresentationState(typed, context: context, currentQuery: current)).1
+        }
+        let news = ChatPresentationInputQueryResult.hashtags("n", ["news"], nil), clues = ChatPresentationInputQueryResult.emoji(["👍"], [], false)
+        try expectFirst(updates("#ne", after: .hashtag("n")) |> map { $0(news) }, .previous(news))
+        try expectFirst(updates(":s", after: .emoji("", firstWord: false)) |> map { $0(clues) }, .previous(clues))
+        try expectFirst(updates(":3", after: .emoji("", firstWord: false)) |> map { $0(clues) }, nil)
+        try expectFirst(updates("happy", after: .emoji("happ", firstWord: true)) |> map { _ in "reset" } |> timeout(0.2, queue: .mainQueue(), alternate: .single("kept")), "kept")
 
         let entries: [InputContextEntry] = [.hashtag("news"), .inlineRestricted("Restricted"), .webView(botId: context.peerId, text: "Open", url: "https://example.org"), .contextMediaResult(1, nil, .init(entries: [], results: [], sizes: [])), .sticker(.init(entries: [], results: [], sizes: [], maxCount: 3))]
         let rows = InputContextLoomRecordCache().rows(entries, kind: "inline", context: context, appearance: Appearance(language: appCurrentLanguage, presentation: theme), width: 400)
@@ -93,7 +98,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
     }
 
     private var quotedPhoto: TelegramMediaImage {
-        TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
     func testAnAdultPictureIsCoveredUntilTheAccountAllowsIt() throws {
@@ -143,7 +148,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         }
     }
 
-    private func shortTexts(of message: Message, pinned: Message, context: any AccountContextProtocol) -> [String] {
+    private func shortTexts(of message: EngineRawMessage, pinned: EngineRawMessage, context: any AccountContextProtocol) -> [String] {
         let reply = ReplyModel(message: nil, replyMessageId: message.id, context: context, replyMessage: message)
         let found = InputContextLoomRecordCache().rows([.message(message)], kind: "inline", context: context, appearance: Appearance(language: appCurrentLanguage, presentation: theme), width: 400)
         var detail = ""
@@ -189,7 +194,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         applyMacEnglishStrings()
         try cardContext { context, peer, interaction in
             let timer = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
-            for (media, line) in [(quotedPhoto as Media, "self-destructing photo"), (TelegramMediaExpiredContent(data: .image), "Expired photo")] {
+            for (media, line) in [(quotedPhoto as EngineRawMedia, "self-destructing photo"), (TelegramMediaExpiredContent(data: .image), "Expired photo")] {
                 let picture = cardMessage(chat: peer, media: [media]).withUpdatedText("Hello").withUpdatedAttributes([timer]).withUpdatedAuthor(peer)
                 let pinned = cardMessage(id: 2, chat: peer, media: [TelegramMediaAction(action: .pinnedMessageUpdated)], replyTo: picture)
                 let texts = shortTexts(of: picture, pinned: pinned, context: context)
@@ -226,10 +231,10 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         try skipUnlessInvisibleTextHasNoWidth()
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
         let groupPeer = makeChatTestGroup(id: peerId, title: "Group", participantCount: 3)
-        let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Sender")
-        let baseMsg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: author, text: "Hello, group", attributes: [EditedMessageAttribute(date: 1_800_000_010, isHidden: false)], peers: SimpleDictionary([peerId: groupPeer, author.id: author]))
+        let author = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Sender")
+        let baseMsg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: author, text: "Hello, group", attributes: [EditedMessageAttribute(date: 1_800_000_010, isHidden: false)], peers: EngineSimpleDictionary([peerId: groupPeer, author.id: author]))
         let history = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history)
         let preview = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .preview)
         XCTAssertTrue(preview.disableSelectAbility)
@@ -256,28 +261,28 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
                 XCTAssertEqual(header.badge != nil, visible); XCTAssertEqual(header.badgeBox != nil, visible)
                 XCTAssertEqual(try XCTUnwrap(row.textRowLayout(width: 460, textOffset: 0)).body.layout.attributedString.string, baseMsg.text)
             }
-            let unnamed = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "\u{3164}")
-            let unnamedMsg = makeChatTestMessage(stableId: 2, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2), timestamp: 1_800_000_000, flags: [.Incoming], author: unnamed, text: "From a blank name", peers: SimpleDictionary([peerId: groupPeer, unnamed.id: unnamed]))
+            let unnamed = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "\u{3164}")
+            let unnamedMsg = makeChatTestMessage(stableId: 2, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2), timestamp: 1_800_000_000, flags: [.Incoming], author: unnamed, text: "From a blank name", peers: EngineSimpleDictionary([peerId: groupPeer, unnamed.id: unnamed]))
             let unnamedRow = try XCTUnwrap(prepareRows([.MessageEntry(unnamedMsg, unnamedMsg.index, false, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: history, width: 460).first as? ChatCompactTextItem)
             XCTAssertEqual(try XCTUnwrap(unnamedRow.textRowLayout(width: 460, textOffset: 0)).body.layout.attributedString.string, unnamedMsg.text)
         }
 
-        let pinnedPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
+        let pinnedPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
         let pinnedPeer = user(pinnedPeerId, name: "Peer")
-        let pinnedMsg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: pinnedPeerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, tags: [.pinned], author: pinnedPeer, text: "asdf", peers: SimpleDictionary([pinnedPeerId: pinnedPeer]))
+        let pinnedMsg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: pinnedPeerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, tags: [.pinned], author: pinnedPeer, text: "asdf", peers: EngineSimpleDictionary([pinnedPeerId: pinnedPeer]))
         let pinned = ChatInteraction(chatLocation: .peer(pinnedPeerId), context: context, mode: .pinned)
         XCTAssertTrue(ChatCompactChrome.supportsHistory(pinnedMsg, interaction: pinned) && ChatCompactChrome.historyMode(pinned))
         XCTAssertNotNil((prepareRows([.MessageEntry(pinnedMsg, pinnedMsg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: pinned).first as? ChatCompactTextItem)?.dateText)
 
-        let mikhail = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Mikhail"), me = user(context.peerId, name: "Me")
+        let mikhail = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Mikhail"), me = user(context.peerId, name: "Me")
         let stars = StarsAmount(value: 1000, nanos: 0)
-        let paidGroup = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), title: "Group", info: .group(.init(flags: [])), sendPaidMessageStars: stars)
+        let paidGroup = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), title: "Group", info: .group(.init(flags: [])), sendPaidMessageStars: stars)
         let intro = String(repeating: "Here is the message. ", count: 28) + "\n", body = intro + "Quoted text"
-        let paidAttrs: [MessageAttribute] = [PaidStarsMessageAttribute(stars: stars, postponeSending: false), EditedMessageAttribute(date: 1_800_000_010, isHidden: false), TextEntitiesMessageAttribute(entities: [.init(range: intro.utf16.count..<body.utf16.count, type: .BlockQuote(isCollapsed: false))])]
-        for (peer, sender, notice) in [(mikhail as Peer, mikhail, "Mikhail paid 1000 Stars to send a message" as String?), (mikhail, me, "You paid 1000 Stars to send a message"), (paidGroup, mikhail, nil), (paidGroup, me, nil)] {
-            var paidPeers: [PeerId: Peer] = [peer.id: peer]; paidPeers[sender.id] = sender
-            let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: sender.id == me.id ? [] : [.Incoming], author: sender, text: body, attributes: paidAttrs, peers: SimpleDictionary(paidPeers))
-            let entries = messageEntries([MessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))], location: .peer(peer.id), renderType: .bubble, timeDifference: 2, chatTheme: theme, accountPeerId: context.peerId)
+        let paidAttrs: [EngineMessage.Attribute] = [PaidStarsMessageAttribute(stars: stars, postponeSending: false), EditedMessageAttribute(date: 1_800_000_010, isHidden: false), TextEntitiesMessageAttribute(entities: [.init(range: intro.utf16.count..<body.utf16.count, type: .BlockQuote(isCollapsed: false))])]
+        for (peer, sender, notice) in [(mikhail as EngineRawPeer, mikhail, "Mikhail paid 1000 Stars to send a message" as String?), (mikhail, me, "You paid 1000 Stars to send a message"), (paidGroup, mikhail, nil), (paidGroup, me, nil)] {
+            var paidPeers: [EnginePeer.Id: EngineRawPeer] = [peer.id: peer]; paidPeers[sender.id] = sender
+            let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: sender.id == me.id ? [] : [.Incoming], author: sender, text: body, attributes: paidAttrs, peers: EngineSimpleDictionary(paidPeers))
+            let entries = messageEntries([EngineRawMessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))], location: .peer(peer.id), renderType: .bubble, timeDifference: 2, chatTheme: theme, accountPeerId: context.peerId)
             XCTAssertEqual(entries.map(\.isFakeMessage), notice == nil ? [false] : [true, false])
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
             for rows in [prepareRows(entries, interaction: interaction), prepareRows(entries, interaction: interaction, visibleRows: NSRange(location: 0, length: entries.count))] {
@@ -295,18 +300,18 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
     func testPhotoAndAlbumVisualRowsAcrossHistoryModesAndCaptions() throws {
         let context = try sharedCardAccount()
         context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
+        let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
         let reaction: MessageReaction.Reaction = .custom(1)
-        let modeCases: [(ChatMode, Int32, Int32, MessageFlags)] = [
+        let modeCases: [(ChatMode, Int32, Int32, EngineMessage.Flags)] = [
             (.history, Namespaces.Message.Cloud, 1_800_000_000, []), (.preview, Namespaces.Message.Cloud, 1_800_000_000, []),
             (.pinned, Namespaces.Message.Cloud, 1_800_000_000, []), (.scheduled, Namespaces.Message.ScheduledCloud, 1_800_000_000, []),
             (.scheduled, Namespaces.Message.ScheduledLocal, scheduleWhenOnlineTimestamp, [.Unsent])
         ]
         for (mode, ns, ts, flags) in modeCases {
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: mode)
-            let attrs: [MessageAttribute] = (mode == .history || mode == .preview) ? [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: reaction, count: 1, chosenOrder: 0)], recentPeers: [], topPeers: [])] : []
+            let attrs: [EngineMessage.Attribute] = (mode == .history || mode == .preview) ? [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: reaction, count: 1, chosenOrder: 0)], recentPeers: [], topPeers: [])] : []
             for render: ChatItemRenderType in [.bubble, .list] {
-                let g = MessageGroupInfo(stableId: 2)
+                let g = EngineMessage.GroupInfo(stableId: 2)
                 let rows = prepareRows([photoEntry(1, peer: peer, author: author, namespace: ns, timestamp: ts, flags: flags, renderType: render, attributes: attrs), .groupedPhotos([2, 3].map { photoEntry($0, peer: peer, author: author, namespace: ns, timestamp: ts, flags: flags, renderType: render, group: g, attributes: attrs) }, groupInfo: g)], interaction: interaction).compactMap { $0 as? ChatCompactMediaItem }
                 XCTAssertEqual(rows.map { $0.visualCells.count }.sorted(), [1, 2])
                 for row in rows {
@@ -324,12 +329,12 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
             }
         }
 
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
+        let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
         let channel = makeChatTestChannel(id: channelId, title: "Photo Channel", info: .broadcast(.init(flags: [])))
         let chInteraction = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
-        let g = MessageGroupInfo(stableId: 12), ids = Array(Int32(1)...7), captions: [Int32: String] = [2: "First caption", 5: "Another caption"]
+        let g = EngineMessage.GroupInfo(stableId: 12), ids = Array(Int32(1)...7), captions: [Int32: String] = [2: "First caption", 5: "Another caption"]
         for hasViews in [true, false] {
-            let attrs: [MessageAttribute] = hasViews ? [ViewCountMessageAttribute(count: 101)] : []
+            let attrs: [EngineMessage.Attribute] = hasViews ? [ViewCountMessageAttribute(count: 101)] : []
             for render: ChatItemRenderType in [.bubble, .list] {
                 let album = ChatHistoryEntry.groupedPhotos(ids.map { photoEntry($0, peer: channel, author: channel, namespace: Namespaces.Message.Cloud, timestamp: 1_800_000_000, flags: [.Incoming], renderType: render, group: g, attributes: attrs, text: captions[$0] ?? "") }, groupInfo: g)
                 let row = try XCTUnwrap(prepareRows([album], interaction: chInteraction).first as? ChatCompactMediaItem)
@@ -347,18 +352,18 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         return rows
     }
 
-    func user(_ id: PeerId, name: String) -> TelegramUser { makeChatTestUser(id: id, firstName: name) }
+    func user(_ id: EnginePeer.Id, name: String) -> TelegramUser { makeChatTestUser(id: id, firstName: name) }
 
-    private func photoEntry(_ id: Int32, peer: Peer, author: Peer, namespace: Int32, timestamp: Int32, flags: MessageFlags, renderType: ChatItemRenderType, group: MessageGroupInfo? = nil, attributes: [MessageAttribute] = [], text: String = "") -> ChatHistoryEntry {
-        let image = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: Int64(id)), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: Int64(id)), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        var peers: [PeerId: Peer] = [peer.id: peer]; peers[author.id] = author
-        let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: namespace, id: id), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, timestamp: timestamp, flags: flags, author: author, text: text, attributes: attributes, media: [image], peers: SimpleDictionary(peers))
+    private func photoEntry(_ id: Int32, peer: EngineRawPeer, author: EngineRawPeer, namespace: Int32, timestamp: Int32, flags: EngineMessage.Flags, renderType: ChatItemRenderType, group: EngineMessage.GroupInfo? = nil, attributes: [EngineMessage.Attribute] = [], text: String = "") -> ChatHistoryEntry {
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: Int64(id)), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: Int64(id)), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        var peers: [EnginePeer.Id: EngineRawPeer] = [peer.id: peer]; peers[author.id] = author
+        let message = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: namespace, id: id), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, timestamp: timestamp, flags: flags, author: author, text: text, attributes: attributes, media: [image], peers: EngineSimpleDictionary(peers))
         return .MessageEntry(message, message.index, true, renderType, .Short(rank: nil, rankType: .none, header: .short), nil, .init())
     }
 
     func openAccount(at root: String) throws -> MediaModeTestContext {
         let manager = OfflineAccount.manager(at: root), proxy = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
-        _ = manager.transaction { $0.updateSharedData(SharedDataKeys.proxySettings, { _ in PreferencesEntry(ProxySettings(enabled: true, servers: [proxy], activeServer: proxy, useForCalls: false)) }) }.start()
+        _ = updateProxySettingsInteractively(accountManager: manager, { _ in ProxySettings(enabled: true, servers: [proxy], activeServer: proxy, useForCalls: false) }).start()
         return MediaModeTestContext(account: try OfflineAccount.open(at: root, server: ReportingServer(), manager: manager).account, accountManager: manager)
     }
 }
@@ -388,8 +393,8 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
         return LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     }
     var sharedContext: MediaModeTestContext { self }
-    var peerId: PeerId { account.peerId }
-    var myPeer: Peer?
+    var peerId: EnginePeer.Id { account.peerId }
+    var myPeer: EngineRawPeer?
     var playbackWindow: TestWindow?
     var hostWindow: PlatformWindow { if let playbackWindow { return playbackWindow }; fatalError() }
     var isPremium: Bool { false }
@@ -407,7 +412,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var timestamp: Int32 { Int32(Date().timeIntervalSince1970) }
     var contentSettings = ContentSettings.default
     var isCurrent: Bool { true }
-    var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }
+    var recentlyUserPeerIds: Signal<[EnginePeer.Id], NoError> { .single([]) }
     let cancelGlobalSearch = ValuePromise<Bool>(false)
     weak var navigation: LoomNavigationHost?
     lazy var bindings = AccountContextBindings(rootNavigation: { [unowned self] in navigation! })
@@ -446,7 +451,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var lockState = AppLockState() { didSet { lockHandler.set(lockState) } }
     var lockStates: Signal<AppLockState, NoError> { lockHandler.get() }
     private let lockHandler = ValuePromise(AppLockState(), ignoreRepeated: true)
-    private(set) var reads: [(location: ChatLocation, index: MessageIndex)] = []
+    private(set) var reads: [(location: ChatLocation, index: EngineMessage.Index)] = []
     var appEncryptionValue: AppEncryptionParameters { fatalError() }
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .never() }
     var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { .never() }
@@ -461,13 +466,13 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     }
 
     func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { .peer(peerId: location.peerId, threadId: location.threadId) }
-    func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { .single(nil) }
+    func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<EngineMessage.Id?, NoError> { .single(nil) }
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { .single(0) }
-    func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
+    func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) {
         let holder = location.threadId == nil ? nil : contextHolder.modify { $0 ?? ReadTopic(location) } as? ReadTopic
         reads.append((holder?.location ?? location, messageIndex))
     }
-    func addRecentlyUsedPeer(peerId: PeerId) {}
+    func addRecentlyUsedPeer(peerId: EnginePeer.Id) {}
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }
     func isLite(_ key: LiteModeKey) -> Bool { false }
     func beginNewAuth(testingEnvironment: Bool) {}

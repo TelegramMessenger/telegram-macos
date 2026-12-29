@@ -31,6 +31,38 @@ def on_a_windows_code_page(command, run=subprocess.run, **options):
 
 
 class ToolOutputTests(unittest.TestCase):
+    def test_compiler_discovery_uses_only_successful_stdout(self):
+        child = f"""import os, runpy, sys
+scope = runpy.run_path({str(Path(__file__).with_name("verify"))!r})["main"].__globals__
+scope["matrix"] = lambda: ({{}}, {{}})
+scope["use_desktop_runner"] = lambda: False
+tool = sys.argv[1]
+scope["packer"]["loom_command"] = lambda arg: [sys.executable, "-c", tool, arg]
+def verify_all(*args):
+    print("compiler", os.environ["LOOM_BIN"])
+    return {{"builtin": []}}
+scope["verify_all"] = verify_all
+sys.argv = ["verify", "builtin"]
+scope["main"]()
+"""
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        env.pop("LOOM_BIN", None)
+        for tool, accepted, diagnostic in (
+            ('print("warning: unused function", file=sys.stderr); print(sys.executable)', True, "warning: unused function"),
+            ('print(sys.executable); sys.exit(3)', False, "exited with status 3"),
+            ('print(sys.executable, file=sys.stderr)', False, "Cannot find the Loom compiler"),
+        ):
+            with self.subTest(tool=tool):
+                result = subprocess.run([sys.executable, "-B", "-c", child, 'import sys; assert sys.argv[1:] == ["--print-bin-path"]; ' + tool],
+                                        env=env, capture_output=True, encoding="utf-8")
+                self.assertEqual(result.returncode, 0 if accepted else 1, result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                if accepted:
+                    self.assertIn("compiler " + sys.executable, result.stdout)
+                else:
+                    self.assertEqual(result.stdout, "")
+
     def test_utf8_tool_output_is_read_under_a_windows_code_page(self):
         message = "theme key \u201caccent\u201d is unknown"
         script = f"import sys; sys.stdout.buffer.write({message.encode()!r})"

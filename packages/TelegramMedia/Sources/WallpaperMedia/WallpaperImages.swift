@@ -6,7 +6,6 @@ import TelegramCore
 import LoomUI; import LoomCore; import Colors
 import ColorPalette
 import ThemeSettings
-import RangeSet
 import FoundationUtils
 import TelegramUtils
 import TelegramContext
@@ -64,7 +63,7 @@ public enum PatternWallpaperDrawMode {
 }
 
 public func crossplatformPreview(accountContext: any AccountContextProtocol, palette: ColorPalette, wallpaper: Wallpaper, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
-    let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(postbox: accountContext.account.postbox, wallpaper: wallpaper)
+    let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(engine: accountContext.engine, wallpaper: wallpaper)
     
     return signal |> map { wallpaper in
         return ImageDataTransformation(data: ImageRenderData(nil, nil, false), execute: { arguments, data in
@@ -76,7 +75,7 @@ public func crossplatformPreview(accountContext: any AccountContextProtocol, pal
 }
 
 public func wallpaperPreview(accountContext: any AccountContextProtocol, palette: ColorPalette, wallpaper: Wallpaper, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
-    let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(postbox: accountContext.account.postbox, wallpaper: wallpaper)
+    let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(engine: accountContext.engine, wallpaper: wallpaper)
     
     return signal |> map { wallpaper in
         return ImageDataTransformation(data: ImageRenderData(nil, nil, false), execute: { arguments, data in

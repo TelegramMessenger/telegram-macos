@@ -23,7 +23,7 @@ final class AvatarBackgroundTests: XCTestCase {
                 XCTAssertEqual([still.width, still.height, CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer)], [side, side, side, side])
                 try assertPixels(still, [(side / 2, 0, stops[stops.count - 1]), (side / 2, side / 2, 0xffffff), (side / 2, side - 1, stops[0])])
                 let monogram = try XCTUnwrap(avatarMonogramImage("", size: 150, background: background))
-                try assertPixels(monogram, [(0, 0, stops[0]), (0, side - 1, stops[stops.count - 1])])
+                try assertPixels(monogram, [(0, 0, stops[stops.count - 1]), (0, side - 1, stops[0])])
             }
         }
     }

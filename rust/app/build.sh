@@ -1,26 +1,12 @@
 #!/bin/bash
 set -euo pipefail
+unset CDPATH
 
 APP="$(cd "$(dirname "$0")" && pwd)"
 TARGETS="${CARGO_TARGET_DIR:-$APP/../target}"
 PATH="$PATH:$HOME/.cargo/bin"
 
 fail() { echo "error: $1" >&2; exit 1; }
-
-link_with_msvc() {
-    local link folder
-    link="$(command -v link.exe 2>/dev/null)" || return 0
-    [ "$link" -ef /usr/bin/link.exe ] || return 0
-    local -a folders
-    IFS=: read -r -a folders <<< "$PATH"
-    for folder in "${folders[@]}"; do
-        if [ -n "$folder" ] && [ -f "$folder/link.exe" ] && [ -f "$folder/cl.exe" ]; then
-            PATH="$folder:$PATH"
-            return 0
-        fi
-    done
-    return 0
-}
 
 build() {
     local kind="$1"
@@ -75,7 +61,14 @@ print(archive)
         mkdir -p "$output_dir"
         bash "$APP/../../core-xprojects/keep-c-functions.sh" "$archive" "${libraries[0]}" '^(loom|telegram)_'
         ;;
-    *) link_with_msvc; build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$output_dir/loom_bridge.lib" ;;
+    *)
+        . "$APP/../../core-xprojects/windows-msvc-path.sh"
+        target="$(cargo -vV | sed -n 's/^host: \([[:alnum:]_.-]*\)[[:space:]]*$/\1/p')"
+        [ -n "$target" ] || fail "Could not determine the native target from cargo -vV"
+        build staticlib --target "$target"
+        libraries=("$TARGETS/$target/release/telegram_rust.lib")
+        output="$output_dir/loom_bridge.lib"
+        ;;
 esac
 
 mkdir -p "$output_dir"

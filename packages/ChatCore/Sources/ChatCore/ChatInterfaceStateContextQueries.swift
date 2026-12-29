@@ -74,15 +74,9 @@ public func contextQueryResultStateForChatInterfacePresentationState(_ chatPrese
 
 private func recentEmojiSuggestions(emojis: [String], recentAnimated: [EngineMedia.Id], animated: [TelegramMediaFile.Accessor]) -> (emojis: [String], animated: [TelegramMediaFile]) {
     guard !recentAnimated.isEmpty, !animated.isEmpty else { return (emojis, []) }
-    var replacedEmoji: [String] = [], selected: [TelegramMediaFile] = []
-    selected.reserveCapacity(recentAnimated.count)
-    for id in recentAnimated {
-        if let file = animated.first(where: { $0.fileId == id })?._parse() {
-            selected.append(file)
-            if let text = file.customEmojiText { replacedEmoji.append(text.fixed) }
-        }
-    }
-    return (replacedEmoji.isEmpty ? emojis : emojis.filter { !replacedEmoji.contains($0.fixed) }, selected)
+    let selected = recentAnimated.compactMap { id in animated.first(where: { $0.fileId == id })?._parse() }
+    let replacedEmoji = selected.compactMap { $0.customEmojiText?.fixed }
+    return (emojis.filter { !replacedEmoji.contains($0.fixed) }, selected)
 }
 
 public typealias ChatContextQueryUpdate = (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?
@@ -103,13 +97,11 @@ private func emojiQueryResult(_ inputQuery: ChatPresentationInputQuery, query: S
         return (inputQuery, forSearch && firstWord ? .single({ _ in nil }) |> then(suggestions) : suggestions)
     }
 
+    guard !firstWord else { return emptyQueryResult }
     let animated = combineLatest(queue: resourcesQueue, context.engine.loomReadItemCollectionItems(namespace: Namespaces.ItemCollection.CloudEmojiPacks, count: 200) |> map {
         $0.compactMap { $0 as? StickerPackItem }.map { $0.file }
     }, context.account.viewTracker.featuredEmojiPacks()) |> map {
         Array($0 + $1.lazy.flatMap { pack in pack.topItems.lazy.map { $0.file } }.prefix(400))
-    }
-    if firstWord {
-        return emptyQueryResult
     }
     return (inputQuery, combineLatest((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.recentEmoji)) |> map { $0?.get(RecentUsedEmoji.self) ?? .defaultSettings } |> deliverOn(.concurrentDefaultQueue())), animated) |> map { emojis, animated -> ChatContextQueryUpdate in
         let suggestions = recentEmojiSuggestions(emojis: emojis.emojies, recentAnimated: emojis.animated, animated: animated)
@@ -119,8 +111,8 @@ private func emojiQueryResult(_ inputQuery: ChatPresentationInputQuery, query: S
 
 private func queryReset(_ currentQuery: ChatPresentationInputQuery?, replacing inputQuery: ChatPresentationInputQuery) -> Signal<ChatContextQueryUpdate, NoError> {
     switch (currentQuery, inputQuery) {
-    case (nil, _): return .complete()
-    case (.mention, .mention), (.hashtag, .hashtag), (.command, .command):
+    case (nil, _), (.emoji(_, firstWord: true), .emoji(_, firstWord: true)): return .complete()
+    case (.mention, .mention), (.hashtag, .hashtag), (.command, .command), (.emoji(_, firstWord: false), .emoji(_, firstWord: false)):
         return .single({ $0.map { if case .previous = $0 { $0 } else { .previous($0) } } })
     default: return .single({ _ in nil })
     }
@@ -169,7 +161,8 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
         |> map { stickers -> ChatContextQueryUpdate in { _ in .stickers(stickers) } })
         
     case let .emoji(query, firstWord):
-        return emojiQueryResult(inputQuery, query: query, firstWord: firstWord, forSearch: false, context: context)
+        let (key, suggestions) = emojiQueryResult(inputQuery, query: query, firstWord: firstWord, forSearch: false, context: context)
+        return (key, queryReset(currentQuery, replacing: inputQuery) |> then(suggestions))
     case let .mention(query: query, includeRecent: includeRecent):
         if let global = chatPresentationInterfaceState.peer {
             var inlineSignal: Signal<[(EngineRawPeer, Double)], NoError> = .single([])

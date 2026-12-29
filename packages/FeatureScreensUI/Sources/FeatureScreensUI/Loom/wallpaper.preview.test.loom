@@ -32,6 +32,15 @@ test "sharing includes the pattern settings and skips missing files" {
     expectCall("wallpaperPreview.rotate", args: [nil])
 }
 
+test "Apply leaves an incomplete wallpaper color open" {
+    set(data: [...data, "argb": [4278190080]])
+    handle("toggleColor")
+    set(hexText: "#FF00")
+    handle("apply")
+    expectCall("wallpaperPreview.apply", count: 0)
+    expectCall("ui.shake", args: ["colors.hex"], count: 1)
+}
+
 test "applying a wallpaper closes only the picker and preview in this window" {
     handle("apply")
     expectCall("wallpaperPreview.apply", args: [false])
@@ -67,6 +76,16 @@ test "the modal fits the wallpaper or a wide custom image inside the available w
     expect(modalSize == [860, 500])
     handle("measureModal", args: [260, 400, 800, 1040, 1580, 500, 1000])
     expect(modalSize == [260, 395])
+}
+
+test "Reselecting the wallpaper swatch keeps the partial hex field" {
+    set(selectedColor: 0, data: [...data, "argb": [4278190080, 4294967295]])
+    handle("toggleColor")
+    set(hexText: "#12AB")
+    handle("select", args: ["colors", 0])
+    expect(hexText == "#12AB")
+    handle("select", args: ["colors", 1])
+    expect(hexText == "#FFFFFF")
 }
 
 test "a single-color pattern hides the rotate control and ignores rotate" {

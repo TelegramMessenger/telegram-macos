@@ -48,7 +48,8 @@ on customText(f) { output = contains(f.text, "post_suggest") }
 on pinned(f) {
     let raw = f.restricted ?? replace(f.text, "\n", " ")
     let snippet = count(raw) > 30 ? substring(raw, 0, 27) + "..." : raw
-    output = ["text": l10n("Chat.Service.Group.UpdatedPinnedMessage1", f.author, snippet), "snippet": snippet]
+    let text = trim(raw) == "" ? f.author + " " + l10n("Chat.Service.PinnedMessage") : l10n("Chat.Service.Group.UpdatedPinnedMessage1", f.author, snippet)
+    output = ["text": text, "snippet": snippet]
 }
 
 on migrated() { output = l10n("Chat.Service.Group.MigratedToSupergroup") }

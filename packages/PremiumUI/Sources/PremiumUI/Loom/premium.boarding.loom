@@ -9,10 +9,12 @@ meta analytics = "premium.promo"
 meta ready = "data"
 meta scrollState = "offset"
 meta scrollEndDistance = 1
+meta navigationTitleState = "heading"
 requires account
 
 import premiumOffer
 import account
+import app
 import boosts
 import messages
 import navigate
@@ -24,7 +26,11 @@ import ui
 
 state boarding = nil from premium.boarding()
 state accountLimits = nil from account.limits()
-state hostStyle = [:]
+state appTheme = nil from app.theme()
+state canPay = false
+state hostPremiumColor = ""
+state hostDim = ""
+state heading = ""
 state data = [:]
 state months = 0
 state offset = 0
@@ -49,8 +55,12 @@ func selected() {
 }
 func business() = data.source == "business" || data.source == "business_standalone"
 func standalone() = data.source == "business_standalone"
-func activateForFree() = data.gift.recipient == true && data.gift.unclaimed && data.gift.hasCode
-func showGiftLink() = !data.gift.sent && data.gift.unclaimed && data.gift.hasCode
+func hasGiftCode(gift) = gift.hasCode ?? (gift.rawSlug != nil)
+func activateForFree() = data.gift.recipient == true && data.gift.unclaimed && hasGiftCode(data.gift)
+func showGiftLink() = !data.gift.sent && data.gift.unclaimed && hasGiftCode(data.gift)
+func isMonochrome() = data.monochrome ?? (appTheme.monochrome == true)
+func premiumColor() = data.premiumColor ?? (hostPremiumColor != "" ? hostPremiumColor : "accent")
+func dimColor() = data.dim ?? (hostDim != "" ? hostDim : color(.black, opacity: 0.6))
 func boardingLimits() = data.limits ?? (accountLimits == nil ? [:] : [
     "channels": accountLimits.max.channels, "folders": accountLimits.max.folders,
     "pins": accountLimits.max.pinnedChats, "publicLinks": accountLimits.max.publicLinks,
@@ -144,7 +154,7 @@ func headerTitle(h) =
 
 func peerInfo(h) =
     data.gift != nil ? l10n(data.gift.sent ? "Premium.Boarding.Peer.Gift.You.Info" :
-        data.gift.hasCode ? "Premium.Boarding.Peer.Gift.LinkInfo" : "Premium.Boarding.Peer.Gift.Info") :
+        hasGiftCode(data.gift) ? "Premium.Boarding.Peer.Gift.LinkInfo" : "Premium.Boarding.Peer.Gift.Info") :
     l10n(h.emojiId != nil ? "Premium.Boarding.PeerStatus.Info" : "Premium.Boarding.Peer.Info")
 
 func headerInfo(h) =
@@ -200,12 +210,12 @@ on appear() {
 }
 
 on change(slot) {
-    if slot == "boarding" && boarding != nil {
-        data = [...boarding, ...hostStyle]
+    if (slot == "boarding" || slot == "canPay") && boarding != nil {
+        data = [...boarding, "canPay": canPay]
+        heading = standalone() ? "PremiumBoarding.Business.TelegramBusiness" : ""
         offersReady()
-    } else if slot == "hostStyle" && boarding != nil {
-        data = [...boarding, ...hostStyle]
     } else if slot == "data" {
+        heading = standalone() ? "PremiumBoarding.Business.TelegramBusiness" : ""
         offersReady()
     }
 }
@@ -340,7 +350,7 @@ component Period(p, last, offeredMonths) {
     let price = periodPrice(p)
     let discount = periodDiscount(p.months, p.amount, data.optionPrices ?? periods())
     let on = p.months == chosenMonth(offeredMonths)
-    PlanOption(title: title, price: price, selected: on, discount: discount > 0 ? "-\(discount)%" : "", badge: data.premiumColor, last: last)
+    PlanOption(title: title, price: price, selected: on, discount: discount > 0 ? "-\(discount)%" : "", badge: premiumColor(), last: last)
         .accessibility(title, role: "radioButton", value: on, help: price)
         .id("period-\(p.months)").onTap { months = p.months }
 }
@@ -392,7 +402,7 @@ component Content() {
     let businessIds = business() ? perkIds(true) : []
     let premiumIds = standalone() ? [] : premiumPerks()
     if count(businessIds) > 0 {
-        Perks(list: businessIds, colors: businessPerkColors(data.monochrome == true))
+        Perks(list: businessIds, colors: businessPerkColors(isMonochrome()))
         if data.source == "business" {
             SectionGap()
             Header(text: l10nPlural("PremiumBoarding.MoreBusinessHeader", count(premiumIds)))
@@ -454,7 +464,7 @@ func dimMotion() = feature.animated ? "fade/0.35/easeOut|fade/0.35/easeOut" : "n
 
 component FeaturePage() {
     ZStack(alignment: .topLeading) {
-        ColorFill(color: data.dim) {}.fillWidth().fillHeight().transition(dimMotion()).id("page-dim").accessibility(role: "none")
+        ColorFill(color: dimColor()) {}.fillWidth().fillHeight().transition(dimMotion()).id("page-dim").accessibility(role: "none")
         Media("premiumBoarding:page", state: feature.button).fillWidth().fillHeight().transition(pageMotion()).id("page").accessibility(role: "none")
     }.fillWidth().fillHeight().aboveNatives()
 }

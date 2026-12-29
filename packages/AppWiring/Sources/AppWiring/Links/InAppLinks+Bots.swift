@@ -5,7 +5,6 @@ import ChatModeTypes
 import FeatureScreensUI
 import InputDataUI
 import LockdownDialogs
-import Postbox
 import TelegramEngineBackend
 import TelegramScreenBackend
 import ChatCore
@@ -18,7 +17,7 @@ import WebAppUI
 extension LinkResolver {
     func botInvite(username: String, isExternal: Bool, callback: @escaping LinkPeerOpener, afterComplete: @escaping (Bool) -> Void) {
         let resolved: Signal<ResolvePeerResult, NoError> = context.engine.peers.resolvePeerByName(name: username, referrer: nil, ageLimit: 0)
-        let signal: Signal<Peer?, NoError> = ((resolved |> filter { $0 != .progress }) |> map { $0.result?._asPeer() }) |> take(1)
+        let signal: Signal<EngineRawPeer?, NoError> = ((resolved |> filter { $0 != .progress }) |> map { $0.result?._asPeer() }) |> take(1)
         _ = pending(signal).start(next: { peer in
             guard let bot = peer as? TelegramUser, bot.botInfo != nil, !bot.isDeleted else {
                 LoomAppUI.info(L.inAppLinks.botNotFound, for: window)
@@ -40,24 +39,23 @@ extension LinkResolver {
 
     func inviteBotToGroup(username: String, action: ParsedChatLinkAction?, rights: String?, isChannel: Bool, callback: @escaping LinkPeerOpener) {
         _ = pending(namedPeer(username, context: context)).start(next: { bot in
-            guard let bot else { return }
+            guard let bot else { return LoomAppUI.info(L.inAppLinks.botNotFound, for: window) }
             let payload: String = if case let .start(data, _) = action { data } else { "" }
             let title = isChannel ? L.selectPeers.titleSelectChannel : (payload.isEmpty ? L.selectPeers.titleSelectGroupOrChannel : L.selectPeers.titleSelectGroup)
             let peerSettings: PeerPickerSettings = isChannel ? .botAdminChannels : (payload.isEmpty ? [.groups, .channels, .checkInvite] : [.groups, .checkInvite])
-            let picked: Signal<[PeerId], NoError> = LoomPeerPicker.present(window: window, context: context, title: title, source: .chats(settings: peerSettings), limit: 1)
-            let loadedPair: Signal<(dest: Peer, source: Peer), NoError> = picked |> filter { !$0.isEmpty } |> mapToSignal { ids in
-                let sourceId = ids[0]
-                return combineLatest(context.account.postbox.loadedPeerWithId(bot.id), context.account.postbox.loadedPeerWithId(sourceId))
-                    |> map { (dest: $0, source: $1) }
+            let picked: Signal<[EnginePeer.Id], NoError> = LoomPeerPicker.present(window: window, context: context, title: title, source: .chats(settings: peerSettings), limit: 1)
+            let selected: Signal<EnginePeer?, NoError> = picked |> filter { !$0.isEmpty } |> mapToSignal { ids in
+                context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: ids[0]))
             }
-            _ = (loadedPair |> deliverOnMainQueue).start(next: { values in
-                let add: (PeerId, Bool) -> Void = { peerId, added in
-                    if payload.isEmpty || values.source.isChannel {
+            _ = (selected |> deliverOnMainQueue).start(next: { peer in
+                guard let group = peer?._asPeer(), group is TelegramChannel || group is TelegramGroup else { return }
+                let add: (EnginePeer.Id, Bool) -> Void = { peerId, added in
+                    if payload.isEmpty || group.isChannel {
                         if added {
                             callback(peerId, true, nil, nil)
                         } else {
-                            let request = addBotAsMember(context: context, botId: values.dest.id, to: values.source.id)
-                            _ = linkProgress(request, progress: progress, window: window).start(error: { LoomAppUI.info($0, for: window) }, completed: { callback(values.source.id, true, nil, nil) })
+                            let request = addBotAsMember(context: context, botId: bot.id, to: group.id)
+                            _ = linkProgress(request, progress: progress, window: window).start(error: { LoomAppUI.info($0, for: window) }, completed: { callback(group.id, true, nil, nil) })
                         }
                     } else {
                         let signal = linkProgress(context.engine.messages.requestStartBotInGroup(botPeerId: bot.id, groupPeerId: peerId, payload: payload), progress: progress, window: context.window)
@@ -71,20 +69,19 @@ extension LinkResolver {
                         })
                     }
                 }
-                guard values.source is TelegramChannel || values.source is TelegramGroup else { return }
-                let canPromote = (values.source as? TelegramChannel)?.hasPermission(.addAdmins) ?? values.source.groupAccess.isCreator
+                let canPromote = (group as? TelegramChannel)?.hasPermission(.addAdmins) ?? group.groupAccess.isCreator
                 if canPromote {
-                    LoomScreens.present("channel.addbot", context: context, state: ["peerId": .string(String(values.source.id.toInt64())), "adminId": .string(String(values.dest.id.toInt64())), "requestedRights": .string(rights ?? "")], window: window, onResult: { if let id = $0.asString.flatMap(Int64.init) { add(PeerId(id), true) } })
+                    LoomScreens.present("channel.addbot", context: context, state: ["peerId": .string(String(group.id.toInt64())), "adminId": .string(String(bot.id.toInt64())), "requestedRights": .string(rights ?? "")], window: window, onResult: { if let id = $0.asString.flatMap(Int64.init) { add(EnginePeer.Id(id), true) } })
                 } else {
-                    LoomAppUI.ask(L.confirm.addBotToGroup(values.source.displayTitle), for: window) { if $0.ok { add(values.source.id, false) } }
+                    LoomAppUI.ask(L.confirm.addBotToGroup(group.displayTitle), for: window) { if $0.ok { add(group.id, false) } }
                 }
             })
         })
     }
 
-    func attachBot(_ bot: Peer, botname: String, choose: [String]?, action: ChatInitialAction, messageId: MessageId?, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping LinkPeerOpener) {
+    func attachBot(_ bot: EngineRawPeer, botname: String, choose: [String]?, action: ChatInitialAction, messageId: EngineMessage.Id?, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping LinkPeerOpener) {
         let origin = inheritedOrigin.restricting(context: context, peerId: bot.id)
-        let openTarget: (Peer) -> Void = { peer in
+        let openTarget: (EngineRawPeer) -> Void = { peer in
             let target = origin.restricting(context: context, peerId: peer.id)
             target.perform {
                 LoomSpinnerBinding.during(progress) {
@@ -92,21 +89,14 @@ extension LinkResolver {
                 }
             }
         }
-        let categories = ["users", "groups", "channels", "bots"]
-        if let choose, choose.count == 1, !categories.contains(choose[0]) {
+        let categories: [String: PeerPickerSettings] = ["users": [.contacts, .remote], "groups": .groups, "channels": .channels, "bots": .bots]
+        if let choose, choose.count == 1, categories[choose[0]] == nil {
             let signal = namedPeer(choose[0], context: context) |> take(1) |> deliverOnMainQueue
             _ = origin.preserving(pending(signal)).start(next: { peer in
-                if let peer { openTarget(peer._asPeer()) }
+                if let peer { openTarget(peer._asPeer()) } else { LoomAppUI.info(L.alert.userDoesntExists, for: window) }
             })
         } else if let choose, !choose.isEmpty {
-            var settings: PeerPickerSettings = .init()
-            if choose.contains("users") {
-                settings.insert(.contacts)
-                settings.insert(.remote)
-            }
-            if choose.contains("bots") { settings.insert(.bots) }
-            if choose.contains("groups") { settings.insert(.groups) }
-            if choose.contains("channels") { settings.insert(.channels) }
+            let settings = PeerPickerSettings(choose.compactMap { categories[$0] })
             let selection = origin.perform {
                 LoomPeerPicker.present(window: window, context: context, title: L.selectPeers.titleSelectChat, source: .chats(settings: settings), limit: 1)
             }
@@ -114,9 +104,9 @@ extension LinkResolver {
                 guard let peerId = peerIds.first else { return }
                 let target = origin.restricting(context: context, peerId: peerId)
                 target.perform {
-                    let signal = context.account.postbox.loadedPeerWithId(peerId) |> take(1) |> deliverOnMainQueue
+                    let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
                     _ = target.preserving(signal).start(next: { peer in
-                        guard peer.id == peerId else { return }
+                        guard let peer = peer?._asPeer(), peer.id == peerId else { return }
                         openTarget(peer)
                     })
                 }
@@ -150,7 +140,7 @@ extension LinkResolver {
         }
     }
 
-    func webApp(_ bot: Peer, appname: String, command: String?, messageId: MessageId?, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping (Peer, MessageId?, ChatInitialAction?) -> Void) {
+    func webApp(_ bot: EngineRawPeer, appname: String, command: String?, messageId: EngineMessage.Id?, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping (EngineRawPeer, EngineMessage.Id?, ChatInitialAction?) -> Void) {
         let botOrigin = InAppLinkOrigin(inheritedOrigin.context ?? Analytics.shared.unresolvedContext()).restricting(context: context, peerId: bot.id)
         if appname.isEmpty {
             botOrigin.perform {
@@ -174,7 +164,7 @@ extension LinkResolver {
             return current == nil
         }
         var finished = false
-        let fallback: (MessageId?) -> Void = { messageId in
+        let fallback: (EngineMessage.Id?) -> Void = { messageId in
             guard !finished else { return }
             finished = true
             guard isCurrent() else { return }
@@ -242,8 +232,7 @@ extension LinkResolver {
     }
 
     func createBot(_ managerUsername: String, botUsername: String, title: String?) {
-        let manager = namedPeer(managerUsername, context: context)
-        _ = pending(manager).start(next: { peer in
+        _ = pending(namedPeer(managerUsername, context: context)).start(next: { peer in
             if let user = peer?._asPeer() as? TelegramUser, let botInfo = user.botInfo, botInfo.flags.contains(.canManageBots) {
                 present(LoomScreens.modal("compose.createbot", context: context, state: ["managerUsername": .string(managerUsername), "botUsername": .string(botUsername), "botName": .string(title ?? ""), "viaDeeplink": true]))
             } else {

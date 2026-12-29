@@ -264,9 +264,15 @@ FormPage(ready: details != nil, sections: [
                 if details.simBindPrimary == true { Label(text: l10n("SimBinding.SessionMark"), role: .primary, tone: "accent").textAlign(.center).id("simPrimary") }
             }.padding(h: 20, top: 18, bottom: 19).fillWidth()
         } else {
-            for sticker in filter([stickerSource(icon)], asset => asset != "") key sticker {
+            for sticker in [stickerSource(icon)] key sticker {
                 VStack(spacing: 0, alignment: .center) {
-                    ColorFill(color: stickerBackground(icon.rgb), shape: "tile") { Media(sticker).frame(width: 60, height: 60).id("device-icon") }.frame(width: 60, height: 60)
+                    if sticker == "" {
+                        ColorFill(color: details.monochrome ? "clear" : stickerBackground(icon.rgb), shape: "tile") {
+                            Picture(name: "theme:" + icon.asset).grayscale(linear: details.monochrome ?? false).frame(width: 40, height: 40)
+                        }.frame(width: 60, height: 60).id("device-icon")
+                    } else {
+                        ColorFill(color: stickerBackground(icon.rgb), shape: "tile") { Media(sticker).frame(width: 60, height: 60).id("device-icon") }.frame(width: 60, height: 60)
+                    }
                     VStack(spacing: 0, alignment: .center) {
                         if current {
                             RenameableDeviceName()

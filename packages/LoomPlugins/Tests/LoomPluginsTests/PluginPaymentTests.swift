@@ -39,13 +39,12 @@ final class PluginPaymentTests: XCTestCase {
     }
 
     private func open(grants: Set<String> = ["bot.call", "payments"]) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView, Backend) {
-        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-pay-", files: files(), consent: grants)
+        let runtime = try pluginTestRuntime(LoomPluginPackage(files: files()), consent: grants)
         let backend = Backend()
         backend.invoices[slug] = LoomPluginInvoice(botID: farmBot, currency: "XTR", amount: 50, recurring: false)
         backend.bots["terminal_farm_game"] = farmBot
         runtime.paymentBackend = backend
-        let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
-        let session = try runtime.open(item, context: .settings)
+        let session = try runtime.open(.settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 400, height: 300)))
         addTeardownBlock { _ = runtime; session.cancel() }
         return (runtime, session, view, backend)

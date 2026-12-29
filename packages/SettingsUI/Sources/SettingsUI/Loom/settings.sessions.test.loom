@@ -162,3 +162,10 @@ test "the session list waits only while the first result is pending" {
     set(data: [...data, "loading": false])
     expect(listLoadDelay() == 0 && !element("sessions-list-error").exists)
 }
+
+test "the menu of inactive sessions marks the current time" {
+    set(data: [...data, "ttlDays": 180])
+    expect(count(where(ttlMenu(), "checked", true)) == 1 && where(ttlMenu(), "checked", true)[0].id == 180)
+    set(data: [...data, "ttlDays": 45])
+    expect(count(where(ttlMenu(), "checked", true)) == 0)
+}

@@ -53,7 +53,7 @@ final class StartLibraries {
         AppHooks.installCrashReportCard(channel: channel)
         data = AppData.application(shared,
             info: { LoomAppInfo(name: "Telegram", channel: channel, liquidGlass: false) },
-            update: updates?.states ?? .single(LoomAppUpdate(status: "uptodate")), updateAction: { [weak updates, weak shared] in updates?.perform($0, accounts: shared?.activeAccountPostboxes ?? .single([])) }, features: .single(["assistantTab": false, "plugins": true, "loomDeveloper": false]), autostart: StartServices.autostart,
+            update: updates?.states ?? .single(LoomAppUpdate(status: "uptodate")), updateAction: { [weak updates, weak shared] in updates?.perform($0, accounts: shared?.activeAccountEngines ?? .single([])) }, features: .single(["assistantTab": false, "plugins": true, "loomDeveloper": false]), autostart: StartServices.autostart,
             systemProxy: shared.systemProxy)
     }
 

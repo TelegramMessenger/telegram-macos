@@ -2,7 +2,6 @@ import AppAnalytics
 import PlatformServices; import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import RichTextEditorViews
 import RichTextEditorCore
 import TelegramMediaResources
@@ -53,11 +52,11 @@ final class RichTextEditorCoordinator {
         return LoomPopovers.show(emojis, in: view, element: id)
     }
 
-    private static func generateMedia(path: String, isFile: Bool = false, context: any AccountContextProtocol) -> Signal<(Media, String), NoError> {
+    private static func generateMedia(path: String, isFile: Bool = false, context: any AccountContextProtocol) -> Signal<(EngineRawMedia, String), NoError> {
         return Sender.generateMedia(for: MediaSenderContainer(path: path, isFile: isFile), account: context.account, isSecretRelated: false)
     }
 
-    private static func insertMedia(_ signal: Signal<(Media, String), NoError>, kind: String, into editor: RichTextEditorView,
+    private static func insertMedia(_ signal: Signal<(EngineRawMedia, String), NoError>, kind: String, into editor: RichTextEditorView,
                                     cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
         disposable.set(analyticsContext.preservingPresentation(signal |> deliverOnMainQueue).start(next: { [weak editor] media, _ in
             guard let editor else { return }
@@ -104,7 +103,7 @@ final class RichTextEditorCoordinator {
             if urls.count == 1 {
                 let url = urls[0]
                 let isVideo = isVideoURL(url)
-                let media: Signal<(Media, String), NoError>
+                let media: Signal<(EngineRawMedia, String), NoError>
                 if isVideo {
                     media = generateMedia(path: url.path, context: context)
                 } else {
@@ -166,7 +165,7 @@ final class RichTextEditorCoordinator {
         }
     }
 
-    private static func mediaContentSize(media: Media, width: CGFloat) -> CGSize {
+    private static func mediaContentSize(media: EngineRawMedia, width: CGFloat) -> CGSize {
         if let file = media as? TelegramMediaFile, file.isVideo,
            let dimensions = file.dimensions?.size, dimensions.width > 0, dimensions.height > 0 {
             return CGSize(width: width, height: floor(width * dimensions.height / dimensions.width))
@@ -180,7 +179,7 @@ final class RichTextEditorCoordinator {
         }
     }
 
-    private static func mediaBlockParameters(media: Media, size: CGSize) -> ChatMediaLayoutParameters? {
+    private static func mediaBlockParameters(media: EngineRawMedia, size: CGSize) -> ChatMediaLayoutParameters? {
         guard let map = media as? TelegramMediaMap else { return nil }
         var width = max(1, Int(size.width * 2))
         var height = max(1, Int(size.height * 2))
@@ -195,10 +194,10 @@ final class RichTextEditorCoordinator {
     }
 
     static func installMediaTiles(on editor: RichTextEditorView, context: any AccountContextProtocol, allowsBlank: Bool,
-                                  media: @escaping (String) -> Media?, teardownOtherMedia: ((LoomHost) -> Void)? = nil) {
+                                  media: @escaping (String) -> EngineRawMedia?, teardownOtherMedia: ((LoomHost) -> Void)? = nil) {
         var mountedMedia: [ObjectIdentifier: ChatLoomAttachmentPreview] = [:]
 
-        func mount(_ media: Media, size: CGSize, spoiler: Bool, context: any AccountContextProtocol,
+        func mount(_ media: EngineRawMedia, size: CGSize, spoiler: Bool, context: any AccountContextProtocol,
                    parameters: ChatMediaLayoutParameters? = nil) -> LoomView? {
             guard let preview = ChatLoomAttachmentPreview(context: context, allowsBlank: allowsBlank) else { return nil }
             mountedMedia[ObjectIdentifier(preview.view)] = preview
@@ -227,10 +226,10 @@ final class RichTextEditorCoordinator {
             }
         }
         editor.canvas.mediaGroupMosaic = { ids, width in
-            let messages = ids.enumerated().compactMap { index, id -> Message? in
+            let messages = ids.enumerated().compactMap { index, id -> EngineRawMessage? in
                 guard let media = media(id) else { return nil }
-                return Message(media, stableId: UInt32(truncatingIfNeeded: index + 1),
-                               messageId: MessageId(peerId: PeerId(0), namespace: Namespaces.Message.Local, id: Int32(index)))
+                return EngineRawMessage(media, stableId: UInt32(truncatingIfNeeded: index + 1),
+                                        messageId: EngineMessage.Id(peerId: EnginePeer.Id(0), namespace: Namespaces.Message.Local, id: Int32(index)))
             }
             guard messages.count == ids.count, !messages.isEmpty else { return [] }
             let grouped = GroupedLayout(messages, type: .photoOrVideo)
@@ -243,9 +242,9 @@ final class RichTextEditorCoordinator {
         }
     }
 
-    static func makeSliderView(mediaIDs: [String], width: CGFloat, media: @escaping (String) -> Media?, context: any AccountContextProtocol, spoilers: [Bool] = [], view existingView: LoomView? = nil) -> LoomView? {
+    static func makeSliderView(mediaIDs: [String], width: CGFloat, media: @escaping (String) -> EngineRawMedia?, context: any AccountContextProtocol, spoilers: [Bool] = [], view existingView: LoomView? = nil) -> LoomView? {
         installChatCoreHooksIfNeeded()
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.LocalWebpage, id: 0), content: .Pending(0, nil))
+        let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.LocalWebpage, id: 0), content: .Pending(0, nil))
         var medias: [InstantPageMedia] = []
         var height: CGFloat = 0
         for (i, mid) in mediaIDs.enumerated() {
@@ -267,8 +266,8 @@ final class RichTextEditorCoordinator {
         view.setFrameSize(size)
         slides.cornerRadius = 0
         slides.configure(medias: medias, context: context, config: { media, _, index, _ in
-            let parent = Message(media._asMedia(), stableId: .random(in: .min ... .max),
-                                 messageId: MessageId(peerId: PeerId(0), namespace: Namespaces.Message.Local, id: 0))
+            let parent = EngineRawMessage(media._asMedia(), stableId: .random(in: .min ... .max),
+                                          messageId: EngineMessage.Id(peerId: EnginePeer.Id(0), namespace: Namespaces.Message.Local, id: 0))
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: theme)
             let parameters = ChatMediaGalleryParameters(showMedia: { _ in }, showMessage: { _ in },
                                                         presentation: presentation, media: media._asMedia(), automaticDownload: true)
@@ -633,7 +632,7 @@ final class RichTextEditorCoordinator {
         }
     }
 
-    private static func replaceMedia(_ mediaID: String, with media: Media, in editor: RichTextEditorView, ctx: MediaControlsContext,
+    private static func replaceMedia(_ mediaID: String, with media: EngineRawMedia, in editor: RichTextEditorView, ctx: MediaControlsContext,
                                      tileIndex: Int, isGroup: Bool, cache: MediaFileCache) {
         guard editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID else { return }
         let newID = cache.store(media)
@@ -652,20 +651,20 @@ final class RichTextEditorCoordinator {
                   let resource = image.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource else { return }
             let operation = DisposableSet()
             disposable.set(operation)
-            operation.add(origin.preservingPresentation(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .image, reference: .standalone(resource: resource))).start())
-            let editedMedia = context.account.postbox.mediaBox.resourceData(resource)
-                |> filter { $0.complete }
+            operation.add(origin.preservingPresentation(context.engine.resources.fetch(reference: .standalone(resource: resource), userLocation: .other, userContentType: .image)).start())
+            let editedMedia = context.engine.resources.data(resource: EngineMediaResource(resource))
+                |> filter { $0.isComplete }
                 |> take(1)
                 |> deliverOnMainQueue
-                |> mapToSignal { [weak editor] data -> Signal<Media, NoError> in
+                |> mapToSignal { [weak editor] data -> Signal<EngineRawMedia, NoError> in
                     withChatPresentation(context, context.peerId, inherited: origin) { current in
                         guard let editor,
                               editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID,
-                              let path = MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: "image.\(kMediaImageExt)") else { return .complete() }
+                              let path = EngineMediaBoxContent.temporaryCopy(path: data.storagePath, fileName: "image.\(kMediaImageExt)") else { return .complete() }
                         let url = URL(fileURLWithPath: path)
                         let editResult = ChatNavigationHooks.editImageObserved(context, url, nil, analyticsContext: current)
                         return current.preservingPresentation(editResult |> take(1) |> deliverOnMainQueue
-                            |> mapToSignal { [weak editor] new, _ -> Signal<Media, NoError> in
+                            |> mapToSignal { [weak editor] new, _ -> Signal<EngineRawMedia, NoError> in
                                 withChatPresentation(context, context.peerId, inherited: origin) { current in
                                     guard let editor, new != url,
                                           editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID else { return .complete() }
@@ -685,7 +684,7 @@ final class RichTextEditorCoordinator {
 @available(macOS 12, *)
 func richTextBlocksFromInAppPasteboard() -> [Block]? {
     guard let data = Platform.current.pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")) else { return nil }
-    let decoder = AdaptedPostboxDecoder()
+    let decoder = EngineAdaptedPostboxDecoder()
     guard let state = try? decoder.decode(ChatTextInputState.self, from: data), !state.inputText.isEmpty else { return nil }
     return richTextDocument(text: state.inputText, entities: state.messageTextEntities()).blocks
 }
@@ -699,7 +698,7 @@ final class EmojiFileCache {
 final class MediaFileCache {
     var media: [String: EngineMedia] = [:]
 
-    func store(_ value: Media) -> String {
+    func store(_ value: EngineRawMedia) -> String {
         let id = "media-\(UInt32.random(in: .min ... .max))"
         media[id] = EngineMedia(value)
         return id

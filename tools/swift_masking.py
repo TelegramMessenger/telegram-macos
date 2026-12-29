@@ -49,7 +49,12 @@ class Masker:
             before = index
             while before and text[before - 1] in " \t":
                 before -= 1
-            if not before or text[before - 1] in "\n=(:,[{":
+            return_start = before - len("return")
+            after_return = return_start >= 0 and text.startswith("return", return_start) and (
+                return_start == 0 or text[return_start - 1] in " \t\n{;:"
+            )
+            after_ternary = before >= 2 and text[before - 1] == "?" and text[before - 2].isspace()
+            if not before or text[before - 1] in "\n=(:,[{" or after_return or after_ternary:
                 literal = BARE_REGEX.match(text, index)
                 if literal:
                     self._blank(chars, index, literal.end())

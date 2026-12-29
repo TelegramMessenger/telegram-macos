@@ -973,3 +973,17 @@ test "group sender marks the avatar right to left in an RTL chat list" {
     expect(contains(element("group-rtl").text, fromCodepoints([8207]) + " 🤡 דני"))
     expect(contains(element("group-arabic").text, fromCodepoints([8207]) + " 🤡 أحمد علي"))
 }
+
+test "a collapsed archive keeps its unread badge" {
+    scenario("archive")
+    expect(contains(element("archive").text, "3"))
+
+    set(rows: [...rows, "head": [[...rows.head[0], "collapsed": true]]])
+    expect(contains(element("archive").text, "3"))
+
+    set(rows: [...rows, "head": [[...rows.head[0], "collapsed": true, "unreadCount": 12]]])
+    expect(contains(element("archive").text, "12"))
+
+    set(rows: [...rows, "head": [[...rows.head[0], "collapsed": true, "unreadCount": 0]]])
+    expect(!contains(element("archive").text, "0"))
+}

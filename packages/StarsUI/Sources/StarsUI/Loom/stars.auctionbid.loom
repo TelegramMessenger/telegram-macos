@@ -396,7 +396,7 @@ ZStack(alignment: .topLeading) {
             VStack(spacing: 0, alignment: .trailing) {
                 AuctionBalance(caption: l10n("Star.Purchase.Balance", ""), amount: format.number(data.balance ?? 0)).id("balance")
             }.frame(width: 70, height: 46, alignment: .trailing).offset(x: 280, y: 2).pixelCenter("round")
-            GlassButton(image: "icon.glassClose", size: 36).offset(x: 10, y: 10)
+            SheetIconButton(image: "icon.glassClose", hardImage: true).offset(x: 10, y: 10)
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }
         }.frame(width: 360, height: 46)
     }

@@ -5,7 +5,7 @@ import SwiftSignalKit
 
 public struct FetchManagerLocationEntryId: Hashable {
     public let location: FetchManagerLocation
-    public let resourceId: MediaResourceId
+    public let resourceId: EngineRawMediaResourceId
     public let locationKey: FetchManagerLocationKey
 }
 
@@ -80,11 +80,11 @@ private final class FetchManagerActiveContext {
 }
 
 struct FetchManagerStatus: Equatable {
-    let resourceStatus: MediaResourceStatus
+    let resourceStatus: EngineMediaResourceStatus
     let hasEntry: Bool
     let isPaused: Bool
 
-    func mediaResourceStatus(reportExternalFetches: Bool) -> MediaResourceStatus {
+    func mediaResourceStatus(reportExternalFetches: Bool) -> EngineMediaResourceStatus {
         switch resourceStatus {
         case .Local:
             return .Local
@@ -97,7 +97,7 @@ struct FetchManagerStatus: Equatable {
         }
     }
 
-    private func entryStatus(isActive: Bool, progress: Float) -> MediaResourceStatus {
+    private func entryStatus(isActive: Bool, progress: Float) -> EngineMediaResourceStatus {
         guard hasEntry else { return .Remote(progress: progress) }
         return isPaused ? .Paused(progress: progress) : .Fetching(isActive: isActive, progress: progress)
     }
@@ -105,8 +105,8 @@ struct FetchManagerStatus: Equatable {
 
 private final class FetchManagerStatusContext {
     private let observation = MetaDisposable()
-    private var fileStatus: Signal<MediaResourceStatus, NoError>?
-    private var originalStatus: MediaResourceStatus?
+    private var fileStatus: Signal<EngineMediaResourceStatus, NoError>?
+    private var originalStatus: EngineMediaResourceStatus?
     var subscribers = Bag<(FetchManagerStatus) -> Void>()
 
     private(set) var hasEntry = false
@@ -120,7 +120,7 @@ private final class FetchManagerStatusContext {
         return self.originalStatus.map { FetchManagerStatus(resourceStatus: $0, hasEntry: self.hasEntry, isPaused: self.isPaused) }
     }
 
-    func follow(_ fileStatus: Signal<MediaResourceStatus, NoError>) {
+    func follow(_ fileStatus: Signal<EngineMediaResourceStatus, NoError>) {
         guard self.fileStatus == nil || self.originalStatus == .Local else { return }
         self.fileStatus = fileStatus
         self.observation.set((fileStatus |> deliverOnMainQueue).start(next: { [weak self] status in
@@ -173,22 +173,22 @@ private final class FetchManagerCategoryContext {
         self.activeEntriesUpdated = activeEntriesUpdated
     }
     
-    private func fetch(_ entry: FetchManagerLocationEntry, ranges: IndexSet) -> Signal<FetchResourceSourceType, FetchResourceError> {
+    private func fetch(_ entry: FetchManagerLocationEntry, ranges: IndexSet) -> Signal<EngineFetchResourceSourceType, EngineFetchResourceError> {
         let rangeView = ranges.rangeView
         let isWholeFile = rangeView.first == 0 ..< Int(Int32.max) && rangeView.count == 1
-        let parsedRanges: [(Range<Int64>, MediaBoxFetchPriority)]? = isWholeFile ? nil : rangeView.map { (Int64($0.lowerBound) ..< Int64($0.upperBound), .default) }
+        let parsedRanges: [(Range<Int64>, EngineMediaBoxFetchPriority)]? = isWholeFile ? nil : rangeView.map { (Int64($0.lowerBound) ..< Int64($0.upperBound), .default) }
         let postbox = self.postbox
         let storeManager = self.storeManager
         return fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fetchUserLocation(entry.id.location), userContentType: fetchUserContentType(entry.statsCategory), reference: entry.resourceReference, ranges: parsedRanges, statsCategory: entry.statsCategory, reportResultStatus: true, continueInBackground: entry.userInitiated)
-        |> mapToSignal { type -> Signal<FetchResourceSourceType, FetchResourceError> in
+        |> mapToSignal { type -> Signal<EngineFetchResourceSourceType, EngineFetchResourceError> in
             if filterDownloadStatsEntry(entry: entry), case let .message(message, _) = entry.mediaReference, let messageId = message.id, case .remote = type {
                 let _ = addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: messageId, resourceId: entry.resourceReference.resource.id.stringRepresentation, timestamp: Int32(Date().timeIntervalSince1970), isSeen: false)).start()
             }
             
             if let storeManager = storeManager, let mediaReference = entry.mediaReference, case .remote = type {
                 return storeDownloadedMedia(storeManager: storeManager, media: mediaReference)
-                |> castError(FetchResourceError.self)
-                |> mapToSignal { _ -> Signal<FetchResourceSourceType, FetchResourceError> in
+                |> castError(EngineFetchResourceError.self)
+                |> mapToSignal { _ -> Signal<EngineFetchResourceSourceType, EngineFetchResourceError> in
                 }
                 |> then(.single(type))
             }
@@ -500,7 +500,7 @@ public final class FetchManagerImpl: FetchManager {
         } |> runOn(self.queue)
     }
     
-    public func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource) {
+    public func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource) {
         self.cancelInteractiveFetches(resourceId: resource.id.stringRepresentation)
     }
     
@@ -515,7 +515,7 @@ public final class FetchManagerImpl: FetchManager {
                 }
             }
             
-            self.postbox.mediaBox.cancelInteractiveResourceFetch(resourceId: MediaResourceId(resourceId))
+            self.postbox.mediaBox.cancelInteractiveResourceFetch(resourceId: EngineRawMediaResourceId(resourceId))
         }
     }
     
@@ -524,18 +524,18 @@ public final class FetchManagerImpl: FetchManager {
             for (_, categoryContext) in self.categoryContexts {
                 for id in categoryContext.entryIds(resourceId: resourceId) {
                     if categoryContext.toggleEntryPaused(id, isPaused: isPaused) {
-                        self.postbox.mediaBox.cancelInteractiveResourceFetch(resourceId: MediaResourceId(resourceId))
+                        self.postbox.mediaBox.cancelInteractiveResourceFetch(resourceId: EngineRawMediaResourceId(resourceId))
                     }
                 }
             }
         }
     }
     
-    public func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource) -> Signal<MediaResourceStatus, NoError> {
+    public func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource) -> Signal<EngineMediaResourceStatus, NoError> {
         return self.fetchStatus(category: category, location: location, locationKey: locationKey, resource: resource, reportExternalFetches: true)
     }
 
-    public func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource, reportExternalFetches: Bool) -> Signal<MediaResourceStatus, NoError> {
+    public func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource, reportExternalFetches: Bool) -> Signal<EngineMediaResourceStatus, NoError> {
         let queue = self.queue
         return Signal { [weak self] subscriber in
             guard let self else { return EmptyDisposable }

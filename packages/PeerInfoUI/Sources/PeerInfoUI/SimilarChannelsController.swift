@@ -8,7 +8,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import TelegramUtils
 
 public enum PeerRecommendation {
     public static func record(_ enginePeer: EnginePeer, subscribers: Int32?) -> Value {

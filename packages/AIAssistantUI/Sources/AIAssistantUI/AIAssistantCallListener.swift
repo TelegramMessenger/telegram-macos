@@ -1,7 +1,6 @@
 import Foundation; import PlatformServices
 import TelegramContext
 import LocalAgent
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import AssistantRules
@@ -13,7 +12,7 @@ public final class AIAssistantCallListener {
     private static var finishing: [ObjectIdentifier: AIAssistantCallListener] = [:]
     private static var takenJournals: Set<String> = []
     static var calls: [String: AssistantCallState] = [:]
-    static var speakerPeerStates: [String: [String: Peer]] = [:]
+    static var speakerPeerStates: [String: [String: EngineRawPeer]] = [:]
 
     public static var agentId: Int? {
         let value = UserDefaults.settings.integer(forKey: agentKey)
@@ -53,7 +52,7 @@ public final class AIAssistantCallListener {
         }
     }
 
-    public static func setSpeakerPeers(_ peers: [String: Peer], key: String) {
+    public static func setSpeakerPeers(_ peers: [String: EngineRawPeer], key: String) {
         speakerPeerStates[key] = peers
         AIAssistantLiveTranscript.setSpeakerPeers(peers, key: key)
     }

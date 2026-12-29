@@ -66,7 +66,7 @@ func periodTitles() = [
     l10n("DateSelector.Schedule.Repeat.EveryYear"),
 ]
 func periodTitle(p) = findIndex(periods(), x => x == p) >= 0 ? periodTitles()[findIndex(periods(), x => x == p)] : l10n("Timer.Never")
-func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i])
+func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i, "checked": periods()[i] == period])
 
 on change(name) {
     if name == "peer" {

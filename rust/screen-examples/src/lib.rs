@@ -8,6 +8,7 @@ mod words;
 pub use lookup::{
     Example, File, Found, Index, KeyUses, OwnedExample, OwnedFile, OwnedFound, OwnedIndex, OwnedKeyUses,
 };
+pub use scanner::prelude_components;
 
 use known::Known;
 use std::borrow::Cow;

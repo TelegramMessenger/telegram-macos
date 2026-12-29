@@ -343,7 +343,7 @@ component InfoColumn(blocks: [InfoBlock], ready = true, color = "background", bo
     }.background(color).fillHeight()
 }
 component InfoClose(image = "icon.glassClose", inset = 10) {
-    ImageButton(image: image, width: 36, height: 36, scale: 1.03).glass(radius: 18, interactive: true).margin(top: inset, leading: inset)
+    SheetIconButton(image: image).margin(top: inset, leading: inset)
         .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { emit("dismiss") }
 }
 component InfoBlockView(b: InfoBlock) {
@@ -915,9 +915,7 @@ component TextButton(title, size = 13, weight = "regular", color = "accent", bac
         .pressScale(scale).pressOpacity(1).cornerRadius(radius, curve: "continuous").clip().disabled(!enabled || loading).cursor(cursor)
 }
 component InviteLinkButton(title, id, enabled = true) {
-    Button { Text(title).font(.body).fontWeight("medium").color(.accentText).lineLimit(1).textAlign(.center).fillWidth().opacity(enabled ? 1 : 0.5) }
-        .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
-        .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous").disabled(!enabled).id(id)
+    ActionButton(title: title, enabled: enabled, variant: "solid").disabled(!enabled).id(id)
 }
 component InviteLinkBox(id, text, url = nil, copy = nil, menu = nil, textColor = "text", state = "active", short = false, usage = "", usageColor = "secondary", avatars = [], usageShift = 0, pending = false) {
     let target = menu ?? url

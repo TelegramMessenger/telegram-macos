@@ -101,7 +101,8 @@ def main(folder):
     def answers(program):
         return subprocess.check_output(program, cwd=HERE, text=True).splitlines()
     expected, actual = answers([swift]), answers(rust)
-    assert len(expected) == 276480
+    if len(expected) != 276480 or len(actual) != 276480:
+        sys.exit(f"expected 276480 replies each, got Swift {len(expected)} and Rust {len(actual)}")
     differences = sum(x != y for x, y in zip(expected, actual, strict=True))
     print(len(expected), "cases,", differences, "differences")
     if differences:

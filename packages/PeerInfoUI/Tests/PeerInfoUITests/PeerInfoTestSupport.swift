@@ -1,7 +1,4 @@
-import BuildConfig
-import ColorPalette
 import HostedRows
-import InAppSettings
 import InputDataUI
 import LoomCore
 import FoundationUtils; import Colors
@@ -9,7 +6,6 @@ import PlatformServices
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramTheme
 @testable import PeerInfoUI

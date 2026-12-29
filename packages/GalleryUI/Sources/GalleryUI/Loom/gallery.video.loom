@@ -395,16 +395,22 @@ func adMenuItems() = ((data.ad.sponsorInfo ?? "") != "" ? [
     ["id": "remove", "title": l10n("Search.Ad.RemoveAd"), "icon": "menu_clear_history"]
 ] : [])
 
-func toggleVolume() {
+func rememberVolume() {
     if data.volume > 0 {
         lastVolume = data.volume
         store.set("lastVolume", lastVolume)
     }
+}
+
+func toggleVolume() {
+    rememberVolume()
     ui.publish(["setVolume", data.volume == 0 ? lastVolume : 0])
 }
 
+func isVolumeSlider(id) = id == "volumeSlider" || id == "pipVolumeSlider"
+
 on sliderChange(id, value) {
-    if id == "volumeSlider" || id == "pipVolumeSlider" {
+    if isVolumeSlider(id) {
         ui.publish(["setVolume", value])
     } else {
         seekTo(data.duration * value)
@@ -435,6 +441,8 @@ on sliderScrub(id, phase, value) {
                 }
             }
         }
+    } else if phase == "start" && isVolumeSlider(id) {
+        rememberVolume()
     }
 }
 

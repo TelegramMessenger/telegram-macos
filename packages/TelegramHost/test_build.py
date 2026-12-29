@@ -12,7 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -362,6 +362,188 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
         (self.root / "packages/Loom/Sources/Native/new.swift").unlink()
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+
+    def excluded_swift_description(self, plugin=False, resource=False):
+        self.write("packages/Loom/Package.swift", 'let fixture = ["exclude:"]')
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name != "Loom":
+                return answer
+            target = next(item for item in answer["targets"] if item["name"] == "Interface")
+            target.update(module_type="SwiftTarget", type="library")
+            name = "WindowsRecognitionService.swift"
+            target["sources"] = [source for source in target["sources"] if source != name]
+            if plugin:
+                target["target_dependencies"].append("Generator")
+                answer["targets"].append({"name": "Generator", "path": "Plugins/Generator", "type": "plugin", "module_type": "PluginTarget", "sources": ["plugin.swift"]})
+            if resource:
+                target.setdefault("resources", []).append({"path": str(folder / target["path"] / name)})
+            return answer
+        return describe
+
+    def excluded_swift_manifest(self, folder, environment):
+        return {"targets": [{"name": "Interface", "type": "regular", "exclude": ["WindowsRecognitionService.swift"]}]}
+
+    def test_swiftpm_excluded_swift_does_not_rebuild_a_helper(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", staticmethod(self.excluded_swift_manifest)):
+            self.helpers()
+            self.write(name, "two")
+            self.check()
+            self.assertEqual(self.helpers(), [])
+            self.write("packages/Loom/Sources/Interface/new.swift", "one")
+            self.assertEqual(self.helpers(), ["FilmService"])
+            (self.root / "packages/Loom/Sources/Interface/new.swift").unlink()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            (self.root / name).unlink()
+            self.assertEqual(self.helpers(), [])
+
+    def test_no_manifest_evaluation_on_warm_cache_even_after_excluded_edit(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", side_effect=self.excluded_swift_manifest) as dump:
+            self.helpers()
+            self.assertGreater(dump.call_count, 0)
+            dump.reset_mock()
+            self.check()
+            self.assertEqual(self.helpers(), [])
+            dump.assert_not_called()
+            self.write(name, "two")
+            self.assertEqual(self.helpers(), [])
+            self.assertGreater(dump.call_count, 0)
+            dump.reset_mock()
+            self.check()
+            self.assertEqual(self.helpers(), [])
+            dump.assert_not_called()
+            record = self.ready / "FilmService" / "swift-exclusions.json"
+            record.write_text('{"built": "wrong", "raw": "wrong", "filtered": "wrong"}')
+            self.write(name, "three")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+
+    def test_a_real_source_edit_builds_without_waiting_for_optional_manifest(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", side_effect=self.excluded_swift_manifest):
+            self.helpers()
+            self.write("packages/Loom/Sources/Interface/code.swift", "two")
+            started = Event()
+            def run(*command, **kwargs):
+                if "--product" in command:
+                    started.set()
+                return self.run_command(*command, **kwargs)
+            def dump(folder, environment):
+                self.assertTrue(started.wait(5), "the required build waited for an optional manifest")
+                return self.excluded_swift_manifest(folder, environment)
+            with patch.object(build, "run", side_effect=run), patch.object(LinkedSources, "dump", side_effect=dump):
+                self.assertEqual(self.helpers(), ["FilmService"])
+            self.write(name, "two")
+            self.assertEqual(self.helpers(), [])
+            self.check()
+
+    def test_a_manifest_evaluated_after_an_in_flight_excluded_edit_is_not_cached(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        edited = Event()
+        def run(*command, **kwargs):
+            if "--product" in command and "FilmService" in command:
+                self.write(name, "two")
+                edited.set()
+            return self.run_command(*command, **kwargs)
+        def manifest(folder, environment):
+            self.assertTrue(edited.wait(5))
+            result = self.excluded_swift_manifest(folder, environment)
+            result["targets"][0]["settings"] = [{"define": (self.root / name).read_text()}]
+            return result
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())):
+            with patch.object(build, "run", side_effect=run), patch.object(LinkedSources, "dump", side_effect=manifest):
+                self.helpers()
+            self.assertFalse((self.ready / "FilmService" / "swift-exclusions.json").exists())
+            with patch.object(LinkedSources, "dump", side_effect=manifest):
+                with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                    self.check()
+                self.assertEqual(self.helpers(), ["FilmService"])
+                self.check()
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "Unix nonregular files")
+    def test_snapshot_never_opens_a_fifo_named_swift(self):
+        folder = self.root / "packages/Loom/Sources/Interface"
+        os.mkfifo(folder / "Pipe.swift")
+        self.assertIsNone(build.excluded_snapshot(folder, frozenset(["code.swift"])))
+
+    @unittest.skipIf(sys.platform == "win32", "Creating symlinks on Windows may require privileges")
+    def test_snapshot_does_not_follow_unlisted_swift_symlinks(self):
+        folder = self.root / "packages/Loom/Sources/Interface"
+        outside = self.root / "outside.swift"
+        outside.write_text("outside")
+        (folder / "Link.swift").symlink_to(outside)
+        self.assertIsNone(build.excluded_snapshot(folder, frozenset(["code.swift"])))
+
+    def test_a_plugin_can_still_observe_unlisted_swift(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        self.write("packages/Loom/Plugins/Generator/plugin.swift", "plugin")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description(plugin=True))):
+            self.helpers()
+            self.write(name, "two")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+
+    def test_a_declared_swift_resource_is_still_an_input(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description(resource=True))), \
+                patch.object(LinkedSources, "dump", staticmethod(self.excluded_swift_manifest)):
+            self.helpers()
+            self.write(name, "two")
+            self.assertEqual(self.helpers(), ["FilmService"])
+
+    def test_evaluated_manifest_can_use_an_excluded_swift_file(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        def manifest(folder, environment):
+            result = self.excluded_swift_manifest(folder, environment)
+            result["targets"][0]["settings"] = [{"define": (self.root / name).read_text()}]
+            return result
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", staticmethod(manifest)):
+            self.helpers()
+            self.write(name, "two")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), [])
+
+    def test_dependent_manifest_can_use_an_excluded_swift_file(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        def manifest(folder, environment):
+            if folder.name == "Films":
+                return {"targets": [{"name": "FilmService", "settings": [{"define": (self.root / name).read_text()}]}]}
+            return self.excluded_swift_manifest(folder, environment)
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", staticmethod(manifest)):
+            self.helpers()
+            self.write(name, "two")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), [])
+
+    def test_unavailable_evaluated_manifest_keeps_the_source_input(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", side_effect=OSError("unavailable")):
+            self.helpers()
+            self.write(name, "two")
+            self.assertEqual(self.helpers(), ["FilmService"])
 
     def test_sources_named_by_swiftpm_count_even_when_git_ignores_them(self):
         local = "packages/Loom/Sources/Interface/build/Local Value.swift"
@@ -1140,6 +1322,25 @@ class BuildTests(unittest.TestCase):
         for name in names:
             self.assertEqual((self.output / "zoneinfo" / name).read_text(), name)
 
+    def test_windows_release_stages_time_zone_data_beside_the_app(self):
+        self.shared_windows_build()
+        source = self.root / "packages/Loom/Devkit/desktop/zoneinfo"
+        for file in source.iterdir():
+            file.write_text(file.name)
+        self.build_program("--configuration", "release")
+        for file in source.iterdir():
+            self.assertEqual((self.output / "zoneinfo" / file.name).read_text(), file.name)
+        (self.output / "zoneinfo/windowsZones.res").unlink()
+        self.build_program("--configuration", "release", "--only-app")
+        self.assertEqual((self.output / "zoneinfo/windowsZones.res").read_text(), "windowsZones.res")
+
+    def test_windows_release_rejects_incomplete_time_zone_data(self):
+        self.shared_windows_build()
+        (self.root / "packages/Loom/Devkit/desktop/zoneinfo/metaZones.res").unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "metaZones.res"):
+            self.build_program("--configuration", "release")
+        self.assertFalse((self.output / "zoneinfo").exists())
+
     def test_linux_preserves_cached_bundles_while_warned_helper_rebuilds(self):
         self.write("packages/Films/Sources/FilmService/asset.txt", "film")
         self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
@@ -1192,6 +1393,82 @@ class BuildTests(unittest.TestCase):
         self.assertFalse((self.output / "Films_FilmService.bundle/removed.txt").exists())
         self.assertEqual((self.output / "Loom_Bytes.resources/owner.txt").read_text(), "app")
         self.assertEqual((self.output / "Loom_Interface.bundle").resolve(), self.root / "owned/Built.bundle")
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_linux_helper_resources_follow_a_copied_scratch_folder(self):
+        current, retired = "Films_FilmService.resources", "Photos_PhotoCore.bundle"
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        self.write("packages/Photos/Sources/PhotoCore/asset.txt", "photo")
+        self.write(f"packages/Films/bin/{current}/asset", "original")
+        self.write(f"packages/Photos/bin/{retired}/asset", "original")
+        self.helpers()
+        original = self.output.parent
+        for case in ("relative", "legacy", "upgraded", "moved"):
+            with self.subTest(case=case):
+                if case != "relative":
+                    for name in (current, retired):
+                        link = self.output / name
+                        link.unlink()
+                        link.symlink_to(self.ready / "bundles" / name, target_is_directory=True)
+                copied = self.root / f"copy {case}"
+                shutil.copytree(original, copied, symlinks=True)
+                if case == "upgraded":
+                    build.place_helpers(self.output, self.ready)
+                    self.assertFalse((self.output / current).readlink().is_absolute())
+                source = original.rename(self.root / "moved") if case == "moved" else original
+                ready, output = copied / "helpers", copied / "app"
+                (ready / "bundles" / current / "asset").write_text("replacement")
+                shutil.rmtree(ready / "bundles" / retired)
+                for _ in range(2):
+                    build.place_helpers(output, ready)
+                    self.assertEqual((output / current / "asset").read_text(), "replacement")
+                    self.assertFalse((output / current).readlink().is_absolute())
+                    self.assertFalse(os.path.lexists(output / retired))
+                for name in (current, retired):
+                    self.assertEqual((source / "helpers/bundles" / name / "asset").read_text(), "original")
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_linux_restores_a_copied_bundle_after_the_original_retires_it(self):
+        self.helpers()
+        current, retired = "Films_FilmService.resources", "Photos_PhotoCore.bundle"
+        for name in (retired, current):
+            bundle = self.ready / "bundles" / name
+            bundle.mkdir()
+            (bundle / "asset").write_text("copied")
+            (self.output / name).symlink_to(bundle, target_is_directory=True)
+        copied = self.root / "copy"
+        shutil.copytree(self.output.parent, copied, symlinks=True)
+        shutil.rmtree(copied / "helpers/bundles" / retired)
+        shutil.rmtree(self.ready / "bundles")
+        build.place_helpers(self.output, self.ready)
+        for name in (current, retired):
+            self.assertFalse(os.path.lexists(self.output / name))
+        output = copied / "app"
+        build.place_helpers(output, copied / "helpers")
+        self.assertEqual((output / current / "asset").read_text(), "copied")
+        self.assertFalse((output / current).readlink().is_absolute())
+        self.assertFalse(os.path.lexists(output / retired))
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_linux_converts_only_the_helper_cache_absolute_links(self):
+        self.helpers()
+        bundle = self.ready / "bundles/Films_FilmService.bundle"
+        bundle.mkdir()
+        link = self.output / bundle.name
+        link.symlink_to(bundle, target_is_directory=True)
+        other = self.output / "Other.resources"
+        external = self.root / "unrelated/helpers/bundles" / other.name
+        external.mkdir(parents=True)
+        other.symlink_to(external, target_is_directory=True)
+        (self.ready / "bundles" / other.name).mkdir()
+        dangling = self.output / "Missing.bundle"
+        missing = self.root / "gone/helpers/bundles" / dangling.name
+        dangling.symlink_to(missing, target_is_directory=True)
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(dangling.readlink(), missing)
+        self.assertFalse(link.readlink().is_absolute())
+        self.assertEqual(link.resolve(), bundle)
+        self.assertEqual(other.readlink(), external)
 
     def test_linux_rebuilds_an_old_or_incomplete_ready_cache(self):
         self.write("packages/Films/Sources/FilmService/asset.txt", "film")
@@ -1333,6 +1610,52 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / bundle / "new.txt").read_text(), "one")
         self.assertEqual(extra.read_text(), "app")
         self.assertEqual((self.output / "Films_FilmService.bundle/asset.txt").read_text(), "film")
+
+    def test_windows_replaces_a_helper_file_with_a_directory(self):
+        self.shared_windows_build()
+        asset = Path("Photos_PhotoCore.resources/asset.txt")
+        for file in (self.root / "packages/Photos/Sources/PhotoCore/asset.txt", self.root / "shared/bin" / asset):
+            file.unlink()
+            self.write(file / "data", "nested")
+        self.assertEqual(self.helpers(), ["PhotoService"])
+        self.assertEqual((self.output / asset / "data").read_text(), "nested")
+        self.assertEqual(self.helpers(), [])
+
+    def test_windows_replaces_a_helper_directory_only_when_its_files_are_still_ours(self):
+        self.shared_windows_build()
+        asset = Path("Films_FilmService.bundle/art")
+        source, target = self.ready / "bundles" / asset, self.output / asset
+        self.write(source / "images/cover", "one")
+        build.place_helpers(self.output, self.ready)
+        (source / "images/cover").unlink()
+        (source / "images").rmdir()
+        source.rmdir()
+        source.write_text("two")
+        self.write(target / "app.txt", "local")
+        with self.assertRaises(OSError):
+            build.place_helpers(self.output, self.ready)
+        self.assertEqual((target / "app.txt").read_text(), "local")
+        self.assertEqual((target / "images/cover").read_text(), "one")
+        self.assertFalse((target / "art").exists())
+        (target / "app.txt").unlink()
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(target.read_text(), "two")
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(target.read_text(), "two")
+
+    def test_windows_keeps_edited_resources_when_a_directory_becomes_a_file(self):
+        self.shared_windows_build()
+        asset = Path("Photos_PhotoCore.resources/art")
+        source, target = self.ready / "bundles" / asset, self.output / asset
+        self.write(source / "cover", "one")
+        build.place_helpers(self.output, self.ready)
+        (source / "cover").unlink()
+        source.rmdir()
+        source.write_text("two")
+        (target / "cover").write_text("edited")
+        with self.assertRaises(OSError):
+            build.place_helpers(self.output, self.ready)
+        self.assertEqual((target / "cover").read_text(), "edited")
 
     def test_windows_tracks_helper_copies_per_output_and_keeps_replaced_files(self):
         self.shared_windows_build()
@@ -1686,6 +2009,24 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual(target.readlink(), source)
             self.assertEqual(other.readlink(), target)
             self.assertEqual(source.read_text(), "source")
+
+    def test_windows_reuses_host_dlls_but_repairs_same_size_edits(self):
+        window, engine = self.root / "loom_gpui.dll", self.root / "engine.DLL"
+        window.write_bytes(b"window")
+        engine.write_bytes(b"data")
+        target = self.output / engine.name
+        with patch.multiple(build, SYSTEM="Windows", files=lambda *_: [window, engine], resources=lambda: []):
+            build.place_resources(None, None, self.output)
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.place_resources(None, None, self.output)
+                copy.assert_not_called()
+                self.assertEqual(build.package_files(self.output), [self.output / window.name, target])
+                before = engine.stat()
+                engine.write_bytes(b"edit")
+                os.utime(engine, ns=(before.st_atime_ns, before.st_mtime_ns))
+                build.place_resources(None, None, self.output)
+                copy.assert_called_once_with(engine, target)
+            self.assertEqual(target.read_bytes(), b"edit")
 
     def test_windows_resource_copies_keep_their_existing_behavior(self):
         current = self.checkout("checkout", "source")
@@ -2771,6 +3112,43 @@ class LinkedSourcesTests(unittest.TestCase):
         self.assertEqual(dep_resolves, 1)
         self.assertEqual(len(folders), 101)
         self.assertEqual(manifests, sorted([root.resolve() / "Package.swift", dep.resolve() / "Package.swift"]))
+
+
+class SwiftTempDirectoryTests(unittest.TestCase):
+    def test_scoped_fallback_and_cleanup(self):
+        real = tempfile.TemporaryDirectory
+        used = []
+        def temporary(*args, **kwargs):
+            used.append(kwargs["dir"])
+            if kwargs["dir"] == "/tmp":
+                raise PermissionError("unavailable")
+            return real(*args, **kwargs)
+        captured = []
+        def run(command, **kwargs):
+            captured.append(kwargs["env"]["TMPDIR"])
+            self.assertTrue(Path(captured[-1]).is_dir())
+            return subprocess.CompletedProcess(command, 0, stdout="ok")
+        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
+            self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
+        self.assertEqual(used, ["/tmp", "/var/tmp"])
+        self.assertTrue(captured[0].startswith("/var/tmp/"))
+        self.assertFalse(Path(captured[0]).exists())
+
+    def test_no_ascii_directory_reports_failure(self):
+        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=PermissionError), patch.object(build.subprocess, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "neither /tmp nor /var/tmp"):
+                build.run("swift", "--version", TMPDIR="/путь")
+            run.assert_not_called()
+
+    def test_ascii_tmpdir_and_other_commands_are_preserved(self):
+        captured = []
+        def run(command, **kwargs):
+            captured.append(kwargs["env"]["TMPDIR"])
+            return subprocess.CompletedProcess(command, 0, stdout="ok")
+        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.subprocess, "run", side_effect=run):
+            build.run("swift", "--version", TMPDIR="/var/tmp")
+            build.run("python", "--version", TMPDIR="/путь")
+        self.assertEqual(captured, ["/var/tmp", "/путь"])
 
 
 if __name__ == "__main__":

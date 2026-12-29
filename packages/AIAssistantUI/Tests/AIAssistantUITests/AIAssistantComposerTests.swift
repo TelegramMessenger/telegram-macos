@@ -1,6 +1,5 @@
 import Foundation
 import LocalAgent
-import Postbox
 import TelegramCore
 import XCTest
 @testable import AIAssistantUI
@@ -191,15 +190,15 @@ final class AIAssistantComposerTests: XCTestCase {
 
     func testReplyRecordIgnoresQuotedMessagesFromOtherChats() {
         let own = AIAssistantChatContents.peerId
-        let other = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))
+        let other = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(1))
         for namespace in [AIAssistantRecord.Quote.selectionNamespace, AIAssistantRecord.Quote.attachmentNamespace, Namespaces.Message.Cloud] {
-            XCTAssertNil(AIAssistantChatContents.replyRecordId(MessageId(peerId: other, namespace: namespace, id: 1), base: 0))
-            XCTAssertNil(AIAssistantChatContents.replyRecordId(MessageId(peerId: own, namespace: namespace, id: 1), base: 0))
+            XCTAssertNil(AIAssistantChatContents.replyRecordId(EngineMessage.Id(peerId: other, namespace: namespace, id: 1), base: 0))
+            XCTAssertNil(AIAssistantChatContents.replyRecordId(EngineMessage.Id(peerId: own, namespace: namespace, id: 1), base: 0))
         }
-        XCTAssertNil(AIAssistantChatContents.replyRecordId(MessageId(peerId: other, namespace: Namespaces.Message.Local, id: 1), base: 0))
-        XCTAssertEqual(AIAssistantChatContents.replyRecordId(MessageId(peerId: own, namespace: Namespaces.Message.Local, id: 1), base: 0), 1)
+        XCTAssertNil(AIAssistantChatContents.replyRecordId(EngineMessage.Id(peerId: other, namespace: Namespaces.Message.Local, id: 1), base: 0))
+        XCTAssertEqual(AIAssistantChatContents.replyRecordId(EngineMessage.Id(peerId: own, namespace: Namespaces.Message.Local, id: 1), base: 0), 1)
         let base = Int32(2) << AIAssistantChatContents.conversationIdShift
-        XCTAssertEqual(AIAssistantChatContents.replyRecordId(MessageId(peerId: own, namespace: Namespaces.Message.Local, id: base + 3), base: base), 3)
+        XCTAssertEqual(AIAssistantChatContents.replyRecordId(EngineMessage.Id(peerId: own, namespace: Namespaces.Message.Local, id: base + 3), base: base), 3)
     }
 
     func testQuitBetweenOutboxWriteAndDraftClearDoesNotRestoreSubmittedDraft() throws {

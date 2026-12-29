@@ -10,7 +10,7 @@ public enum LoomServerClock {
         return Double(unlock) > now
     }
 
-    static func boostIsReady(cooldownUntil: Int32?, now: TimeInterval) -> Bool {
+    public static func boostIsReady(cooldownUntil: Int32?, now: TimeInterval) -> Bool {
         Double(cooldownUntil ?? 0) <= now
     }
 

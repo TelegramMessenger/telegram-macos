@@ -451,7 +451,7 @@ final class AccountMediaTests: XCTestCase {
 
     private func shareSample() throws -> (StartContext, LoomPixelImage) {
         try needs("ImageDecodeService")
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         let picture = try XCTUnwrap(LoomPixelImage(width: 64, height: 64, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 64)))
         return (showAccount(), picture)
     }
@@ -492,7 +492,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testAnUnreadablePictureDoesNotQueueTheCommentAlone() throws {
         try needs("ImageDecodeService")
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         let share = ShareImageObject(showAccount(), image: Data([1]), link: "https://t.me/+sample")
         let result = Self.outcome(share.performWithResults(to: [Self.friend], threadId: nil, comment: .init(inputText: "Unsent"), sendPaidMessageStars: [:], analyticsContext: nil))
         guard case .ended = result else { return XCTFail("The picker accepted an unreadable picture") }
@@ -524,7 +524,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testImageSharingCountsTheMessagesAfterReplacingEmojis() throws {
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         let context = showAccount()
         let share = ShareImageObject(context, image: Data([1]), link: "https://t.me/+sample")
         let text = ShareImageObject(context, png: nil, caption: "Note", preview: nil, selected: nil)
@@ -537,7 +537,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testALongCommentGoesInPartsLikeATextFromTheChat() throws {
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         let share = ShareLinkObject(showAccount(), link: "https://t.me/sample"), comment = ChatTextInputState(inputText: String(repeating: "note ", count: 1000))
         let sent = try XCTUnwrap(Self.outcome(share.performWithResults(to: [Self.friend], threadId: nil, comment: comment, sendPaidMessageStars: [:], analyticsContext: nil)).value?.first)
         XCTAssertEqual(sent.status, .accepted)
@@ -1048,11 +1048,16 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testTheLastSettingsAreForgotten() throws {
-        let context = showAccount(), backend = context.loomAppData, postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
+        let context = started(), postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
+        let page = try XCTUnwrap(LoomScreens.controller("settings.root", context: context) as? LoomScreenController)
+        _ = page.view
+        let view = try XCTUnwrap(page.loomView)
+        defer { _ = page }
         func recent() -> Int? { Self.outcome(postbox.transaction { $0.getOrderedListItems(collectionId: collection).count }).value }
         _ = Self.outcome(postbox.transaction { $0.replaceOrderedItemListItems(collectionId: collection, items: [OrderedItemListEntry(id: MemoryBuffer(data: Data(count: 8)), contents: CodableEntry(data: Data()))]) })
         XCTAssertEqual(recent(), 1)
-        backend.perform(try XCTUnwrap(LoomActionRequest(.clearRecentSettings, [])), LoomCall { _, _ in })
+        XCTAssertEqual(LoomAppDataAction.clearRecentSettings.hostKey, "settings.sidebar")
+        view.context.libraries.callAction("account.clearRecentSettings", [], LoomCall(origin: view, trust: .app) { _, _ in })
         XCTAssertEqual(recent(), 0)
     }
 
@@ -1223,7 +1228,7 @@ final class AccountMediaTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
         installLinks(AppLinks(window: { window }))
         installChatListActions()
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
 
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
         let id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox
@@ -1421,7 +1426,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait { account.runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(Self.friend)) })
         func hasPhoto() -> Bool? {
             Self.outcome(Signal<Bool, NoError> { subscriber in
-                let request = account.loadHostImage(.photo(id), maxPixelSize: 32) { subscriber.putNext($0 != nil) }
+                let request = account.loadHostImage(.photo(id), maxPixelSize: 32, update: { subscriber.putNext($0 != nil) }, completion: subscriber.putCompletion)
                 return ActionDisposable { request?.cancel() }
             }).value
         }
@@ -1434,6 +1439,26 @@ final class AccountMediaTests: XCTestCase {
             protect(flags)
             XCTAssertEqual(hasPhoto(), flags.isEmpty)
         }
+    }
+
+    func testAPluginGetsThePhotoOfAPersonAfterItsPreview() throws {
+        try needs("ImageDecodeService")
+        let account = try plugins(pluginContext().context), usual = box.fetchResource, resource = LocalFileMediaResource(fileId: .random(in: 1 ... .max))
+        let friend = try XCTUnwrap((Self.outcome(Self.account.postbox.transaction { $0.getPeer(Self.friend) }).value ?? nil) as? TelegramUser)
+        func update(_ user: TelegramUser) { _ = Self.outcome(Self.account.postbox.transaction { $0.updatePeersInternal([user]) { $1 } }) }
+        defer { update(friend); box.fetchResource = usual }
+        let download = Promise<MediaResourceDataFetchResult>(), grey = Data([1, 16, 16, 0x28, 0xA2, 0x8A, 0])
+        box.fetchResource = { _, _, _ in download.get() |> castError(MediaResourceDataFetchError.self) }
+        update(friend.withUpdatedPhoto([TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 36), resource: resource, progressiveSizes: [], immediateThumbnailData: grey)]))
+        XCTAssertTrue(Self.wait { account.runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(Self.friend)) })
+        var images: [LoomPixelImage?] = [], ended = false
+        let request = account.loadHostImage(.avatar(TelegramReadPeerID(namespace: 0, id: 7_770_002)), maxPixelSize: 32, update: { images.append($0) }, completion: { ended = true })
+        defer { request?.cancel() }
+        XCTAssertTrue(Self.wait { !images.isEmpty })
+        XCTAssertFalse(ended)
+        download.set(.single(.dataPart(resourceOffset: 0, data: Self.photo, range: 0 ..< Int64(Self.photo.count), complete: true)))
+        XCTAssertTrue(Self.wait { ended })
+        XCTAssertTrue(images.count == 2 && images.allSatisfy { $0 != nil } && images[0] !== images[1])
     }
 
     func testPluginsOfTheLastAccountEndWithIt() throws {

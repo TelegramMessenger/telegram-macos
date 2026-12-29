@@ -64,8 +64,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
     public func finish(_ result: Value) {
         guard let messageId, case let .record(draft) = result else { return }
         let context = interaction.interactionContext, engine = context.engine
-        _ = (engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { [self] result in
-            guard let message = result, let current = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }
+        context.withChecklist(messageId) { [self] message, current in
             guard let fields = appends ? draft : Self.restored(Self.record(current, message), kept: draft, opened: opened, appends: false),
                   let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
             let items = Self.items(tasks, current: current.items, appends: appends)
@@ -74,7 +73,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
             if appends { context.sayIfRefused(engine.messages.appendTodoMessageItems(messageId: messageId, items: items), answered: answered) } else {
                 context.editChecklist(message, to: Self.checklist(title, items, fields, completions: current.completions), answered: answered)
             }
-        })
+        }
     }
 
     static func restored(_ draft: LoomRecord, kept: LoomRecord, opened: LoomRecord, appends: Bool) -> LoomRecord? {

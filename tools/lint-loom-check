@@ -39,6 +39,10 @@ def loom(root, *arguments):
         raise RuntimeError("tools/loom/loom check gave no report: " + result.stderr.decode("utf-8", "replace").strip()[-1500:]) from None
     if "issues" not in report or (report.get("ok") is False and report.get("error") and not report.get("issues")):
         raise RuntimeError("tools/loom/loom check: " + str(report.get("error", "no findings in the report")))
+    if result.returncode and not (result.returncode == 1 and report.get("ok") is False
+                                  and any(issue.get("severity") != "warning" for issue in report["issues"])):
+        detail = result.stderr.decode("utf-8", "replace").strip()[-1500:]
+        raise RuntimeError(f"tools/loom/loom check exited with status {result.returncode}" + (": " + detail if detail else ""))
     return report
 
 

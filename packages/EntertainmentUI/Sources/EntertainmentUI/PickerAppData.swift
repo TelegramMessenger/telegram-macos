@@ -4,6 +4,7 @@ import LoomCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramHelpers
 import TelegramUtils
 
 public enum EntertainmentHooks {
@@ -35,12 +36,11 @@ enum PickerEmojiData {
     }
 
     static func observeKeywords(_ context: any AccountContextProtocol, query: String, update: @escaping (Value) -> Void) -> () -> Void {
-        guard !query.isEmpty else {
-            update(.null)
-            return {}
-        }
-        return (keywords(context, query: query) |> distinctUntilChanged |> delay(0.15, queue: .mainQueue()) |> deliverOnMainQueue).start(next: { values in
-            update(["query": .string(query), "values": .list(values.map(Value.string))])
+        let local: [String] = query.isEmpty ? [] : emojiReplacements[":\(query.replacingOccurrences(of: " ", with: "_")):"].map { [$0] } ?? []
+        let initial: Signal<[String], NoError> = local.isEmpty ? .complete() : .single(local)
+        let live = query.isEmpty ? .single([]) : (keywords(context, query: query) |> delay(0.15, queue: .mainQueue()))
+        return (initial |> then(live |> map { $0.isEmpty ? local : $0 }) |> distinctUntilChanged |> deliverOnMainQueue).start(next: { values in
+            update(query.isEmpty ? .null : ["query": .string(query), "values": .list(values.map(Value.string))])
         }).dispose
     }
 

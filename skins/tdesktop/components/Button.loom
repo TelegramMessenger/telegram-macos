@@ -1,22 +1,21 @@
 component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, labelHeight = 0, enabled = true, loading = false, ink = "accentText", image = "", next = false, variant = "primary") {
     if variant == "pinned" {
-        TextButton(title: title, size: 13, weight: "semibold", color: "white", background: "accentFill", hover: "filledButtonHover", highlight: "filledButtonHover", radius: 4, width: width, height: height)
+        TextButton(title: title, size: 13, weight: "semibold", color: "white", background: "filledButton", hover: "filledButtonHover", highlight: "filledButtonHover", radius: 4, width: width, height: height)
             .ripple("accentHighlight")
     } else if variant == "cta" {
         TextButton(title: title, size: 14, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", radius: 6, height: 42, scale: 1, enabled: enabled, loading: loading)
             .fillWidth().ripple("accentHighlight")
     } else if variant == "action" {
-        TextButton(title: title, size: 14, weight: "semibold", color: ink, background: "accentFill", hover: "filledButtonHover", highlight: "filledButtonHover", radius: 6, height: 42, enabled: enabled, loading: loading)
+        TextButton(title: title, size: 14, weight: "semibold", color: ink, background: "filledButton", hover: "filledButtonHover", highlight: "filledButtonHover", radius: 6, height: 42, enabled: enabled, loading: loading)
             .fillWidth().ripple("accentHighlight")
     } else if variant == "solid" {
-        TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1).opacity(enabled ? 1 : 0.5) }
-            .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
-            .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous")
+        TextButton(title: title, size: 13, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", radius: 6, height: 36, scale: 1, enabled: enabled)
+            .fillWidth().grow().ripple("accentHighlight")
     } else if variant == "glass" || variant == "glassFilled" {
         TextButton(title: title, weight: "medium", color: ink, height: 36, padH: 20, scale: 1.03)
             .glass(radius: 999, tint: variant == "glassFilled" ? "accent" : nil, interactive: true)
     } else if variant == "video" || variant == "videoPrimary" {
-        TextButton(title: title, size: 13, color: variant == "videoPrimary" ? "accentText" : "#ffffff", background: variant == "videoPrimary" ? "accent" : "secondary", highlight: variant == "videoPrimary" ? "accentHighlight" : "secondary@0.8", radius: 5, width: 80, height: 20, scale: 1)
+        TextButton(title: title, size: 13, color: variant == "videoPrimary" ? "accentText" : "#ffffff", background: variant == "videoPrimary" ? "filledButton" : "secondary", highlight: variant == "videoPrimary" ? "filledButtonHover" : "secondary@0.8", radius: 5, width: 80, height: 20, scale: 1)
             .shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.2)
     } else if variant == "sheet" || variant == "sheetPrimary" {
         Button {
@@ -38,7 +37,7 @@ component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, l
     } else if variant == "panel" {
         TextButtonFrame(title: title) {
             Label(text: title, role: .heading, tone: .onAccent).lineLimit(1).textAlign(.center)
-        }.spacing(0).justify(.center).frame(height: 44).fillWidth().background(.accent).cornerRadius(22)
+        }.spacing(0).justify(.center).frame(height: 44).fillWidth().background("filledButton").cornerRadius(22)
     } else if variant == "prominent" {
         HStack(spacing: 0) {
             Text(title).font(size: 14, weight: .semibold).color(.accentText).lineLimit(1)
@@ -50,7 +49,7 @@ component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, l
         }.padding(h: 18).frame(height: 34)
             .background("filledButton").hoverColor("filledButtonHover").ripple("accentHighlight").cornerRadius(6)
     } else if variant == "launch" {
-        TextButton(title: title, size: 14, weight: "semibold", color: "filledButtonText", background: "accentFill", hover: "filledButtonHover", radius: 4, width: width, height: 40, scale: 1)
+        TextButton(title: title, size: 14, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", radius: 4, width: width, height: 40, scale: 1)
             .ripple("accentHighlight")
     } else if variant == "info" {
         ZStack {

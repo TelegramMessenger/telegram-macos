@@ -1,7 +1,6 @@
 import LoomCore
 import Foundation
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -30,17 +29,17 @@ enum ChatLoomDrawnInvoiceImages {
         return full
     }
 
-    static func key(_ message: Message, arguments: TransformImageArguments) -> String {
+    static func key(_ message: EngineRawMessage, arguments: TransformImageArguments) -> String {
         "\(ChatLoomDrawnWebpage.messageToken(message.id))_\(Int(arguments.boundingSize.width * 100))x\(Int(arguments.boundingSize.height * 100))"
     }
 
-    static func photo(_ photo: TelegramMediaWebFile, message: Message, arguments: TransformImageArguments) -> String {
+    static func photo(_ photo: TelegramMediaWebFile, message: EngineRawMessage, arguments: TransformImageArguments) -> String {
         let reference = MediaResourceReference.media(media: AnyMediaReference.message(message: MessageReference(message), media: photo), resource: photo.resource)
         let peerId = message.id.peerId
         return register("photo_" + key(message, arguments: arguments) + "_" + photo.resource.id.stringRepresentation, Entry(signal: { account in
             chatMessageWebFilePhoto(account: account, photo: photo, scale: System.backingScale)
         }, arguments: arguments, fetch: { account in
-            fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(peerId), userContentType: .image, reference: reference).start()
+            TelegramEngine(account: account).resources.fetch(reference: reference, userLocation: .peer(peerId), userContentType: .image).start()
         }))
     }
 

@@ -1,6 +1,7 @@
 import InAppSettings
-import TelegramCore
 import SwiftSignalKit
+import TelegramCore
+import TelegramEngineBackend
 
 public extension TelegramApplicationIcons.Icon {
     var isPremium: Bool { file.fileName?.contains("Premium") == true }
@@ -36,14 +37,12 @@ public final class DockControl {
     }
 
     private func update(_ icons: TelegramApplicationIcons) {
-        let requests = icons.icons.map { icon in
-            fetchedMediaResource(mediaBox: engine.account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: .media(media: AnyMediaReference.message(message: icon.reference, media: icon.file), resource: icon.file.resource)).start()
+        let requests = DisposableSet()
+        for icon in icons.icons {
+            let reference = AnyMediaReference.message(message: icon.reference, media: icon.file)
+            requests.add(engine.resources.fetch(reference: .media(media: reference, resource: icon.file.resource), userLocation: .other, userContentType: .other).start())
         }
-        fetch.set(requests.isEmpty ? nil : ActionDisposable {
-            for request in requests {
-                request.dispose()
-            }
-        })
+        fetch.set(requests)
         self.promise.set(icons)
     }
 
@@ -60,14 +59,14 @@ public final class DockControl {
             self.applyResource.set(nil)
 
             guard let selected = settings.iconSelected, selected != TelegramApplicationIcons.Icon.defaultIconName else {
-                Dock.setCustomAppIcon(path: nil)
+                Dock.setCustomAppIcon(resource: nil)
                 return
             }
             Dock.cancelPendingIcon(unlessNamed: selected)
             if let icon = icons.icons.first(where: { $0.file.fileName == selected }) {
-                let resource = self.engine.account.postbox.mediaBox.resourceData(icon.file.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue
+                let resource = self.engine.resources.completeData(EngineMediaResource(icon.file.resource)) |> deliverOnMainQueue
                 self.applyResource.set(resource.start(next: { resource in
-                    Dock.setCustomAppIcon(path: resource.storagePath, name: selected)
+                    Dock.setCustomAppIcon(resource: resource, name: selected)
                 }))
             }
         }))

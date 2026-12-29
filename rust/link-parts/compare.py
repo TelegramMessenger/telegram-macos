@@ -15,6 +15,8 @@ parser.add_argument("--count", type=int, default=400_000)
 parser.add_argument("--seed", type=int, default=1)
 parser.add_argument("--jobs", type=int, default=4)
 args = parser.parse_args()
+if args.jobs <= 0 or args.count < args.jobs:
+    parser.error("--jobs must be positive and --count must be at least --jobs")
 packages = Path(__file__).resolve().parents[2] / "packages"
 links = packages / "TelegramLinks/Sources/TelegramLinks"
 header = packages / "TelegramRust/Sources/CTelegramRust"
@@ -204,7 +206,8 @@ def part(job):
     data = "".join(f"{text.encode().hex() or '-'} {bits}\n" for text, bits in lines).replace("- ", "20 ").encode()
     with ThreadPoolExecutor(2) as pool:
         old, new = pool.map(lambda name: subprocess.run([out / f"{name}.run"], input=data, stdout=subprocess.PIPE, check=True).stdout.decode().split("\n"), ("old", "new"))
-    assert len(old) == len(new) == len(lines) + 1, (len(old), len(new))
+    if len(old) != len(lines) + 1 or len(new) != len(lines) + 1 or old[-1] or new[-1]:
+        raise SystemExit(f"expected {len(lines)} newline-terminated replies per driver, got {len(old) - 1} and {len(new) - 1}")
     kinds = {}
     for answer in old[:-1]:
         kind = answer.split("(")[0].split(" ")[0]

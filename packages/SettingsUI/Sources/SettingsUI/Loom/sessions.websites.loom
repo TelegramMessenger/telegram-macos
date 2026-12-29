@@ -64,14 +64,14 @@ component Session(s, separated, busy = false) {
                 Label(text: dates.messageListDateIn(s.dateActive, now, nil, nil), role: .secondary).lineLimit(1).padding(leading: 8)
             }
             RichLabel(spans: [["text": s.domain], ["text": ", ", "tone": "secondary"], ["text": s.browser], ["text": ", ", "tone": "secondary"], ["text": s.platform]]).lineLimit(1).padding(top: 8)
-        }.justify(.start).padding(leading: rowInset, top: 12, trailing: rowInset).frame(height: 80).fillWidth()
+            HStack(spacing: 8) {
+                Label(text: s.ip + " ● " + s.region, role: .secondary).lineLimit(1).grow()
+                TextButton(title: l10n("WebAuthorizations.Logout"), size: 13, weight: .medium, color: "accent", loading: busy).accessibility(l10n("WebAuthorizations.Logout") + ", " + peerTitle(s), role: "button").id("logout-" + s.id).onTap { emit("logout", s.id) }
+            }.margin(trailing: -4).fillWidth()
+        }.padding(leading: rowInset, top: 12, trailing: rowInset, bottom: 10).fillWidth()
         if separated {
             RowSeparator()
         }
-        HStack(spacing: 8) {
-            Label(text: s.ip + " ● " + s.region, role: .secondary).lineLimit(1).grow()
-            TextButton(title: l10n("WebAuthorizations.Logout"), size: 13, weight: .medium, color: "accent", loading: busy).accessibility(l10n("WebAuthorizations.Logout") + ", " + peerTitle(s), role: "button").id("logout-" + s.id).onTap { emit("logout", s.id) }
-        }.padding(leading: rowInset, trailing: rowInset - 4, bottom: 10).fillWidth()
     }.fillWidth().id("session-" + s.id)
 }
 

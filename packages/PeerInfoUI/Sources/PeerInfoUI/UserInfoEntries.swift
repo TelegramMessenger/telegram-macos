@@ -1,11 +1,9 @@
 import ChatCore; import PlatformServices
-import ImageDecodeXPC
 import Foundation
 import AppAnalytics
 import TelegramCore
 import SwiftSignalKit
 import HostedRows
-import FoundationUtils
 import InputView
 import InputTextView
 import LockdownDialogs
@@ -38,7 +36,7 @@ func userInfoEditingFirstName(_ user: TelegramUser, bot: Bool) -> String {
     bot ? user.compactDisplayTitle : user.firstName ?? ""
 }
 
-struct UserInfoState: PeerInfoState {
+struct UserInfoState: PeerInfoPhotoState {
     var editingState: UserInfoEditingState?
     var savingData = false
     var updatingPhotoState: PeerInfoUpdatingPhotoState?
@@ -68,7 +66,6 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     private var botEmojiStatusOperationId: UUID?
     private var acceptsEmojiPermissionRequests = true
     private let callDisposable = MetaDisposable()
-    private let updatePhotoDisposable = MetaDisposable()
     private let agentStateDisposable = MetaDisposable()
     private let agentOperationDisposable = MetaDisposable()
     private let secretKeyDisposable = MetaDisposable()
@@ -76,7 +73,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     private var agentSettings: AgentSettingsContext?
     private var configuredAgent = false
     private var agentOperationInProgress = false
-
+    var contactUpload: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>?
 
     private func rowMorphSource(_ stableIndex: Int) -> (() -> PlatformHost?) {
         return { [weak self] in
@@ -157,7 +154,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         case "addContact": addContact()
         case "encryption": encryptionKey()
         case "suggestBirthday": suggestBirthday()
-        case "suggestPhoto": updateContactPhoto(nil, event: nil, type: .suggest)
+        case "suggestPhoto": (state as? UserInfoState)?.suggestingPhotoState?.cancel() ?? updateContactPhoto(nil, event: nil, type: .suggest)
         case "setPhoto": updateContactPhoto(nil, event: nil, type: .set)
         case "shareContact": shareContact()
         case "editContact": editContact()
@@ -208,18 +205,11 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let context = self.context
         if let username = peer?.addressName {
             let botFather = peerInfoWork(resolveUsername(username: "botfather", context: context), work: PeerInfoWork.current, window: context.window)
-            _ = botFather.start(next: { [weak self] peer in
-                if let peer = peer {
-                    let payload = payload != nil ? "-\(payload!)" : ""
-                    let initialAction: ChatInitialAction?
-                    if action {
-                        initialAction = .start(parameter: username + payload, behavior: .automatic)
-                    } else {
-                        initialAction = nil
-                    }
-                    if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64())), "additional": .bool(true)], native: ["action": initialAction as Any]) as? LoomScreenController) {
-                        self?.pushViewController(chat)
-                    }
+            _ = botFather.start(next: { [weak self, notice] peer in
+                guard let peer else { return notice("errorAlert", []) }
+                let initialAction: ChatInitialAction? = action ? .start(parameter: username + (payload.map { "-" + $0 } ?? ""), behavior: .automatic) : nil
+                if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64())), "additional": .bool(true)], native: ["action": initialAction as Any]) as? LoomScreenController) {
+                    self?.pushViewController(chat)
                 }
             })
         }
@@ -369,7 +359,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }))
     }
     func togglePermissionsGeo() {
-        _ = updateWebAppPermissionsStateInteractively(postbox: context.account.postbox, peerId: peerId) { current in
+        _ = updateWebAppPermissionsStateInteractively(engine: context.engine, peerId: peerId) { current in
             WebAppPermissionsState(location: .init(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
         }.start()
     }
@@ -581,12 +571,12 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         
     }
     
-    func botSettings() {
-        _ = Sender.enqueue(input: ChatTextInputState(inputText: "/settings"), context: context, peerId: peerId, replyId: nil, threadId: nil).start()
-        pullNavigation()?.back()
-    }
-    func botHelp() {
-        _ = Sender.enqueue(input: ChatTextInputState(inputText: "/help"), context: context, peerId: peerId, replyId: nil, threadId: nil).start()
+    func botSettings() { sendBotCommand("/settings") }
+    func botHelp() { sendBotCommand("/help") }
+    func botPrivacy() { sendBotCommand("/privacy") }
+
+    private func sendBotCommand(_ command: String) {
+        _ = Sender.enqueue(input: ChatTextInputState(inputText: command), context: context, peerId: peerId, replyId: nil, threadId: nil).start()
         pullNavigation()?.back()
     }
     
@@ -622,11 +612,6 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }
     }
 
-    func botPrivacy() {
-        _ = Sender.enqueue(input: ChatTextInputState(inputText: "/privacy"), context: context, peerId: peerId, replyId: nil, threadId: nil).start()
-        pullNavigation()?.back()
-    }
-    
     func startSecretChat() {
         let context = self.context
         let notice = self.notice
@@ -770,133 +755,41 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let confirmFromMenu: PeerInfoAvatarConfirmation = { url, apply in
             if isEditableBot { apply() } else { confirm(url, apply) }
         }
-        func photoEditor(confirmation: @escaping PeerInfoAvatarConfirmation) -> (Signal<LoomPixelImage, NoError>) -> Void {
-            peerInfoAvatarPhotoEditor(owner: self, context: context, confirm: confirmation, removesTemporaryFile: false) { owner, url in
-                DispatchQueue.main.async { [weak owner] in owner?.uploadContactAvatar(.photo(url.path), type: type) }
-            }
-        }
-        func picker(confirmation: @escaping PeerInfoAvatarConfirmation) -> () -> Void {
-            let uploadVideo: (Signal<VideoAvatarState, NoError>) -> Void = { signal in
-                self.uploadContactAvatar(.video(signal), type: type)
-            }
-            return peerInfoAvatarFilePicker(context: context, photo: photoEditor(confirmation: confirmation),
-                                           video: uploadVideo, prompt: { prompt }, confirm: confirmation)
-        }
-
-        if let custom {
-            photoEditor(confirmation: confirmFromMenu)(.single(custom))
-            return
-        }
-        if let event, let anchor = event.hostWindow?.contentHost {
-            let select = picker(confirmation: confirmFromMenu)
-            LoomMenuHost.show("peer.info.avatar.menu", bundle: .module, data: ["mode": .string("contact")], event: event, for: anchor, account: context) { id in
-                if id == "select" { select() }
-            }
-        } else {
-            picker(confirmation: confirm)()
-        }
-    }
-
-    enum AvatarUpload {
-        case photo(String)
-        case video(Signal<VideoAvatarState, NoError>)
-
-        var isVideo: Bool {
-            if case .video = self { return true }
-            return false
+        let fromMenu = custom != nil || event?.hostWindow?.contentHost != nil
+        peerInfoPickAvatar(owner: self, context: context, custom: custom, event: event, confirm: fromMenu ? confirmFromMenu : confirm,
+                           prompt: { prompt }, video: { self.uploadContactAvatar(.video($0), type: type) }) { owner, url in
+            DispatchQueue.main.async { [weak owner] in owner?.uploadContactAvatar(.photo(url.path), type: type) }
         }
     }
 
     func uploadContactAvatar(_ media: AvatarUpload, type: SetPhotoType) {
-        let update: ((inout UserInfoState) -> Void) -> Void = { [weak self] in self?.updateState($0) }
-        let clearUpload = { update { $0.updatingPhotoState = nil } }
-        let cancel = { [weak self] in
-            self?.updatePhotoDisposable.set(nil)
-            clearUpload()
-        }
-        func preview(_ image: LoomPixelImage?, progress: Float) {
-            update { $0.updatingPhotoState = .init(progress: progress, image: image, cancel: cancel) }
-        }
+        let avatar = type == .suggest ? suggestedPhotoUpload : photoUpload
+        avatar.cancel()
+        if type == .suggest { avatar.show(nil, progress: 0) }
 
         let context = self.context
         let peerId = self.peerId
         let title = peer?.compactDisplayTitle ?? ""
         let notice = self.notice
-        let isVideo = media.isVideo
-        let showsTooltip = isVideo || peer?.botInfo?.flags.contains(.canEdit) != true
+        let showsTooltip = media.isVideo || peer?.botInfo?.flags.contains(.canEdit) != true
         let mode: SetCustomPeerPhotoMode = type == .suggest ? .suggest : .custom
-        func upload(_ photo: LocalFileReferenceMediaResource, video: LocalFileReferenceMediaResource? = nil,
-                    keyFrame: Double? = nil) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> {
-            context.engine.contacts.updateContactPhoto(peerId: peerId, resource: EngineMediaResource(photo),
-                                                      videoResource: video.map { EngineMediaResource($0) }, videoStartTimestamp: keyFrame,
-                                                      markup: nil, mode: mode, mapResourceToAvatarSizes: { resource, representations in
-                mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
-            })
+        let sizes = avatarSizes
+        let stub = contactUpload
+        let preview = type == .set ? avatar.show : nil
+        let signal = peerInfoAvatarSignal(media, preview: preview) { photo, video, keyFrame in
+            return stub ?? context.engine.contacts.updateContactPhoto(peerId: peerId, resource: EngineMediaResource(photo),
+                                                                      videoResource: video.map { EngineMediaResource($0) }, videoStartTimestamp: keyFrame,
+                                                                      markup: nil, mode: mode, mapResourceToAvatarSizes: sizes)
         }
 
-        let signal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>
-        switch media {
-        case let .photo(path):
-            let ready: Signal<Void, NoError>
-            if type == .set {
-                ready = isolatedImageSignal(URL(fileURLWithPath: path)) |> map { preview($0, progress: 0) }
-            } else {
-                ready = .single(())
-            }
-            signal = ready |> castError(UploadPeerPhotoError.self) |> mapToSignal { _ in
-                upload(LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64()))
-            }
-        case let .video(source):
-            signal = peerInfoUploadAvatarVideo(source, includeCompletedPreview: type == .set, preview: type == .set ? preview : nil) { thumb, video, keyFrame in
-                upload(thumb, video: video, keyFrame: keyFrame) |> mapToSignal { status in
-                    guard case let .progress(progress) = status else { return .complete() }
-                    return progress == 1 ? .single(.complete([])) : .next(.progress(0.2 + progress * 0.8))
-                }
+        let done: () -> Void = { [weak self] in
+            if type == .set { resetPeerPhotos(account: context.account.id, peerId: peerId) }
+            if showsTooltip { notice(type == .set ? "photoSet" : "photoSuggested", [.string(title)]) }
+            if type == .suggest, let navigation = self?.pullNavigation(), let page = self?.getController?()?.page, navigation.controller === page {
+                navigation.back()
             }
         }
-
-        let delivered = signal |> deliverOnMainQueue
-        switch type {
-        case .suggest:
-            let finish: () -> Void = { [weak self] in
-                if showsTooltip {
-                    notice("photoSuggested", [.string(title)])
-                }
-                update { $0.suggestingPhotoState = nil }
-                self?.pullNavigation()?.back()
-            }
-            updatePhotoDisposable.set(delivered.start(next: { status in
-                if isVideo, case .complete = status {
-                    finish()
-                } else {
-                    update { $0.suggestingPhotoState = .init(progress: 0, cancel: {}) }
-                }
-            }, error: { _ in
-                update { $0.suggestingPhotoState = nil }
-                notice("error", [])
-            }, completed: {
-                if !isVideo { finish() }
-            }))
-        case .set:
-            updatePhotoDisposable.set(delivered.start(next: { status in
-                switch status {
-                case let .progress(progress):
-                    update { $0.updatingPhotoState = $0.updatingPhotoState?.withUpdatedProgress(progress) }
-                case .complete:
-                    if isVideo { clearUpload() }
-                    else { update { _ in } }
-                }
-            }, error: { _ in
-                clearUpload()
-                notice("error", [])
-            }, completed: {
-                clearUpload()
-                resetPeerPhotos(account: context.account.id, peerId: peerId)
-                if showsTooltip {
-                    notice("photoSet", [.string(title)])
-                }
-            }))
-        }
+        avatar.run(signal, loggedOut: context.account.loggedOut, failed: photoFailed, done: done)
     }
 
     func resetPhoto() {
@@ -920,7 +813,6 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         blockDisposable.dispose()
         startSecretChatDisposable.dispose()
         callDisposable.dispose()
-        updatePhotoDisposable.dispose()
         toggleCopyProtectionDisposable.dispose()
         botEmojiStatusDisposable.dispose()
     }
@@ -1049,7 +941,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, a
     let draft = state.editingState
     let page = PeerInfoStructure.record("page", [
         "firstName": draft?.editingFirstName.map(Value.string) ?? .null, "lastName": draft?.editingLastName.map(Value.string) ?? .null,
-        "compactTitle": .string(user?.compactDisplayTitle ?? ""), "address": .string(peer?.addressName ?? ""), "suggesting": .bool(state.suggestingPhotoState != nil),
+        "compactTitle": .string(user?.compactDisplayTitle ?? ""), "address": .string(peer?.addressName ?? ""), "suggesting": state.suggestingPhotoState.map { .double(Double($0.progress)) } ?? .null,
         "noteText": draft?.editingNotes.map { .string($0.text) } ?? .null, "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
         "missing": .bool(peer == nil || user == nil), "widget": .bool(widgetAllowed), "showsInfo": .bool(state.showsBotInfo),
         "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count),

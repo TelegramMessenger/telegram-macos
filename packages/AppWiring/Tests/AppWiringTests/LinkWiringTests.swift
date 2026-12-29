@@ -20,6 +20,8 @@ import TelegramLinks
 import TelegramUtils
 import XCTest
 
+private let room: (PeerId, String, TelegramChannelInfo, TelegramChannelFlags) -> Peer = { TelegramChannel(id: $0, accessHash: .genericPublic(1), title: $1, username: $1, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: $2, flags: $3, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil) }
+
 final class LinkWiringTests: WiringTestCase {
     override func setUp() {
         super.setUp()
@@ -71,7 +73,8 @@ final class LinkWiringTests: WiringTestCase {
         let links = [("Read more", "https://other.example/a"), ("example.org", "https://example.org/a"), ("example.org", "https://other.example/b")]
         let page = InstantPage(blocks: links.map { .paragraph(.url(text: .plain($0.0), url: $0.1, webpageId: nil)) }, media: [:], isComplete: true, rtl: false, url: "", views: nil)
         let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
-        let article = InstantPageArticle(context: try account(), url: "", webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(content)))
+        let server = PendingPageServer("getWebPagePreview")
+        let article = InstantPageArticle(context: try account(server: server), url: "", webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(content)))
         let stop = article.session.subscribeDocument { _ in }
         defer { stop() }
         let asked = links.map { link in
@@ -80,6 +83,9 @@ final class LinkWiringTests: WiringTestCase {
             return notices
         }
         XCTAssertEqual(asked, [0, 0, 1])
+        article.publish(["openUrl", .string(links[2].1), "0:1", ""])
+        refuse(server, "WEBPAGE_NOT_FOUND", after: "The page of the link is asked for") { $0 > 0 }
+        waitUntil("Without its page the link opens the site") { notices == 2 }
     }
 
     func testALinkToASettingSaysWhatTheServerRefuses() throws {
@@ -96,11 +102,19 @@ final class LinkWiringTests: WiringTestCase {
         for (section, code, words) in refusals {
             said = []
             execute(inapp: .route(.settings(link: "", section: section), context))
-            waitUntil("The server is asked") { server.requestCount > 0 }
-            server.refuse("REFUSED", code: code)
+            refuse(server, "REFUSED", code: code, after: "The server is asked") { $0 > 0 }
             waitUntil("The person hears it: \(section)") { said == words.map { .string(localizedString($0)) } }
         }
         XCTAssertTrue(OpenedScreen.opened.isEmpty)
+    }
+
+    func testALinkToABotNobodyHasSaysSo() throws {
+        let server = PendingPageServer("resolveUsername"), context = try account(server: server)
+        for (index, action) in ["startgroup", "startchannel"].enumerated() {
+            AppLinks.open("https://t.me/nobodybot?" + action, startsInteractively: true, in: context)
+            refuse(server, "USERNAME_NOT_OCCUPIED", after: "The bot is looked for") { $0 > 0 }
+            waitUntil("The person hears it: \(action)") { notices == index + 1 }
+        }
     }
 
     func testTextOfAPageKeepsItsFormatWhenCopied() throws {
@@ -123,7 +137,6 @@ final class LinkWiringTests: WiringTestCase {
         let server = PendingPageServer("getBoostsStatus"), context = try account(server: server), win = window
         let id: (PeerId.Namespace, Int64) -> PeerId = { PeerId(namespace: $0, id: ._internalFromInt64Value($1)) }
         let (alice, bot, news, club, forum) = (id(Namespaces.Peer.CloudUser, 11), id(Namespaces.Peer.CloudUser, 12), id(Namespaces.Peer.CloudChannel, 13), id(Namespaces.Peer.CloudChannel, 14), id(Namespaces.Peer.CloudChannel, 15))
-        let room: (PeerId, String, TelegramChannelInfo, TelegramChannelFlags) -> Peer = { TelegramChannel(id: $0, accessHash: .genericPublic(1), title: $1, username: $1, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: $2, flags: $3, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil) }
         let peers: [(String, Peer)] = [("alice", wiringUser(alice, "alice")), ("helper", TelegramUser(id: bot, accessHash: .personal(1), firstName: "helper", lastName: nil, username: "helper", phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)), ("news", room(news, "news", .broadcast(.init(flags: [])), [])), ("club", room(club, "club", .group(.init(flags: [])), [])), ("forum", room(forum, "forum", .group(.init(flags: [])), [.isForum]))]
         context.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { [navigation] in navigation })
         watch("chat.screen", "chatlist.pane")
@@ -167,6 +180,16 @@ final class LinkWiringTests: WiringTestCase {
                 XCTAssertEqual(navigation.stack.count, depth, name)
             }
         }
+    }
+
+    func testALinkIntoAForumThatIsClosedToThePersonSaysSo() throws {
+        let server = PendingPageServer("getMessages"), context = try account(server: server), forum = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(15))
+        var stored = false
+        _ = (context.account.postbox.transaction { $0.updatePeersInternal([room(forum, "forum", .group(.init(flags: [])), [.isForum])]) { $1 } } |> deliverOnMainQueue).start(completed: { stored = true })
+        waitUntil("The forum is stored") { stored }
+        AppLinks.open("https://t.me/c/15/7", startsInteractively: true, in: context)
+        refuse(server, "CHANNEL_PRIVATE", after: "The message is asked for") { $0 > 0 }
+        waitUntil("The person hears it") { toasts == [localizedString("Alert.PrivateChannel.AccessError")] }
     }
 
     func testPluginActivationInstallsSharedHooksAndLinks() throws {

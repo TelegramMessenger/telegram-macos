@@ -42,6 +42,13 @@ public protocol PlatformPasteboardReading {
 }
 
 public extension PlatformPasteboardReading {
+    var richText: (type: PlatformPasteboardType, data: Data)? {
+        let found = [PlatformPasteboardType.rtfd, .rtf, .html].lazy.compactMap { type in data(forType: type).map { (type: type, data: $0) } }.first { _ in true }
+        guard let found, found.type == .rtf, [#"\trowd"#, #"\listtext"#].contains(where: { found.data.range(of: Data($0.utf8)) != nil }),
+              let html = data(forType: .html) else { return found }
+        return (.html, html)
+    }
+
     var pictureWithoutText: (() -> Data?)? {
         let board = self as? PlatformPasteboard
         let count = board?.changeCount

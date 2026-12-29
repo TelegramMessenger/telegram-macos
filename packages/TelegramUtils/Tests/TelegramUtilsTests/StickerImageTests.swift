@@ -11,7 +11,7 @@ import XCTest
 final class StickerImageTests: XCTestCase {
     func testCachedStickerVariantsRenderTheirOwnBytes() throws {
         let postbox = try openFixturePostbox()
-
+        let resources = StickerImageResources(cached: { postbox.mediaBox.cachedResourceRepresentation($0, representation: $1, complete: $2, fetch: $3, attemptSynchronously: $4) }, fetch: { fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: $0.userLocation, userContentType: $0.userContentType, reference: $0.stickerResourceReference($1)).start() })
         let helpers = HeadlessIsolatedHelpers(), service = IsolatedTransport(helper: .imageDecode, backend: helpers)
         helpers.handle("ImageDecodeService") { _, answer in
             var reply = ImageDecodeReply(width: 16, height: 16)
@@ -40,8 +40,8 @@ final class StickerImageTests: XCTestCase {
             store(resource, as: representation, byte: UInt8(index + 1))
         }
         let signals = [
-            chatMessageSticker(postbox: postbox, file: reference, small: true, scale: 1.25, fetched: false),
-            chatMessageAnimatedSticker(postbox: postbox, file: reference, small: true, scale: 1.25, size: size, thumbAtFrame: 2, isVideo: true),
+            chatMessageSticker(resources: resources, file: reference, small: true, scale: 1.25, fetched: false),
+            chatMessageAnimatedSticker(resources: resources, file: reference, small: true, scale: 1.25, size: size, thumbAtFrame: 2, isVideo: true),
         ]
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: CGSize(width: 43, height: 39), emptyColor: .fill(.init(red: 1, green: 0, blue: 0, alpha: 1)), mirror: true)
         for (index, signal) in signals.enumerated() {
@@ -62,8 +62,8 @@ final class StickerImageTests: XCTestCase {
         let fittedSize = size.aspectFitted(CGSize(width: 60, height: 60))
         store(preview, as: CachedAnimatedStickerRepresentation(thumb: true, size: fittedSize, frame: 3), byte: 4)
         let progressive = [
-            chatMessageSticker(postbox: postbox, file: pending, small: false, scale: 1.25, fetched: false),
-            chatMessageAnimatedSticker(postbox: postbox, file: pending, small: false, scale: 1.25, size: size, thumbAtFrame: 3, isVideo: true),
+            chatMessageSticker(resources: resources, file: pending, small: false, scale: 1.25, fetched: false),
+            chatMessageAnimatedSticker(resources: resources, file: pending, small: false, scale: 1.25, size: size, thumbAtFrame: 3, isVideo: true),
         ]
         for (index, signal) in progressive.enumerated() {
             let transformation = try XCTUnwrap(awaitSignal(signal |> take(1)))
@@ -130,9 +130,9 @@ final class StickerImageTests: XCTestCase {
             return .never()
         }
         let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 43), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [], alternativeRepresentations: [])
-        let disposable = chatMessageAnimatedSticker(postbox: postbox, file: .stickerPack(stickerPack: pack, media: file), small: false, scale: 1, size: CGSize(width: 40, height: 40), fetched: true, isVideo: false).start()
-        wait(for: [requested], timeout: 5)
-        disposable.dispose()
+        let resources = StickerImageResources(cached: { postbox.mediaBox.cachedResourceRepresentation($0, representation: $1, complete: $2, fetch: $3, attemptSynchronously: $4) }, fetch: { fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: $0.userLocation, userContentType: $0.userContentType, reference: $0.stickerResourceReference($1)).start() })
+        let disposable = chatMessageAnimatedSticker(resources: resources, file: .stickerPack(stickerPack: pack, media: file), small: false, scale: 1, size: CGSize(width: 40, height: 40), fetched: true, isVideo: false).start()
+        wait(for: [requested], timeout: 5); disposable.dispose()
         return references.with { $0 }
     }
 }

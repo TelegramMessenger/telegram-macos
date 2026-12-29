@@ -1,16 +1,15 @@
 import Foundation
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import ChatModeTypes
 
 protocol ChatCompactActionRow: ChatHistoryMessageRow {
-    func allowsReply(_ message: Message) -> Bool
-    func allowsEdit(_ message: Message) -> Bool
-    func allowsForward(_ message: Message) -> Bool
+    func allowsReply(_ message: EngineRawMessage) -> Bool
+    func allowsEdit(_ message: EngineRawMessage) -> Bool
+    func allowsForward(_ message: EngineRawMessage) -> Bool
     func reactAction() -> Bool
     func reactionMenu() -> Signal<PlatformWindow?, NoError>
     func shortcutsMenu() -> Signal<PlatformWindow?, NoError>
@@ -19,8 +18,8 @@ protocol ChatCompactActionRow: ChatHistoryMessageRow {
 protocol ChatCompactPassiveRow: ChatCompactActionRow {}
 
 extension ChatCompactPassiveRow {
-    func allowsEdit(_ message: Message) -> Bool { false }
-    func allowsForward(_ message: Message) -> Bool { false }
+    func allowsEdit(_ message: EngineRawMessage) -> Bool { false }
+    func allowsForward(_ message: EngineRawMessage) -> Bool { false }
     func reactAction() -> Bool { false }
 
     var historyRowActions: ChatHistoryRowActions {
@@ -29,8 +28,8 @@ extension ChatCompactPassiveRow {
 }
 
 extension ChatCompactActionRow {
-    func allowsReply(_ message: Message) -> Bool { isSelectable }
-    func allowsEdit(_ message: Message) -> Bool { isSelectable }
+    func allowsReply(_ message: EngineRawMessage) -> Bool { isSelectable }
+    func allowsEdit(_ message: EngineRawMessage) -> Bool { isSelectable }
 
     func replyAction() -> Bool {
         guard let message, allowsReply(message), chatInteraction.presentation.canReplyInRestrictedMode else { return false }
@@ -47,7 +46,7 @@ extension ChatCompactActionRow {
 
     func shortcutsMenu() -> Signal<PlatformWindow?, NoError> { menuSideView }
 
-    func compactActions(sending: Bool, isFailed: Bool, resend: @escaping (MessageId) -> Void,
+    func compactActions(sending: Bool, isFailed: Bool, resend: @escaping (EngineMessage.Id) -> Void,
                         menuItems: ((CGFloat, CGPoint) -> Signal<[ContextMenuItem], NoError>)? = nil) -> ChatHistoryRowActions {
         ChatHistoryRowActions(isSelectable: isSelectable, sending: sending, isFailed: isFailed, resendFailed: resend,
             reply: { [weak self] in self?.replyAction() ?? false },

@@ -104,9 +104,12 @@ def beginnings(path, wanted):
             problem = "is a ZIP archive for Linux; the updater needs a tar archive"
         return found, problem
     entries = {}
+    special = None
     with tarfile.open(path) as archive:
         for member in archive:
             parts = parts_in_root(member.name, member.issym(), member.isdir())
+            if special is None and member.isdev():
+                special = member.name
             canonical = tar_path(parts)
             if canonical is not None:
                 if member.isfile():
@@ -124,6 +127,8 @@ def beginnings(path, wanted):
         system = package_system(found)
         if problem is None and system and system.startswith("linux-"):
             problem = linux_entrypoint_problem(archive, entries, next(iter(roots)))
+            if problem is None and special is not None:
+                problem = f"contains unsupported special file {special}"
     return found, problem
 
 

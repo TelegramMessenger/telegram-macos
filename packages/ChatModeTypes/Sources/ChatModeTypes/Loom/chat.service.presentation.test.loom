@@ -30,6 +30,19 @@ test "pinned previews preserve whole graphemes and supply the linked snippet" {
     expect(state("output").snippet == "Unavailable")
 }
 
+test "a pinned message that is gone leaves no empty quotes" {
+    handle("pinned", args: [["text": "", "restricted": nil, "author": "Ada"]])
+    expect(state("output") == ["text": "Ada pinned message", "snippet": ""])
+    handle("pinned", args: [["text": " \n", "author": "Ada"]])
+    expect(state("output").text == "Ada pinned message")
+    handle("pinned", args: [["text": "Rig", "restricted": "", "author": "Ada"]])
+    expect(state("output").text == "Ada pinned message")
+    handle("pinned", args: [["text": "", "restricted": "Unavailable", "author": "Ada"]])
+    expect(state("output").text == "Ada pinned \"Unavailable\"")
+    handle("pinned", args: [["text": "0", "author": "Ada"]])
+    expect(state("output") == ["text": "Ada pinned \"0\"", "snippet": "0"])
+}
+
 test "missing authors suppress timers and the current account takes priority over group mode" {
     handle("timer", args: [["hasAuthor": false, "seconds": 60, "channel": true]])
     expect(state("output") == nil)

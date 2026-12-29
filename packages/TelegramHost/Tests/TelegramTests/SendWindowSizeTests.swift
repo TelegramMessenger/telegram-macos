@@ -5,7 +5,6 @@ import InAppSettings
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import Strings
 import TelegramCore
 import TelegramMediaResources
@@ -42,7 +41,7 @@ extension AccountMediaTests {
             FastSettings.isNeedCollage = isAlbum
             let chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), name = "\(count) \(isAlbum) \(isLarge) \(steps)"
             _ = chat.appendText("typed before")
-            var sent: [(media: [Media], text: String)] = []
+            var sent: [(media: [EngineRawMedia], text: String)] = []
             chat.sendMedias = { media, caption, _, apart, _, _, _, _, _ in sent.append((media, (apart ?? caption).inputText)) }
             let modal = try XCTUnwrap(LoomScreens.present("media.preview_sender", context: context, state: ["asMedia": true], native: ["urls": Array(photos.prefix(count)), "interaction": chat])), screen = modal.screen
             defer { LoomDocumentModal.presented.forEach { $0.close() } }

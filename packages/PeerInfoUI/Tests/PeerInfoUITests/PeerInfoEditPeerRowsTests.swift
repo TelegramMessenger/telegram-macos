@@ -5,8 +5,6 @@ import LoomTelegram
 import LoomUI
 import TelegramCore
 import TelegramTheme
-import FoundationUtils
-import Colors
 @testable import PeerInfoUI
 
 func checkProfileButton(_ row: PeerInfoRowItem, id: String = "r0", label: String? = nil, value: String? = nil, press: String? = nil) throws {
