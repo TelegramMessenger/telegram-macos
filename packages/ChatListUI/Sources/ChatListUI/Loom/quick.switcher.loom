@@ -81,6 +81,7 @@ on change(name) {
         let items = filter(peerItems(), item => selectable(item))
         if list.query != highlightedQuery || !any(items, item => item.id == highlighted) {
             highlighted = firstId(items)
+            if highlightedQuery != nil && highlighted != "" && !inForum() { ui.scrollTop(false) }
         }
         highlightedQuery = list.query
         if returned == query && listed() { emit("activate", highlighted) }
