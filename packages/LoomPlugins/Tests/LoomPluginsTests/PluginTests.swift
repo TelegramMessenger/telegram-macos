@@ -1137,7 +1137,7 @@ final class PluginTests: PluginExampleTestCase {
     }
 
     func testLocalStoreReviewMetadataReachesTheConfirmationHost() throws {
-        let program = "import store\nimport plugin\non remove { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non twice { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non mixed(peer) { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); plugin.setBadge(peer, \"new\") }\nText(\"Storage\")"
+        let program = "import store\nimport plugin\non remove { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\", \"confirmDelaySeconds\": 3]) }\non twice { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\", \"confirmDelaySeconds\": 2]); store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\", \"confirmDelaySeconds\": 5]) }\non mixed(peer) { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\", \"confirmDelaySeconds\": 3]); plugin.setBadge(peer, \"new\") }\non delayOnly { store.remove(\"n.42\", [\"confirmDelaySeconds\": 2]) }\non invalid { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"confirmDelaySeconds\": 11]) }\nText(\"Storage\")"
         let (runtime, session, view) = try settingsFixture(program, grants: ["store", "chats.read"], points: [.settings, .chatListBadge])
         var decisions: [(Bool) -> Void] = []
         var review: LoomStoreReview?
@@ -1150,15 +1150,28 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertEqual(review?.title, "Delete note?")
         XCTAssertEqual(review?.action, "Delete")
         XCTAssertEqual(review?.preview, "Trip notes")
+        XCTAssertEqual(review?.confirmDelaySeconds, 3)
         decisions[0](false)
         XCTAssertTrue(view.handle("twice"))
         XCTAssertTrue(waitFor { decisions.count == 2 })
         XCTAssertEqual(review?.preview, "Trip notes\nTrip notes")
+        XCTAssertEqual(review?.confirmDelaySeconds, 5)
         decisions[1](false)
         XCTAssertTrue(view.handle("mixed", [.string(peer.id)]))
         XCTAssertTrue(waitFor { decisions.count == 3 })
         XCTAssertNil(review?.title)
+        XCTAssertEqual(review?.confirmDelaySeconds, 3)
         decisions[2](false)
+        XCTAssertTrue(view.handle("delayOnly"))
+        XCTAssertTrue(waitFor { decisions.count == 4 })
+        XCTAssertNil(review?.title)
+        XCTAssertEqual(review?.confirmDelaySeconds, 2)
+        decisions[3](false)
+        XCTAssertTrue(view.handle("invalid"))
+        XCTAssertTrue(waitFor { decisions.count == 5 })
+        XCTAssertEqual(review?.title, "Delete note?")
+        XCTAssertNil(review?.confirmDelaySeconds)
+        decisions[4](false)
         session.cancel()
     }
 

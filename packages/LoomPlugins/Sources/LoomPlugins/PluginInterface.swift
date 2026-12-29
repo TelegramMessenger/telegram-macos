@@ -135,6 +135,7 @@ public final class LoomPluginInterface {
                 primary: review?.action ?? self.localize("Plugins.ApplyChanges"),
                 fields: fields,
                 preview: review?.preview,
+                confirmDelaySeconds: review?.confirmDelaySeconds,
                 done: completion
             )
         }
@@ -1237,9 +1238,11 @@ public final class LoomPluginInterface {
     }
 
     private func presentMutationConfirmation(plugin: String, title: String, primary: String, fields: [TelegramWritePreviewField],
-                                             preview: String? = nil, done: @escaping (Bool) -> Void) {
+                                             preview: String? = nil, confirmDelaySeconds: Int? = nil,
+                                             done: @escaping (Bool) -> Void) {
         var state: [String: Value] = ["primary": .string(primary)]
         if let preview { state["preview"] = .string(preview) }
+        if let confirmDelaySeconds { state["confirmDelaySeconds"] = .int(confirmDelaySeconds) }
         presentWriteSheet(plugin: plugin, title: title, fields: fields, height: 420, state: state, done: done)
     }
 
