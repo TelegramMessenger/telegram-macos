@@ -351,8 +351,8 @@ class ParallelReportTests(unittest.TestCase):
 
     def test_commented_class_is_not_discovered(self):
         tool = runpy.run_path(str(SCRIPT))
-        self.assertFalse(tool["defines_tests"]("/*\nfinal class Ghost: XCTestCase {}\n*/", "Ghost"))
-        self.assertTrue(tool["defines_tests"]("final class RealTests: XCTestCase {}", "RealTests"))
+        source = "/*\nfinal class Ghost: XCTestCase {}\n*/\nfinal class RealTests: XCTestCase {}"
+        self.assertEqual(list(tool["defined_tests"](source, ["Ghost", "RealTests"])), ["RealTests"])
 
     def test_selector_matches_nested_swift_testing_suite(self):
         tool = runpy.run_path(str(SCRIPT))
