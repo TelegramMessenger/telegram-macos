@@ -406,7 +406,7 @@ func buildRecentRows(raw) {
     let accountPeerId = raw.accountPeerId ?? ""
     let pop = raw.accountPeer != nil ? [makePopularRow(raw.accountPeer, raw.topPeers)] : []
     let recents = filter(dedupPeers(raw.recentPeers ?? []), p => p.id != accountPeerId && (p.hasMainPeer ?? true))
-    let recentSection = count(raw.recentPeers ?? []) > 0
+    let recentSection = count(recents) > 0
         ? [makeSeparatorRow("recent", 0, "clear", "")] + map(recents, p => makeRecentPeerRow(p, accountPeerId, p.status ?? "", p.statusColor ?? "", true, false, true, false))
         : []
     return filterHiddenRows(pop + recentSection, raw.visibility, raw.query ?? "")

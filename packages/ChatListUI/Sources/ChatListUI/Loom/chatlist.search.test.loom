@@ -298,6 +298,15 @@ test "hidden chats move matching public peers to global and filter private space
     expect(state("results")[1].id == "recent.10")
 }
 
+test "Recent has no heading when only Saved Messages was opened" {
+    handle("applyRaw", args: [["mode": "recent", "target": "common", "query": "", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"], "topPeers": [["id": "12", "title": "Lin"]], "recentPeers": [["id": "1", "title": "Me"]]]])
+    expect(count(state("results")) == 1 && state("results")[0].kind == "popular" && !startEmpty())
+    handle("applyRaw", args: [["mode": "recent", "target": "common", "query": "", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"], "topPeers": [], "recentPeers": [["id": "1", "title": "Me"]]]])
+    expect(startEmpty())
+    handle("applyRaw", args: [["mode": "recent", "target": "common", "query": "", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"], "topPeers": [["id": "12", "title": "Lin"]], "recentPeers": [["id": "1", "title": "Me"], ["id": "13", "title": "Bob"]]]])
+    expect(count(state("results")) == 3 && state("results")[1].section == "recent" && state("results")[2].id == "recent.13")
+}
+
 test "directory bots and channels match base fixtures" {
     handle("applyRaw", args: [[
         "mode": "directoryBots",
