@@ -38,6 +38,7 @@ public extension AppHooks {
     internal static func installPages() {
         NotificationReadHooks.reactions = { $0.loomReadNotificationSettings($1) }
         NotificationReadHooks.presentations = { $0.loomReadNotificationSettings($1) }
+        NotificationReadHooks.delivered = { $0.loomReadNotificationStatus(isReadOrDeleted, $1) }
         NotificationReadHooks.unread = { $0.loomReadNotificationStatus(isReadOrDeleted, $1) }
         NotificationReadHooks.message = { $0.loomReadNotificationMessage($1) }
         NotificationReadHooks.counts = { $0.loomReadNotificationCounts() }
