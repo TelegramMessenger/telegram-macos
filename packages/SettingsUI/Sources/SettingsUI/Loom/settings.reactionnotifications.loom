@@ -20,7 +20,7 @@ func fromMenu() = [fromItem("everyone", "NotificationSettings.Reactions.Everyone
 
 on select(id) { ui.menu("from", fromMenu()) }
 on menu(id) { if id == "from" { ui.menu("from", fromMenu()) } }
-on from(value) { notifications.setReactions(value) }
+on from(value) { if settings.messages != "nobody" { notifications.setReactions(value) } }
 on toggle(id) {
     if id == "messages" {
         if settings.messages == "nobody" {
