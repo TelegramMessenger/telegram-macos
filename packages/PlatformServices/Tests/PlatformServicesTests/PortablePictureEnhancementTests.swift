@@ -5,18 +5,8 @@ import XCTest
 final class PortablePictureEnhancementTests: XCTestCase {
     private let pictures = Platform.headless().pictures
 
-    private func picture(_ bytes: [UInt8], space: PlatformColorSpace = .sRGB) throws -> PlatformPicture {
-        let pixels = PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: space)
-        return pictures.picture(try XCTUnwrap(PlatformImage(width: bytes.count / 4, height: 1, pixels: pixels)))
-    }
-
-    private func render(_ picture: PlatformPicture, linear: Bool = false) throws -> [UInt8] {
-        let image = try XCTUnwrap(pictures.renderer(managesColor: linear).image(picture, in: picture.extent))
-        return Array(try XCTUnwrap(image.pixels).premultipliedRGBA)
-    }
-
     private func ramp(_ start: Int, _ end: Int) throws -> PlatformPicture {
-        try picture((0 ... 255).flatMap { index -> [UInt8] in
+        try pictures.testPicture((0 ... 255).flatMap { index -> [UInt8] in
             let value = UInt8(start + (end - start) * index / 255)
             return [value, value, value, 255]
         })
@@ -25,7 +15,7 @@ final class PortablePictureEnhancementTests: XCTestCase {
     func testEnhanceLiftsDimFramesAndExpandsContrast() throws {
         let still = try ramp(15, 78)
         let enhancer = try XCTUnwrap(still.enhancer())
-        let result = try render(enhancer.enhance(still))
+        let result = try Array(pictures.renderedData(enhancer.enhance(still)))
         let gray = stride(from: 0, to: result.count, by: 4).map { result[$0] }
         XCTAssertEqual(gray.sorted(), gray)
         XCTAssertGreaterThan(Int(gray[255]) - Int(gray[0]), 90)
@@ -41,30 +31,30 @@ final class PortablePictureEnhancementTests: XCTestCase {
         let reference = try ramp(0, 80)
         let correction = try XCTUnwrap(reference.enhancer())
         let other = try XCTUnwrap(ramp(149, 243).enhancer())
-        let first = try picture([48, 48, 48, 255, 24, 24, 24, 128])
-        let second = try picture([48, 48, 48, 255, 225, 225, 225, 255])
+        let first = try pictures.testPicture([48, 48, 48, 255, 24, 24, 24, 128])
+        let second = try pictures.testPicture([48, 48, 48, 255, 225, 225, 225, 255])
             .transformed(by: AffineTransform(translationByX: -35, byY: 10))
         let adjusted = correction.enhance(second)
         XCTAssertEqual(adjusted.extent, second.extent)
-        let full = try render(adjusted)
-        XCTAssertEqual(full[0], try render(correction.enhance(first))[0])
-        XCTAssertNotEqual(full, try render(other.enhance(second)))
-        let half = try render(second.applying(.dissolve(adjusted, amount: 0.5)))
+        let full = try Array(pictures.renderedData(adjusted))
+        XCTAssertEqual(full[0], try Array(pictures.renderedData(correction.enhance(first)))[0])
+        XCTAssertNotEqual(full, try Array(pictures.renderedData(other.enhance(second))))
+        let half = try Array(pictures.renderedData(second.applying(.dissolve(adjusted, amount: 0.5))))
         XCTAssertLessThanOrEqual(abs(2 * Int(half[0]) - 48 - Int(full[0])), 1)
-        XCTAssertEqual(try render(adjusted), full)
+        XCTAssertEqual(try Array(pictures.renderedData(adjusted)), full)
     }
 
     func testToneAndShadowLevelsAgainstCoreImage() throws {
         func check(_ input: PlatformPicture, samples: [Int]) throws {
             let enhancer = try XCTUnwrap(input.enhancer())
-            let result = try render(enhancer.enhance(input))
+            let result = try Array(pictures.renderedData(enhancer.enhance(input)))
             for (x, expected) in zip([0, 32, 64, 128, 192, 224, 255], samples) {
                 XCTAssertEqual(Int(result[4 * x]), expected, accuracy: 6, "sample \(x)")
             }
         }
         try check(ramp(0, 255), samples: [0, 61, 103, 165, 213, 236, 255])
         try check(ramp(15, 78), samples: [43, 66, 92, 132, 162, 174, 184])
-        let steps = try picture((0 ..< 256).flatMap { i -> [UInt8] in
+        let steps = try pictures.testPicture((0 ..< 256).flatMap { i -> [UInt8] in
             let value = UInt8(48 + (i / 64) * 32)
             return [value, value, value, 255]
         })
@@ -75,10 +65,10 @@ final class PortablePictureEnhancementTests: XCTestCase {
         let first = try ramp(15, 78)
         let adjustment = try XCTUnwrap(first.enhancer())
         let bytes: [UInt8] = [0, 0, 0, 0, 8, 24, 16, 32, 32, 96, 64, 128, 64, 191, 128, 255]
-        let frame = try picture(bytes)
+        let frame = try pictures.testPicture(bytes)
         let result = adjustment.enhance(frame)
         for linear in [false, true] {
-            let pixels = try render(result, linear: linear)
+            let pixels = try Array(pictures.renderedData(result, linear: linear))
             XCTAssertNotEqual(pixels, bytes)
             for i in stride(from: 0, to: bytes.count, by: 4) {
                 XCTAssertEqual(pixels[i + 3], bytes[i + 3])
@@ -117,8 +107,8 @@ final class PortablePictureEnhancementTests: XCTestCase {
         let large = gradient.cropped(to: CGRect(x: 0, y: -10, width: 100000, height: 2))
         let correction = try XCTUnwrap(large.enhancer())
         XCTAssertEqual(correction.enhance(large).extent, large.extent)
-        XCTAssertNil(try picture([0, 0, 0, 0]).enhancer())
-        XCTAssertNil(try picture([32, 44, 2, 255], space: .named("Unsupported")).enhancer())
+        XCTAssertNil(try pictures.testPicture([0, 0, 0, 0]).enhancer())
+        XCTAssertNil(try pictures.testPicture([32, 44, 2, 255], colorSpace: .named("Unsupported")).enhancer())
         XCTAssertNil(try ramp(0, 255).applying(.blur(sigma: .nan)).enhancer())
     }
 }
