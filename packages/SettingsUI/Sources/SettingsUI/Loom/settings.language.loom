@@ -26,6 +26,10 @@ state applied = nil
 state removing = ""
 state menuIgnored = nil
 state mark = nil
+state listTimedOut = false from ui.after(listLoadDelay())
+
+func hasPacks() = count(data.official) > 0 || count(data.saved) > 0
+func listLoadDelay() = hasPacks() ? 0 : 20
 
 func matches(pack, typed) = names.fits(pack.title + "\n" + pack.localized, typed)
 func found(list) {
@@ -210,7 +214,7 @@ component PackRow(pack, current, loading, layout, saved = false) {
 FillScreen {
     let layout = languagePackLayout == 1 ? ["nativeFirst": true, "height": 56, "extraInset": 9, "skip": 2, "separators": false] : nil
     let current = currentPack()
-    let ready = count(data.official) > 0 || count(data.saved) > 0
+    let ready = hasPacks()
     let official = found(packs.official)
     let saved = packs.saved
     let matchingSaved = found(saved)
@@ -274,6 +278,7 @@ FillScreen {
     }
     if !ready {
         Spacer().frame(height: 50)
-        LoadingState()
+        EmptyState(text: l10n("Login.ConnectionError.Info"), header: l10n("Login.ConnectionError.Header"), loading: !listTimedOut)
+            .id(listTimedOut ? "language-list-error" : "language-list-loading")
     }
 }
