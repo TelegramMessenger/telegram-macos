@@ -3,7 +3,6 @@ import ChatListUI
 import GalleryUI
 import InputDataUI
 import LockdownDialogs
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

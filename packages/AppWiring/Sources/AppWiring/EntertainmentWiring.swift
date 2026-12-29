@@ -4,7 +4,6 @@ import EntertainmentUI
 import FeatureNavigation
 import Foundation
 import InputDataUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -27,7 +26,7 @@ public final class AppEmojiPicker: EmojiPicker {
     public init?(
         _ context: any AccountContextProtocol,
         mode: EmojiesControllerMode = .emoji,
-        peerId: PeerId? = nil,
+        peerId: EnginePeer.Id? = nil,
         selected: [Int64] = [],
         presentation: TelegramPresentationTheme? = nil,
         ignorePremium: Bool = false,

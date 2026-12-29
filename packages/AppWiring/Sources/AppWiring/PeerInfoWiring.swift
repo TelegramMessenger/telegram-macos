@@ -11,7 +11,6 @@ import InviteLinksUI
 import PeerInfoUI
 import PeerMediaUI
 import PlatformServices
-import Postbox
 import StarsUI
 import StoriesUI
 import StatisticsUI
@@ -42,7 +41,7 @@ public extension AppHooks {
     }
 
     private static func installFragments() {
-        var loading = Set<PeerId>()
+        var loading = Set<EnginePeer.Id>()
         register(.peerInfoOpenFragment, or: ()) { context, input in
             let peerId = input.0
             guard loading.insert(peerId).inserted else { return }
@@ -73,12 +72,12 @@ public extension AppHooks {
     }
 }
 
-public func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?) {
+public func openVoiceChat(context: any AccountContextProtocol, peerId: EnginePeer.Id, current: CachedChannelData.ActiveCall?, callJoinPeerId: EnginePeer.Id?) {
     guard let activeCall = current else {
         createVoiceChat(context: context, peerId: peerId, canBeScheduled: true)
         return
     }
-    let join: (PeerId, Date?, Bool) -> Void = { joinAs, _, _ in
+    let join: (EnginePeer.Id, Date?, Bool) -> Void = { joinAs, _, _ in
         _ = requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: activeCall, initialInfo: nil, joinHash: nil, reference: nil).start()
     }
     if let callJoinPeerId {
@@ -86,6 +85,6 @@ public func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, c
     } else { selectGroupCallJoiner(context: context, peerId: peerId, completion: join, waiting: peerInfoActionWait(link: true) ?? ambientInlineWait(context.window, bound: true)) }
 }
 
-func pushProfile<Context: AccountContextProtocol>(_ context: Context, _ peerId: PeerId, from screen: LoomScreenController? = nil, thread: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, media: PeerMediaCollectionMode? = nil, album: Int32? = nil, reaction: MessageId? = nil, editing: Bool = false, origin: AnalyticsContext? = nil) {
+func pushProfile<Context: AccountContextProtocol>(_ context: Context, _ peerId: EnginePeer.Id, from screen: LoomScreenController? = nil, thread: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, media: PeerMediaCollectionMode? = nil, album: Int32? = nil, reaction: EngineMessage.Id? = nil, editing: Bool = false, origin: AnalyticsContext? = nil) {
     PeerInfoSession.push(navigation: screen?.navigationController ?? context.bindings.rootNavigation(), context: context, peerId: peerId, threadInfo: thread, stories: stories, source: reaction.map { .reaction($0) } ?? .none, mediaMode: media, albumId: album, initialState: editing ? .Edit : .Normal, analyticsContext: origin)
 }

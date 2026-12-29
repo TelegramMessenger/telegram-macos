@@ -4,7 +4,6 @@ import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import SettingsUI
 import StarsUI
 import SwiftSignalKit
@@ -25,7 +24,7 @@ final class SettingsWiringTests: WiringTestCase {
 
     func testAnAvatarFindsItsPersonWithoutThePageHandingItOver() throws {
         AppHooks.installAvatars()
-        let context = try account(), id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
+        let context = try account(), id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
         let person = TelegramUser(id: id, accessHash: nil, firstName: "Ada", lastName: "Lovelace", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let stored = expectation(description: "stored")
         _ = context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [person]) { $1 } }.start(completed: { stored.fulfill() })
