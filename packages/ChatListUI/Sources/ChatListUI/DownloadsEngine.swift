@@ -18,10 +18,9 @@ extension TelegramEngine {
         recentDownloadItems(postbox: account.postbox)
     }
 
-    func downloadMessages(_ ids: Set<MessageId>) -> Signal<[MessageId: Message], NoError> {
+    func downloadMessages(_ ids: Set<MessageId>) -> Signal<[MessageId: EngineMessage], NoError> {
         guard !ids.isEmpty else { return .single([:]) }
-        let key: PostboxViewKey = .messages(ids)
-        return account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? MessagesView)?.messages ?? [:] }
+        return data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:)))) |> map { $0.compactMapValues { $0 } }
     }
 
     func recentDownloadMessages() -> Signal<[Message], NoError> {
@@ -34,8 +33,8 @@ extension TelegramEngine {
             return (id, entry.resourceReference.resource.id)
         }
         guard !messageEntries.isEmpty else { return .single([]) }
-        return account.postbox.transaction { transaction in
-            messageEntries.compactMap { transaction.getMessage($0.id)?.selectDownloadMedia(resourceId: $0.resourceId) }
+        return data.get(EngineDataMap(messageEntries.map { TelegramEngine.EngineData.Item.Messages.Message(id: $0.id) })) |> map { messages in
+            messageEntries.compactMap { (messages[$0.id] ?? nil)?._asMessage().selectDownloadMedia(resourceId: $0.resourceId) }
         }
     }
 
