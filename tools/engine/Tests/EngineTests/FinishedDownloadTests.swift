@@ -4,7 +4,7 @@ import SwiftSignalKit
 @testable import Postbox
 import XCTest
 
-private struct Small: CachedMediaResourceRepresentation { let uniqueId = "small", keepDuration = CachedMediaRepresentationKeepDuration.general; func isEqual(to: CachedMediaResourceRepresentation) -> Bool { to is Small } }
+struct Small: CachedMediaResourceRepresentation { let uniqueId = "small", keepDuration = CachedMediaRepresentationKeepDuration.general; func isEqual(to: CachedMediaResourceRepresentation) -> Bool { to is Small } }
 
 private final class PictureResource: MediaResource {
     let id: MediaResourceId

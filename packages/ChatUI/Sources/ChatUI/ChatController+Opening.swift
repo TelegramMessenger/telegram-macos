@@ -105,7 +105,7 @@ extension ChatController {
             else { navigation.push(page, chat.animated, style: chat.style, while: chat.canPresent ?? { true }) }
             chat.opened(page)
         }
-        var peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: location.peerId)) |> take(1) |> deliverOnMainQueue
+        var peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: location.peerId)) |> take(1) |> deliverOnMainQueue
         if let analyticsContext { peer = analyticsContext.preservingPresentation(peer) }
         _ = peer.start(next: { peer in
             defer {
