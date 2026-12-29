@@ -1173,7 +1173,7 @@ component NftValueValuationHeader(data, money) {
 }
 component SelfAuctionAvailabilityBar(sold, fraction, left, spans) {
     let fill = str(fraction * 100) + "%"
-    let right = sold > 0 ? l10n("Star.Auction.SendPreview.Sold_other", sold) : ""
+    let right = sold > 0 ? replace(l10n("Star.Auction.SendPreview.Sold_other", sold), str(sold), formatNumber(sold)) : ""
     ZStack {
         HStack(spacing: 0) {
             Surface(role: .accent, shape: .rectangle) {}.frame(width: fill, height: 30)
