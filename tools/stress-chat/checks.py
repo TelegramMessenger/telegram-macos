@@ -234,10 +234,13 @@ def view_media(d, kind, number):
     while True:
         view = d.viewer()
         if view and gallery(view):
-            break
-        require(time.monotonic() < until, f"no {kind} gallery")
+            caption = view.find("captionScroll")
+            correct = caption and any(e.text == f"Probe {number}" for e in view.children(caption))
+            if correct or time.monotonic() >= until:
+                break
+        else:
+            require(time.monotonic() < until, f"no {kind} gallery")
         d.wait(.15)
-    correct = any(e.text == f"Probe {number}" for e in view.shown)
     d.close_viewer()
     until = time.monotonic() + 3
     while True:
