@@ -1,10 +1,12 @@
 import amounts from "telegram:amounts"
+import counts from "telegram:counts"
 state output = nil
 
 func alert(text) = ["title": nil, "text": text, "ok": l10n("Modal.OK"), "single": true]
 
 func captionLimit(input) {
-    let message = l10nPlural("Chat.Input.Error.MessageTooLong", input.length - input.limit)
+    let extra = input.length - input.limit
+    let message = counts.grouped(l10nPlural("Chat.Input.Error.MessageTooLong", extra), extra)
     return input.premium || input.premiumBlocked ? alert(message) : [
         "title": nil, "text": message, "ok": l10n("Alert.OK"), "third": l10n("Premium.GetPremium.Double")
     ]

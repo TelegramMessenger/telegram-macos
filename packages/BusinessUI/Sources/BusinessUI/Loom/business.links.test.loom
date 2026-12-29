@@ -14,3 +14,8 @@ test "the question before a link is deleted has a delete button" {
     handle("linkAction", args: [["action": "delete", "link": "a"]])
     expectCall("ui.confirm", args: ["removeConfirmed", nil, "Are you sure you want to delete this link?", "Delete", true])
 }
+
+test "clicks are counted with a separator" {
+    set(links: ["ready": true, "limit": 5, "items": [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 1234]]])
+    expect(element("clicks:a").text == "1,234 clicks")
+}

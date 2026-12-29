@@ -1,4 +1,5 @@
 import dates from "telegram:dates"
+import counts from "telegram:counts"
 import "./chat.menu.shared.loom"
 state items = []
 
@@ -233,7 +234,7 @@ func forwardItem(m) {
 
 func secondBlock(m) = present([
     m.thread != nil && m.mode != "scheduled"
-        ? entry(m.thread.comments ? l10n("Message.Context.ViewComments_other", m.thread.count) : l10n("Message.Context.ViewReplies_other", m.thread.count), "menu_view_replies", "viewReplies") : nil,
+        ? entry(counts.grouped(l10n(m.thread.comments ? "Message.Context.ViewComments_other" : "Message.Context.ViewReplies_other", m.thread.count), m.thread.count), "menu_view_replies", "viewReplies") : nil,
     m.canEdit && !service(m) ? editItem(m) : nil,
     m.addTask && !m.scheduled ? [...entry(l10n("Chat.ContextMenu.AddTask"), "menu_add", "addTask"), "lock": !m.premium] : nil,
     pinItem(m),
