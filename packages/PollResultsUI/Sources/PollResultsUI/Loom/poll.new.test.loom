@@ -148,6 +148,50 @@ test "pre-send rewrite state machine handles replacement, second tap cancel and 
     expectCall("messages.sendPoll", count: 2)
 }
 
+test "switching duration off keeps the timer and hidden results out of the send" {
+    scenario("tall")
+    handle("fieldInput", args: ["question", "When?", []])
+    handle("fieldInput", args: ["opt_2", "Today", []])
+    handle("toggleLimitDuration")
+    expect(pollDraft().deadlineTimeout == nil && pollDraft().deadlineDate == nil)
+    expect(!pollDraft().hideResults)
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", args: [pollDraft()], count: 1)
+    handle("toggleLimitDuration")
+    expect(pollDraft().deadlineTimeout == 3600 && pollDraft().hideResults)
+}
+
+test "a custom deadline survives the switch and never falls back to a preset" {
+    scenario("tall")
+    handle("customDeadlinePicked", args: [1700000000])
+    handle("toggleLimitDuration")
+    expect(pollDraft().deadlineDate == nil && !pollDraft().hideResults)
+    handle("toggleLimitDuration")
+    expect(pollDraft().deadlineDate == 1700000000 && pollDraft().deadlineTimeout == nil)
+    expect(pollDraft().hideResults)
+}
+
+test "a disabled country limit sends no country codes and keeps the selection" {
+    scenario("channelQuiz")
+    handle("toggleLimitByCountry")
+    expect(pollDraft().countries == [])
+    handle("primary")
+    handle("primary")
+    expectCall("messages.sendPoll", args: [pollDraft()], count: 1)
+    handle("toggleLimitByCountry")
+    expect(pollDraft().countries == ["AE"])
+}
+
+test "a saved quiz answer belongs only to a quiz draft" {
+    scenario("channelQuiz")
+    set(mode: "multiple")
+    expect(!pollDraft().options[0].selected)
+    expect(state("options")[0].selected)
+    set(mode: "quiz")
+    expect(pollDraft().options[0].selected)
+}
+
 test "setting rows switch their options" {
     scenario("tall")
     tap("allowRevoting")
