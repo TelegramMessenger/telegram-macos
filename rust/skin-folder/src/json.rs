@@ -65,9 +65,13 @@ pub fn parse(input: &str) -> Option<Object<'_>> {
             .collect::<Result<String, _>>()
             .ok()?
         };
-        return owned(read(&text)?).object();
+        return owned(read(&text, Numbers::Any)?).object();
     }
-    read(input)?.object()
+    read(input, Numbers::Any)?.object()
+}
+
+pub fn parse_integers(input: &str) -> Option<Object<'_>> {
+    read(input, Numbers::Integers)?.object()
 }
 
 fn owned(value: Value<'_>) -> Value<'static> {
@@ -79,8 +83,13 @@ fn owned(value: Value<'_>) -> Value<'static> {
     }
 }
 
-fn read(input: &str) -> Option<Value<'_>> {
-    let mut reader = Reader(input.strip_prefix('\u{feff}').unwrap_or(input));
+enum Numbers {
+    Any,
+    Integers,
+}
+
+fn read(input: &str, numbers: Numbers) -> Option<Value<'_>> {
+    let mut reader = Reader(input.strip_prefix('\u{feff}').unwrap_or(input), numbers);
     let value = reader.value(0)?;
     reader.space();
     reader.0.is_empty().then_some(value)
@@ -105,7 +114,7 @@ pub fn string_mark(bytes: &[u8], slash: bool) -> Option<usize> {
     tail.iter().position(|&b| b < 32 || b == b'"' || b == b'\\' || slash && b == b'/').map(|i| words.len() * 8 + i)
 }
 
-struct Reader<'a>(&'a str);
+struct Reader<'a>(&'a str, Numbers);
 
 impl<'a> Reader<'a> {
     fn take(&mut self, prefix: &str) -> bool {
@@ -237,6 +246,9 @@ impl<'a> Reader<'a> {
         let negative = self.take("-");
         let whole = self.digits()?;
         if whole.len() > 1 && whole.starts_with('0') {
+            return None;
+        }
+        if matches!(self.1, Numbers::Integers) && self.0.starts_with(['.', 'e', 'E']) {
             return None;
         }
         let fraction = if self.take(".") { self.digits()? } else { "" };

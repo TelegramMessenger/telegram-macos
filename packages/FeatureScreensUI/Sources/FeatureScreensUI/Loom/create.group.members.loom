@@ -90,6 +90,7 @@ on searchChanged(text) {
 }
 
 on togglePeer(peerId) {
+    if (list.facts.request ?? list.query ?? "") != usernames.searched(query) { return }
     highlighted = ""
     let change = togglePeerResult(list.items, selected, selectedMap, peerId, effectiveLimit())
     if change.status == "limit" {

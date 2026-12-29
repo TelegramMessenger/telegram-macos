@@ -13,8 +13,10 @@ state nextOffset = nil
 state loading = true
 state failed = false
 state removing = []
+state removedDuringLoad = []
 
 func load(more) {
+    removedDuringLoad = []
     attempt += 1
     loading = true
     request = ["query": trim(query), "offset": more ? nextOffset : "", "attempt": attempt]
@@ -23,8 +25,14 @@ func load(more) {
 on change(slot) {
     if slot == "page" && page != nil && page.attempt == request.attempt {
         loading = false
+        if page.failed && request.offset != "" {
+            nextOffset = request.offset
+            ui.info(l10n("News.Controller.LoadFailed"))
+            return
+        }
         failed = page.failed
-        items = request.offset == "" ? page.items : items + page.items
+        let incoming = filter(page.items, item => !contains(removedDuringLoad, item.peerId))
+        items = request.offset == "" ? incoming : items + incoming
         nextOffset = page.nextOffset
     }
 }
@@ -39,6 +47,7 @@ on unhide(peerId) {
     removing = removing + [peerId]
     try {
         await newsSettings.setChannelHidden(peerId, false)
+        removedDuringLoad = removedDuringLoad + [peerId]
         items = filter(items, i => i.peerId != peerId)
     } catch err {
         if err != "cancelled" { ui.info(err == "limit" ? l10n("News.Settings.HideLimit") : l10n("UnknownError")) }

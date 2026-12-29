@@ -35,6 +35,7 @@ func title(id) = id == "photos" ? l10n("StorageUsage.Category.Photos") : id == "
 func tint(id) = id == "photos" ? "#5ac8fa" : id == "videos" ? "#3478f6" : id == "files" ? "#34c759" : id == "music" ? "#ff2d55" : id == "other" ? "#c4c4c6" : id == "stickers" ? "#5856d6" : id == "avatars" ? "#af52de" : id == "misc" ? "#ff9500" : "#3478f6"
 
 func sizeText(b) = sizes.decimal(b)
+func cacheState() = data.cleared ? "cleared" : data.hasStats && data.total > 0 ? "used" : "empty"
 func bytes(id) = first(data.categories, c => c.id == id).bytes ?? 0
 func others() = count(data.categories) - min(4, count(data.categories)) > 1 ? map(slice(sortBy(data.categories, c => c.bytes), 0, 3), "id") : []
 func otherBytes(o) = sum(filter(data.categories, c => contains(o, c.id)), "bytes")
@@ -306,9 +307,10 @@ ZStack(alignment: .bottom) {
                 let sizes = map(keys, k => pieSize(k, o))
                 let used = sum(sizes)
                 let u = usage()
+                let cache = cacheState()
                 SettingsColumn {
                     SectionGap()
-                    if data.hasStats && !data.cleared && data.total > 0 {
+                    if cache == "used" {
                         ZStack {
                             if data.avatar != "" { Avatar(image: data.avatar, size: 70) }
                             UsagePie(items: pieItems(keys, sizes, used, rows), text: pieText(used)).fillWidth()
@@ -340,7 +342,7 @@ ZStack(alignment: .bottom) {
                             Footer(text: l10n("StorageUsage.CategoryText"))
                             SectionGap()
                         }
-                    } else {
+                    } else if cache == "cleared" {
                         ZStack {
                             Surface(role: .success, shape: .capsule) {}.frame(width: 95, height: 95).transition(.bounce)
                             Icon(name: "icon.networkUsage.clearedCheck").frame(width: 100, height: 100).transition(.bounce)
@@ -350,6 +352,9 @@ ZStack(alignment: .bottom) {
                         } else {
                             UsageHeader(header: l10n("StorageUsage.Cleared"), text: l10n("StorageUsage.Cleared.Info"), progress: 0, width: width)
                         }
+                        SectionGap()
+                    } else {
+                        Label(text: sizeText(0), role: .heading).textAlign(.center).frame(height: 100).fillWidth()
                         SectionGap()
                     }
                     if data.peer == "" {

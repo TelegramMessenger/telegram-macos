@@ -155,3 +155,12 @@ test "retention menus mark only the current duration for their chat type" {
 test "the share of a category takes the decimal mark of the region" {
     expect(percentText(1, 8) == replace("12.5%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) && percentText(1, 10000) == replace("<0.1%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
 }
+
+test "an empty cache shows zero bytes until a full clear" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 0])
+    expect(cacheState() == "empty")
+    set(data: [...data, "total": 1024])
+    expect(cacheState() == "used")
+    set(data: [...data, "cleared": true])
+    expect(cacheState() == "cleared")
+}

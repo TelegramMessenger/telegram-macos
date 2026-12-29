@@ -92,7 +92,10 @@ on open(id) {
         ui.publish(id)
     }
 }
-on recipientUnavailable() { confirming = false }
+on recipientUnavailable() {
+    confirming = false
+    ui.info(l10n("UnknownError"))
+}
 on reappear() { confirming = false }
 on transferAccepted() { ui.done() }
 
@@ -171,4 +174,4 @@ FillScreen(bottom: 20) {
             }
         }
     }
-}
+}.onChange(of: query) { mark = nil }
