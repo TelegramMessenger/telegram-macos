@@ -32,7 +32,6 @@ import usernames from "telegram:usernames"
 import actions from "./sidebar.folder.actions.loom"
 import timer from "telegram:timer"
 import nameMark from "telegram:peerStatus"
-import casing from "telegram:casing"
 
 let recipientHeight = 49
 state modalSize = nil
@@ -563,8 +562,8 @@ component ShareListRow(row, metrics = nil) {
     if row.kind == "separator" {
         Surface(role: .surface) {
             HStack(spacing: 0) {
-                let title = row.section == "popular" ? casing.capitals(l10n("Search.Separator.Popular"), appLocale.language)
-                    : row.section == "recent" ? casing.capitals(l10n("Search.Separator.Recent"), appLocale.language) : row.title
+                let title = row.section == "popular" ? capitals(l10n("Search.Separator.Popular"), appLocale.language)
+                    : row.section == "recent" ? capitals(l10n("Search.Separator.Recent"), appLocale.language) : row.title
                 Label(text: title, role: .callout, tone: .secondary).lineLimit(1)
                 Spacer()
             }.pixelCenter().padding(h: 10).frame(height: 20).fillWidth()

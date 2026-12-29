@@ -16,7 +16,6 @@ import scroll
 import "./peermedia.window.loom"
 import entities from "telegram:entities"
 import "./peermedia.track.loom"
-import casing from "telegram:casing"
 
 state session = ""
 state appLocale = nil from app.locale()
@@ -408,7 +407,7 @@ ScrollView {
         List(spacing: 0) {
             for row in listRows(data.rows) key row.id {
                 if row.kind == "date" {
-                    MediaMonthHeader(text: casing.capitals(sectionTitle(row), data.locale ?? appLocale.language), ink: sectionInk(), fill: data.tinted == true ? "clear" : "background@0.8", tinted: data.tinted == true).id(row.id).sticky("fixed")
+                    MediaMonthHeader(text: sectionTitle(row), ink: sectionInk(), fill: data.tinted == true ? "clear" : "background@0.8", tinted: data.tinted == true, language: data.locale ?? appLocale.language ?? "").id(row.id).sticky("fixed")
                 } else {
                     if row.kind == "unsupported" { Surface(role: "plain") {}.frame(height: 1).fillWidth().id(row.id) }
                     else {

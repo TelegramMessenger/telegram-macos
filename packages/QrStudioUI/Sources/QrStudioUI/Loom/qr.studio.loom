@@ -18,7 +18,6 @@ import peers
 import gifts
 import navigate
 import text
-import casing from "telegram:casing"
 
 state modalSize = nil
 state sharePeer = ""
@@ -962,7 +961,7 @@ QrStudioCanvas(color: data.baseColor) {
                                 Spacer().frame(height: 18)
                             }
                             if count(paletteRows) > 0 {
-                                TintedLabel(text: casing.capitals(l10n("QrStudio.ColorsTabView.Title"), appLocale.language), font: 13, ink: panelSecondary(), weight: "semibold")
+                                TintedLabel(text: capitals(l10n("QrStudio.ColorsTabView.Title"), appLocale.language), font: 13, ink: panelSecondary(), weight: "semibold")
                                     .lineLimit(1)
                                     .textAlign(.center)
                                     .frame(height: 17)
@@ -1050,7 +1049,7 @@ QrStudioCanvas(color: data.baseColor) {
                         ScrollView {
                             VStack(spacing: 0, alignment: .center) {
                                 Spacer().frame(height: 16)
-                                TintedLabel(text: casing.capitals(l10n("QrStudio.GiftsTabView.Title"), appLocale.language), font: 13, ink: panelSecondary(), weight: "semibold")
+                                TintedLabel(text: capitals(l10n("QrStudio.GiftsTabView.Title"), appLocale.language), font: 13, ink: panelSecondary(), weight: "semibold")
                                     .lineLimit(1)
                                     .textAlign(.center)
                                     .frame(height: 17)

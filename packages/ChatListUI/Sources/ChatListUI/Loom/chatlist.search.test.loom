@@ -190,6 +190,8 @@ test "cyrillic keyboard transform and arabic queries match community peers and f
     expect(contains(element(state("results")[0].id).text, "TOPICS"))
     set(appLocale: ["language": "tr"])
     expect(contains(element(state("results")[0].id).text, "TOPİCS"))
+    set(appLocale: ["language": "az-raw"])
+    expect(contains(element(state("results")[0].id).text, "TOPİCS"))
 }
 
 test "listType filters local peers to channels or webApp bots" {

@@ -22,7 +22,6 @@ import "./chatlist.saved-peer.view.loom"
 import "./chatlist.shared.loom"
 import rowMenus from "./chatlist.row-menu.loom"
 import counts from "telegram:counts"
-import casing from "telegram:casing"
 
 state data = ["ready": false, "items": []] from chats.communityDialogs()
 state title = ""
@@ -431,15 +430,15 @@ VStack(spacing: 0) {
                         let inviteOnly = ordered(sections.inviteOnly ?? [])
                         if isAdmin() && pendingRequests() > 0 { PendingRow() }
                         if count(here) > 0 {
-                            SectionTitle(variant: .band, title: casing.capitals(l10n("CommunityList.SectionJoined"), appLocale.language))
+                            SectionTitle(variant: .band, title: capitals(l10n("CommunityList.SectionJoined"), appLocale.language))
                             for chat in here key chat.id { PreviewChat(chat: chat) }
                         }
                         if count(readable) > 0 {
-                            SectionTitle(variant: .band, title: casing.capitals(l10n("CommunityList.SectionVisible"), appLocale.language))
+                            SectionTitle(variant: .band, title: capitals(l10n("CommunityList.SectionVisible"), appLocale.language))
                             for chat in readable key chat.id { PreviewChat(chat: chat) }
                         }
                         if count(inviteOnly) > 0 {
-                            SectionTitle(variant: .band, title: casing.capitals(l10n("CommunityList.SectionRequestable"), appLocale.language))
+                            SectionTitle(variant: .band, title: capitals(l10n("CommunityList.SectionRequestable"), appLocale.language))
                             for chat in inviteOnly key chat.id { RequestableChat(chat: chat) }
                         }
                     }

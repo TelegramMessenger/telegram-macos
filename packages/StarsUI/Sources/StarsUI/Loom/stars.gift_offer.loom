@@ -20,7 +20,6 @@ import ui
 import amounts from "telegram:amounts"
 import "./stars.amounts.loom"
 import timer from "telegram:timer"
-import casing from "telegram:casing"
 
 state currency = "XTR"
 state restrictsTrading = false
@@ -208,7 +207,7 @@ Screen {
         }.justify(.center).pixelCenter("round").fillWidth().busy(sending)
     }
     Spacer().frame(height: 10)
-    Header(text: currency == "TON" ? casing.capitals(l10n("StarGift.OnchainOffer.GramsToOffer"), appLocale.language) : l10n("StarGift.Offer.StarsToOffer")).id("amountHeader")
+    Header(text: currency == "TON" ? capitals(l10n("StarGift.OnchainOffer.GramsToOffer"), appLocale.language) : l10n("StarGift.Offer.StarsToOffer")).id("amountHeader")
     GiftOfferAmountFrame {
         let value = amount(amountText, currency) ?? 0
         let estimate = fiatEstimate(units(value, currency), rate(currency))

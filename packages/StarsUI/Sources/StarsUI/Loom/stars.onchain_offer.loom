@@ -12,7 +12,6 @@ import app
 import payments
 import ui
 import amounts from "telegram:amounts"
-import casing from "telegram:casing"
 
 state giftTitle = ""
 state giftNumber = 0
@@ -156,7 +155,7 @@ ScrollPage {
         let insufficient = balance == nil || amount == nil ? false : amount > balance
         let invalid = amountText != "" && amount == nil
         Spacer().frame(height: 14)
-        Header(text: casing.capitals(l10n("StarGift.OnchainOffer.GramsToOffer"), appLocale.language))
+        Header(text: capitals(l10n("StarGift.OnchainOffer.GramsToOffer"), appLocale.language))
         Card(trailing: 0) {
             HStack(spacing: 0) {
                 ZStack {
