@@ -525,7 +525,7 @@ public final class SpeechModels: @unchecked Sendable {
                 savePreferences()
             }
             refreshRequested = refreshRequested || wasRefreshing
-            preferenceDisposable.set(automaticDownloadSettings(postbox: account.postbox).start(next: { [weak self, weak account] settings in
+            preferenceDisposable.set(automaticDownloadSettings(engine: TelegramEngine(account: account)).start(next: { [weak self, weak account] settings in
                 self?.queue.async { [weak self, weak account] in
                     guard let self = self, let account = account, self.account === account else { return }
                     self.downloadEnabled = settings.automaticDownload

@@ -349,7 +349,7 @@ final class NewsRowImages: LoomLayeredImageSource {
         if downloadSettingsAccount != account.id {
             downloadSettingsAccount = account.id
             downloadSettings = nil
-            downloadSettingsDisposable.set((automaticDownloadSettings(postbox: account.postbox) |> deliverOnMainQueue).startStrict(next: { [weak self] settings in
+            downloadSettingsDisposable.set((automaticDownloadSettings(engine: TelegramEngine(account: account)) |> deliverOnMainQueue).startStrict(next: { [weak self] settings in
                 self?.downloadSettings = settings
                 self?.pumpPrefixes()
             }))

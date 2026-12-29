@@ -543,7 +543,7 @@ private func localAgentSetChatTranslation(_ context: any AccountContextProtocol,
 }
 
 private func localAgentAutoDownload(_ context: any AccountContextProtocol) -> Signal<[String: Any], NoError> {
-    return (automaticDownloadSettings(postbox: context.account.postbox) |> take(1)) |> map { settings -> [String: Any] in
+    return (automaticDownloadSettings(engine: context.engine) |> take(1)) |> map { settings -> [String: Any] in
         func rule(_ peers: AutomaticMediaDownloadCategoryPeers, sized: Bool) -> [String: Any] {
             var object: [String: Any] = ["private": peers.privateChats, "groups": peers.groupChats, "channels": peers.channels]
             if sized, let size = peers.fileSize { object["max_mb"] = Int(size) / (1024 * 1024) }
@@ -554,7 +554,7 @@ private func localAgentAutoDownload(_ context: any AccountContextProtocol) -> Si
 }
 
 private func localAgentSetAutoDownload(_ context: any AccountContextProtocol, enabled: Bool?, rules: [LocalAgentAutoDownloadRule]) -> Signal<Void, NoError> {
-    return updateMediaDownloadSettingsInteractively(postbox: context.account.postbox) { settings in
+    return updateMediaDownloadSettingsInteractively(engine: context.engine) { settings in
         var categories = settings.categories
         for rule in rules {
             func apply(_ peers: AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategoryPeers {

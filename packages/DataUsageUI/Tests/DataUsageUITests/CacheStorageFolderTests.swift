@@ -64,14 +64,24 @@ final class CacheStorageFolderTests: XCTestCase {
         XCTAssertEqual(try files(mediaBox), expected)
     }
 
-    func testAnAutoplaySettingIsKeptWithTheOthers() throws {
+    private func entries(_ key: ValueBoxKey, after changes: (TelegramEngine) -> [Signal<Void, NoError>]) throws -> [EnginePreferencesEntry?] {
         let engine = TelegramEngine(account: try OfflineAccount.open(at: folder.path).account), saved = expectation(description: "Settings saved")
-        let changes = updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.gifs, false) } |> mapToSignal { updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.videos, false) } }
-        let stored = changes |> mapToSignal { engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.autoplayMedia)) }
-        var entry: EnginePreferencesEntry?
-        _ = (stored |> deliverOnMainQueue).start(next: { entry = $0 }, completed: { saved.fulfill() })
+        let read = engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key))
+        var entries: [EnginePreferencesEntry?] = []
+        _ = (changes(engine).reduce(read |> map { [$0] }) { all, next in all |> mapToSignal { seen in next |> mapToSignal { read } |> map { seen + [$0] } } } |> deliverOnMainQueue).start(next: { entries = $0 }, completed: { saved.fulfill() })
         wait(for: [saved], timeout: 10)
-        XCTAssertEqual(entry, EnginePreferencesEntry(AutoplayMediaPreferences.defaultSettings.with(\.gifs, false).with(\.videos, false)))
+        return entries
+    }
+
+    func testAnAutoplaySettingIsKeptWithTheOthers() throws {
+        let entries = try entries(ApplicationSpecificPreferencesKeys.autoplayMedia) { engine in [updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.gifs, false) }, updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.videos, false) }] }
+        XCTAssertEqual(entries.last, EnginePreferencesEntry(AutoplayMediaPreferences.defaultSettings.with(\.gifs, false).with(\.videos, false)))
+    }
+
+    func testADownloadSettingStartsWithItsDefaultAndIsKeptWithTheOthers() throws {
+        let entries = try entries(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings) { engine in [updateMediaDownloadSettingsInteractively(engine: engine, { $0 }), updateMediaDownloadSettingsInteractively(engine: engine, { $0.with(\.automaticDownload, false) }), updateMediaDownloadSettingsInteractively(engine: engine, { $0.with(\.downloadFolder, "/Files") }), updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.gifs, false) }] }
+        let first = AutomaticMediaDownloadSettings.defaultSettings.with(\.automaticDownload, false), second = first.with(\.downloadFolder, "/Files")
+        XCTAssertEqual(entries, [nil, EnginePreferencesEntry(AutomaticMediaDownloadSettings.defaultSettings), EnginePreferencesEntry(first), EnginePreferencesEntry(second), EnginePreferencesEntry(second)])
     }
 
     func testTheMediaFoldersFollowTheSettingWhileTheAppRuns() throws {
