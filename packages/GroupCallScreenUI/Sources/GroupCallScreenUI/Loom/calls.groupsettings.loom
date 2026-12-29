@@ -39,7 +39,7 @@ state didFocus = false
 state inputLevel = 0 from calls.inputLevel(visible && call.ready && !call.isStream ? (microphone().id ?? "") : "")
 state title = ""
 state titleLoaded = false
-state titleEdited = false
+state titleBase = nil
 state recordName = ""
 state recordVideo = true
 state portrait = false
@@ -81,9 +81,10 @@ func deviceMenu(list) = [["title": l10n("CallSettings.Device.Default"), "id": ""
 
 on change(name) {
     if name == "call" {
-        if !titleLoaded && call.ready && call.title != nil {
+        if call.ready && (!titleLoaded || titleBase == nil || title == (call.title ?? "")) {
             titleLoaded = true
-            title = call.title
+            titleBase = nil
+            title = call.title ?? ""
         }
         if editingShortcut && (call.isStream || call.mode == "none") { emit("stopShortcut") }
         if presented && visible && !didFocus { emit("focusEmptyField") }
@@ -111,8 +112,9 @@ on focusEmptyField() {
 on input(id, text) {
     if id == "title" {
         titleLoaded = true
-        titleEdited = true
-        title = text
+        if titleBase == nil { titleBase = call.title ?? "" }
+        if text == titleBase || text == (call.title ?? "") { titleBase = nil }
+        title = titleBase == nil ? (call.title ?? "") : text
     }
 }
 
@@ -120,7 +122,7 @@ on willAppear() { visible = true }
 on willDisappear() {
     visible = false
     if editingShortcut { emit("stopShortcut") }
-    if titleEdited { calls.setGroupTitle(title, true) }
+    if titleBase != nil && call.canManage && title != (call.title ?? "") { calls.setGroupTitle(title, true) }
 }
 
 on primary() { ui.done() }
