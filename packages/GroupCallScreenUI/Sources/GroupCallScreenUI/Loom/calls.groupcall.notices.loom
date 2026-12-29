@@ -39,7 +39,7 @@ on addToGroup(name, group) {
 }
 
 on sendLinks() {
-    let answer = await ui.ask(["title": l10n("VoiceChat.Invite.Confirm.Header"), "text": l10n("VoiceChat.Invite.Confirm.Text"),
+    let answer = await ui.ask(["title": l10n("VoiceChat.Invite.Confirm.Header.Channel"), "text": l10n("VoiceChat.Invite.Confirm.Text"),
         "ok": l10n("VoiceChat.Invite.Confirm.OK"), "cancel": l10n("Modal.Cancel"),
         "option": l10n("VoiceChat.Invite.Confirm.Third"), "checked": true, "palette": "call"])
     ui.done(answer.ok ? (answer.checked ? "speaker" : "listener") : nil)
