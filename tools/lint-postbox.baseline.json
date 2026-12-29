@@ -15,7 +15,7 @@
  "packages/ChatCore:tests": 11,
  "packages/ChatExportUI": 7,
  "packages/ChatExportUI:tests": 5,
- "packages/ChatHeaderPanels": 10,
+ "packages/ChatHeaderPanels": 8,
  "packages/ChatHeaderPanels:tests": 1,
  "packages/ChatHistoryModel": 21,
  "packages/ChatHistoryModel:tests": 13,
