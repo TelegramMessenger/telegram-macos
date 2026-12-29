@@ -16,24 +16,32 @@ enum AnalyticsParameterRule {
     case steps
 }
 
+struct AnalyticsRules {
+    let params: [String: AnalyticsParameterRule]
+    var required: Set<String> = []
+    var steps: Set<String> = []
+    var outcomes: [String: Set<String>] = [:]
+    var resolution = 1
+}
+
+func rawValues<T: CaseIterable & RawRepresentable>(_ type: T.Type) -> Set<String> where T.RawValue == String {
+    return Set(type.allCases.map(\.rawValue))
+}
+
 enum AnalyticsValidation {
     static let maximumInteger = 9_007_199_254_740_991
     static let maximumPayloadBytes = 15 * 1024
     static let maximumSteps = 50
 
     static func validate(type: String, params: [String: JSON]) -> [String] {
-        guard let name = AnalyticsEventName(rawValue: type), let eventRules = AnalyticsValidationSpec.events[name] else {
+        guard let name = AnalyticsEventName(rawValue: type), let event = AnalyticsValidationSpec.events[name] else {
             return ["unknown event \(type)"]
         }
-        var rules = eventRules.merging(AnalyticsValidationSpec.common) { current, _ in current }
-        var required = AnalyticsEventSpec.required[name] ?? []
-        if name == .flowEnd, let flow = string(params["flow"]) {
-            rules.merge(AnalyticsValidationSpec.flowParams[flow] ?? [:]) { current, _ in current }
-            required.formUnion(AnalyticsValidationSpec.flowRequired[flow] ?? [])
-        }
+        let flow = string(params["flow"]).flatMap { AnalyticsValidationSpec.flows[$0] }
+        let own = name == .flowEnd ? flow : nil
         var problems: [String] = []
         for key in params.keys.sorted() {
-            guard let rule = rules[key] else {
+            guard let rule = event.params[key] ?? AnalyticsValidationSpec.common[key] ?? own?.params[key] else {
                 problems.append("\(type) has unknown param \(key)")
                 continue
             }
@@ -41,10 +49,10 @@ enum AnalyticsValidation {
                 problems.append("\(type) has invalid param \(key)")
             }
         }
-        for key in required.sorted() where params[key] == nil {
+        for key in event.required.union(own?.required ?? []).sorted() where params[key] == nil {
             problems.append("\(type) is missing \(key)")
         }
-        if let flow = string(params["flow"]), let conditions = AnalyticsValidationSpec.flowParamOutcomes[flow] {
+        if let conditions = flow?.outcomes {
             for key in conditions.keys.sorted() where params[key] != nil {
                 if let outcome = string(params["outcome"]), conditions[key]?.contains(outcome) == true {
                     continue
@@ -70,7 +78,7 @@ enum AnalyticsValidation {
     }
 
     static func acceptsFlowValue(flow: String, key: String, value: JSON?) -> Bool {
-        guard let rule = AnalyticsValidationSpec.flowParams[flow]?[key] else { return false }
+        guard let rule = AnalyticsValidationSpec.flows[flow]?.params[key] else { return false }
         guard let value = value else { return true }
         return accepts(value, rule: rule, params: [:])
     }
@@ -117,7 +125,7 @@ enum AnalyticsValidation {
             guard let setting = string(params["setting"]), let value = string(value) else { return false }
             return AnalyticsValidationSpec.settingValues[setting]?.contains(value) ?? false
         case .flow:
-            return string(value).map { AnalyticsValidationSpec.flowSteps[$0] != nil } ?? false
+            return string(value).map { AnalyticsValidationSpec.flows[$0] != nil } ?? false
         case .outcome:
             return string(value).map { AnalyticsValidationSpec.outcomes.contains($0) } ?? false
         case .steps:
@@ -127,17 +135,16 @@ enum AnalyticsValidation {
 
     private static func acceptsSteps(_ value: JSON, params: [String: JSON]) -> Bool {
         guard case let .array(steps) = value, steps.count <= maximumSteps,
-              let flow = string(params["flow"]), let allowed = AnalyticsValidationSpec.flowSteps[flow],
+              let flow = string(params["flow"]).flatMap({ AnalyticsValidationSpec.flows[$0] }),
               let count = integer(params["step_count"]), let duration = integer(params["duration_ms"]),
               count >= steps.count, count == steps.count || steps.count == maximumSteps else { return false }
         var previousTime = 0
         var previousStep: String?
-        let resolution = AnalyticsValidationSpec.flowTimingResolution[flow] ?? 1
-        guard duration % resolution == 0 else { return false }
+        guard duration % flow.resolution == 0 else { return false }
         for entry in steps {
             guard case let .array(pair) = entry, pair.count == 2,
-                  let step = string(pair[0]), allowed.contains(step), step != previousStep,
-                  let time = integer(pair[1]), time >= previousTime, time <= duration, time % resolution == 0 else { return false }
+                  let step = string(pair[0]), flow.steps.contains(step), step != previousStep,
+                  let time = integer(pair[1]), time >= previousTime, time <= duration, time % flow.resolution == 0 else { return false }
             previousTime = time
             previousStep = step
         }

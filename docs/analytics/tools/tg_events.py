@@ -331,7 +331,7 @@ def pascal(name):
     return text
 
 
-def swift_enum(lines, indent, type_name, values, conformances="String, AnalyticsValue", shared=None, scope=""):
+def swift_enum(lines, indent, type_name, values, conformances="String, CaseIterable, AnalyticsValue", shared=None, scope=""):
     pad = "    " * indent
     if shared is not None:
         known = shared.setdefault(tuple(values), f"{scope}.{type_name}")
@@ -373,7 +373,7 @@ def gen_swift(reg):
     lines.append("")
     swift_enum(lines, 0, "AnalyticsSetting", list(data["settings"]))
     lines.append("")
-    swift_enum(lines, 0, "AnalyticsFlowOutcome", list(data["flow_outcomes"]), "String")
+    swift_enum(lines, 0, "AnalyticsFlowOutcome", list(data["flow_outcomes"]), "String, CaseIterable")
     lines.append("")
     lines.append("public enum AnalyticsValues {")
     for name, spec in data["params"].items():
@@ -403,7 +403,7 @@ def gen_swift(reg):
         full = f"AnalyticsFlows.{type_name}"
         lines.append(f"    public enum {type_name}: AnalyticsFlowSpec {{")
         lines.append(f"        public static let id = \"{name}\"")
-        swift_enum(lines, 2, "Step", spec["steps"], "String")
+        swift_enum(lines, 2, "Step", spec["steps"], "String, CaseIterable")
         params = spec["params"]
         swift_enum(lines, 2, "Param", list(params) or ["none"], "String")
         setters = []
@@ -438,16 +438,24 @@ def gen_swift(reg):
 
 
 def gen_swift_validation(lines, data):
-    def values(items):
+    shared = {pascal(name): spec["values"] for section in ("common_params", "params") for name, spec in data[section].items() if spec.get("type") in VALUE_TYPES}
+
+    def literal(items):
         return "[" + ", ".join(json.dumps(item) for item in items) + "]"
 
     def supported(spec):
         return "platforms" not in spec or "macos" in spec["platforms"]
 
-    def rule(spec):
+    def allowed(values, type_name, declared):
+        return f"rawValues({type_name}.self)" if values == declared else literal(values)
+
+    def rule(name, spec, scope):
         kind = spec["type"]
         if kind in VALUE_TYPES:
-            return f".values({values(spec['values'])})"
+            type_name = scope(name, spec)
+            prefix, _, short = (type_name or "").rpartition(".")
+            declared = shared.get(short) if prefix == "AnalyticsValues" else spec["values"] if type_name else None
+            return f".values({allowed(spec['values'], type_name, declared)})"
         return "." + {
             "bool": "boolean", "int": "integer", "ms": "integer", "string": "metadata",
             "screen_id": "screen", "menu_id": "menu", "menu_item": "menuItem",
@@ -455,9 +463,34 @@ def gen_swift_validation(lines, data):
             "flow_outcome": "outcome", "step_list": "steps",
         }[kind]
 
-    def params(spec):
-        entries = [f"{json.dumps(key)}: {rule(value)}" for key, value in spec.items()]
+    def params(spec, scope):
+        entries = [f"{json.dumps(key)}: {rule(key, value, scope)}" for key, value in spec.items()]
         return "[" + ", ".join(entries) + "]" if entries else "[:]"
+
+    def record(spec, scope, steps=None):
+        fields = [f"params: {params(spec['params'], scope)}"]
+        required = [key for key, param in spec["params"].items() if param.get("required")]
+        if required:
+            fields.append(f"required: {literal(required)}")
+        if steps:
+            fields.append(f"steps: {steps}")
+        outcomes = [f"{json.dumps(key)}: {literal(param['outcomes'])}" for key, param in spec["params"].items() if "outcomes" in param]
+        if outcomes:
+            fields.append(f"outcomes: [{', '.join(outcomes)}]")
+        if "timing_resolution_ms" in spec:
+            fields.append(f"resolution: {spec['timing_resolution_ms']}")
+        return f".init({', '.join(fields)})"
+
+    def event_scope(event):
+        def scope(name, spec):
+            if event in SKIP_TYPED:
+                return None
+            type_name = swift_param_type(event, name, spec, [])
+            return type_name if "." in type_name else f"AnalyticsEvents.{type_name}"
+        return scope
+
+    def flow_scope(flow):
+        return lambda name, spec: f"AnalyticsValues.{pascal(spec['ref'])}" if "ref" in spec else f"AnalyticsFlows.{pascal(flow)}.{pascal(name)}"
 
     def mapping(field, value_type, entries):
         if not entries:
@@ -468,25 +501,13 @@ def gen_swift_validation(lines, data):
             lines.append("    ]")
 
     lines.append("enum AnalyticsValidationSpec {")
-    mapping("events", "[AnalyticsEventName: [String: AnalyticsParameterRule]]", [f".{camel(name)}: {params(spec['params'])}" for name, spec in data["events"].items() if supported(spec)])
-    lines.append(f"    static let common: [String: AnalyticsParameterRule] = {params(data['common_params'])}")
-    lines.append(f"    static let screens: Set<String> = {values(name for name, spec in data['screens'].items() if supported(spec))}")
-    lines.append(f"    static let outcomes: Set<String> = {values(data['flow_outcomes'])}")
-    for field, source, key in [("menuItems", "menus", "items"), ("settingValues", "settings", "values"), ("flowSteps", "flows", "steps")]:
-        mapping(field, "[String: Set<String>]", [f"{json.dumps(name)}: {values(spec[key])}" for name, spec in data[source].items() if supported(spec)])
-    mapping("flowParams", "[String: [String: AnalyticsParameterRule]]", [f"{json.dumps(name)}: {params(spec['params'])}" for name, spec in data["flows"].items() if supported(spec)])
-    mapping("flowTimingResolution", "[String: Int]", [f"{json.dumps(name)}: {spec.get('timing_resolution_ms', 1)}" for name, spec in data["flows"].items() if supported(spec)])
-    required_entries = []
-    outcome_entries = []
-    for name, spec in data["flows"].items():
-        if supported(spec):
-            required = [key for key, param in spec["params"].items() if param.get("required")]
-            required_entries.append(f"{json.dumps(name)}: {values(required)}")
-            entries = [f"{json.dumps(key)}: {values(param['outcomes'])}" for key, param in spec["params"].items() if "outcomes" in param]
-            if entries:
-                outcome_entries.append(f"{json.dumps(name)}: [{', '.join(entries)}]")
-    mapping("flowRequired", "[String: Set<String>]", required_entries)
-    mapping("flowParamOutcomes", "[String: [String: Set<String>]]", outcome_entries)
+    mapping("events", "[AnalyticsEventName: AnalyticsRules]", [f".{camel(name)}: {record(spec, event_scope(name))}" for name, spec in data["events"].items() if supported(spec)])
+    lines.append(f"    static let common: [String: AnalyticsParameterRule] = {params(data['common_params'], lambda name, spec: f'AnalyticsValues.{pascal(name)}')}")
+    lines.append(f"    static let screens: Set<String> = {allowed([name for name, spec in data['screens'].items() if supported(spec)], 'AnalyticsScreen', list(data['screens']))}")
+    lines.append("    static let outcomes = rawValues(AnalyticsFlowOutcome.self)")
+    for field, source, key, scope in [("menuItems", "menus", "items", "AnalyticsMenuItems"), ("settingValues", "settings", "values", "AnalyticsSettingValues")]:
+        mapping(field, "[String: Set<String>]", [f"{json.dumps(name)}: rawValues({scope}.{pascal(name)}.self)" for name, spec in data[source].items() if supported(spec)])
+    mapping("flows", "[String: AnalyticsRules]", [f"{json.dumps(name)}: {record(spec, flow_scope(name), f'rawValues(AnalyticsFlows.{pascal(name)}.Step.self)')}" for name, spec in data["flows"].items() if supported(spec)])
     lines.append("}")
     lines.append("")
 
@@ -542,15 +563,6 @@ SKIP_TYPED = {"flow.end", "settings.change", "menu.select"}
 
 
 def gen_swift_events(lines, data):
-    lines.append("public enum AnalyticsEventSpec {")
-    lines.append("    public static let required: [AnalyticsEventName: Set<String>] = [")
-    for name, spec in data["events"].items():
-        keys = [k for k, v in spec.get("params", {}).items() if v.get("required")]
-        if keys:
-            lines.append(f"        .{camel(name)}: [{', '.join(chr(34) + k + chr(34) for k in keys)}],")
-    lines.append("    ]")
-    lines.append("}")
-    lines.append("")
     nested_types = []
     funcs = []
     for name, spec in data["events"].items():
@@ -606,30 +618,6 @@ def gen_swift_settings(lines, data):
         lines.append(f"    public static func {camel(name)}(_ value: AnalyticsSettingValues.{pascal(name)}) -> Self {{ Self(setting: .{camel(name)}, value: value.rawValue) }}")
     lines.append("}")
     lines.append("")
-
-
-def gen_swift_coverage(mapping):
-    lines = [
-        "// Generated by docs/analytics/tools/tg_events.py from docs/analytics/coverage/macos.yaml. Do not edit.",
-        "",
-        "import Foundation",
-        "",
-        "public enum AnalyticsCoverage {",
-        "    public static let screenForClass: [String: AnalyticsScreen] = [",
-    ]
-    rows = []
-    for key, value in sorted((mapping.get("items") or {}).items()):
-        if not key.startswith("class:"):
-            continue
-        entry = mapping_entry(value)
-        if "ignore" in entry or len(entry.get("screens") or []) != 1:
-            continue
-        class_name = key.split("/", 1)[1]
-        rows.append(f'        "{class_name}": .{camel(entry["screens"][0])},')
-    lines.extend(rows)
-    lines.append("    ]")
-    lines.append("}")
-    return "\n".join(lines) + "\n"
 
 
 def mapping_entry(value):
@@ -790,8 +778,6 @@ def main():
         if name == "gen":
             cmd.add_argument("--json", default=DEFAULT_JSON, help="resolved registry for any language")
             cmd.add_argument("--swift", help="Swift registry for the macOS AppAnalytics runtime")
-            cmd.add_argument("--swift-coverage", help="Swift class-to-screen table from the coverage mapping")
-            cmd.add_argument("--mapping", default=DEFAULT_MAPPING)
             cmd.add_argument("--check", action="store_true", help="fail if a generated file is missing or out of date instead of writing it")
         if name == "coverage":
             cmd.add_argument("--mapping", default=DEFAULT_MAPPING)
@@ -832,9 +818,6 @@ def main():
         outputs = [(args.json, json.dumps(reg.resolved(), indent=2, ensure_ascii=False) + "\n")]
         if args.swift:
             outputs.append((args.swift, gen_swift(reg)))
-        if args.swift_coverage:
-            with open(args.mapping, encoding="utf-8") as f:
-                outputs.append((args.swift_coverage, gen_swift_coverage(yaml.safe_load(f) or {})))
         if args.check:
             stale = []
             for path, content in outputs:

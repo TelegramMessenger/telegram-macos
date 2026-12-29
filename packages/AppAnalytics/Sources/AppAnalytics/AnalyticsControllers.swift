@@ -5,14 +5,7 @@ import PlatformServices
 
 public extension AnalyticsScreenTracker {
     static func screen(for controller: LoomController) -> AnalyticsScreen? {
-        if let id = controller.analyticsScreenId {
-            return AnalyticsScreen(rawValue: id)
-        }
-        var name = String(describing: type(of: controller))
-        if let generic = name.firstIndex(of: "<") {
-            name = String(name[..<generic])
-        }
-        return AnalyticsCoverage.screenForClass[name]
+        return controller.analyticsScreenId.flatMap(AnalyticsScreen.init(rawValue:))
     }
 
     func willAppear(_ controller: LoomController) {
