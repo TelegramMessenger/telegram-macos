@@ -2,7 +2,6 @@ import TelegramRust
 
 @_spi(QRCode) public struct QRCodeVersion {
     private static let all = (1 ... 40).compactMap(QRCodeVersion.init(known:))
-    private static let maskPeriod = 12
     private static let tables = (telegram_qr_tables(0, [], 0).bytes ?? []).map { Int($0) }
     public static let formats = (0 ..< 32).map { tables[$0 * 2] | tables[$0 * 2 + 1] << 8 }
 
@@ -22,10 +21,6 @@ import TelegramRust
     }
 
     public func blocks(_ level: Int) -> (count: Int, checkLength: Int) { (levels[level * 2], levels[level * 2 + 1]) }
-
-    public static func isMasked(_ x: Int, _ y: Int, _ mask: Int) -> Bool {
-        tables[formats.count * 2 + (mask * maskPeriod + y % maskPeriod) * maskPeriod + x % maskPeriod] == 1
-    }
 }
 
 @_spi(QRCode) public enum QRCodeCorrection {

@@ -7,7 +7,6 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramUtils
 
 final class StartTray {
     private weak var shared: StartShared?

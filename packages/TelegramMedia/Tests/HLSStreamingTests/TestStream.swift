@@ -1,5 +1,4 @@
 import AccountTestSupport
-import Foundation
 import SwiftSignalKit
 import TelegramCore
 import XCTest

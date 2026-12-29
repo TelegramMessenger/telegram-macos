@@ -1,6 +1,8 @@
 import AccountTestSupport
-import Foundation
 import InAppSettings
+import InputDataUI
+import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -182,6 +184,24 @@ final class CopyToDownloadsTests: XCTestCase {
         }
     }
     #endif
+
+    func testAQuitAsksOnlyWhileASavedFileIsStillDownloading() throws {
+        try withEngine { engine, root in
+            let platform = Platform.current, toast = LoomToast.presentProvider, window = PortableWindow(size: CGSize(width: 400, height: 300))
+            defer { Platform.install(platform); LoomToast.presentProvider = toast }
+            Platform.install(Platform.headless(filePanels: DesktopFilePanels(startOpen: { _, _, _ in }, startSave: { _, _, panel in panel.complete(.chosen(root.appendingPathComponent("saved"))) })))
+            InputDataUIHooks.install(mainWindow: { window })
+            var cancel: (() -> Void)?
+            LoomToast.presentProvider = { request, _ in cancel = { request.callback?("") }; return nil }
+            let resource = CloudDocumentMediaResource(datacenterId: 2, fileId: 5, accessHash: 5, size: 1, fileReference: nil, fileName: nil)
+            MediaExport(.standalone(resource: resource), location: .other, from: engine.account.postbox, for: window).save()
+            let end = Date().addingTimeInterval(10)
+            while cancel == nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+            XCTAssertTrue(MediaExport.hasUnfinishedSaves)
+            try XCTUnwrap(cancel)()
+            XCTAssertFalse(MediaExport.hasUnfinishedSaves)
+        }
+    }
 
     private func checkDownloads(in parents: [URL]) throws {
         try withEngine { engine, _ in try checkDownloads(in: parents, engine: engine) }

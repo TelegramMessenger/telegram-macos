@@ -5,7 +5,6 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import LoomCore
-import LoomUI
 import TelegramMediaResources
 import TelegramUtils
 
