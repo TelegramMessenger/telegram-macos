@@ -48,20 +48,11 @@ public enum LoomStoreLibrary {
             guard case let .string(key)? = args.first else { return {} }
             let fallback: Value? = args.count > 1 ? args[1] : nil
             var last: Value?
-            var delivered = false
             var deliver: (() -> Void)? = {
                 let value = space.get(key) ?? fallback
-                guard let value else {
-                    if delivered, last != nil {
-                        last = nil
-                        emit(.null)
-                    }
-                    return
-                }
-                guard !delivered || last != value else { return }
-                delivered = true
+                guard value != last else { return }
                 last = value
-                emit(value)
+                emit(value ?? .null)
             }
             let observation = space.observe(key) { _ in deliver?() }
             if space.isReady {

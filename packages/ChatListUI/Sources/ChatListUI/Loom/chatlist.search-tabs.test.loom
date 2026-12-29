@@ -246,15 +246,24 @@ test "sidebar hosts results across topic selection and peer replacement" {
     expect(element("search-results").frame.height == 70)
 }
 
-test "enter samples the native spring and fade, then reports when the fade ends" {
+test "search starts its spring and fade without a delayed activation" {
     handle("enter")
+    expect(state("entering") && !state("leaving"))
+    expectEvent("mountOverlay", count: 0)
     expect(count(enterOpacity()) == 61 && enterOpacity()[0] == 0 && enterOpacity()[60] == 1)
     expect(str(round(easeOut(0.4) * 1000)) == "571")
     expect(springTrack(1.05, 1)[0] == 1.05 && springTrack(15, 0)[60] == 0 && springTrack(15, 0)[30] < 0.5 && springTrack(15, 0)[5] > 7)
-    advance(249)
+    advance(250)
     expectEvent("entered", count: 0)
-    advance(1)
-    expectEvent("entered", count: 1)
+}
+
+test "closing search during the fade never reactivates its results" {
+    handle("enter")
+    advance(120)
+    handle("leave")
+    advance(130)
+    expect(state("leaving") && !state("entering"))
+    expectEvent("entered", count: 0)
 }
 
 test "leave fades out within a quarter second and holds the fade" {
@@ -269,6 +278,7 @@ test "overlay attaches before its first frame and suppresses interrupted complet
     advance(120)
     handle("leave")
     advance(130)
+    expectEvent("mountOverlay", count: 1)
     expectEvent("entered", count: 0)
 }
 

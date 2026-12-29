@@ -36,7 +36,6 @@ on enter(tokens) {
     overlay = tokens?.searchOverlay == 1
     if overlay { emit("mountOverlay") }
     entering = true
-    after(overlay ? 0.24 : 0.25) { if !overlay || !leaving { emit("entered") } }
 }
 
 on leave() {

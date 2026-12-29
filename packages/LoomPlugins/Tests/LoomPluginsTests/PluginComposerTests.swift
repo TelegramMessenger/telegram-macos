@@ -68,17 +68,14 @@ extension XCTestCase {
                              backend: FakeComposerBackend, theme: LoomTheme = .dark,
                              now: @escaping () -> TimeInterval,
                              isPeerVisible: @escaping (LoomPluginPeer) -> Bool = { TelegramReadPeerID($0.id)?.namespace != 3 }) throws -> ComposerTestHarness {
-        startPluginTestApplication()
         let files = try pluginFixtureFiles(id: id, name: "Composer", source: source, permissions: pluginFixturePermissions(grants), entries: entries)
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-composer-"))
-        try registry.install(registry.prepare(LoomPluginPackage(files: files)), consent: consent)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: isPeerVisible)
+        let runtime = try pluginTestRuntime(LoomPluginPackage(files: files), consent: consent, isPeerVisible: isPeerVisible)
         runtime.uptime = now
         runtime.composerBackend = { backend }
         let (interface, page, window) = try openPluginTestPage(runtime, directoryPrefix: "loom-plugin-composer-", theme: theme)
         page.surface.composer?.uptime = now
         page.surface.composer?.isFrontmost = { true }
-        return ComposerTestHarness(registry: registry, runtime: runtime, interface: interface, page: page, window: window)
+        return ComposerTestHarness(registry: runtime.registry, runtime: runtime, interface: interface, page: page, window: window)
     }
 
     func tapComposer(_ view: LoomView, _ id: String, direct: Bool = true) throws {

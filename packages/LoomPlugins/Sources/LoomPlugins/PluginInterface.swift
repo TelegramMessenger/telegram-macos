@@ -129,20 +129,18 @@ public final class LoomPluginInterface {
         }
         runtime.confirmLocalWriteWithReview = { [weak self] plugin, fields, review, completion in
             guard let self else { completion(false); return }
-            self.presentMutationConfirmation(
-                plugin: plugin.manifest.name,
-                title: review?.title ?? self.localize("Plugins.ReviewChanges"),
-                primary: review?.action ?? self.localize("Plugins.ApplyChanges"),
-                fields: fields,
-                preview: review?.preview,
-                done: completion
-            )
+            self.presentWriteSheet(plugin: plugin.manifest.name, title: review?.title ?? self.localize("Plugins.ReviewChanges"), fields: fields, state: [
+                "primary": .string(review?.action ?? self.localize("Plugins.ApplyChanges")),
+                "preview": .string(review?.preview ?? ""),
+                "confirmDelaySeconds": .int(review?.confirmDelaySeconds ?? 0)
+            ], done: completion)
         }
         runtime.openURLAction = { [weak self] plugin, url, completion in
             guard let self else { completion(false); return }
             let fields = [TelegramWritePreviewField(label: self.localize("Plugins.Field.Host"), value: url.host ?? url.scheme ?? ""),
                           TelegramWritePreviewField(label: self.localize("Plugins.Field.URL"), value: url.absoluteString)]
-            self.presentMutationConfirmation(plugin: plugin.manifest.name, title: self.localize("Plugins.OpenLink"), primary: self.localize("Plugins.OpenLink"), fields: fields, done: completion)
+            let title = self.localize("Plugins.OpenLink")
+            self.presentWriteSheet(plugin: plugin.manifest.name, title: title, fields: fields, state: ["primary": .string(title)], done: completion)
         }
         runtime.authorizeMuteScheduleAction = { [weak self] plugin, peers, startMinute, endMinute, completion in
             guard let self else { completion(false); return }
@@ -152,7 +150,8 @@ public final class LoomPluginInterface {
                 TelegramWritePreviewField(label: self.localize("Plugins.Field.QuietHours"), value: "\(fmt(startMinute))–\(fmt(endMinute))"),
                 TelegramWritePreviewField(label: self.localize("Plugins.Field.Chats"), value: names)
             ]
-            self.presentMutationConfirmation(plugin: plugin.manifest.name, title: self.localize("Plugins.SaveQuietHoursTitle"), primary: self.localize("Plugins.SavePolicy"), fields: fields, done: completion)
+            self.presentWriteSheet(plugin: plugin.manifest.name, title: self.localize("Plugins.SaveQuietHoursTitle"), fields: fields,
+                                   state: ["primary": .string(self.localize("Plugins.SavePolicy"))], done: completion)
         }
         runtime.didChange = { [weak self] in
             guard let self else { return }
@@ -1236,14 +1235,7 @@ public final class LoomPluginInterface {
         })
     }
 
-    private func presentMutationConfirmation(plugin: String, title: String, primary: String, fields: [TelegramWritePreviewField],
-                                             preview: String? = nil, done: @escaping (Bool) -> Void) {
-        var state: [String: Value] = ["primary": .string(primary)]
-        if let preview { state["preview"] = .string(preview) }
-        presentWriteSheet(plugin: plugin, title: title, fields: fields, height: 420, state: state, done: done)
-    }
-
-    private func presentWriteSheet(plugin: String, title: String, fields: [TelegramWritePreviewField], height: CGFloat,
+    private func presentWriteSheet(plugin: String, title: String, fields: [TelegramWritePreviewField], height: CGFloat = 420,
                                    state: [String: Value], done: @escaping (Bool) -> Void) {
         var state = state
         state["heading"] = .string(title)

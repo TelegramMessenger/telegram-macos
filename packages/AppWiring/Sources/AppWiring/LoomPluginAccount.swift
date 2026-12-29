@@ -133,14 +133,14 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
     }
 
     public func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int,
-                       completion: @escaping (LoomPixelImage?) -> Void) -> LoomImageRequest? {
-        guard let context else { completion(nil); return nil }
+                       update: @escaping (LoomPixelImage?) -> Void, completion: @escaping () -> Void) -> LoomImageRequest? {
+        guard let context else { update(nil); return nil }
         let account = context.account
         let signal: Signal<LoomPixelImage?, NoError>
         switch handle {
         case let .avatar(peer):
             guard let pluginPeer = LoomPluginPeer(peer.string), runtime.isPeerVisible(pluginPeer) else {
-                completion(nil)
+                update(nil)
                 return nil
             }
             let peerId = PeerId(namespace: ._internalFromInt32Value(peer.namespace), id: ._internalFromInt64Value(peer.id))
@@ -152,12 +152,10 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                                            photo: .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil),
                                            displayDimensions: size, scale: 1, font: .systemFont(ofSize: size.height / 3), genCap: false)
                         |> map { $0.0 }
-                        |> filter { $0 != nil }
-                        |> take(1)
                 }
         case let .photo(message):
             guard let pluginPeer = LoomPluginPeer(message.peer.string), runtime.isPeerVisible(pluginPeer) else {
-                completion(nil)
+                update(nil)
                 return nil
             }
             let peerId = PeerId(namespace: ._internalFromInt32Value(message.peer.namespace), id: ._internalFromInt64Value(message.peer.id))
@@ -181,7 +179,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                     return Self.cachedThumbnail(account, representations: [representation], maxPixelSize: maxPixelSize)
                 }
         }
-        let disposable = (signal |> deliverOnMainQueue).start(next: completion)
+        let disposable = (signal |> deliverOnMainQueue).start(next: update, completed: completion)
         return LoomImageRequest { disposable.dispose() }
     }
 
