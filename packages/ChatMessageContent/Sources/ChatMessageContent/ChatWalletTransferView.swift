@@ -3,7 +3,7 @@ import ChatCore; import ChatWalletTransferMotion
 import Foundation
 import HostedRows
 import PlatformServices; import FoundationUtils; import Colors
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import InputDataUI
 import InputTextView
@@ -133,7 +133,7 @@ public final class ChatWalletTransferSurface {
     private let walletStateDisposable = MetaDisposable()
     private var isObservingWalletState = false
     private weak var item: (any ChatServiceCardRow)?
-    private(set) var messageId: MessageId?
+    private(set) var messageId: EngineMessage.Id?
     private(set) var messageStableId: UInt32?
     private(set) var transferOperationId: String?
     private(set) var transferTransactionHash: Data?

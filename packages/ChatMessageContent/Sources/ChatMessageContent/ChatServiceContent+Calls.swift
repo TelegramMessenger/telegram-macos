@@ -1,6 +1,5 @@
 import ChatCore; import Foundation
 import TelegramCore
-import Postbox
 import LoomCore
 import Strings
 import TelegramTheme
