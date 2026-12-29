@@ -65,10 +65,7 @@ func appending() = data.mode == "append"
 func taskLimit() = max(0, data.taskLimit)
 func canAddTask() = count(tasks) < taskLimit()
 func taskLimitMessage() = l10n("GlobalSearch.Empty.Title.LimitReached")
-func taskCapacity() {
-    let used = str(count(tasks)) + " / " + str(taskLimit())
-    return canAddTask() ? used : taskLimitMessage() + " · " + used
-}
+func taskLimitFooter() = canAddTask() ? nil : taskLimitMessage() + " · " + str(count(tasks)) + " / " + str(taskLimit())
 func taskRowId(index) = "task." + str(index + 1)
 func taskName(task, number) = trim(task.text) != "" ? task.text : l10n("NewTodo.Input.Task.Placeholder") + " " + str(number)
 func emptyTask(id) = ["id": id, "text": "", "entities": [], "enabled": true, "taskId": nil]
@@ -319,7 +316,7 @@ component TaskInput(task, number) {
 
 FormPage(ready: data.ready, sections: [
     ["id": "title"],
-    ["id": "tasks", "header": l10n("NewTodo.Section.Checklist"), "footer": taskCapacity(), "footerId": "taskCapacity", "bold": false],
+    ["id": "tasks", "header": l10n("NewTodo.Section.Checklist"), "footer": taskLimitFooter(), "footerId": "taskLimit", "bold": false],
     ["hidden": appending(), "rows": [
         ["kind": "switch", "id": "othersCanComplete", "title": l10n("NewTodo.Toggle.OthersCanComplete"), "on": othersCanComplete],
         ["kind": "switch", "id": "othersCanAdd", "title": l10n("NewTodo.Toggle.OthersCanAppend"), "on": othersCanAdd, "hidden": !othersCanComplete]]]
