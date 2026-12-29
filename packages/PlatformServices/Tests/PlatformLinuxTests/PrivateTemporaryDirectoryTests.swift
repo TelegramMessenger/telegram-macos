@@ -62,43 +62,38 @@ final class PrivateTemporaryDirectoryTests: XCTestCase {
         XCTAssertEqual(flock(descriptor, LOCK_EX | LOCK_NB), -1)
     }
 
-    private func assertClosed(_ names: [String], line: UInt = #line) throws {
+    func testTemporaryFilesOfAnEarlierStartAreClosed() throws {
+        let names = ["tg_image_4025337891.jpeg", "tg_image_7.gif", "tg_image_\(UUID().uuidString).tiff", "tg_avatar_12345678901234567.jpg",
+                     "avatar_\(UUID().uuidString).mp4", "avatar_\(UUID().uuidString).jpg", "tgs_\(UUID().uuidString).mp4", "tgs_\(UUID().uuidString).jpg",
+                     "edited_\(UUID().uuidString).mp4", "edited_video_\(UUID().uuidString).mp4", "edited_video_4025337891.mp4",
+                     "edited_video_stream_7.mp4", "ios_scan_4025337891.pdf", "subject_sticker_-4025337891.webp", "subject_sticker_7.webp",
+                     "tg_preview_-5123_42.pdf", "tg_preview_placeholder_17.png", "loom-image-\(UUID().uuidString).png",
+                     "telegram_event_\(UUID().uuidString).ics", "voice_trim_\(UUID().uuidString).ogg", "voice_trim_source_\(UUID().uuidString).ogg"]
         let files = try names.map { try file($0, in: shared) }
         _ = try start()
         for url in files {
-            XCTAssertEqual(try mode(url), 0o600, url.lastPathComponent, line: line)
-            XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), url.lastPathComponent, line: line)
+            XCTAssertEqual(try mode(url), 0o600, url.lastPathComponent)
+            XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), url.lastPathComponent)
         }
     }
 
-    func testAPastedPictureOfAnEarlierStartIsClosed() throws {
-        try assertClosed(["tg_image_4025337891.jpeg", "tg_image_7.gif", "tg_image_\(UUID().uuidString).tiff"])
-    }
-
-    func testAnAvatarOfAnEarlierStartIsClosed() throws {
-        try assertClosed(["tg_avatar_12345678901234567.jpg"])
-    }
-
-    func testEditorAndScanFilesOfAnEarlierStartAreClosed() throws {
-        try assertClosed(["avatar_\(UUID().uuidString).mp4", "avatar_\(UUID().uuidString).jpg", "tgs_\(UUID().uuidString).mp4", "tgs_\(UUID().uuidString).jpg",
-                          "edited_\(UUID().uuidString).mp4", "edited_video_\(UUID().uuidString).mp4", "edited_video_4025337891.mp4",
-                          "edited_video_stream_7.mp4", "ios_scan_4025337891.pdf", "subject_sticker_-4025337891.webp", "subject_sticker_7.webp"])
-    }
-
-    func testASendPreviewOfAnEarlierStartIsClosed() throws {
-        try assertClosed(["tg_preview_-5123_42.pdf", "tg_preview_placeholder_17.png"])
-    }
-
-    func testASharedPictureOfAnEarlierStartIsClosed() throws {
-        try assertClosed(["loom-image-\(UUID().uuidString).png"])
-    }
-
-    func testACalendarEventOfAnEarlierStartIsClosed() throws {
-        try assertClosed(["telegram_event_\(UUID().uuidString).ics"])
-    }
-
-    func testATrimmedVoiceMessageOfAnEarlierStartIsClosed() throws {
-        try assertClosed(["voice_trim_\(UUID().uuidString).ogg", "voice_trim_source_\(UUID().uuidString).ogg"])
+    func testSynchronizeRejectsNonDirectories() throws {
+        let regular = try file("regular", in: shared)
+        XCTAssertFalse(PlatformFiles.synchronize(regular))
+        let pipe = shared.appendingPathComponent("pipe")
+        XCTAssertEqual(mkfifo(pipe.path, 0o600), 0)
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            XCTAssertFalse(PlatformFiles.synchronize(pipe))
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 2) != .success {
+            let unblocker = open(pipe.path, O_RDWR | O_NONBLOCK)
+            if unblocker >= 0 { close(unblocker) }
+            XCTFail("Synchronizing a named pipe waited for a writer")
+            _ = done.wait(timeout: .now() + 5)
+        }
+        XCTAssertTrue(PlatformFiles.synchronize(shared))
     }
 
     func testOnlyTheFolderOfAnEndedStartIsRemoved() throws {
