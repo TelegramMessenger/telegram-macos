@@ -18,13 +18,13 @@ import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import PreviewSenderRules
 import Strings
 import SwiftSignalKit
 import Colors
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMediaResources
 import TelegramMediaImages
@@ -1059,7 +1059,7 @@ private final class PreviewSenderSession {
             let named = file.fileName?.pathWithSingleSlashes.pathExtension ?? ""
             let ext = !named.isEmpty ? named : file.mimeType.hasSuffix("gif") ? "gif" : "mp4"
             let tempUrl = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_preview_\(file.fileId.id)_\(UInt32.random(in: .min ... .max)).\(ext)")
-            guard (try? MediaBoxContent.copyItem(atPath: path, toPath: tempUrl.path)) != nil else { return Platform.current.sounds.beep() }
+            guard (try? loomCopyStoredFile(atPath: path, toPath: tempUrl.path)) != nil else { return Platform.current.sounds.beep() }
             self.appFile = nil
             _ = self.attachments.set([tempUrl] + list)
             self.attachmentEdits.update(self._urls)
@@ -1644,7 +1644,7 @@ private final class PreviewSenderSession {
                     submission?.discard()
                     break
                 }
-                let batch: [Media] = state.payAmount.map { amount in
+                let batch: [EngineRawMedia] = state.payAmount.map { amount in
                     part.paid.map { TelegramMediaPaidContent(amount: amount, extendedMedia: medias[$0].map { .full(media: $0._asMedia()) }) }
                 } ?? medias[part.items].map { $0._asMedia() }
                 self.chat.sendMediasObserved(batch, index == 0 ? input : .init(), part.isAlbum,
@@ -1973,7 +1973,7 @@ private final class PreviewSenderSession {
         let result = InputPasteboardParser.canProccessPasteboard(pasteboard, context: context)
         let pasteRtf: () -> Bool = { [weak self] in
             guard let self, !self.pendingActions.isClosed, !self.sent else { return false }
-            if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) {
+            if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? EngineAdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) {
                 _ = self.draft.appendText(decoded.unique(isPremium: self.context.isPremium).textInputState())
                 return true
             }

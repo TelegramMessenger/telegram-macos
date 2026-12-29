@@ -4,6 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 
 public typealias EngineItem = TelegramEngine.EngineData.Item
+public func loomCopyStoredFile(atPath path: String, toPath destination: String) throws { try MediaBoxContent.copyItem(atPath: path, toPath: destination) }
 func loomMessageCounterStartId(after cursorId: MessageId.Id?) -> MessageId.Id? {
     guard cursorId != .max else { return nil }
     return (cursorId ?? 0) + 1
@@ -129,6 +130,12 @@ extension TelegramEngine {
     }
     func loomReadFeaturedStickerPacks() -> Signal<[FeaturedStickerPackItem], NoError> {
         orderedItems(Namespaces.OrderedItemList.CloudFeaturedStickerPacks) |> map { $0.prefix(200).compactMap { $0.contents.get(FeaturedStickerPackItem.self) } }
+    }
+    public func loomReadInstalledEmoji(exactly query: String) -> Signal<[StickerPackItem], NoError> {
+        account.postbox.transaction { $0.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: .exact(ValueBoxKey(query))).compactMap { $0 as? StickerPackItem } }
+    }
+    public func loomReadCanStopTypingDraft(peerId: PeerId, threadId: Int64?) -> Signal<Bool, NoError> {
+        storedView(.typingDrafts(PeerAndThreadId(peerId: peerId, threadId: threadId)), \TypingDraftsView.typingDraft, default: nil) |> map { $0?.attributes.contains { ($0 as? TypingDraftMessageAttribute)?.canStop == true } == true }
     }
     func loomReadRecentInlineBots() -> Signal<[(peer: EnginePeer, rating: Double)], NoError> {
         data.loomReadRecentInlineBots(orderedItems(Namespaces.OrderedItemList.CloudRecentInlineBots))

@@ -693,7 +693,7 @@ final class ChatInputRecordingPanel {
         if isVideoRecorder {
             setVideo(path: preview.path, placeholder: preview.thumb)
         } else {
-            let player = RecordingPreviewPlayer(postbox: chatInteraction.context.account.postbox, preview: preview, trimRange: trimRange)
+            let player = RecordingPreviewPlayer(account: chatInteraction.context.account, preview: preview, trimRange: trimRange)
             player.onUpdate = { [weak self, weak player] in
                 guard let self, let player else { return }
                 self.updateTimeline("play", ["position": .double(player.position), "playing": .bool(player.isPlaying)])

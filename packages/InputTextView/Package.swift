@@ -52,7 +52,7 @@ package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
-        .package(name: "TelegramRust", path: "../TelegramRust"),
+        .package(name: "TelegramRust", path: "../TelegramRust"), .package(path: "../TelegramCoreBackend"),
     ] + (portableOnly ? [.package(name: "PlatformIsolation", path: "../PlatformIsolation")] : []) + macPackages,
     targets: layoutTargets + [
         .target(
@@ -60,7 +60,7 @@ package = Package(
             dependencies: [
                 "CaptionText",
                 "MessageSelection",
-                "RichTextPasteCore", rust,
+                "RichTextPasteCore", rust, .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
