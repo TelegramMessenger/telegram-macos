@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-func resolveChatMessageFileStatus(messageId: MessageId, file: TelegramMediaFile, useVideoThumb: Bool, fetchStatus: (FetchManagerCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError>) -> Signal<MediaResourceStatus, NoError> {
+func resolveChatMessageFileStatus(messageId: MessageId, file: TelegramMediaFile, useVideoThumb: Bool, fetchStatus: (FetchManagerCategory, MessageId, TelegramMediaResource) -> Signal<MediaResourceStatus, NoError>) -> Signal<MediaResourceStatus, NoError> {
     if let _ = file.resource as? LocalFileReferenceMediaResource {
         return .single(.Local)
     }
