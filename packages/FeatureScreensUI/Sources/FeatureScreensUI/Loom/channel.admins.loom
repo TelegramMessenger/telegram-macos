@@ -12,7 +12,7 @@ import removals from "telegram:removals"
 import "./channel.admin.errors.loom"
 
 state peerId = ""
-state data = ["kind": nil, "broadcast": false, "forum": false, "memberCount": nil, "antispamMinSize": 0, "antispamOn": false, "canAdd": false, "canChangeInfo": false, "creator": false, "accountId": "", "signed": false, "showProfile": false, "admins": []] from channelAdmins.state(peerId)
+state data = ["kind": nil, "broadcast": false, "canDelete": false, "memberCount": nil, "antispamMinSize": 0, "antispamOn": false, "canAdd": false, "canChangeInfo": false, "creator": false, "accountId": "", "signed": false, "showProfile": false, "admins": []] from channelAdmins.state(peerId)
 state editing = false
 state localSign = nil
 state localShow = nil
@@ -27,7 +27,7 @@ func showOn(localShow, showProfile) = localShow ?? showProfile
 func isReady(d) = d.kind != nil
 func isGroup(d) = d.kind == "group" || (d.kind == "channel" && !d.broadcast)
 func hasEvents(d) = d.kind == "channel"
-func antispamShown(d) = hasEvents(d) && isGroup(d) && d.forum && (d.memberCount ?? 0) >= d.antispamMinSize
+func antispamShown(d) = hasEvents(d) && isGroup(d) && d.canDelete && (d.antispamOn || (d.memberCount ?? 0) >= d.antispamMinSize)
 func canSign(d) = hasEvents(d) && d.broadcast && d.canChangeInfo
 func sortedAdmins(admins) = sortBy(admins, a => a.invitedAt ?? -2147483648)
 func adminAvatar(id) = "peer:" + id

@@ -81,7 +81,7 @@ final class ChannelAdminsPage: LoomAppDataHost, LoomBoundLibrary {
                     "promotedById": info.map { .string(String($0.promotedBy.toInt64())) } ?? .null, "promotedBy": info.flatMap { row.peers[$0.promotedBy] }.map { .string($0._asPeer().displayTitle) } ?? .null]
         }
         return ["kind": isChannel ? "channel" : group != nil ? "group" : .null, "broadcast": .bool(isChannel && broadcast != nil), "antispamMinSize": .int(antispamSize),
-                "forum": .bool(isChannel && channel?.flags.contains(.isForum) == true && channel?.flags.contains(.isMonoforum) == false),
+                "canDelete": .bool(isChannel && channel?.hasPermission(.deleteAllMessages) == true),
                 "memberCount": isChannel ? cached?.participantsSummary.memberCount.map { .int(Int($0)) } ?? .null : .null, "antispamOn": .bool(isChannel && cached?.flags.contains(.antiSpamEnabled) == true),
                 "canAdd": .bool(isChannel ? channel?.hasPermission(.addAdmins) == true : isGroupCreator), "canChangeInfo": .bool(isChannel && channel?.hasPermission(.changeInfo) == true),
                 "creator": .bool(isChannel && channel?.flags.contains(.isCreator) == true), "signed": .bool(isChannel && broadcast?.flags.contains(.messagesShouldHaveSignatures) == true),
