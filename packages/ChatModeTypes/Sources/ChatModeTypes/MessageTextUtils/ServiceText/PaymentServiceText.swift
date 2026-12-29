@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import CurrencyFormat
 import TelegramUtils
 
@@ -74,9 +73,9 @@ extension ServiceTextContext {
                 text = dappName.map { L.chat.serviceWalletRequestFrom($0) } ?? L.chat.serviceWalletRequest
             }
         case let .suggestedPostSuccess(amount):
-            text = suggestedPostSuccessServiceText(message, amount: amount)
+            text = suggestedPostSuccessServiceText(EngineMessage(message), amount: amount)
         case let .suggestedPostRefund(info):
-            text = suggestedPostRefundServiceText(message, info: info)
+            text = suggestedPostRefundServiceText(EngineMessage(message), info: info)
         case .noPaidMessagesTokenUsed:
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
             let serviceText = noPaidMessagesTokenUsedText(peerName: peerName, isAuthor: authorId == accountPeerId)
@@ -140,12 +139,12 @@ func paidMessagesPriceServiceText(stars: Int64, authorName: String, sentByAccoun
     return sentByAccount ? L.notification.paidMessagePriceChangedYou(count) : L.notification.paidMessagePriceChanged(authorName, count)
 }
 
-func suggestedPostSuccessServiceText(_ message: Message, amount: CurrencyAmount) -> String {
+func suggestedPostSuccessServiceText(_ message: EngineMessage, amount: CurrencyAmount) -> String {
     let channelName = (message.peers[message.id.peerId] as? TelegramChannel)?.title ?? ""
     return L.chat.serviceSuggestPostSuccessReceived(channelName, amount.fullyFormatted)
 }
 
-func suggestedPostRefundServiceText(_ message: Message, info: TelegramMediaActionType.SuggestedPostRefund) -> String {
+func suggestedPostRefundServiceText(_ message: EngineMessage, info: TelegramMediaActionType.SuggestedPostRefund) -> String {
     guard info.isUserInitiated else { return L.chat.serviceSuggestPostRefundedDeleted }
     if let peer = message.peers[message.id.peerId] as? TelegramChannel, peer.isMonoForum,
        let linkedId = peer.linkedMonoforumId, let channel = message.peers[linkedId] as? TelegramChannel,

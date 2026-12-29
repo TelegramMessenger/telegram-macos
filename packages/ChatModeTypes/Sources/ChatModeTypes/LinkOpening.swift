@@ -1,10 +1,9 @@
 import AppAnalytics; import Foundation; import PlatformServices
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramLinks
 
-public typealias LinkPeerOpener = (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void
+public typealias LinkPeerOpener = (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void
 
 public extension AppAction {
     static var linkOpen: AppAction<(Any, PlatformWindow?, Bool, AnalyticsContext?, (Bool) -> Void, LinkPeerOpener?), Void> { .init("link.open") }
@@ -16,7 +15,7 @@ public extension AccountContextProtocol {
         AppActions.perform(.linkOpen, self, (url, window, confirm, analyticsContext, completed, openPeer))
     }
 
-    func username(inLink link: String, peerId: PeerId? = nil) -> (username: String, postId: Int32?)? {
+    func username(inLink link: String, peerId: EnginePeer.Id? = nil) -> (username: String, postId: Int32?)? {
         guard case let .followResolvedName(_, username, postId, _, _) = parseInAppLink(link as NSString, options: .init(peerId: peerId, urlAuthDomains: linkAuthenticationDomains(in: appConfiguration), hasContext: true, hasOpenInfo: true)) else { return nil }
         return (username, postId)
     }

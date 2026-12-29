@@ -1,14 +1,9 @@
 import Foundation
 import TelegramCore
-import Postbox
 
 func todoServiceInputs(
-    _ action: TelegramMediaActionType, message: Message, authoredByAccount: Bool
-) -> (todo: Message, template: String, title: String?, items: [TelegramMediaTodo.Item])? {
-    guard let reply = message.replyAttribute,
-          let todo = message.associatedMessages[reply.messageId],
-          let media = todo.media.first as? TelegramMediaTodo else { return nil }
-
+    _ action: TelegramMediaActionType, media: TelegramMediaTodo, authoredByAccount: Bool
+) -> (template: String, title: String?, items: [TelegramMediaTodo.Item])? {
     switch action {
     case let .todoCompletions(completed, incompleted):
         let markedIds = completed.isEmpty ? incompleted : completed
@@ -21,7 +16,7 @@ func todoServiceInputs(
         } else {
             template = ""
         }
-        return (todo, template, nil, marked)
+        return (template, nil, marked)
     case let .todoAppendTasks(tasks):
         let isMultiple = tasks.count > 1
         let template: String
@@ -30,7 +25,7 @@ func todoServiceInputs(
         } else {
             template = isMultiple ? L.chat.serviceTodoAddedMulti : L.chat.serviceTodoAdded
         }
-        return (todo, template, media.text, tasks)
+        return (template, media.text, tasks)
     default:
         return nil
     }
@@ -40,7 +35,9 @@ extension ServiceTextContext {
     func todoText(_ action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
         switch action {
         case .todoCompletions, .todoAppendTasks:
-            guard let input = todoServiceInputs(action, message: message, authoredByAccount: authorId == accountPeerId),
+            guard let reply = message.replyAttribute,
+                  let media = message.associatedMessages[reply.messageId]?.media.first as? TelegramMediaTodo,
+                  let input = todoServiceInputs(action, media: media, authoredByAccount: authorId == accountPeerId),
                   input.title != nil || !input.template.isEmpty else { return ("", []) }
             let (values, entities) = quotedTodoItems(input.items)
             var text = input.template

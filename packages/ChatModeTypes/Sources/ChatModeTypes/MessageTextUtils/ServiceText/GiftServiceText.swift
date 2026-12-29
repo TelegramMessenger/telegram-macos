@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import CurrencyFormat
 
 extension ServiceTextContext {
@@ -16,7 +15,7 @@ extension ServiceTextContext {
         case let .starGift(gift, _, _, _, _, _, _, _, _, upgradeStars, _, isPrepaidUpgrade, _, peerId, senderId, _, _, _, upgradeSeparate, auctionAcquired, _, _):
             if let gift = gift.generic {
                 text = genericStarGiftServiceText(
-                    message, authorName: authorName, accountPeerId: accountPeerId, authoredByAccount: authorId == accountPeerId,
+                    EngineMessage(message), authorName: authorName, accountPeerId: accountPeerId, authoredByAccount: authorId == accountPeerId,
                     price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade, upgradeSeparate: upgradeSeparate,
                     auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, style: .preview
                 )
@@ -94,9 +93,9 @@ public enum StarGiftServiceTextStyle {
 }
 
 public func genericStarGiftServiceText(
-    _ message: Message, authorName: String, accountPeerId: PeerId, authoredByAccount: Bool,
+    _ message: EngineMessage, authorName: String, accountPeerId: EnginePeer.Id, authoredByAccount: Bool,
     price: Int64, upgradeStars: Int64?, prepaid: Bool, upgradeSeparate: Bool,
-    auctionAcquired: Bool, senderId: PeerId?, peerId: PeerId?, style: StarGiftServiceTextStyle
+    auctionAcquired: Bool, senderId: EnginePeer.Id?, peerId: EnginePeer.Id?, style: StarGiftServiceTextStyle
 ) -> String {
     let finalPrice = price + (upgradeSeparate ? 0 : upgradeStars ?? 0)
     if authoredByAccount {

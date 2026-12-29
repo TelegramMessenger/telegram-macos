@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes
@@ -28,9 +27,9 @@ final class PullTextMusicTests: XCTestCase {
     }
 
     private func preview(_ attributes: [TelegramMediaFileAttribute]) -> String {
-        let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 10,
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 10,
                                      attributes: attributes, alternativeRepresentations: [])
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let message = MessageTextTestFixtures.message(peerId: peerId, media: [file])
         return pullText(from: message).string as String
     }

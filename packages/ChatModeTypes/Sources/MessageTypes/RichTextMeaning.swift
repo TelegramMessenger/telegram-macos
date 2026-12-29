@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 public enum RichTextMeaning: Equatable {
@@ -9,7 +8,7 @@ public enum RichTextMeaning: Equatable {
 
     public enum Atom: Equatable {
         case formula(latex: String)
-        case image(id: MediaId, dimensions: PixelDimensions)
+        case image(id: EngineMedia.Id, dimensions: PixelDimensions)
         case customEmoji(fileId: Int64, alt: String)
         case button(InstantPageButton)
 
@@ -20,7 +19,7 @@ public enum RichTextMeaning: Equatable {
     }
 
     public enum Link: Equatable {
-        case url(String, webpageId: MediaId?)
+        case url(String, webpageId: EngineMedia.Id?)
         case email(String)
         case phone(String)
         case user(Int64)
