@@ -1,11 +1,10 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import TelegramMediaResources
 
 final class MediaFileDescriptorsTests: XCTestCase {
     private func file(_ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 1, attributes: attributes, alternativeRepresentations: [])
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 1, attributes: attributes, alternativeRepresentations: [])
     }
 
     private func audio(_ title: String?, _ performer: String?) -> TelegramMediaFileAttribute {

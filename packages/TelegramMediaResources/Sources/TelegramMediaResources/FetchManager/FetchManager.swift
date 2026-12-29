@@ -1,6 +1,5 @@
 import Foundation
 import Strings
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 
@@ -12,7 +11,7 @@ public enum FetchManagerCategory: Int32 {
 }
 
 public enum FetchManagerLocationKey: Comparable, Hashable {
-    case messageId(MessageId)
+    case messageId(EngineMessage.Id)
     case free
 }
 
@@ -69,7 +68,7 @@ public struct FetchManagerPriorityKey: ValueComparable {
 }
 
 public enum FetchManagerLocation: Hashable {
-    case chat(PeerId)
+    case chat(EnginePeer.Id)
 }
 
 public enum FetchManagerPriority: Comparable {
@@ -78,11 +77,11 @@ public enum FetchManagerPriority: Comparable {
 
 public protocol FetchManager {
     func interactivelyFetched(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, mediaReference: AnyMediaReference?, resourceReference: MediaResourceReference, ranges: IndexSet, statsCategory: MediaResourceStatsCategory, elevatedPriority: Bool, userInitiated: Bool, priority: FetchManagerPriority) -> Signal<Void, NoError>
-    func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource)
+    func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource)
     func cancelInteractiveFetches(resourceId: String)
     func toggleInteractiveFetchPaused(resourceId: String, isPaused: Bool)
-    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource) -> Signal<MediaResourceStatus, NoError>
-    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource, reportExternalFetches: Bool) -> Signal<MediaResourceStatus, NoError>
+    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource) -> Signal<EngineMediaResourceStatus, NoError>
+    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource, reportExternalFetches: Bool) -> Signal<EngineMediaResourceStatus, NoError>
 }
 
 public protocol FetchManagerContextProviding: AnyObject {

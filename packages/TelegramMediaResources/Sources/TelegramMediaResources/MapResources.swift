@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -35,7 +34,7 @@ public class MapSnapshotMediaResource: TelegramMediaResource {
     
     public var size: Int64? { nil }
 
-    public required init(decoder: PostboxDecoder) {
+    public required init(decoder: EnginePostboxDecoder) {
         self.latitude = decoder.decodeDoubleForKey("lt", orElse: 0.0)
         self.longitude = decoder.decodeDoubleForKey("ln", orElse: 0.0)
         self.width = decoder.decodeInt32ForKey("w", orElse: 0)
@@ -44,7 +43,7 @@ public class MapSnapshotMediaResource: TelegramMediaResource {
         self.serverPoint = decoder.decodeOptionalInt64ForKey("ah").map { MapSnapshotServerPoint(accessHash: $0, accuracyRadius: decoder.decodeOptionalInt32ForKey("ar")) }
     }
     
-    public func encode(_ encoder: PostboxEncoder) {
+    public func encode(_ encoder: EnginePostboxEncoder) {
         encoder.encodeDouble(self.latitude, forKey: "lt")
         encoder.encodeDouble(self.longitude, forKey: "ln")
         encoder.encodeInt32(self.width, forKey: "w")
@@ -58,18 +57,18 @@ public class MapSnapshotMediaResource: TelegramMediaResource {
         }
     }
     
-    public var id: MediaResourceId {
+    public var id: EngineRawMediaResourceId {
         return .init("map-\(latitude)-\(longitude)-\(width)x\(height)-\(zoom)")
     }
     
-    public func isEqual(to: MediaResource) -> Bool {
+    public func isEqual(to: EngineRawMediaResource) -> Bool {
         guard let to = to as? MapSnapshotMediaResource else { return false }
         return id == to.id && serverPoint == to.serverPoint
     }
 }
 
-public final class MapSnapshotMediaResourceRepresentation: CachedMediaResourceRepresentation {
-    public let keepDuration: CachedMediaRepresentationKeepDuration = .shortLived
+public final class MapSnapshotMediaResourceRepresentation: EngineMediaResourceRepresentation {
+    public let keepDuration: EngineCachedMediaRepresentationKeepDuration = .shortLived
     
     public var uniqueId: String {
         return "cached"
@@ -78,7 +77,7 @@ public final class MapSnapshotMediaResourceRepresentation: CachedMediaResourceRe
     public init() {
     }
     
-    public func isEqual(to: CachedMediaResourceRepresentation) -> Bool {
+    public func isEqual(to: EngineRawCachedMediaResourceRepresentation) -> Bool {
         to is MapSnapshotMediaResourceRepresentation
     }
 }
@@ -126,19 +125,19 @@ extension MapSnapshotMediaResource {
     }
 }
 
-private func mapSnapshotFile(_ data: Data) -> CachedMediaResourceRepresentationResult? {
-    let tempFile = TempBox.shared.tempFile(fileName: "image.jpg")
+private func mapSnapshotFile(_ data: Data) -> EngineCachedMediaResourceRepresentationResult? {
+    let tempFile = EngineTempBox.shared.tempFile(fileName: "image.jpg")
     if let _ = try? PlatformFiles.store(data, to: URL(fileURLWithPath: tempFile.path)) {
         return .tempFile(tempFile)
     }
-    TempBox.shared.dispose(tempFile)
+    EngineTempBox.shared.dispose(tempFile)
     return nil
 }
 
 func fetchMapSnapshotResource(
     resource: MapSnapshotMediaResource,
     startSnapshot: @escaping (PlatformMapSnapshotRequest, @escaping (Data?) -> Void) -> PlatformObservation
-) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     guard let request = resource.snapshotRequest else { return .complete() }
     return Signal { subscriber in
         let pending = Atomic(value: true)
@@ -164,13 +163,13 @@ func fetchMapSnapshotResource(
     resource: MapSnapshotMediaResource,
     serverPicture: ((MapSnapshotMediaResource, MapSnapshotServerPoint) -> Signal<Data?, NoError>)?,
     startSnapshot: @escaping (PlatformMapSnapshotRequest, @escaping (Data?) -> Void) -> PlatformObservation
-) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     guard let serverPicture, let point = resource.serverPoint, resource.serverPictureSize != nil else {
         return fetchMapSnapshotResource(resource: resource, startSnapshot: startSnapshot)
     }
     return serverPicture(resource, point)
     |> take(1)
-    |> mapToSignal { data -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+    |> mapToSignal { data -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
         if let data, !data.isEmpty, let file = mapSnapshotFile(data) {
             return .single(file)
         }
@@ -178,11 +177,11 @@ func fetchMapSnapshotResource(
     }
 }
 
-public func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+public func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     fetchMapSnapshotResource(resource: resource, startSnapshot: Platform.current.mapSnapshots.jpeg)
 }
 
-public func fetchMapSnapshotResource(account: Account, resource: MapSnapshotMediaResource) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+public func fetchMapSnapshotResource(account: Account, resource: MapSnapshotMediaResource) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     let server = MapSnapshotMediaResource.server
     return fetchMapSnapshotResource(resource: resource, serverPicture: server.map { server in { server.picture(account, $0, $1) } }, startSnapshot: Platform.current.mapSnapshots.jpeg)
 }

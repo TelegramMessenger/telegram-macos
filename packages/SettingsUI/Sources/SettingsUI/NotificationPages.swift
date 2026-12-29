@@ -225,8 +225,8 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
 
     private func play(_ sound: PeerMessageSound) {
         guard sound != .default, sound != .none else { return }
-        let postbox = context.account.postbox
-        _ = (context.engine.peers.notificationSoundList() |> take(1) |> mapToSignal { fileNameForNotificationSound(postbox: postbox, sound: sound, list: $0?.sounds) }
+        let (engine, postbox) = (context.engine, context.account.postbox)
+        _ = (engine.peers.notificationSoundList() |> take(1) |> mapToSignal { fileNameForNotificationSound(engine: engine, sound: sound, list: $0?.sounds) }
             |> deliverOnMainQueue).start(next: { if let resource = $0 { SoundEffectPlay.play(postbox: postbox, resource: resource) } })
     }
 

@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 
 public protocol LocalBundleRemoteSource: AnyObject {
     func verifiedData(name: String, ext: String) -> Data?
@@ -65,7 +65,7 @@ public enum LocalBundleResources {
         return winner
     }
 
-    public static func data(name: String, ext: String) -> Signal<MediaResourceData, NoError> {
+    public static func data(name: String, ext: String) -> Signal<EngineRawMediaResourceData, NoError> {
         fetch(name: name, ext: ext, localPath: { bundlePath(name: name, ext: ext) }, transform: resourceData)
     }
 
@@ -90,10 +90,10 @@ public enum LocalBundleResources {
         }
     }
 
-    private static func resourceData(_ path: String) -> MediaResourceData? {
+    private static func resourceData(_ path: String) -> EngineRawMediaResourceData? {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber, size.int64Value > 0 else {
             return nil
         }
-        return MediaResourceData(path: path, offset: 0, size: size.int64Value, complete: true)
+        return EngineRawMediaResourceData(path: path, offset: 0, size: size.int64Value, complete: true)
     }
 }

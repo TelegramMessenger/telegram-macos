@@ -128,6 +128,28 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(center.categories.first?.reply?.placeholder, "Write a reply")
     }
 
+    func testASavedSoundIsFetchedBeforeTheNotificationPlaysIt() {
+        let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: 7, accessHash: 0, size: 3, fileReference: nil, fileName: nil), key = ValueBoxKey(MemoryBuffer(data: Data(count: 8)))
+        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 7), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mp4", size: 3, attributes: [], alternativeRepresentations: [])
+        let saved = TelegramPeerNotificationSettings(muteState: .default, messageSound: .cloud(fileId: 7), displayPreviews: .default, storySettings: .default), ann = ann.id, mediaBox = offline.account.postbox.mediaBox
+        change {
+            $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.notificationSoundList, key: key), entry: CodableEntry(NotificationSoundList(hash: 1, sounds: [.init(file: file)]))!)
+            $0.updateCurrentPeerNotificationSettings([ann: saved])
+        }
+        var loading: Subscriber<MediaResourceDataFetchResult, MediaResourceDataFetchError>?
+        mediaBox.fetchResource = { asked, _, _ in
+            Signal { subscriber in
+                Queue.mainQueue().async { if asked.id == resource.id { loading = subscriber } }
+                return EmptyDisposable
+            }
+        }
+        server.send("Hello", from: ann, id: 1)
+        wait("the sound is asked for") { loading != nil }
+        XCTAssertEqual(center.posted.count, 0)
+        loading?.putNext(.dataPart(resourceOffset: 0, data: Data([1, 2, 3]), range: 0 ..< 3, complete: true))
+        XCTAssertEqual(shown().first?.soundName, "Played \(mediaBox.resourceStoragePath(resource))")
+    }
+
     func testAMessageThatMustNotDisturbIsNotShown() {
         let muted = TelegramPeerNotificationSettings(muteState: .muted(until: .max), messageSound: .default, displayPreviews: .default, storySettings: .default), ann = ann.id
         change { $0.updateCurrentPeerNotificationSettings([ann: muted]) }

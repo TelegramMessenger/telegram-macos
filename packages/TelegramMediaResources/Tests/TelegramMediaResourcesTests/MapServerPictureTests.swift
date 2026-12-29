@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMediaResources
@@ -9,7 +8,7 @@ import XCTest
 final class MapServerPictureTests: XCTestCase {
     private static let folder: URL = {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("map-server-picture-" + UUID().uuidString)
-        TempBox.initializeShared(basePath: root.path, processType: "tests", launchSpecificId: 2)
+        EngineTempBox.initializeShared(basePath: root.path, processType: "tests", launchSpecificId: 2)
         return root
     }()
 
@@ -30,9 +29,9 @@ final class MapServerPictureTests: XCTestCase {
     }
 
     private func coded(_ resource: MapSnapshotMediaResource) -> MapSnapshotMediaResource {
-        let encoder = PostboxEncoder()
+        let encoder = EnginePostboxEncoder()
         resource.encode(encoder)
-        return MapSnapshotMediaResource(decoder: PostboxDecoder(buffer: MemoryBuffer(data: encoder.makeData())))
+        return MapSnapshotMediaResource(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: encoder.makeData())))
     }
 
     func testThePictureIsAskedAtScaleTwoInHalfTheSize() {
@@ -64,14 +63,14 @@ final class MapServerPictureTests: XCTestCase {
         let decoded = coded(resource(point: point))
         XCTAssertEqual(decoded.serverPoint, point)
         XCTAssertEqual(coded(resource(point: MapSnapshotServerPoint(accessHash: 1, accuracyRadius: nil))).serverPoint, MapSnapshotServerPoint(accessHash: 1, accuracyRadius: nil))
-        let old = PostboxEncoder()
+        let old = EnginePostboxEncoder()
         old.encodeDouble(52.52, forKey: "lt")
         old.encodeDouble(13.405, forKey: "ln")
         old.encodeInt32(640, forKey: "w")
         old.encodeInt32(240, forKey: "h")
         old.encodeInt32(15, forKey: "z")
-        XCTAssertNil(MapSnapshotMediaResource(decoder: PostboxDecoder(buffer: MemoryBuffer(data: old.makeData()))).serverPoint)
-        let plain = PostboxEncoder()
+        XCTAssertNil(MapSnapshotMediaResource(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: old.makeData()))).serverPoint)
+        let plain = EnginePostboxEncoder()
         resource(point: nil).encode(plain)
         XCTAssertEqual(plain.makeData(), old.makeData(), "a place without a hash is written as before")
     }
@@ -103,7 +102,7 @@ final class MapServerPictureTests: XCTestCase {
         }.start(next: { value in
             guard case let .tempFile(file) = value else { return XCTFail("Expected a temporary file") }
             files.append((try? Data(contentsOf: URL(fileURLWithPath: file.path))) ?? Data())
-            TempBox.shared.dispose(file)
+            EngineTempBox.shared.dispose(file)
         }, completed: {
             completed = true
             finished.fulfill()

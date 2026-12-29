@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 @testable import TelegramMediaResources
 import XCTest
 
@@ -34,7 +34,7 @@ final class MapSnapshotResourceTests: XCTestCase {
 
     func testSynchronousReplyWritesOneJPEGAndIgnoresDuplicates() {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        TempBox.initializeShared(basePath: root.path, processType: "tests", launchSpecificId: 1)
+        EngineTempBox.initializeShared(basePath: root.path, processType: "tests", launchSpecificId: 1)
         defer { try? FileManager.default.removeItem(at: root) }
         let bytes = Data([0xff, 0xd8, 0xff, 0xd9])
         let fileWritten = expectation(description: "one file")
@@ -45,7 +45,7 @@ final class MapSnapshotResourceTests: XCTestCase {
             return PlatformBlockObservation {}
         }.start(next: { value in
             guard case let .tempFile(file) = value else { return XCTFail("Expected a temporary file") }
-            defer { TempBox.shared.dispose(file) }
+            defer { EngineTempBox.shared.dispose(file) }
             let url = URL(fileURLWithPath: file.path)
             XCTAssertEqual(url.lastPathComponent, "image.jpg")
             XCTAssertEqual(try? Data(contentsOf: url), bytes)

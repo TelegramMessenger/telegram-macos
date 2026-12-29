@@ -8,8 +8,8 @@ import TelegramMediaResources
 func getNotificationToneFile(account: Account, sound: PeerMessageSound) -> Signal<String?, NoError> {
     let engine = TelegramEngine(account: account)
     return engine.peers.notificationSoundList() |> take(1) |> mapToSignal { list in
-        return fileNameForNotificationSound(postbox: account.postbox, sound: sound, list: list?.sounds) |> map { resource in
-            if let resource { return notificationToneFilePath(resourceStoragePath(account.postbox, resource)) ?? "default" } else { return "default" }
+        return fileNameForNotificationSound(engine: engine, sound: sound, list: list?.sounds) |> map { resource in
+            resource.flatMap { notificationToneFilePath(($0 as? LocalFileReferenceMediaResource)?.localFilePath ?? engine.resources.resourceStoragePath(resource: EngineMediaResource($0))) } ?? "default"
         }
     }
 }
