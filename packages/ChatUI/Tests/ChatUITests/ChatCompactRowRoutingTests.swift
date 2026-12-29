@@ -71,15 +71,16 @@ extension ChatHistoryMediaModeTests {
 
     func testEveryActionWithAServiceTextStandsInTheServiceRow() throws {
         applyMacEnglishStrings()
-        try cardContext { context, friend, _ in
+        try cardContext { context, friend, direct in
             let group = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(403)), title: "Crew", info: .group(.init(flags: [])))
             let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history)
             var joined: [Int64] = []
             interaction.joinGroupCall = { call, _ in joined.append(call.id) }
-            func rows(_ action: TelegramMediaActionType) -> [HostedRowItem] {
-                let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 2_100_000_000, flags: [.Incoming], author: friend, media: [TelegramMediaAction(action: action)], peers: SimpleDictionary([group.id: group, friend.id: friend]))
+            func rows(_ action: TelegramMediaActionType, privateChat: Bool = false) -> [HostedRowItem] {
+                let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: privateChat ? friend.id : group.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: privateChat ? context.timestamp : 2_100_000_000, flags: [.Incoming], author: friend, media: [TelegramMediaAction(action: action)], peers: SimpleDictionary([group.id: group, friend.id: friend]))
                 let entry = ChatHistoryEntry.MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(recommendedChannels: RecommendedChannels(channels: [.init(peer: EnginePeer(group), subscribers: 5)], count: 1, isHidden: false))))
-                return prepareRows([entry], interaction: interaction) + [ChatLoomHistoryItems.message(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme)]
+                let chat = privateChat ? direct : interaction
+                return prepareRows([entry], interaction: chat) + [ChatLoomHistoryItems.message(CGSize(width: 460, height: 0), entry: entry, interaction: chat, presentation: theme)]
             }
             let lines: [(TelegramMediaActionType, String, [String])] = [
                 (.groupPhoneCall(callId: 5, accessHash: 6, scheduleDate: nil, duration: nil), "Recipient started a video chat", ["Recipient", "video chat"]),
@@ -105,7 +106,9 @@ extension ChatHistoryMediaModeTests {
             }
             XCTAssertEqual(joined, [5, 5, 7, 7, 8, 8])
             XCTAssertTrue(rows(.phoneCall(callId: 1, discardReason: .busy, duration: nil, isVideo: false)).allSatisfy { $0 is ChatCompactCardItem })
-            XCTAssertTrue(rows(.copyProtectionRequest(hasExpired: false, previousValue: false, newValue: true)).allSatisfy { $0 is ChatCompactActionCardItem })
+            let request = TelegramMediaActionType.copyProtectionRequest(hasExpired: false, previousValue: false, newValue: true)
+            XCTAssertTrue(rows(request, privateChat: true).allSatisfy { $0 is ChatCompactActionCardItem })
+            XCTAssertTrue(rows(request).allSatisfy { $0 is ChatLoomHistoryServiceItem })
             XCTAssertTrue(rows(.photoUpdated(image: localTestPhoto(8))).first is ChatCompactPhotoUpdateItem)
         }
     }

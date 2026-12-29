@@ -52,7 +52,10 @@ public enum ChatServicePresentation {
 
     public static func sharing(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, context: (any AccountContextProtocol)?) -> LoomRecord? {
         var facts: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount)]
-        if case let .copyProtectionRequest(expired, _, disabled) = action {
+        if case let .copyProtectionRequest(expired, previous, disabled) = action {
+            facts["privateChat"] = .bool(message.id.peerId.namespace == Namespaces.Peer.CloudUser)
+            facts["incoming"] = .bool(message.flags.contains(.Incoming))
+            facts["previous"] = .bool(previous)
             facts["disabled"] = .bool(disabled)
             facts["expired"] = .bool(expired)
             facts["period"] = .int(Int(context?.appConfiguration.getGeneralValue("no_forwards_request_expire_period", orElse: 86400) ?? 86400))

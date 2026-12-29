@@ -10,8 +10,6 @@ extension ServiceTextContext {
         switch action {
         case .channelMigratedFromGroup, .groupMigratedToChannel:
             text = L.chat.serviceGroupMigratedToSupergroup
-        case .historyCleared:
-            text = ""
         case .historyScreenshot:
             text = L.chat.serviceGroupTookScreenshot(authorName)
         case let .messageAutoremoveTimeoutUpdated(seconds, autoSourcePeerId):
@@ -35,8 +33,6 @@ extension ServiceTextContext {
             }
         case let .titleUpdated(title: title):
             text = ChatServicePresentation.text("title", facts.merging(["title": .string(title)]) { $1 }) ?? ""
-        case .unknown:
-            break
         case .customText(let value, _, _):
             text = value
         case let .geoProximityReached(fromId, toId, distance):
@@ -51,11 +47,12 @@ extension ServiceTextContext {
         case let .setChatTheme(chatTheme):
             switch chatTheme {
             case let .emoticon(emoji):
-                text = chatThemeServiceText(emoji: emoji, authorName: authorName, authoredByAccount: authorId == accountPeerId)
+                let theme = facts.merging(["emoji": .string(emoji), "emojiToken": .string(emoji), "authorToken": .string(authorName)]) { $1 }
+                text = ChatServicePresentation.record("theme", theme)?["text"]?.asString ?? ""
             case let .gift(gift, _):
                 guard let gift = gift.unique else { break }
-                let title = "\(gift.title) #\(gift.number)"
-                text = authorId == accountPeerId ? L.chat.themeSelfSet(title) : L.chat.themeOtherSet(authorName, title)
+                text = ChatServicePresentation.text("giftTheme", ["author": .string(authorName), "incoming": .bool(authorId != accountPeerId),
+                                                                  "title": .string(gift.title), "number": .int(Int(gift.number))]) ?? ""
             }
         case .suggestedProfilePhoto:
             text = ChatServicePresentation.text("suggestedPhoto", facts) ?? ""
@@ -69,8 +66,6 @@ extension ServiceTextContext {
                 text = L.chat.serviceBirthdaySuggestedToYou(authorName)
             } else if let peer = message.peers[message.id.peerId] {
                 text = L.chat.serviceBirthdaySuggestedToOther(peer.compactDisplayTitle)
-            } else {
-                text = ""
             }
         case .copyProtectionToggle, .copyProtectionRequest:
             text = ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == accountPeerId, context: context)?["text"]?.asString ?? ""
@@ -79,13 +74,6 @@ extension ServiceTextContext {
         }
         return (text, [])
     }
-}
-
-func chatThemeServiceText(emoji: String, authorName: String, authoredByAccount: Bool) -> String {
-    if authoredByAccount {
-        return emoji.isEmpty ? L.chat.serviceDisabledThemeYou : L.chat.serviceUpdateThemeYou(emoji)
-    }
-    return emoji.isEmpty ? L.chat.serviceDisabledTheme(authorName) : L.chat.serviceUpdateTheme(authorName, emoji)
 }
 
 func autoDeleteServiceText(seconds: Int32, authorName: String, authoredByAccount: Bool, isGroup: Bool, isChannel: Bool, forAllChats: Bool) -> String {

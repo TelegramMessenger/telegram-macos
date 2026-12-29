@@ -1,5 +1,6 @@
 import HostedRows
-import ChatModeTypes; import InputDataUI; import TelegramContext; import TelegramCore
+import InputDataUI
+import ChatModeTypes; import TelegramContext; import TelegramCore
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
@@ -170,6 +171,11 @@ extension ChatHistoryMediaModeTests {
             }
             for closed in [request(incoming: false), request(expired: true), request(sent: -86_500)] { XCTAssertNil(closed) }
             context.playbackWindow = UITestBootstrap.window()
+            let stale = try XCTUnwrap(request(sent: -3600))
+            let previous = context.appConfiguration
+            context.appConfiguration.data = .dictionary(["no_forwards_request_expire_period": .number(60)])
+            XCTAssertFalse(stale.perform("accept"))
+            context.appConfiguration = previous
             let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
             _ = context.account.postbox.transaction { $0.updatePeersInternal([peer]) { $1 } }.start()
             let on = Data([0xB5, 0x75, 0x72, 0x99, 1, 0, 0, 0]), off = Data([0x37, 0x97, 0x79, 0xBC, 1, 0, 0, 0])

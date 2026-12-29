@@ -24,7 +24,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         case setTheme(ChatServicePayloads.SetThemeData)
         case community(ChatServicePayloads.CommunityChangedData, peer: Peer)
         case offer(StarGift.UniqueGift, facts: (Int32) -> [String: Value])
-        case sharing(disables: Bool)
+        case sharing
     }
 
     private struct Details {
@@ -37,7 +37,6 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         var ticks: Bool { plan["ticks"]?.isTruthy == true }
     }
 
-    static let cardWidthValue: CGFloat = 200
     static let pictureSize: CGFloat = 100
     static let buttonHeight: CGFloat = 30
     static let openRegion = "open"
@@ -86,8 +85,8 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             content = .community(data, peer: peer)
         } else if let data = offer(media.action, message: message, context: interaction.interactionContext) {
             content = data
-        } else if let disables = service.sharingRequest {
-            content = .sharing(disables: disables)
+        } else if service.sharingRequest != nil {
+            content = .sharing
         } else {
             return nil
         }
@@ -210,9 +209,15 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         return true
     }
 
-    private func answerSharing(_ region: String, disables: Bool) -> Bool {
-        guard let message, buttonTitles[region] != nil, !answered else { return false }
-        let enabled = (region == "accept") == disables, window = context.window
+    private func answerSharing(_ region: String) -> Bool {
+        guard let message, buttonTitles[region] != nil, !answered, let media = message.media.first as? TelegramMediaAction,
+              let plan = ChatServicePresentation.sharing(media.action, in: message, by: message.author?.displayTitle ?? "",
+                                                         byAccount: message.author?.id == context.peerId, context: context) else { return false }
+        let window = context.window
+        guard case let .bool(enabled)? = plan[region] else {
+            if let text = plan["text"]?.asString { LoomAppUI.toast(text, for: window) }
+            return false
+        }
         answered = true
         context.sayIfRefused(context.setCopyProtection(enabled, in: message.id.peerId, answering: message.id) |> deliverOnMainQueue |> afterNext { result in
             guard let text = Self.stackPresentation.value("answered", [.bool(enabled), .bool(result == .requested)], slot: "layout")?.asString else { return }
@@ -233,7 +238,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         if let progress {
             let text = ChatTextSpans(boldMarked: L.chatService.uploadingWallpaper("\(Int(progress * 100))"), color: presentation.chatServiceItemTextColor,
                                      font: .normal(.short), bold: .medium(.short))
-            uploadText = ChatHostSelectableText(text, width: Self.cardWidthValue - 40, alignment: .center, mode: .textView, mayItems: true)
+            uploadText = ChatHostSelectableText(text, width: cardWidth - 40, alignment: .center, mode: .textView, mayItems: true)
         } else {
             uploadText = nil
         }
@@ -248,7 +253,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             context.account.pendingPeerMediaUploadManager.cancel(peerId: message.id.peerId)
             return true
         default:
-            if case let .sharing(disables) = content { return answerSharing(region, disables: disables) }
+            if case .sharing = content { return answerSharing(region) }
             return answerOffer(region)
         }
     }
@@ -270,7 +275,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         return false
     }
 
-    override var cardWidth: CGFloat { details.kind == .offer || details.kind == .copyProtection ? 240 : Self.cardWidthValue }
+    override var cardWidth: CGFloat { details.plan.dimension("cardWidth") }
 
     override var cardHeight: CGFloat { details.height }
 
@@ -332,7 +337,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
 
     override func drawnCard(width: CGFloat) -> ChatLoomDrawnCard? {
         guard width.isFinite, width > 0, let message else { return nil }
-        let standsAlone = details.kind == .copyProtection
+        let standsAlone = details.plan["standalone"]?.isTruthy == true
         var card = ChatLoomDrawnCard(kind: details.kind, families: .serviceCards)
         guard let frame = openCard(&card, kind: details.kind, width: width, radius: 20, background: !standsAlone) else { return nil }
         let facts: Value = .record([
