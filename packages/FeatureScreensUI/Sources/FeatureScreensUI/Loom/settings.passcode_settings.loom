@@ -17,13 +17,13 @@ state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric":
 state installsForWallet = false
 
 func autoLock(t) = t == nil || t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", timer.timerPeriod(t))
-func autoLockMenu() = [
+func autoLockMenu() = map([
     ["title": l10n("Passcode.AutoLock.Disabled"), "id": -1],
     ["title": autoLock(60), "id": 60],
     ["title": autoLock(300), "id": 300],
     ["title": autoLock(3600), "id": 3600],
     ["title": autoLock(18000), "id": 18000]
-]
+], item => [...item, "checked": item.id == max(data.timeout ?? -1, -1)])
 func passcode(mode, enabled) {
     ui.open("settings.passcode", ["mode": mode, "enabled": enabled, "installsForWallet": installsForWallet], "push")
 }

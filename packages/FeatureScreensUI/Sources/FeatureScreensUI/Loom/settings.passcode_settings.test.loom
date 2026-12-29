@@ -41,3 +41,12 @@ test "a wallet without protection data ignores taps" {
     expectCall("ui.open", count: 0)
     expectEvent("disabled", count: 0)
 }
+
+test "the auto-lock menu marks the current time" {
+    set(data: [...data, "timeout": nil])
+    expect(count(where(autoLockMenu(), "checked", true)) == 1 && where(autoLockMenu(), "checked", true)[0].id == -1)
+    set(data: [...data, "timeout": -5])
+    expect(count(where(autoLockMenu(), "checked", true)) == 1 && where(autoLockMenu(), "checked", true)[0].id == -1)
+    set(data: [...data, "timeout": 300])
+    expect(count(where(autoLockMenu(), "checked", true)) == 1 && where(autoLockMenu(), "checked", true)[0].id == 300)
+}
