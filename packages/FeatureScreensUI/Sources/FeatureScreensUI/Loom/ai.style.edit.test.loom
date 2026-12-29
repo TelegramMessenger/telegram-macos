@@ -71,10 +71,14 @@ test "a style Telegram refuses to delete stays open with its text and says so" {
     scenario("deleteFails")
     set(name: "Pirate", instructions: "Arr", fileId: "5", isEditing: true, styleId: "11", accessHash: "22")
     handle("appear")
+    type("instructions", "!")
     handle("deleteConfirmed", args: [true])
+    expect(saving && !hasDraft())
+    advance(100)
+    expect(hasDraft())
     expectCall("ui.done", count: 0)
     expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
-    expect(name == "Pirate" && instructions == "Arr" && !saving && !button.loading)
+    expect(name == "Pirate" && instructions == "Arr!" && !saving && !button.loading)
 }
 
 test "editing saves the edited style without creating one" {
@@ -94,8 +98,9 @@ test "a new name or instruction counts as unsaved until it is put back" {
     expect(!hasDraft())
     set(name: "Pirate")
     expect(hasDraft())
-    set(saving: true)
-    expect(!hasDraft())
+    set(instructions: "Arr", fileId: "5")
+    handle("primary")
+    expect(saving && hasDraft())
 }
 
 test "Save blocks Delete until the edit is refused" {

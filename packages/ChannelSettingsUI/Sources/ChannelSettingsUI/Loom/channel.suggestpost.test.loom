@@ -120,7 +120,7 @@ test "a changed switch or price counts as unsaved until it is saved" {
     handle("priceSelected", args: [700])
     expect(hasDraft())
     set(bar: ["loading": true])
-    expect(!hasDraft())
+    expect(hasDraft())
     set(bar: ["loading": false])
     handle("done")
     expect(hasDraft())
