@@ -75,7 +75,7 @@ SettingsScreen {
         Footer(text: l10n("NetworkUsage.Section.Info"))
         SectionGap()
         Card {
-            ActionRow(title: l10n("NetworkUsage.Reset"), id: "reset", color: "red").onTap { ui.confirm("resetConfirmed", nil, l10n("NetworkUsage.ResetConfirm.Info"), l10n("NetworkUsage.ResetConfirm.Ok")) }
+            ActionRow(title: l10n("NetworkUsage.Reset"), id: "reset", color: "red", enabled: total != 0).onTap { if total != 0 { ui.confirm("resetConfirmed", nil, l10n("NetworkUsage.ResetConfirm.Info"), l10n("NetworkUsage.ResetConfirm.Ok")) } }
         }
     }
 }

@@ -13,3 +13,16 @@ test "the start of the statistics follows the clock and the region of the system
     set(chartParticles: false, data: ["ready": true, "since": 1766000000, "items": [["id": "messages", "incoming": 1000, "outgoing": 0]]])
     expect(element("since").text == "Network usage since " + formatDate(1766000000, "yMMMEdjm"))
 }
+
+test "Reset Statistics is offered only when there is something to reset" {
+    scenario("empty")
+    expect(element("reset").disabled)
+    tap("reset")
+    expectCall("ui.confirm", count: 0)
+}
+
+test "Reset Statistics asks first when something was counted" {
+    expect(!element("reset").disabled)
+    tap("reset")
+    expectCall("ui.confirm", count: 1)
+}
