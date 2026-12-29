@@ -524,7 +524,7 @@ extension ChatListLoomRows {
         var fields: [String: Value] = ["id": .string(key), "height": .double(Double(height)), "compact": .bool(width <= 70)]
         switch entry {
         case let .empty(filter, mode, _, peer, hidden):
-            fields["kind"] = "empty"
+            fields["kind"] = mode.groupId == .archive ? "emptyArchive" : "empty"
             fields["isFolder"] = .bool(filter != .allChats)
             fields["isForum"] = .bool(mode.isForum)
             fields["forumId"] = (peer?.peer as? TelegramChannel).flatMap { $0.hasPermission(.manageTopics) || $0.hasPermission(.createTopics) ? .string(String($0.id.toInt64())) : nil } ?? .null

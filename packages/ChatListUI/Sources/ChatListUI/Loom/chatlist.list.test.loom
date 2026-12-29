@@ -26,10 +26,12 @@ test "folder captions use the measured spans including links and empty content" 
     expect(stateCaption("", 14).height == 0)
 }
 
-test "all chats and custom folders render their original empty captions" {
+test "all chats, the archive and custom folders render their own empty captions" {
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360]], "pinned": [], "rest": []])
     expect(element("empty-sticker").exists)
     expect(element("empty-text").text == "**You have no chats yet**\nStart messaging by clicking the pencil button in the top right corner or go to the Contacts section.")
+    set(rows: ["head": [["id": "empty", "kind": "emptyArchive", "height": 360]], "pinned": [], "rest": []])
+    expect(element("empty-text").text == "No chats")
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true]], "pinned": [], "rest": []])
     expect(element("empty-text").text == "**No chats currently match this folder.**\n\n[Edit Folder](filter)")
     handle("emptyLink", args: ["empty", "filter"])
