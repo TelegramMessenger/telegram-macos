@@ -13,6 +13,8 @@ parser.add_argument("--cases", type=int, default=100000)
 parser.add_argument("--seed", type=int, default=1)
 parser.add_argument("--record", type=Path, help="write 200 cases with the answers of Swift to this file")
 args = parser.parse_args()
+if args.cases <= 0:
+    parser.error("--cases must be positive")
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
@@ -179,11 +181,13 @@ cases = [case(rng) for _ in range(args.cases)]
 data = "".join(line + "\n" for line in cases)
 expected, answered = [subprocess.run([str(program)], input=data, capture_output=True, text=True, check=True).stdout.splitlines()
                       for program in (out / "swift-tables", target / "release/examples/compare")]
-assert len(expected) == len(answered) == len(cases), (len(expected), len(answered), len(cases))
+if len(expected) != len(cases) or len(answered) != len(cases):
+    raise SystemExit(f"expected {len(cases)} replies each, got Swift {len(expected)} and Rust {len(answered)}")
 differ = [(line, a, b) for line, a, b in zip(cases, expected, answered) if a != b]
 for line, a, b in differ[:3]:
     print(f"{line}\nSwift: {a}\nRust:  {b}")
-assert not differ, f"{len(differ)} differences"
+if differ:
+    raise SystemExit(f"{len(differ)} differences")
 changed = sum(len(set(a.split("/"))) > 2 for a in expected)
 print(f"{len(cases)} cases, seed {args.seed}: no difference ({sum(a.count('/') for a in expected)} commands, {changed} cases with two or more different tables)")
 if args.record:
