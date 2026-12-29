@@ -95,8 +95,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertFalse(bench.player.isLoaded)
         XCTAssertEqual(bench.player.currentTime, 0)
         bench.load()
-        XCTAssertTrue(bench.player.isLoaded)
-        XCTAssertFalse(bench.player.isPlaying)
+        XCTAssertTrue(bench.player.isLoaded && !bench.player.isPlaying)
         XCTAssertEqual(bench.movie.url.lastPathComponent, "film.mp4")
         bench.player.play()
         XCTAssertTrue(bench.player.isPlaying && bench.movie.isRunning)
@@ -122,8 +121,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         bench.load(duration: nil)
         bench.player.seek(to: 3, tolerance: 0, completion: nil)
         bench.player.play()
-        XCTAssertTrue(bench.player.isPlaying)
-        XCTAssertFalse(bench.movie.isRunning)
+        XCTAssertTrue(bench.player.isPlaying && !bench.movie.isRunning)
         XCTAssertEqual(bench.movie.seeks, [])
         XCTAssertEqual(bench.player.currentTime, 3)
         bench.clock.run(5)
@@ -172,8 +170,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         var answers: [Bool] = []
         bench.player.seek(to: 6, tolerance: 0) { answers.append($0) }
         XCTAssertEqual(bench.player.currentTime, 6)
-        XCTAssertTrue(bench.player.isPlaying)
-        XCTAssertFalse(bench.movie.isRunning)
+        XCTAssertTrue(bench.player.isPlaying && !bench.movie.isRunning)
         bench.clock.run(1)
         XCTAssertEqual(bench.player.currentTime, 6)
         XCTAssertEqual(answers, [])
@@ -185,7 +182,9 @@ final class PortableMediaPlayerTests: XCTestCase {
         bench.player.seek(to: -4, tolerance: 0, completion: nil)
         XCTAssertEqual(bench.player.currentTime, 0)
         bench.player.seek(to: 99, tolerance: 0, completion: nil)
+        XCTAssertEqual(bench.player.currentTime, 10)
         bench.movie.completions[1](true)
+        XCTAssertEqual(bench.player.currentTime, 10)
         XCTAssertEqual(bench.movie.seeks, [6, 0, 10])
     }
 
@@ -423,8 +422,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         bench.player.play()
         bench.movie.send(.failed)
         XCTAssertEqual(answers, [false])
-        XCTAssertTrue(bench.player.isLoaded)
-        XCTAssertFalse(bench.player.isPlaying)
+        XCTAssertTrue(bench.player.isLoaded && !bench.player.isPlaying)
         bench.player.play()
         bench.player.seek(to: 2, tolerance: 0) { answers.append($0) }
         bench.drain()
