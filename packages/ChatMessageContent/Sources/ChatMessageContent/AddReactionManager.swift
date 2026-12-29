@@ -1,7 +1,6 @@
 import Foundation; import PlatformServices; import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramMedia
 import TelegramMediaResources
 import InputDataUI
@@ -16,7 +15,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     private final class PreviewInk {
         let layer: SimpleLayer
         let sticker: InlineStickerItemLayer
-        let fileId: MediaId
+        let fileId: EngineMedia.Id
 
         init(context: any AccountContextProtocol, reaction: ContextReaction, frame: CGRect, radius: CGFloat) {
             layer = SimpleLayer()
@@ -28,7 +27,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             } else {
                 sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
                                                  emoji: .init(fileId: reaction.fileId, file: nil, emoji: clown), size: frame.size)
-                fileId = MediaId(namespace: Namespaces.Media.CloudFile, id: reaction.fileId)
+                fileId = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: reaction.fileId)
             }
             sticker.isPlayable = false
             sticker.frame = frame.size.bounds
@@ -81,8 +80,8 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             }
 
             for file in [reaction.selectedAnimation, reaction.appearAnimation].compactMap({ $0 }) {
-                downloads.add(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .sticker,
-                                                   reference: .standalone(resource: file.resource)).start())
+                downloads.add(context.engine.resources.fetch(reference: .standalone(resource: file.resource),
+                                                             userLocation: .other, userContentType: .sticker).start())
             }
         }
 
@@ -96,10 +95,10 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             }
             let signal = reaction.selectAnimation |> mapToSignal { [context] file in
                 if let resource = file.resource as? LocalBundleResource, let path = resource.path {
-                    return .single(MediaResourceData(path: path, offset: 0, size: 0, complete: true))
+                    return .single(EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true))
                 }
-                return context.account.postbox.mediaBox.resourceData(file.resource, attemptSynchronously: true)
-            } |> filter { $0.complete } |> deliverOnMainQueue
+                return context.engine.resources.data(resource: EngineMediaResource(file.resource), attemptSynchronously: true)
+            } |> filter { $0.isComplete } |> deliverOnMainQueue
 
             selectData.set(signal.start(next: { [weak self] resource in
                 guard let self, let data = resource.read() else { return }
@@ -110,8 +109,8 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
 
         func requestAppearance() {
             guard let file = reaction.selectedAnimation else { return }
-            let signal = context.account.postbox.mediaBox.resourceData(file.resource, attemptSynchronously: true)
-                |> filter { $0.complete } |> take(1) |> deliverOnMainQueue
+            let signal = context.engine.resources.data(resource: EngineMediaResource(file.resource), attemptSynchronously: true)
+                |> filter { $0.isComplete } |> take(1) |> deliverOnMainQueue
             appearData.set(signal.start(next: { [weak self] resource in
                 guard let self, let data = resource.read() else { return }
                 let age = Date().timeIntervalSince1970 - self.createdAt
@@ -369,7 +368,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                             addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)? = nil, canSendReactions: @escaping () -> Bool = { true },
                             revealReactions: ((StickerFrameSource) -> Void)? = nil, prepareReveal: (() -> Void)? = nil,
                             presentation: TelegramPresentationTheme = theme, hasBubble: Bool = true,
-                            aboveText: LoomAttributedText? = nil, message: Message? = nil, parentWindow: PlatformWindow? = nil) -> LoomView {
+                            aboveText: LoomAttributedText? = nil, message: EngineMessage? = nil, parentWindow: PlatformWindow? = nil) -> LoomView {
         let view = LoomView(document: panelDocument, frame: frame, trust: .app, rendersInitially: false)
         view.backgroundToken = "clear"
         view.acceptsFocus = false
@@ -404,7 +403,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                  add: @escaping (MessageReaction.Reaction, Bool, NSRect?) -> Void,
                  addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)?, canSendReactions: @escaping () -> Bool,
                  revealReactions: ((StickerFrameSource) -> Void)?, prepareReveal: (() -> Void)?, presentation: TelegramPresentationTheme,
-                 hasBubble: Bool, aboveText: LoomAttributedText?, message: Message?, parentWindow: PlatformWindow?) {
+                 hasBubble: Bool, aboveText: LoomAttributedText?, message: EngineMessage?, parentWindow: PlatformWindow?) {
         let frameRect = view.frame
         self.prepareReveal = prepareReveal
         let cells = Cells(context: context, list: list, compact: message != nil && LoomSkinHost.token("messageMenuLayout", screen: "chat.message.menu") == 1)

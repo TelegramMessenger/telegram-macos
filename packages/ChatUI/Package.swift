@@ -106,6 +106,7 @@ let package = Package(
             dependencies: [
                 "ChatPeerRules",
                 "ChatPollRules",
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),

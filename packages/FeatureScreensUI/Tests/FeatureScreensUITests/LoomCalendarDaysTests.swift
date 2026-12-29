@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import XCTest
 @testable import FeatureScreensUI
@@ -51,10 +50,10 @@ final class LoomCalendarDaysTests: XCTestCase {
     }
 
     func testADayHidesThePictureThatTheChatCovers() throws {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let days = [1, 2].map { (id: Int32) in
-            (start: Int(id), message: Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [photo], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]))
+            (start: Int(id), message: EngineMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [.image(photo)], peers: [:], associatedMessages: [:], associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]))
         }
         let images = CalendarPage.previews(days, accountPeerId: peerId) { $0.id.id == 2 }.1
         XCTAssertEqual(images.items.keys.map { $0.split(separator: ":")[1] }, ["1"])

@@ -3,6 +3,8 @@ import LoomUI; import PlatformServices; import FoundationUtils; import Colors
 import SwiftSignalKit
 import LottiePlayer
 
+public typealias VideoGravity = PlatformSampleGravity
+
 public func makeSampleVideoLayer(_ layer: LoomVideoLayer) -> PlatformSampleVideoLayer? {
     #if canImport(AppKit) && !LOOM_PORTABLE
     Platform.current.sampleVideoLayer(layer)
@@ -28,17 +30,11 @@ public var sampleBuffers: (any PlatformSampleBuffers)? {
 }
 
 public final class MediaPlayerSurface: VideoPlayerSurface {
-    private enum PollStatus {
-        case waitingForLayer
-        case finished
-    }
-
     public let layer = SimpleLayer()
     private lazy var cornersMask = LoomEffects.shapeLayer(scale: System.backingScale)
-    private var hasPlaybackClock = false
     weak var playerContext: VideoPlayerProxyContext<MediaPlayerSurface>? {
         didSet {
-            guard self.playerContext != nil, self.hasPlaybackClock else { return }
+            guard self.playerContext != nil, self.display?.video.clock != nil else { return }
             self.clearVideo(detachClock: true)
         }
     }
@@ -72,7 +68,7 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         let videoLayer = LoomEffects.videoLayer()
         guard let video = makeSampleVideoLayer(videoLayer) else { return nil }
         video.preventsCapture = preventsCapture
-        video.gravity = videoGravity.sampleGravity
+        video.gravity = videoGravity
         updateVideoLayout(videoLayer)
         display = (videoLayer, video)
         if hidesUntilReady {
@@ -107,7 +103,7 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
 
     public func setVideoLayerGravity(_ gravity: VideoGravity) {
         self.videoGravity = gravity
-        self.display?.video.gravity = gravity.sampleGravity
+        self.display?.video.gravity = gravity
     }
 
     public func setVideoGeometry(rotationAngle: Double, aspect: Double) {
@@ -179,7 +175,6 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
             stopWaitingForLayer()
             video.flush()
             video.clock = state.timebase
-            hasPlaybackClock = true
         }
         setVideoGeometry(rotationAngle: state.rotationAngle, aspect: state.aspect)
         if state.requestFrames { startPolling() } else { stopWaitingForLayer() }
@@ -196,11 +191,11 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
               let state = self.state, state.requestFrames else { return }
         self.polling = true
         let generation = self.pollingGeneration
-        MediaPlayerSurface.pollInner(node: self, generation: generation) { [weak self] status in
+        MediaPlayerSurface.pollInner(node: self, generation: generation) { [weak self] isFull in
             guard let self, self.pollingGeneration == generation else { return }
             self.polling = false
             guard self.videoInHierarchy, self.state?.requestFrames == true else { return }
-            if case .waitingForLayer = status, let video = self.makeDisplay()?.video {
+            if isFull, let video = self.makeDisplay()?.video {
                 self.waitingForLayer = true
                 video.requestMediaDataWhenReady(on: .main) { [weak self] in
                     guard let self, self.waitingForLayer, self.pollingGeneration == generation else { return }
@@ -211,17 +206,17 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         }
     }
 
-    private static func pollInner(node: MediaPlayerSurface, generation: Int, completion: @escaping (PollStatus) -> Void) {
+    private static func pollInner(node: MediaPlayerSurface, generation: Int, completion: @escaping (_ isFull: Bool) -> Void) {
         assert(Queue.mainQueue().isCurrent())
 
         guard node.pollingGeneration == generation, node.state?.requestFrames == true, node.videoInHierarchy,
               let (takeFrameQueue, takeFrame) = node.takeFrameAndQueue,
               let video = node.makeDisplay()?.video else {
-            completion(.finished)
+            completion(false)
             return
         }
         if !video.isReadyForMoreMediaData {
-            completion(.waitingForLayer)
+            completion(true)
             return
         }
 
@@ -265,7 +260,7 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
                     MediaPlayerSurface.pollInner(node: node, generation: generation, completion: completion)
                 }
             case .noFrames, .finished:
-                DispatchQueue.main.async { completion(.finished) }
+                DispatchQueue.main.async { completion(false) }
             }
         }
     }
@@ -309,7 +304,6 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         display?.video.flushAndRemoveImage()
         if detachClock {
             self.display?.video.clock = nil
-            self.hasPlaybackClock = false
         }
     }
 
@@ -326,16 +320,6 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
             self.display?.video.flush()
         }
         self.updateState()
-    }
-}
-
-extension VideoGravity {
-    var sampleGravity: PlatformSampleGravity {
-        switch self {
-        case .resize: return .resize
-        case .resizeAspect: return .resizeAspect
-        case .resizeAspectFill: return .resizeAspectFill
-        }
     }
 }
 
@@ -357,11 +341,11 @@ public final class MediaPlayerView: LoomHostView {
     #endif
 
     public func setVideoLayerGravity(_ gravity: VideoGravity) {
-        self.surface.setVideoLayerGravity(gravity)
+        setVideoGravity(gravity)
     }
 
     public func setVideoGravity(_ gravity: VideoGravity) {
-        self.setVideoLayerGravity(gravity)
+        self.surface.setVideoLayerGravity(gravity)
     }
 
     #if canImport(AppKit) && !LOOM_PORTABLE

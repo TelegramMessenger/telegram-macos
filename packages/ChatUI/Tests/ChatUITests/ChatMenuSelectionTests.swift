@@ -239,7 +239,7 @@ extension ChatHistoryMediaModeTests {
         var replyTo: Int?
     }
 
-    private func withRows(_ id: Int64, _ lines: [Line], render: ChatItemRenderType = .bubble, album: Bool = false, held: Int = 0, _ body: (Rows) throws -> Void) throws {
+    private func withRows(_ id: Int64, _ lines: [Line], render: ChatItemRenderType = .bubble, album: Bool = false, supergroup: Bool = false, held: Int = 0, _ body: (Rows) throws -> Void) throws {
         applyMacEnglishStrings()
         installChatHistoryTestHooks(forwardObject: { NoForward() })
         let chat = try resizeConversation(id: id, title: "Copied rows"), interaction = chat.interaction
@@ -257,14 +257,13 @@ extension ChatHistoryMediaModeTests {
                                                 timestamp: 1_800_000_000 + Int32(index) * 60, flags: line.mine ? line.flags : line.flags.union(.Incoming), author: line.mine ? chat.me : chat.friend,
                                                 text: line.text, attributes: attributes, media: line.media, peers: chat.peers, associatedMessages: replied))
         }
-        let stored = expectation(description: "stored")
-        _ = context.account.postbox.transaction { transaction in
-            transaction.updatePeersInternal([chat.friend, chat.me] + [chat.peers[chat.groupId]].compactMap { $0 }, update: { _, updated in updated })
+        let channel = makeChatTestChannel(id: chat.groupId, accessHash: .personal(1), title: "Group", info: .group(.init(flags: [])), defaultBannedRights: TelegramChatBannedRights(flags: [.banSendPhotos], untilDate: Int32.max))
+        run(context.account.postbox) { transaction in
+            transaction.updatePeersInternal([chat.friend, chat.me] + [supergroup ? channel : chat.peers[chat.groupId]].compactMap { $0 }, update: { _, updated in updated })
             _ = transaction.addMessages(messages.map {
                 StoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: nil, groupingKey: $0.groupingKey, threadId: nil, timestamp: $0.timestamp, flags: StoreMessageFlags($0.flags), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0.author?.id, text: $0.text, attributes: $0.attributes, media: $0.media)
             }, location: .Random)
-        }.start(completed: { stored.fulfill() })
-        wait(for: [stored], timeout: 5)
+        }
 
         let frame = CGRect(x: 0, y: 0, width: 460, height: 600)
         let entries = messages.map { ChatHistoryEntry.MessageEntry($0, $0.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()) }
@@ -282,6 +281,7 @@ extension ChatHistoryMediaModeTests {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         }
         var shown: LoomMenuHost?
+        if supergroup { interaction.update { $0.updatingHeader { ($0.peer, $0.canPinMessage) = (channel, false) } } }
         try body(Rows(interaction: interaction, place: { row, part, x in
             let rect = try textRect(row, part)
             return view.convert(CGPoint(x: x < 0 ? rect.maxX + x : rect.minX + x, y: rect.midY), to: nil)
@@ -556,8 +556,8 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private func selectionMenu(_ rows: Rows, _ ids: [Int32]) -> [ContextMenuItem] {
-        rows.interaction.update { $0.withoutSelectionState().withSelectedMessages(ids.map(rows.id)) }
+    private func menu(_ rows: Rows, _ ids: [Int32], ticked: Bool = true) -> [ContextMenuItem] {
+        if ticked { rows.interaction.update { $0.withoutSelectionState().withSelectedMessages(ids.map(rows.id)) } }
         var items: [ContextMenuItem] = []
         let opened = expectation(description: "opened")
         let disposable = (rows.interaction.getMessages([rows.id(ids[0])], false) |> take(1) |> mapToSignal {
@@ -578,27 +578,33 @@ extension ChatHistoryMediaModeTests {
         try withRows(5215, [Line(text: "once only", media: [TelegramMediaExpiredContent(data: .image)]), Line(text: "last")]) { rows in
             let text = try ticked(rows, [1, 2], at: 1)
             XCTAssertTrue(text.hasSuffix("]:\nlast") && !text.contains("once only"), text)
-            let items = selectionMenu(rows, [1])
+            let items = menu(rows, [1])
             XCTAssertFalse(items.isEmpty)
             XCTAssertNil(copySelected(items))
         }
     }
 
     func testPinIsOfferedWhereItIsAllowedThoughThatKindCannotBeSent() throws {
-        try withRows(5217, [Line(text: "", media: [TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 5217), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])]) { rows in
-            let channel = TelegramChannel(id: rows.interaction.peerId, accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: TelegramChatBannedRights(flags: [.banSendPhotos], untilDate: Int32.max), usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-            rows.interaction.update { $0.updatingHeader { ($0.peer, $0.canPinMessage) = (channel, false) } }
-            let stored = expectation(description: "stored")
-            _ = try sharedCardAccount().account.postbox.transaction { $0.updatePeersInternal([channel], update: { _, updated in updated }) }.start(next: { _ in stored.fulfill() })
-            wait(for: [stored], timeout: 5)
-            var items: [ContextMenuItem] = []
-            let opened = expectation(description: "opened")
-            let menu = (rows.interaction.getMessages([rows.id(1)], false) |> take(1) |> mapToSignal {
-                $0.first.map { chatMenuItems(for: $0, entry: nil, textLayout: nil, chatInteraction: rows.interaction) } ?? .single([])
-            }).start(next: { items = $0; opened.fulfill() })
-            wait(for: [opened], timeout: 5)
-            menu.dispose()
+        try withRows(5217, [Line(text: "", media: [TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 5217), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])], supergroup: true) { rows in
+            let items = menu(rows, [1], ticked: false)
             XCTAssertTrue(items.contains { $0.title == "Pin" }, "\(items.map(\.title))")
+        }
+    }
+
+    func testAMessageLinkIsCopiedAndARefusedOneIsSaid() throws {
+        try withRows(5219, [Line(text: "words")], supergroup: true) { rows in
+            let copy = try XCTUnwrap(menu(rows, [1], ticked: false).first { $0.title == "Copy Message Link" }), ask = LoomAsk.presentProvider
+            defer { (LoomAsk.presentProvider, OfflineRequests.received) = (ask, nil) }
+            let info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0); var said = 0
+            LoomAsk.presentProvider = { _, _, _, _, _, _, _, _ in said += 1 }
+            for (link, reply) in [("t.m", Data([0xF4, 0x1A, 0xAB, 0x5D, 3, 0x74, 0x2E, 0x6D, 0, 0, 0, 0])), (nil, Data())] as [(String?, Data)] {
+                OfflineRequests.received = { request in
+                    guard String(describing: request.metadata).contains("exportMessageLink") else { return }
+                    request.completed(request.parse(reply).map { .success(.init(result: $0, info: info)) } ?? .failure(.init(error: .init(errorCode: 400, errorDescription: "MESSAGE_ID_INVALID"), info: info)))
+                }
+                XCTAssertEqual(copied { copy.handler?() }.string(forType: .string), link)
+                XCTAssertEqual(said, link == nil ? 1 : 0)
+            }
         }
     }
 
@@ -649,11 +655,11 @@ extension ChatHistoryMediaModeTests {
                      Line(text: "", media: [todo("Checklist title")]), Line(text: "", flags: .CopyProtected, media: [makePoll(733, "Locked question?")]),
                      Line(text: "", media: [makePoll(734, "")]), Line(text: "", media: [todo("")]), Line(text: "", media: [localTestPhoto(735)])]
         try withRows(5245, lines) { rows in
-            let polls = try sameCopy(selectionMenu(rows, [1, 2]), "polls")
+            let polls = try sameCopy(menu(rows, [1, 2]), "polls")
             XCTAssertTrue(polls.contains("]:\n📊 First question?\n\n> Me, [") && polls.hasSuffix("]:\n📊 Second question?"), polls)
-            XCTAssertTrue(try sameCopy(selectionMenu(rows, [3]), "todo").hasSuffix("]:\n☑️ Checklist title"))
+            XCTAssertTrue(try sameCopy(menu(rows, [3]), "todo").hasSuffix("]:\n☑️ Checklist title"))
             for ids in [[4], [1, 4], [5], [6], [7]] as [[Int32]] {
-                let items = selectionMenu(rows, ids)
+                let items = menu(rows, ids)
                 XCTAssertFalse(items.isEmpty, "\(ids)")
                 XCTAssertNil(copySelected(items), "\(ids)")
             }

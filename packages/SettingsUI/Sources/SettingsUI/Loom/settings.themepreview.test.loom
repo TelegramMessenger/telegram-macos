@@ -17,3 +17,24 @@ test "switching the bubbles redraws the chat in the chosen style" {
     expect(bubbled && shownChat()[0])
     expectCall("ui.publish", args: [shownChat()], count: 1)
 }
+
+test "theme loading ignores Apply and a prepared theme uses the new preview and applies" {
+    set(preview: ["prepared": false, "finished": false, "imagePrefix": "theme:"])
+    expect(previewStatus() == "loading" && previewImageName("list") == "theme:list:0")
+    handle("apply")
+    expectCall("account.applyThemePreview", count: 0)
+    set(preview: [...preview, "prepared": true])
+    expect(previewStatus() == "ready" && previewImageName("bubbles") == "theme:bubbles:1")
+    handle("apply")
+    expectCall("account.applyThemePreview", args: [true], count: 1)
+}
+
+test "a completed load without a theme closes the preview with an error" {
+    set(preview: ["prepared": false, "finished": true])
+    expect(previewStatus() == "failed" && previewRevision() == 0)
+    handle("change", args: ["preview"])
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("apply")
+    expectCall("account.applyThemePreview", count: 0)
+}

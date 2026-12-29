@@ -8,6 +8,7 @@ meta returnKey = "primary"
 meta analytics = "community.creation"
 meta host = "FeatureScreensUI.CommunityHost"
 
+import counts from "telegram:counts"
 import typedName from "telegram:typedName"
 import "./feature.shared.loom"
 import peers
@@ -19,6 +20,9 @@ state memberCount = nil from peers.memberCount(peerId)
 state title = ""
 state visible = true
 state phase = "idle"
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = phase != "finished" && trim(title) != ""
 
 on open(id) {
     if phase == "idle" && (id == "visible" || id == "hidden") {
@@ -45,7 +49,7 @@ on primary() {
     }
 }
 
-func memberStatus() = (memberCount ?? 0) > 0 ? l10n("Communities.Members_other", memberCount ?? 0) : ""
+func memberStatus() = (memberCount ?? 0) > 0 ? counts.grouped(l10n("Communities.Members_other", memberCount), memberCount) : ""
 
 FormPage(sections: [
     ["gap": sectionGap, "rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("Communities.CommunityName"), "limit": typedName.titleLimit()]]],

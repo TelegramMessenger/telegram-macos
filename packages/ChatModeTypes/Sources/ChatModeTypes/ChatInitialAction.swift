@@ -1,7 +1,6 @@
 import Foundation
 import TelegramUtils
 import ChatInputText
-import Postbox
 import TelegramCore
 import TelegramLinks
 
@@ -14,10 +13,10 @@ public enum ChatInitialAction : Equatable {
     case start(parameter: String, behavior: ChatInitialActionBehavior)
     case inputText(text: ChatTextInputState, behavior: ChatInitialActionBehavior)
     case files(list: [String], behavior: ChatInitialActionBehavior)
-    case forward(messageIds: [MessageId], options: ChatForwardOptions = .init(), text: ChatTextInputState?, behavior: ChatInitialActionBehavior)
+    case forward(messageIds: [EngineMessage.Id], options: ChatForwardOptions = .init(), text: ChatTextInputState?, behavior: ChatInitialActionBehavior)
     case reply(EngineMessageReplySubject, behavior: ChatInitialActionBehavior)
     case ad(EngineChatList.AdditionalItem.PromoInfo.Content)
-    case source(MessageId, Int32?)
+    case source(EngineMessage.Id, Int32?)
     case closeAfter(Int32)
     case selectToReport(reason: ReportReasonValue)
     case joinVoiceChat(_ joinHash: String?)

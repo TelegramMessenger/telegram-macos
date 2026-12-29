@@ -26,6 +26,8 @@ scenario "refused" {
     width(480)
     height(1600)
     state(peerId: "42")
+    library("peers.setMemberRights", ["error": "failed", "delayMs": 100])
+    library("ui.ask", ["ok": true])
     library("peers.setDefaultRights", ["error": "failed"])
     library("peers.setPaidMessagePrice", ["error": "failed"])
     library("peers.setBoostsToUnrestrict", ["error": "failed"])

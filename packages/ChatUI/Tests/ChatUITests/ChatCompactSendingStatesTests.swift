@@ -41,6 +41,22 @@ extension ChatHistoryMediaModeTests {
                                      mimeType: round ? "video/mp4" : "audio/mpeg", size: 600_000, attributes: attrs)
     }
 
+    func testARefusedWelcomeMessageShowsItsFailureMark() throws {
+        try cardContext { context, peer, _ in
+            let editor = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .customChatContents(contents: AssistantContents(.welcomeMessages)))
+            for state in [EphemeralOutgoingMessageAttribute.State.sending, .failed] {
+                let message = deliveryMessage(namespace: Namespaces.Message.WelcomeMessageLocal, chat: peer, media: [],
+                                              attributes: [EphemeralOutgoingMessageAttribute(botPeerId: peer.id, randomId: 1, state: state)]).withUpdatedText("Welcome")
+                let row = try XCTUnwrap(prepareRows([bubbleTestEntry(message, isRead: false)], interaction: editor).first as? ChatCompactTextItem, "\(state)")
+                _ = row.makeSize(460, oldWidth: 0)
+                XCTAssertEqual(row.historyRowActions.isFailed, state == .failed)
+                let geometry = try XCTUnwrap(row.geometry), frames = try XCTUnwrap(geometry.rightFrames)
+                let mark = try XCTUnwrap(state == .failed ? frames.failed : frames.sending, "\(state)")
+                XCTAssertTrue(frames.date == nil && geometry.visibilityBadgeFrame == nil && mark.maxX <= frames.width, "\(state) \(mark) \(frames.width)")
+            }
+        }
+    }
+
     func testDeliveryStateResolution() {
         let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let contact = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: nil)

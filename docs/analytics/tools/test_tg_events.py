@@ -154,7 +154,7 @@ class RegistryTests(unittest.TestCase):
         reg.raw["flows"] = {"chat.compose": {"steps": ["prepare"], "timing_resolution_ms": 1000}}
         self.assertTrue(reg.lint(), reg.errors)
         self.assertEqual(reg.resolved()["flows"]["chat.compose"]["timing_resolution_ms"], 1000)
-        self.assertIn('"chat.compose": 1000', tg_events.gen_swift(reg))
+        self.assertRegex(tg_events.gen_swift(reg), r'"chat.compose": .init\(.*resolution: 1000\),')
         for invalid in [0, -1, 60001, 1.5, True, "1000", None]:
             reg.errors = []
             reg.raw["flows"]["chat.compose"]["timing_resolution_ms"] = invalid
@@ -249,8 +249,9 @@ class RegistryTests(unittest.TestCase):
         self.assertNotIn("chatHidden", generated)
         self.assertNotIn('"chat.hidden"', generated)
         self.assertIn('"peer_type": .values(["group"])', generated)
-        self.assertIn('"chat.compose": ["result"]', generated)
-        self.assertIn('"chat.compose": ["result": ["success"]]', generated)
+        self.assertIn('"chat.compose": .init(params: ["peer_type": .values(["group"]), "result": .boolean], required: ["result"], steps: rawValues(AnalyticsFlows.ChatCompose.Step.self), outcomes: ["result": ["success"]]),', generated)
+        self.assertIn('static let screens: Set<String> = ["chat", "settings.privacy"]', generated)
+        self.assertIn('.chatMessageSend: .init(params: ["peer_type": .values(rawValues(AnalyticsValues.PeerType.self))]),', generated)
         self.assertIn('static let menuItems: [String: Set<String>] = [:]', generated)
 
     def test_checked_in_registry_reproduces_generated_validation(self):

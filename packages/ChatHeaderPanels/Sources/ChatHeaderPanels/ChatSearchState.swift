@@ -1,5 +1,4 @@
 import ChatCore
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
@@ -8,8 +7,8 @@ import LoomUI
 struct CSearchContextState: Equatable {
     var inputQueryResult: ChatPresentationInputQueryResult?
     private(set) var tokenState: TokenSearchState = .none
-    var peerId: PeerId?
-    var messages: ([Message], SearchMessagesState?) = ([], nil)
+    var peerId: EnginePeer.Id?
+    var messages: ([EngineRawMessage], SearchMessagesState?) = ([], nil)
     var totalCount = 0
     var selectedIndex = -1
     var searchState = SearchState(state: .None, request: "")
@@ -67,9 +66,9 @@ final class CSearchInteraction {
         }
     }
     
-    var currentMessage: Message? {
+    var currentMessage: EngineMessage? {
         guard state.messages.0.indices.contains(state.selectedIndex) else { return nil }
-        return state.messages.0[state.selectedIndex]
+        return EngineMessage(state.messages.0[state.selectedIndex])
     }
 }
 

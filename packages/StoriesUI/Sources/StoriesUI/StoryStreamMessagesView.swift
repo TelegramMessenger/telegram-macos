@@ -4,7 +4,6 @@ import Foundation
 import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -188,7 +187,7 @@ final class StoryStreamMessages {
         ])
         let items = LoomMenuHost.items(StoryViewerLoomMenus.name, bundle: .module, data: data, handler: "message", custom: { fields in
             guard fields["custom"]?.text == "avatar", let peer = message.author,
-                  let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil else { return [] }
+                  let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil else { return [] }
             return [item]
         }) { [weak self, weak arguments] action in
             switch action.text {

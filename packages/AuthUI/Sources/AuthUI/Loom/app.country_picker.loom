@@ -9,17 +9,36 @@ meta analytics = "app.country_picker"
 
 import app
 import ui
+import names from "telegram:names"
+import searchField from "telegram:searchfield"
 
 state countryData = [] from app.countries()
 state countries = []
 state selected = []
 state limit = 10
+state query = ""
+state mark = nil
+state opened = nil
+state unsaved = false from ui.unsaved(picksChanged())
+
+func picksChanged() = opened != nil && (count(selected) != count(opened) || any(selected, country => !contains(opened, country.id)))
+
+func found() {
+    let typed = names.typed(query)
+    return filter(countries, country => names.fits(country.name + " " + country.englishName, typed))
+}
+
+func shownCountries(list) {
+    let visible = map(filterEq(list, "hidden", false), country => [...country, "name": country.localizedName ?? country.name, "englishName": country.name])
+    return map(app.localizedOrder(map(visible, "name"), false), i => visible[i])
+}
 
 on change(slot) {
-    if slot == "countryData" { countries = filterEq(countryData ?? [], "hidden", false) }
+    if slot == "countryData" { countries = shownCountries(countryData ?? []) }
 }
 
 on open(id) {
+    if opened == nil { opened = map(selected, "id") }
     if !isEmpty(filterEq(selected, "id", id)) {
         selected = filter(selected, country => country.id != id)
     } else if count(selected) < limit {
@@ -37,19 +56,40 @@ on open(id) {
     }
 }
 
-on primary() { ui.done(selected) }
+on key(name, modifiers, repeated) {
+    let hit = searchField.pressResult(name, modifiers, repeated, map(found(), "id"), mark, query)
+    if hit == nil && name == "return" && trim(query) == "" && !repeated {
+        emit("primary")
+    } else if hit == nil {
+        ui.pass()
+    } else if hit.open != nil {
+        emit("open", hit.open)
+    } else if hit.mark != nil {
+        mark = hit.mark
+        ui.revealMinimal(mark.id, hit.edge)
+    }
+}
+
+on primary() { opened = nil; ui.done(selected) }
 
 Screen {
-    Spacer().frame(height: 10)
+    let shown = found()
     if count(countries) > 0 {
-        LazySection(items: countries, height: listRowHeight + 1, inset: 38) {
+        SearchRow(text: $query)
+    }
+    if count(countries) > 0 && count(shown) == 0 {
+        SearchEmpty(query: query).id("empty")
+    } else if count(shown) > 0 {
+        LazySection(items: shown, height: listRowHeight + 1, inset: 38) {
             slot row(country, index) {
                 let checked = !isEmpty(filterEq(selected, "id", country.id))
                 let enabled = checked || count(selected) < limit
-                Row(id: country.id, enabled: enabled) {
-                    Checkbox(selected: checked).padding(top: 2).frame(width: 22, height: 24).opacity(enabled ? 1 : 0.7).margin(trailing: 16)
-                    RowTitle(text: country.flag == "" ? country.name : "\(country.flag) \(country.name)", enabled: enabled).lineLimit(1).margin(trailing: 2)
-                    Spacer()
+                Surface(role: searchField.marksResult(mark, query, country.id) ? "selection" : "plain") {
+                    Row(id: country.id, enabled: enabled) {
+                        Checkbox(selected: checked).padding(top: 2).frame(width: 22, height: 24).opacity(enabled ? 1 : 0.7).margin(trailing: 16)
+                        RowTitle(text: country.flag == "" ? country.name : "\(country.flag) \(country.name)", enabled: enabled).lineLimit(1).margin(trailing: 2)
+                        Spacer()
+                    }
                 }
             }
         }

@@ -3,32 +3,29 @@ import InputDataUI
 @testable import InviteLinksUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import XCTest
 
 final class InvitePageTests: WiringTestCase {
-    private let me = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let me = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
-    private func link(_ date: Int32, permanent: Bool = false, revoked: Bool = false) -> ExportedInvitation {
-        .link(link: "https://t.me/+\(date)", title: permanent ? nil : "Friends", isPermanent: permanent, requestApproval: false, isRevoked: revoked, adminId: me, date: date, startDate: nil, expireDate: nil, usageLimit: nil, count: 3, requestedCount: nil, pricing: nil)
+    private func link(_ date: Int32, start: Int32? = nil, permanent: Bool = false, revoked: Bool = false) -> ExportedInvitation {
+        .link(link: "https://t.me/+\(date)", title: permanent ? nil : "Friends", isPermanent: permanent, requestApproval: false, isRevoked: revoked, adminId: me, date: date, startDate: start, expireDate: nil, usageLimit: nil, count: 3, requestedCount: nil, pricing: nil)
     }
 
-    func testRevokedLinksAreListedNewestFirst() {
-        var state = InviteLinkStore.State()
-        state.revoked.invitations = [3, 1, 2].map { link($0, revoked: true) }
-        state.active = PeerExportedInvitationsState(invitations: [link(9), .publicJoinRequest], isLoadingMore: false, hasLoadedOnce: true, canLoadMore: false, count: 1)
-        XCTAssertEqual(state.revokedLinks.map(\.date), [3, 2, 1])
+    func testInvitationRecordsStayRaw() {
+        let state = InviteLinkStore.State(active: PeerExportedInvitationsState(invitations: [link(9), .publicJoinRequest], isLoadingMore: false, hasLoadedOnce: true, canLoadMore: false, count: 1), revoked: PeerExportedInvitationsState(invitations: [3, 1, 2].map { link($0, revoked: true) }, isLoadingMore: false, hasLoadedOnce: true, canLoadMore: false, count: 3))
         XCTAssertEqual([state.totalCount, state.effectiveCount], [1, 1])
-        XCTAssertEqual(state.links, [link(9)])
         XCTAssertEqual(state.invitation("https://t.me/+2"), link(2, revoked: true))
-        XCTAssertEqual(InvitePage.record(link(9)), ["url": "https://t.me/+9", "title": "Friends", "permanent": false, "revoked": false, "approval": false, "paid": false, "price": .null, "expires": .null, "start": 9, "limit": .null, "joined": 3, "requested": .null])
+        XCTAssertEqual(InvitePage.record(.publicJoinRequest), .null)
+        XCTAssertEqual(InvitePage.record(link(9)), ["url": "https://t.me/+9", "title": "Friends", "permanent": false, "revoked": false, "approval": false, "price": .null, "expires": .null, "date": 9, "start": .null, "limit": .null, "joined": 3, "requested": .null])
+        XCTAssertEqual(InvitePage.record(link(9, start: 12)), ["url": "https://t.me/+9", "title": "Friends", "permanent": false, "revoked": false, "approval": false, "price": .null, "expires": .null, "date": 9, "start": 12, "limit": .null, "joined": 3, "requested": .null])
     }
 
     func testThePagesOfAGroupAnswerForItsLinks() throws {
-        let context = try account(), group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), title: "Climbers", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        let context = try account(), group = TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), title: "Climbers", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
         AppHooks.install { nil }
         let permanent = link(8, permanent: true), id = Value.string("\(group.id.toInt64())")
         _ = context.account.postbox.transaction {
@@ -44,8 +41,8 @@ final class InvitePageTests: WiringTestCase {
         let stops = [try watch("link", .inviteLink, [id]), try watch("links", .inviteLinks, [id, ""]), try watch("details", .inviteLinkDetails, [id, "https://t.me/+8"]),
                      try watch("missing", .inviteLinkDetails, [id, "https://t.me/+404"]), try watch("requests", .joinRequests, [id, "bo"])]
         waitUntil("Every question is answered") { answers.count == 5 && field("links", "ready") == true && answers["link"] == "https://t.me/+8" && field("requests", "hasChat") == true }
-        XCTAssertEqual(["isAdmin", "isChannel", "revoked", "creators", "publicURL"].map { field("links", $0) }, [false, false, [], [], .null])
-        XCTAssertEqual(["link", "permanent", "revoked", "usedCount", "joined"].map { field("details", $0) }, ["https://t.me/+8", true, false, 3, []])
+        XCTAssertEqual(["isAdmin", "isChannel", "revoked", "creators", "username", "moreActive", "moreRevoked"].map { field("links", $0) }, [false, false, [], [], .null, false, false])
+        XCTAssertEqual(["invite", "joined"].map { field("details", $0) }, [InvitePage.record(permanent), []])
         XCTAssertEqual(answers["missing"], .null)
         XCTAssertEqual(["query", "broadcast", "requests"].map { field("requests", $0) }, ["bo", false, []])
         stops.forEach { $0() }

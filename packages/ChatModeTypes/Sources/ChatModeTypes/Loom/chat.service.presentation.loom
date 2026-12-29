@@ -1,5 +1,6 @@
 import amounts from "telegram:amounts"
 import countdown from "telegram:countdown"
+import counts from "telegram:counts"
 
 state output = nil
 
@@ -81,7 +82,7 @@ func giftHeading(f) = f.own ? ownGiftTitle(f)
     : f.to != "" ? l10n("Chat.Service.StarGift.From", f.to) : ""
 
 func giftStarsText(f) {
-    let stars = l10nPlural("Star.List.Item.Count", f.stars)
+    let stars = amounts.starsLabel(f.stars)
     return f.incoming
         ? f.saved ? l10n("Stars.StarGift.Text.KeptOnPage.Incoming")
             : f.converted ? l10n("Stars.StarGift.Text.Converted.Incoming", stars)
@@ -123,14 +124,18 @@ on suggestedPhoto(f) {
 
 on wallpaper(f) { output = wallpaperText(f) }
 
+func copyRequestExpiry(f) = f.expired || f.timestamp + f.period < f.now ? l10n("ChatService.CopyProtection.RequestExpired") : nil
+
+on copyRequest(f) { output = copyRequestExpiry(f) }
+
 on copyProtection(f) {
     let name = f.byAccount ? l10n("Chat.Service.You") : f.author
-    let text = f.disabled ? l10n("ChatService.CopyProtection.SharingDisabled", name) : l10n("ChatService.CopyProtection.SharingEnabled", name)
-    output = ["text": text, "name": name]
-}
-
-on copyRequest(f) {
-    output = f.expired || f.timestamp + f.period < f.now ? l10n("ChatService.CopyProtection.RequestExpired") : nil
+    let pending = f.expired != nil
+    let expiry = pending ? copyRequestExpiry(f) : nil
+    let text = pending
+        ? f.disabled ? l10n("ChatService.CopyProtection.WouldLikeDisable", name) : l10n("ChatService.CopyProtection.WouldLikeEnable", name)
+        : f.disabled ? l10n("ChatService.CopyProtection.SharingDisabled", name) : l10n("ChatService.CopyProtection.SharingEnabled", name)
+    output = expiry != nil ? ["text": expiry] : ["text": text, "name": name]
 }
 
 func groupCallText(f) {
@@ -381,23 +386,25 @@ on currencyGift(f) {
 
 on giveawayStarted(f) {
     output = f.stars == nil ? l10n("Chat.Service.GiveawayStarted", f.author)
-        : l10n("Chat.Service.GiveawayStarted.Stars_other", f.author, f.stars)
+        : replace(counts.grouped(l10n("Chat.Service.GiveawayStarted.Stars_other", "{author}", f.stars), f.stars), "{author}", f.author)
 }
 
+func groupedPlural(key, n) = counts.grouped(l10nPlural(key, n), n)
+
 func mixedGiveawayResults(f) {
-    let winners = f.stars ? l10nPlural("ChatService.GiveawayResultsMixedWinners.Stars", f.winners)
-        : l10nPlural("ChatService.GiveawayResultsMixedWinners", f.winners)
-    let unclaimed = f.stars ? l10nPlural("ChatService.GiveawayResultsMixedUnclaimed.Stars", f.unclaimed)
-        : l10nPlural("ChatService.GiveawayResultsMixedUnclaimed", f.unclaimed)
+    let winners = f.stars ? groupedPlural("ChatService.GiveawayResultsMixedWinners.Stars", f.winners)
+        : groupedPlural("ChatService.GiveawayResultsMixedWinners", f.winners)
+    let unclaimed = f.stars ? groupedPlural("ChatService.GiveawayResultsMixedUnclaimed.Stars", f.unclaimed)
+        : groupedPlural("ChatService.GiveawayResultsMixedUnclaimed", f.unclaimed)
     return winners + "\n" + unclaimed
 }
 
 on giveawayResults(f) {
-    output = f.winners == 0 ? f.stars ? l10nPlural("ChatService.GiveawayResultsNoWinners.Stars", f.unclaimed)
-        : l10nPlural("ChatService.GiveawayResultsNoWinners", f.unclaimed)
+    output = f.winners == 0 ? f.stars ? groupedPlural("ChatService.GiveawayResultsNoWinners.Stars", f.unclaimed)
+        : groupedPlural("ChatService.GiveawayResultsNoWinners", f.unclaimed)
         : f.unclaimed > 0 ? mixedGiveawayResults(f)
-        : f.stars ? l10nPlural("ChatService.GiveawayResults.Stars", f.winners)
-        : l10nPlural("ChatService.GiveawayResults", f.winners)
+        : f.stars ? groupedPlural("ChatService.GiveawayResults.Stars", f.winners)
+        : groupedPlural("ChatService.GiveawayResults", f.winners)
 }
 
 on boostsApplied(f) {

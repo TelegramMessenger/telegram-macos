@@ -4,7 +4,6 @@ import Foundation; import FeatureNavigation
 import Colors
 import UniqueGiftBackground
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramEngineBackend
 import TelegramScreenBackend
@@ -56,7 +55,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         var source: StarGiftNftSource
         var gift: StarGift
         var nextGift: ProfileGiftsContext.State.StarGift?
-        var peerMap: [PeerId: EnginePeer] = [:]
+        var peerMap: [EnginePeer.Id: EnginePeer] = [:]
         var ignoreUpgradeGifts: Set<StarGiftReference> = []
         var transaction: StarsContext.State.Transaction?
         var converted: Bool = false
@@ -72,7 +71,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         var owner: EnginePeer?
         var ownerName: String?
         var isTonOwner: Bool = false
-        var accountPeerId: PeerId
+        var accountPeerId: EnginePeer.Id
         var pinnedInfo: GiftPinnedInfo?
         var droppedInfo = false
 
@@ -131,7 +130,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     }
 
     let context: any AccountContextProtocol
-    let toPeerId: PeerId
+    let toPeerId: EnginePeer.Id
     let giftsContext: ProfileGiftsContext
     weak var resaleContext: ResaleGiftsContext?
     let onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?
@@ -852,7 +851,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
 
     func authorMenu(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ call: LoomCall) {
         guard let screen = resolveScreen(call) else { return }
-        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil
+        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
         screen.loomView?.showMenu(giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { [weak self] in
             self?.openPeer(peer, toChat: true)
         })
@@ -862,7 +861,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         _ = resolveScreen(call)
         if target == "owner", let owner = state.owner {
             openPeer(owner, toChat: false)
-        } else if target.hasPrefix("peer:"), let raw = Int64(target.dropFirst(5)), let peer = state.peerMap[PeerId(raw)] {
+        } else if target.hasPrefix("peer:"), let raw = Int64(target.dropFirst(5)), let peer = state.peerMap[EnginePeer.Id(raw)] {
             openPeer(peer, toChat: false)
         }
     }
@@ -926,7 +925,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         if let file = files.file(name) {
             return GiftStickerHost(account: context.account, file: file, playPolicy: .loop)
         }
-        if name.hasPrefix("starGiftNft:status:"), let raw = Int64(name.dropFirst(19)), let peer = avatars.peer(PeerId(raw)) {
+        if name.hasPrefix("starGiftNft:status:"), let raw = Int64(name.dropFirst(19)), let peer = avatars.peer(EnginePeer.Id(raw)) {
             return LoomEmojiStatusLayer(peer: peer, account: context.account, context: context, isBig: false, selected: false)
         }
         return nil

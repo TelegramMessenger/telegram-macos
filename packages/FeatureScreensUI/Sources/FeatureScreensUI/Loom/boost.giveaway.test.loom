@@ -63,7 +63,21 @@ test "a prepaid launch spins in the button and keeps the modal open until it ans
     expectCall("giveaway.purchase", count: 1)
     expect(button.loading == true)
     expect(closable == false)
+    handle("open", args: ["new"])
+    handle("toggle", args: ["show-winners"])
+    handle("toggle", args: ["additional-prizes"])
+    handle("countriesPicked", args: [[["id": "DE"]]])
+    handle("datePicked", args: [1500])
+    handle("channelPicked", args: [["id": "2", "private": false]])
+    handle("recipientsPicked", args: [[["id": "3"]]])
+    expect(mode == "prepaid" && receiver == "all" && !showWinners && !additionalPrizes)
+    expect(draft().countries == [] && draft().channels == ["1"] && draft().recipients == [] && endDate == 1000)
     handle("purchaseResult", args: ["failed"])
+    handle("open", args: ["new"])
+    handle("toggle", args: ["show-winners"])
+    handle("countriesPicked", args: [[["id": "DE"]]])
+    handle("datePicked", args: [1500])
+    expect(receiver == "new" && showWinners && draft().countries == ["DE"] && endDate == 1500)
     expect(button.loading == false)
     expect(closable == true)
     expectCall("ui.alert", count: 1)
@@ -98,10 +112,10 @@ test "a prepaid Premium prize draws its icon on a tone the document picks, a Sta
     set(setup: [
         "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
         "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "appStore": false,
-        "prepaid": ["kind": "stars", "months": 0, "quantity": 5, "stars": 500, "boosts": 20]
+        "prepaid": ["kind": "stars", "months": 0, "quantity": 5, "stars": 50000, "boosts": 20]
     ])
     handle("change", args: ["setup"])
-    expect(element("prepaid").exists)
+    expect(contains(element("prepaid").text, "50,000 Telegram Stars"))
     expect(!element("prepaid.icon").exists)
 }
 
@@ -129,7 +143,7 @@ test "additional prizes footer describes the Stars and winners of a Stars giveaw
         "prepaid": ["kind": "stars", "months": 0, "quantity": 3, "stars": 1000, "boosts": 20]
     ])
     handle("change", args: ["setup"])
-    expect(contains(element("").text, "All prizes: **1000** Stars and **3** Tesla."))
+    expect(contains(element("").text, "All prizes: **" + formatNumber(1000) + "** Stars and **3** Tesla."))
 }
 
 test "start waits for the prices" {

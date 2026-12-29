@@ -1,5 +1,5 @@
 import XCTest
-import Postbox
+import TelegramCore
 @testable import ChatExport
 
 private func timestamp(_ id: Int32) -> Int32 {
@@ -11,12 +11,12 @@ private struct FakeHistory {
 
     init(count: Int32, protected: Set<Int32> = []) {
         messages = (1...count).map { id in
-            let index = MessageIndex(id: MessageId(peerId: PeerId(1), namespace: 0, id: id), timestamp: timestamp(id))
+            let index = EngineMessage.Index(id: EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: 0, id: id), timestamp: timestamp(id))
             return ChatExportCandidate(index: index, exportable: !protected.contains(id))
         }
     }
 
-    func page(earlierThan edge: MessageIndex?, until: Int32?) -> ChatExportEarlierPage {
+    func page(earlierThan edge: EngineMessage.Index?, until: Int32?) -> ChatExportEarlierPage {
         let position = edge.map { boundary in messages.firstIndex { $0.index >= boundary } ?? messages.count }
             ?? until.flatMap { end in messages.firstIndex { $0.index.timestamp >= end } }
         let range = position.map { max(0, $0 - 50)..<min(messages.count, $0 + 50) }

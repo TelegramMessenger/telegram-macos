@@ -4,15 +4,14 @@ import LoomTelegramAPI
 import LoomUI
 import Localization
 import PeerDisplayName
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 
 final class Monetization {
-    let engine: TelegramEngine, id: PeerId
-    init(_ engine: TelegramEngine, _ id: PeerId) { self.engine = engine; self.id = id }
+    let engine: TelegramEngine, id: EnginePeer.Id
+    init(_ engine: TelegramEngine, _ id: EnginePeer.Id) { self.engine = engine; self.id = id }
 
     var pages: [String: StarsTransactionsContext] = [:]
     func transactions(_ key: String, _ mode: StarsTransactionsContext.Mode = .all) -> StarsTransactionsContext {
@@ -98,7 +97,6 @@ final class Monetization {
                 "adsURL": .string(adsURL ?? ""),
                 "affiliate": .bool(config.data?["starref_connect_allowed"] as? Bool ?? false),
                 "withdrawalMinimum": .int((config.data?["stars_revenue_withdrawal_min"] as? Double).map(Int.init) ?? 1000),
-                "withdrawalBalance": .string(starData?.balances.availableBalance.amount.stringValue ?? ""),
                 "tonRows": .list(rows(tonHistory.transactions, &media, revenue: true, owner: peer)), "starRows": .list(rows(starHistory?.transactions ?? [], &media, revenue: true, owner: peer)),
                 "tonLoading": .bool(tonHistory.isLoading), "starsLoading": .bool(starHistory?.isLoading == true),
                 "moreTon": .bool(tonHistory.canLoadMore), "moreStars": .bool(starHistory?.canLoadMore == true),
@@ -157,9 +155,9 @@ final class Monetization {
     }
 
     private struct Media {
-        var peers: [Peer] = [], stickers: [TelegramMediaFile] = []
+        var peers: [EnginePeer] = [], stickers: [TelegramMediaFile] = []
         var images: [String: ImageMediaReference] = [:], files: [String: FileMediaReference] = [:], photos: [String: TelegramMediaWebFile] = [:]
-        var assets: LoomAppDataNatives { LoomAppDataNatives(items: [peers, LoomAppDataImages(images, webFiles: photos, files: files), stickers]) }
+        var assets: LoomAppDataNatives { LoomAppDataNatives(items: [peers.map { $0._asPeer() }, LoomAppDataImages(images, webFiles: photos, files: files), stickers]) }
     }
 
     private func rows(_ list: [StarsContext.State.Transaction], _ media: inout Media, revenue: Bool = false, owner: EnginePeer? = nil) -> [Value] {
@@ -175,7 +173,7 @@ final class Monetization {
                 id = "transaction.\(source).\(amount.value > 0 ? "+" : "-").\(native.id)"
             }
             entries[id] = (native: native, peer: native.count.currency == .ton ? owner ?? peer : peer)
-            if let peer { media.peers.append(peer._asPeer()) }
+            if let peer { media.peers.append(peer) }
             if let preview { media.stickers.append(preview) }
             let paidMedia = revenue && LoomAppDataAccountBackend.bindPaidMedia(native, id, &media.images, &media.files)
             if !paidMedia && (native.media.isEmpty || native.paidMessageId == nil) { media.photos[id] = native.photo }

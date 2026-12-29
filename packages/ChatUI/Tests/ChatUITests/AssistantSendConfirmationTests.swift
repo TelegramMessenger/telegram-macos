@@ -25,9 +25,7 @@ extension ChatHistoryMediaModeTests {
         let shared = try sharedCardAccount()
         let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)
         let recipient = user(PeerId(134), name: "Recipient")
-        let saved = expectation(description: "saved")
-        _ = context.account.postbox.transaction { $0.updatePeersInternal([recipient], update: { _, p in p }) }.start(completed: { saved.fulfill() })
-        wait(for: [saved], timeout: 5)
+        run(context.account.postbox) { $0.updatePeersInternal([recipient], update: { _, p in p }) }
 
         let frame = NSRect(x: 0, y: 0, width: 420, height: 480)
         context.playbackWindow = UITestBootstrap.window(size: frame.size)

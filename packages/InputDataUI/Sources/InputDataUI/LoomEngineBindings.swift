@@ -1,17 +1,16 @@
 import LoomCore
 import LoomTelegram
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-extension PeerId: @retroactive LoomArgument {
+extension EnginePeer.Id: @retroactive LoomArgument {
     public init?(loomArgument value: Value) {
         guard let id = Int64(loomArgument: value) else { return nil }
-        self = PeerId(id)
+        self = EnginePeer.Id(id)
     }
 }
 
-extension PeerId: @retroactive LoomValueConvertible {
+extension EnginePeer.Id: @retroactive LoomValueConvertible {
     public var loomValue: Value { .string(String(toInt64())) }
 }
 

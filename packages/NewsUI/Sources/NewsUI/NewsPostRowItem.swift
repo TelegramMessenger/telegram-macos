@@ -2,7 +2,6 @@ import Foundation
 import ChatModeTypes
 import PlatformServices; import FoundationUtils
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramUtils
@@ -191,7 +190,7 @@ final class NewsPostRowItem: NewsRow {
     let hidesSeparator: Bool
     let arguments: NewsArguments
     let feedback: NewsPostRowFeedback?
-    let badgePeer: Peer
+    let badgePeer: EnginePeer
     var galleryOffset: CGFloat = 0
     private var measuredHeight: CGFloat = 24
     private var measuredWidth: CGFloat?
@@ -222,7 +221,7 @@ final class NewsPostRowItem: NewsRow {
     var isExpanded: Bool { post.displayMode == .expanded }
     var isReader: Bool { isExpanded && post.locksDisplayMode }
 
-    private init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments, badgePeer: Peer, name: String, body: NewsCompactBodyContent?) {
+    private init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments, badgePeer: EnginePeer, name: String, body: NewsCompactBodyContent?) {
         self.context = context
         self.post = post
         self.isActive = isActive
@@ -237,13 +236,13 @@ final class NewsPostRowItem: NewsRow {
     }
 
     convenience init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments) {
-        let badgePeer: Peer
-        if let channel = post.peer as? TelegramChannel, channel.emojiStatus != nil {
-            badgePeer = channel.withUpdatedEmojiStatus(nil)
+        let badgePeer: EnginePeer
+        if case let .channel(channel) = post.peer, channel.emojiStatus != nil {
+            badgePeer = .channel(channel.withUpdatedEmojiStatus(nil))
         } else {
             badgePeer = post.peer
         }
-        let name = post.peer.displayTitle
+        let name = post.channelTitle
         let body = post.displayMode == .expanded ? nil : NewsPostRowItem.makeCompactBody(post)
         self.init(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments, badgePeer: badgePeer, name: name, body: body)
     }
@@ -285,7 +284,7 @@ final class NewsPostRowItem: NewsRow {
     }
 
     var statusSize: NSSize? {
-        return PremiumStatusControl.controlSize(badgePeer, false, left: false)
+        return PremiumStatusControl.controlSize(badgePeer._asPeer(), false, left: false)
     }
 
     var link: String? {
@@ -393,13 +392,13 @@ final class NewsPostRowItem: NewsRow {
         return readMetricsLayout.fullHeight
     }
 
-    func albumReadMetrics(viewport: CGRect) -> [MessageId: NewsAlbumReadGeometry] {
+    func albumReadMetrics(viewport: CGRect) -> [EngineMessage.Id: NewsAlbumReadGeometry] {
         let layout = readMetricsLayout
         let textId = post.message.id
         let textHeight = layout.body?.size.height ?? 0
         let fullTextHeight = textHeight + layout.previewFrame.height
         let offset = galleryOffset
-        var geometry: [MessageId: NewsAlbumReadGeometry] = [:]
+        var geometry: [EngineMessage.Id: NewsAlbumReadGeometry] = [:]
 
         if isExpanded {
             geometry[textId, default: NewsAlbumReadGeometry()].add(fullHeight: textHeight, frame: layout.bodyFrame, viewport: viewport)
@@ -414,7 +413,7 @@ final class NewsPostRowItem: NewsRow {
             let displayedFrame: CGRect?
             if isExpanded {
                 displayedFrame = frame.offsetBy(dx: layout.bodyFrame.minX - offset, dy: layout.galleryY)
-            } else if message.id == post.mediaMessage?.id, post.media?.isEqual(to: media) == true {
+            } else if message.id == post.mediaMessage?.id, post.media == media {
                 displayedFrame = compactThumbnail
                 compactThumbnail = nil
             } else {
@@ -498,14 +497,15 @@ final class NewsPostRowItem: NewsRow {
     func openGallery(_ index: Int, source: @escaping (Int) -> LoomHost?) {
         let media = post.galleryItems
         guard media.indices.contains(index) else { return }
-        let (message, selectedMedia) = media[index]
+        let message = media[index].0._asMessage()
         let eventTime = Int32(clamping: Int64(Date().timeIntervalSince1970))
         let post = self.post
         let context = self.context
         let transition = NewsGalleryTransition(source: source, ids: media.indices.map { AnyHashable(ChatHistoryEntryId.mediaId($0, message)) })
         NewsGalleryTransition.current = transition
-        context.openGallery(.media(media.map { $0.1 }, index: index, parent: message, closed: { durationMs in
-            if let kind = EngineFeedMediaKind(media: selectedMedia) {
+        let kind = EngineFeedMediaKind(media: media[index].1._asMedia())
+        context.openGallery(.media(media.map { $0.1._asMedia() }, index: index, parent: message, closed: { durationMs in
+            if let kind {
                 post.report(.openMedia(kind), context: context, messageId: message.id, durationMs: durationMs, eventTime: eventTime)
             }
         }), from: transition)
@@ -515,7 +515,7 @@ final class NewsPostRowItem: NewsRow {
         let link = self.link
         return .record([
             "key": .int(key), "reader": .bool(isReader), "expanded": .bool(isExpanded),
-            "locked": .bool(post.locksDisplayMode), "protected": .bool(post.message.isCopyProtected()),
+            "locked": .bool(post.locksDisplayMode), "protected": .bool(post.isCopyProtected),
             "swipes": .bool(swipes), "forYou": .bool(post.presentationScope == 0),
             "hasLink": .bool(link != nil), "shareableLink": .bool(Platform.current.sharing.isAvailable && link.flatMap(URL.init(string:)) != nil),
             "joined": .bool(post.isJoined), "inNews": .bool(post.isInNews),
@@ -543,7 +543,7 @@ final class NewsPostRowItem: NewsRow {
         case "open":
             arguments.open(post)
         case "forward":
-            guard !post.message.isCopyProtected() else { return }
+            guard !post.isCopyProtected else { return }
             let ids = post.albumMessages.isEmpty ? [post.messageId] : post.albumMessages.map(\.id), context = context
             _ = (context.engine.data.get(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Messages.Message(id: $0) })) |> deliverOnMainQueue).startStandalone(next: { values in
                 let messages = ids.compactMap { (values[$0] ?? nil)?._asMessage() }
@@ -551,7 +551,7 @@ final class NewsPostRowItem: NewsRow {
                 LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.messages(first, group: messages) { post.report(.forward(.copyLink), context: context) }])
             })
         case "shareExternally":
-            guard !post.message.isCopyProtected(), let url = link.flatMap(URL.init(string:)), let anchor, let window = anchor.hostWindow else { return }
+            guard !post.isCopyProtected, let url = link.flatMap(URL.init(string:)), let anchor, let window = anchor.hostWindow else { return }
             Platform.current.sharing.showPicker(items: [.url(url)], relativeTo: anchor.rect(anchor.bounds, toHost: nil), in: window, preferredEdge: .maxY) { [context] shared in
                 if shared { post.report(.forward(.external), context: context) }
             }
@@ -572,7 +572,7 @@ final class NewsPostRowItem: NewsRow {
             post.report(.forward(.copyLink), context: context)
             arguments.copyLink(link)
         case "removeFromNews":
-            arguments.removeFromNews(post.peer)
+            arguments.removeFromNews(post.peer.id, post.channelTitle)
         default:
             break
         }

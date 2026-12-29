@@ -14,7 +14,6 @@ import FoundationUtils; import Colors
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 @testable import ChatHeaderPanels
@@ -44,9 +43,9 @@ final class ChatHeaderDocumentLayoutTests: XCTestCase {
         }
         XCTAssertEqual(fallback.requests, ["plain", "plain", "transformed", "transformed+options"])
 
-        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: PeerId(1), namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, flags: [.Incoming],
+        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, flags: [.Incoming],
                                       text: "Hi 🔥", attributes: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 3 ..< 5, type: .CustomEmoji(stickerPack: nil, fileId: 42))])])
-        let emojis = ChatBotAdContent.emojis(msg)
+        let emojis = ChatBotAdContent.emojis(EngineMessage(msg))
         XCTAssertEqual(emojis.keys.sorted(), ["42"])
         XCTAssertEqual(emojis["42"]?.fileId, 42)
         XCTAssertEqual(emojis["42"]?.emoji, "🔥")
@@ -74,7 +73,7 @@ extension ChatHistoryMediaModeTests {
         .record(["shown": .bool(true), "x": .int(12), "y": .int(12), "w": .int(w), "h": .int(40), "ax": .int(ax), "ay": .int(ay), "aw": .int(aw), "ah": .int(ah)])
     }
 
-    private func makeHeaderTitle(peerId: PeerId? = nil) throws -> (ChatHeaderDocumentView, ChatHeaderTitleLoomView) {
+    private func makeHeaderTitle(peerId: EnginePeer.Id? = nil) throws -> (ChatHeaderDocumentView, ChatHeaderTitleLoomView) {
         UITestBootstrap.install()
         let context = try sharedCardAccount()
         let interaction = ChatInteraction(chatLocation: .peer(peerId ?? context.peerId), context: context, mode: .history)
@@ -112,7 +111,7 @@ extension ChatHistoryMediaModeTests {
     func testHeaderIsDrawnInTheChatSceneAndClaimsItsBubbles() throws {
         UITestBootstrap.install()
         let context = try sharedCardAccount()
-        let interaction = ChatInteraction(chatLocation: .peer(PeerId(1)), context: context, mode: .history)
+        let interaction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(1)), context: context, mode: .history)
         let host = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: NSMakeRect(0, 0, 420, 170), chatTheme: theme, page: nil))
         let bar = ChatHeaderBubblesView(frame: NSMakeRect(8, 17, 400, 62), chatInteraction: interaction, scene: host.header)
         host.partClaims = { bar.claims($0) }
@@ -128,7 +127,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testWorkingDotsKeepMovingAfterTheChatLeavesAndReturnsToItsWindow() throws {
-        let (header, _) = try makeHeaderTitle(peerId: PeerId(1))
+        let (header, _) = try makeHeaderTitle(peerId: EnginePeer.Id(1))
         let window = UITestBootstrap.window(size: CGSize(width: 480, height: 60), deferred: false)
         defer { window.close() }
         func dots() -> Int? { header.view.runtime.value(of: "dots")?.asInt }
@@ -170,10 +169,10 @@ extension ChatHistoryMediaModeTests {
         title.update(state); surface.updateNow()
         XCTAssertTrue(title.avatarInteractionView == nil && anchor.superview == nil)
 
-        let peerID = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(52))
+        let peerID = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(52))
         let peer = TelegramUser(id: peerID, accessHash: nil, firstName: "Status", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [.isVerified], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let (badgeHeader, badgeTitle) = try makeHeaderTitle(peerId: peerID)
-        badgeTitle.updateStatus(peer, animated: false)
+        badgeTitle.updateStatus(.user(peer), animated: false)
         let rightSize = try XCTUnwrap(badgeTitle.rightStatusSize)
         var badgeState = ChatHeaderTitleParts.empty.merging(["title": .string("Status"), "av": .record(["mode": .string("none")]), "rightW": .double(rightSize.width), "rightH": .double(rightSize.height)])
         badgeTitle.update(badgeState)
@@ -190,7 +189,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(isMounted() && first.layer.superlayer === hosted.layer && view.rect(of: el).size == rightSize && view.nativeView(for: el) == nil)
         badgeTitle.updateStatus(nil, animated: false)
         XCTAssertTrue(badgeTitle.rightStatusSize == nil && first.layer.superlayer == nil)
-        badgeTitle.updateStatus(peer, animated: false)
+        badgeTitle.updateStatus(.user(peer), animated: false)
         let replacement = try XCTUnwrap(hosted.content)
         XCTAssertTrue(replacement !== first && replacement.layer.superlayer === hosted.layer && isMounted())
         badgeTitle.updateStatus(nil, animated: false); badgeState["rightW"] = .int(0); badgeTitle.update(badgeState); view.updateNow()

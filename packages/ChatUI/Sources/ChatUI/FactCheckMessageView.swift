@@ -3,7 +3,6 @@ import Foundation
 import FoundationUtils
 import InputView
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -20,7 +19,7 @@ class FactCheckMessageLayout {
     let presentation: WPLayoutPresentation
     let country: String
     let revealed: Bool
-    let message: Message
+    let message: EngineMessage
     private(set) var size: NSSize = .zero
     private let textParagraph: ChatTextSpans.Paragraph
     private let clarificationString: LoomCoreTextBackend.Label?
@@ -28,7 +27,7 @@ class FactCheckMessageLayout {
     private let spoilerColor = theme.colors.text
     private var measuredWidth: CGFloat?
 
-    init(_ message: Message, factCheck: FactCheckMessageAttribute, context: any AccountContextProtocol, presentation: WPLayoutPresentation, chatInteraction: ChatInteraction, revealed: Bool) {
+    init(_ message: EngineMessage, factCheck: FactCheckMessageAttribute, context: any AccountContextProtocol, presentation: WPLayoutPresentation, chatInteraction: ChatInteraction, revealed: Bool) {
         self.message = message
         self.presentation = presentation
         self.chatInteraction = chatInteraction
@@ -66,7 +65,7 @@ class FactCheckMessageLayout {
         clarification = clarificationString.map { TelegramTextLayout($0, width: text.layoutSize.width) }
     }
 
-    static func spans(_ text: String, entities: [MessageTextEntity], message: Message, context: any AccountContextProtocol, presentation: WPLayoutPresentation,
+    static func spans(_ text: String, entities: [MessageTextEntity], message: EngineMessage, context: any AccountContextProtocol, presentation: WPLayoutPresentation,
                       chatInteraction: ChatInteraction) -> ChatTextSpans {
         let openInfo = chatInteraction.openInfo
         let blocks = ChatTextSpans.Blocks(quote: .init(main: theme.colors.accent), code: theme.chat.bubble(false, theme.bubbled).activity, pre: theme.colors.monospacedPre,

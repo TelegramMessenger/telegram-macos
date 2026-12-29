@@ -1,9 +1,9 @@
 import Foundation
-import Postbox
 import PlatformServices
+import TelegramCore
 
 public func copyToClipboard(_ input: ChatTextInputState) -> Void {
-    guard let data = try? AdaptedPostboxEncoder().encode(input) else { return }
+    guard let data = try? EngineAdaptedPostboxEncoder().encode(input) else { return }
     Platform.current.pasteboard.write([(PlatformPasteboardType("TelegramTextPboardType"), data), (.string, Data(input.inputText.utf8))])
 }
 public func copyRichTextToClipboard(_ input: ChatTextInputState) -> Bool {
@@ -17,10 +17,10 @@ public func copyToClipboard(_ input: ChatTextInputState, rtf text: NSAttributedS
     #if canImport(Darwin)
     guard let rtf = try? text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) else { return false }
     var contents = [(PlatformPasteboardType.rtf, rtf), (.string, Data(text.string.utf8))]
-    if let data = try? AdaptedPostboxEncoder().encode(input) { contents.append((PlatformPasteboardType("TelegramTextPboardType"), data)) }
+    if let data = try? EngineAdaptedPostboxEncoder().encode(input) { contents.append((PlatformPasteboardType("TelegramTextPboardType"), data)) }
     pb.write(contents)
     #else
-    RichTextCopy(text.string, styles: input.attributes.compactMap(\.copiedStyle)).write(to: pb, telegram: try? AdaptedPostboxEncoder().encode(input))
+    RichTextCopy(text.string, styles: input.attributes.compactMap(\.copiedStyle)).write(to: pb, telegram: try? EngineAdaptedPostboxEncoder().encode(input))
     #endif
     return true
 }

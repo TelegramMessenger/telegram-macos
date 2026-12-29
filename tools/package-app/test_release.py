@@ -128,8 +128,11 @@ class ReleaseTests(unittest.TestCase):
         good = [("Telegram", launcher, 0o755), ("Telegram.bin", binary, 0o755)]
         cases = [
             (good[1:], "regular Linux entry point Telegram"),
+            ([("Telegram", ("Telegram/missing",), 0o755), good[1]], "regular Linux entry point Telegram"),
+            (good + [("Telegram.bin", ("Telegram/missing",), 0o755)], "regular Linux entry point Telegram.bin"),
             ([("resources/Telegram", launcher, 0o755), good[1]], "regular Linux entry point Telegram"),
             ([("Telegram", None, 0o755), good[1]], "regular Linux entry point Telegram"),
+            ([("Telegram", ("Telegram/missing",), 0o755), good[1]], "regular Linux entry point Telegram"),
             ([("Telegram", launcher, 0o644), good[1]], "Telegram without owner execute"),
             ([("Telegram", launcher, 0o645), good[1]], "Telegram without owner execute"),
             ([good[0], ("Telegram.bin", binary, 0o650)], "Telegram.bin without owner execute"),
@@ -156,6 +159,17 @@ class ReleaseTests(unittest.TestCase):
                         self.assertFalse(output.exists())
                     else:
                         self.assertEqual(output.read_bytes(), previous)
+
+    def test_linux_architecture_comes_from_the_effective_binary_hardlink(self):
+        for previous in ([], [("Telegram.bin", linux_program(62), 0o755)]):
+            with self.subTest(previous_binary=bool(previous)):
+                archive = self.linux_entrypoint_archive([
+                    ("Telegram", b"#!/bin/sh\n", 0o755),
+                    *previous,
+                    ("Core", linux_program(183), 0o755),
+                    ("Telegram.bin", ("Telegram/Core",), 0o644),
+                ])
+                self.assertEqual(release.read_package(archive)["system"], "linux-arm64")
 
     def test_linux_entrypoint_effective_regular_and_hardlink_modes(self):
         launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
@@ -448,6 +462,14 @@ class ReleaseTests(unittest.TestCase):
                 self.run_script(package)
             signer.assert_not_called()
 
+    def test_parent_paths_are_refused_before_signing(self):
+        for name, program in (("windows.zip", windows_program(0x8664)), ("linux.tar.gz", linux_program(62))):
+            with self.subTest(name=name):
+                package = self.package(name, program, extra_files=[("../outside", b"outside")])
+                with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, "is not a package"):
+                    self.run_script(package)
+                signer.assert_not_called()
+
     def test_packages_with_more_than_one_root_are_refused_before_signing(self):
         for name, program in [("windows.zip", windows_program(0x8664)), ("linux.tar.gz", linux_program(62))]:
             for changes in [{"program_root": "other"}, {"extra_root": True}]:
@@ -458,6 +480,21 @@ class ReleaseTests(unittest.TestCase):
                             self.run_script(package)
                         signer.assert_not_called()
                     self.assertFalse((self.folder / "versions.xml").exists())
+
+    def test_a_file_instead_of_the_app_directory_is_refused_before_signing(self):
+        package = self.folder / "root-file.tar.gz"
+        information = {"CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875",
+                       "SUFeedURL": "https://example.org/versions.xml", "SUPublicEDKey": self.key}
+        entries = [("Telegram", b"file", 0o644), ("Telegram/Info.plist", plistlib.dumps(information), 0o644),
+                   ("Telegram/Telegram", b"#!/bin/sh\n", 0o755), ("Telegram/Telegram.bin", linux_program(62), 0o755)]
+        with tarfile.open(package, "w:gz") as archive:
+            for name, data, mode in entries:
+                member = tarfile.TarInfo(name)
+                member.mode, member.size = mode, len(data)
+                archive.addfile(member, io.BytesIO(data))
+        with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, "is not a package"):
+            self.run_script(package)
+        signer.assert_not_called()
 
     def test_other_files_and_addresses_are_refused(self):
         broken = self.folder / "broken.zip"

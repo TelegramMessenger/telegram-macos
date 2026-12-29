@@ -84,3 +84,46 @@ test "a quick reply goes after a yes" {
     handle("remove", args: ["price"])
     expectCall("business.deleteQuickReplies", args: [[5]], count: 1)
 }
+
+test "Edit is there only while there is a quick reply" {
+    expect(bar.hidden)
+    handle("done")
+    expect(!editing && bar.hidden)
+    set(source: [["id": 5, "shortcut": "price", "preview": ["text": "Hi", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    expect(!editing && !bar.hidden && bar.title == "Navigation.Edit")
+}
+
+test "deleting the last quick reply leaves edit mode" {
+    scenario("editing")
+    handle("change", args: ["source"])
+    expect(editing && !bar.hidden && bar.title == "Navigation.Done")
+    set(source: [])
+    handle("change", args: ["source"])
+    expect(!editing && bar.hidden)
+    set(source: [["id": 5, "shortcut": "price", "preview": ["text": "Hi", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    expect(!editing && !bar.hidden && bar.title == "Navigation.Edit")
+}
+
+test "renaming a shortcut cannot rename a replacement quick reply" {
+    set(source: [["id": 11, "shortcut": "hours", "preview": ["text": "Open", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("askName", args: ["hours"])
+    set(source: [["id": 22, "shortcut": "hours", "preview": ["text": "Closed", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("named", args: ["summer"])
+    expectCall("business.renameQuickReply", count: 0)
+    handle("askName", args: ["hours"])
+    handle("named", args: ["summer"])
+    expectCall("business.renameQuickReply", args: [22, "summer"], count: 1)
+}
+
+test "an old edit menu cannot open the replacement quick reply" {
+    set(source: [["id": 22, "shortcut": "hours", "preview": ["text": "Closed", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("rowAction", args: [["editName", "hours", 11]])
+    expectCall("ui.modal", count: 0)
+    handle("rowAction", args: [["editName", "hours", 22]])
+    expectCall("ui.modal", count: 1)
+}

@@ -6,13 +6,8 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasCharacterFormatTests: AppKitTestCase {
     private func canvas() -> DocumentCanvasSession {
-        makeCanvas([
-            para("h", "Hello"),
-            para("w", "World"),
-            .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [Row(id: BlockID("r0"), isHeader: true, cells: [cell("a", "Name"), cell("b", "Role")]),
-                       Row(id: BlockID("r1"), cells: [cell("c", "Ada"), cell("d", "Eng")])])),
-        ], width: 320, height: 600)
+        makeCanvas([para("h", "Hello"), para("w", "World"),
+                    tableBlock([cell("a", "Name"), cell("b", "Role")], [cell("c", "Ada"), cell("d", "Eng")], header: true)])
     }
 
     private func text(_ v: DocumentCanvasSession, _ id: String, matching pred: (CharacterAttributes) -> Bool) -> String {

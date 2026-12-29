@@ -2,7 +2,6 @@ import ChatModeTypes
 import Foundation; import FeatureNavigation
 import UniqueGiftBackground
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
@@ -31,7 +30,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     }
 
     let context: any AccountContextProtocol
-    let fromPeerId: PeerId
+    let fromPeerId: EnginePeer.Id
     let initialPeer: EnginePeer?
     let purpose: Star_TransactionPurpose
     let reference: StarGiftReference?
@@ -66,10 +65,10 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    func bind(_ tx: StarsContext.State.Transaction, _ peer: EnginePeer?, _ peers: [Peer]) -> String {
+    func bind(_ tx: StarsContext.State.Transaction, _ peer: EnginePeer?, _ peers: [EnginePeer]) -> String {
         transaction = tx
         self.peer = peer
-        avatars.replacePeers(peers)
+        avatars.replacePeers(peers.map { $0._asPeer() })
         if case let .unique(unique) = tx.starGift {
             currentUniqueContent = UniqueGiftBackgroundContent(gift: unique)
         } else {
@@ -123,8 +122,8 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     func previewMedia(call: LoomCall) {
         let medias = transaction.media
         let amount = transaction.count.amount
-        guard !medias.isEmpty, let peer = self.peer?._asPeer() else { return }
-        let message = Message(TelegramMediaPaidContent(amount: amount.value, extendedMedia: medias.map { .full(media: $0) }), stableId: 0, messageId: .init(peerId: peer.id, namespace: 0, id: 0))
+        guard !medias.isEmpty, let peer = self.peer else { return }
+        let message = EngineMessage(stableId: 0, stableVersion: 0, id: .init(peerId: peer.id, namespace: 0, id: 0), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [.paidContent(TelegramMediaPaidContent(amount: amount.value, extendedMedia: medias.map { .full(media: $0) }))], peers: [:], associatedMessages: [:], associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])._asMessage()
         let supplyment = call.ownerScreen?.interactionContent { _ in "mediaPreview" }
         context.openGallery(.media(medias, parent: message), from: supplyment)
     }
@@ -185,7 +184,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
 
     func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ event: String, _ call: LoomCall) {
         guard let view = call.origin as? LoomView else { return }
-        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil
+        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
         let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) {
             call.send(event, [.string(String(peer.id.toInt64()))])
         }

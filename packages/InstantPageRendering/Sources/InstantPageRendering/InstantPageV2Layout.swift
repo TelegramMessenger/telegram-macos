@@ -1037,7 +1037,6 @@ private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, the
     let baseColor = baseTextColor ?? attributes.color
     let linkColor = theme.linkColor
     let markerColor = theme.markerColor
-    let isDark = theme.type == .dark
 
     var highlightColors = themeKeys
     if highlightColors.isEmpty {
@@ -1056,10 +1055,7 @@ private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, the
         }
     }
 
-    let fontSize = attributes.font.size
-    let syntax = SyntaxterTheme(dark: isDark, textColor: baseColor, textFont: .code(fontSize), italicFont: .italicMonospace(fontSize),
-                                mediumFont: .semiboldMonospace(fontSize), themeKeys: highlightColors)
-    return CodeSyntax.cachedSyntax(code: textValue, language: language.lowercased(), theme: syntax).flatMap(spans.highlighting)
+    return CodeSyntax.cachedSyntax(code: textValue, language: language.lowercased(), theme: SyntaxterTheme(colors: highlightColors)).flatMap(spans.highlighting)
 }
 
 private func layoutCodeBlockV2(

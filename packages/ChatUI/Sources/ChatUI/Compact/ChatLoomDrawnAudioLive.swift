@@ -210,7 +210,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         case .music:
             signal = chatMusicFetchStatus(context: context, message: message, file: file)
         case .round:
-            signal = chatMessageFileStatus(context: context, message: message, file: file)
+            signal = chatMessageFileStatus(context: context, messageId: message.id, file: file)
         case .voice, .file:
             signal = messageMediaFileStatus(context: context, messageId: message.id, fileReference: .message(message: .init(message), media: file))
         }
@@ -922,7 +922,7 @@ final class ChatLoomModelPreview: LoomSlotView {
         if file != row.file.fileId {
             (file, lease) = (row.file.fileId, nil)
             let fileName = row.file.fileName ?? "model"
-            let signal = item.context.account.postbox.mediaBox.resourceData(row.file.resource) |> filter { $0.complete } |> take(1) |> deliverOn(Queue()) |> map { data -> MediaBoxPlaintextLease? in
+            let signal = item.context.engine.resources.data(resource: EngineMediaResource(row.file.resource)) |> filter { $0.isComplete } |> take(1) |> deliverOn(Queue()) |> map { data -> MediaBoxPlaintextLease? in
                 data.lease(fileName: fileName)
             } |> deliverOnMainQueue
             loading.set(signal.start(next: { [weak self] lease in
@@ -1019,9 +1019,9 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
             }))
             return
         }
-        let signal = chatMessageFileStatus(context: context, message: message, file: file)
-        statusDisposable.set((combineLatest(signal, context.account.postbox.mediaBox.resourceData(file.resource)) |> deliverOnResourceQueue |> map { status, resource -> AVGifData? in
-            if resource.complete { return AVGifData.dataFrom(resource.storagePath) }
+        let signal = chatMessageFileStatus(context: context, messageId: message.id, file: file)
+        statusDisposable.set((combineLatest(signal, context.engine.resources.data(resource: EngineMediaResource(file.resource))) |> deliverOnResourceQueue |> map { status, resource -> AVGifData? in
+            if resource.isComplete { return AVGifData.dataFrom(resource.storagePath) }
             return status == .Local ? AVGifData.dataFrom((file.resource as? LocalFileReferenceMediaResource)?.localFilePath) : nil
         } |> deliverOnMainQueue).start(next: { [weak self] in self?.data = $0 }))
     }

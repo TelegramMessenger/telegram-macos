@@ -193,7 +193,6 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
 
         XCTAssertEqual(ChatLoomDrawnRichTextReveal.topIndex("rt12.4.2"), 12)
         XCTAssertNil(ChatLoomDrawnRichTextReveal.topIndex("richtext:showMore"))
-        XCTAssertEqual(ChatLoomDrawnRichTextReveal.characters(.clipText(charCount: 7)), 7)
         var stream = ChatLoomDrawnRichTextReveal.Stream(start: 100, initialCount: 0, initialLength: 40, observations: [(100, 40), (100.5, 90)], finalized: nil, latest: 90, noAnimate: false)
         let live = ChatLoomDrawnRichTextReveal.simulate(stream, now: 101)
         XCTAssertTrue(!live.complete && live.samples.map(\.count) == live.samples.map(\.count).sorted())

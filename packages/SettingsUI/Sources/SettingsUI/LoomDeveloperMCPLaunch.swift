@@ -5,7 +5,7 @@ import PlatformServices
 public enum LoomDeveloperMCPLaunch {
     public static let argument = "--loom-mcp"
     static let serverName = "telegram"
-    public static var claudeAdded = false
+    public private(set) static var claudeAdded = false
 
     public static func runIfRequested(_ arguments: [String] = CommandLine.arguments) {
         guard arguments.count >= 2, arguments[1] == argument else { return }
@@ -50,16 +50,23 @@ public enum LoomDeveloperMCPLaunch {
     }
 
     public enum ClaudeDesktopResult {
-        case added
-        case alreadyAdded
-        case notInstalled
-        case unreadable
-        case failed
+        case added, alreadyAdded, notInstalled, unreadable, failed
+
+        var feedback: (code: String, toast: String) {
+            switch self {
+            case .added: return ("added", "setupAdded")
+            case .alreadyAdded: return ("already", "setupAlreadyAdded")
+            case .notInstalled: return ("missing", "setupMissing")
+            case .unreadable, .failed: return ("failed", "setupFailed")
+            }
+        }
     }
 
     public static func addToClaudeDesktop() -> ClaudeDesktopResult {
-        guard claudeDesktopInstalled, let url = claudeDesktopConfig else { return .notInstalled }
-        return addToClaudeDesktop(config: url)
+        let config = claudeDesktopInstalled ? claudeDesktopConfig : nil
+        let result = config.map(addToClaudeDesktop(config:)) ?? .notInstalled
+        claudeAdded = result == .added || result == .alreadyAdded
+        return result
     }
 
     static func addToClaudeDesktop(config url: URL) -> ClaudeDesktopResult {

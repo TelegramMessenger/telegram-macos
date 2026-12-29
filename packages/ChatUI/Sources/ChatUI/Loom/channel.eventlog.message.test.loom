@@ -69,3 +69,43 @@ test "admin rights list story and welcome message rights" {
     expect(rightsDiff(["prevFlags": 0, "flags": 1163264], false) == "\n+ Post Stories\n+ Edit Stories of Others\n+ Delete Stories of Others\n+ Manage Welcome Messages")
     expect(rightsDiff(["prevFlags": 16386, "flags": 2], false) == "\n- Post Stories")
 }
+
+test "the settings of a channel or a group each have a line of their own" {
+    expect(serviceMessage(["kind": "authorProfiles", "actor": "Ana", "enabled": true]) == "Ana enabled showing authors' profiles")
+    expect(serviceMessage(["kind": "authorProfiles", "actor": "Ana", "enabled": false]) == "Ana disabled showing authors' profiles")
+    expect(serviceMessage(["kind": "autoTranslation", "actor": "Ana", "enabled": true]) == "Ana enabled auto-translation of messages")
+    expect(serviceMessage(["kind": "autoTranslation", "actor": "Ana", "enabled": false]) == "Ana disabled auto-translation of messages")
+    expect(serviceMessage(["kind": "emojiPack", "actor": "Ana", "enabled": true]) == "Ana changed group emoji pack")
+    expect(serviceMessage(["kind": "emojiPack", "actor": "Ana", "enabled": false]) == "Ana removed group emoji pack")
+    expect(serviceMessage(["kind": "emojiStatus", "actor": "Ana", "enabled": true]) == "Ana changed the emoji status")
+    expect(serviceMessage(["kind": "emojiStatus", "actor": "Ana", "enabled": false]) == "Ana removed the emoji status")
+    expect(plainText(summarySpans([["kind": "profileColor", "actor": ["id": "5", "title": "Ana"], "color": 5]], true, false, "99", "1")) == "Ana changed the profile color")
+    expect(plainText(summarySpans([["kind": "profileColor", "actor": ["id": "5", "title": "Ana"], "color": 5, "prevColor": 5, "icon": 8]], true, false, "99", "1")) == "Ana changed the background emoji of the profile")
+    expect(plainText(summarySpans([["kind": "pollStopped", "actor": ["id": "5", "title": "Ana"], "hasMessage": true]], true, false, "99", "1")) == "Ana stopped poll:")
+}
+
+test "a change of the links names the ones that were switched on or off" {
+    expect(plainText(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": ["news"], "links": ["news", "daily"]]], false, false, "99", "1")) == "Ana activated the link @daily")
+    expect(plainText(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": ["news", "daily"], "links": ["daily"]]], false, false, "99", "1")) == "Ana deactivated the link @news")
+    expect(plainText(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": ["news", "daily"], "links": ["daily", "news"]]], false, false, "99", "1")) == "Ana changed the order of the links to @daily, @news")
+    expect(last(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": [], "links": ["daily"]]], false, false, "99", "1")) == ["text": "@daily", "link": "@daily"])
+}
+
+test "a new volume names the person and the volume, a renewed subscription its end" {
+    expect(plainText(summarySpans([["kind": "callVolume", "actor": ["id": "5", "title": "Ana"], "member": ["id": "9", "title": "Max"], "volume": 4950]], true, false, "99", "1")) == "Ana set the volume of Max in a video chat to 50%")
+    expect(summarySpans([["kind": "callVolume", "actor": ["id": "5", "title": "Ana"], "volume": 4950]], true, false, "99", "1") == [])
+    expect(plainText(summarySpans([["kind": "subscription", "actor": ["id": "5", "title": "Ana"]]], false, false, "99", "1")) == "Ana extended the subscription")
+    expect(plainText(summarySpans([["kind": "subscription", "actor": ["id": "5", "title": "Ana"], "until": 1796000000]], false, false, "99", "1")) == "Ana extended the subscription until " + formatDate(1796000000, "shortDateTime"))
+}
+
+test "every change of a topic has a line of its own" {
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevClosed": false, "closed": true]], true, false, "99", "1")) == "Ana closed the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevClosed": true, "closed": false]], true, false, "99", "1")) == "Ana reopened the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevClosed": false, "closed": true, "prevHidden": false, "hidden": true]], true, false, "99", "1")) == "Ana hid the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevHidden": true, "hidden": false]], true, false, "99", "1")) == "Ana unhid the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevIcon": 7, "icon": 8]], true, false, "99", "1")) == "Ana changed the icon of the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Ideas", "prevIcon": 7, "icon": 8]], true, false, "99", "1")) == "Ana changed the topic name to \"Ideas\"")
+    expect(plainText(summarySpans([["kind": "topicDeleted", "actor": ["id": "5", "title": "Ana"], "value": "Plans"]], true, false, "99", "1")) == "Ana deleted the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Ideas", "value": "Plans"]], true, false, "99", "1")) == "Ana pinned the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Plans"]], true, false, "99", "1")) == "Ana unpinned the topic \"Plans\"")
+}

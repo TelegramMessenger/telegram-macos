@@ -8,7 +8,6 @@ import InputView
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramMediaResources
@@ -17,6 +16,7 @@ import TelegramMediaImages
 import TelegramMedia
 
 import TelegramTheme
+import TelegramUtils
 import FoundationUtils; import Colors
 import ChatCore
 import ChatInputPanel
@@ -165,11 +165,6 @@ private func pixelImage(_ image: PlatformImage) -> LoomPixelImage? {
     image.cgImage
 }
 
-private final class StoryCaptionControl: LoomSlotView {
-    var onUpdate: ((any LoomMediaSlot, LoomTheme) -> Void)?
-    override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { onUpdate?(element, theme) }
-}
-
 private final class StoryCollageLayerNode: SimpleLayer {
     let poster = SimpleLayer()
     var mediaSize = CGSize.zero
@@ -200,7 +195,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     let dualInset = StoryDualInsetLayer()
     let overlay = LoomHostedArtwork(playsMedia: false)
     private let previewLayer = SimpleLayer()
-    let videoPlayer: PlatformMediaPlayer? = Platform.current.makeMediaPlayer()
+    let videoPlayer: PlatformMediaPlayer? = Platform.current.mediaEditing?.makeCompositionPlayer() ?? Platform.current.makeMediaPlayer()
     private var videoLayer: LoomHostLayer? { videoPlayer?.videoLayer as? LoomHostLayer }
     let animatedPhoto = StoryPhotoPreviewAnimation()
     private var dualPreviewFrameValue = CGRect.zero
@@ -744,12 +739,12 @@ private final class StoryCreationSession {
     private let soundtrackWaveform = MetaDisposable()
     private let collageThumbnails = MetaDisposable()
     private var editor: (String, () -> Void)?
-    private var candidates: [PeerId: Peer] = [:]
+    private var candidates: [EnginePeer.Id: EnginePeer] = [:]
     private let renderQueue = Queue(name: "StoryCreationImport")
 
     private var captionSuggestions: InputContextHelper?
     private var captionMention: StoryCaptionMention?
-    private var captionMentionPeers = Set<PeerId>()
+    private var captionMentionPeers = Set<EnginePeer.Id>()
 
     private var soundtrack: StoryCreationAudioTrack?
     private var soundtrackSnapshot: StoryCreationAudioTrack?
@@ -816,6 +811,7 @@ private final class StoryCreationSession {
     private var collageTilePlaying = false
     private var isLocked = false, resumesCamera = false
     private let lockDisposable = MetaDisposable()
+    private var quitting: PlatformObservation?
 
     private var requestingCamera = false
     private var capturePending = false
@@ -913,6 +909,7 @@ private final class StoryCreationSession {
         }
         configureNativeControls()
         drafts = draftStore?.list() ?? []
+        quitting = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in self?.keepDraft() }
         if let context { lockDisposable.set((context.sharedContext.isPasscodeLocked |> deliverOnMainQueue).start(next: { [weak self] in self?.setLocked($0) })) }
     }
 
@@ -939,13 +936,14 @@ private final class StoryCreationSession {
         Hosts.current.setAppearance(darkPalette.appearance, of: captionView.scrollView)
         captionView.interactions.min_height = 27
         captionView.interactions.max_height = 105
+        captionView.inputTheme = darkAppearance.inputTheme.withUpdatedFontSize(14).withUpdatedPlaceholderColor(PlatformColor.white.withAlphaComponent(0.72))
         captionView.placeholder = L.previewSender.captionPlaceholder
         captionView.inputView.showsFocusRing = false
         captionView.setEditorAccessibilityLabel(L.story.creationViewStoryCaption)
         if let context {
             captionView.context = context
             let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
-            interaction.movePeerToInput = { [weak self] in self?.insertCaptionMention($0) }
+            interaction.movePeerToInput = { [weak self] in self?.insertCaptionMention(EnginePeer($0)) }
             captionSuggestions = InputContextHelper(chatInteraction: interaction)
             captionSuggestions?.getHeight = { [weak self] in
                 guard let self else { return 0 }
@@ -1074,7 +1072,7 @@ private final class StoryCreationSession {
     func register() -> String {
         guard let context else { return "" }
         editor = (context as? any LoomAppDataAccountProviding)?.loomAppData.storyEditor(state: { [weak self] update in self?.subscribe(update) ?? {} }, peers: { [weak self] peers in
-            self?.candidates = Dictionary(peers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            self?.candidates = Dictionary(peers.map { ($0.id, EnginePeer($0)) }, uniquingKeysWith: { first, _ in first })
         })
         return editor?.0 ?? ""
     }
@@ -1109,12 +1107,7 @@ private final class StoryCreationSession {
     func makeNativeControl(for name: String) -> LoomNativeControl? {
         switch name {
         case "storyCreation:caption":
-            let control = StoryCaptionControl(captionView.scrollView, opacity: true, motion: true)
-            control.onUpdate = { [weak self] element, palette in
-                self?.captionView.applyInputTheme(palette, fontSize: 14)
-                self?.syncCaptionControl(width: element.frame.width)
-            }
-            return control
+            return LoomHostedControl(captionView.scrollView, opacity: true, motion: true) { [weak self] in self?.syncCaptionControl(width: $0.frame.width) }
         case "storyCreation:canvas":
             return LoomHostedControl(canvasHost) { [weak self] _ in DispatchQueue.main.async { self?.canvasMounted() } }
         default:
@@ -1291,9 +1284,9 @@ private final class StoryCreationSession {
     func showCaptionMentions(_ args: [Value]) {
         guard let hostView, canSuggestCaptionMentions, args.count == 2, let query = args[0].asString,
               captionMention?.query == query, let ids = args[1].asList else { return }
-        let peers = ids.compactMap { Int64($0.text).flatMap { candidates[PeerId($0)] } }
+        let peers = ids.compactMap { Int64($0.text).flatMap { candidates[EnginePeer.Id($0)] } }
         captionMentionPeers = Set(peers.map(\.id))
-        captionSuggestions?.context(with: peers.isEmpty ? nil : .mentions(peers), for: hostView, relativeView: captionView.scrollView, animated: false)
+        captionSuggestions?.context(with: peers.isEmpty ? nil : .mentions(peers.map { $0._asPeer() }), for: hostView, relativeView: captionView.scrollView, animated: false)
     }
 
     func dismissCaptionMentions() {
@@ -1306,7 +1299,7 @@ private final class StoryCreationSession {
         if let hostView { captionSuggestions?.context(with: nil, for: hostView, relativeView: captionView.scrollView, animated: false) }
     }
 
-    private func insertCaptionMention(_ peer: Peer) {
+    private func insertCaptionMention(_ peer: EnginePeer) {
         let state = captionView.inputTextState
         guard canSuggestCaptionMentions, captionMentionPeers.contains(peer.id), let username = peer.addressName,
               let mention = captionMention, mention == StoryCaptionMention(text: state.string, selection: state.selectionRange) else { return }
@@ -1476,13 +1469,6 @@ private final class StoryCreationSession {
         publishState()
     }
 
-    private func restoreVideoPreview(_ playback: PreviewPlayback) {
-        if !playback.playingVideo, source?.videoDuration != nil {
-            scrubVideo(to: playback.position)
-        }
-        resumePreview(playback)
-    }
-
     private func detachCamera(_ camera: StoryCreationCamera?) {
         camera?.onReady = nil
         camera?.onCapture = nil
@@ -1609,12 +1595,7 @@ private final class StoryCreationSession {
             self.updateFilmstrip(source)
             if source.videoDuration != nil {
                 if let resumeAt {
-                    let pos = self.videoRange.resumeTime(resumeAt.position)
-                    if resumeAt.playing {
-                        self.resumePlayback(at: pos)
-                    } else {
-                        self.scrubVideo(to: pos)
-                    }
+                    self.showVideo(at: self.videoRange.resumeTime(resumeAt.position), playing: resumeAt.playing)
                 } else if !cameraMotion {
                     self.resumePlayback(at: self.videoRange.lowerBound)
                 }
@@ -1867,6 +1848,8 @@ private final class StoryCreationSession {
         player.play()
         setPlayingState(true)
     }
+
+    private func showVideo(at time: Double, playing: Bool) { if playing { resumePlayback(at: time) } else { scrubVideo(to: time) } }
 
     private func suspendPreview() -> PreviewPlayback {
         let playback = PreviewPlayback(position: timeline.position,
@@ -2420,7 +2403,7 @@ private final class StoryCreationSession {
         showAdjustment = false
         updatePreview()
         publishState()
-        restoreVideoPreview(snapshot.playback)
+        resumePreview(snapshot.playback, scrubsWhenPaused: source?.videoDuration != nil)
     }
 
     private func swipeEnhance(_ value: Double, first: Bool) {
@@ -2530,7 +2513,7 @@ private final class StoryCreationSession {
             }
             self.closeCanvas()
             if applied == true { self.updatePreview(revealsStage: true) } else { self.publishState() }
-            self.restoreVideoPreview(playback)
+            self.resumePreview(playback, scrubsWhenPaused: source.videoDuration != nil)
         }) else {
             resumePreview(playback)
             return
@@ -3217,8 +3200,7 @@ private final class StoryCreationSession {
         stageLayer.isPlayerHidden = true
         collage = retained.grid
         collageTiles = retained.tiles
-        stageLayer.setCollage(collage, tiles: collageTiles)
-        publishState()
+        publishCollage()
     }
 
     func selectCollage(rowsKey: String) {
@@ -3228,28 +3210,22 @@ private final class StoryCreationSession {
         collage = grid
         videoMode = false
         setCaptureZoom(1)
-        stageLayer.setCollage(collage, tiles: collageTiles)
-        publishState()
+        publishCollage()
     }
 
     func cancelCollage() {
         let wasPlaying = collageEditorWasPlaying
         clearCollageSelection()
-        if let wasPlaying {
-            if wasPlaying {
-                resumePlayback(at: timeline.position)
-            } else {
-                scrubVideo(to: timeline.position)
-            }
-        }
+        if let wasPlaying { showVideo(at: timeline.position, playing: wasPlaying) }
     }
+
+    private func publishCollage() { stageLayer.setCollage(collage, tiles: collageTiles); publishState() }
 
     private func clearCollageSelection() {
         collageEditorWasPlaying = nil
         collage = nil
         collageTiles.removeAll()
-        stageLayer.setCollage(nil, tiles: [])
-        publishState()
+        publishCollage()
     }
 
     private func addCollageTiles(_ files: [StoryDraftFile], onAdded: (() -> Void)? = nil) {
@@ -3268,8 +3244,7 @@ private final class StoryCreationSession {
             self.setBusy(false)
             guard let tiles else { self.showAlert("mediaOpenFailed"); return }
             self.collageTiles.append(contentsOf: tiles)
-            self.stageLayer.setCollage(collage, tiles: self.collageTiles)
-            self.publishState()
+            self.publishCollage()
             onAdded?()
         }))
     }
@@ -3278,15 +3253,13 @@ private final class StoryCreationSession {
         guard collageReady, collageTileEdit == nil, !busy,
               collageTiles.indices.contains(start), collageTiles.indices.contains(end) else { return }
         collageTiles.swapAt(start, end)
-        stageLayer.setCollage(collage, tiles: collageTiles)
-        publishState()
+        publishCollage()
     }
 
     func removeLastCollageTile() {
         guard !busy, !collageTiles.isEmpty else { return }
         collageTiles.removeLast()
-        stageLayer.setCollage(collage, tiles: collageTiles)
-        publishState()
+        publishCollage()
     }
 
     func beginCollageTileEdit(at index: Int) {
@@ -3338,8 +3311,7 @@ private final class StoryCreationSession {
         collageTileEdit = nil
         collageTilePlaying = false
         collageThumbnails.set(nil)
-        stageLayer.setCollage(collage, tiles: collageTiles)
-        publishState()
+        publishCollage()
     }
 
     func finishCollage() {
@@ -3513,24 +3485,34 @@ private final class StoryCreationSession {
         publishState()
     }
 
-    func saveDraft(dismissComposer: Bool, completion: @escaping (Bool) -> Void) {
-        guard let source, let store = draftStore else { completion(false); return }
+    private func draftSaving() -> (() -> Bool)? {
+        guard let source, let store = draftStore else { return nil }
         storeActiveClip()
         let clips = activeClips(for: source)
+        return {
+            (try? store.save(clips.map { clip in
+                let photo = clip.needsInitialFraming ? StoryCreationRendering.readPhoto(clip.file.url) : nil
+                return (clip.file, clip.preparedAdjustments(photo: photo), clip.note, clip.canvas, clip.collage, clip.soundtrack)
+            })) != nil
+        }
+    }
+
+    private func keepDraft() {
+        guard !closing, !AppQuit.isAgreed, hostView?.runtime.value(of: "unsaved") == .bool(true) else { return }
+        if savingDraft {
+            let saved = DispatchSemaphore(value: 0)
+            renderQueue.async { saved.signal() }
+            _ = saved.wait(timeout: .now() + 2)
+        } else if draftSaving()?() == true {
+            removeOpenedDraft()
+        }
+    }
+
+    func saveDraft(dismissComposer: Bool, completion: @escaping (Bool) -> Void) {
+        guard let save = draftSaving() else { completion(false); return }
         savingDraft = true
         setBusy(true)
-        let signal = asyncOn(renderQueue) { () -> Bool in
-            do {
-                try store.save(clips.map { clip in
-                    let photo = clip.needsInitialFraming ? StoryCreationRendering.readPhoto(clip.file.url) : nil
-                    return (clip.file, clip.preparedAdjustments(photo: photo), clip.note, clip.canvas, clip.collage, clip.soundtrack)
-                })
-                return true
-            } catch {
-                return false
-            }
-        }
-        operation.set(signal.start(next: { [weak self] success in
+        operation.set(asyncOn(renderQueue, save).start(next: { [weak self] success in
             guard let self else { return }
             self.savingDraft = false
             self.setBusy(false)
@@ -3594,6 +3576,7 @@ private final class StoryCreationSession {
         guard !closing else { return }
         closing = true
         lockDisposable.dispose()
+        quitting?.cancel()
         resetGestures()
         dismissCaptionMentions()
         closePhotoLibraryPicker?()

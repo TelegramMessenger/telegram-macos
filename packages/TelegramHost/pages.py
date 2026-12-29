@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from fnmatch import fnmatch
 from functools import cache, cached_property
-from itertools import chain, tee
+from itertools import chain, groupby, tee
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
@@ -42,6 +42,7 @@ STARTUP = 90
 PRESSES = 60
 SURROUNDINGS = {"motion", "theme", "time"}
 MAC = re.compile(r"\b(?:Macs?|macOS|Dock|Finder|Safari|Keychain|Touch ID|App ?Store|System Settings)\b|iCloud|macos\.telegram")
+LINK = re.compile(r"\b[A-Za-z][\w+.-]*://\S*")
 
 
 def documents():
@@ -53,14 +54,21 @@ def documents():
 
 
 def registry(folder):
-    pages = {}
+    pages, origins, conflicts = {}, {}, {}
+    def inputs(page):
+        return set(page.get("requires") or []), page.get("libraries") or []
+
     for bundle in sorted(folder.iterdir()):
         if bundle.suffix in (".bundle", ".resources"):
             for name in ("Contents/Resources/Loom/screens.json", "Loom/screens.json"):
                 if (bundle / name).is_file():
-                    pages.update((page["id"], page) for page in json.loads((bundle / name).read_text(encoding="utf-8")))
+                    headers = {page["id"]: page for page in json.loads((bundle / name).read_text(encoding="utf-8"))}
+                    for screen, page in headers.items():
+                        if screen in pages and inputs(pages[screen]) != inputs(page):
+                            conflicts.setdefault(screen, f"conflicting page registries in {origins[screen].name} and {bundle.name}")
+                        pages[screen], origins[screen] = page, bundle
                     break
-    return dict(sorted(pages.items()))
+    return dict(sorted(pages.items())), conflicts
 
 
 class Code:
@@ -188,6 +196,8 @@ def request(page, source):
         given["revenuePeerId"] = str(chat)
     if screen == "location.preview":
         given["venue"] = {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"}
+    if screen == "translate.modal":
+        given.update(text="Good morning", toLang="es")
     if screen == "invite.privacyLimited":
         given["ids"] = [USER]
     if chat == GROUP and "memberId" in given:
@@ -203,10 +213,27 @@ def clean(line):
     line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
     line = re.sub(r"^\d{4}-\d\d-\d\d[ T][\d:.+Z-]+\s*", "", line)
     line = re.sub(r"^\S+\[\d+(?::[0-9a-fx]+)?\]:?\s*", "", line)
+    # Strip a known checkout prefix before cleaning path words; it may contain spaces.
+    root = str(ROOT)
+    if " " in root:
+        for prefix in (root, ROOT.as_posix()):
+            if line.startswith(prefix):
+                relative = re.match(r"^[/\\](?:(?!\.{1,2}[/\\])[\w.+()-]+[/\\])*([\w.+()-]+\.swift:\d+(?::\d+)?)(?=:|$)", line[len(prefix):])
+                if relative:
+                    line = relative[1] + line[len(prefix) + relative.end():]
+                    break
     line = re.sub(r"0x[0-9a-fA-F]+", "0x…", line)
     if "/" not in line and "\\" not in line:
         return line[:300]
-    return re.sub(r"(?:[A-Za-z]:)?[\w./\\-]*[/\\]([\w+-]+\.\w+)|[\w./\\-]+(?!:)", lambda match: match[1] or match[0], line)[:300]
+    links = []
+
+    def keep(match):
+        links.append(match[0])
+        return f"\0{len(links) - 1}\0"
+
+    line = LINK.sub(keep, line)
+    line = re.sub(r"(?:[A-Za-z]:)?[\w./\\-]*[/\\]([\w+-]+\.\w+)|[\w./\\-]+(?!:)", lambda match: match[1] or match[0], line)
+    return re.sub(r"\0(\d+)\0", lambda match: links[int(match[1])], line)[:300]
 
 
 class PageLog:
@@ -266,13 +293,16 @@ class Program:
         self.interrupted = interrupted or threading.Event()
 
     def run(self):
-        index = 0
-        while index < len(self.pages):
-            batch = self.pages[index:index + PRESSES] if "click" in self.pages[index] else self.pages[index:]
-            done = self.start(batch)
-            if done == 0:
-                sys.exit(f"The program made no page progress before {self.pages[index]['id']}.")
-            index += done
+        seeded = os.environ.get("TG_OFFLINE_SEED_MESSAGES") == "1"
+        for _, group in groupby(self.pages, key=lambda page: seeded or page["id"] == "poll.results"):
+            pages = list(group)
+            index = 0
+            while index < len(pages):
+                batch = pages[index:index + PRESSES] if "click" in pages[index] else pages[index:]
+                done = self.start(batch)
+                if done == 0:
+                    sys.exit(f"The program made no page progress before {pages[index]['id']}.")
+                index += done
         return self
 
     def start(self, pages):
@@ -382,6 +412,8 @@ class Program:
 
 
 def reason(page, header, source, code, needed=None):
+    if "registry" in page:
+        return "no: " + page["registry"]
     log = page["log"]
     if page["end"] == "hangs":
         return "hangs"
@@ -457,7 +489,8 @@ def row(page, header, source, code, locate=None, needed=None):
 
 
 def cell(text):
-    return str(text).replace("|", "\\|").replace("\n", " ")
+    escaped = str(text).replace("\\", "\\\\").replace("|", "\\|")
+    return re.sub(r"\r\n?|\n", " ", escaped)
 
 
 def names(items):
@@ -526,6 +559,10 @@ def table(pages, sources, runs, facts, code):
     return "\n".join(head + ["| Page | Opened | Shows | Not available | Its caller gives | Asked for in vain | Errors in the log |", "|---|---|---|---|---|---|---|"] + lines) + "\n"
 
 
+def save(path, text):
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def answer(result, *, discovery=False):
     if result["end"] != "opened":
         return result["end"]
@@ -539,9 +576,11 @@ def answer(result, *, discovery=False):
     return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed") else response
 
 
-def clicks(program, pages, jobs, limit, interrupted=None):
+def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
     wanted = {theme: [page | {"click": []} for page in pages] for theme in ("day", "night")}
     answers = defaultdict(dict)
+    for screen, conflict in (conflicts or {}).items():
+        answers[(screen,)] = dict.fromkeys(wanted, "unavailable: " + conflict)
     with ThreadPoolExecutor(jobs) as pool:
         while wanted:
             parts = [pool.submit(Program(program, theme, batch[i::jobs], limit, interrupted).run)
@@ -603,7 +642,9 @@ def main():
     if not 0 < options.limit <= threading.TIMEOUT_MAX:
         parser.error(f"--limit must be positive and at most {threading.TIMEOUT_MAX} seconds")
     program = (options.program or default_program()).resolve()
-    pages = registry(program.parent)
+    if not program.parent.is_dir():
+        sys.exit(f"There is no folder beside the program: {program.parent}. Pass --program with the path printed by build.py.")
+    pages, conflicts = registry(program.parent)
     if options.only:
         selected = set(options.only)
         unknown = sorted(selected - pages.keys())
@@ -612,13 +653,20 @@ def main():
         pages = {name: page for name, page in pages.items() if name in selected}
     if not pages:
         sys.exit("There are no pages beside the program")
-    sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
-    wanted = [request(page, sources.get(name, "")) for name, page in pages.items()]
+    conflicts = {name: conflicts[name] for name in pages if name in conflicts}
+    for name, conflict in conflicts.items():
+        print(f"{name}: {conflict}. Rebuild in a clean folder and pass --program.", file=sys.stderr)
+    sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages and name not in conflicts}
+    wanted = [request(page, sources.get(name, "")) for name, page in pages.items() if name not in conflicts]
+    if not wanted:
+        sys.exit(1)
     interrupted = threading.Event()
     if options.click:
-        text = clicks(program, wanted, options.jobs, options.limit, interrupted)
+        text = clicks(program, wanted, options.jobs, options.limit, interrupted, conflicts)
     else:
-        runs, facts = {theme: {} for theme in ("day", "night")}, {}
+        runs = {theme: {name: {"end": "refused", "registry": conflict, "log": PageLog(), "actions": set()} for name, conflict in conflicts.items()}
+                for theme in ("day", "night")}
+        facts = {}
         for _ in range(3):
             jobs = min(options.jobs, len(wanted))
             with ThreadPoolExecutor(jobs * len(runs)) as pool:
@@ -633,11 +681,11 @@ def main():
                 break
         text = table(pages, sources, runs, facts, Code())
     if options.output:
-        options.output.write_text(text, encoding="utf-8")
+        save(options.output, text)
     else:
         sys.stdout.reconfigure(encoding="utf-8")
         print(text)
-    if options.fail_on_crash_or_hang and interrupted.is_set():
+    if conflicts or (options.fail_on_crash_or_hang and interrupted.is_set()):
         sys.exit(1)
 
 

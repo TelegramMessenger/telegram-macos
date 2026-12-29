@@ -6,10 +6,36 @@ import PlatformRasterMac
 typealias SvgCanvas = MacVectorCanvas
 public typealias SvgImage = MacVectorCanvas.Image
 public typealias SvgColor = MacVectorCanvas.Color
+
+private func svgColorRGBA(_ color: SvgColor) -> (Float, Float, Float, Float) { MacVectorCanvas.rgba(color) }
+private func svgMakeImage(width: Int, height: Int, bgra: [UInt8]) -> SvgImage? { MacVectorCanvas.image(width: width, height: height, bgra: bgra) }
+private func svgSlotPixels(_ slot: SvgSlotImage) -> (width: Int, height: Int, isPattern: Bool, pixels: [UInt8])? {
+    MacVectorCanvas.bgra(of: slot.image).map { ($0.width, $0.height, slot.isPattern, $0.pixels) }
+}
 #else
 typealias SvgCanvas = SvgRasterCanvas
 public typealias SvgImage = SvgRasterImage
 public typealias SvgColor = SvgRasterColor
+
+private func svgColorRGBA(_ color: SvgColor) -> (Float, Float, Float, Float) {
+    (Float(color.red), Float(color.green), Float(color.blue), Float(color.alpha))
+}
+private func svgMakeImage(width: Int, height: Int, bgra: [UInt8]) -> SvgImage? {
+    SvgRasterImage(width: width, height: height, bytesPerRow: width * 4, pixels: bgra)
+}
+private func svgSlotPixels(_ slot: SvgSlotImage) -> (width: Int, height: Int, isPattern: Bool, pixels: [UInt8])? {
+    let image = slot.image, rowBytes = image.width * 4
+    if image.bytesPerRow == rowBytes, image.pixels.count == rowBytes * image.height {
+        return (image.width, image.height, slot.isPattern, image.pixels)
+    }
+    var packed: [UInt8] = []
+    packed.reserveCapacity(rowBytes * image.height)
+    for row in 0 ..< image.height {
+        let start = row * image.bytesPerRow
+        packed.append(contentsOf: image.pixels[start ..< start + rowBytes])
+    }
+    return (image.width, image.height, slot.isPattern, packed)
+}
 #endif
 
 public struct SvgSlotImage {
@@ -28,30 +54,26 @@ public func createSvgImageNano(_ data: Data, _ size: CGSize, _ slotImages: [SvgS
 }
 
 public func createSvgImageNanoAtScale(_ data: Data, _ size: CGSize, _ slotImages: [SvgSlotImage]?, _ canvasScale: CGFloat) -> SvgImage? {
-    guard let picture = SvgPicture(data, hidesSlots: true), let canvas = SvgCanvas(size: size, scale: canvasScale) else { return nil }
-    canvas.translate(0, size.height)
-    canvas.scale(1, -1)
-    canvas.clear(CGRect(origin: .zero, size: size))
-    canvas.fill(picture.size, in: size)
-    picture.draw(on: canvas) { canvas.setInk(white: 0, alpha: $0, isStroke: $1) }
-    if let slotImages, !slotImages.isEmpty {
-        let neat = picture.neatSlot
-        for (index, slot) in picture.slots.enumerated() where index != neat {
-            guard let item = slotImages.randomElement() else { continue }
-            canvas.stamp(item.image, in: slot, angle: CGFloat.pi * CGFloat(Int.random(in: -3000 ... 3000)) / 18000, isPattern: item.isPattern)
-        }
-    }
-    return canvas.image()
+    renderSvgNano(data, size, slotImages, canvasScale)?.image
+}
+
+func renderSvgNano(_ data: Data, _ size: CGSize, _ slotImages: [SvgSlotImage]?, _ canvasScale: CGFloat, mostWork: Int = 1 << 24) -> (image: SvgImage, work: Int)? {
+    let slots = slotImages?.compactMap(svgSlotPixels) ?? []
+    guard let rendered = SvgPicture.render(data, size: size, scale: canvasScale, hidesSlots: true, isUpright: true, usePictureSizeWhenZero: false, background: nil, foreground: nil, slotImages: slots, mostWork: mostWork),
+          let image = svgMakeImage(width: rendered.width, height: rendered.height, bgra: rendered.pixels) else { return nil }
+    return (image, rendered.work)
 }
 
 public func createSvgImage(_ data: Data, _ size: CGSize, _ backgroundColor: SvgColor?, _ foregroundColor: SvgColor?, _ canvasScale: CGFloat, _ opaque: Bool) -> SvgImage? {
-    guard let picture = SvgPicture(data) else { return nil }
-    let size = size == .zero ? picture.size : size
-    guard let canvas = SvgCanvas(size: size, scale: canvasScale) else { return nil }
-    if let backgroundColor { canvas.fill(CGRect(origin: .zero, size: size), backgroundColor) }
-    canvas.fill(picture.size, in: size)
-    picture.draw(on: canvas) { canvas.setInk(foregroundColor, alpha: $0, isStroke: $1) }
-    return canvas.image()
+    renderSvgImage(data, size, backgroundColor, foregroundColor, canvasScale)?.image
+}
+
+func renderSvgImage(_ data: Data, _ size: CGSize, _ backgroundColor: SvgColor?, _ foregroundColor: SvgColor?, _ canvasScale: CGFloat, mostWork: Int = 1 << 24) -> (image: SvgImage, work: Int)? {
+    let bg = backgroundColor.map(svgColorRGBA)
+    let fg = foregroundColor.map { let c = svgColorRGBA($0); return (c.0, c.1, c.2) }
+    guard let rendered = SvgPicture.render(data, size: size, scale: canvasScale, hidesSlots: false, isUpright: false, usePictureSizeWhenZero: true, background: bg, foreground: fg, slotImages: [], mostWork: mostWork),
+          let image = svgMakeImage(width: rendered.width, height: rendered.height, bgra: rendered.pixels) else { return nil }
+    return (image, rendered.work)
 }
 
 public func validatePreparedSvg(_ data: Data, dimensions: (Int, Int) -> Bool) -> Bool {

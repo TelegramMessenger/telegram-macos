@@ -1,7 +1,7 @@
 import ChatHistoryModel
 import HiddenChats
 import LoomCore
-import Postbox
+import TelegramCore
 import TelegramContext
 import TelegramHelpers
 import TelegramTheme
@@ -10,7 +10,7 @@ import TelegramUtils
 struct ChatUserInfoCardContent {
     let facts: Value
     let theme: TelegramPresentationTheme
-    let peerId: PeerId
+    let peerId: EnginePeer.Id
 
     init?(entry: ChatHistoryEntry, interaction: ChatInteraction) {
         guard case let .userInfo(settings, peer, groups, _, _, theme) = entry else { return nil }

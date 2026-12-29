@@ -318,7 +318,7 @@ final class ChatReactionsLayout {
                         reactionsDisabled()
                         return
                     }
-                    chatAnalyticsReact(value, message: message, isTags: mode == .tag, via: .click)
+                    chatAnalyticsReact(value, message: EngineMessage(message), isTags: mode == .tag, via: .click)
                     if value == .stars {
                         sendStars()
                     } else {

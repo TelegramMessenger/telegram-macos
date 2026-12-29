@@ -9,7 +9,6 @@ import LoomSignalBridge
 import LoomUI
 import LottiePlayer
 import PlatformServices
-import Postbox
 import PreviewSenderUI
 import TelegramContext
 import TelegramCore
@@ -19,15 +18,15 @@ import TelegramUtils
 extension ChatAgentGlow: @retroactive PreviewSenderAgentGlowHost {}
 
 extension ChatLoomAttachmentPreview: @retroactive PreviewSenderMediaContentViewHost {
-    public func update(with media: Media, size: CGSize, parameters: ChatMediaLayoutParameters?) {
-        update(media: media, size: size, parameters: parameters)
+    public func update(with media: EngineMedia, size: CGSize, parameters: ChatMediaLayoutParameters?) {
+        update(media: media._asMedia(), size: size, parameters: parameters)
     }
 }
 
 func previewSenderChatHooks() -> PreviewSenderChatHooks {
     var hooks = PreviewSenderChatHooks()
-    hooks.makeMediaContentView = { ChatLoomAttachmentPreview.forSender(context: $1, kind: ChatLoomMediaView.kind(for: $0)) }
-    hooks.mediaContentIdentifier = { ChatLoomMediaView.kind(for: $0).rawValue }
+    hooks.makeMediaContentView = { ChatLoomAttachmentPreview.forSender(context: $1, kind: ChatLoomMediaView.kind(for: $0._asMedia())) }
+    hooks.mediaContentIdentifier = { ChatLoomMediaView.kind(for: $0._asMedia()).rawValue }
     hooks.makeMessageEffectsPanel = { context, peerId, reactions, current, resolvedTheme, aboveText, openPremium, updateEffect in
         let selected = current.map { [EmojiesSectionRowItem.SelectedItem(source: .custom($0.effect.effectSticker.fileId.id), style: .transparent)] } ?? []
         let reveal: (StickerFrameSource) -> Void = { view in

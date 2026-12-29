@@ -1,9 +1,7 @@
 import TelegramMedia
-import TelegramMediaImages
 import TelegramContext
 import TelegramEngineBackend
 import TelegramUtils
-import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 import LoomCore
@@ -18,14 +16,9 @@ extension TelegramEngine {
         recentDownloadItems(postbox: account.postbox)
     }
 
-    func downloadMessages(_ ids: Set<MessageId>) -> Signal<[MessageId: Message], NoError> {
+    func downloadMessages(_ ids: Set<MessageId>) -> Signal<[MessageId: EngineMessage], NoError> {
         guard !ids.isEmpty else { return .single([:]) }
-        let key: PostboxViewKey = .messages(ids)
-        return account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? MessagesView)?.messages ?? [:] }
-    }
-
-    func downloadResourceStatus(_ resource: MediaResource) -> Signal<MediaResourceStatus, NoError> {
-        account.postbox.mediaBox.resourceStatus(resource)
+        return data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:)))) |> map { $0.compactMapValues { $0 } }
     }
 
     func recentDownloadMessages() -> Signal<[Message], NoError> {
@@ -38,8 +31,8 @@ extension TelegramEngine {
             return (id, entry.resourceReference.resource.id)
         }
         guard !messageEntries.isEmpty else { return .single([]) }
-        return account.postbox.transaction { transaction in
-            messageEntries.compactMap { transaction.getMessage($0.id)?.selectDownloadMedia(resourceId: $0.resourceId) }
+        return data.get(EngineDataMap(messageEntries.map { TelegramEngine.EngineData.Item.Messages.Message(id: $0.id) })) |> map { messages in
+            messageEntries.compactMap { (messages[$0.id] ?? nil)?._asMessage().selectDownloadMedia(resourceId: $0.resourceId) }
         }
     }
 
@@ -52,7 +45,7 @@ extension TelegramEngine {
     }
 
     func removeDownloadedFile(_ file: TelegramMediaFile) -> Signal<Float, NoError> {
-        account.postbox.mediaBox.removeCachedResources([file.resource.id], force: true, notify: true)
+        resources.removeCachedResources(ids: [EngineMediaResource.Id(file.resource.id)], force: true, notify: true)
     }
 }
 
@@ -98,7 +91,7 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
         let entries = combineLatest(queue: .mainQueue(), downloadEntries, backend.visibility) |> mapToSignal { [self] lists, visibility -> Signal<([Value], [Value]), NoError> in
             var messages: [String: Message] = [:], rows: [Signal<Value, NoError>] = []
             func append(_ message: Message, active: Bool) {
-                guard visibility.isVisible(message), let file = message.file else { return }
+                guard visibility.isVisible(message.id.peerId), let file = message.file else { return }
                 let key = LoomMediaImages.key(message.id), id = "\(active ? "d" : "r")\(key)_\(file.fileId.id)"
                 messages[id] = message
                 let fields: [String: Value] = [
@@ -107,7 +100,7 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
                     "previewCount": .int(file.previewRepresentations.count), "copyProtected": .bool(message.isCopyProtected()),
                     "canForward": .bool(canForwardMessage(message, chatInteraction: self)), "canResume": .bool(lockdownFileRule(file) == .allow)
                 ]
-                let statuses = Signal<MediaResourceStatus?, NoError>.single(nil) |> then(chatMessageFileStatus(context: permissionContext, message: message, file: file) |> map(Optional.some))
+                let statuses = Signal<MediaResourceStatus?, NoError>.single(nil) |> then(chatMessageFileStatus(context: permissionContext, messageId: message.id, file: file) |> map(Optional.some))
                 rows.append(statuses |> map { status -> Value in
                     let (name, progress): (String, Value) = switch status {
                     case .Local?: ("local", 0)
@@ -186,9 +179,12 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
         case "forward":
             LoomScreens.present("share.modal", context: context, native: ["forward": [message]])
         case "goto":
-            let navigation = context.bindings.rootNavigation()
+            if let peer = message.peers[message.id.peerId], peer.isForumOrMonoForum, let threadId = message.threadId {
+                _ = (ForumUI.openTopic(threadId, peerId: message.id.peerId, context: context, messageId: message.id, animated: true, isMonoforum: peer.isMonoForum) |> take(1)).start()
+                return
+            }
             let target = ChatFocusTarget(messageId: message.id, string: nil)
-            if AppActions.perform(.chatFocusMessage, context, (message.id.peerId, target, false, true)) != true {
+            if AppActions.perform(.chatFocusMessage, context, (message.id.peerId, target, true, true)) != true {
                 context.openChat(.peer(message.id.peerId), focus: target)
             }
         case "open":

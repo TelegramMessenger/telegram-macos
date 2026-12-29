@@ -2,7 +2,6 @@ import ChatModeTypes
 import Foundation
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -217,12 +216,12 @@ extension GiftResaleAssets {
         let loading: Bool
         let canLoadMore: Bool
         switch state?.dataState {
+        case .ready(true, nil), .loading, nil:
+            loading = true
+            canLoadMore = false
         case let .ready(more, _):
             loading = false
             canLoadMore = more
-        case .loading, nil:
-            loading = true
-            canLoadMore = false
         }
         func ids(_ selected: Currency) -> Value { .list(allowed.compactMap { selected.contains($0.1) ? .string($0.0) : nil }) }
         return .record(format.merging([

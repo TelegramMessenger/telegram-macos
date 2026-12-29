@@ -8,6 +8,7 @@ import Postbox
 import InAppSettings
 import TelegramTheme
 import TelegramContext
+import TelegramUtils
 import InputDataUI
 import LockdownDialogs
 import LoomCore
@@ -31,10 +32,14 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
         case let .setAccountTimeout(seconds):
             backend.privacyChanges.send(backend.engine.privacy.updateAccountRemovalTimeout(timeout: Int32(seconds)), as: "accountTimeout", for: ["accountTimeout"])
             context.privacyStore?.updatePrivacySettings { $0.accountRemovalTimeout = Int32(seconds) }
+        case let .setSecretPreview(on): FastSettings.setSecretChatWebPreviewAvailable(for: context.account.id.int64, value: on)
+        case let .setSuggestions(enabled): _ = (context.engine.peers.updateRecentPeersEnabled(enabled: enabled) |> then(enabled ? (context.engine.peers.managedUpdatedRecentPeers() |> take(1)) : Signal<Void, NoError>.complete())).start()
         default: return false
         }
         return true
     }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { guard case .clearDrafts = write.fields else { return false }; backend.complete(call, context.engine.messages.clearCloudDraftsInteractively()); return true }
 
     private func open(_ call: LoomCall, name: String) {
         let context = self.context, screen = call.ownerScreen
@@ -205,10 +210,10 @@ final class PrivacyFollowUpPage: LoomBoundLibrary, LoomPageBackend {
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        guard case .deleteHiddenSpace = action.fields, context.account === backend.engine.account else { return false }
-        if call.ownerScreen?.screenId == "hiddenchats.phrase", HiddenChatsContext.context(for: context.account).isPrivate {
-            HiddenChatsEntry.shared.deleteCurrentSpace?(context.account)
-        }
+        guard context.account === backend.engine.account else { return false }
+        if case .deleteHiddenSpace = action.fields { if call.ownerScreen?.screenId == "hiddenchats.phrase", HiddenChatsContext.context(for: context.account).isPrivate { HiddenChatsEntry.shared.deleteCurrentSpace?(context.account) }; return true }
+        guard case let .setDefaultTimer(seconds) = action.fields else { return false }
+        if let timeout = Int32(exactly: seconds) { backend.privacyChanges.send(backend.engine.privacy.updateGlobalMessageRemovalTimeout(timeout: timeout == 0 ? nil : timeout), as: "globalTimer", for: ["globalTimer"]) }
         return true
     }
 
@@ -272,7 +277,7 @@ private final class AutoremoveChats: ShareChatPicker, ShareAutoDeletionPicker {
 
     override var alwaysEnableDone: Bool { true }
     override var successText: String { refused.isEmpty ? super.successText : "" }
-    override func perform(to peerIds: [PeerId], threadId _: Int64?, comment _: ChatTextInputState? = nil, sendPaidMessageStars _: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
+    override func perform(to peerIds: [EnginePeer.Id], threadId _: Int64?, comment _: ChatTextInputState? = nil, sendPaidMessageStars _: [EnginePeer.Id: StarsAmount] = [:]) -> Signal<Never, String> {
         let answers = peerIds.map { [engine = context.engine, me = context.peerId, autoDeletionTimeout] id -> Signal<String?, NoError> in
             engine.setAutoremove(autoDeletionTimeout, in: id) |> map { _ -> String? in } |> then(.single(nil)) |> `catch` { _ in
                 engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> map { $0?._asPeer().chatTitle(for: me) ?? "" }
@@ -288,5 +293,5 @@ private final class AutoremoveChats: ShareChatPicker, ShareAutoDeletionPicker {
             return EmptyDisposable
         }
     }
-    override func possibilityPerformTo(_ peer: Peer) -> Bool { !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo) }
+    override func possibilityPerformTo(_ peer: Peer) -> Bool { peer.id != context.peerId && peer.id != repliesPeerId && !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo) }
 }

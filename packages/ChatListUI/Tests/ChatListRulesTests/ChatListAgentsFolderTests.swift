@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatListRules
@@ -17,7 +16,7 @@ final class ChatListAgentsFolderTests: XCTestCase {
 
     func testPinnedAgentsComeFirstInTheirOrder() {
         let peerId = sampleUser(1, name: "Agent").id
-        func index(_ id: Int32, timestamp: Int32, pinned: Int32?) -> ChatListIndex { ChatListAgentsFolder.index(peerId: peerId, id: id, timestamp: timestamp, pinned: pinned) }
+        func index(_ id: Int32, timestamp: Int32, pinned: Int32?) -> EngineChatListIndex { ChatListAgentsFolder.index(peerId: peerId, id: id, timestamp: timestamp, pinned: pinned) }
         let old = index(1, timestamp: 100, pinned: nil), new = index(2, timestamp: 200, pinned: nil)
         let low = index(3, timestamp: 10, pinned: 1), high = index(4, timestamp: 5, pinned: 2)
         XCTAssertEqual([low, new, high, old].sorted(), [old, new, low, high])
@@ -26,7 +25,7 @@ final class ChatListAgentsFolderTests: XCTestCase {
     func testAPreviewMessageIsIncomingAndEmptyTextIsSkipped() throws {
         let peer = sampleUser(1, name: "Agent")
         let message = try XCTUnwrap(ChatListSyntheticPreview.messages(peer: peer, text: "Done", id: 7, timestamp: 50).first)
-        XCTAssertEqual(message.id, MessageId(peerId: peer.id, namespace: Namespaces.Message.Local, id: 7))
+        XCTAssertEqual(message.id, EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Local, id: 7))
         XCTAssertTrue(message.flags.contains(.Incoming) && message.author?.id == peer.id && message.peers[peer.id] != nil)
         XCTAssertTrue(ChatListSyntheticPreview.messages(peer: peer, text: "", timestamp: 50).isEmpty)
         XCTAssertEqual(ChatListSyntheticPreview.messages(peer: peer, text: "", timestamp: 50, allowEmpty: true).count, 1)

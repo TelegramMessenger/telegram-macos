@@ -81,7 +81,7 @@ func fieldButtonData(id, frame, shown, s) {
         "iw": size == nil ? 0 : size[0], "ih": size == nil ? 0 : size[1],
         "facts": id == "secretTimer" ? ["timerMenu": s.timerMenu, "canSetTimer": s.canSetTimer, "hasTimer": s.hasTimer, "secretChat": s.secretChat]
             : id == "entertainments" ? ["custom": s.custom, "hasSidebar": s.hasSidebar]
-            : id == "keyboard" ? ["keyboardClosed": s.hasClosedKeyboard] : nil,
+            : id == "keyboard" ? ["keyboardClosed": s.keyboardClosed] : nil,
         "timerText": id == "secretTimer" ? fieldButtonTimerIcon(s.timerDuration) : nil
     ]
 }

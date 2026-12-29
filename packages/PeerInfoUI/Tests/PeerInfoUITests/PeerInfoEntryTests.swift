@@ -9,6 +9,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
+import WindowChrome
 import XCTest
 @testable import PeerInfoHeaderActions
 @testable import PeerInfoUI
@@ -111,7 +112,7 @@ final class PeerInfoEntryTests: XCTestCase {
             try read(postbox.transaction { $0.updatePeersInternal([group, channel]) { _, u in u } })
             for peerId in [groupId, channel.id] {
                 for includesBasic in [true, false] where !(peerId == groupId && !includesBasic) {
-                    let change = peerInfoManagedChanges(.init(editingName: "", editingDescriptionText: "New"), view: try peerView(postbox, peerId), includesBasicGroups: includesBasic)
+                    let change = peerInfoManagedChanges(.init(editingName: "", editingDescriptionText: "New"), peer: peerViewMainPeer(try peerView(postbox, peerId)), cachedData: try peerView(postbox, peerId).cachedData, includesBasicGroups: includesBasic)
                     XCTAssertEqual(change.title, "")
                     XCTAssertNil(change.description)
                 }
@@ -120,18 +121,18 @@ final class PeerInfoEntryTests: XCTestCase {
                 for (name, about, edited) in [(nil, "", false), ("Title ", "Previous\n", false), ("Title", "", true), ("New", "Previous", true)] as [(String?, String, Bool)] {
                     let state = PeerInfoManagedState(editingState: name.map { .init(editingName: $0, editingDescriptionText: about) })
                     let arguments: PeerInfoArguments = peerId == groupId ? testGroupArgs(peerId: peerId, state: state) : testChannelArgs(peerId: peerId, state: state)
-                    XCTAssertEqual(arguments.hasEdits(view), edited, "\(name ?? "nil") \(about)")
+                    XCTAssertEqual(arguments.hasEdits(mainPeer: peerViewMainPeer(view), cachedData: view.cachedData), edited, "\(name ?? "nil") \(about)")
                     arguments.opened = state.editingState?.texts ?? [:]
-                    XCTAssertFalse(arguments.hasEdits(view))
+                    XCTAssertFalse(arguments.hasEdits(mainPeer: peerViewMainPeer(view), cachedData: view.cachedData))
                 }
                 for includesBasic in [true, false] {
-                    let clear = peerInfoManagedChanges(.init(editingName: "Title", editingDescriptionText: ""), view: view, includesBasicGroups: includesBasic)
+                    let clear = peerInfoManagedChanges(.init(editingName: "Title", editingDescriptionText: ""), peer: peerViewMainPeer(view), cachedData: view.cachedData, includesBasicGroups: includesBasic)
                     XCTAssertNil(clear.title)
                     if peerId == groupId && !includesBasic {
                         XCTAssertNil(clear.description)
                     } else {
                         XCTAssertEqual(clear.description, "")
-                        let rename = peerInfoManagedChanges(.init(editingName: "New", editingDescriptionText: "Previous"), view: view, includesBasicGroups: includesBasic)
+                        let rename = peerInfoManagedChanges(.init(editingName: "New", editingDescriptionText: "Previous"), peer: peerViewMainPeer(view), cachedData: view.cachedData, includesBasicGroups: includesBasic)
                         XCTAssertEqual(rename.title, "New")
                         XCTAssertNil(rename.description)
                     }
@@ -161,27 +162,27 @@ final class PeerInfoEntryTests: XCTestCase {
                 let uView = try peerView(postbox, user.id)
                 let uRows = userInfoEntries(view: uView, arguments: uArgs, mediaTabsData: media, source: .none, stories: nil, personalChannel: nil,
                                             revenueState: nil, tonRevenueState: nil, webAppLocationAllowed: false, savedMuicProfileState: nil, mutedByDefault: false, accountPeerId: accountId)
-                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(uRows, arguments: uArgs, view: uView)), [], "user \(editing)")
-                XCTAssertEqual(uArgs.hasEdits(uView), editing)
+                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(uRows, arguments: uArgs, mainPeer: peerViewMainPeer(uView).map(EnginePeer.init), peerIsContact: uView.peerIsContact)), [], "user \(editing)")
+                XCTAssertEqual(uArgs.hasEdits(mainPeer: peerViewMainPeer(uView), cachedData: uView.cachedData), editing)
 
                 let gArgs = testGroupArgs(context: context, peerId: supergroup.id, state: PeerInfoManagedState(editingState: editing ? .init(editingName: nil, editingDescriptionText: "Draft") : nil))
                 let gView = try peerView(postbox, supergroup.id)
                 let gRows = groupInfoEntries(view: gView, arguments: gArgs, mediaTabsData: media, inviteLinksCount: 2, joinRequestsCount: 1,
                                              availableReactions: nil, revenueState: nil, mutedByDefault: false, resolveMainPeer: { v, _ in peerViewMainPeer(v) })
-                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(gRows, arguments: gArgs, view: gView)), [], "group \(editing)")
+                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(gRows, arguments: gArgs, mainPeer: peerViewMainPeer(gView).map(EnginePeer.init), peerIsContact: gView.peerIsContact)), [], "group \(editing)")
 
                 let cArgs = testChannelArgs(context: context, peerId: broadcast.id, state: PeerInfoManagedState(editingState: editing ? .init(editingName: nil, editingDescriptionText: "") : nil))
                 let cView = try peerView(postbox, broadcast.id)
                 let cRows = channelInfoEntries(view: cView, arguments: cArgs, mediaTabsData: media, inviteLinksCount: 2, joinRequestsCount: 3,
                                                availableReactions: .init(hash: 0, reactions: []), stories: nil, revenueState: nil, tonRevenueState: nil, mutedByDefault: false,
                                                resolveMainPeer: { v, _ in peerViewMainPeer(v) })
-                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(cRows, arguments: cArgs, view: cView)), [], "channel \(editing)")
+                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(cRows, arguments: cArgs, mainPeer: peerViewMainPeer(cView).map(EnginePeer.init), peerIsContact: cView.peerIsContact)), [], "channel \(editing)")
             }
             let broadcastView = try peerView(postbox, broadcast.id)
             let channelArgs = testChannelArgs(context: context, peerId: broadcast.id)
             channelArgs.peer = broadcast
             var translated = 0
-            let actions = peerInfoHeaderActions(arguments: channelArgs, peerView: broadcastView, peer: broadcast, threadId: nil, usesProfileLayout: true,
+            let actions = peerInfoHeaderActions(arguments: channelArgs, peerId: broadcastView.peerId, cachedData: broadcastView.cachedData, notificationSettings: broadcastView.notificationSettings, isContact: broadcastView.peerIsContact, isSecret: broadcastView.peers[broadcastView.peerId] is TelegramSecretChat, peer: broadcast, threadId: nil, usesProfileLayout: true,
                                                 profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: false, translate: { translated += 1 }, width: 360, theme: theme)
             let buttons = actions.buttons + actions.buttons.flatMap { ($0["subItems"]?.asList ?? []).compactMap { if case let .record(item) = $0 { return item } else { return nil } } }
             buttons.filter { $0["animation"]?.asString == "menu_translate" }.forEach { actions.effect($0)?.run() }
@@ -229,9 +230,9 @@ final class PeerInfoEntryTests: XCTestCase {
             XCTAssertEqual(actual.ton, ton)
         }
 
-        XCTAssertTrue(peerInfoInvitesToChannel(testChannel(id: 11, broadcast: true)))
-        XCTAssertTrue(peerInfoInvitesToChannel(testChannel(id: 22)))
-        XCTAssertFalse(peerInfoInvitesToChannel(testUser(id: 23)))
+        XCTAssertTrue(peerInfoInvitesToChannel(EnginePeer(testChannel(id: 11, broadcast: true))))
+        XCTAssertTrue(peerInfoInvitesToChannel(EnginePeer(testChannel(id: 22))))
+        XCTAssertFalse(peerInfoInvitesToChannel(EnginePeer(testUser(id: 23))))
 
         XCTAssertEqual(peerInfoBirthdayCaptions(0), ["0️⃣"])
         XCTAssertEqual(peerInfoBirthdayCaptions(-101), ["1️⃣", "0️⃣", "1️⃣"])
@@ -266,11 +267,11 @@ final class PeerInfoEntryTests: XCTestCase {
                     var thread = threadData(author: broadcast.id)
                     thread.notificationSettings = settings(topic)
                     _ = topicInfoEntries(view: view, threadData: thread, threadPeer: nil, arguments: args, mediaTabsData: PeerMediaTabsData(collections: [], loaded: true))
-                    actions = peerInfoHeaderActions(arguments: args, peerView: view, peer: broadcast, threadId: 42, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
+                    actions = peerInfoHeaderActions(arguments: args, peerId: view.peerId, cachedData: view.cachedData, notificationSettings: view.notificationSettings, isContact: view.peerIsContact, isSecret: view.peers[view.peerId] is TelegramSecretChat, peer: broadcast, threadId: 42, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
                 } else {
                     let args = testChannelArgs(context: context, peerId: broadcast.id)
                     args.peer = broadcast
-                    actions = peerInfoHeaderActions(arguments: args, peerView: view, peer: broadcast, threadId: nil, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
+                    actions = peerInfoHeaderActions(arguments: args, peerId: view.peerId, cachedData: view.cachedData, notificationSettings: view.notificationSettings, isContact: view.peerIsContact, isSecret: view.peers[view.peerId] is TelegramSecretChat, peer: broadcast, threadId: nil, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
                 }
                 let buttons = actions.buttons + actions.buttons.flatMap { ($0["subItems"]?.asList ?? []).compactMap { if case let .record(item) = $0 { return item } else { return nil } } }
                 guard let button = buttons.first(where: { $0["action"]?.asString == "mute" }), let label = button["label"]?.asString else { return nil }
@@ -304,6 +305,7 @@ final class PeerInfoEntryTests: XCTestCase {
 
     func testAnOpenPhotoKeepsTheNameOverItThroughLaterLayoutPasses() throws {
         UITestBootstrap.install()
+        WindowChrome.install()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let account = try OfflineAccount.open(at: folder.path).account, context = EntryTestContext(account: account), size = NSMakeSize(600, 700)
@@ -320,6 +322,14 @@ final class PeerInfoEntryTests: XCTestCase {
         surface.list.attach(environment: testLightEnvironment(), account: NSObject())
         surface.list.peerInfoMerge(peerInfoInsert([header]))
         surface.updateProfileIdentity(header)
+        surface.navigationBar.set("bar", ["actions": [["id": "edit", "title": "Edit"]]])
+        root.set("width", .int(520))
+        surface.updateLayout()
+        surface.navigationBar.updateNow()
+        let edge = try XCTUnwrap(surface.navigationBar.actionsLeadingEdge)
+        root.set("width", .int(898))
+        surface.updateLayout()
+        XCTAssertEqual(try XCTUnwrap(surface.navigationBar.actionsLeadingEdge) - edge, 898 - 520, accuracy: 1)
         arguments.isAvatarExpanded = true
         _ = header.makeSize(size.width, oldWidth: 0)
         surface.list.placeInlineHeaderIdentity(header, top: 0, centerX: 300, nameTop: 400, visible: true)

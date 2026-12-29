@@ -11,6 +11,7 @@
 #pragma comment(lib, "advapi32.lib")
 
 #define AUDIO_SLOT_COUNT 4
+#define AUDIO_STALL_WAITS 10
 #define AUDIO_DRV_QUERYFUNCTIONINSTANCEID (0x0800u + 17u)
 #define AUDIO_DRV_QUERYFUNCTIONINSTANCEIDSIZE (0x0800u + 18u)
 
@@ -22,6 +23,7 @@ typedef struct {
 } audio_slot;
 
 struct platform_windows_audio_stream {
+    platform_windows_wave wave;
     CRITICAL_SECTION lock;
     HWAVEOUT handle;
     HANDLE done_event;
@@ -41,11 +43,20 @@ struct platform_windows_audio_watch {
     int cancelled;
 };
 
+static uint32_t system_open(void **handle, const void *format, void *done_event) {
+    return waveOutOpen((HWAVEOUT *)handle, WAVE_MAPPER, (const WAVEFORMATEX *)format, (DWORD_PTR)done_event, 0, CALLBACK_EVENT);
+}
+static uint32_t system_prepare(void *handle, void *header) { return waveOutPrepareHeader((HWAVEOUT)handle, (WAVEHDR *)header, sizeof(WAVEHDR)); }
+static uint32_t system_write(void *handle, void *header) { return waveOutWrite((HWAVEOUT)handle, (WAVEHDR *)header, sizeof(WAVEHDR)); }
+static uint32_t system_reset(void *handle) { return waveOutReset((HWAVEOUT)handle); }
+static uint32_t system_unprepare(void *handle, void *header) { return waveOutUnprepareHeader((HWAVEOUT)handle, (WAVEHDR *)header, sizeof(WAVEHDR)); }
+static uint32_t system_close(void *handle) { return waveOutClose((HWAVEOUT)handle); }
+
 static int32_t wait_for_free_slot(platform_windows_audio_stream *stream) {
     HANDLE handles[2];
     handles[0] = stream->stop_event;
     handles[1] = stream->done_event;
-    for (;;) {
+    for (int32_t stalls = 0; stalls < AUDIO_STALL_WAITS;) {
         if (WaitForSingleObject(stream->stop_event, 0) == WAIT_OBJECT_0) {
             return -1;
         }
@@ -66,10 +77,21 @@ static int32_t wait_for_free_slot(platform_windows_audio_stream *stream) {
         if (waited != WAIT_OBJECT_0 + 1 && waited != WAIT_TIMEOUT) {
             return -1;
         }
+        stalls += waited == WAIT_TIMEOUT;
     }
+    return -1;
+}
+
+static int device_is_gone(MMRESULT result) {
+    return result == MMSYSERR_NODRIVER || result == MMSYSERR_BADDEVICEID || result == MMSYSERR_INVALHANDLE;
 }
 
 platform_windows_audio_stream *platform_windows_audio_open(int32_t sample_rate, int32_t channels, int32_t buffer_frames) {
+    platform_windows_wave wave = { system_open, system_prepare, system_write, system_reset, system_unprepare, system_close };
+    return platform_windows_audio_open_driver(wave, sample_rate, channels, buffer_frames);
+}
+
+platform_windows_audio_stream *platform_windows_audio_open_driver(platform_windows_wave wave, int32_t sample_rate, int32_t channels, int32_t buffer_frames) {
     if (sample_rate <= 0 || channels < 1 || channels > 2 || buffer_frames <= 0) {
         return NULL;
     }
@@ -83,6 +105,7 @@ platform_windows_audio_stream *platform_windows_audio_open(int32_t sample_rate, 
     if (!stream) {
         return NULL;
     }
+    stream->wave = wave;
     InitializeCriticalSection(&stream->lock);
     stream->buffer_bytes = (int32_t)total_bytes;
 
@@ -103,7 +126,7 @@ platform_windows_audio_stream *platform_windows_audio_open(int32_t sample_rate, 
     format.nAvgBytesPerSec = (DWORD)((int64_t)sample_rate * bytes_per_frame);
     format.cbSize = 0;
 
-    MMRESULT status = waveOutOpen(&stream->handle, WAVE_MAPPER, &format, (DWORD_PTR)stream->done_event, 0, CALLBACK_EVENT);
+    MMRESULT status = stream->wave.open((void **)&stream->handle, &format, stream->done_event);
     if (status != MMSYSERR_NOERROR || !stream->handle) {
         stream->handle = NULL;
         platform_windows_audio_close(stream);
@@ -120,7 +143,7 @@ platform_windows_audio_stream *platform_windows_audio_open(int32_t sample_rate, 
         stream->slots[i].data = buffer;
         stream->slots[i].header.lpData = buffer;
         stream->slots[i].header.dwBufferLength = (DWORD)stream->buffer_bytes;
-        MMRESULT prep = waveOutPrepareHeader(stream->handle, &stream->slots[i].header, sizeof(WAVEHDR));
+        MMRESULT prep = stream->wave.prepare(stream->handle, &stream->slots[i].header);
         if (prep != MMSYSERR_NOERROR) {
             free(buffer);
             stream->slots[i].data = NULL;
@@ -185,7 +208,7 @@ int32_t platform_windows_audio_write(platform_windows_audio_stream *stream, cons
         LeaveCriticalSection(&stream->lock);
         return 0;
     }
-    MMRESULT status = waveOutWrite(stream->handle, &slot->header, sizeof(WAVEHDR));
+    MMRESULT status = stream->wave.write(stream->handle, &slot->header);
     if (status == MMSYSERR_NOERROR) {
         slot->in_flight = 1;
         stream->next_slot = (slot_index + 1) % AUDIO_SLOT_COUNT;
@@ -204,7 +227,7 @@ void platform_windows_audio_interrupt(platform_windows_audio_stream *stream) {
         SetEvent(stream->stop_event);
     }
     if (stream->handle) {
-        waveOutReset(stream->handle);
+        stream->wave.reset(stream->handle);
     }
     LeaveCriticalSection(&stream->lock);
 }
@@ -225,14 +248,14 @@ void platform_windows_audio_close(platform_windows_audio_stream *stream) {
 
     int all_released = 1;
     if (handle) {
-        waveOutReset(handle);
+        stream->wave.reset(handle);
         for (int32_t i = 0; i < AUDIO_SLOT_COUNT; i++) {
             audio_slot *slot = &stream->slots[i];
             if (slot->prepared) {
                 for (int attempt = 0; attempt < 100; attempt++) {
                     if ((slot->header.dwFlags & WHDR_INQUEUE) == 0) {
-                        MMRESULT unprep = waveOutUnprepareHeader(handle, &slot->header, sizeof(WAVEHDR));
-                        if (unprep == MMSYSERR_NOERROR) {
+                        MMRESULT unprep = stream->wave.unprepare(handle, &slot->header);
+                        if (unprep == MMSYSERR_NOERROR || device_is_gone(unprep)) {
                             slot->prepared = 0;
                             break;
                         }
@@ -262,7 +285,7 @@ void platform_windows_audio_close(platform_windows_audio_stream *stream) {
         if (all_released) {
             MMRESULT closed = WAVERR_STILLPLAYING;
             for (int attempt = 0; attempt < 20; attempt++) {
-                closed = waveOutClose(handle);
+                closed = stream->wave.close(handle);
                 if (closed != WAVERR_STILLPLAYING) {
                     break;
                 }
@@ -272,7 +295,7 @@ void platform_windows_audio_close(platform_windows_audio_stream *stream) {
                     Sleep(10);
                 }
             }
-            if (closed != MMSYSERR_NOERROR) {
+            if (closed != MMSYSERR_NOERROR && !device_is_gone(closed)) {
                 all_released = 0;
             }
         }

@@ -44,10 +44,6 @@ final class StartLibraries {
     static func registry(backend: @escaping (LoomCall, LoomAppDataScope) -> (any LoomAppDataBackend)?) -> LoomLibraries {
         let libraries = LoomTelegramLibraries.registry()
         AppData.install(libraries, backend: backend)
-        libraries.implementSource("device.systemName") { _, _, update in
-            update(.string(Platform.current.application.deviceModelName))
-            return {}
-        }
         return libraries
     }
 

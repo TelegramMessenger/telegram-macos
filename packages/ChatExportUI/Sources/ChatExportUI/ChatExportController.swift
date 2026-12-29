@@ -1,8 +1,8 @@
 @_exported import ChatExport
 import Foundation
 import PlatformServices; import FoundationUtils
+import Localization
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramContext
@@ -11,14 +11,7 @@ import LoomCore
 import LoomUI
 import TelegramUtils
 
-private let unlimitedSizeLimit: Int32 = -1
-
-func sizeLimitBytes(_ mb: Int32) -> Int64 {
-    if mb == unlimitedSizeLimit {
-        return Int64.max
-    }
-    return Int64(mb) * 1024 * 1024
-}
+func sizeLimitBytes(_ mb: Int32) -> Int64 { mb == -1 ? .max : Int64(mb) * 1024 * 1024 }
 
 // MARK: - Export session (single run, multicast progress)
 
@@ -33,6 +26,7 @@ final class ExportSession {
     private let disposable = MetaDisposable()
     fileprivate let banners = DisposableSet()
     fileprivate private(set) var hidesBanner = false
+    private var stopping: (() -> Void)?
 
     init(context: any AccountContextProtocol, state: ExportState, password: String?, takeoutId: Int64?, updates: Signal<ExportUpdate, NoError>) {
         self.context = context
@@ -40,9 +34,7 @@ final class ExportSession {
         self.passwordBox = password.map { ExportPasswordBox(password: $0) }
         self.takeoutId = takeoutId
         disposable.set((updates |> deliverOnMainQueue).start(next: { [weak self] update in
-            guard let self = self else {
-                return
-            }
+            guard let self else { return }
             let effects = self.state.apply(update)
             self.statePipe.putNext(())
             effects.forEach(self.perform)
@@ -58,6 +50,19 @@ final class ExportSession {
     }
 
     func end() { cancel(); progress?.close() }
+
+    func askToStop(in window: PlatformWindow, then leave: @escaping () -> Void = {}) {
+        let isAsking = stopping != nil
+        stopping = leave
+        guard !isAsking else { return }
+        LoomAppUI.ask(translate(key: "ExportData.Stop.Text", []), title: translate(key: "ExportData.Stop.Title", []), ok: translate(key: "ExportData.Stop.OK", []), destructive: true, for: window) { [weak self] answer in
+            guard let self, let leave = stopping else { return }
+            stopping = nil
+            guard answer.ok, !state.isFinished else { return }
+            end()
+            leave()
+        }
+    }
 
     func reveal() {
         if let url = state.result {
@@ -180,7 +185,7 @@ private func startExport(context: any AccountContextProtocol, state: ExportState
     _ = presentRunningExport(session)
 }
 
-public func startChatExport(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) {
+public func startChatExport(context: any AccountContextProtocol, peerId: EnginePeer.Id, peerTitle: String, settings: ChatExportSettings) {
     startExport(context: context, state: ExportState(kind: .chat(title: peerTitle), downloadsMedia: !settings.mediaTypes.isEmpty), encrypted: settings.encrypted) {
         exportChatToHtml(context: ChatExportContext(context), peerId: peerId, peerTitle: peerTitle, settings: settings, password: $0)
     }
@@ -201,10 +206,7 @@ func presentRunningExport(_ session: AnyObject? = runningExport.session, in wind
 }
 
 func beginFullExport(context: any AccountContextProtocol, settings: FullExportSettings) {
-    if runningExport.session != nil {
-        _ = presentRunningExport()
-        return
-    }
+    if presentRunningExport() { return }
     let preparation = RunningExport.Preparation(), request = MetaDisposable()
     guard runningExport.claim(preparation, while: context.staysLoggedIn, end: request.dispose) else { return }
     let signal = requestTakeoutSession(context: context, settings: settings) |> take(1) |> deliverOnMainQueue
@@ -223,11 +225,15 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
     }))
 }
 
-public func showFullExportModal(context: any AccountContextProtocol) {
-    if presentRunningExport() {
-        return
-    }
-    LoomScreens.open("export.account", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal, onResult: { ChatExportLoomScreens.exportAccount(context, $0) })
+public func asksBeforeStoppingExport(in window: PlatformWindow, then leave: @escaping () -> Void) -> Bool {
+    let session = runningExport.session as? ExportSession
+    session?.askToStop(in: window, then: leave)
+    return session != nil
+}
+
+public func showFullExportModal(context: any AccountContextProtocol, chatList: Signal<[EnginePeer]?, NoError>) {
+    guard !presentRunningExport() else { return }
+    LoomScreens.open("export.account", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal, onResult: { ChatExportLoomScreens.exportAccount(context, $0, chatList: chatList) })
 }
 
 private func exportProgressScreen(_ session: ExportSession) -> LoomScreenModal? {
@@ -236,6 +242,7 @@ private func exportProgressScreen(_ session: ExportSession) -> LoomScreenModal? 
     guard let controller = LoomScreens.modal(session.state.kind == .account ? "export.account.progress" : "chat.export.progress", context: session.context, state: ["data": state()], onResult: { action in
         switch action.text {
         case "cancel": session.cancel()
+        case "stop": session.askToStop(in: session.progress?.window ?? session.context.hostWindow)
         case "copyPassword": session.passwordBox?.copy()
         case "showInFinder": session.reveal()
         default: break

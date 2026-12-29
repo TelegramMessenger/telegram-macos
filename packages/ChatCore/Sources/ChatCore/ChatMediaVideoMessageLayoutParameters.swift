@@ -1,5 +1,5 @@
 import InAppSettings
-import Postbox
+import TelegramCore
 import TelegramTheme
 import TelegramMedia
 
@@ -11,7 +11,7 @@ public class ChatMediaVideoMessageLayoutParameters : ChatMediaLayoutParameters {
     public var transcribe:()->Void = {}
     public var transcribeData: ChatMediaVoiceLayoutParameters.TranscribeData?
     
-    public init(showPlayer:@escaping(APController) -> Void, duration: Double, isWebpage: Bool, presentation: ChatMediaPresentation, media: Media, automaticDownload: Bool, autoplayMedia: AutoplayMediaPreferences, isRevealed: Bool?) {
+    public init(showPlayer:@escaping(APController) -> Void, duration: Double, isWebpage: Bool, presentation: ChatMediaPresentation, media: TelegramMediaFile, automaticDownload: Bool, autoplayMedia: AutoplayMediaPreferences, isRevealed: Bool?) {
         self.showPlayer = showPlayer
         self.duration = duration
         self.isWebpage = isWebpage

@@ -1,18 +1,15 @@
 import Foundation
 
 public struct DesktopLinkHandler {
-    private let executable: String
+    private let executable: String, menuIcon: String?
     private var installedDesktopFile: String?
-    private let menuIcon: String?
     private let files = FileManager.default
     var environment = ProcessInfo.processInfo.environment
     var home = NSHomeDirectory()
     var flatpakInfo = "/.flatpak-info"
 
     public init(executable: String, installedDesktopFile: String? = nil, menuIcon: String? = nil) {
-        self.executable = executable
-        self.installedDesktopFile = installedDesktopFile
-        self.menuIcon = menuIcon
+        (self.executable, self.installedDesktopFile, self.menuIcon) = (executable, installedDesktopFile, menuIcon)
     }
 
     public func registerUnlessTaken(scheme: String, installedEntry: String) {
@@ -30,12 +27,10 @@ public struct DesktopLinkHandler {
         guard environment["SNAP"]?.isEmpty != false, !files.fileExists(atPath: flatpakInfo) else { return }
         let type = "x-scheme-handler/" + scheme
         guard let id = installedDesktopFile ?? writeDesktopFile(Self.entryName(scheme), type: type) else { return }
-        let path = listPath
-        let exists = (try? files.attributesOfItem(atPath: path)) != nil
+        let path = listPath, exists = (try? files.attributesOfItem(atPath: path)) != nil
         guard !exists || files.isWritableFile(atPath: path), let contents = exists ? files.contents(atPath: path) : Data() else { return }
         var list = DesktopAssociations(contents)
-        let defaults = list.applications(for: type, in: .defaults)
-        let added = list.applications(for: type, in: .added)
+        let defaults = list.applications(for: type, in: .defaults), added = list.applications(for: type, in: .added)
         let wasRegistered = added.contains(id)
         guard defaults.isEmpty || !wasRegistered, !list.applications(for: type, in: .removed).contains(id) else { return }
         list.set([id] + defaults.filter { $0 != id }, for: type, in: .defaults)
@@ -59,7 +54,10 @@ public struct DesktopLinkHandler {
     }
 
     private func runsProgram(_ lines: [String]) -> Bool {
-        lines.contains { $0 == "Exec=\(executable)" || $0.hasPrefix("Exec=\(executable) ") || $0.hasPrefix("Exec=\"\(executable)\"") }
+        let argument = DesktopEntryText.argument(executable)
+        let quoted = "\"\(argument)\""
+        let commands = [argument, quoted, "env " + argument, "env " + quoted, "/bin/sh " + quoted].map { "Exec=" + $0 }
+        return lines.contains { line in commands.contains { line == $0 || line.hasPrefix($0 + " ") } }
     }
 
     private func isOpened(_ type: String, besides own: [String]) -> Bool {
@@ -71,16 +69,8 @@ public struct DesktopLinkHandler {
     private func writeDesktopFile(_ id: String, type: String) -> String? {
         guard let executable = DesktopEntryText.executable(executable) else { return nil }
         let menu = menuIcon.flatMap(DesktopEntryText.path).map { "Icon=\($0)\nCategories=Network;InstantMessaging;\nStartupWMClass=telegram" }
-        let entry = Data("""
-        [Desktop Entry]
-        Type=Application
-        Name=Telegram
-        Exec=\(executable.command) %u
-        TryExec=\(executable.path)
-        \(menu ?? "NoDisplay=true")
-        MimeType=\(type);
-
-        """.utf8)
+        let command = "Exec=\(executable.command) %u\nTryExec=\(executable.path)"
+        let entry = Data("\(DesktopEntryText.header)Telegram\n\(command)\n\(menu ?? "NoDisplay=true")\nMimeType=\(type);\n".utf8)
         let path = directory("XDG_DATA_HOME", fallback: "/.local/share") + "/applications/" + id
         return files.contents(atPath: path) == entry || DesktopEntryText.write(entry, to: path) ? id : nil
     }
@@ -134,6 +124,7 @@ private struct DesktopAssociations {
 }
 
 enum DesktopEntryText {
+    static let header = "[Desktop Entry]\nType=Application\nName="
     static func directory(_ variable: String, fallback: String, environment: [String: String], home: String) -> String {
         environment[variable].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + fallback
     }
@@ -144,9 +135,7 @@ enum DesktopEntryText {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try data.write(to: file, options: .atomic)
             return true
-        } catch {
-            return false
-        }
+        } catch { return false }
     }
 
     static func path(_ text: String) -> String? {
@@ -157,9 +146,19 @@ enum DesktopEntryText {
     static func executable(_ text: String, alwaysQuote: Bool = false) -> (command: String, path: String)? {
         guard let path = Self.path(text), !text.contains("=") else { return nil }
         func has(_ characters: String) -> Bool { text.rangeOfCharacter(from: CharacterSet(charactersIn: characters)) != nil }
-        let argument = escaped(text, ["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#])
+        let argument = Self.argument(text)
         let command = (has("%") ? "env " : "") + (alwaysQuote || has(" \"'\\><~|&;$*?#()`") ? "\"\(argument)\"" : argument)
         return (command, path)
+    }
+
+    static func argument(_ text: String) -> String {
+        escaped(text, ["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#, "\t": #"\\t"#])
+    }
+
+    static func shareExecutable(_ text: String) -> (command: String, path: String)? {
+        guard text.contains("=") else { return executable(text, alwaysQuote: true) }
+        let script = argument(#"exec "$0" "$@""#)
+        return path(text).map { ("/bin/sh -c \"\(script)\" \"\(argument(text))\"", $0) }
     }
 
     private static func escaped(_ text: String, _ replacements: [Unicode.Scalar: String]) -> String {

@@ -1,7 +1,6 @@
 import XCTest
 import WalletContext
 import TelegramCore
-import Postbox
 import InputDataUI
 import LoomUI; import FoundationUtils; import Colors
 import TelegramUtils
@@ -39,7 +38,7 @@ final class WalletUITests: WalletUITestCase {
     }
 
     private func peer(_ id: Int64, title: String) -> EnginePeer {
-        .legacyGroup(TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(id)), title: title, photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0))
+        .legacyGroup(TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(id)), title: title, photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0))
     }
 
     private func sendState() -> WalletSendState {

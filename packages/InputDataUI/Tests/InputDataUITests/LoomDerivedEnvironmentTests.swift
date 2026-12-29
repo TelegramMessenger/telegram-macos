@@ -6,13 +6,45 @@ import LoomTelegram
 import LoomCompiler
 
 final class LoomDerivedEnvironmentTests: XCTestCase {
+    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-derived-\(UUID().uuidString)/screens")
+    private let signer = LoomOverrideSigner { Data(repeating: 7, count: 32) }
+    private lazy var base = LoomUIEnvironment(overrides: directory, signer: signer, requireSignatures: true, overrideTrust: .user) { LoomUIContext(theme: .light, localize: { $0 }) }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+
+    #if !canImport(Darwin)
+    func testEditsTheReadingCannotSeeAreReportedAndAFolderThatTakesThePlaceIsRead() throws {
+        let screen = directory.appendingPathComponent("demo.screen.loom")
+        let reported = DispatchSemaphore(value: 0)
+        let watcher = LoomOverrideWatcher.shared(directory)
+        let subscription = watcher.subscribe(id: "demo.screen") { reported.signal() }
+        _ = base
+        watcher.flush()
+        for edit in 1...3 {
+            try Data("Text(\"\(edit)\")".utf8).write(to: screen)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: screen.path)
+            XCTAssertEqual(reported.wait(timeout: .now() + 10), .success, "edit \(edit)")
+        }
+        try FileManager.default.moveItem(at: directory, to: directory.appendingPathExtension("renamed"))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        XCTAssertEqual(reported.wait(timeout: .now() + 10), .success)
+        try Data("Text(\"new\")".utf8).write(to: screen)
+        XCTAssertEqual(reported.wait(timeout: .now() + 10), .success)
+        withExtendedLifetime(subscription) {}
+    }
+
+    func testALinkedFolderIsLeftToTheReading() throws {
+        _ = base
+        LoomOverrideWatcher.shared(directory).flush()
+        let link = directory.appendingPathExtension("link")
+        try XCTSkipIf((try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: directory)) == nil, "This account can't create links")
+        XCTAssertEqual([directory, link].map { LoomOverrideWatcher.observeDirectory?($0.path, .main) { _ in } != nil }, [true, false])
+    }
+    #endif
+
     func testADerivedEnvironmentKeepsTheOverridePolicy() {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-derived-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let signer = LoomOverrideSigner { Data(repeating: 7, count: 32) }
-        let base = LoomUIEnvironment(overrides: directory, signer: signer, requireSignatures: true, overrideTrust: .user) { LoomUIContext(theme: .light, localize: { $0 }) }
         var builds = 0
-        let derived = base.derived {
+        let derived = base.derived { [base] in
             builds += 1
             var context = base.context
             context.theme.colors["accent"] = LoomColor(red: 1, green: 0, blue: 0, alpha: 1)
@@ -27,13 +59,9 @@ final class LoomDerivedEnvironmentTests: XCTestCase {
     }
 
     func testADerivedEnvironmentRejectsAnUnsignedOverride() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-derived-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
         try Data("Text(\"forged\")".utf8).write(to: directory.appendingPathComponent("demo.screen.loom"))
-        let signer = LoomOverrideSigner { Data(repeating: 7, count: 32) }
-        let base = LoomUIEnvironment(overrides: directory, signer: signer, requireSignatures: true, overrideTrust: .user) { LoomUIContext(theme: .light, localize: { $0 }) }
-        let derived = base.derived { base.context }
+        let derived = base.derived { [base] in base.context }
         let binary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/InputDataUI/Loom/input.options.loomb")
         let bundled = try Document(data: try LoomScreenBuild.binary(at: binary, profile: .telegram))
         let (document, origin) = derived.resolver.resolve(id: "demo.screen", bundled: bundled)

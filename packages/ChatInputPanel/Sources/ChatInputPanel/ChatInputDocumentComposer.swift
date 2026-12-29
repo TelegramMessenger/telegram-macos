@@ -3,7 +3,6 @@ import Foundation
 import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramMedia
 import TelegramContext
 import TelegramTheme
@@ -78,7 +77,7 @@ final class ChatInputDocumentComposer {
         self.textView.animatesTextPlacement = true
         self.rootGlass = ChatInputRootGlassLoomHost(chatTheme: theme)
         self.botMenu = ChatInputBotMenuModel(chatInteraction: chatInteraction, press: { [weak rootGlass] in rootGlass?.press(.botMenu, transform: $0, motion: $1) })
-        sendControl.rootGlassPress = { [weak rootGlass] in rootGlass?.press(.voice, transform: $0, motion: $1) }
+        sendControl.setGlassPress { [weak rootGlass] in rootGlass?.press(.voice, transform: $0, motion: $1) }
         attach.setGlassPress { [weak rootGlass] in rootGlass?.press(.attach, transform: $0, motion: $1) }
         attach.onMorphHoldChange = { [weak rootGlass] in rootGlass?.apply("hold", .bool($0)) }
         if let contents = chatInteraction.mode.customChatContents {

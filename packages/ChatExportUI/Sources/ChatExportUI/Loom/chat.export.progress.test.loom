@@ -1,8 +1,8 @@
-test "cancel a running export" {
+test "a running export asks before it stops" {
     set(data: ["phase": "progress", "failed": []])
     handle("primary")
-    expectCall("ui.publish", args: ["cancel"], count: 1)
-    expectCall("ui.done", count: 1)
+    expectCall("ui.publish", args: ["stop"], count: 1)
+    expectCall("ui.done", count: 0)
 }
 
 test "copying the password publishes and shows a toast" {
@@ -10,4 +10,9 @@ test "copying the password publishes and shows a toast" {
     tap("export_copy_password")
     expectCall("ui.publish", args: ["copyPassword"], count: 1)
     expectCall("ui.toast", count: 1)
+}
+
+test "a large chat is counted with the separator of the region" {
+    expect(messagesWithTotal(["processed": 12345, "total": 23456]) == formatNumber(12345) + " of " + formatNumber(23456) + " messages")
+    expect(messagesWithoutTotal(["processed": 12345]) == formatNumber(12345) + " messages")
 }

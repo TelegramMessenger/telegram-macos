@@ -2,10 +2,13 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import ExitStack
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -124,7 +127,32 @@ class ClosureTests(unittest.TestCase):
         self.assertIn('Set<String>(["Client"]).contains', text)
         self.assertIn('let portableTargets: Set<String> = ["Client", "Contract"]', text)
         self.assertIn('let portablePackages: Set<String> = ["Loom"]', text)
-        self.assertTrue(text.endswith("package.products = offeredProducts\n"))
+        self.assertTrue(text.endswith("package.products = offeredProducts\n}\n"))
+
+    @unittest.skipUnless(shutil.which("swift"), "needs swift")
+    def test_filter_locals_do_not_collide_with_package_declarations(self):
+        source = """// swift-tools-version:5.6
+import PackageDescription
+let portableTargets: [Target] = [.target(name: "Core"), .target(name: "Other")]
+let portablePackages: [Package.Dependency] = []
+let portableProducts: [Product] = [.library(name: "Kit", targets: ["Core"])]
+let offeredProducts = portableProducts + [.library(name: "Other", targets: ["Other"])]
+let package = Package(name: "Demo", products: offeredProducts, dependencies: portablePackages, targets: portableTargets)
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            def describe(text):
+                Path(folder, "Package.swift").write_text(text, encoding="utf-8")
+                return json.loads(subprocess.check_output(["swift", "package", "--package-path", folder, "dump-package"]))
+
+            manifest = describe(source)
+            for name, text, products in [
+                ("suite", tool.portable_manifest(source, ["Core"], [], []), []),
+                ("dependency", tool.portable_dependency(source, manifest, ["Kit"], "linux"), ["Kit"]),
+            ]:
+                with self.subTest(name):
+                    filtered = describe(text)
+                    self.assertEqual([target["name"] for target in filtered["targets"]], ["Core"])
+                    self.assertEqual([product["name"] for product in filtered["products"]], products)
 
     @unittest.skipUnless(shutil.which("swift"), "needs swift")
     def test_manifest_keeps_the_programs_of_its_targets(self):
@@ -212,12 +240,12 @@ class SuiteTests(unittest.TestCase):
                 self.assertEqual(tool.run(entry, root, [])[2], "failed")
                 self.assertEqual(marker.read_text(), "original")
                 self.assertFalse(sibling.exists())
-                with self.assertRaises(FileExistsError):
+                with self.assertRaisesRegex(SystemExit, "already exists"):
                     tool.run(dict(entry, app_data=True), root, [])
                 self.assertFalse(sibling.exists())
                 self.assertEqual(marker.read_text(), "original")
                 sibling.mkdir()
-                with self.assertRaises(FileExistsError):
+                with self.assertRaisesRegex(SystemExit, "already exists"):
                     tool.run(entry, root, [])
                 self.assertTrue(sibling.exists())
                 sibling.rmdir()
@@ -273,6 +301,143 @@ class SuiteTests(unittest.TestCase):
             for path in entry["submodules"]:
                 self.assertIn(f"path = {path}\n", modules)
 
+    def test_suite_names_are_unique(self):
+        self.assertEqual(len({entry["suite"] for entry in tool.SUITES}), len(tool.SUITES))
+
+    def test_existing_copy_does_not_touch_reports_or_start_builds(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            package = root / "packages/Demo"
+            package.mkdir(parents=True)
+            (package / "Package.swift").touch()
+            sibling = package.with_name(f"Demo.{tool.PLATFORM}")
+            sibling.mkdir()
+            marker = sibling / "keep"
+            marker.write_bytes(b"original")
+            report = root / "DemoTests.xml"
+            for path in tool.reports(report):
+                path.write_bytes(b"active report")
+            entry = {"package": "Demo", "suite": "DemoTests", "webp": True, "loom_media": True, "tlottie": True}
+            with mock.patch.object(tool, "ROOT", root), mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("started a build")):
+                with self.assertRaises(SystemExit) as stopped:
+                    tool.run(entry, root, [])
+            self.assertIn(str(sibling), str(stopped.exception))
+            self.assertIn("move it aside", str(stopped.exception))
+            self.assertEqual(marker.read_bytes(), b"original")
+            for path in tool.reports(report):
+                self.assertEqual(path.read_bytes(), b"active report")
+
+    def test_the_copy_is_reserved_until_the_report_has_been_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            package = root / "packages/Demo"
+            package.mkdir(parents=True)
+            (package / "Package.swift").touch()
+            sibling = package.with_name(f"Demo.{tool.PLATFORM}")
+            entry = {"package": "Demo", "suite": "DemoTests"}
+            manifest = b'{"targets":[{"name":"DemoTests","type":"test","dependencies":[]}]}'
+            def count(_, output):
+                self.assertTrue(sibling.is_dir())
+                with ExitStack() as cleanup, self.assertRaisesRegex(SystemExit, "already exists"):
+                    tool.sibling_keeping_relative_paths(package, cleanup)
+                return 1
+            with mock.patch.object(tool, "ROOT", root), mock.patch.object(tool.subprocess, "run") as run, mock.patch.object(tool, "executed", side_effect=count):
+                run.return_value.stdout = manifest
+                run.return_value.returncode = 0
+                self.assertEqual(tool.run(entry, root, [])[1:], (1, "passed"))
+            self.assertFalse(sibling.exists())
+
+    def test_a_failure_before_the_build_releases_the_copy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            package = root / "packages/Demo"
+            package.mkdir(parents=True)
+            (package / "Package.swift").touch()
+            sibling = package.with_name(f"Demo.{tool.PLATFORM}")
+            entry = {"package": "Demo", "suite": "DemoTests"}
+            report = root / "DemoTests.xml"
+            report.write_bytes(b"previous report")
+            with mock.patch.object(tool, "ROOT", root), mock.patch.object(tool.subprocess, "run", side_effect=RuntimeError("manifest failed")):
+                with self.assertRaisesRegex(RuntimeError, "manifest failed"):
+                    tool.run(entry, root, [])
+            self.assertFalse(sibling.exists())
+            self.assertEqual(report.read_bytes(), b"previous report")
+
+
+class OverlapTests(unittest.TestCase):
+    def test_an_overlapping_suite_does_not_remove_the_running_suites_report(self):
+        with tempfile.TemporaryDirectory(prefix="Telegram parser overlap ") as folder:
+            root = Path(folder)
+            runner = root / "tools/test-linux-parsers"
+            runner.parent.mkdir()
+            shutil.copyfile(TOOLS / "test-linux-parsers", runner)
+            shutil.copyfile(TOOLS / "native_bash.py", runner.with_name("native_bash.py"))
+            package = root / "packages/BoundedInflate"
+            package.mkdir(parents=True)
+            (package / "Package.swift").touch()
+            gate = root / "release-child"
+            ready = root / "child-ready"
+            fixture = root / "fixture.py"
+            fixture.write_text("""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+command = sys.argv[2:]
+if command == ["--version"]:
+    print("fixture tools")
+elif "dump-package" in command:
+    print(json.dumps({"targets": [{"name": name, "type": "test", "dependencies": []}
+                                 for name in ("ContentDigestTests", "BoundedMemoryTests")]}))
+elif command[0] == "test":
+    report = Path(command[command.index("--xunit-output") + 1])
+    report.write_text('<testsuite><testcase name="one"/></testsuite>')
+    if "PARSER_FIXTURE_GATE" in os.environ:
+        gate = Path(os.environ["PARSER_FIXTURE_GATE"])
+        gate.with_name("child-ready").touch()
+        deadline = time.monotonic() + 30
+        while not gate.exists():
+            if time.monotonic() >= deadline:
+                sys.exit("fixture was not released")
+            time.sleep(0.01)
+else:
+    sys.exit("unexpected fixture command")
+""", encoding="utf-8")
+            prefix = [sys.executable, str(fixture)]
+            command = [sys.executable, "-B", str(runner), "--prefix", subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix)]
+            report = root / ".build" / f"{tool.PLATFORM}-parsers" / "ContentDigestTests.xml"
+            env = os.environ.copy()
+            env.pop("PARSER_FIXTURE_GATE", None)
+            env.pop("GITHUB_STEP_SUMMARY", None)
+            first = subprocess.Popen([*command, "ContentDigestTests"], env=env | {"PARSER_FIXTURE_GATE": str(gate)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                deadline = time.monotonic() + 10
+                while not ready.exists() and first.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue(ready.exists(), "the first fixture did not reach its report")
+                old = report.read_bytes()
+                second = subprocess.run([*command, "ContentDigestTests"], env=env, capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(second.returncode, 0)
+                self.assertTrue(report.is_file(), "the overlapping run removed the active report")
+                self.assertEqual(report.read_bytes(), old)
+                self.assertIn("already exists", second.stderr)
+            finally:
+                gate.touch()
+                try:
+                    stdout, stderr = first.communicate(timeout=15)
+                except subprocess.TimeoutExpired:
+                    first.kill()
+                    first.communicate()
+                    raise
+            self.assertEqual(first.returncode, 0, stderr)
+            self.assertRegex(stdout, r"\| ContentDigestTests \| .* \| 1 \| \d+ \| passed \|")
+            self.assertFalse(package.with_name(f"BoundedInflate.{tool.PLATFORM}").exists())
+            next_suite = subprocess.run([*command, "BoundedMemoryTests"], env=env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(next_suite.returncode, 0, next_suite.stderr)
+            self.assertEqual(report.read_bytes(), old)
+            self.assertTrue(report.with_name("BoundedMemoryTests.xml").is_file())
+
 
 class SubmoduleTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "Windows command paths")
@@ -300,6 +465,9 @@ class SubmoduleTests(unittest.TestCase):
     def test_bridge_sources_follow_selected_suite_and_shard_without_a_toolchain(self):
         cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomAudioPayloadTests"], True),
                  (["AlbumGeometryTests"], True), (["DraftSavesTests"], False),
+                 (["ChatCompactRulesTests"], True),
+                 (["DraftSavesTests", "ChatCompactRulesTests", "--shards", "2", "--shard", "1"], False),
+                 (["DraftSavesTests", "ChatCompactRulesTests", "--shards", "2", "--shard", "2"], True),
                  (["BoundedMemoryTests"], False), (["UpdateDeltaTests"], True), (["WalletBackupEnvelopesTests"], False),
                  (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "1"], True),
                  (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "2"], False),

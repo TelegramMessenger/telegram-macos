@@ -1,6 +1,7 @@
 let failureKeys = [
     "password": "EncryptedExport.PasswordCreationFailed",
     "copyRestricted": "CopyRestricted.Chat",
+    "chats": "EncryptedExport.ChatsNotLoaded",
     "stagingDiskFull": "EncryptedExport.PreparationDiskFull",
     "stagingFolder": "EncryptedExport.PrivateFolderFailed",
     "stagingRead": "EncryptedExport.ReadFailed",

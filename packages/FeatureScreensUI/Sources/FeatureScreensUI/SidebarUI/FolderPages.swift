@@ -3,11 +3,9 @@ import InputDataUI
 import LocalAnimations
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramEngineBackend
 import TelegramTheme
 
 func movingFolder(in filters: [ChatListFilter], from: Int, to: Int, showsAllChats: Bool = true) -> [ChatListFilter] {
@@ -46,7 +44,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
                 (folders.list.map { ($0, predicate($0).map(transaction.getChatCountMatchingPredicate) ?? 0) }, folders.sidebar)
             }
         }
-        let suggested = engine.account.postbox.preferencesView(keys: [featuredKey]) |> map { $0.values[featuredKey]?.get(ChatListFiltersFeaturedState.self)?.filters ?? [] }
+        let suggested = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: featuredKey)) |> map { $0?.get(ChatListFiltersFeaturedState.self)?.filters ?? [] }
         let tags = engine.data.subscribe(TelegramEngine.EngineData.Item.ChatList.FiltersDisplayTags())
         return combineLatest(queue: .mainQueue(), appearanceSignal, counted, suggested, tags).start(next: { [weak self] _, counted, suggested, tags in
             guard let self else { return }
@@ -90,7 +88,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         case .foldersSetTags(let on): context.engine.peers.updateChatListFiltersDisplayTags(isEnabled: on)
         case .foldersTagsPremium, .folderEditorShowFolderTagsPremium: environment.showFolderTagsPremium()
         case .foldersRemove(let id): update { $0.filter { $0.folderId != Int32(id) } }
-        case .folderEditorOpenPeer(let id): if let id = Int64(id) { environment.openPeerInfo(PeerId(id)) }
+        case .folderEditorOpenPeer(let id): if let id = Int64(id) { environment.openPeerInfo(EnginePeer.Id(id)) }
         default: editor?.perform(request, call: call)
         }
     }

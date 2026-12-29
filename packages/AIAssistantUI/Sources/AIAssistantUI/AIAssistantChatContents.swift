@@ -432,7 +432,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         guard let window = window() else { return }
         LoomAppUI.ask(AIAssistantLockdown.explanation, title: AIAssistantLockdown.explanationTitle, ok: AIAssistantLockdown.openSettingsTitle, for: window) { [weak self] answer in
             guard answer.ok, let context = self?.chats?.context else { return }
-            AIAssistantChats.openLockdownSettings?(context)
+            AIFloatingAssistant.closeAll()
+            LoomScreens.open("settings.lockdown", context: context, presentation: .push)
         }
     }
 
@@ -886,7 +887,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         schedulePublish()
     }
 
-    public static var pickChat: ((any AccountContextProtocol, PlatformWindow, @escaping (PeerId) -> Void) -> Void)?
 
     private func recordFile(_ record: AIAssistantRecord) -> URL? {
         if let attachment = record.attachment, !attachment.fileName.isEmpty {

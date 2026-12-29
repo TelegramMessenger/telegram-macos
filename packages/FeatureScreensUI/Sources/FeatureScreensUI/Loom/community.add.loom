@@ -7,6 +7,7 @@ meta height = 400
 meta analytics = "community.add_chat"
 meta host = "FeatureScreensUI.CommunityHost"
 
+import counts from "telegram:counts"
 import "./feature.shared.loom"
 import peers
 import ui
@@ -44,7 +45,7 @@ on primary() {
     }
 }
 
-func memberStatus() = (memberCount ?? 0) > 0 ? l10n("CommunityAdd.Members_other", memberCount ?? 0) : ""
+func memberStatus() = (memberCount ?? 0) > 0 ? counts.grouped(l10n("CommunityAdd.Members_other", memberCount), memberCount) : ""
 
 FormPage(sections: [
     ["id": "chat"],

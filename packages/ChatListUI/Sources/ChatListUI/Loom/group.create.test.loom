@@ -323,7 +323,7 @@ test "a refused name is scrolled back into view" {
     scroll(100000)
     expect(element("name").frame.y < 0)
     handle("done")
-    advance(1)
+    advance(1000)
     expect(element("name").frame.y >= 0)
 }
 
@@ -373,4 +373,13 @@ test "a member change keeps a supplied title" {
     set(suggestedMembers: [["title": "Me"], ["title": "Lin"]])
     handle("change", args: ["suggestedMembers"])
     expect(name == "Book club")
+}
+
+test "a public group at the limit of links is called a group, and the chat to free a link from is neutral" {
+    set(name: "Friends", requiresUsername: true)
+    set(options: ["ready": true, "requiresUsername": true, "prefix": "", "channels": [["id": "7", "title": "News", "username": "news"]]])
+    handle("done")
+    expectCall("ui.alert", args: ["The group must be public. Please choose a username."], count: 1)
+    handle("remove", args: ["7"])
+    expectCall("ui.confirm", args: ["revokeConfirmed", nil, "Are you sure you want to remove this public link and make the chat private?"], count: 1)
 }

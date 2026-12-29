@@ -295,7 +295,7 @@
     },
     "TextFieldFrame": {
       "family": "control", "version": 3, "protected": false,
-      "summary": "The chrome of a one-line text field: the fill, underline, focus mark and placeholder around the native input. The input arrives through slot input(fill, hint): the implementation passes the fill it wants behind the typed text (the built-in look passes \"surface\", a design that draws its own frame passes the transparent \"#00000000\", since a field reads a theme key the theme lacks, such as \"clear\", as \"surface\") and the placeholder the native field shows (the built-in passes placeholder; a design that draws its own floating label passes \"\" and draws placeholder itself). focused is true while the input has the keyboard, error while its text is over its limit, filled while it holds text, composer for a message comment area next to its own send buttons, which designs that underline form fields leave unlined. inline marks a field in a list of fields (poll options) whose placeholder stays inside the field as its hint: a design with a floating label shows the placeholder there instead and keeps its line. rich marks a rich editor host slot whose native text origin aligns with the slot's leading edge.",
+      "summary": "The chrome of a one-line text field: the fill, underline, focus mark and placeholder around the native input. The input arrives through slot input(fill, hint): the implementation passes the fill it wants behind the typed text (the built-in look passes \"surface\", a design that draws its own frame passes the transparent \"#00000000\", since a field reads a theme key the theme lacks, such as \"clear\", as \"surface\") and the placeholder the native field shows (the built-in passes placeholder; a design that draws its own floating label passes \"\" and draws placeholder itself). focused is true while the input has the keyboard, error while its text is over its limit, filled while it holds text, composer for a message comment area next to its own send buttons, which designs that underline form fields leave unlined. inline marks a field in a list of fields (poll options) whose placeholder stays inside the field as its hint: a design with a floating label shows the placeholder there instead, and may leave out the line of an inline field that is also rich. rich marks a rich editor host slot whose native text origin aligns with the slot's leading edge.",
       "parameters": ["focused = false", "error = false", "composer = false", "placeholder = \"\"", "filled = false", "inline = false", "rich = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "focused: true, placeholder: \"Group name\""
@@ -8489,7 +8489,7 @@
     },
     "WidgetChoiceFrame": {
       "family": "chatList", "version": 1, "protected": false,
-      "summary": "The 90 by 30 capsule of an appearance choice in the empty-chat widget, in the host's fill and border",
+      "summary": "The 30 point high capsule of an appearance choice in the empty-chat widget, in the host's fill and border",
       "parameters": ["fill", "border", "width"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "fill: \"surface\", border: \"accent\", width: 1.66"

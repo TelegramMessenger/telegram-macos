@@ -90,3 +90,17 @@ test "without other sessions there is nothing to terminate" {
     expect(element("1").exists)
     expect(!element("terminateOthers").exists)
 }
+
+test "a link reveals its row when the page is on screen and once when the list arrives" {
+    scenario("loading")
+    set(focus: "ttl")
+    expectCall("ui.reveal", count: 0)
+    handle("appeared")
+    expectCall("ui.reveal", args: ["ttl"], count: 1)
+    set(data: ["loading": false, "sessions": [["id": "1", "current": true, "deviceModel": "Laptop", "platform": "macOS", "systemVersion": "15.1", "appName": "Telegram", "appVersion": "11.2", "ip": "1.2.3.4", "country": "Dubai", "activityDate": 1765801800, "passwordPending": false], ["id": "2", "current": false, "deviceModel": "Laptop", "platform": "macOS", "systemVersion": "15.1", "appName": "Telegram", "appVersion": "11.2", "ip": "1.2.3.4", "country": "Dubai", "activityDate": 1765801800, "passwordPending": false]], "deviceModel": nil, "ttlDays": 180, "monochrome": false])
+    handle("change", args: ["data"])
+    expectCall("ui.reveal", args: ["ttl"], count: 2)
+    set(data: ["loading": false, "sessions": [["id": "1", "current": true, "deviceModel": "Laptop", "platform": "macOS", "systemVersion": "15.1", "appName": "Telegram", "appVersion": "11.2", "ip": "1.2.3.4", "country": "Dubai", "activityDate": 1765801800, "passwordPending": false]], "deviceModel": nil, "ttlDays": 180, "monochrome": false])
+    handle("change", args: ["data"])
+    expectCall("ui.reveal", count: 2)
+}

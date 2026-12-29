@@ -7,7 +7,6 @@ import TelegramCore
 import ThemeSettings
 import ColorPalette
 import SwiftSignalKit
-import Postbox
 import InAppSettings
 import TelegramTheme
 import TelegramContext
@@ -16,9 +15,9 @@ import AppAnalytics
 import LoomCore
 import LoomTelegram; import LoomTelegramAPI; import PlatformServices; import TelegramEngineBackend
 
-private func settingsPeerColorsLabelColors(peer: Peer?, context: any AccountContextProtocol, isDark: Bool) -> [PeerNameColors.Colors] {
+private func settingsPeerColorsLabelColors(peer: EnginePeer?, context: any AccountContextProtocol, isDark: Bool) -> [PeerNameColors.Colors] {
     var colors:[PeerNameColors.Colors] = []
-    if let nameColor = peer?.nameColor, let peer = peer, !peer.isGroup && !peer.isSupergroup {
+    if let nameColor = peer?.nameColor, let peer = peer, !peer._asPeer().isGroup && !peer._asPeer().isSupergroup {
         colors.append(nameColor.nameColors(context, isDark: isDark))
     }
     if let nameColor = peer?.profileColor {
@@ -34,15 +33,15 @@ func peerNameColorFields(_ colors: PeerNameColors.Colors) -> [String: Value] {
     return ["main": hex(colors.main), "secondary": hex(colors.secondary), "tertiary": hex(colors.tertiary), "ink": hex(colors.main.readableInk)]
 }
 
-func settingsPeerColorFacts(peer: Peer?, context: any AccountContextProtocol, isDark: Bool) -> Value {
+func settingsPeerColorFacts(peer: EnginePeer?, context: any AccountContextProtocol, isDark: Bool) -> Value {
     [
         "name": peer?.nameColor.map { .record(peerNameColorFields($0.nameColors(context, isDark: isDark))) } ?? .null,
         "profile": peer?.profileColor.map { .record(peerNameColorFields(context.peerNameColors.getProfile($0, dark: isDark))) } ?? .null,
-        "isGroup": .bool(peer.map { $0.isGroup || $0.isSupergroup } ?? false),
+        "isGroup": .bool(peer.map { $0._asPeer().isGroup || $0._asPeer().isSupergroup } ?? false),
     ]
 }
 
-func settingsPeerColorsLabelValue(peer: Peer?, context: any AccountContextProtocol, isDark: Bool = theme.colors.isDark) -> Value {
+func settingsPeerColorsLabelValue(peer: EnginePeer?, context: any AccountContextProtocol, isDark: Bool = theme.colors.isDark) -> Value {
     .list(settingsPeerColorsLabelColors(peer: peer, context: context, isDark: isDark).map { .record(peerNameColorFields($0)) })
 }
 
@@ -96,10 +95,10 @@ func applyDarkModeToggle(context: any AccountContextProtocol, disableAutoNight: 
         _ = context.sharedContext.accountManager.transaction { transaction -> Void in
             transaction.updateSharedData(ApplicationSharedPreferencesKeys.autoNight, { entry in
                 let settings = entry?.get(AutoNightThemePreferences.self) ?? AutoNightThemePreferences.defaultSettings
-                return PreferencesEntry(settings.withUpdatedSystemBased(false).withUpdatedSchedule(nil))
+                return EnginePreferencesEntry(settings.with(\.systemBased, false).with(\.schedule, nil))
             })
             transaction.updateSharedData(ApplicationSharedPreferencesKeys.themeSettings, { entry in
-                PreferencesEntry(updateTheme(entry?.get(ThemePaletteSettings.self) ?? ThemePaletteSettings.defaultTheme))
+                EnginePreferencesEntry(updateTheme(entry?.get(ThemePaletteSettings.self) ?? ThemePaletteSettings.defaultTheme))
             })
         }.start()
     } else {
@@ -185,6 +184,12 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        if case let .checkThemeSlug(slug) = read.fields {
+            emit(.emptyUpdate)
+            guard let slug else { return {} }
+            let check = getTheme(account: context.account, slug: slug) |> map { _ in "taken" } |> `catch` { error -> Signal<String, NoError> in .single(error == .slugInvalid ? "invalid" : "") }
+            return (check |> delay(0.2, queue: .mainQueue())).start(next: { emit(LoomAppDataUpdate(["slug": .string(slug), "status": .string($0)])) }).dispose
+        }
         guard read.operation == .themePreview else { return nil }
         if original != nil {
             let subscription = revisions.get().start(next: { [weak self] revision in
@@ -194,7 +199,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
             })
             return { subscription.dispose() }
         }
-        emit(LoomAppDataUpdate(record(prepared == nil ? "loading" : "ready")))
+        emit(LoomAppDataUpdate(record(finished: false)))
         guard prepared == nil else { return {} }
         let load = cloudThemePresentation(context, cloud, editing: false)
         |> deliverOn(Queue(name: "ThemePreview.Preparation"))
@@ -202,7 +207,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
         let subscription = load.start(next: { [weak self] value in
             guard let self else { return }
             self.prepared = value
-            emit(LoomAppDataUpdate(self.record(value == nil ? "failed" : "ready")))
+            emit(LoomAppDataUpdate(self.record(finished: true)))
         })
         return { subscription.dispose() }
     }
@@ -242,7 +247,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
 
     static func edited(_ value: String, since opened: String) -> String? { value == opened ? nil : value }
 
-    private func record(_ status: String) -> Value {
+    private func record(finished: Bool) -> Value {
         let value = prepared ?? fallback
         let wallpaper: Value
         pattern = nil
@@ -256,7 +261,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
                          "rotation": rotation.map { .int(Int($0)) } ?? .null, "intensity": intensity.map { .int(Int($0)) } ?? .null]
         case .plain, .tiled: wallpaper = .record([:])
         }
-        return ["status": .string(status), "imagePrefix": .string(prefix), "revision": .int(prepared == nil ? 0 : 1),
+        return ["prepared": .bool(prepared != nil), "finished": .bool(finished), "imagePrefix": .string(prefix),
                 "wallpaper": wallpaper, "chatBackground": .int(Int(value.colors.chatBackground.rgb)), "slug": .string(cloud.slug),
                 "linkPrefix": .string(context.meUrlPrefix), "glass": .bool(System.liquidGlass)]
     }
@@ -359,7 +364,7 @@ public final class NewThemePage: LoomBoundLibrary, LoomPageBackend {
 
 private func saveCloudTheme(backend: LoomAppDataAccountBackend, accountManager: AccountManager<TelegramAccountManagerTypes>, name: String?, slug: String?,
                             cloud: TelegramTheme?, palette: String?, preview: Data?, call: LoomCall, applied: @escaping (TelegramTheme) -> Signal<Void, NoError>) {
-    var resource: MediaResource?, temporary: URL?
+    var resource: LocalFileReferenceMediaResource?, temporary: URL?
     if let palette {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("palette")
         let data = Data(palette.utf8)
@@ -415,7 +420,7 @@ final class AppearancePreviewRows {
 
     private func refresh() {
         guard let presentation else { return }
-        preview?.update(messages: settingsPreviewMessages(sample, me: sampleAuthor ? nil : context.myPeer.map { ($0, $0.displayTitle) }), bubbled: presentation.bubbled, presentation: presentation)
+        preview?.update(messages: settingsPreviewMessages(sample, me: sampleAuthor ? nil : context.myPeer.map { (EnginePeer($0), $0.displayTitle) }), bubbled: presentation.bubbled, presentation: presentation)
     }
 
     var media: LoomNativeControlFactory {

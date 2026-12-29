@@ -3,7 +3,6 @@ import Foundation; import PlatformServices
 import HiddenChats
 import LockdownDialogs
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
@@ -14,7 +13,7 @@ import LoomUI
 enum SettingsRootAction {
     case editAccount
     case setStatus
-    case setProfileColor(Peer)
+    case setProfileColor(EnginePeer)
     case set2Fa(TwoStepVeriticationAccessConfiguration?)
     case account(AccountWithInfo)
     case accountWindow(AccountWithInfo)
@@ -38,7 +37,7 @@ enum SettingsRootAction {
         switch id {
         case "info": return source.user != nil ? .editAccount : nil
         case "setStatus": return source.showsStatus ? .setStatus : nil
-        case "setProfileColor": return source.peer.map(Self.setProfileColor)
+        case "setProfileColor": return source.peer.map { .setProfileColor($0) }
         case "set2Fa": return source.passwordSetupRequested && source.passwordNotConfigured ? .set2Fa(source.twoStep) : nil
         case "addAccount":
             let picker = source.accountPicker
@@ -75,7 +74,7 @@ enum SettingsRootAction {
 }
 
 extension SettingsRootLoom {
-    private func capturedAnalyticsContext() -> AnalyticsContext {
+    func capturedAnalyticsContext() -> AnalyticsContext {
         Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: screen?.analyticsContext)
     }
 
@@ -88,22 +87,10 @@ extension SettingsRootLoom {
         if main { pages.replacing { pages.push(controller, animated, clearStack: true) } } else { pages.push(controller) }
     }
 
-    func openEditAccount() {
-        if let controller = LoomScreens.controller("settings.editAccountInfo", context: context) as? LoomScreenHost {
-            presentController(controller, main: true)
+    func presentScreen(_ id: String, state: [String: Value] = [:], native: [String: Any] = [:], main: Bool = true) {
+        if let controller = LoomScreens.controller(id, context: context, state: state, native: native) as? LoomScreenHost {
+            presentController(controller, main: main)
         }
-    }
-
-    func openQrStudio(anchorId: String) {
-        SettingsAppActions.openQrStudioObserved(context, modalMorphSource(anchorId), analyticsContext: capturedAnalyticsContext())
-    }
-
-    func openStory(_ initialId: StoryInitialIndex?) {
-        SettingsAppActions.showStoriesObserved(context, false, initialId, true, analyticsContext: capturedAnalyticsContext())
-    }
-
-    func setStatus(_ control: LoomPresentationHost, _ peer: TelegramUser) {
-        LoomScreens.popover("premium.status", for: control, context: context, state: ["mode": .string("status")], native: ["peer": peer])
     }
 
     func openHelp(_ kind: String, fromSearch: Bool, call: LoomCall) {
@@ -118,7 +105,7 @@ extension SettingsRootLoom {
         }
     }
 
-    private func openSupportChat(_ peerId: PeerId, fromSearch: Bool) {
+    private func openSupportChat(_ peerId: EnginePeer.Id, fromSearch: Bool) {
         let context = self.context
         confirmLockdownChatNavigation(context: context, peerId: peerId) { [weak self] in
             guard let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController else { return }
@@ -144,13 +131,11 @@ extension SettingsRootLoom {
         let context = self.context
         switch action {
         case .editAccount:
-            openEditAccount()
+            presentScreen("settings.editAccountInfo")
         case .setStatus:
             showStatusPopover()
         case let .setProfileColor(peer):
-            if let controller = LoomScreens.controller("settings.selectcolor.parent", context: context, native: ["peer": peer]) as? LoomScreenHost {
-                presentController(controller, main: false)
-            }
+            presentScreen("settings.selectcolor.parent", native: ["peer": peer], main: false)
         case let .set2Fa(configuration):
             openSettingsTwoStep(configuration, context: context) { context.bindings.rootNavigation() }
         case let .account(info):
@@ -179,21 +164,13 @@ extension SettingsRootLoom {
             SettingsAppActions.openWebBotObserved(context, bot, analyticsContext: capturedAnalyticsContext())
         case .proxy:
             let push: (LoomScreenHost) -> Void = { [weak self] in self?.presentController($0, main: false) }
-            if let controller = LoomScreens.controller("proxy.list", context: context, native: ["pushController": push]) as? LoomScreenHost {
-                presentController(controller, main: true)
-            }
+            presentScreen("proxy.list", native: ["pushController": push])
         case let .privacy(privacySettings, twoStep):
-            if let controller = LoomScreens.controller("settings.privacy", context: context, state: ["focus": .string(focus)], native: ["initialSettings": privacySettings as Any, "twoStep": twoStep as Any]) as? LoomScreenHost {
-                presentController(controller, main: true)
-            }
+            presentScreen("settings.privacy", state: ["focus": .string(focus)], native: ["initialSettings": privacySettings as Any, "twoStep": twoStep as Any])
         case .filters:
-            if let controller = LoomScreens.controller("settings.folders", context: context, native: ["environment": context]) as? LoomScreenHost {
-                presentController(controller, main: true)
-            }
+            presentScreen("settings.folders", native: ["environment": context])
         case .update:
-            if let controller = LoomScreens.controller("settings.appupdate", context: context) as? LoomScreenHost {
-                presentController(controller, main: true)
-            }
+            presentScreen("settings.appupdate")
         case .premium, .business:
             let business = { if case .business = action { return true }; return false }()
             let navigation = context.bindings.rootNavigation()

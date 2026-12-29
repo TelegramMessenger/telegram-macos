@@ -345,6 +345,14 @@ test "the row of a section stays selected on the pages inside it" {
     expect(selectedSection() == "notifications")
     set(destination: ["screen": "proxy.edit"])
     expect(selectedSection() == "proxy")
+    set(destination: ["screen": "settings.folders.folder"])
+    expect(selectedSection() == "filters")
+    set(destination: ["screen": "settings.username"])
+    expect(selectedSection() == "info")
+    set(destination: ["screen": "settings.selectcolor.parent"])
+    expect(selectedSection() == "info")
+    set(destination: ["screen": "hiddenchats.phrase"])
+    expect(selectedSection() == "privacy")
     set(destination: ["screen": "wallet.card"])
     expect(selectedSection() == "")
 }
@@ -384,23 +392,31 @@ test "the header menu offers eligible actions and opens logout options" {
 }
 
 test "keeps the QR button working in every folder sidebar layout" {
-    set(folders: ["sidebar": true, "count": 0, "firstIsAllChats": false])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 0, "firstIsAllChats": false]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 1, "firstIsAllChats": true]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": false, "count": 2, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": false, "count": 2, "firstIsAllChats": true]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": false])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 1, "firstIsAllChats": false]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": true, "count": 2, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 2, "firstIsAllChats": true]])
     tap("account-qr-code")
     expectCall("settingsRoot.open", args: ["headerQr"])
 }
 
 test "Edit and the QR button beside the title stand level with it" {
     expect(abs(element("account-edit").frame.y + element("account-edit").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
-    set(folders: ["sidebar": true, "count": 2, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 2, "firstIsAllChats": true]])
     expect(element("settings-search-toggle").exists || abs(element("account-qr-code").frame.y + element("account-qr-code").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
+}
+
+test "first ready data carries folder sidebar state so the QR button starts in the top bar" {
+    set(data: ["ready": true, "g": 1, "accounts": [], "folders": ["sidebar": true, "count": 2, "firstIsAllChats": true], "language": "English"])
+    expect(element("general").exists)
+    expect(element("settings-search-toggle").exists || abs(element("account-qr-code").frame.y + element("account-qr-code").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
+    set(data: ["ready": true, "g": 1, "accounts": [], "folders": ["sidebar": false, "count": 2, "firstIsAllChats": true], "language": "English"])
+    expect(element("settings-search-toggle").exists || element("account-qr-code").frame.y > element("title").frame.y + element("title").frame.height)
 }
 
 test "opens the Passport notice when the account has Passport settings" {
@@ -571,7 +587,9 @@ test "a settings search names what was not found" {
     set(data: ["ready": true, "modal": true], searching: true, query: "harbour", results: nil)
     expect(!element("search_empty").exists)
     set(results: ["items": [], "faq": []])
-    expect(element("search_empty").exists == element("directory-scroll").exists)
+    expect(contains(element("search_empty").text, "\"harbour\"") && !element("search_hint").exists)
+    set(query: " ")
+    expect(!element("search_empty").exists && element("search_hint").exists == !element("directory-scroll").exists)
 }
 
 test "Escape dismisses a focused search with a query" {
@@ -891,4 +909,105 @@ test "keys outside the settings search and Return without a word open nothing" {
     handle("key", args: ["return"])
     expect(state("marked") == "7")
     expectCall("account.openSetting", args: ["7", nil], count: 1)
+}
+
+test "account badges use the same status facts for the small row and the large cover" {
+    expect(statusWidth([:], false) == 0 && statusWidth(["verificationIcon": true], true) == 0)
+    expect(statusWidth(["premium": true], false) == 16 && statusWidth(["premium": true], true) == 20)
+    expect(statusWidth(["verified": true, "emojiStatusId": "7"], false) == 34)
+    expect(statusWidth(["verified": true, "emojiStatus": true], true) == 38)
+    expect(statusWidth(["fake": true], false) == 36 && statusWidth(["scam": true], true) == 40)
+    expect(statusWidth(["markWidth": 24], true) == 24)
+}
+
+test "settings search announces each focus change once and tracks the editor independently" {
+    handle("searchFocusChanged", args: [true, true, false])
+    handle("searchFocusChanged", args: [true, true, true])
+    handle("searchFocusChanged", args: [true, false, true])
+    expect(state("searching") && !state("searchFade") && !state("hasResponder"))
+    expectCall("settingsRoot.search", args: [true, "", true], count: 1)
+    expectCall("settingsRoot.searchResponder", count: 2)
+    handle("searchFocusChanged", args: [false, false, true])
+    expect(!state("searching") && state("searchFade"))
+    expectCall("settingsRoot.search", args: [false, "", false], count: 1)
+}
+
+test "clicking a section opens it and navigation marks its row through nested pages" {
+    set(data: ["ready": true])
+    tap("notifications")
+    expectCall("settingsRoot.openScreen", args: ["settings.notifications"])
+    set(destination: ["screen": "settings.notifications"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == "notifications")
+    set(destination: ["screen": "settings.notificationsound"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == "notifications")
+    tap("appearance")
+    expectCall("settingsRoot.openScreen", args: ["settings.appearance"])
+    set(destination: ["screen": "settings.appearance"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == "appearance")
+    set(destination: nil)
+    handle("change", args: ["destination"])
+    expect(state("selected") == "")
+}
+
+test "the row of an account tells a screen reader how much is unread" {
+    expect(accountLabel("Work", "", 5) == "Work, Unread: 5")
+    expect(accountLabel("Work", "", 0) == "Work")
+    expect(accountLabel("Work", "verified", 5) == "Work, verified, Unread: 5")
+}
+
+test "Return opens the Close Button match at its catalog position" {
+    set(data: ["ready": true], features: ["autostart": true], hasResponder: true, searching: true, query: "close button", results: [
+        "query": "close button", "recentIds": nil, "faq": [], "items": [
+            ["id": "68719476757", "at": 42, "title": ["key": "GeneralSettings.CloseAction"], "icon": "general", "breadcrumbs": []]
+        ]
+    ])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["68719476757", 42], count: 1)
+}
+
+test "recent startup links resolve by stored id" {
+    set(data: ["ready": true], features: ["autostart": true], hasResponder: true, searching: true, searchInput: [
+        "recentIds": ["68719476756", "68719476757"], "faq": [], "items": [
+            ["id": "68719476757", "title": ["key": "GeneralSettings.CloseAction"], "icon": "general", "breadcrumbs": []],
+            ["id": "68719476756", "title": ["key": "GeneralSettings.Autostart"], "icon": "general", "breadcrumbs": []]
+        ]
+    ])
+    handle("change", args: ["searchInput"])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["68719476756", nil], count: 1)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["68719476757", nil], count: 1)
+}
+
+test "recent startup links missing from the catalog leave the next result reachable" {
+    set(data: ["ready": true], features: ["autostart": false], hasResponder: true, searching: true, searchInput: [
+        "recentIds": ["68719476756", "68719476757", "68719476755"], "faq": [], "items": [
+            ["id": "68719476755", "title": ["key": "GeneralSettings.ShowProfileId.Text"], "icon": "general", "breadcrumbs": []]
+        ]
+    ])
+    handle("change", args: ["searchInput"])
+    expect(count(searchRows()) == 1)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["68719476755", nil], count: 1)
+}
+
+test "search waits for features before requesting either catalog" {
+    set(searching: true, features: nil)
+    expect(searchCatalogMode() == "off")
+    set(features: ["autostart": false])
+    expect(searchCatalogMode() == "recent")
+    set(query: "close")
+    expect(searchCatalogMode() == "all")
+    set(features: ["autostart": true])
+    expect(searchCatalogMode() == "all")
+    set(query: "")
+    expect(searchCatalogMode() == "recent")
+    set(searching: false)
+    expect(searchCatalogMode() == "off")
 }

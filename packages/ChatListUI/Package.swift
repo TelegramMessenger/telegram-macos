@@ -94,7 +94,6 @@ package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
-                .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
                 .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),

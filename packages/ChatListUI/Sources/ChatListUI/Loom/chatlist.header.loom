@@ -2,6 +2,7 @@ import ui
 import text
 import navigate
 import "./chatlist.header-button.view.loom"
+import "./chatlist.fold.loom"
 import "./chatlist.header-plan.loom"
 import "./chatlist.moves.loom"
 
@@ -19,10 +20,22 @@ state facts = ["connecting": false, "proxy": false, "retina": false, "forum": fa
 state bottom = [:]
 state dockMove = ""
 state move = ""
+state menuMotion = nil
+state menuButton = nil
 
 on configure(s) { panels = headerPanels(s) }
 
-on composeMenu(m) { ui.menu("composeMenuPick", composeItems(m)) }
+on headerMenu(kind, id) {
+    menuButton = id
+    emit("menu", kind)
+}
+
+on composeMenu(m) {
+    let anchor = menuButton
+    menuButton = nil
+    if anchor != nil { ui.menu("composeMenuPick", composeItems(m), "", ["glassAnchor": anchor]) }
+    else { ui.menu("composeMenuPick", composeItems(m)) }
+}
 
 on composeMenuPick(id) { emit("composeMenuSelection", id) }
 
@@ -40,10 +53,8 @@ component Slot(name, r, alpha = 1, value = 0) {
 component HeaderButton(kind, r, alpha, menu = false, minimised = false, appear = "none") {
     let p = ["kind": kind, "connecting": facts.connecting, "enabled": facts.proxy, "minimised": minimised]
     if menu {
-        ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
-                             spinning: headerSpinning(p), retina: facts.retina)
-            .margin(leading: r[0], top: r[1]).opacity(alpha).animation(duration: moveSeconds(move), curve: moveCurve(move)).transition(appear + "|fade")
-            .onTap { emit("menu", kind) }.onMenu { emit("menu", kind) }.onLongPress { emit("menu", kind) }
+        ChatListMenuButton(p: p, id: "header-" + kind, menuMotion: menuMotion, alpha: alpha, retina: facts.retina)
+            .margin(leading: r[0], top: r[1]).animation(duration: moveSeconds(move), curve: moveCurve(move)).transition(appear + "|fade")
     } else {
         ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
                              spinning: headerSpinning(p), retina: facts.retina)
@@ -133,106 +144,112 @@ component ScrollUp(rect) {
         .transition(dockMove != "" ? "fade/0.2|fade/0.2" : "")
 }
 
-ZStack(alignment: .topLeading) {
-    let p = panels
-    let m = metrics
-    let w = m.width
-    let f = headerFrames(p, w, m.buttons, m.sidebar, m.header, 0, m.scale)
-    let offset = stories.shown ? stories.offset : 0
-    let shift = p.storiesBelow ? 0 : offset
-    let height = headerExtent(p, m.sidebar, offset)
-    let progress = fadeProgress(p, swipe)
-    let fraction = stories.shown ? stories.progress : 1
-    let size = headingSize(title.text, f.maxTitle)
-    let withStatus = size[0] + (title.status ? 24 : 0)
-    let heading = titleHeading(p, f, w, m.left, stories.shown ? stories.count : -1, 24, withStatus, size[0])
-    let center = heading.center
-    let titleX = center - (center - heading.title) * (1 - fraction)
-    let field = lowered(f.search, shift)
-    let inner = p.oneRow ? floor((field[3] - 30) / 2) : 0
-    let lock = !p.oneRow || p.searching ? 0 : (p.proxy ? 30 : 0) + (p.apps ? 30 : 0)
-    let reserve = p.oneRow && stories.shown && !p.searching ? min(76, max(0, field[2] - 104 - lock)) * (1 - fraction) : 0
-    let locks = p.oneRow && !p.searching && facts.passcode == true
-    let fieldEnd = field[0] + field[2] - lock
-    let stripStart = p.oneRow ? fieldEnd - 66 + max(0, 3 - stories.count) * 12 : heading.strip
-    if p.rail || p.topicBar {
-        Surface(role: .card) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("forum-bar")
-    }
-    if p.oneRow {
-        Surface(role: .page) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("header-plate")
-        ContentPill(focused: p.searching, variant: .chatSearch) {}.frame(width: field[2], height: field[3])
-            .margin(leading: field[0], top: field[1]).hitThrough().accessibility(role: "none").id("search-pill")
-    }
-    if p.fadeStories {
-        let editor = [field[0] + 4, field[1] + inner, max(0, field[2] - 8), 30]
-        Slot(name: "chatlist.header.search", r: editor, value: p.search ? 2 : 0).id("header-search")
-    }
-    let fadeStories = p.fadeStories && fraction == 0
-    if stories.shown && progress > 0 && (!p.oneRow || !p.searching) {
-        let collapsedY = f.search[1] + inner
-        let expandedY = p.storiesBelow ? p.navigation + 5 : collapsedY
-        let stripY = p.oneRow ? collapsedY + (expandedY - collapsedY) * fraction : 10 + fraction * 40
-        let x = stripStart * (1 - fraction)
-        let bounds = [x, stripY, p.oneRow ? w - x : w, stories.height]
-        Slot(name: "chatlist.header.stories", r: bounds, alpha: progress)
-            .transition(fadeStories ? "fade/0.2/linear|fade/0.2/linear" : "fade").id("header-stories")
-    }
-    if p.folders && facts.folders {
-        Slot(name: "chatlist.header.folders", r: [0, height - folderStripHeight(), w, folderStripHeight()]).transition("fade").id("header-folders")
-    }
-    if !p.fadeStories {
-        let searchSlot = p.oneRow ? [field[0] + 4, field[1] + inner, max(0, field[2] - 8 - reserve - lock - (locks ? 36 : 0)), 30] : field
-        Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? 3 : 1) : 0).id("header-search")
-    }
-    if p.forumTitle && facts.forum && progress < 1 {
-        ForumHeader(r: f.forum, alpha: 1 - progress, inset: p.full ? f.forumInset : nil)
-    }
+component HeaderContent(fold) {
     ZStack(alignment: .topLeading) {
-        if bottom.button != nil { ScrollUp(rect: bottom.button) }
-        if p.search && !p.oneRow && !p.contacts {
-            let search = lowered(f.search, shift)
-            SearchFieldOutline().frame(width: search[2], height: search[3])
-                .margin(leading: search[0], top: search[1]).animation(duration: moveSeconds(move), curve: moveCurve(move))
-                .hitThrough().accessibility(role: "none").id("search-border")
+        let p = panels
+        let m = metrics
+        let w = foldedSpan(m.width, fold)
+        let f = headerFrames(p, w, m.buttons, m.sidebar, m.header, 0, m.scale)
+        let offset = stories.shown ? stories.offset : 0
+        let shift = p.storiesBelow ? 0 : offset
+        let height = headerExtent(p, m.sidebar, offset, fold)
+        let progress = fadeProgress(p, swipe)
+        let fraction = stories.shown ? stories.progress : 1
+        let size = headingSize(title.text, f.maxTitle)
+        let withStatus = size[0] + (title.status ? 24 : 0)
+        let heading = titleHeading(p, f, w, m.left, stories.shown ? stories.count : -1, 24, withStatus, size[0])
+        let center = heading.center
+        let titleX = center - (center - heading.title) * (1 - fraction)
+        let field = lowered(f.search, shift)
+        let inner = p.oneRow ? floor((field[3] - 30) / 2) : 0
+        let lock = !p.oneRow || p.searching ? 0 : (p.proxy ? 30 : 0) + (p.apps ? 30 : 0)
+        let reserve = p.oneRow && stories.shown && !p.searching ? min(76, max(0, field[2] - 104 - lock)) * (1 - fraction) : 0
+        let locks = p.oneRow && !p.searching && facts.passcode == true
+        let fieldEnd = field[0] + field[2] - lock
+        let stripStart = p.oneRow ? fieldEnd - 66 + max(0, 3 - stories.count) * 12 : heading.strip
+        if p.rail || p.topicBar {
+            Surface(role: .card) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("forum-bar")
         }
-        if p.rail {
-            ChatListGlyphButton(label: l10n("Context.Menu.Search"), id: "forum-rail-search") {
-                HeaderGlyph(variant: .action, id: "search", icon: "", width: 30, height: 30)
-            }.margin(leading: floor((p.railWidth - 30) / 2), top: floor((height - 30) / 2))
-                .onTap { emit("activate", "railSearch") }
+        if p.oneRow {
+            Surface(role: .page) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("header-plate")
+            ContentPill(focused: p.searching, variant: .chatSearch) {}.frame(width: field[2], height: field[3])
+                .margin(leading: field[0], top: field[1]).hitThrough().accessibility(role: "none").id("search-pill")
         }
-        if p.back {
-            let alpha = p.fixedBack ? 1 : 1 - progress
-            if alpha > 0 {
-                HeaderButton(kind: "back", r: lowered(f.back, p.inlineBack && !p.topicBar ? shift : 0), alpha: alpha, minimised: p.mini, appear: "fade")
+        if p.fadeStories {
+            let editor = [field[0] + 4, field[1] + inner, max(0, field[2] - 8), 30]
+            Slot(name: "chatlist.header.search", r: editor, value: p.search ? 2 : 0).id("header-search")
+        }
+        let fadeStories = p.fadeStories && fraction == 0
+        if stories.shown && progress > 0 && (!p.oneRow || !p.searching) {
+            let collapsedY = f.search[1] + inner
+            let expandedY = p.storiesBelow ? p.navigation + 5 : collapsedY
+            let stripY = p.oneRow ? collapsedY + (expandedY - collapsedY) * fraction : 10 + fraction * 40
+            let x = stripStart * (1 - fraction)
+            let bounds = [x, stripY, p.oneRow ? w - x : w, stories.height]
+            Slot(name: "chatlist.header.stories", r: bounds, alpha: progress)
+                .transition(fadeStories ? "fade/0.2/linear|fade/0.2/linear" : "fade").id("header-stories")
+        }
+        if p.folders && facts.folders {
+            Slot(name: "chatlist.header.folders", r: [0, height - folderStripHeight(), w, folderStripHeight()]).transition("fade").id("header-folders")
+        }
+        if !p.fadeStories {
+            let searchSlot = p.oneRow ? [field[0] + 4, field[1] + inner, max(0, field[2] - 8 - reserve - lock - (locks ? 36 : 0)), 30] : field
+            Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? 3 : 1) : 0).id("header-search")
+        }
+        if p.forumTitle && facts.forum && progress < 1 {
+            ForumHeader(r: f.forum, alpha: 1 - progress, inset: p.full ? f.forumInset : nil)
+        }
+        ZStack(alignment: .topLeading) {
+            if p.search && !p.oneRow && !p.contacts {
+                let search = lowered(f.search, shift)
+                SearchFieldOutline().frame(width: search[2], height: search[3])
+                    .margin(leading: search[0], top: search[1]).animation(duration: moveSeconds(move), curve: moveCurve(move))
+                    .hitThrough().accessibility(role: "none").id("search-border")
             }
-        }
-        if p.skin == "skin" && !(f.skinInTitle && progress <= 0) {
-            let r = lowered(f.skin, f.skinInTitle ? 0 : shift)
-            ChatListSkinButton(id: "header-skin").margin(leading: r[0], top: r[1]).opacity(f.skinInTitle ? progress : 1)
-                .animation(duration: moveSeconds(move), curve: moveCurve(move)).transition("none|fade").onTap { emit("activate", "skin") }
-                .onMenu { emit("menu", "skin") }
-        }
-        if p.apps && (p.oneRow ? progress > 0 : !f.appsInTitle || progress >= 1) {
-            HeaderButton(kind: "apps", r: lowered(f.apps, f.appsInTitle ? 0 : shift), alpha: p.oneRow ? progress : 1)
-        }
-        if p.title && progress > 0 {
-            Title(r: [titleX, heading.y, heading.show ? withStatus : size[0], 20], size: size, show: heading.show, alpha: progress)
-        }
-        if (p.compose ?? "") != "" && (p.inlineCompose || progress > 0) {
-            HeaderButton(kind: p.compose, r: lowered(f.compose, p.inlineCompose ? shift : 0), alpha: p.inlineCompose ? 1 : progress, menu: true, appear: "fade")
-        }
-        if locks {
-            let end = stories.shown ? stripStart + (fieldEnd - stripStart) * fraction : fieldEnd
-            HeaderLock(r: [end - 33, field[1] + inner])
-        }
-        if p.proxy && progress > 0 && !(p.oneRow && p.searching) {
-            HeaderButton(kind: "proxy", r: p.oneRow ? lowered(f.proxy, shift) : f.proxy, alpha: progress)
-        }
-        Separator().frame(width: w, height: 1).margin(top: height - 1).opacity(p.border ? 1 : 0)
-            .animation(duration: moveSeconds(move), curve: moveCurve(move)).hitThrough().id("header-border")
-        if p.separator {
-            Separator().frame(width: 1, height: m.height).hitThrough().id("header-separator")
-        }
-    }.frame(width: w, height: m.height).aboveNatives()
+            if p.rail {
+                ChatListGlyphButton(label: l10n("Context.Menu.Search"), id: "forum-rail-search") {
+                    HeaderGlyph(variant: .action, id: "search", icon: "", width: 30, height: 30)
+                }.margin(leading: floor((p.railWidth - 30) / 2), top: floor((height - 30) / 2))
+                    .onTap { emit("activate", "railSearch") }
+            }
+            if p.back {
+                let alpha = p.fixedBack ? 1 : 1 - progress
+                if alpha > 0 {
+                    HeaderButton(kind: "back", r: lowered(f.back, p.inlineBack && !p.topicBar ? shift : 0), alpha: alpha, minimised: p.mini, appear: "fade")
+                }
+            }
+            if p.skin == "skin" && !(f.skinInTitle && progress <= 0) {
+                let r = lowered(f.skin, f.skinInTitle ? 0 : shift)
+                ChatListSkinButton(id: "header-skin").margin(leading: r[0], top: r[1]).opacity(f.skinInTitle ? progress : 1)
+                    .animation(duration: moveSeconds(move), curve: moveCurve(move)).transition("none|fade").onTap { emit("activate", "skin") }
+                    .onMenu { emit("menu", "skin") }
+            }
+            if p.apps && (p.oneRow ? progress > 0 : !f.appsInTitle || progress >= 1) {
+                HeaderButton(kind: "apps", r: lowered(f.apps, f.appsInTitle ? 0 : shift), alpha: p.oneRow ? progress : 1)
+            }
+            if p.title && progress > 0 {
+                Title(r: [titleX, heading.y, heading.show ? withStatus : size[0], 20], size: size, show: heading.show, alpha: progress)
+            }
+            if (p.compose ?? "") != "" && (p.inlineCompose || progress > 0) {
+                HeaderButton(kind: p.compose, r: lowered(f.compose, p.inlineCompose ? shift : 0), alpha: p.inlineCompose ? 1 : progress, menu: true, appear: "fade")
+            }
+            if locks {
+                let end = stories.shown ? stripStart + (fieldEnd - stripStart) * fraction : fieldEnd
+                HeaderLock(r: [end - 33, field[1] + inner])
+            }
+            if p.proxy && progress > 0 && !(p.oneRow && p.searching) {
+                HeaderButton(kind: "proxy", r: p.oneRow ? lowered(f.proxy, shift) : f.proxy, alpha: progress)
+            }
+            Separator().frame(width: w, height: 1).margin(top: height - 1).opacity(p.border ? 1 : 0)
+                .animation(duration: moveSeconds(move), curve: moveCurve(move)).hitThrough().id("header-border")
+            if p.separator {
+                Separator().frame(width: 1, height: m.height).hitThrough().id("header-separator")
+            }
+        }.frame(width: w, height: m.height).aboveNatives()
+    }.frame(width: metrics.width, height: metrics.height).opacity(foldFade(fold))
+}
+
+ZStack(alignment: .topLeading) {
+    HeaderContent(fold: headerFold(panels, metrics.width))
+    if bottom.button != nil { ScrollUp(rect: bottom.button).aboveNatives() }
 }.frame(width: metrics.width, height: metrics.height)

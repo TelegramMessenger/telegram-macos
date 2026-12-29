@@ -170,6 +170,7 @@ test "the call bar writes the private and group call status from the raw call ph
     expect(callStatusAt(["kind": "participants", "count": 0, "isStream": true], 0) == "live stream")
     expect(callStatusAt(["kind": "participants", "count": 0, "isStream": false], 0) == "0 participants")
     expect(callStatusAt(["kind": "participants", "count": 5, "isStream": true], 0) == "5 participants")
+    expect(callStatusAt(["kind": "participants", "count": 12345, "isStream": false], 0) == "12,345 participants")
 }
 
 test "skin tokens set the bar's inset and height and the height the header reserves" {

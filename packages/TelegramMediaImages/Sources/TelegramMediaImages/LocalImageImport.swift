@@ -74,18 +74,12 @@ func imageFilenameExtension(for typeIdentifier: String, fallback: String) -> Str
 }
 
 public func isolatedImageSignal(_ url: URL) -> Signal<LoomPixelImage?, NoError> {
-    return Signal { subscriber in
-        isolatedImage(contentsOf: url) { image in
-            subscriber.putNext(image)
-            subscriber.putCompletion()
-        }
-        return EmptyDisposable
-    }
+    return imageSignal { isolatedImage(contentsOf: url, completion: $0) }
 }
 
-func isolatedImageSignal(_ data: Data) -> Signal<LoomPixelImage?, NoError> {
+private func imageSignal(_ load: @escaping (@escaping (LoomPixelImage?) -> Void) -> Void) -> Signal<LoomPixelImage?, NoError> {
     return Signal { subscriber in
-        isolatedImage(data: data) { image in
+        load { image in
             subscriber.putNext(image)
             subscriber.putCompletion()
         }
@@ -95,7 +89,7 @@ func isolatedImageSignal(_ data: Data) -> Signal<LoomPixelImage?, NoError> {
 
 public func putToTemp(imageData: Data, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String, NoError> {
     if isPDFImport(imageData) {
-        return isolatedImageSignal(imageData) |> mapToSignal { image in
+        return imageSignal { isolatedImage(data: imageData, completion: $0) } |> mapToSignal { image in
             guard let image else { return .complete() }
             return putToTemp(image: image, compress: compress, typeIdentifier: typeIdentifier)
         }

@@ -17,23 +17,22 @@ state bar = [["id": "edit", "title": "Navigation.Edit", "hidden": true]]
 
 func categoryRows(items, name) = filter(items, p => p.category == name)
 func orderedRows(items) = categoryRows(items, "miniApps") + categoryRows(items, "premiumUsers") + categoryRows(items, nil)
-func editBar() = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": count(data.items) == 0]]
+func setEditing(active) {
+    let empty = count(data.items) == 0
+    editing = active && !empty
+    bar = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": empty]]
+}
 func listed(id) = any(data.items, p => p.id == id)
 func apply(items) {
     data = ["ready": true, "items": items]
-    bar = editBar()
+    setEditing(editing)
     ui.publish(map(items, p => p.key ?? p.id))
 }
 
 func memberStatus(members) = members == nil ? "" : counts.grouped(l10nPlural("PrivacySettings.GroupMembersCount", members), members)
 
-on appear() { bar = editBar() }
-on barButton(id) {
-    if id == "edit" {
-        editing = !editing
-        bar = editBar()
-    }
-}
+on appear() { setEditing(editing) }
+on barButton(id) { if id == "edit" { setEditing(!editing) } }
 on open(id) { if !editing && any(data.items, p => p.id == id && p.category == nil) { navigate.peer(id) } }
 on remove(id) { if listed(id) { apply(filter(data.items, p => p.id != id)) } }
 on select(id) { if id == "add" { ui.publish("add") } }

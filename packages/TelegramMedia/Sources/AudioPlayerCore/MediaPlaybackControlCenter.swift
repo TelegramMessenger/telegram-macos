@@ -5,7 +5,6 @@ import ImageDecodeXPC
 import LoomCore
 import LoomUI
 import MediaPlayerCore
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 #endif
@@ -29,7 +28,7 @@ public final class MediaPlaybackControlCenter {
     #if !MEDIA_CONTROLS_ONLY
     private var audioTrack: (account: AccountRecordId, entry: APEntryId, identity: UUID)?
     private var artworkRequest: MetaDisposable?
-    private var artworkId: MediaResourceId?
+    private var artworkId: EngineMediaResource.Id?
     #endif
     public var restoreNowPlaying: (() -> Bool)?
     private(set) var commandGeneration = UUID()
@@ -67,7 +66,7 @@ public final class MediaPlaybackControlCenter {
         let entry = song.stableId
         let trackChanged = audioTrack?.account != account.id || audioTrack?.entry != entry
         if trackChanged { audioTrack = (account.id, entry, UUID()) }
-        let resource = song.coverResource
+        let resource = song.coverResource.map { EngineMediaResource($0) }
         let changed = trackChanged || resource?.id != artworkId
         if changed { resetArtwork(resource?.id) }
         switch song.state {
@@ -81,8 +80,8 @@ public final class MediaPlaybackControlCenter {
         guard #available(macOS 10.13.2, *), changed, let resource else { return }
         let request = MetaDisposable()
         artworkRequest = request
-        request.set((account.postbox.mediaBox.resourceData(resource)
-        |> filter { $0.complete }
+        request.set((TelegramEngine(account: account).resources.data(resource: resource)
+        |> filter { $0.isComplete }
         |> take(1)
         |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
         |> map { data in data.read().flatMap { isolatedCGImage(data: $0) }.flatMap { Platform.current.image($0) } }
@@ -126,7 +125,7 @@ public final class MediaPlaybackControlCenter {
     }
 
     #if !MEDIA_CONTROLS_ONLY
-    private func resetArtwork(_ resource: MediaResourceId?) {
+    private func resetArtwork(_ resource: EngineMediaResource.Id?) {
         artworkRequest?.dispose()
         artworkRequest = nil
         artworkId = resource

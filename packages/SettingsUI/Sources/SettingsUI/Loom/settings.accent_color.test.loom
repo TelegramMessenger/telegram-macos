@@ -65,3 +65,30 @@ test "Return sets the typed colour and closes" {
     advance(200)
     expectCall("ui.done", count: 1)
 }
+
+test "the preview gets the newest message first and the reply keeps its quote" {
+    expect(count(previewSample().messages) == 3)
+    expect(previewSample().messages[0].time == 66120)
+    expect(previewSample().messages[1].time == 66000 && previewSample().messages[1].replyTo == 2)
+    expect(previewSample().messages[2].time == 65880)
+}
+
+test "a picked colour counts as unsaved until it is put back" {
+    set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
+    handle("dataChanged")
+    expect(!hasDraft())
+    set(data: [...data, "revision": 1, "accent": [0, 1, 0]])
+    handle("dataChanged")
+    expect(!hasDraft())
+    handle("pick", args: ["#FF0000"])
+    set(data: [...data, "accent": [1, 0, 0]])
+    handle("dataChanged")
+    expect(hasDraft())
+    handle("select", args: ["mode", 1])
+    expect(hasDraft())
+    handle("select", args: ["mode", 0])
+    handle("pick", args: ["#00FF00"])
+    set(data: [...data, "accent": [0, 1, 0]])
+    handle("dataChanged")
+    expect(!hasDraft())
+}

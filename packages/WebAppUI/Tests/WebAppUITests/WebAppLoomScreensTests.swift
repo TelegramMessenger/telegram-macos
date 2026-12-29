@@ -2,7 +2,6 @@ import XCTest
 import FeatureNavigation
 import InputDataUI
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).with_name("pages.py").resolve()
@@ -61,6 +62,9 @@ for page in requests[:1] if case == "partial" or case.startswith("between") else
     say("page-opens " + page["id"])
     if case == "cut-shown" and page["id"] == "second":
         interrupt('page-shown {"controls":["Save')
+    if case == "source-location":
+        path = pathlib.Path(__file__).parent / "source tree" / "packages" / "Code.swift"
+        say((str(path) if theme == "day" else path.as_posix()) + ":42:7: error: cannot load settings")
     if case == "noisy" and page["id"] == "a":
         say("x" * 32000)
         say("libEGL warning\\n" * 4000)
@@ -69,7 +73,12 @@ for page in requests[:1] if case == "partial" or case.startswith("between") else
         while True:
             say("libEGL warning\\n" * 100)
             time.sleep(.001)
-    say('page-shown {"answer":"no controls","controls":[]}')
+    if case == "sample":
+        seeded = os.environ.get("TG_OFFLINE_SEED_MESSAGES") == "1"
+        controls = [] if page["click"] else ["Open"]
+        say("page-shown " + json.dumps({"answer": "Message Lab" if seeded else "ordinary", "controls": controls}))
+    else:
+        say('page-shown {"answer":"no controls","controls":[]}')
     if case == "cut-close" and page["id"] == "second":
         interrupt("page-closed sec")
     say("page-closed " + page["id"])
@@ -107,7 +116,12 @@ class TerminalExitTests(unittest.TestCase):
             receipts.mkdir()
             env = dict(os.environ, PAGE_TEST_CASE=case, PAGE_TEST_FIXTURE=str(fixture),
                        PAGE_TEST_STATUS=str(status), PAGE_TEST_RECEIPTS=str(receipts))
-            command = [sys.executable, "-B", str(driver), str(SCRIPT), "--program", str(fixture),
+            script = SCRIPT
+            if case == "source-location":
+                script = root / "source tree" / "packages" / "TelegramHost" / SCRIPT.name
+                script.parent.mkdir(parents=True)
+                script.write_bytes(SCRIPT.read_bytes())
+            command = [sys.executable, "-B", str(driver), str(script), "--program", str(fixture),
                        "--click", "--jobs", "1", "--limit", "2", *flags]
             result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=20)
             statuses = {}
@@ -126,6 +140,14 @@ class TerminalExitTests(unittest.TestCase):
         self.assertIn("second\t-\tcrashes", result.stdout)
         self.assertEqual(result.stdout, previous.stdout)
 
+    def test_a_page_keeps_its_sample_across_job_counts_and_clicks(self):
+        names = ("chatlist.list", "poll.results")
+        for jobs in ("1", "2"):
+            with self.subTest(jobs=jobs), patch.dict(os.environ, {"TG_OFFLINE_SEED_MESSAGES": "0"}):
+                result, _, _ = self.run_survey("sample", names, "--jobs", jobs)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip().splitlines()[1:], ["chatlist.list\tOpen\tordinary", "poll.results\tOpen\tMessage Lab"])
+
     def test_normal_terminal_marker_waits_for_actual_exit(self):
         result, statuses, finished = self.run_survey("normal")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -137,6 +159,14 @@ class TerminalExitTests(unittest.TestCase):
         result, statuses, _ = self.run_survey("noisy", ("a", "b"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("a\t-\terror reading preferences failed\nb\t-\tno controls", result.stdout)
+        self.assertEqual(statuses, [0, 0])
+
+    def test_source_locations_under_a_checkout_with_spaces_are_normalized(self):
+        result, statuses, _ = self.run_survey("source-location")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip().splitlines(), [
+            "Page\tControl\tAnswer", "sample\t-\terror Code.swift:42:7: error: cannot load settings",
+        ])
         self.assertEqual(statuses, [0, 0])
 
     def test_a_noisy_hang_restarts_at_the_next_page(self):

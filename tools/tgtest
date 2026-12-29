@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 import glob
 import os
+import platform
 import re
 import subprocess
 import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 from native_bash import bridge_bash, missing_bash
@@ -34,36 +36,96 @@ def default_workers():
     return max(2, (os.cpu_count() or 8) - 4)
 
 
-def defines_tests(source, name):
+def defined_tests(source, names):
+    candidates = [name for name in names if name in source]
+    if not candidates:
+        return
     masked = mask_source(source)
     attribute = r"@\w+(?:\((?:[^()\n]|\([^()\n]*\))*\))?"
-    match = re.search(r"^\s*(?:(?:%s|final|public|open|internal)\s+)*(class|struct|actor|enum)\s+%s\b" % (attribute, re.escape(name)), masked, re.M)
-    return match is not None and (match.group(1) == "class" or re.search(r"^\s*import\s+Testing\b", masked, re.M) is not None)
+    for name in candidates:
+        match = re.search(r"^\s*(?:(?:%s|final|public|open|internal)\s+)*(class|struct|actor|enum)\s+%s\b" % (attribute, re.escape(name)), masked, re.M)
+        if match and (match.group(1) == "class" or re.search(r"^\s*import\s+Testing\b", masked, re.M)):
+            yield name
 
 
 def test_packages():
     preferred = [os.path.join(ROOT, "packages", name) for name in ("Loom", "LoomTelegram")]
-    others = sorted(os.path.dirname(path) for path in glob.glob(os.path.join(glob.escape(ROOT), "packages", "*", "Tests")) if os.path.dirname(path) not in preferred)
-    return [path for path in preferred if os.path.isdir(os.path.join(path, "Tests"))] + others
+    packages = {os.path.dirname(path) for entry in ("[Tt]ests", "Package.swift")
+                for path in glob.iglob(os.path.join(glob.escape(ROOT), "packages", "*", entry))}
+    return [path for path in preferred if path in packages] + sorted(packages.difference(preferred))
+
+
+def test_directory(package):
+    return next(glob.iglob(os.path.join(glob.escape(package), "[Tt]ests")), os.path.join(package, "Tests"))
+
+
+def custom_tests(package):
+    from lint_deps import ManifestError, Package
+    system = "macOS" if sys.platform == "darwin" else platform.system()
+    machine = platform.machine().lower()
+    architecture = {"aarch64": "arm64", "amd64": "x86_64"}.get(machine, machine)
+    try:
+        manifest = Package(ROOT, package, system, os.environ.get("LOOM_PORTABLE") == "1", architecture)
+    except (OSError, ManifestError):
+        return {}
+    folder = Path(package).resolve()
+    result = {}
+    for target in manifest.targets.values():
+        path = target.call.arg("path")
+        if target.is_test and isinstance(path, str):
+            root = (folder / path).resolve()
+            if root.is_relative_to(folder) and root.is_dir():
+                result[target.name] = (root, target.call)
+    return result
+
+
+def test_sources(tests, custom):
+    from lint_deps import target_files
+    yield from glob.iglob(os.path.join(glob.escape(tests), "**", "*.swift"), recursive=True)
+    if not custom:
+        return
+    standard = Path(tests).resolve()
+    seen = set()
+    for root, target in custom.values():
+        if root.is_relative_to(standard):
+            continue
+        for path in target_files(str(root), target):
+            if not path.endswith(".swift") or path in seen:
+                continue
+            file = Path(path).resolve()
+            if file.is_relative_to(root) and not file.is_relative_to(standard):
+                seen.add(path)
+                yield path
+
+
+def package_matches(package, names):
+    tests = test_directory(package)
+    custom = custom_tests(package)
+    matches = {name for name in names if name in custom or conventional_target(tests, name)}
+    remaining = set(names) - matches
+    if not remaining:
+        return matches
+    for path in test_sources(tests, custom):
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for name in defined_tests(handle.read(), remaining):
+                matches.add(name)
+                remaining.remove(name)
+        if not remaining:
+            break
+    return matches
 
 
 def locate(names):
+    owners = {name: [] for name in names}
+    for package in test_packages():
+        for name in package_matches(package, owners):
+            owners[name].append(package)
     found = {}
     missing = []
     for name in names:
-        owners = []
-        for package in test_packages():
-            if name == os.path.basename(name) and os.path.isdir(os.path.join(package, "Tests", name)):
-                owners.append(package)
-                continue
-            for path in glob.glob(os.path.join(glob.escape(package), "Tests", "**", "*.swift"), recursive=True):
-                with open(path, encoding="utf-8", errors="replace") as handle:
-                    if defines_tests(handle.read(), name):
-                        owners.append(package)
-                        break
-        if not owners:
+        if not owners[name]:
             missing.append(name)
-        for owner in owners:
+        for owner in owners[name]:
             found.setdefault(owner, []).append(name)
     return found, missing
 
@@ -76,7 +138,7 @@ def run_swift_test(package, arguments, log_path):
     return code, time.time() - started
 
 
-def apply_xctest_skips(records, log_path):
+def apply_xctest_skips(records, log_path, *, serial=False):
     try:
         log = open(log_path, encoding="utf-8", errors="replace")
     except FileNotFoundError:
@@ -102,6 +164,8 @@ def apply_xctest_skips(records, log_path):
         if not skipped:
             continue
         indices = groups[short, method]
+        if serial and (len(events) != len(indices) or len(skipped) != len(indices) or (len(indices) > 1 and short in skipped)):
+            continue
         if len(indices) > 1 and short in skipped:
             ordered = len(events) == len(indices) and all(
                 suite in (short, records[i][0]) and (outcome == "failed") == records[i][2]
@@ -147,25 +211,51 @@ def failure_lines(log_path, limit=6):
     return [line for line in lines if ": error: " in line or "Fatal error" in line][:limit]
 
 
-def selector(package, name):
-    if os.path.isdir(os.path.join(package, "Tests", name)):
+def conventional_target(tests, name):
+    return name == os.path.basename(name) and os.path.isdir(os.path.join(tests, name))
+
+
+def selector(package, name, modules=()):
+    if name in modules or conventional_target(test_directory(package), name):
         return "^%s\\." % re.escape(name)
     return r"[./]%s(/|$)" % re.escape(name)
 
 
+SOURCE_SUFFIX = re.compile(r"/[^/]+/[^/]+:\d+:\d+$")
+
+
+def swift_specifier(case_class, case_name):
+    module, dot, suite = case_class.partition(".")
+    return module + "." + (suite.replace(".", "/") + "/" if dot else "") + case_name
+
+
+def serial_skips_only(selected, log_path, swift_report):
+    xctest, testing = [], []
+    for specifier in selected:
+        if "(" in specifier:
+            testing.append(SOURCE_SUFFIX.sub("", specifier))
+        else:
+            suite, _, method = specifier.rpartition("/")
+            xctest.append((suite, method, False, False))
+    if testing:
+        records = cases(swift_report, with_skips=True)
+        if not records or any(failed or not skipped for _, _, failed, skipped in records):
+            return False
+        if sorted(swift_specifier(c, n) for c, n, _, _ in records) != sorted(testing):
+            return False
+    if xctest:
+        apply_xctest_skips(xctest, log_path, serial=True)
+    return all(skipped is True for _, _, _, skipped in xctest)
+
+
 def report_coverage(filters, listing, results):
     discovered = set(listing.splitlines())
-    discovered.update(re.sub(r"/[^/]+/[^/]+:\d+:\d+$", "", specifier) for specifier in listing.splitlines())
+    discovered.update(SOURCE_SUFFIX.sub("", specifier) for specifier in listing.splitlines())
     covered, executed = set(), set()
     for case_class, case_name, _, skipped in results:
         if not case_class or not case_name:
             continue
-        module, dot, suite = case_class.partition(".")
-        specifiers = {case_class + "/" + case_name}
-        if dot:
-            specifiers.add(module + "." + suite.replace(".", "/") + "/" + case_name)
-        else:
-            specifiers.add(module + "." + case_name)
+        specifiers = {case_class + "/" + case_name, swift_specifier(case_class, case_name)}
         matched = specifiers & discovered
         for selection, pattern in filters.items():
             if any(re.search(pattern, specifier) for specifier in matched):
@@ -204,24 +294,35 @@ def run_package(package, classes, workers, serial, retry, scratch):
     except ValueError:
         name = package
     tag = re.sub(r"\W", "-", name)
-    filters = {c: selector(package, c) for c in classes}
     build_log = os.path.join(scratch, tag + "-build.log")
     print("%s: building tests" % name, flush=True)
-    code, seconds, listing = run_swift_test_build(package, build_log, bool(filters))
+    code, seconds, listing = run_swift_test_build(package, build_log, bool(classes))
     if code != 0:
         print("%s: the test build failed (%.0f s), see %s" % (name, seconds, build_log))
         for line in failure_lines(build_log):
             print("  " + line)
         return False
     print("%s: built in %.0f s" % (name, seconds), flush=True)
+    modules = {line.partition(".")[0] for line in listing.splitlines()} if classes else set()
+    filters = {c: selector(package, c, modules) for c in classes}
     missing = [c for c, pattern in filters.items() if not re.search(pattern, listing, re.MULTILINE)]
     if missing:
         print("%s: no tests matched %s" % (name, ", ".join(missing)))
         return False
-    filter_arguments = ["--filter", "|".join(filters.values())] if filters else []
+    pattern = "|".join(filters.values())
+    filter_arguments = ["--filter", pattern] if filters else []
     log_path = os.path.join(scratch, tag + ".log")
     if serial:
+        selected = [s for s in listing.splitlines() if re.search(pattern, s)] if filters else []
+        swift_report = None
+        if any("(" in s for s in selected):
+            report = os.path.join(tempfile.mkdtemp(dir=scratch), "serial")
+            filter_arguments.extend(["--xunit-output", report + ".xml"])
+            swift_report = report + "-swift-testing.xml"
         code, seconds = run_swift_test(package, ["--skip-build"] + filter_arguments, log_path)
+        if code == 0 and selected and serial_skips_only(selected, log_path, swift_report):
+            print("%s: no requested tests executed, serial; log %s" % (name, log_path))
+            return False
         print("%s: %s in %.0f s, serial; log %s" % (name, "passed" if code == 0 else "FAILED", seconds, log_path))
         if code != 0:
             for line in failure_lines(log_path):

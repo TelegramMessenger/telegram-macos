@@ -22,12 +22,3 @@ extension AccountContextProtocol {
         return value
     }
 }
-
-extension SharedAccountContextProtocol {
-    var concrete: SharedAccountContext {
-        guard let value = self as? SharedAccountContext else {
-            preconditionFailure("call packages are always driven by a concrete SharedAccountContext")
-        }
-        return value
-    }
-}

@@ -1,6 +1,5 @@
 import Foundation
 import PeerDisplayName
-import Postbox
 import LoomCore
 import LoomTelegramAPI
 import NetworkPrimitives
@@ -31,7 +30,7 @@ final class LoomProxyRecordTests: XCTestCase {
     }
 
     func testPeerDisplayNamePrefersAFullNameThenAPhoneThenATitleAndNamesADeletedAccount() {
-        func user(_ first: String?, _ last: String?, _ phone: String?) -> Peer {
+        func user(_ first: String?, _ last: String?, _ phone: String?) -> TelegramUser {
             PickerPeers.user(1, first, last: last, phone: phone)
         }
         XCTAssertEqual(PeerDisplayRule.named(user("Ada", "Lovelace", "1")), "Ada Lovelace"); XCTAssertEqual(PeerDisplayRule.named(user("Ada", "", nil)), "Ada"); XCTAssertEqual(PeerDisplayRule.named(user("", "Lovelace", "9")), "Lovelace")
@@ -39,6 +38,6 @@ final class LoomProxyRecordTests: XCTestCase {
         XCTAssertFalse(PeerDisplayRule.named(user(nil, nil, nil)).trimmingCharacters(in: .whitespaces).isEmpty)
         XCTAssertEqual(PeerDisplayRule.named(PickerPeers.group(2, "Group")), "Group")
         XCTAssertEqual(PeerDisplayRule.named(PickerPeers.channel(3, "Channel", group: true)), "Channel")
-        XCTAssertEqual(PeerDisplayRule.named(TelegramCommunity(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4)), accessHash: nil, title: "Town", photo: [], creationDate: 0, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)), "Town")
+        XCTAssertEqual(PeerDisplayRule.named(TelegramCommunity(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4)), accessHash: nil, title: "Town", photo: [], creationDate: 0, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)), "Town")
     }
 }

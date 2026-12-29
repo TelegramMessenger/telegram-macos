@@ -1,19 +1,13 @@
 import LoomCore; import PlatformServices
 import Foundation
 import InputDataUI
-import InputTextView
 import LoomUI; import FoundationUtils; import Colors
-import ChatInputText
-import Postbox
 import TelegramCore
 import ChatModeTypes
 import ColorPalette
-import SwiftSignalKit
-import InstantPageRendering
 import Strings
 import TelegramContext
 import TelegramLinks
-import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
@@ -45,7 +39,7 @@ public extension AdMessageAttribute {
 
 open class WPLayout: Equatable {
     public let content:TelegramMediaWebpageLoadedContent
-    public let parent:Message
+    public let parent:EngineRawMessage
     public let context: any AccountContextProtocol
     public weak var historyModel: ChatLoomHistoryModel?
 
@@ -81,7 +75,7 @@ open class WPLayout: Equatable {
     
     public var webPage: TelegramMediaWebpage {
         if let game = parent.anyMedia as? TelegramMediaGame {
-            return TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: arc4random64()), content: .Loaded(TelegramMediaWebpageLoadedContent.init(url: "", displayUrl: "", hash: 0, type: "game", websiteName: game.title, title: nil, text: game.description, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: game.image, file: game.file, story: nil, attributes: [], instantPage: nil)))
+            return TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: arc4random64()), content: .Loaded(TelegramMediaWebpageLoadedContent.init(url: "", displayUrl: "", hash: 0, type: "game", websiteName: game.title, title: nil, text: game.description, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: game.image, file: game.file, story: nil, attributes: [], instantPage: nil)))
         }
         return parent.anyMedia as! TelegramMediaWebpage
     }
@@ -98,7 +92,7 @@ open class WPLayout: Equatable {
     public let adAttribute: AdMessageAttribute?
     public let uniqueGift: StarGift.UniqueGift?
     
-    public init(with content:TelegramMediaWebpageLoadedContent, context: any AccountContextProtocol, chatInteraction:ChatInteraction, parent:Message, fontSize: CGFloat, presentation: WPLayoutPresentation, approximateSynchronousValue: Bool, mayCopyText: Bool, entities: [MessageTextEntity]? = nil, adAttribute: AdMessageAttribute? = nil, uniqueGift: StarGift.UniqueGift? = nil) {
+    public init(with content:TelegramMediaWebpageLoadedContent, context: any AccountContextProtocol, chatInteraction:ChatInteraction, parent:EngineRawMessage, fontSize: CGFloat, presentation: WPLayoutPresentation, approximateSynchronousValue: Bool, mayCopyText: Bool, entities: [MessageTextEntity]? = nil, adAttribute: AdMessageAttribute? = nil, uniqueGift: StarGift.UniqueGift? = nil) {
         self.content = content
         self.context = context
         self.uniqueGift = uniqueGift
@@ -163,7 +157,7 @@ open class WPLayout: Equatable {
         previewText = spans.paragraph
     }
 
-    public static func previewSpans(site: String?, title: String?, separatesBody: Bool, body: String?, entities: [MessageTextEntity], parent: Message,
+    public static func previewSpans(site: String?, title: String?, separatesBody: Bool, body: String?, entities: [MessageTextEntity], parent: EngineRawMessage,
                                     context: any AccountContextProtocol, chatInteraction: ChatInteraction, fontSize: CGFloat, presentation: WPLayoutPresentation,
                                     parsing: [MessageTextEntityType]?, dotInMention: Bool) -> ChatTextSpans {
         var spans = ChatTextSpans(segments: [
@@ -174,7 +168,7 @@ open class WPLayout: Equatable {
             let openInfo = chatInteraction.openInfo
             let blocks = ChatTextSpans.Blocks(quote: .init(main: theme.colors.accent), code: theme.chat.bubble(false, false).activity, pre: presentation.text,
                                               isDark: theme.colors.isDark)
-            spans = spans.appending(ChatMessageEntities.entitySpans(body, entities: entities, message: parent, context: context, fontSize: fontSize, textColor: presentation.text,
+            spans = spans.appending(ChatMessageEntities.entitySpans(body, entities: entities, message: EngineMessage(parent), context: context, fontSize: fontSize, textColor: presentation.text,
                                                                     linkColor: presentation.link, codeColor: presentation.text, emoji: .embedded(parent.associatedMedia),
                                                                     blocks: blocks) { type, text in
                 ChatMessageEntities.linkValue(type, text: text, message: nil, context: context, openInfo: openInfo, botCommand: { _ in }, hashtag: { _ in },
@@ -190,10 +184,11 @@ open class WPLayout: Equatable {
 
     public func measureText(width: CGFloat, cutout: NSSize? = nil) {
         let width = width == 0 ? textWidth : width
-        guard hasText, textLayout == nil || textWidth != width || textCutout != cutout else { return }
+        let cutouts: TelegramTextLayout.Cutouts = LoomView.interfaceRightToLeft ? .init(topLeading: cutout) : .init(topTrailing: cutout)
+        guard hasText, textLayout == nil || textWidth != width || textCutout != cutout || textLayout?.cutouts.topLeading != cutouts.topLeading || textLayout?.cutouts.topTrailing != cutouts.topTrailing else { return }
         textWidth = width
         textCutout = cutout
-        textLayout = previewText.layout(width: width, lineLimit: 10, cutouts: .init(topTrailing: cutout)).selectable(interactions: textInteractions, mayItems: mayCopyText, alwaysStaticItems: true, strokeLinks: presentation.renderType == .bubble || presentation.link == presentation.text, spoilerColor: spoilerColor, selectText: presentation.selectText, replacing: textLayout)
+        textLayout = previewText.layout(width: width, lineLimit: 10, cutouts: cutouts).selectable(interactions: textInteractions, mayItems: mayCopyText, alwaysStaticItems: true, strokeLinks: presentation.renderType == .bubble || presentation.link == presentation.text, spoilerColor: spoilerColor, selectText: presentation.selectText, replacing: textLayout)
     }
 
     private static func socialLink(_ url: String, site: String, opening: Bool) -> String? {
@@ -296,7 +291,7 @@ open class WPLayout: Equatable {
 
     private static let textsDocument = ChatPresentationDocument("chat.webpage.texts")
 
-    private static func texts(content: TelegramMediaWebpageLoadedContent, parent: Message, context: any AccountContextProtocol, openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> LoomRecord? {
+    private static func texts(content: TelegramMediaWebpageLoadedContent, parent: EngineRawMessage, context: any AccountContextProtocol, openInfo: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void) -> LoomRecord? {
         var facts: [String: Value] = [
             "type": content.type.map(Value.string) ?? .null,
             "website": content.websiteName.map(Value.string) ?? .null,

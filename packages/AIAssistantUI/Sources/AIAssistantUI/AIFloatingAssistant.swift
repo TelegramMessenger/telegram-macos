@@ -185,7 +185,7 @@ public final class AIFloatingAssistant {
         } else {
             contents = chats.contents(chats.store.chatConversation(peer: peer.id.toInt64(), title: peer.displayTitle).id)
             contents.companion = peer
-            AIAssistantChats.open?(context, contents, true)
+            AIAssistantChats.open?(context, contents, true, nil)
         }
         chats.shortcuts.run(shortcut, contents: contents, focus: quote)
     }
@@ -376,7 +376,7 @@ public final class AIFloatingAssistant {
         let unreadObservation = (AIAssistantChats.shared(context: context).changes |> deliverOnMainQueue).start(next: { [weak self] in
             self?.refreshState()
         })
-        let peerObservation = (context.globalPeerHandler.get() |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _ in
+        let peerObservation = (context.openChatLocations |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.refreshState()
             DispatchQueue.main.async {
                 self?.refreshState()

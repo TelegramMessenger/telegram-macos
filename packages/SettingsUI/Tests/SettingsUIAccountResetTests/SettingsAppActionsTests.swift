@@ -5,7 +5,6 @@ import AppAnalytics
 import ChatModeTypes
 import ColorPalette
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import PlatformServices
 import TelegramContext

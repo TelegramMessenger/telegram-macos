@@ -8,7 +8,6 @@ import InputDataUI
 import LoomCore
 import PeerMediaUI
 import PlatformServices
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -27,7 +26,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         self.context = context
         let interaction = ChatInteraction(chatLocation: chatLocation, context: context, mode: mode, isPeerSavedMessages: isPeerSavedMessages)
         interaction.inheritedAnalyticsContext = origin
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { peerId, toChat, postId, action, analyticsContext in
+        let openInfo: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?, AnalyticsContext) -> Void = { peerId, toChat, postId, action, analyticsContext in
             if toChat {
                 context.openChat(.peer(peerId), focus: .init(messageId: postId), action: action, additional: true, analyticsContext: analyticsContext)
             } else {
@@ -57,15 +56,15 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
 
     func attach(
         window: PlatformWindow,
-        vote: @escaping (MessageId, [Data], Bool) -> Void,
-        closePoll: @escaping (MessageId) -> Void,
-        revealMedia: @escaping (Message) -> Void
+        vote: @escaping (EngineMessage.Id, [Data], Bool) -> Void,
+        closePoll: @escaping (EngineMessage.Id) -> Void,
+        revealMedia: @escaping (EngineMessage.Id) -> Void
     ) {
         rows.setActive(true)
         endSelecting = (window as? HandlerWindow).map(rows.selectText)
         interaction.vote = vote
         interaction.closePoll = closePoll
-        interaction.revealMedia = revealMedia
+        interaction.revealMedia = { revealMedia($0.id) }
     }
 
     func detach(window: PlatformWindow?) {
@@ -77,11 +76,11 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         rows.setActive(false)
     }
 
-    func updateMainPeer(_ peer: Peer?) { interaction.update { $0.updatingHeader { $0.mainPeer = peer } } }
+    func updateMainPeer(_ peer: EnginePeer?) { interaction.update { $0.updatingHeader { $0.mainPeer = peer?._asPeer() } } }
 
     func update(_ entries: [ChatHistoryEntry]) -> [Value] { rows.update(entries) }
 
-    func givePollVoteFeedback(_ message: Message) { (message.anyMedia as? TelegramMediaPoll).map { ChatPollVoteFeedback.give($0, for: message.id, interaction: interaction) } }
+    func givePollVoteFeedback(_ poll: TelegramMediaPoll, for id: EngineMessage.Id) { ChatPollVoteFeedback.give(poll, for: id, interaction: interaction) }
 
     func clean() { interaction.endEmbeddedSession() }
 }

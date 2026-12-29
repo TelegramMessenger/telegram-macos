@@ -1,5 +1,5 @@
 meta presentation = "modal"
-meta button = "Webapp.SetEmoji.Confirm"
+meta button = "Gift.Upgrade.Confirm"
 meta width = 340
 meta height = 300
 meta returnKey = "primary"

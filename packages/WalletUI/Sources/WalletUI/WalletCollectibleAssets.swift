@@ -9,7 +9,6 @@ import InputDataUI
 import WalletContext
 import LoomCore
 import LoomTelegram
-import Postbox
 import LoomUI
 
 @available(macOS 10.15, *)
@@ -44,7 +43,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     let statePromise: ValuePromise<WalletCollectibleDetailsState>
     let stateValue: Atomic<WalletCollectibleDetailsState>
     private let paymentObserver = MetaDisposable()
-    private var usernameSelection: (address: String, name: String, previous: PeerId?, peers: [PeerId], bots: Set<PeerId>, botAllowed: Bool)?
+    private var usernameSelection: (address: String, name: String, previous: EnginePeer.Id?, peers: [EnginePeer.Id], bots: Set<EnginePeer.Id>, botAllowed: Bool)?
     let disposables = DisposableSet()
     let loadMoreDisposable = MetaDisposable()
     private let usernameLookup = MetaDisposable()

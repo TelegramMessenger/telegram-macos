@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramRust
 
@@ -217,11 +216,11 @@ public struct Updated_ChatTextInputState: Equatable {
 }
 
 extension Updated_ChatTextInputState {
-    public static func animated(_ file: TelegramMediaFile, text: String, info: ItemCollectionId? = nil) -> Updated_ChatTextInputState {
+    public static func animated(_ file: TelegramMediaFile, text: String, info: EngineItemCollectionId? = nil) -> Updated_ChatTextInputState {
         Updated_ChatTextInputState(string: text, attributes: [.animated(0 ..< text.utf16.count, text, file.fileId.id, file, info)])
     }
 
-    public static func animated(_ fileId: Int64, text: String, info: ItemCollectionId? = nil) -> Updated_ChatTextInputState {
+    public static func animated(_ fileId: Int64, text: String, info: EngineItemCollectionId? = nil) -> Updated_ChatTextInputState {
         Updated_ChatTextInputState(string: text, attributes: [.animated(0 ..< text.utf16.count, text, fileId, nil, info)])
     }
 
@@ -362,12 +361,18 @@ func draftEditsPutMarks(_ attributes: [ChatTextInputAttribute], languages: [[UIn
         out.append(UInt8(attr.weight)); draftEditsPut(UInt64(bitPattern: Int64(attr.range.lowerBound)), &out); draftEditsPut(UInt64(bitPattern: Int64(attr.range.upperBound)), &out); draftEditsPut(UInt64(payload), &out)
     }
 }
-func draftEditsDecode(_ bytes: [UInt8], attributes: [ChatTextInputAttribute]) -> (text: String, selection: Range<Int>, attributes: [ChatTextInputAttribute])? {
+enum DraftReply { case edits, format }
+
+func draftEditsDecode(_ bytes: [UInt8], attributes: [ChatTextInputAttribute], reply: DraftReply = .edits) -> (text: String, selection: Range<Int>, attributes: [ChatTextInputAttribute])? {
     var c = 0
     func nextU64() -> UInt64? { guard bytes.count - c >= 8 else { return nil }; let v = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[c + $1]) << ($1 * 8) }; c += 8; return v }
     guard let len = nextU64().flatMap(Int.init(exactly:)), len >= 0, len <= bytes.count - c else { return nil }
     let text = String(decoding: bytes[c ..< c + len], as: UTF8.self); c += len
-    guard let s0 = nextU64().flatMap(Int.init(exactly:)), let s1 = nextU64().flatMap(Int.init(exactly:)), s0 <= s1, let n = nextU64().flatMap(Int.init(exactly:)) else { return nil }
+    func selectionOffset() -> Int? {
+        guard let raw = nextU64() else { return nil }
+        return reply == .format ? Int(Int64(bitPattern: raw)) : Int(exactly: raw)
+    }
+    guard let s0 = selectionOffset(), let s1 = selectionOffset(), s0 <= s1, let n = nextU64().flatMap(Int.init(exactly:)) else { return nil }
     var out: [ChatTextInputAttribute] = []; out.reserveCapacity(n)
     for _ in 0 ..< n {
         guard c < bytes.count else { return nil }
@@ -377,6 +382,7 @@ func draftEditsDecode(_ bytes: [UInt8], attributes: [ChatTextInputAttribute]) ->
         switch kind {
         case 0: out.append(.bold(r)); case 1: out.append(.italic(r)); case 3: out.append(.code(r)); case 4: out.append(.strikethrough(r))
         case 7: out.append(.spoiler(r)); case 8: out.append(.underline(r)); case 12: out.append(.analyticsExcluded(r))
+        case 11 where reply == .format: out.append(.quote(r, p != 0))
         case 2, 5, 6, 9, 10, 11: guard p < attributes.count else { return nil }; out.append(attributes[p].updateRange(r))
         default: return nil
         }

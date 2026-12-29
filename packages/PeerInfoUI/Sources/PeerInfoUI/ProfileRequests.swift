@@ -1,7 +1,6 @@
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -16,7 +15,7 @@ final class PeerInfoRequests: LoomBoundLibrary, LoomPageBackend {
     func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
 
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-        func answer(_ value: String, _ source: (PeerId) -> AppDataSignal) -> () -> Void {
+        func answer(_ value: String, _ source: (EnginePeer.Id) -> AppDataSignal) -> () -> Void {
             ((backend.peerId(value).map { backend.visible($0, source($0)) } ?? .single(.emptyUpdate)) |> deliverOnMainQueue).start(next: emit).dispose
         }
         switch read.fields {
@@ -24,9 +23,9 @@ final class PeerInfoRequests: LoomBoundLibrary, LoomPageBackend {
         case let .avatarVideo(value): return answer(value) { Self.avatarVideo($0, call, backend) }
         case let .onlineCounts(value, mode): return answer(mode.isEmpty ? "" : value) { Self.onlineCounts($0, mode: mode, backend) }
         case let .historyVisibility(value): return answer(value) { id in
-            backend.engine.loomProfileView(peerId: id) |> map { view in
-                let data = view.cachedData as? CachedChannelData, channel = peerViewMainPeer(view) as? TelegramChannel
-                return LoomAppDataUpdate(["visible": .bool(data?.flags.contains(.preHistoryEnabled) ?? false), "title": .string(channel?.title ?? ""), "linked": .bool(LoomAppDataAccountBackend.discussionPeerId(data) != nil), "canUnlink": .bool(channel?.adminRights != nil && channel?.hasPermission(.pinMessages) == true)])
+            backend.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: id), TelegramEngine.EngineData.Item.Peer.CachedData(id: id)) |> map { peer, cached in
+                let data = cached as? CachedChannelData, channel = peer?._asPeer() as? TelegramChannel
+                return LoomAppDataUpdate(["visible": data.map { .bool($0.flags.contains(.preHistoryEnabled)) } ?? (id.namespace == Namespaces.Peer.CloudGroup ? .bool(false) : .null), "title": .string(channel?.title ?? ""), "linked": .bool(LoomAppDataAccountBackend.discussionPeerId(data) != nil), "canUnlink": .bool(channel?.adminRights != nil && channel?.hasPermission(.pinMessages) == true)])
             } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
         case let .groupsInCommon(value): return answer(value) { id in
@@ -61,7 +60,7 @@ final class PeerInfoRequests: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    private static func avatarVideo(_ id: PeerId, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> AppDataSignal {
+    private static func avatarVideo(_ id: EnginePeer.Id, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> AppDataSignal {
         guard let context = (call.ownerScreen?.account as? any AccountContextProtocol) ?? (backend.hooks.context as? any AccountContextProtocol) else { return .single(.emptyUpdate) }
         return backend.engine.data.subscribe(EngineItem.Peer.Peer(id: id)) |> mapToSignal { peer -> AppDataSignal in
             guard let peer = peer?._asPeer(), peer.hasVideo else { return .single(.emptyUpdate) }
@@ -80,11 +79,11 @@ final class PeerInfoRequests: LoomBoundLibrary, LoomPageBackend {
         } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
     }
 
-    private static func expandedPhoto(_ id: PeerId, _ engine: TelegramEngine) -> AppDataSignal {
+    private static func expandedPhoto(_ id: EnginePeer.Id, _ engine: TelegramEngine) -> AppDataSignal {
         engine.data.subscribe(EngineItem.Peer.Peer(id: id)) |> mapToSignal { peer -> AppDataSignal in
             guard let peer = peer?._asPeer(), let large = peer.largeProfileImage else { return .single(.emptyUpdate) }
             let resource = large.resource, resourceId = resource.id.stringRepresentation, dimensions = large.dimensions
-            let image = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: Int64(resourceId.hashValue)), representations: peer.profileImageRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: Int64(resourceId.hashValue)), representations: peer.profileImageRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             let peerReference = PeerReference(peer), reference: ImageMediaReference = peerReference.map { .avatarList(peer: $0, media: image) } ?? .standalone(media: image)
             let photoKey = "peerHeader:expandedPhoto:" + resourceId, backdropKey = "peerHeader:expandedBackdrop:" + resourceId, images = LoomAppDataImages([:], photos: [photoKey: reference, backdropKey: reference])
             let fetch = peerReference.map { ref in [peer.largeProfileImage, peer.smallProfileImage].compactMap { $0 }.map { engine.resources.fetch(reference: .avatar(peer: ref, resource: $0.resource), userLocation: .peer(peer.id), userContentType: .avatar) } } ?? []
@@ -99,7 +98,7 @@ final class PeerInfoRequests: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    private static func onlineCounts(_ id: PeerId, mode: String, _ backend: LoomAppDataAccountBackend) -> AppDataSignal {
+    private static func onlineCounts(_ id: EnginePeer.Id, mode: String, _ backend: LoomAppDataAccountBackend) -> AppDataSignal {
         guard let members = backend.hooks.context?.peerChannelMemberCategoriesContextsManager else { return .single(.emptyUpdate) }
         guard mode == "recent" else { return members.recentOnlineSmallCounts(peerId: id) |> distinctUntilChanged(isEqual: { $0 == $1 }) |> map { LoomAppDataUpdate(["recent": .int(Int($0.recent)), "total": .int(Int($0.total))]) } }
         return members.recentOnline(peerId: id) |> distinctUntilChanged |> map { LoomAppDataUpdate(["recent": .int(Int($0)), "total": .null]) }

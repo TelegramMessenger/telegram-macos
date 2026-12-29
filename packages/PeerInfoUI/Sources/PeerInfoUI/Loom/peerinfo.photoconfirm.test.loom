@@ -6,6 +6,12 @@ test "the contact photo preview confirms only once" {
     expectCall("ui.done", count: 1)
 }
 
+test "the photo confirmation keeps both copies of the contact name literal" {
+    scenario("set")
+    set(preview: [...preview, "firstName": "**Paul**"])
+    expect(contains(element("preview").text, l10n("UserInfo.SetPhoto.Confirm", "**Paul**", "**Paul**")))
+}
+
 test "a missing thumbnail cannot be submitted" {
     scenario("set")
     set(proposed: nil)

@@ -26,8 +26,11 @@ test "new group header formats member counts and enforces group limit" {
     expectCall("ui.request", args: [["proceed", ["10", "11"]]])
 }
 
-test "a member search names what was not found" {
-    set(query: "harbour", list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
+test "a member search shows that it is looking, then names what was not found" {
+    set(query: "harbour", list: ["ready": true, "query": "harbour", "items": []])
+    expect(element("search-loading").exists && !element("searchEmpty").exists)
+    set(list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
+    expect(!element("search-loading").exists)
     expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
 }
 
@@ -99,4 +102,19 @@ test "escape clears the member search before the window closes" {
     expectCall("ui.pass", count: 0)
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
+}
+
+test "member search sits directly under the title without a second field inset" {
+    expect(element("top").frame.y == (element("top").frame.x == 0 ? 48 : 64))
+    expect(element("top").frame.height <= 52)
+}
+
+test "members ticked for a new group count as unsaved, the ones it opened with do not" {
+    set(initialized: true, initData: ["ready": true, "selected": [["peerId": "10", "title": "Alice"]], "limit": 100],
+        selected: [["peerId": "10", "title": "Alice"]])
+    expect(!picksChanged())
+    set(selected: [["peerId": "10", "title": "Alice"], ["peerId": "11", "title": "Bob"]])
+    expect(picksChanged())
+    set(selected: [])
+    expect(picksChanged())
 }

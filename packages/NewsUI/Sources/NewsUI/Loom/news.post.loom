@@ -412,9 +412,9 @@ func newsFileKind(it) = it.kind ?? (it.isVoice == true ? "voice" : (it.isMusic =
 
 func newsFileName(it) {
     let kind = newsFileKind(it)
-    return it.name ?? (kind == "voice" ? l10n("News.File.VoiceMessage")
-        : kind == "music" ? (newsNonEmpty(it.title) ?? newsNonEmpty(it.fileName) ?? l10n("News.File.Default"))
-        : (newsNonEmpty(it.fileName) ?? l10n("News.File.Default")))
+    return it.name ?? (kind == "voice" ? l10n("VoiceOver.Chat.VoiceMessage")
+        : kind == "music" ? (newsNonEmpty(it.title) ?? newsNonEmpty(it.fileName) ?? l10n("InputAttach.Popover.File"))
+        : (newsNonEmpty(it.fileName) ?? l10n("InputAttach.Popover.File")))
 }
 
 func newsFileVoiceSub(it) = format.duration(it.duration ?? 0) + (newsNonEmpty(it.sizeText) != nil ? " · " + it.sizeText : "")
@@ -713,7 +713,7 @@ component NewsSearchEmptyState(status, query, duckId, statusId, descId, showRetr
     if status == "empty" {
         Media("lottie:duck_empty:once").frame(width: 120, height: 120).id(duckId)
         TintedLabel(text: l10n("News.SearchController.NoResults"), font: 17, weight: "semibold").textAlign(.center).margin(top: 8).id(statusId)
-        Label(text: l10n("News.SearchController.NoResultsDescription", query), role: .secondary).textAlign(.center).margin(top: 6).id(descId)
+        Label(text: l10n("RequestJoin.List.SearchEmpty", query), role: .secondary).textAlign(.center).margin(top: 6).id(descId)
     } else {
         Label(text: l10n("News.SearchController.LoadFailed"), role: .secondary).textAlign(.center).id(statusId)
     }

@@ -6,8 +6,7 @@ public struct DesktopShareEntry {
 
     private let executable: String, icon: String?, marker: String
     var environment = ProcessInfo.processInfo.environment
-    var home = NSHomeDirectory()
-    var flatpakInfo = "/.flatpak-info"
+    var home = NSHomeDirectory(), flatpakInfo = "/.flatpak-info"
 
     public init(executable: String, icon: String? = nil, marker: String) {
         (self.executable, self.icon, self.marker) = (executable, icon, marker)
@@ -15,22 +14,16 @@ public struct DesktopShareEntry {
 
     @discardableResult
     public func writeOnce() -> Bool {
-        guard environment["SNAP"]?.isEmpty != false, !FileManager.default.fileExists(atPath: flatpakInfo), let program = DesktopEntryText.executable(executable, alwaysQuote: true) else { return false }
+        func identity(_ path: String) -> String? {
+            guard let program = DesktopEntryText.shareExecutable(path) else { return nil }
+            return "\nTryExec=\(program.path)\nExec=\(program.command) \(PlatformShareEntry.option) %F\n"
+        }
+        guard environment["SNAP"]?.isEmpty != false, !FileManager.default.fileExists(atPath: flatpakInfo), let command = identity(executable) else { return false }
         let folder = DesktopEntryText.directory("XDG_DATA_HOME", fallback: "/.local/share", environment: environment, home: home) + "/applications"
-        let picture = icon.flatMap(DesktopEntryText.path).map { "Icon=\($0)\n" } ?? ""
-        let entry = """
-        [Desktop Entry]
-        Type=Application
-        Name=Send files with Telegram
-        TryExec=\(program.path)
-        Exec=\(program.command) \(PlatformShareEntry.option) %F
-        \(picture)Terminal=false
-        StartupWMClass=telegram
-
-        """
-        return PlatformShareEntry.write(to: folder + "/" + Self.name, for: executable, marker: marker, encoding: .utf8) {
+        return PlatformShareEntry.write(to: folder + "/" + Self.name, for: executable, marker: marker, encoding: .utf8, identity: identity) {
             try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            return Data(entry.utf8)
+            let picture = icon.flatMap(DesktopEntryText.path).map { "Icon=\($0)\n" } ?? ""
+            return Data("\(DesktopEntryText.header)Send files with Telegram\(command)\(picture)Terminal=false\nStartupWMClass=telegram\n".utf8)
         }
     }
 }

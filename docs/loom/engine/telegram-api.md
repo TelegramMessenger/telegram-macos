@@ -211,7 +211,7 @@ The classification is conservative. Every read and event source is strictly read
 | Paid message exception (`peers.prepareFeeException`, `peers.finishFeeException`) | `getPaidMessagesRevenue`, `addNoPaidMessagesException` | `getPaidMessageRevenue`, `allowUnpaidMessagesFromUser` where supported |
 | Dice game (`account.emojiGame`) | `EngineData.Item.Configuration.EmojiGame` | No equivalent in the pinned TDLib schema. Return empty parameters and a null stake until supported. |
 | Users and contacts (`contacts.list`, `contacts.directory`, `contacts.firstVisible`) | `EngineData.Item.Contacts.List` with the account visibility filter | `getContacts` + `updateUserStatus` |
-| Chat selection (`chats.location`, `chats.refreshSelection`) | Active account chat location | Client-side navigation state |
+| Chat selection (`chats.location`) | Open chat in this window | Client-side navigation state |
 | Files and media (`telegram.messages.media`, `mediaCounts`) | `messageView` with tags | `searchChatMessages` with a filter, `getChatMessageCount` |
 | Folders (`chats.folders`, `folders.reorder`) | `updatedChatListFilters`, `updateChatListFiltersInteractively` with absolute tab indexes | `updateChatFolders`, `getChatFolder`, `reorderChatFolders` |
 | Settings and app facts (`settings.get`, `settings.set`, `app.*`, `app.features`) | app preferences and build facts | Local preferences for `input.channel_hashtag_used` and `emoji.suggest`, `getOption` for server options |

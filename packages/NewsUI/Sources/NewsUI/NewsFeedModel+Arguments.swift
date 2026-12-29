@@ -3,7 +3,6 @@ import Foundation
 import LockdownDialogs
 import PlatformServices
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramUtils
 
@@ -18,13 +17,13 @@ extension NewsFeedModel {
         }, openPeer: { post in
             post.report(.openChannel, context: context)
             context.openNews(post.peer.id, post.recommendation(for: post.messageId), post.translationVisit)
-        }, removeFromNews: { peer in
-            _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peer.id)) |> deliverOnMainQueue).startStandalone(next: { current in
+        }, removeFromNews: { peerId, title in
+            _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStandalone(next: { current in
                 if case let .channel(channel)? = current, case .member = channel.participationStatus { return }
-                confirmLockdownDestructiveAction(for: window, title: L.confirm.delete, information: peer.displayTitle, action: L.confirm.delete) { confirmed in
+                confirmLockdownDestructiveAction(for: window, title: L.confirm.delete, information: title, action: L.confirm.delete) { confirmed in
                     guard confirmed else { return }
-                    _ = context.engine.peers.removePeerChat(peerId: peer.id, reportChatSpam: false).startStandalone()
-                    LoomAppUI.toast(L.news.controllerRemovedFromNews(peer.displayTitle), for: window)
+                    _ = context.engine.peers.removePeerChat(peerId: peerId, reportChatSpam: false).startStandalone()
+                    LoomAppUI.toast(L.news.controllerRemovedFromNews(title), for: window)
                 }
             })
         }, copyLink: { link in

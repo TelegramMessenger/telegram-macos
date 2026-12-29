@@ -22,3 +22,74 @@ test "at the limit other countries are disabled and a second tap removes one" {
     tap("AE")
     expect(!element("AF").disabled)
 }
+
+test "the search leaves the countries with the typed words and keeps what was ticked" {
+    tap("AL")
+    type("search", "emir")
+    expect(element("AE").exists && !element("AL").exists && !element("AF").exists)
+    tap("AE")
+    set(query: "harbour")
+    expect(!element("AE").exists && contains(element("empty").text, "\"harbour\""))
+    set(query: "")
+    expect(element("AF").exists && element("AL").exists && !element("empty").exists)
+    handle("primary")
+    expectCall("ui.done", args: [[
+        ["countryCodes": ["355"], "hidden": false, "id": "AL", "localizedName": "Albania", "name": "Albania", "title": "🇦🇱 Albania"],
+        ["countryCodes": ["971"], "hidden": false, "id": "AE", "localizedName": "United Arab Emirates", "name": "United Arab Emirates", "title": "🇦🇪 United Arab Emirates"]
+    ]])
+}
+
+test "return ticks the found country and saves when nothing is searched" {
+    type("search", "alg")
+    handle("key", args: ["return"])
+    expect(count(selected) == 1 && selected[0].id == "DZ")
+    expectCall("ui.done", count: 0)
+    set(query: "harbour")
+    handle("key", args: ["return"])
+    expectCall("ui.done", count: 0)
+    set(query: "")
+    handle("key", args: ["return"])
+    expectCall("ui.done", count: 1)
+    expectCall("ui.pass", count: 1)
+}
+
+test "the first tick arms the discard question even when the list started empty" {
+    tap("AL")
+    expectCall("ui.unsaved", args: [true])
+}
+
+test "only a change to the checked countries needs a discard question" {
+    set(selected: [["id": "AL"], ["id": "AE"]])
+    type("search", "Albania")
+    expect(!picksChanged())
+    tap("AL")
+    expect(picksChanged())
+    tap("AL")
+    expect(!picksChanged())
+    set(query: "")
+    tap("AF")
+    expect(picksChanged())
+    handle("primary")
+    expect(!picksChanged())
+    expectCall("ui.done", count: 1)
+}
+
+test "countries stand under the names of the person's language in the order of these names" {
+    set(countryData: [
+        ["id": "AT", "name": "Austria", "localizedName": "Österreich", "flag": "", "hidden": false, "countryCodes": ["43"]],
+        ["id": "EG", "name": "Egypt", "localizedName": "Ägypten", "flag": "", "hidden": false, "countryCodes": ["20"]],
+        ["id": "DE", "name": "Germany", "localizedName": "Deutschland", "flag": "", "hidden": false, "countryCodes": ["49"]],
+        ["id": "HR", "name": "Croatia", "localizedName": "Kroatien", "flag": "", "hidden": false, "countryCodes": ["385"]],
+        ["id": "FR", "name": "France", "localizedName": nil, "flag": "", "hidden": false, "countryCodes": ["33"]]
+    ])
+    handle("change", args: ["countryData"])
+    expect(countries[0].name == "Ägypten" && countries[2].name == "France" && countries[4].name == "Österreich")
+    expect(element("EG").frame.y < element("DE").frame.y && element("HR").frame.y < element("AT").frame.y)
+    expect(contains(element("DE").text, "Deutschland") && contains(element("FR").text, "France"))
+    type("search", "Germany")
+    expect(element("DE").exists && !element("EG").exists)
+    set(query: "deutsch")
+    expect(element("DE").exists && !element("EG").exists)
+    tap("DE")
+    expect(selected[0].name == "Deutschland" && selected[0].title == "Deutschland")
+}

@@ -197,7 +197,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         } else if bubbled, let source = ChatCompactInvoiceCard.source(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming),
                   let invoice = ChatCompactInvoiceCard.make(source, blockWidth: blockWidth,
                                                             corners: ChatCompactInvoiceCard.corners(isIncoming: isIncoming, neighbors: neighbors,
-                                                                                                    hasHeader: chrome.header != nil || ChatHistoryReply.hasReference(message))) {
+                                                                                                    hasHeader: chrome.header != nil || ChatHistoryReply.hasReference(message.attributes))) {
             card = .invoice(invoice)
         } else if let source = ChatCompactGiveawayCard.source(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isBubbled: bubbled),
                   let giveaway = ChatCompactGiveawayCard.make(source, blockWidth: blockWidth) {
@@ -219,9 +219,10 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard let stamp = ChatHostSelectableText(dateString, width: 10_000), stamp.host.lines.count == 1 else { return nil }
             date = stamp
         }
-        let fullDate = ChatMessageFullDate(message, timeDifference: context.timeDifference, untilOnline: .replacesTime,
+        let engineMessage = EngineMessage(message)
+        let fullDate = ChatMessageFullDate(engineMessage, timeDifference: context.timeDifference, untilOnline: .replacesTime,
                                            signature: (list?.channel ?? chrome.channel)?.signatureName, editDate: (list?.marks ?? chrome.marks)?.edit?.date)
-        let item = ChatCompactCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, isRead: isRead,
+        let item = ChatCompactCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: engineMessage, isRead: isRead,
                                        isIncoming: isIncoming, statusLook: statusLook, itemType: itemType, chrome: chrome, card: card, date: date, fullDate: fullDate, neighbors: neighbors,
                                        channelCommentButton: channelCommentButton, list: list)
         guard item.measure(size.width) else { return nil }
@@ -247,7 +248,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         }
         let chrome = ChatCompactChrome.Layout(chat: .channel, peer: nil, header: nil, avatarInset: 0)
         guard let statusLook = ChatHistoryStatus.look(.init(incoming: true), presentation: presentation) else { return nil }
-        let item = ChatCompactCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, isRead: isRead,
+        let item = ChatCompactCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: EngineMessage(message), isRead: isRead,
                                        isIncoming: true, statusLook: statusLook, itemType: itemType, chrome: chrome, card: card, date: nil, fullDate: nil,
                                        neighbors: ChatCompactChrome.neighbors(itemType: itemType),
                                        channelCommentButton: channelCommentButton, list: nil)
@@ -263,11 +264,12 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         callRequest.dispose()
     }
 
-    private init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message engineMessage: EngineMessage,
                  isRead: Bool, isIncoming: Bool, statusLook: ChatHistoryStatus.Look, itemType: ChatItemType, chrome: ChatCompactChrome.Layout, card: Card, date: ChatHostSelectableText?, fullDate: ChatMessageFullDate?,
                  neighbors: MessageBubbleImageNeighbors, channelCommentButton: Bool?, list: ChatCompactChrome.List?) {
+        let message = engineMessage._asMessage()
         self.firstMessage = message
-        let compactReply = list != nil ? list?.reply : ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
+        let compactReply = list != nil ? list?.reply : ChatCompactReply(engineMessage, entry: entry, interaction: interaction, presentation: presentation,
                                              incoming: isIncoming, bubbled: true, hasBubble: true)
         self.isRead = isRead
         let delivery = ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil)
@@ -481,7 +483,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         case let .gift(card):
             guard anchor == "giveaway:gift" || anchor == "giveaway:action", let message = firstMessage else { return false }
             let source = card.source
-            ChatGiveawayGiftLink.open(message: message, action: source.action, slug: source.slug, fromGiveaway: source.fromGiveaway, days: source.days,
+            ChatGiveawayGiftLink.open(message: EngineMessage(message), action: source.action, slug: source.slug, fromGiveaway: source.fromGiveaway, days: source.days,
                                       unclaimed: source.unclaimed, context: context)
             return true
         case let .ad(card):
@@ -503,7 +505,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard parts.count == 3, parts[0] == "todo", parts[1] == "item", let index = Int(parts[2]), card.options.indices.contains(index),
                   let message else { return false }
             guard !chatInteraction.isLogInteraction, !message.isScheduledMessage else { return true }
-            ChatTodoActions.markCompleted(card.options[index].item, todo: card.source.todo, message: message, canFinish: card.source.canFinish,
+            ChatTodoActions.markCompleted(card.options[index].item, todo: card.source.todo, message: EngineMessage(message), canFinish: card.source.canFinish,
                                           interaction: chatInteraction)
             return true
         case let .poll(card):
@@ -516,14 +518,14 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 guard parts.count >= 3, let identifier = Data(base64Encoded: parts[2]),
                       card.options.contains(where: { $0.source.option.opaqueIdentifier == identifier }) else { return false }
                 if parts.count == 3 {
-                    ChatPollActions.perform(rules.tap(identifier), message: card.source.message, interaction: chatInteraction)
+                    ChatPollActions.perform(rules.tap(identifier), messageId: card.source.message.id, interaction: chatInteraction)
                     return true
                 }
                 return parts.count == 4 && parts[3] == "media" && card.openOptionMedia(identifier, interaction: chatInteraction)
             case "action", "voters":
                 if let action = card.source.actionText, card.source.actionEnabled,
                    parts[1] == "action" || action != L.chat.pollSubmitVote {
-                    ChatPollActions.perform(rules.button, message: card.source.message, interaction: chatInteraction)
+                    ChatPollActions.perform(rules.button, messageId: card.source.message.id, interaction: chatInteraction)
                 }
                 return true
             default:
@@ -536,7 +538,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 return true
             }
             guard anchor == "giveaway:action", case let .giveaway(media) = card.source.kind, let message else { return false }
-            ChatGiveawayActions.learnMore(message: message, giveaway: media, context: context, chatInteraction: chatInteraction)
+            ChatGiveawayActions.learnMore(message: EngineMessage(message), giveaway: media, context: context, chatInteraction: chatInteraction)
             return true
         }
     }

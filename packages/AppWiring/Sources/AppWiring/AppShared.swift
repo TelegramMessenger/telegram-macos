@@ -8,7 +8,6 @@ import InAppSettings
 import InputDataUI
 import LoomUI
 import PlatformServices
-import Postbox
 import PrivateCallScreen
 import SwiftSignalKit
 import TelegramCallsCore
@@ -140,6 +139,8 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
         getCrossInlinePlayer()?.show(in: context.bindings.rootNavigation())
         showExportBanner(in: context)
     }
+
+    public func asksBeforeStoppingExport(in window: PlatformWindow, then leave: @escaping () -> Void) -> Bool { ChatExportUI.asksBeforeStoppingExport(in: window, then: leave) }
 
     public func joinConference(_ context: any AccountContextProtocol, _ info: GroupCallInfo, _ reference: InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError> {
         requestOrJoinConferenceCall(context: context, initialInfo: info, reference: reference) |> map { $0 }

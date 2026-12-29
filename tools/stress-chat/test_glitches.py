@@ -290,10 +290,10 @@ class ReplayTests(unittest.TestCase):
                     glitches.analyze(folder, trace)
             self.assertEqual(evidence(), saved)
 
-    def test_turn_boundary(self):
+    def test_turn_and_independent_gesture_boundaries(self):
         import json
 
-        def replay(frames, names=("turn-up", "turn-down")):
+        def replay(frames, names=("turn-up", "turn-down"), split=3):
             with tempfile.TemporaryDirectory() as path:
                 folder = Path(path)
                 (folder / "frames").mkdir()
@@ -301,8 +301,8 @@ class ReplayTests(unittest.TestCase):
                 for frame in frames:
                     (folder / "frames" / frame.image).touch()
                     samples.append([None] * 8 + [dict(image=frame.image, rows=list(frame.rows))])
-                groups = [(names[0], samples[:3]), (names[1], samples[3:])]
-                with patch.object(glitches, "decode", side_effect=[frames[:3], frames[3:]]):
+                groups = [(names[0], samples[:split]), (names[1], samples[split:])]
+                with patch.object(glitches, "decode", side_effect=[frames[:split], frames[split:]]):
                     glitches.analyze(folder, dict(groups=groups, plan=[], source="injected"))
                 report = json.loads((folder / "report.json").read_text())
                 self.assertEqual(report["frames"], len(frames))
@@ -321,11 +321,73 @@ class ReplayTests(unittest.TestCase):
             for i, frame in enumerate(frames):
                 frame.time = i / 120
             self.assertEqual(replay(frames), [])
+            self.assertEqual(replay(frames, ("drag", "fling-up")), [])
+        frames = [sample(j, moving=True) for j in (0, 2, 0, 2, 4, 6)]
+        for i, frame in enumerate(frames):
+            frame.time = i / 120 + (2 if i >= 3 else 0)
+            frame.image = f"{i}.jpg"
+        hits = replay(frames, ("drag", "fling-up"))
+        self.assertEqual([hit["fault"] for hit in hits], ["reverse"])
+        hit = hits[0]
+        self.assertEqual((hit["gesture"], hit["time"]), ("drag", round(2 / 120, 4)))
+        self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
         frames = [sample(j) for j in range(6)]
         frames[3].rows.clear()
         hit, = replay(frames)
         self.assertEqual((hit["gesture"], hit["fault"]), ("turn-down", "blank history"))
 
+        frames = [sample(j) for j in range(6)]
+        frames[2].rows[2].y += 17
+        frames[2].time += 0.05
+        for frame in frames[3:]:
+            frame.time += 2
+        hits = replay(frames, ("drag", "fling-up"))
+        self.assertCountEqual([hit["fault"] for hit in hits], ["row jump", "late frame"])
+        for hit in hits:
+            self.assertEqual((hit["gesture"], hit["id"], hit["time"]), ("drag", 2, round(frames[2].time, 4)))
+            self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
+        frames[2].paced = False
+        frames[2].rows[2].y -= 17
+        frames[2].rows[2].patch = bytes([195, 18, 227, 212] * 16)
+        self.assertEqual(replay(frames, ("drag", "fling-up")), [])
+        for fault in ("blank picture", "black picture"):
+            with self.subTest(fault=fault):
+                frames = [sample(i, fault if i == 2 else "") for i in range(6)]
+                hit, = replay(frames, ("drag", "fling-up"))
+                self.assertEqual((hit["gesture"], hit["fault"], hit["id"]), ("drag", fault, 2))
+                self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
+        frames = [sample(i) for i in range(6)]
+        for i in (1, 2, 3):
+            frames[i].tiles[2, 0] = Row(2, "albums", 130, 60, bytes(64))
+        self.assertEqual(replay(frames, ("drag", "fling-up")), [])
+        frames[1].tiles[2, 0].patch = frames[1].rows[2].patch
+        hit, = replay(frames, ("drag", "fling-up"))
+        self.assertEqual((hit["gesture"], hit["fault"], hit["id"]), ("drag", "black picture", 2))
+        self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
+        for fault, last in (("animation restarted", 16), ("animation stopped", 55)):
+            with self.subTest(fault=fault):
+                frames = [sample(i) for i in range(last + 4)]
+                for i, frame in enumerate(frames):
+                    step = min(i, 6) if fault == "animation stopped" else i % last
+                    frame.rows[2].patch = bytes([step * 16, 255, 5, 170] * 16)
+                self.assertEqual(replay(frames, ("drag", "fling-up"), last), [])
+                for frame in frames[last + 1:]:
+                    frame.time += 2
+                hits = replay(frames, ("drag", "fling-up"), last + 1)
+                self.assertEqual([hit["fault"] for hit in hits], [fault])
+                hit = hits[0]
+                self.assertEqual((hit["gesture"], hit["id"], hit["time"]), ("drag", 2, round(last / 120, 4)))
+                self.assertEqual(hit["images"], [f"{i}.jpg" for i in (last - 1, last, last + 1)])
+        for start, expected in ((2, [("avatar drift", 2), ("date drift", 1)]), (3, [])):
+            with self.subTest(pins_move_at=start):
+                frames = [sample(j, moving=True) for j in range(6)]
+                for frame in frames[start:]:
+                    frame.pins = {key: (n, y + 18, anchor) for key, (n, y, anchor) in frame.pins.items()}
+                hits = replay(frames, ("drag", "fling-up"))
+                self.assertCountEqual([(hit["fault"], hit["id"]) for hit in hits], expected)
+                for hit in hits:
+                    self.assertEqual(hit["gesture"], "drag")
+                    self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
         for blank in ((2,), (2, 3, 4, 5), (3,)):
             with self.subTest(blank=blank):
                 frames = [sample(j) for j in range(6)]
@@ -384,9 +446,10 @@ class ReplayTests(unittest.TestCase):
 
             photo = frames / "black.jpg"
             intact = photo.read_bytes()
-            for truncated in (intact[:-2], intact[:len(intact) // 2]):
-                with self.subTest(length=len(truncated)):
-                    photo.write_bytes(truncated)
+            half = intact[:len(intact) // 2]
+            for damaged in (intact[:-2], half, half + intact[-2:]):
+                with self.subTest(length=len(damaged)):
+                    photo.write_bytes(damaged)
                     with self.assertRaises(ValueError):
                         glitches.analyze(folder, trace(True))
                     self.assertEqual(report.read_bytes(), first)

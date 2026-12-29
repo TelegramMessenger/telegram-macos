@@ -10,7 +10,7 @@ import Strings
 import XCTest
 
 final class TestWindowPresenter: LoomWindowPresenter {
-    var presentations = 0
+    var presentations = 0, carried: [LoomPresentedWindow] = []
     private var shown: [LoomPresentedWindow] = []
     var hasKeyWindow: Bool { shown.contains { $0.isVisible && $0.isKeyWindow } }
     func present(_ window: LoomPresentedWindow) {
@@ -26,6 +26,7 @@ final class TestWindowPresenter: LoomWindowPresenter {
         for other in shown where other !== window { other.isKeyWindow = false }
         window.isKeyWindow = true
     }
+    func drag(_ window: LoomPresentedWindow) { carried.append(window) }
 }
 
 final class PortableDesktopWindowTests: XCTestCase {
@@ -70,6 +71,34 @@ final class PortableDesktopWindowTests: XCTestCase {
         NotificationCenter.default.post(name: application.notification(.didBecomeActive), object: nil)
         XCTAssertTrue(window.isKeyWindow)
         XCTAssertEqual(keys, [true, false, true])
+    }
+
+    private final class Desktop: LoomWindowSystem {
+        var minimized: [LoomViewWindow] = [] {
+            didSet { NotificationCenter.default.post(name: LoomViewWindow.didChangeOcclusionStateNotification, object: (minimized + oldValue).last) }
+        }
+        func isOccluded(_ window: LoomViewWindow) -> Bool? { minimized.contains(window) ? true : nil }
+        func visibleScreenFrame(of window: LoomViewWindow) -> CGRect? { nil }
+        func setCaptureExclusion(_ rect: CGRect?, of window: LoomViewWindow) -> Bool { false }
+        func isFullScreen(_ window: LoomViewWindow) -> Bool? { nil }
+        func titleChanged(of window: LoomViewWindow) {}
+        func hasSheetOrMenu(_ window: LoomViewWindow) -> Bool { false }
+    }
+
+    func testTheAppIsExposedUntilItsLastWindowIsMinimized() {
+        let desktop = Desktop(), windows = (0 ..< 2).map { _ in PortableWindow(size: CGSize(width: 400, height: 300)) }
+        windows.forEach { $0.system = desktop }
+        var exposed: [Bool] = []
+        let watching = windowsExposed { windows }.start(next: { exposed.append($0) })
+        defer { watching.dispose() }
+        desktop.minimized = [windows[0]]
+        XCTAssertEqual(windows.map(\.isExposed), [false, true])
+        XCTAssertEqual(exposed, [true])
+        desktop.minimized = windows
+        XCTAssertEqual(exposed, [true, false])
+        desktop.minimized = [windows[0]]
+        windows[1].orderOut(nil)
+        XCTAssertEqual(exposed, [true, false, true, false])
     }
 
     func testAWindowDoesNotRestoreOverAnotherWindowThatBecameKeyWhileTheProgramWasInactive() {

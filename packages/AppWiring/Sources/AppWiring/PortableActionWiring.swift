@@ -3,7 +3,6 @@ import ChatHistoryModel
 import InputDataUI
 import LoomUI
 import PlatformServices
-import Postbox
 import SettingsUI
 import StarsUI
 import StoriesUI
@@ -36,15 +35,21 @@ public extension AppHooks {
     }
 
     static func recurrentNotificationAuthorizationStatus(_ context: any AccountContextProtocol) -> Signal<NotificationAuthorizationStatus, NoError> {
+        recurrentNotificationAuthorizationStatus(keyWindow: context.window.keyWindowUpdater, status: { done in
+            Platform.current.notifications.authorizationStatus { done(notificationStatus($0) ?? .authorized) }
+        })
+    }
+
+    static func recurrentNotificationAuthorizationStatus(keyWindow: Signal<Bool, NoError>, status: @escaping (@escaping (NotificationAuthorizationStatus) -> Void) -> Void, interval: Double = 60.0) -> Signal<NotificationAuthorizationStatus, NoError> {
         let current: Signal<NotificationAuthorizationStatus, NoError> = Signal { subscriber in
-            Platform.current.notifications.authorizationStatus {
-                subscriber.putNext(notificationStatus($0) ?? .authorized)
+            status {
+                subscriber.putNext($0)
                 subscriber.putCompletion()
             }
             return EmptyDisposable
         }
-        return context.window.keyWindowUpdater |> mapToSignal { _ in
-            (current |> then(.complete() |> suspendAwareDelay(1 * 60.0, queue: Queue.concurrentDefaultQueue()))) |> restart
+        return keyWindow |> distinctUntilChanged |> mapToSignal { isKey in
+            isKey ? ((current |> then(.complete() |> suspendAwareDelay(interval, queue: Queue.concurrentDefaultQueue()))) |> restart) : current
         } |> distinctUntilChanged
     }
 
@@ -54,7 +59,7 @@ public extension AppHooks {
         AppActions.register(.settingsWithWalletAvailability) { _, completion in completion(false) }
         AppActions.register(.browserUploadStory) { context, input in
             _ = (Sender.generateMedia(for: .init(path: input.0), account: context.account, isSecretRelated: false, isUniquelyReferencedTemporaryFile: false) |> deliverOnMainQueue).startStandalone(next: { media, _ in
-                LoomScreens.present("stories.privacy", context: context, state: ["caption": .string(input.2 ?? "")], native: ["post": StoryPostMedia(context: context, presentation: theme, reason: .upload(media, .init(input.1)))], window: input.3)
+                LoomScreens.present("stories.privacy", context: context, state: ["caption": .string(input.2 ?? "")], native: ["post": StoryPostMedia(context: context, presentation: theme, reason: .upload(EngineMedia(media), input.1))], window: input.3)
             })
         }
         AppActions.register(.settingsDownloadAndApplyCloudTheme) { AppTheme.downloadAndApplyCloudTheme(context: $0, theme: $1.0, palette: $1.1, install: $1.2) }

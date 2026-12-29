@@ -6,7 +6,6 @@ import Foundation; import FoundationUtils
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -21,16 +20,16 @@ public enum SelectLocationDestination: Equatable {
 }
 
 final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend {
-    let context: any AccountContextProtocol, chatId: PeerId
+    let context: any AccountContextProtocol, chatId: EnginePeer.Id
     let destination: SelectLocationDestination, origin: AnalyticsContext, confirm: (@escaping () -> Void) -> Void
     private let select: (TelegramMediaMap) -> Void, story: ((MediaArea.Venue, String, String?) -> Void)?
     var venues: [String: MediaArea.Venue] = [:], exactChoice: MediaArea.Venue?, cityChoice: MediaArea.Venue?
     var storyResult: (venue: MediaArea.Venue, country: String?)?
     var results: [String: ChatContextResultCollection] = [:], resolvedChoices: [String: (exact: StoryChoice?, city: StoryChoice?)] = [:]
     let storyRequest = MetaDisposable()
-    lazy var bot: Promise<PeerId??> = {
-        let bot = Promise<PeerId??>()
-        bot.set(.single(nil) |> then(context.engine.peers.resolvePeerByName(name: "foursquare", referrer: nil) |> mapToSignal { result -> Signal<PeerId??, NoError> in
+    lazy var bot: Promise<EnginePeer.Id??> = {
+        let bot = Promise<EnginePeer.Id??>()
+        bot.set(.single(nil) |> then(context.engine.peers.resolvePeerByName(name: "foursquare", referrer: nil) |> mapToSignal { result -> Signal<EnginePeer.Id??, NoError> in
             switch result {
             case .progress: .never()
             case let .result(peer): .single(.some(peer?.id))

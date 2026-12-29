@@ -1,6 +1,4 @@
-import ChatMessageContent
 import PlatformServices
-import ChatCore
 import TelegramMedia; import OnDeviceSpeech
 import FoundationUtils
 import LoomCore
@@ -13,7 +11,6 @@ import Foundation; import InputTextView
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import Colors
 import UniqueGiftBackground
 
 enum ChatLoomDrawnWebpageMedia {
@@ -64,7 +61,7 @@ enum ChatLoomDrawnWebpageMedia {
         let color = layout.presentation.activity.main
         let text = whatThisLayout(color)
         let size = NSMakeSize(text.layoutSize.width + 6, text.layoutSize.height + 2)
-        let rect = CGRect(x: container.minX + line.frame.maxX + 5, y: container.minY + textOrigin.y + 1, width: size.width, height: size.height)
+        let rect = CGRect(x: container.minX + line.frame.width + 5, y: container.minY + textOrigin.y + 1, width: size.width, height: size.height)
         guard ChatLoomDrawnChrome.valid(rect),
               chrome.element(.rect("wpWhatThis", rect, color: color.withAlphaComponent(0.2), radius: rect.height / 2)) else { return false }
         guard chrome.add("wpw", text, at: rect.roundedCenter(text.layoutSize).origin) != nil else { return false }
@@ -592,7 +589,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
             fetchDisposable.set(automatic ? messageMediaFileInteractiveFetched(context: context, messageId: parent.id, messageReference: MessageReference(parent),
                                                                               file: video, userInitiated: false).start() : nil)
         }
-        statusDisposable.set((chatMessageFileStatus(context: context, message: parent, file: video) |> deliverOnMainQueue).start(next: { [weak self] status in
+        statusDisposable.set((chatMessageFileStatus(context: context, messageId: parent.id, file: video) |> deliverOnMainQueue).start(next: { [weak self] status in
             if case .Local = status {
                 self?.makePlayer(reference, context: context)
             }

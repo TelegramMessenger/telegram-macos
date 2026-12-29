@@ -4,15 +4,9 @@ import TelegramCore
 import SwiftSignalKit
 
 public struct HiddenChatsMainSession: Equatable {
-    public let peerId: PeerId
+    public let peerId: EnginePeer.Id
     public let start: Int32
     public var end: Int32
-
-    public init(peerId: PeerId, start: Int32, end: Int32) {
-        self.peerId = peerId
-        self.start = start
-        self.end = end
-    }
 
     public func contains(_ timestamp: Int32) -> Bool {
         return timestamp >= self.start && timestamp <= self.end
@@ -25,12 +19,12 @@ public struct HiddenChatsSettings: Codable, Equatable {
     public static let releasedLimit = 1024
     public static let mainMessageLimit = 2048
 
-    public var peerIds: [PeerId]
+    public var peerIds: [EnginePeer.Id]
     public var mainSessions: [HiddenChatsMainSession]
-    public var releasedPeerIds: [PeerId]
-    public var mainMessageIds: [MessageId]
+    public var releasedPeerIds: [EnginePeer.Id]
+    public var mainMessageIds: [EngineMessage.Id]
 
-    public init(peerIds: [PeerId], mainSessions: [HiddenChatsMainSession] = [], releasedPeerIds: [PeerId] = [], mainMessageIds: [MessageId] = []) {
+    public init(peerIds: [EnginePeer.Id], mainSessions: [HiddenChatsMainSession] = [], releasedPeerIds: [EnginePeer.Id] = [], mainMessageIds: [EngineMessage.Id] = []) {
         self.peerIds = peerIds
         self.mainSessions = mainSessions
         self.releasedPeerIds = releasedPeerIds
@@ -52,16 +46,16 @@ public struct HiddenChatsSettings: Codable, Equatable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let raw = try container.decodeIfPresent([Int64].self, forKey: .peerIds) ?? []
-        self.peerIds = raw.map { PeerId($0) }
+        self.peerIds = raw.map { EnginePeer.Id($0) }
         let sessionPeerIds = try container.decodeIfPresent([Int64].self, forKey: .sessionPeerIds) ?? []
         let sessionStarts = try container.decodeIfPresent([Int32].self, forKey: .sessionStarts) ?? []
         let sessionEnds = try container.decodeIfPresent([Int32].self, forKey: .sessionEnds) ?? []
         let count = min(sessionPeerIds.count, sessionStarts.count, sessionEnds.count)
-        self.mainSessions = (0 ..< count).map { HiddenChatsMainSession(peerId: PeerId(sessionPeerIds[$0]), start: sessionStarts[$0], end: sessionEnds[$0]) }
-        self.releasedPeerIds = (try container.decodeIfPresent([Int64].self, forKey: .releasedPeerIds) ?? []).map { PeerId($0) }
+        self.mainSessions = (0 ..< count).map { HiddenChatsMainSession(peerId: EnginePeer.Id(sessionPeerIds[$0]), start: sessionStarts[$0], end: sessionEnds[$0]) }
+        self.releasedPeerIds = (try container.decodeIfPresent([Int64].self, forKey: .releasedPeerIds) ?? []).map { EnginePeer.Id($0) }
         let messagePeerIds = try container.decodeIfPresent([Int64].self, forKey: .messagePeerIds) ?? []
         let messageIds = try container.decodeIfPresent([Int32].self, forKey: .messageIds) ?? []
-        self.mainMessageIds = zip(messagePeerIds, messageIds).map { MessageId(peerId: PeerId($0.0), namespace: Namespaces.Message.Cloud, id: $0.1) }
+        self.mainMessageIds = zip(messagePeerIds, messageIds).map { EngineMessage.Id(peerId: EnginePeer.Id($0.0), namespace: Namespaces.Message.Cloud, id: $0.1) }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -81,7 +75,7 @@ public struct HiddenChatsSettings: Codable, Equatable {
         }
     }
 
-    public func adding(_ peerIds: [PeerId]) -> HiddenChatsSettings {
+    public func adding(_ peerIds: [EnginePeer.Id]) -> HiddenChatsSettings {
         var result = self.peerIds
         for peerId in peerIds where !result.contains(peerId) {
             result.append(peerId)
@@ -90,12 +84,12 @@ public struct HiddenChatsSettings: Codable, Equatable {
         return HiddenChatsSettings(peerIds: result, mainSessions: self.mainSessions, releasedPeerIds: self.releasedPeerIds.filter { !added.contains($0) }, mainMessageIds: self.mainMessageIds)
     }
 
-    public func removing(_ peerIds: [PeerId]) -> HiddenChatsSettings {
+    public func removing(_ peerIds: [EnginePeer.Id]) -> HiddenChatsSettings {
         let removed = Set(peerIds)
         return HiddenChatsSettings(peerIds: self.peerIds.filter { !removed.contains($0) }, mainSessions: self.mainSessions.filter { !removed.contains($0.peerId) }, releasedPeerIds: self.releasedPeerIds, mainMessageIds: self.mainMessageIds.filter { !removed.contains($0.peerId) })
     }
 
-    public func recordingMainMessages(_ messageIds: [MessageId]) -> HiddenChatsSettings {
+    public func recordingMainMessages(_ messageIds: [EngineMessage.Id]) -> HiddenChatsSettings {
         let hidden = Set(self.peerIds)
         var known = Set(self.mainMessageIds)
         var result = self.mainMessageIds
@@ -109,7 +103,7 @@ public struct HiddenChatsSettings: Codable, Equatable {
         return HiddenChatsSettings(peerIds: self.peerIds, mainSessions: self.mainSessions, releasedPeerIds: self.releasedPeerIds, mainMessageIds: result)
     }
 
-    public func releasing(_ peerId: PeerId) -> HiddenChatsSettings {
+    public func releasing(_ peerId: EnginePeer.Id) -> HiddenChatsSettings {
         var updated = self.removing([peerId])
         if !updated.releasedPeerIds.contains(peerId) {
             updated.releasedPeerIds.append(peerId)
@@ -150,11 +144,6 @@ public struct HiddenChatsAccountEntry: Codable, Equatable {
     public let userId: Int64
     public let settings: HiddenChatsSettings
 
-    public init(userId: Int64, settings: HiddenChatsSettings) {
-        self.userId = userId
-        self.settings = settings
-    }
-
     private enum CodingKeys: String, CodingKey {
         case userId = "u"
         case settings = "s"
@@ -164,19 +153,15 @@ public struct HiddenChatsAccountEntry: Codable, Equatable {
 public struct HiddenChatsSharedData: Codable, Equatable {
     public var entries: [HiddenChatsAccountEntry]
 
-    public init(entries: [HiddenChatsAccountEntry]) {
-        self.entries = entries
-    }
-
     private enum CodingKeys: String, CodingKey {
         case entries = "e"
     }
 
-    public func settings(for userId: PeerId) -> HiddenChatsSettings {
+    public func settings(for userId: EnginePeer.Id) -> HiddenChatsSettings {
         return self.entries.first(where: { $0.userId == userId.toInt64() })?.settings ?? .empty
     }
 
-    public func updating(_ userId: PeerId, _ f: (HiddenChatsSettings) -> HiddenChatsSettings) -> HiddenChatsSharedData {
+    public func updating(_ userId: EnginePeer.Id, _ f: (HiddenChatsSettings) -> HiddenChatsSettings) -> HiddenChatsSharedData {
         var entries = self.entries.filter { $0.userId != userId.toInt64() }
         entries.append(HiddenChatsAccountEntry(userId: userId.toInt64(), settings: f(self.settings(for: userId))))
         return HiddenChatsSharedData(entries: entries)
@@ -235,7 +220,7 @@ public enum HiddenChatsStorage {
     private static let cachedSharedData = Atomic<HiddenChatsSharedData?>(value: nil)
     private static let cacheDisposable = MetaDisposable()
 
-    public static func cachedSettings(userId: PeerId) -> HiddenChatsSettings? {
+    public static func cachedSettings(userId: EnginePeer.Id) -> HiddenChatsSettings? {
         guard let shared = HiddenChatsStorage.cachedSharedData.with({ $0 }) else {
             return nil
         }
@@ -245,7 +230,7 @@ public enum HiddenChatsStorage {
         return shared.settings(for: userId)
     }
 
-    public static func sharedSettings(accountManager: AccountManager<TelegramAccountManagerTypes>, userId: PeerId) -> Signal<HiddenChatsSettings, NoError> {
+    public static func sharedSettings(accountManager: AccountManager<TelegramAccountManagerTypes>, userId: EnginePeer.Id) -> Signal<HiddenChatsSettings, NoError> {
         return accountManager.sharedData(keys: [HiddenChatsStorage.key])
         |> map { view -> HiddenChatsSettings in
             return (view.entries[HiddenChatsStorage.key]?.get(HiddenChatsSharedData.self) ?? HiddenChatsSharedData(entries: [])).settings(for: userId)
@@ -253,7 +238,7 @@ public enum HiddenChatsStorage {
         |> distinctUntilChanged
     }
 
-    public static func settings(postbox: Postbox, userId: PeerId) -> Signal<HiddenChatsSettings, NoError> {
+    public static func settings(postbox: Postbox, userId: EnginePeer.Id) -> Signal<HiddenChatsSettings, NoError> {
         guard let accountManager = HiddenChatsStorage.accountManager else {
             return HiddenChatsStorage.postboxSettings(postbox: postbox)
         }
@@ -263,7 +248,7 @@ public enum HiddenChatsStorage {
         }
     }
 
-    public static func update(postbox: Postbox, userId: PeerId, _ f: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) -> Signal<Never, NoError> {
+    public static func update(postbox: Postbox, userId: EnginePeer.Id, _ f: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) -> Signal<Never, NoError> {
         guard let accountManager = HiddenChatsStorage.accountManager else {
             return HiddenChatsStorage.updatePostbox(postbox: postbox, f)
         }
@@ -276,7 +261,7 @@ public enum HiddenChatsStorage {
         |> ignoreValues
     }
 
-    private static func migrate(postbox: Postbox, userId: PeerId, accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<Void, NoError> {
+    private static func migrate(postbox: Postbox, userId: EnginePeer.Id, accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<Void, NoError> {
         return postbox.transaction { transaction -> HiddenChatsSettings? in
             return transaction.getPreferencesEntry(key: HiddenChatsStorage.key)?.get(HiddenChatsSettings.self)
         }

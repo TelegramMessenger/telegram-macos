@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 
 final class NewsRecommendationVisit {
@@ -58,7 +57,7 @@ final class NewsRecommendationVisit {
         }
     }
 
-    func attribution(for messageId: MessageId) -> EngineFeedAttribution? {
+    func attribution(for messageId: EngineMessage.Id) -> EngineFeedAttribution? {
         guard !self.ended, let recommendation, messageId.peerId == recommendation.messageId.peerId else { return nil }
         return EngineFeedAttribution(
             recommendation: recommendation,

@@ -74,7 +74,7 @@ func stopRecording() {
 }
 
 func askToReplace(text, holderTitle, title) {
-    ui.confirm("replaceConfirmed", l10n("ShortcutsController.Conflict.Title"), l10n("ShortcutsController.Conflict.ReplaceText", catalog.label(text), holderTitle, title), l10n("ShortcutsController.Conflict.Replace"), false)
+    ui.confirm("replaceConfirmed", l10n("ShortcutsController.Conflict.Title"), l10n("ShortcutsController.Conflict.ReplaceText", catalog.label(text), holderTitle, title), l10n("RichTextEditor.Replace"), false)
 }
 
 func assign(id, key, overrides, custom) {
@@ -108,7 +108,7 @@ func requestKey(id, text) {
     } else if canSwap(action, actions, custom) {
         let other = first(actions)
         conflict = ["id": id, "other": other.id, "key": text]
-        ui.choose("conflictChosen", l10n("ShortcutsController.Conflict.Text", catalog.label(text), l10n(other.title)), l10n("ShortcutsController.Conflict.Swap"), l10n("ShortcutsController.Conflict.Title"), l10n("ShortcutsController.Conflict.Replace"))
+        ui.choose("conflictChosen", l10n("ShortcutsController.Conflict.Text", catalog.label(text), l10n(other.title)), l10n("ShortcutsController.Conflict.Swap"), l10n("ShortcutsController.Conflict.Title"), l10n("RichTextEditor.Replace"))
     } else {
         let titles = map(actions, a => l10n(a.title)) + map(custom, c => commandTitle(c.command))
         conflict = ["id": id, "key": text, "actions": actions, "custom": custom]
@@ -129,7 +129,7 @@ on open(id) {
     let action = actionById(id)
     if id == "reset_all" {
         stopRecording()
-        ui.confirm("resetAllConfirmed", l10n("ShortcutsController.ResetAll.Title"), l10n("ShortcutsController.ResetAll.Text"), l10n("ShortcutsController.ResetAll.Button"), true)
+        ui.confirm("resetAllConfirmed", l10n("ShortcutsController.ResetAll.Title"), l10n("ShortcutsController.ResetAll.Text"), l10n("NetworkUsage.ResetConfirm.Ok"), true)
     } else if id == "add_shortcut" {
         stopRecording()
         picking = !picking
@@ -157,7 +157,7 @@ on open(id) {
 on menu(id) {
     let action = actionById(id)
     if startsWith(id, "custom:") {
-        ui.menu("rowMenu", [["title": l10n("ShortcutsController.Remove"), "id": id]])
+        ui.menu("rowMenu", [["title": l10n("Modal.Remove"), "id": id]])
     } else if action != nil && action.editable && isChanged(action) {
         ui.menu("rowMenu", [["title": l10n("ShortcutsController.ResetToDefault"), "id": id]])
     }
@@ -264,7 +264,7 @@ component ShortcutValue(action, keys, changed, isRecording) {
     if isRecording {
         ListRowTitle(text: l10n("ShortcutsController.Recording"), role: .accent).id("value:" + action.id)
     } else if count(keys) == 0 {
-        Label(l10n("ShortcutsController.NotSet"), role: .rowValue).padding(bottom: 1).id("value:" + action.id)
+        Label(l10n("AIConversation.ProfileController.None"), role: .rowValue).padding(bottom: 1).id("value:" + action.id)
     } else {
         let syntax = action.syntax ?? ""
         ListRowTitle(text: catalog.labels(keys) + (syntax == "" ? "" : " / " + syntax), role: changed ? "accent" : "secondary").id("value:" + action.id)
@@ -281,7 +281,7 @@ component ShortcutRow(action, keys, changed, isRecording, rowNotice) {
         }
         Spacer()
         if changed && !isRecording {
-            Label(text: l10n("ShortcutsController.Reset"), role: .caption, tone: .accent).padding(trailing: 10).onTap { reset(action.id) }.id("reset:" + action.id)
+            Label(text: l10n("NetworkUsage.ResetConfirm.Ok"), role: .caption, tone: .accent).padding(trailing: 10).onTap { reset(action.id) }.id("reset:" + action.id)
         }
         if !action.editable {
             Icon(name: "theme:Icon_EmojiLock:text").padding(trailing: 6).accessibility(l10n("ShortcutsController.Fixed"), role: "image").id("fixed:" + action.id)
@@ -300,7 +300,7 @@ component CustomRow(entry, isRecording, rowNotice) {
         }
         Spacer()
         if !isRecording {
-            Label(text: l10n("ShortcutsController.Remove"), role: .caption, tone: .destructive).padding(trailing: 10).onTap { removeCustom(entry.command) }.id("remove:" + entry.command)
+            Label(text: l10n("Modal.Remove"), role: .caption, tone: .destructive).padding(trailing: 10).onTap { removeCustom(entry.command) }.id("remove:" + entry.command)
         }
         if isRecording {
             ListRowTitle(text: l10n("ShortcutsController.Recording"), role: .accent).id("value:" + entry.command)

@@ -128,6 +128,8 @@ test "Composer buttons pick their theme icons from the chat state" {
     expect(fieldButtonIcon("entertainments", ["emoji": false]) == "icon.chatEntertainmentSticker")
     expect(fieldButtonIcon("keyboard", ["keyboardClosed": true]) == "icon.chatDisabledReplyMarkup")
     expect(fieldButtonIcon("keyboard", ["keyboardClosed": false]) == "icon.chatActiveReplyMarkup")
+    expect(fieldButtonData("keyboard", [0, 0, 40, 40], true, ["keyboardClosed": true]).facts.keyboardClosed)
+    expect(!fieldButtonData("keyboard", [0, 0, 40, 40], true, ["keyboardClosed": false]).facts.keyboardClosed)
     expect(fieldButtonIcon("mute", ["muted": true]) == "icon.inputChannelUnmute")
     expect(fieldButtonIcon("mute", ["muted": false]) == "icon.inputChannelMute")
     expect(fieldButtonIcon("scheduled", [:]) == "icon.chatInputScheduled")

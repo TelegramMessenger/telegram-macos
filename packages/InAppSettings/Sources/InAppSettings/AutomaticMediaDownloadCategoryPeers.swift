@@ -1,5 +1,4 @@
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -79,10 +78,10 @@ extension AutomaticMediaDownloadSettings {
     }
 }
 
-public func updateMediaDownloadSettingsInteractively(postbox: Postbox, _ f: @escaping (AutomaticMediaDownloadSettings) -> AutomaticMediaDownloadSettings) -> Signal<Void, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings, default: .defaultSettings, f)
+public func updateMediaDownloadSettingsInteractively(engine: TelegramEngine, _ f: @escaping (AutomaticMediaDownloadSettings) -> AutomaticMediaDownloadSettings) -> Signal<Void, NoError> {
+    return engine.preferences.update(id: ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings) { EnginePreferencesEntry(f($0?.get(AutomaticMediaDownloadSettings.self) ?? .defaultSettings)) } |> map { _ -> Void in } |> then(.single(()))
 }
 
-public func automaticDownloadSettings(postbox: Postbox) -> Signal<AutomaticMediaDownloadSettings, NoError> {
-    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings, default: AutomaticMediaDownloadSettings.defaultSettings)
+public func automaticDownloadSettings(engine: TelegramEngine) -> Signal<AutomaticMediaDownloadSettings, NoError> {
+    return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings)) |> map { $0?.get(AutomaticMediaDownloadSettings.self) ?? AutomaticMediaDownloadSettings.defaultSettings }
 }

@@ -1,5 +1,4 @@
 import LoomUI; import FoundationUtils
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
@@ -19,25 +18,26 @@ extension ChatController {
     }
 
     func openSavedDirectory() -> Bool {
-        guard LoomSkinHost.presents("peerinfo.root"), let peerView = currentPeerView,
+        guard LoomSkinHost.presents("peerinfo.root"), currentPeerView != nil,
               let page = LoomScreens.controller("forum.sidebar", context: context, state: ["directory": true]) as? LoomScreenController,
               let session = page.pageSession as? ForumSidebarSession<Context> else { return false }
         savedDirectory = session
-        populate(session, chatInteraction.presentation, .savedMessages, peerView)
+        populate(session, chatInteraction.presentation, .savedMessages)
         return LoomSkinHost.present("peerinfo.root", controller: page, in: context.window)
     }
 
     func updateForumSidebar(_ value: ChatPresentationInterfaceState) {
-        guard let peerView = currentPeerView else { forumSidebarController = nil; return }
-        if let savedDirectory { populate(savedDirectory, value, .savedMessages, peerView) }
+        guard currentPeerView != nil else { forumSidebarController = nil; return }
+        if let savedDirectory { populate(savedDirectory, value, .savedMessages) }
         guard let kind = chatSidebarKind(value),
               let page = forumSidebarController ?? (LoomScreens.controller("forum.sidebar", context: context) as? LoomScreenController),
               let sidebar = page.pageSession as? ForumSidebarSession<Context> else { forumSidebarController = nil; return }
         forumSidebarController = page
-        populate(sidebar, value, kind, peerView)
+        populate(sidebar, value, kind)
     }
 
-    private func populate(_ sidebar: ForumSidebarSession<Context>, _ value: ChatPresentationInterfaceState, _ kind: ChatSidebarKind, _ peerView: PeerView) {
+    private func populate(_ sidebar: ForumSidebarSession<Context>, _ value: ChatPresentationInterfaceState, _ kind: ChatSidebarKind) {
+        guard let peerView = currentPeerView else { return }
         var peers = peerView.peers.mapValues(EnginePeer.init)
         if let accountPeer = value.accountPeer { peers[accountPeer.id] = EnginePeer(accountPeer) }
         let parent = EngineRenderedPeer(peerId: value.chatLocation.peerId, peers: peers, associatedMedia: [:])
@@ -45,7 +45,7 @@ extension ChatController {
         sidebar.update(owner: self, items: value.monoforumTopics, selected: value.chatLocation.threadId, title: title, kind: kind, parent: parent)
     }
 
-    func selectSidebarChat(threadId: Int64?, messageId: MessageId?) {
+    func selectSidebarChat(threadId: Int64?, messageId: EngineMessage.Id?) {
         guard context.bindings.rootNavigation().controller === self.page else { return }
         cancel(.sidebarFocus)
         if chatLocation.threadId == threadId {

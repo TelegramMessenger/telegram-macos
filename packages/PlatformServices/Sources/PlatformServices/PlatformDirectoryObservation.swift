@@ -13,7 +13,7 @@ import Musl
 #endif
 
 public extension PlatformRegularFiles {
-    func observeDirectory(_ path: String, includingItself: Bool = false, includingLinuxFileWrites: Bool = false, queue: DispatchQueue, _ changed: @escaping (_ isGone: Bool) -> Void) -> PlatformObservation? {
+    func observeDirectory(_ path: String, includingItself: Bool = false, includingFileWrites: Bool = false, queue: DispatchQueue, _ changed: @escaping (_ isGone: Bool) -> Void) -> PlatformObservation? {
         #if canImport(Darwin)
         let descriptor = open(path, O_EVTONLY)
         guard descriptor >= 0 else { return nil }
@@ -23,9 +23,9 @@ public extension PlatformRegularFiles {
         let descriptor = inotify_init1(Int32(IN_NONBLOCK | IN_CLOEXEC))
         guard descriptor >= 0 else { return nil }
         let entries = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO, itself = IN_DELETE_SELF | IN_MOVE_SELF
-        let name = Array((path as NSString).lastPathComponent.utf8)
-        let parent = includingItself ? inotify_add_watch(descriptor, (path as NSString).deletingLastPathComponent, UInt32(IN_ONLYDIR | IN_DELETE)) : -1
-        let directory = inotify_add_watch(descriptor, path, UInt32(IN_ONLYDIR | entries | (includingItself ? itself : 0) | (includingLinuxFileWrites ? IN_CLOSE_WRITE : 0)))
+        let name = Array(path.pathWithSingleSlashes.lastPathComponent.utf8)
+        let parent = includingItself ? inotify_add_watch(descriptor, path.pathWithSingleSlashes.deletingLastPathComponent, UInt32(IN_ONLYDIR | IN_DELETE)) : -1
+        let directory = inotify_add_watch(descriptor, path, UInt32(IN_ONLYDIR | entries | (includingItself ? itself : 0) | (includingFileWrites ? IN_CLOSE_WRITE : 0)))
         guard directory >= 0 else {
             close(descriptor)
             return nil
@@ -49,7 +49,7 @@ public extension PlatformRegularFiles {
             if isChanged || isGone && includingItself { changed(isGone) }
         }
         #elseif os(Windows)
-        guard let watch = DirectoryWatch(path, includingItself: includingItself, queue: queue, changed) else { return nil }
+        guard let watch = DirectoryWatch(path, includingItself: includingItself, includingFileWrites: includingFileWrites, queue: queue, changed) else { return nil }
         return PlatformBlockObservation { watch.stop() }
         #else
         return nil
@@ -70,12 +70,12 @@ private final class DirectoryWatch {
     private var isStopped = false, pending: Bool?
     private var directory: HANDLE?, entries: HANDLE?, parent: HANDLE?, place: [WCHAR] = [], hadEntries = false
 
-    init?(_ path: String, includingItself: Bool, queue: DispatchQueue, _ changed: @escaping (Bool) -> Void) {
+    init?(_ path: String, includingItself: Bool, includingFileWrites: Bool, queue: DispatchQueue, _ changed: @escaping (Bool) -> Void) {
         guard !path.utf8.contains(0), let stopped = CreateEventW(nil, true, false, nil) else { return nil }
         (self.stopped, self.includingItself, self.queue, self.changed) = (stopped, includingItself, queue, changed)
         directory = Self.opened(CreateFileW(nativePath(path), DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
                                             nil, DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil))
-        entries = Self.watch(nativePath(path), FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME)
+        entries = Self.watch(nativePath(path), FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | (includingFileWrites ? FILE_NOTIFY_CHANGE_LAST_WRITE : 0))
         guard directory != nil, entries != nil, !isRemoved, Self.slots.wait(timeout: .now()) == .success else { return nil }
         lookAround()
         DispatchQueue(label: "DirectoryWatch").async { [self] in

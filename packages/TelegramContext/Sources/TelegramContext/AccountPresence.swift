@@ -9,18 +9,48 @@ public final class AccountPresence {
         let observe: (PlatformWorkspaceEvent, @escaping () -> Void) -> PlatformObservation
 
         static let current = Device(isInUse: {
-            let application = Platform.current.application
-            return application.isActive && application.isRunning && !application.isHidden && Platform.current.workspace.isScreenLocked != true
-        }, idleTime: { Platform.current.input.idleTime }, changes: Signal { subscriber in
-            let center = NotificationCenter.default, events: [PlatformApplicationEvent] = [.didBecomeActive, .didResignActive, .didHide]
-            let observers = events.map { center.addObserver(forName: Platform.current.application.notification($0), object: nil, queue: nil) { _ in subscriber.putNext(()) } }
-            let timer = SwiftSignalKit.Timer(timeout: 5, repeat: true, completion: { subscriber.putNext(()) }, queue: .mainQueue())
-            timer.start()
-            return ActionDisposable {
-                observers.forEach(center.removeObserver)
-                timer.invalidate()
+            let app = Platform.current.application
+            return app.isActive && app.isRunning && !app.isHidden && app.isVisible && Platform.current.workspace.isScreenLocked != true
+        }, idleTime: { Platform.current.input.idleTime }, changes: Self.changes(), observe: { Platform.current.workspace.observe($0, $1) })
+
+        static func changes(center: NotificationCenter = .default, interval: Double = 5,
+                            isActive: @escaping () -> Bool = {
+                                let app = Platform.current.application
+                                return app.isActive && !app.isHidden && app.isVisible
+                            },
+                            names: [Notification.Name]? = nil) -> Signal<Void, NoError> {
+            Signal { subscriber in
+                let observed = names ?? [PlatformApplicationEvent.didBecomeActive, .didResignActive, .didHide, .didUnhide, .didChangeOcclusionState, .windowDidMiniaturize, .windowDidDeminiaturize].map(Platform.current.application.notification)
+                var timer: SwiftSignalKit.Timer?, disposed = false
+                let sync = {
+                    guard !disposed else { return }
+                    let active = isActive()
+                    if active, timer == nil {
+                        let created = SwiftSignalKit.Timer(timeout: interval, repeat: true, completion: { subscriber.putNext(()) }, queue: .mainQueue())
+                        timer = created
+                        created.start()
+                    } else if !active, let running = timer {
+                        running.invalidate()
+                        timer = nil
+                    }
+                }
+                let observation = center.observe(observed) {
+                    Queue.mainQueue().async {
+                        sync()
+                        if !disposed { subscriber.putNext(()) }
+                    }
+                }
+                Queue.mainQueue().async(sync)
+                return ActionDisposable {
+                    observation.cancel()
+                    Queue.mainQueue().async {
+                        disposed = true
+                        timer?.invalidate()
+                        timer = nil
+                    }
+                }
             }
-        }, observe: { Platform.current.workspace.observe($0, $1) })
+        }
     }
 
     private let device: Device, isLocked: () -> Bool

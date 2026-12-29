@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from threading import Barrier
@@ -53,7 +54,12 @@ def window_fixture(root):
     return {"WINDOW": window, "WINDOW_WITH_APP": manifest}
 
 
-def cargo_outputs(folder, run=lambda *_, **__: None):
+def write_helper(program, content=b"helper fixture"):
+    program.write_bytes(content)
+    program.chmod(0o755)
+
+
+def cargo_outputs(folder, run=lambda *_, **__: None, *, webkit=b"webkit fixture"):
     def command(*args, **options):
         result = run(*args, **options)
         if args[:2] == ("cargo", "-vV"):
@@ -62,21 +68,127 @@ def cargo_outputs(folder, run=lambda *_, **__: None):
             target = args[args.index("--target") + 1]
             program = options["cwd"] / "target" / target / "release" / "loom-webkit"
             program.parent.mkdir(parents=True, exist_ok=True)
-            program.touch()
-            program.chmod(0o755)
+            write_helper(program, webkit)
         if "--message-format=json-render-diagnostics" not in args:
             return result
         if args[:2] == ("cargo", "build"):
-            manifest, name = options["cwd"] / "Cargo.toml", "libclient_native.a"
+            manifest, name = options["cwd"] / "Cargo.toml", "client_native.lib" if build.SYSTEM == "Windows" else "libclient_native.a"
         elif args[:2] == ("cargo", "rustc"):
-            manifest, name = args[args.index("--manifest-path") + 1], "libloom_gpui.so"
+            manifest = args[args.index("--manifest-path") + 1]
+            name = {"Linux": "libloom_gpui.so", "Darwin": "libloom_gpui.dylib", "Windows": "loom_gpui.dll"}[build.SYSTEM]
         else:
             raise AssertionError(args)
         folder.mkdir(parents=True, exist_ok=True)
         library = folder / name
         library.touch(exist_ok=True)
+        if name == "loom_gpui.dll":
+            (folder / "loom_gpui.dll.lib").write_bytes(b"gpui")
         return json.dumps({"reason": "compiler-artifact", "manifest_path": str(manifest), "filenames": [str(library)]})
     return command
+
+
+def concurrent_helpers(scene, role):
+    scene = Path(scene)
+    ready, products = scene / "scratch/helpers", scene / "products"
+    output = scene / role
+
+    def run(*command, **_):
+        assert command[:2] == ("swift", "build")
+        (scene / f"{role}-build").touch()
+        wait_for(scene / "release")
+
+    def announce(*args, **kwargs):
+        if args and str(args[0]).startswith("Waiting for the helper cache"):
+            (scene / f"{role}-waiting").touch()
+        print(*args, **kwargs)
+
+    with patch.multiple(build, HELPERS={"Fixture": ["Service"]}, SYSTEM="Linux", PROGRAM=str,
+                        GRAMMARS=scene / "grammars.dat", build_ffmpeg=lambda *_: None,
+                        fingerprints=lambda *_: {("Fixture", "Service"): "same-sources"},
+                        products=lambda *_, **__: products, forget_older=lambda *_: None, run=run), patch.object(build, "print", announce, create=True):
+        build.build_helpers(output, 1, ready, libraries=())
+
+
+def wait_for(*paths):
+    deadline = time.monotonic() + 10
+    while not any(path.exists() for path in paths):
+        if time.monotonic() >= deadline:
+            raise TimeoutError(paths)
+        time.sleep(0.01)
+
+
+class HelperCacheLockTests(unittest.TestCase):
+    def test_two_processes_publish_the_same_cache_only_once(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            scene = Path(scratch)
+            for name in ("first", "second", "products"):
+                (scene / name).mkdir()
+            write_helper(scene / "products/Service")
+            (scene / "grammars.dat").write_bytes(b"grammar fixture")
+            command = [sys.executable, "-B", "-c", "import sys; from test_build import concurrent_helpers; concurrent_helpers(*sys.argv[1:])", str(scene)]
+            processes = []
+
+            def start(name):
+                process = subprocess.Popen([*command, name], cwd=Path(__file__).parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                processes.append(process)
+                return process
+
+            try:
+                first = start("first")
+                wait_for(scene / "first-build")
+                second = start("second")
+                wait_for(scene / "second-build", scene / "second-waiting")
+                (scene / "release").touch()
+                for process in (first, second):
+                    log, _ = process.communicate(timeout=10)
+                    self.assertEqual(process.returncode, 0, log)
+                self.assertFalse((scene / "second-build").exists(), "the second process should use the published helper")
+                self.assertIn("Waiting for the helper cache", log)
+                for name in ("first", "second"):
+                    self.assertEqual((scene / name / "Service").read_bytes(), b"helper fixture")
+                self.assertEqual(stamp.saved(scene / "scratch/helpers/Service"), ["same-sources"])
+            finally:
+                (scene / "release").touch()
+                for process in processes:
+                    if process.poll() is None:
+                        process.kill()
+                    process.communicate()
+
+    def test_a_failed_transaction_releases_its_lock_and_other_caches_are_independent(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            ready = Path(scratch) / "helpers"
+            command = [sys.executable, "-B", "-c", """import sys
+from pathlib import Path
+from build import helper_cache_lock
+with helper_cache_lock(Path(sys.argv[1])):
+    print("acquired")"""]
+
+            def acquired(path):
+                result = subprocess.run([*command, str(path)], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=5, check=True)
+                self.assertEqual(result.stdout.strip(), "acquired")
+
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                with build.helper_cache_lock(ready):
+                    acquired(Path(scratch) / "other helpers")
+                    raise RuntimeError("interrupted")
+            acquired(ready)
+
+    def test_windows_lock_waits_on_contention_and_unlocks_after_use(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            ready = Path(scratch) / "helpers"
+            native = Mock(LK_NBLCK=2, LK_UNLCK=0)
+            native.locking.side_effect = [OSError(build.errno.EACCES, "locked"), None, None]
+            with patch.object(build.os, "name", "nt"), patch.dict(sys.modules, {"msvcrt": native}), patch.object(build.time, "sleep") as sleep:
+                with build.helper_cache_lock(ready):
+                    self.assertEqual(native.locking.call_count, 2)
+                self.assertEqual([call.args[1:] for call in native.locking.call_args_list], [(2, 1), (2, 1), (0, 1)])
+                sleep.assert_called_once()
+                native.locking.reset_mock()
+                native.locking.side_effect = OSError(build.errno.EIO, "bad file")
+                with self.assertRaisesRegex(OSError, "bad file"):
+                    with build.helper_cache_lock(ready):
+                        self.fail("an unexpected lock error must not be swallowed")
+                self.assertEqual(native.locking.call_count, 1)
 
 
 class BuildTests(unittest.TestCase):
@@ -125,6 +237,8 @@ class BuildTests(unittest.TestCase):
             source = folder / target["path"]
             resources = sorted(source.glob("*.txt"))
             target["sources"] = [str(file.relative_to(source)) for file in source.rglob("*.swift")]
+            if (source / "code.c").exists():
+                target.update(module_type="ClangTarget", sources=["code.c"])
             if resources:
                 target["resources"] = [{"path": str(resource)} for resource in resources]
         return answer
@@ -263,6 +377,52 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.helpers(), [])
         (self.root / local).unlink()
         self.assertEqual(self.helpers(), ["FilmService"])
+
+    def test_an_ignored_header_counts_only_for_helpers_linking_its_clang_target(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        (target / "code.swift").rename(target / "code.c")
+        header = target / "build/private/Local Value.hpp"
+        self.helpers()
+        self.write(header, "one")
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.write(header.with_suffix(".log"), "ignored")
+        self.write("packages/Loom/Sources/Bytes/build/Local.h", "Swift target")
+        self.assertEqual(self.helpers(), [])
+        self.write(header, "two")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        moved = header.rename(header.with_suffix(".h"))
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.git("add", "-f", "--", str(moved))
+        self.assertEqual(self.helpers(), [])
+        moved.unlink()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.check()
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_clang_header_link_tracks_its_contents_and_lost_destination(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        (target / "code.swift").rename(target / "code.c")
+        source = target.parent.parent / "Shared.h"
+        self.write(source, "one")
+        link = target / "include/Value.h"
+        link.parent.mkdir()
+        link.symlink_to("../../../Shared.h")
+        (target / "Alias.h").symlink_to("include", target_is_directory=True)
+        self.git("add", str(link))
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        native = stamp.contents(target)
+        self.write(source, "two")
+        self.assertEqual(stamp.contents(target), native)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.check()
+        source.unlink()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
 
     @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
     def test_a_compiled_symlink_tracks_its_source_contents(self):
@@ -437,6 +597,60 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(build.fingerprints()[folder, "Probe"], one)
             self.assertTrue(one)
 
+    def test_a_versioned_manifest_counts_only_when_swiftpm_selects_it(self):
+        self.version = "Apple Swift version 6.4.4 (swiftlang-6.4.4)"
+        self.helpers()
+        package = self.root / "packages/Films"
+        for suffix in ("6", "6.4", "6.4.4"):
+            (package / f"Package@swift-{suffix}.swift").write_text("one")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+        for name in ("Package.swift", "Package@swift-6.swift", "Package@swift-6.4.swift", "Package@swift-6.4.3.swift"):
+            (package / name).write_text("other")
+        self.check()
+        self.assertEqual(self.helpers(), [])
+        selected = package / "Package@swift-6.4.4.swift"
+        selected.write_text("two")
+        self.assertEqual(self.helpers(), ["FilmService"])
+        selected.unlink()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
+
+    def test_a_linked_package_uses_its_own_manifest_and_environment(self):
+        self.version = "Swift version 6.4.4 (swift-6.4.4-RELEASE)"
+        self.helpers()
+        self.write("packages/Screens/Package@swift-6.swift", "unused")
+        self.assertEqual(self.helpers(), [])
+        self.write("packages/Loom/Package@swift-6.swift", 'let value = Context.environment["HELPER_TEST_VALUE"]')
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        with patch.dict(os.environ, HELPER_TEST_VALUE="changed"):
+            self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+            self.assertEqual(self.helpers(), [])
+
+    def test_an_unknown_compiler_version_prevents_reuse_only_where_the_manifest_is_ambiguous(self):
+        self.version = "development snapshot"
+        self.write("packages/Films/Package@swift-6.swift", "settings")
+        self.helpers()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_linked_manifest_tracks_the_file_behind_it(self):
+        manifest = self.root / "packages/Films/Package.swift"
+        source = manifest.with_name("Shared.swift")
+        manifest.rename(source)
+        manifest.symlink_to(source.name)
+        self.git("add", "packages/Films")
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        source.write_text("new settings")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
+
     def test_manifests_libraries_flags_and_the_compiler_count(self):
         self.helpers()
         self.library("two")
@@ -458,9 +672,17 @@ class BuildTests(unittest.TestCase):
             self.helpers()
         self.assertEqual(set(asked), {(build.CALL_ENGINE / build.architecture() / "lib").as_posix()})
 
+    def test_an_empty_webkit_build_does_not_replace_the_installed_helper(self):
+        installed = self.output / "loom-webkit"
+        write_helper(installed, b"installed")
+        with patch.object(build, "run", cargo_outputs(self.output, webkit=b"")), self.assertRaisesRegex(SystemExit, "loom-webkit"):
+            build.build_webkit(self.output, 1)
+        self.assertFalse(installed.is_symlink())
+        self.assertEqual(installed.read_bytes(), b"installed")
+
     def test_helper_is_relinked_only_when_the_app_rust_bridge_is_newer(self):
         program = self.output / build.PROGRAM("PhotoService")
-        program.touch(0o755)
+        write_helper(program)
         bridge = self.root / "rust/app/build" / stamp.NAME
         self.write("rust/app/build/" + stamp.NAME, "one")
         newer = int(program.stat().st_mtime) + 10
@@ -499,6 +721,29 @@ class BuildTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "older: FilmService[.] Run build.py once without it"):
             self.check()
 
+    def test_only_app_holds_the_helper_lock_from_validation_to_placement(self):
+        events = []
+
+        @contextlib.contextmanager
+        def lock(ready):
+            self.assertEqual(ready, self.ready)
+            events.append("lock")
+            try:
+                yield
+            finally:
+                events.append("unlock")
+
+        def step(name):
+            def call(*_, **__):
+                self.assertEqual(events[0], "lock")
+                self.assertNotIn("unlock", events)
+                events.append(name)
+            return call
+
+        with patch.multiple(build, helper_cache_lock=lock, check_helpers=step("check"), place_helpers=step("place")):
+            self.build_program("--only-app")
+        self.assertEqual(events, ["lock", "check", "place", "unlock"])
+
     @patch.dict(os.environ)
     def test_only_app_rejects_helpers_if_the_call_engine_changed_during_the_build(self):
         calls = self.root / "core-xprojects/calls/build"
@@ -508,7 +753,6 @@ class BuildTests(unittest.TestCase):
         self.write(active / stamp.NAME, "libraries\nengine-a\n")
         self.write(active / "SHA256SUMS", "sums")
         self.write(other / stamp.NAME, "other")
-        self.write("lib/loom_gpui.dll.lib", "gpui")
         arguments = ["build.py", "--only-app", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent)]
 
         def start(change, expected, early=False):
@@ -616,7 +860,6 @@ class BuildTests(unittest.TestCase):
 
     def build_program(self, *options):
         arguments = ["build.py", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent), *options]
-        self.write("lib/loom_gpui.dll.lib", "gpui")
         self.built.clear()
         build.tracked.cache_clear()
         helper = build.run
@@ -633,7 +876,7 @@ class BuildTests(unittest.TestCase):
                 patch.multiple(build, run=cargo_outputs(self.ready.parent, run), call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
                                app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
                                build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
-                               build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda _: [],
+                               build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda *_: [],
                                inputs=lambda *_: "same", native_builds=lambda _: []):
             build.main()
         return self.built
@@ -738,6 +981,54 @@ class BuildTests(unittest.TestCase):
     def test_an_unchanged_windows_app_still_needs_the_ready_helpers(self):
         self.shared_windows_build()
         self.check_ready_programs()
+
+    def test_windows_empty_cached_helper_does_not_replace_a_working_copy(self):
+        self.shared_windows_build()
+        self.build_program()
+        installed = self.output / "FilmService.exe"
+        cached = self.ready / "FilmService/FilmService.exe"
+        before = installed.read_bytes()
+        cached.write_bytes(b"")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        self.assertEqual(installed.read_bytes(), before)
+        self.assertEqual(self.build_program(), ["cargo", "FilmService"])
+        self.assertTrue(cached.stat().st_size)
+        self.assertEqual(installed.read_bytes(), cached.read_bytes())
+        self.assertEqual(self.build_program("--only-app"), [])
+
+    def test_windows_empty_installed_helper_is_restored_even_on_a_record_hit(self):
+        self.shared_windows_build()
+        installed = self.output / "FilmService.exe"
+        before = installed.read_bytes()
+        installed.write_bytes(b"")
+        with patch.object(build.unchanged, "program", return_value=str(self.output / "Telegram.exe")):
+            self.assertEqual(self.build_program("--only-app"), ["cargo"])
+            self.assertEqual(installed.read_bytes(), before)
+            self.assertEqual(self.build_program("--only-app"), [])
+
+    def test_windows_empty_build_product_is_neither_reused_nor_published(self):
+        self.shared_windows_build()
+        product = self.root / "shared/bin/FilmService.exe"
+        cached = self.ready / "FilmService/FilmService.exe"
+        installed = self.output / "FilmService.exe"
+        before = installed.read_bytes()
+        self.write("packages/Films/Sources/FilmService/code.swift", "changed")
+        product.write_bytes(b"")
+        run = build.run
+
+        def empty_build(*command, **options):
+            if "--product" in command:
+                self.assertFalse(product.exists())
+                product.touch()
+                return
+            return run(*command, **options)
+
+        with patch.object(build, "run", empty_build), self.assertRaisesRegex(SystemExit, "FilmService.exe"):
+            self.helpers()
+        self.assertEqual(cached.read_bytes(), before)
+        self.assertEqual(installed.read_bytes(), before)
 
     def test_a_helper_without_a_fingerprint_keeps_the_app_from_skipping_the_next_build(self):
         (self.root / "core-xprojects/films/build/x64/stamp").unlink()
@@ -951,6 +1242,24 @@ class BuildTests(unittest.TestCase):
             self.assertFalse((self.output / file.parent).is_symlink())
             self.assertEqual(len(list(self.ready.rglob(file.parent.name))), 1)
         self.assertEqual(self.helpers(), [])
+
+    def test_windows_reuses_swift_runtime_but_repairs_same_size_edits(self):
+        import package
+
+        self.write("runtime/swiftCore.dll", "core")
+        self.write("runtime/Foundation.dll", "data")
+        target = self.output / "Foundation.dll"
+        with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "swift_target", return_value=("x64", [self.root / "runtime"])), patch.object(package, "architecture_of", return_value="x64"):
+            build.copy_swift_runtime(self.output)
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.copy_swift_runtime(self.output)
+                copy.assert_not_called()
+                before = target.stat()
+                target.write_bytes(b"edit")
+                os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
+                build.copy_swift_runtime(self.output)
+                copy.assert_called_once()
+            self.assertEqual(target.read_bytes(), b"data")
 
     def test_windows_skips_identical_bundle_files_but_repairs_same_size_edits(self):
         self.shared_windows_build()
@@ -1460,14 +1769,16 @@ class CallPreflightTests(unittest.TestCase):
 
     def test_a_matching_library_passes_the_preflight_and_the_build_begins(self):
         self.library(build.architecture(), "call_engine.dll")
+        self.calls_manifest(build.architecture(), "call_engine.dll")
         self.avutil()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [self.jobs])
 
     def test_libraries_of_both_architectures_pass_when_the_selected_one_is_there(self):
-        self.library(build.architecture(), "call_engine.dll")
-        self.library(self.other(), "call_engine.dll")
+        for arch in (build.architecture(), self.other()):
+            self.library(arch, "call_engine.dll")
+            self.calls_manifest(arch, "call_engine.dll")
         self.avutil()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
@@ -1564,7 +1875,7 @@ class CallPreflightTests(unittest.TestCase):
     def test_mac_passes_the_preflight_without_any_call_engine(self):
         arguments = ["build.py", "--engine", str(self.root / "engine")]
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(build, "SYSTEM", "Darwin"), \
-             patch.object(build, "files", lambda engine: []), patch.object(build, "copy_data", lambda *_, **__: None), \
+             patch.object(build, "files", lambda *_: []), patch.object(build, "copy_data", lambda *_, **__: None), \
              patch.object(build, "copy_plane", lambda output: None), patch.object(build.mac, "bundle", lambda *_, **__: self.output), \
              contextlib.redirect_stdout(io.StringIO()):
             build.main()
@@ -1629,7 +1940,9 @@ class FfmpegPreflightTests(unittest.TestCase):
         return "arm64" if self.machine == "AMD64" else "x64"
 
     def library(self, arch=None):
-        self.write(f"core-xprojects/calls/build/{arch or self.arch()}/lib/call_engine.dll")
+        folder = f"core-xprojects/calls/build/{arch or self.arch()}"
+        self.write(f"{folder}/lib/call_engine.dll")
+        (self.root / folder / "SHA256SUMS").write_text("0  call_engine.dll\n")
 
     def ffmpeg_header(self, arch=None):
         folder = f"core-xprojects/ffmpeg/build/{arch or self.arch()}"
@@ -1679,6 +1992,43 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.start(), "the call engine build began")
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
+
+    def test_incomplete_windows_call_cache_needs_tools_before_building(self):
+        self.call_checkouts()
+        for machine, tools in (("AMD64", "cmake, make, meson, ninja, nasm"), ("ARM64", "cmake, make, meson, ninja")):
+            self.machine = machine
+            self.ffmpeg_header()
+            self.library(self.other())
+            folder = build.CALL_ENGINE / self.arch()
+            for damage in ("intact", "missing", "empty", "directory", "missing manifest"):
+                with self.subTest(machine=machine, damage=damage):
+                    self.library()
+                    manifest = folder / "SHA256SUMS"
+                    neighbor = folder / "lib/call_media.dll"
+                    manifest.write_text("0  call_engine.dll\n0  call_media.dll\n")
+                    if damage == "empty":
+                        neighbor.touch()
+                    elif damage == "directory":
+                        neighbor.mkdir()
+                    elif damage != "missing":
+                        neighbor.write_bytes(b"fixture")
+                    if damage == "missing manifest":
+                        manifest.unlink()
+                    self.commands.clear()
+                    self.began.clear()
+                    try:
+                        if damage == "intact":
+                            self.assertEqual(self.start(), "the call engine build began")
+                            self.assertEqual(self.began, [self.jobs])
+                        else:
+                            self.assertIn(f"put {tools} on PATH, see core-xprojects/calls/README.md", self.start())
+                            self.assertEqual(self.commands, [])
+                            self.assertEqual(self.began, [])
+                    finally:
+                        if neighbor.is_dir():
+                            neighbor.rmdir()
+                        else:
+                            neighbor.unlink(missing_ok=True)
 
     def test_incomplete_windows_ffmpeg_cache_needs_tools_before_building(self):
         self.telegram_ios()
@@ -1733,7 +2083,9 @@ class FfmpegPreflightTests(unittest.TestCase):
                 checkout = self.root / name
                 self.write(checkout / "packages/Loom/Devkit/gpui/Cargo.toml")
                 self.write(checkout / "third-party/widget-sandbox/Package.swift")
-                self.write(checkout / "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h")
+                for path in ("submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/submodules/README.md",
+                             "submodules/telegram-ios/third-party/td/td/CMakeLists.txt", *requirements.mac_libraries()):
+                    self.write(checkout / path)
                 services = checkout / "packages/PlatformServices"
                 services.mkdir()
                 literal = json.dumps(services.as_posix(), ensure_ascii=False)
@@ -2196,6 +2548,25 @@ class UnchangedTests(unittest.TestCase):
 
 
 class LinkedSourcesTests(unittest.TestCase):
+    def test_helpers_share_one_header_scan_of_a_linked_clang_target(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            app = package("App", [("Reader", ["Core"], []), ("Writer", ["Core"], []), ("Core", [], []), ("Unused", [], [])])
+            core = root / "Sources/Core"
+            for name in ("public.h/Local.HH", ".build/cache.h", "Assets/copy.h"):
+                file = core / name
+                file.parent.mkdir(parents=True)
+                file.touch()
+            app["targets"][2].update(module_type="ClangTarget", sources=["core.c"], resources=[{"path": str(core / "Assets")}])
+            app["targets"][3].update(module_type="ClangTarget")
+            linked = LinkedSources(describe=lambda _: app)
+            with patch.object(os, "scandir", wraps=os.scandir) as scan:
+                for product in ("Reader", "Writer"):
+                    _, folders, resources = linked.of(root, product)
+                    self.assertEqual(folders[core], {"core.c", "public.h/Local.HH"})
+                    self.assertEqual(resources, {core / "Assets"})
+                self.assertCountEqual([Path(call.args[0]) for call in scan.call_args_list], [core, core / "public.h"])
+
     def test_distinct_products_resolve_the_same_dependency_once_per_walk(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()

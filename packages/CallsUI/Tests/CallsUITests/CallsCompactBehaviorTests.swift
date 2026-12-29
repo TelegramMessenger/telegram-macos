@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import Postbox
 import TelegramCallsCore
 import TelegramContext
 import TelegramCore
@@ -9,16 +8,16 @@ import XCTest
 @testable import CallsUI
 
 final class CallsCompactBehaviorTests: XCTestCase {
-    private func makeUser(id: Int64 = 10, firstName: String? = "Alex", lastName: String? = "Rivera", flags: UserInfoFlags = [], emojiStatus: PeerEmojiStatus? = nil, verificationIconFileId: Int64? = nil) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: flags, emojiStatus: emojiStatus, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: verificationIconFileId)
+    private func makeUser(id: Int64 = 10, firstName: String? = "Alex", lastName: String? = "Rivera", flags: UserInfoFlags = [], emojiStatus: PeerEmojiStatus? = nil, verificationIconFileId: Int64? = nil) -> EnginePeer {
+        .user(TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: flags, emojiStatus: emojiStatus, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: verificationIconFileId))
     }
 
-    private func makeChannel(id: Int64 = 20, title: String = "News", isGroup: Bool = false, flags: TelegramChannelFlags = []) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: nil, title: title, username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: isGroup ? .group(.init(flags: [])) : .broadcast(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+    private func makeChannel(id: Int64 = 20, title: String = "News", isGroup: Bool = false, flags: TelegramChannelFlags = []) -> EnginePeer {
+        .channel(TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: nil, title: title, username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: isGroup ? .group(.init(flags: [])) : .broadcast(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil))
     }
 
-    private func makeMessage(id: Int32, peerId: PeerId, timestamp: Int32 = 1_700_000_000, incoming: Bool = false, action: TelegramMediaActionType) -> Message {
-        Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [TelegramMediaAction(action: action)], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func makeMessage(id: Int32, peerId: EnginePeer.Id, timestamp: Int32 = 1_700_000_000, incoming: Bool = false, action: TelegramMediaActionType) -> EngineMessage {
+        EngineMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [.action(TelegramMediaAction(action: action))], peers: [:], associatedMessages: [:], associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     func testCallErrorFactsAndPasscodeLock() {
@@ -44,8 +43,8 @@ final class CallsCompactBehaviorTests: XCTestCase {
     }
 
     func testTheCallBarGetsTheRawPhaseReasonAndNames() {
-        func facts(_ state: CallState.State, peer: Peer? = nil, account: Peer? = nil) -> LoomRecord {
-            callBarFacts(CallState(state: state, videoState: .notAvailable, remoteVideoState: .inactive, isMuted: true, isOutgoingVideoPaused: false, remoteAspectRatio: 1, remoteAudioState: .active, remoteBatteryLevel: .normal, isScreenCapture: false, participants: [], conferenceReference: nil, supportsConferenceCalls: false), title: peer?.displayTitle, accountName: account?.compactDisplayTitle, accountUsername: account?.addressName, accountCount: 2)
+        func facts(_ state: CallState.State, peer: EnginePeer? = nil, account: EnginePeer? = nil) -> LoomRecord {
+            callBarFacts(CallState(state: state, videoState: .notAvailable, remoteVideoState: .inactive, isMuted: true, isOutgoingVideoPaused: false, remoteAspectRatio: 1, remoteAudioState: .active, remoteBatteryLevel: .normal, isScreenCapture: false, participants: [], conferenceReference: nil, supportsConferenceCalls: false), title: peer?._asPeer().displayTitle, accountName: account?._asPeer().compactDisplayTitle, accountUsername: account?._asPeer().addressName, accountCount: 2)
         }
         let phases: [(CallState.State, Value)] = [
             (.waiting, "waiting"), (.ringing, "ringing"), (.requesting(true), "requesting"), (.connecting(nil), "connecting"),

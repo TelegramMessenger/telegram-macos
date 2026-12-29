@@ -47,6 +47,19 @@ public enum LoomShareArtwork {
         }
     }
 
+    public static func stickerData(_ engine: TelegramEngine, _ file: TelegramMediaFile) -> Signal<EngineMediaResource.ResourceData?, NoError> {
+        let reference = FileMediaReference.standalone(media: file).resourceReference(file.resource)
+        return Signal { subscriber in
+            let work = DisposableSet()
+            work.add(engine.resources.fetch(reference: reference, userLocation: .other, userContentType: .sticker).start())
+            work.add((engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter(\.isComplete) |> take(1)).start(next: {
+                subscriber.putNext($0)
+                subscriber.putCompletion()
+            }))
+            return work
+        }
+    }
+
     public static func target(_ engine: TelegramEngine, _ id: PeerId, _ privacy: Signal<AccountPrivacySettings?, NoError>) -> Signal<(EnginePeer, Bool, Bool)?, NoError> {
         let owner = engine.account.peerId
         warm(engine, id, id == owner)

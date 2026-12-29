@@ -5,7 +5,6 @@ import InputDataUI
 import TelegramUtils
 import TelegramContext
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramTheme
 import LoomUI
@@ -235,11 +234,11 @@ final class NewsFeedRows {
             records.remove(at: index)
             keyOrder.remove(at: index)
         }
-        var peers: [Peer] = []
+        var peers: [EngineRawPeer] = []
         func stub(_ post: NewsPostRowItem) -> (Int, Value) {
             let key = ensureKey(for: post.stableId)
             items[key] = post
-            peers.append(post.post.peer)
+            peers.append(post.post.peer._asPeer())
             return (key, makeHeaderStub(key: key, post: post, rowWidth: post.width, selection: false))
         }
         for (index, item) in inserted.sorted(by: { $0.0 < $1.0 }) {
@@ -444,13 +443,13 @@ final class NewsFeedRows {
         return result
     }
 
-    static func peerDropTarget(in view: LoomView, atWindowPoint point: NSPoint, rows: (Int) -> NewsFeedRows?) -> (message: Message, chat: Peer, rect: NSRect)? {
+    static func peerDropTarget(in view: LoomView, atWindowPoint point: NSPoint, rows: (Int) -> NewsFeedRows?) -> (message: EngineRawMessage, chat: EngineRawPeer, rect: NSRect)? {
         let local = view.convert(point, from: nil)
         guard view.bounds.contains(local),
               let row = view.deepestElement(at: local, where: { rowKey(elementId: $0.style.id) != nil }),
               let key = rowKey(elementId: row.style.id), let item = rows(key)?.postItem(key) else { return nil }
         let rect = view.convert(view.rect(of: row), to: nil).intersection(view.convert(view.visibleRect, to: nil))
-        return rect.isEmpty ? nil : (item.post.message, item.post.peer, rect)
+        return rect.isEmpty ? nil : (item.post.message._asMessage(), item.post.peer._asPeer(), rect)
     }
 
     private func expiring<T>(_ path: WritableKeyPath<RowEphemeral, T?>, key: Int, now: Double, until: (T) -> Double, nextRelease: inout Double?) -> T? {
@@ -473,7 +472,7 @@ final class NewsFeedRows {
         var ids: [Value] = []
         var live = Set<Int>()
         var order: [Int] = []
-        var peers: [Peer] = []
+        var peers: [EngineRawPeer] = []
         let now = PlatformClock.now
         var nextRelease: Double?
         var startedMorph = false
@@ -514,11 +513,11 @@ final class NewsFeedRows {
                     times.advance(from: previous, to: feedback, now: PlatformClock.now)
                 }
                 rowState[key, default: RowEphemeral()].feedbackTimes = times
-                peers.append(feedback.post.peer)
+                peers.append(feedback.post.peer._asPeer())
                 ids.append(feedback.record(key: key, times: times, avatar: LoomPeerAvatars.name(feedback.post.peer.id), cascade: cascade?.value ?? .null, restored: restoredRecord(key: key, panel: feedback, width: rowWidth)))
             } else if let post = item as? NewsPostRowItem {
                 let previous = items[key] as? NewsPostRowItem
-                peers.append(post.post.peer)
+                peers.append(post.post.peer._asPeer())
                 if rowState[key]?.morphUntil == nil, dropsAll || reach.evicts(top: itemTop, height: item.height, at: now) {
                     evicted.insert(key)
                     if previous === post, !post.hasPayload, let kept = keptHeaderStub(key: key, post: post) {
@@ -694,7 +693,7 @@ final class NewsFeedRows {
               let hit = view.textLink(at: view.convert(event.locationInWindow, from: nil)),
               let info = item.expandedLayout?.body?.drawn?.linkInfo(hit.target) else { return item.menuData(key: key) }
         return .record(["key": .int(key), "linkTarget": .string(hit.target), "linkValue": .string(info.0),
-                        "copyTitle": .string(info.1), "protected": .bool(item.post.message.isCopyProtected())])
+                        "copyTitle": .string(info.1), "protected": .bool(item.post.isCopyProtected)])
     }
     func closeReveal(animated: Bool = true) { view?.closeReveal(animated: animated) }
 
@@ -832,21 +831,22 @@ final class NewsFeedRows {
         let files = NewsPostFile.items(item.post)
         guard files.indices.contains(index) else { return }
         let file = files[index]
+        let message = file.message._asMessage()
         let context = item.context
-        let id = "\(file.message.id.peerId.toInt64())_\(file.message.id.id)_\(file.file.fileId.id)"
+        let id = "\(message.id.peerId.toInt64())_\(message.id.id)_\(file.file.fileId.id)"
         if let running = fileFetches.removeValue(forKey: id) {
             running.dispose()
-            messageMediaFileCancelInteractiveFetch(context: context, messageId: file.message.id, file: file.file)
+            messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file.file)
             showFileProgress(key, index, nil)
             NewsFeedTrace.log("file \(id) download cancelled")
             return
         }
-        let status = chatMessageFileStatus(context: context, message: file.message, file: file.file)
+        let status = chatMessageFileStatus(context: context, messageId: message.id, file: file.file)
         _ = (status |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak self] current in
             guard let self else { return }
             if case .Local = current {
                 NewsFeedTrace.log("file \(id) open")
-                context.openGallery(.file(file.file, file.message))
+                context.openGallery(.file(file.file, message))
                 return
             }
             guard self.fileFetches[id] == nil else { return }
@@ -854,7 +854,7 @@ final class NewsFeedRows {
             let fetches = DisposableSet()
             self.fileFetches[id] = fetches
             self.showFileProgress(key, index, 0)
-            fetches.add(messageMediaFileInteractiveFetched(context: context, messageId: file.message.id, messageReference: MessageReference(file.message), file: file.file, userInitiated: true).startStandalone())
+            fetches.add(messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: MessageReference(message), file: file.file, userInitiated: true).startStandalone())
             fetches.add((status |> deliverOnMainQueue).startStandalone(next: { [weak self] update in
                 guard let self, self.fileFetches[id] === fetches else { return }
                 switch update {
@@ -864,7 +864,7 @@ final class NewsFeedRows {
                     fetches.dispose()
                     self.showFileProgress(key, index, nil)
                     NewsFeedTrace.log("file \(id) downloaded, open")
-                    context.openGallery(.file(file.file, file.message))
+                    context.openGallery(.file(file.file, message))
                 case .Remote, .Paused: break
                 }
             }))

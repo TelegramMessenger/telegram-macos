@@ -23,6 +23,7 @@ state button = ["loading": false]
 state appearance = nil from app.theme()
 state suggestedName = nil
 state closeReady = false from ui.after(created ? 0.2 : 0)
+state unsaved = false from ui.unsaved(hasDraft())
 
 let themeColorCatalog = [
     ["8e0000", "Berry"],
@@ -258,6 +259,8 @@ func themeName(input) {
     let adjective = input.adjectiveSeed == nil ? input.adjective : themeAdjectives[input.adjectiveSeed % count(themeAdjectives)]
     return nearest == nil ? "" : adjective + " " + nearest.name
 }
+
+func hasDraft() = initialized && !created && !isEmpty(trim(name)) && name != themeName(suggestedName)
 
 on input(id, value) {
     if creating { name = submitted; return }

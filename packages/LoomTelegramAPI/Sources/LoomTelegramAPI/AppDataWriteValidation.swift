@@ -35,7 +35,7 @@ extension LoomAppDataWrite: AppDataOperation {
             }
             return [.string(kind), .record(draft)]
         case .setBusinessLocation(let rawAddress, let rawLat, let rawLon):
-            guard let address = LoomAppData.text(rawAddress, limit: 256) else { return nil }
+            guard let address = LoomAppData.text(rawAddress, limit: 1024) else { return nil }
             if rawLat == .null && rawLon == .null { return [.string(address), .null, .null] }
             guard let lat = rawLat.asDouble, let lon = rawLon.asDouble, (-90...90).contains(lat), (-180...180).contains(lon) else { return nil }
             return [.string(address), .double(lat), .double(lon)]
@@ -87,8 +87,8 @@ extension LoomAppDataWrite: AppDataOperation {
             guard let id = LoomAppData.peerId(rawCommunityId), let peer = LoomAppData.peerId(rawPeerId),
                   id != peer, case let .bool(visible) = rawVisible else { return nil }
             return [.string(id), .string(peer), .bool(visible)]
-        case .setCommunityAdmin(let rawId, let rawMember, let rawRights):
-            guard let id = LoomAppData.peerId(rawId), let member = LoomAppData.peerId(rawMember), member != id else { return nil }
+        case .setCommunityAdmin(let rawId, let rawMember, let rawRights, let wasAdmin):
+            guard let id = LoomAppData.peerId(rawId), let member = LoomAppData.peerId(rawMember), member != id, case let .bool(existing) = wasAdmin, existing || rawRights != .null else { return nil }
             if rawRights != .null {
                 let fields = ["changeInfo", "manageLinkedPeers", "banUsers", "addAdmins"]
                 guard case let .record(rights) = rawRights, rights.count == fields.count, fields.allSatisfy({ key in
@@ -98,7 +98,7 @@ extension LoomAppDataWrite: AppDataOperation {
                     }
                 }) else { return nil }
             }
-            return [.string(id), .string(member), rawRights]
+            return [.string(id), .string(member), rawRights, wasAdmin]
         case .setForum(let rawId, let rawEnabled, let rawTabs, let rawSidebar):
             guard let id = LoomAppData.peerId(rawId), case let .bool(enabled) = rawEnabled,
                   case let .bool(tabs) = rawTabs, case let .bool(sidebar) = rawSidebar,

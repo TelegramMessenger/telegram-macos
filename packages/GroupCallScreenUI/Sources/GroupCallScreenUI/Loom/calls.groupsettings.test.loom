@@ -26,6 +26,7 @@ test "the speaker link is revoked after a yes" {
     tap("resetLink")
     expectCall("ui.ask", count: 1)
     expectCall("calls.resetGroupLink", args: [], count: 1)
+    expectCall("ui.toast", count: 1)
 }
 
 test "push to talk shows the modes and the shortcut" {
@@ -53,7 +54,17 @@ test "at the default the level belongs to the system's microphone, and without a
     expect(microphone().id == "headset")
     set(devices: ["ready": true, "input": [["id": "card", "title": "Card"], ["id": "headset", "title": "Headset"]], "output": [], "selected": ["input": ""]])
     expect(microphone() == nil)
-    set(devices: ["ready": true, "input": [["id": "card", "title": "Card"], ["id": "headset", "title": "Headset"]], "output": [], "selected": ["input": "card"]])
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "headset", "title": "Headset"]], "output": [], "selected": ["input": "card"]])
+    expect(microphone().id == "card")
+}
+
+test "without the saved microphone the level belongs to the system's one" {
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true], ["id": "gone", "title": "Headset", "isConnected": false, "isSuspended": false]], "output": [], "selected": ["input": "lid"], "defaultInput": "card"])
+    expect(microphone().id == "card")
+    expect(inputValue(microphone()) == "Built-in")
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true], ["id": "gone", "title": "Headset", "isConnected": false, "isSuspended": false]], "output": [], "selected": ["input": "gone"], "defaultInput": "card"])
+    expect(microphone().id == "card")
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true], ["id": "gone", "title": "Headset", "isConnected": false, "isSuspended": false]], "output": [], "selected": ["input": "unplugged"], "defaultInput": "card"])
     expect(microphone().id == "card")
 }
 
@@ -129,4 +140,54 @@ test "a typed title is sent once, when the settings close" {
     expectCall("calls.setGroupTitle", count: 0)
     handle("willDisappear", args: [])
     expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
+}
+
+test "a refused speaker link reset can be retried" {
+    scenario("resetFailed")
+    tap("resetLink")
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(state("pending") == "")
+    tap("resetLink")
+    expectCall("calls.resetGroupLink", count: 2)
+}
+
+test "Return in the name of the recording asks to start it and keeps the window and the name" {
+    focus("recordName")
+    type("recordName", "Friday talk")
+    key("return")
+    expectCall("ui.ask", count: 1)
+    expectCall("calls.recordGroup", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(recordName == "Friday talk")
+    focus("title")
+    key("return")
+    expectCall("ui.done", count: 1)
+    expectCall("ui.ask", count: 1)
+}
+
+test "after a yes the recording starts with the name that Return was pressed in" {
+    scenario("confirmed")
+    set(recordVideo: false)
+    focus("recordName")
+    type("recordName", "Friday talk")
+    key("return")
+    expectCall("calls.recordGroup", args: [true, "Friday talk", nil], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "Return without a name closes the window as before" {
+    set(call: ["ready": true, "canManage": true, "title": "Weekly sync", "peer": ["id": "1"], "callPeer": ["id": "1"]])
+    handle("change", args: ["call"])
+    handle("presented")
+    expectCall("ui.focus", args: ["recordName"], count: 1)
+    focus("recordName")
+    key("return")
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "the number of people is grouped" {
+    expect(peerStatus(["kind": "channel", "subscribers": 12345]) == "12,345 subscribers")
+    expect(peerStatus(["kind": "group", "subscribers": 12345]) == "12,345 participants")
 }

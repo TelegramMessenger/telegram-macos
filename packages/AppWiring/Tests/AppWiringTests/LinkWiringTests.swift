@@ -1,6 +1,7 @@
 import AppAnalytics
 import ChatCore; import AppWiring
 import ChatInputText
+import ChatListUI
 import ChatModeTypes
 import Foundation
 @testable import InputDataUI
@@ -11,6 +12,7 @@ import LoomUI
 import PeerInfoUI
 import PlatformServices
 import Postbox
+import SettingsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -165,5 +167,32 @@ final class LinkWiringTests: WiringTestCase {
                 XCTAssertEqual(navigation.stack.count, depth, name)
             }
         }
+    }
+
+    func testPluginActivationInstallsSharedHooksAndLinks() throws {
+        let context = try account()
+        let previousSettings = SettingsPluginHooks.open, previousHeader = ChatListPluginHooks.headerMenu, previousSide = ChatPluginHooks.toggleSidePanel
+        defer {
+            TelegramLoomPlugins.shutdown()
+            SettingsPluginHooks.open = previousSettings
+            ChatListPluginHooks.headerMenu = previousHeader
+            ChatPluginHooks.toggleSidePanel = previousSide
+        }
+        SettingsPluginHooks.open = nil
+        ChatListPluginHooks.headerMenu = nil
+        ChatPluginHooks.toggleSidePanel = nil
+        TelegramLoomPlugins.activate(context, passcode: .single(false), host: TelegramLoomPluginHost(publisherKey: nil, repositoryURL: nil))
+        XCTAssertTrue(TelegramLoomPlugins.isActive(context))
+        XCTAssertNotNil(SettingsPluginHooks.open)
+        XCTAssertNotNil(ChatListPluginHooks.headerMenu)
+        XCTAssertNotNil(ChatPluginHooks.toggleSidePanel)
+        XCTAssertFalse(TelegramLoomPlugins.link("tg://plugins", context: context))
+        XCTAssertFalse(TelegramLoomPlugins.link("tg://plugin?id=demo", context: context))
+        XCTAssertNil(TelegramLoomPlugins.pluginChatKind(nil))
+        var completed: [Bool] = []
+        execute(inapp: inApp(for: "tg://plugins" as NSString, context: context), afterComplete: { completed.append($0) })
+        XCTAssertEqual(completed, [false])
+        TelegramLoomPlugins.shutdown()
+        XCTAssertFalse(TelegramLoomPlugins.isActive(context))
     }
 }

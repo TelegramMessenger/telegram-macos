@@ -1,6 +1,5 @@
 import ExportArchive
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramRust
 
@@ -62,14 +61,14 @@ public struct ExportPollResults {
 struct ExportMessageModel {
     public var id: Int32
     var timestamp: Int32
-    var authorId: PeerId? = nil
+    var authorId: EnginePeer.Id? = nil
     var authorName: String = ""
     var colorIndex: Int = 0
     var initials: String = ""
     var textHtml: String = ""
     var forwardedFrom: String? = nil
     var replyToId: Int32? = nil
-    var replyToPeerId: PeerId? = nil
+    var replyToPeerId: EnginePeer.Id? = nil
     var viaBot: String? = nil
     var editedSuffix: String? = nil
     var media: [ExportMediaRender] = []
@@ -93,7 +92,7 @@ final class ChatExportHtmlWriter {
     private var pageIndexByMessageId: [Int32: Int] = [:]
     var handle: FileHandle?
 
-    private var lastAuthorId: PeerId?
+    private var lastAuthorId: EnginePeer.Id?
     private var lastViaBot: String?
     private var lastTimestamp: Int32 = 0
     private var lastDayKey: String = ""

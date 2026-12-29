@@ -1,4 +1,5 @@
 import Foundation
+import LoomSignalBridge
 import MediaPlayerCore
 import PlatformServices
 import RangeSet
@@ -12,14 +13,14 @@ final class APPlayerAdapter {
     private let streamable: Bool
     private var subscriptions: DisposableSet? = DisposableSet()
     private let neighbors = MetaDisposable()
-    private var timer: SwiftSignalKit.Timer?
+    private let ticks = MetaDisposable()
 
     init(item: APSongItem, state: APPlaybackState, streamable: Bool, profile: Bool, ended: @escaping () -> Void) {
         self.item = item
         self.streamable = streamable
         let postbox = item.account.postbox
         let size = item.resource.size ?? 0
-        ranges = postbox.mediaBox.resourceRangesStatus(item.resource) |> map { ($0, size) } |> deliverOnMainQueue
+        ranges = TelegramEngine(account: item.account).resources.resourceRangesStatus(resource: EngineMediaResource(item.resource)) |> map { ($0, size) } |> deliverOnMainQueue
         player = MediaPlayer(postbox: postbox, userLocation: item.userLocation, userContentType: .audio, reference: item.reference, streamable: streamable, video: false, preferSoftwareDecoding: false, enableSound: true, baseRate: state.baseRate, volume: state.volume, fetchAutomatically: false, extractsAudioFeatures: profile)
         player.actionAtEnd = .action { Queue.mainQueue().async(ended) }
     }
@@ -38,31 +39,29 @@ final class APPlayerAdapter {
         neighbors.set(requests)
         guard !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) else { return }
         for item in items where item.mediaFile.map({ lockdownFileRule($0, scope: .extended) == .allow }) ?? true {
-            requests.add(fetchedMediaResource(mediaBox: item.account.postbox.mediaBox, userLocation: item.userLocation, userContentType: .audio, reference: item.reference, statsCategory: .audio).start())
+            requests.add(TelegramEngine(account: item.account).resources.fetch(reference: item.reference, userLocation: item.userLocation, userContentType: .audio, statsCategory: .audio).start())
         }
     }
 
-    func interpolate(_ status: MediaPlayerStatus?, tick: @escaping (APPlayback.Event) -> Void) {
-        timer?.invalidate()
-        timer = nil
-        guard let status else { return }
-        timer = SwiftSignalKit.Timer(timeout: 0.2, repeat: true, completion: {
-            tick(.tick(status, PlatformClock.now))
-        }, queue: .mainQueue())
-        timer?.start()
+    static func ticks(while exposed: Signal<Bool, NoError>) -> Signal<Void, NoError> {
+        exposed |> mapToSignal { $0 ? .single(()) |> then(.complete() |> delay(0.2, queue: .mainQueue())) |> restart : .complete() }
+    }
+
+    func interpolate(_ moves: Bool) {
+        ticks.set(moves ? Self.ticks(while: windowsExposed()).start(next: { [weak item] in item?.tick() }) : nil)
     }
 
     func stop() {
         player.actionAtEnd = .stop
         player.pause()
-        timer?.invalidate()
+        ticks.dispose()
         subscriptions?.dispose()
         subscriptions = nil
         neighbors.dispose()
     }
 
     deinit {
-        timer?.invalidate()
+        ticks.dispose()
         subscriptions?.dispose()
         neighbors.dispose()
     }

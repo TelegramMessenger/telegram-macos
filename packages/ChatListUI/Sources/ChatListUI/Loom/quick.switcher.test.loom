@@ -186,6 +186,27 @@ test "Quick Search starts at the first match for a new query or a missing chat" 
     expect(highlighted == "")
 }
 
+test "a new search brings the first match back into view, including after clearing the field" {
+    set(query: "a", list: ["ready": true, "query": "a", "recent": [], "peers": [
+        ["id": "1", "peerId": "1", "title": "Alice"], ["id": "2", "peerId": "2", "title": "Alex"]]])
+    handle("change", args: ["list"])
+    handle("key", args: ["up"])
+    expect(highlighted == "2")
+    set(query: "al", list: [...list, "query": "al"])
+    handle("change", args: ["list"])
+    expect(highlighted == "1")
+    expectCall("ui.scrollTop", args: [false], count: 1)
+    handle("key", args: ["down"])
+    set(list: [...list, "complete": true, "peers": list.peers + [["id": "3", "peerId": "3", "title": "Alan"]]])
+    handle("change", args: ["list"])
+    expect(highlighted == "2")
+    expectCall("ui.scrollTop", count: 1)
+    set(query: "", list: [...list, "query": "", "recent": [list.peers[0]], "peers": []])
+    handle("change", args: ["list"])
+    expect(highlighted == "1")
+    expectCall("ui.scrollTop", args: [false], count: 2)
+}
+
 test "Tab goes down the list and Shift+Tab goes back up" {
     set(query: "al", list: ["ready": true, "query": "al", "recent": [], "peers": [
         ["id": "1", "peerId": "1", "title": "Alice"], ["id": "2", "peerId": "2", "title": "Alex"], ["id": "3", "peerId": "3", "title": "Alan"]]])
@@ -223,4 +244,20 @@ test "Clearing and retyping the same name cancels a pending Return" {
     expectCall("navigate.pushChat", count: 0)
     handle("key", args: ["return"])
     expectCall("navigate.pushChat", args: ["1", "al"], count: 1)
+}
+
+test "a pending search with no local matches explains the wait until the connection returns" {
+    set(query: "harbour", list: ["ready": true, "query": "harbour", "complete": false, "recent": [], "me": nil, "peers": []], connection: ["state": "waitingForNetwork"])
+    expect(element("row_empty").text == "Waiting For Network...")
+    set(query: "port")
+    expect(element("row_empty").text == "")
+    set(query: "harbour")
+    set(connection: ["state": "connecting", "proxy": true])
+    expect(element("row_empty").text == "Connecting To Proxy...")
+    set(connection: ["state": "connecting", "proxy": false])
+    expect(element("row_empty").text == "Connecting...")
+    set(connection: nil)
+    expect(element("row_empty").text == "")
+    set(list: mergeRecord(state("list"), ["complete": true]))
+    expect(contains(element("row_empty").text, "No Results Found"))
 }

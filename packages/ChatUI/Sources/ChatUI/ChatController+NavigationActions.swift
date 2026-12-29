@@ -1,6 +1,6 @@
 import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramCore
-import Postbox; import ChatModeTypes
+import ChatModeTypes
 import SwiftSignalKit
 import ChatHistoryModel
 import TelegramContext
@@ -42,7 +42,7 @@ extension ChatController {
     func installNavigationActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
         chatInteraction.calendarBounds = { [weak self] in
             guard let view = self?.historyView?.originalView, !view.isLoading else { return (nil, nil) }
             return (view.holeEarlier || view.earlierId != nil ? nil : view.entries.first?.message.timestamp,
@@ -57,12 +57,12 @@ extension ChatController {
             if let floor = self?.chatInteraction.hiddenChatsFloor, let controller = controller as? APChatController {
                 let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
                 controller.messageFilter = { message in
-                    return hiddenChatsContext.isVisibleWithoutHistory(message, floor: floor)
+                    return hiddenChatsContext.isVisibleWithoutHistory(message.id, timestamp: message.timestamp, floor: floor)
                 }
             }
             self?.showInlineAudioPlayer(controller)
         }
-        chatInteraction.searchPeerMessages = { [weak self] in self?.genericView.header.searchMessages(from: $0) }
+        chatInteraction.searchPeerMessages = { [weak self] in self?.genericView.header.searchMessages(from: EnginePeer($0)) }
         chatInteraction.movePeerToInput = { [weak self] peer in
             guard let self, case let chat = self.chatInteraction.presentation, chat.state == .normal || chat.state == .editing, let input = chat.effectiveInput.replacingMention(with: peer) else { return }
             self.chatInteraction.update { $0.withUpdatedEffectiveInputState(input) }

@@ -1,14 +1,10 @@
 import Foundation
-import PlatformServices
+import PlatformServices; import TelegramRust
 
 public struct DesktopClipboardContent: Equatable {
     public let format: String
     public let data: Data
-
-    public init(format: String, data: Data) {
-        self.format = format
-        self.data = data
-    }
+    public init(format: String, data: Data) { (self.format, self.data) = (format, data) }
 }
 
 struct DesktopClipboardLinks: Equatable {
@@ -81,10 +77,7 @@ enum DesktopClipboardFormat {
         Entry(type: PlatformPasteboardType("com.microsoft.ico"), written: ["image/x-icon", "image/vnd.microsoft.icon"]),
         Entry(type: PlatformPasteboardType("com.adobe.photoshop-image"), written: ["image/vnd.adobe.photoshop"]),
     ]
-    private static let charsets: [(String, String.Encoding)] = [
-        ("utf-16", .utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian), ("iso-8859-1", .isoLatin1),
-    ]
-
+    private static let charsets: [(String, String.Encoding)] = [("utf-16", .utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian), ("iso-8859-1", .isoLatin1)]
     private static let entries = [
         Entry(type: .string, written: ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"], alsoRead: charsets.map { "text/plain;charset=" + $0.0 } + ["STRING"]),
         Entry(type: .html, written: ["text/html"], alsoRead: ["text/html;charset=utf-8"] + charsets.map { "text/html;charset=" + $0.0 }),
@@ -129,18 +122,14 @@ enum DesktopClipboardFormat {
     }
 
     static func text(_ data: Data, format: String) -> String? {
-        if let encoding = charset(format, data: data) {
-            if encoding == .isoLatin1 {
-                let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
-                return data[..<end].reduce(into: "") { $0.unicodeScalars.append(UnicodeScalar($1)) }
-            }
-            guard data.count.isMultiple(of: 2) else { return nil }
-            var end = data.endIndex
-            while end > data.startIndex, data[end - 1] == 0, data[end - 2] == 0 { end -= 2 }
-            return String(data: data[..<end], encoding: encoding)
+        guard let encoding = charset(format, data: data) else {
+            let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
+            return String(data: data[..<end], encoding: .utf8)
         }
-        let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
-        return String(data: data[..<end], encoding: .utf8)
+        let bytes = [UInt8](data)
+        let order: UInt64 = encoding == .utf16LittleEndian ? 1 : (encoding == .utf16BigEndian ? 2 : 0)
+        let answer = encoding == .isoLatin1 ? telegram_clipboard_latin1(0, bytes, bytes.count) : telegram_clipboard_utf16(order, bytes, bytes.count)
+        return answer.bytes.map { String(decoding: $0, as: UTF8.self) }
     }
 
     private static func privateFormat(_ type: PlatformPasteboardType) -> [String] {

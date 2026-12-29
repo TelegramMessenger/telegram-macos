@@ -1,5 +1,5 @@
 title "Contacts.AddContact"
-meta titleState = "heading"
+meta accountInfoTitle = "NewContact.Title"
 meta presentation = "modal"
 meta button = "Modal.Create"
 meta buttonState = "button"
@@ -17,8 +17,6 @@ import navigate
 import text
 import ui
 
-state layout = accountInfoLayout
-state heading = accountInfoLayout == 1 ? "NewContact.Title" : ""
 state firstName = ""
 state lastName = ""
 state phone = ""
@@ -97,7 +95,8 @@ on primary() {
     }
 }
 
-func nameKind() = layout == 1 ? "person" : "input"
+func desktop() = accountInfoLayout == 1
+func nameKind() = desktop() ? "person" : "input"
 
 FormPage(sections: [
     ["rows": [
@@ -125,6 +124,6 @@ FormPage(sections: [
         }
     }
     slot section(s) {
-        InputError(text: l10n(phoneError)).padding(leading: layout == 1 ? 73 : headerInset, top: 2, bottom: 2, trailing: 6)
+        InputError(text: l10n(phoneError)).padding(leading: desktop() ? 73 : headerInset, top: 2, bottom: 2, trailing: 6)
     }
 }

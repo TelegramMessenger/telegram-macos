@@ -2,7 +2,6 @@ import Foundation
 import Strings
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import InAppSettings
 import TelegramContext
 import TelegramUtils
@@ -46,21 +45,21 @@ private func preloadStoryReactions(context: any AccountContextProtocol, reaction
     guard !reactions.isEmpty else { return [] }
     return storyReactionPreloadSignals(reactions, available: { context.engine.stickers.availableReactions() },
                                        resolve: { context.engine.stickers.resolveInlineStickers(fileIds: $0) }) { file in
-        let mediaBox = context.account.postbox.mediaBox
-        let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .sticker, reference: .standalone(resource: file.resource))
+        let resources = context.engine.resources
+        let fetch = resources.fetch(reference: .standalone(resource: file.resource), userLocation: .other, userContentType: .sticker)
             |> ignoreValues |> `catch` { _ -> Signal<Never, NoError> in .complete() }
-        let status = mediaBox.resourceStatus(file.resource) |> filter { if case .Local = $0 { return true }; return false } |> take(1) |> ignoreValues
-        let pushPriority = priority.map { p in { context.engine.resources.pushPriorityDownload(resourceId: file.resource.id.stringRepresentation, priority: p) } }
+        let status = resources.status(resource: EngineMediaResource(file.resource)) |> filter { if case .Local = $0 { return true }; return false } |> take(1) |> ignoreValues
+        let pushPriority = priority.map { p in { resources.pushPriorityDownload(resourceId: file.resource.id.stringRepresentation, priority: p) } }
         return storyMediaPreload(status: status, fetch: fetch, priority: pushPriority)
     }
 }
 
 func preloadStoryMedia(context: any AccountContextProtocol, info: StoryPreloadInfo) -> Signal<Never, NoError> {
     guard !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) else { return .complete() }
-    let mediaBox = context.account.postbox.mediaBox
-    var signals = [storyMediaFetch(info, mediaBox: mediaBox)]
+    let resources = context.engine.resources
+    var signals = [storyMediaFetch(info, resources: resources)]
     if case let .file(file) = info.media {
-        signals.append(mediaBox.cachedResourceRepresentation(file.resource, representation: CachedVideoFirstFrameRepresentation(), complete: true, fetch: true, attemptSynchronously: false) |> ignoreValues)
+        signals.append(resources.cachedRepresentation(resource: EngineMediaResource(file.resource), representation: CachedVideoFirstFrameRepresentation(), complete: true) |> ignoreValues)
     }
     signals += preloadStoryReactions(context: context, reactions: info.reactions)
     return combineLatest(signals) |> ignoreValues
@@ -72,25 +71,25 @@ func waitUntilStoryMediaPreloaded(context: any AccountContextProtocol, peerId: E
     return combineLatest(peerSignal, preferHighQualityStories) |> mapToSignal { peerValue, preferHighQualityStories -> Signal<Never, NoError> in
         guard let peerValue, let peer = PeerReference(peerValue._asPeer()) else { return .complete() }
         var statusSignals: [Signal<Never, NoError>] = []
-        let mediaBox = context.account.postbox.mediaBox
+        let resources = context.engine.resources
         let selectedMedia: EngineMedia = (!preferHighQualityStories ? storyItem.alternativeMediaList.first : nil) ?? storyItem.media
 
         switch selectedMedia {
         case let .image(image):
             if let rep = largestImageRepresentation(image.representations) {
-                let status = storyMediaStatus(selectedMedia, mediaBox: mediaBox)
-                let fetch = storyFetchSignal(mediaBox: mediaBox, peer: peer, storyId: storyItem.id, media: selectedMedia, resource: rep.resource)
+                let status = storyMediaStatus(selectedMedia, resources: resources)
+                let fetch = storyFetchSignal(resources: resources, peer: peer, storyId: storyItem.id, media: selectedMedia, resource: rep.resource)
                 statusSignals.append(storyMediaPreload(status: status, fetch: fetch, priority: {
-                    context.engine.resources.pushPriorityDownload(resourceId: rep.resource.id.stringRepresentation, priority: 2)
+                    resources.pushPriorityDownload(resourceId: rep.resource.id.stringRepresentation, priority: 2)
                 }))
             }
         case let .file(file):
             let fetchRange = storyVideoPreloadRange(file)
-            let status = storyMediaStatus(selectedMedia, mediaBox: mediaBox)
-            let fetch = storyFetchSignal(mediaBox: mediaBox, peer: peer, storyId: storyItem.id, media: selectedMedia, resource: file.resource, range: fetchRange)
-            let firstFrame = mediaBox.cachedResourceRepresentation(file.resource, representation: CachedVideoFirstFrameRepresentation(), complete: true, fetch: true, attemptSynchronously: false) |> take(1) |> ignoreValues
+            let status = storyMediaStatus(selectedMedia, resources: resources)
+            let fetch = storyFetchSignal(resources: resources, peer: peer, storyId: storyItem.id, media: selectedMedia, resource: file.resource, range: fetchRange)
+            let firstFrame = resources.cachedRepresentation(resource: EngineMediaResource(file.resource), representation: CachedVideoFirstFrameRepresentation(), complete: true) |> take(1) |> ignoreValues
             statusSignals.append(storyMediaPreload(status: status, fetch: fetch, priority: {
-                context.engine.resources.pushPriorityDownload(resourceId: file.resource.id.stringRepresentation, priority: 2)
+                resources.pushPriorityDownload(resourceId: file.resource.id.stringRepresentation, priority: 2)
             }, auxiliary: [firstFrame]))
         default:
             break

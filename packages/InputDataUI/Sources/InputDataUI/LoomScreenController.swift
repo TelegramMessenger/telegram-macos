@@ -19,6 +19,17 @@ public final class LoomUIEnvironment {
     public private(set) var themeBuilds = 0
     public let resolver: LoomScreenResolver
     private static let overrideLibraries = LoomTelegramLibraries.registry()
+    private static let watchesOverrides: Void = {
+        LoomOverrideWatcher.observeDirectory = { path, queue, changed in
+            let files = Platform.current.regularFiles
+            guard !files.isLink(path) else { return nil }
+            let number = { (try? FileManager.default.attributesOfItem(atPath: path))?[.systemFileNumber] as? NSNumber }
+            guard let first = number() else { return nil }
+            return files.observeDirectory(path, includingItself: true, includingFileWrites: true, queue: queue) { isGone in
+                changed(isGone || number() != first)
+            }?.cancel
+        }
+    }()
     public init(overrides: URL? = nil, signer: LoomOverrideSigner? = nil, requireSignatures: Bool = false, overrideTrust: LoomTrust = .user, themeKey: (() -> AnyHashable)? = nil, retheme: ((inout LoomUIContext) -> Void)? = nil, _ make: @escaping () -> LoomUIContext) {
         self.make = make
         self.themeKey = themeKey
@@ -33,8 +44,8 @@ public final class LoomUIEnvironment {
             let watcher = LoomOverrideWatcher.shared(overrides)
             resolver.cache = watcher.cache
             resolver.userPrelude = watcher.userPrelude
-            let warm = resolver
-            watcher.start { warm.warm(id: $0) }
+            _ = LoomUIEnvironment.watchesOverrides
+            watcher.start { [resolver] in resolver.warm(id: $0) }
         }
         self.resolver = resolver
     }
@@ -444,6 +455,11 @@ extension LoomView {
     }
 }
 public enum LoomScreenCatalog {
+    public static let bundledSources: [String: URL] = Dictionary(
+        bundledScreens().filter { $0.url.pathExtension == "loom" }.map { ($0.id, $0.url) },
+        uniquingKeysWith: { first, _ in first }
+    )
+
     static func bundles(in root: URL) -> [URL] {
         let files = try? FileManager.default.contentsOfDirectory(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
         return (files ?? []).filter { ["bundle", "resources"].contains($0.pathExtension) }
@@ -709,14 +725,15 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
     public var unsavedInput: () -> Bool = { false }
-    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; LoomAlertsBackend.closeAsk(owner: discardOwner) } } }
+    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; restoreOnRefusal = nil; LoomAlertsBackend.closeAsk(owner: discardOwner) } } }
     public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
     public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
     private final class DiscardOwner {}; private lazy var discardOwner = DiscardOwner()
+    var restoreOnRefusal: (() -> Void)?
     private var pendingLeave: (() -> Void)?, isDiscarding = false
     public var asksWhenReplaced: Bool { !isFinishing && (leavingQuestion?(true) != nil || hasUnsavedInput) }
     public func asksBeforeLeaving(isReplaced: Bool = true, then leave: @escaping () -> Void) -> Bool {
-        guard !isFinishing, !isDiscarding, let window = window ?? navigationController?.window,
+        guard !isFinishing, !isDiscarding, let window = window ?? navigationController?.window ?? hostModal?.window,
               let ask = leavingQuestion?(isReplaced) ?? (hasUnsavedInput && isReplaced ? { LoomAppUI.askToDiscard(for: window, owner: self.discardOwner, reply: $0) } : nil) else { return false }
         let isAsking = pendingLeave != nil
         pendingLeave = leave
@@ -724,7 +741,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         ask { [weak self] discards in
             guard let self, let leave = pendingLeave else { return }
             pendingLeave = nil
-            guard discards else { return }
+            let restore = restoreOnRefusal
+            restoreOnRefusal = nil
+            guard discards else { restore?(); return }
             isDiscarding = true
             leave()
             isDiscarding = false
@@ -1135,8 +1154,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if let height = (sizingSection ?? sizingTab)?.listHeight { return height > 0 ? height + max(0, (contentBarFrame(.zero)?.maxY ?? 0) - LoomModals.metric("headerHeight", screen: screenId)) : 0 }
         let measure = meta["measureOutsideScrollState"]?.asString.flatMap { loomView?.value(of: $0) }
         guard let loomView, let scroll = measure?.asString.flatMap({ loomView.element(id: $0) }).flatMap({ $0.kind == .scroll ? $0 : nil }) ?? loomView.firstScroll() else { return 0 }
-        let content = scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom
-        return content + (measure?.isTruthy == true ? max(0, loomView.bounds.height - scroll.frame.height) : 0)
+        let outside = measure?.isTruthy == true ? loomView.heightOutside(scroll) : 0
+        return outside + scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom
     }
     open override func viewDidResized(_ size: NSSize) {
         super.viewDidResized(size)
@@ -1173,6 +1192,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         syncScrollState(scroll)
         guard scroll.contentSize.height != endCheckedHeight else { return }
         endCheckedHeight = scroll.contentSize.height
+        guard scroll.contentSize.height > scroll.contentInsetTop + scroll.contentInsetBottom else { return }
         if reachesEnd(scroll, distance: scrollEndDistance ?? 1) { _ = handle("scrollEnd") }
     }
     private var endCheckedHeight: CGFloat = -1

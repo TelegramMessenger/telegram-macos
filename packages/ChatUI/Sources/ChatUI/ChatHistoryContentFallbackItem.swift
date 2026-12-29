@@ -40,7 +40,9 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
                      channelCommentButton: Bool?, lastResort: Bool = false) -> ChatHistoryContentFallbackItem? {
         let context = interaction.interactionContext
         let messages = entry.messages
-        for message in messages where !ChatMessageEligibility.isUnsupported(message) {
+        for message in messages {
+            let engineMessage = EngineMessage(message)
+            guard !ChatMessageEligibility.isUnsupported(engineMessage) else { continue }
             let restricted = message.restrictedText(context.contentSettings)
             let loadingStory = (message.media.first as? TelegramMediaStory).map { story in
                 !story.isMention && message.associatedStories[story.storyId] == nil
@@ -52,13 +54,13 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
                 text = serviceMessageText(message, context: context).0
             }
             if !text.isEmpty {
-                return ChatHistoryContentFallbackItem(size, entry: entry, message: message, text: text, restricted: restricted != nil,
+                return ChatHistoryContentFallbackItem(size, entry: entry, message: engineMessage, text: text, restricted: restricted != nil,
                                                       hasMessageText: hasMessageText, interaction: interaction, presentation: presentation,
                                                       channelCommentButton: channelCommentButton)
             }
         }
         guard lastResort, let message = messages.first else { return nil }
-        return ChatHistoryContentFallbackItem(size, entry: entry, message: message, text: localized("generic"), restricted: false, hasMessageText: false,
+        return ChatHistoryContentFallbackItem(size, entry: entry, message: EngineMessage(message), text: localized("generic"), restricted: false, hasMessageText: false,
                                               interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
     }
 
@@ -86,8 +88,9 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
         }
     }
 
-    private init(_ size: CGSize, entry: ChatHistoryEntry, message: Message, text: String, restricted: Bool, hasMessageText: Bool, interaction: ChatInteraction,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, message engineMessage: EngineMessage, text: String, restricted: Bool, hasMessageText: Bool, interaction: ChatInteraction,
                  presentation: TelegramPresentationTheme, channelCommentButton: Bool?) {
+        let message = engineMessage._asMessage()
         self.renderedMessage = message
         self.historyChannelCommentButton = channelCommentButton
         let bubbled = entry.renderType == .bubble
@@ -100,7 +103,7 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
         let link = presentation.chat.bubble(incoming, bubbled).link
         let context = interaction.interactionContext
         let resolve: (MessageTextEntityType, String) -> Any? = { type, text in
-            ChatMessageEntities.linkValue(type, text: text, message: message, context: context, openInfo: interaction.openInfo, botCommand: interaction.sendPlainText,
+            ChatMessageEntities.linkValue(type, text: text, message: engineMessage, context: context, openInfo: interaction.openInfo, botCommand: interaction.sendPlainText,
                                           hashtag: interaction.hashtag, applyProxy: interaction.applyProxy, openBank: interaction.openBank,
                                           openPhoneNumber: interaction.openPhoneNumberContextMenu, openTonAddress: interaction.openTonAddressContextMenu, confirm: true)
         }
@@ -108,7 +111,7 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
         let shown = ChatMessageEntities.linkedEntities(links.filter { !(isMonoforum && $0.type == .BotCommand) }, in: text, link: resolve)
         let body = shown.isEmpty ? nil : ChatTextSpans(message: text, entities: shown, fontSize: presentation.fontSize, color: color, linkColor: link, codeColor: color,
                                                        link: resolve)
-        if !restricted && ChatMessageEligibility.hasUnsupportedAttachment(message) {
+        if !restricted && ChatMessageEligibility.hasUnsupportedAttachment(engineMessage) {
             let action = ChatCompactUnsupportedItem.updateLink(context, color: presentation.chat.bubble(incoming, bubbled).link, font: .medium(presentation.fontSize))
             let paragraph = action.paragraph
             self.updateLayout = ChatResizableLabel(paragraph.spans, interactions: LinkHooks.globalLinkExecutor(), mayItems: false, alwaysStaticItems: true) {

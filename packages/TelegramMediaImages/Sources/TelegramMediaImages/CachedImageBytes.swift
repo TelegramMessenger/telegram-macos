@@ -1,11 +1,10 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 
 public func cachedImageBytes(_ representations: [TelegramMediaImageRepresentation], inlineThumbnail: Data?, limit: Int64 = 8 * 1024 * 1024,
-                             resourceData: (MediaResource) -> Signal<MediaResourceData, NoError>) -> Signal<Data?, NoError> {
+                             resourceData: (EngineRawMediaResource) -> Signal<EngineRawMediaResourceData, NoError>) -> Signal<Data?, NoError> {
     let smallestFirst = representations.sorted {
         Int64($0.dimensions.width) * Int64($0.dimensions.height) < Int64($1.dimensions.width) * Int64($1.dimensions.height)
     }

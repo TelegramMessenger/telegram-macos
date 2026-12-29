@@ -4,11 +4,17 @@ import XCTest
 
 final class LinuxProcessUsageTests: XCTestCase {
     private var files: [String: String] = [:]
-    private lazy var usage = LinuxProcessUsage(readFile: { [unowned self] in self.files[$0].map { Data($0.utf8) } })
+    private lazy var usage = LinuxProcessUsage(readFile: { [unowned self] in self.files[$0].map { Data($0.utf8) } }, ticksPerSecond: 100)
 
     func testProcessorTimeAddsUserAndSystemTicks() {
         files["/proc/self/stat"] = "42 (Telegram) S 1 42 42 0 -1 4194304 900 0 3 0 1250 250 7 8 20 0 12 0 99 1000 200\n"
         XCTAssertEqual(usage.cpuSeconds, 15)
+    }
+
+    func testProcessorTimeUsesTheKernelTickRate() {
+        files["/proc/self/stat"] = "42 (Telegram) S 1 42 42 0 -1 4194304 900 0 3 0 1250 250 7 8 20 0 12 0 99 1000 200\n"
+        let usage = LinuxProcessUsage(readFile: { [unowned self] in self.files[$0].map { Data($0.utf8) } }, ticksPerSecond: 250)
+        XCTAssertEqual(usage.cpuSeconds, 6)
     }
 
     func testAProcessNameWithSpacesAndBracketsDoesNotShiftTheFields() {

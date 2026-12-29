@@ -26,11 +26,8 @@ public final class DesktopTrash {
         var moved: [URL: URL] = [:]
         var failure: Error?
         for url in urls {
-            do {
-                moved[url] = try move(url)
-            } catch {
-                if failure == nil { failure = error }
-            }
+            do { moved[url] = try move(url) }
+            catch { failure = failure ?? error }
         }
         lock.unlock()
         completion?(moved, failure)
@@ -47,7 +44,7 @@ public final class DesktopTrash {
             throw CocoaError(.fileReadUnsupportedScheme)
         }
         var path = url.relativePath
-        let name = (path as NSString).lastPathComponent
+        let name = path.pathWithSingleSlashes.lastPathComponent
         guard !["", "/", ".", ".."].contains(name) else { throw CocoaError(.fileWriteNoPermission) }
         if let base = url.baseURL, !path.hasPrefix("/") {
             let directory = base.hasDirectoryPath ? base : base.deletingLastPathComponent()
@@ -86,17 +83,12 @@ public final class DesktopTrash {
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
         let contents = Data("[Trash Info]\nPath=\(encoded)\nDeletionDate=\(formatter.string(from: Date()))\n".utf8)
 
-        var index = 1
-        while index < 100_000 {
+        for index in 1..<100_000 {
             let candidate = candidateName(name, index: index)
-            index += 1
             let info = URL(fileURLWithPath: infoDirectory).appendingPathComponent(candidate + ".trashinfo")
             let destination = (filesDirectory as NSString).appendingPathComponent(candidate)
-            do {
-                try Data().write(to: info, options: .withoutOverwriting)
-            } catch let error as CocoaError where error.code == .fileWriteFileExists {
-                continue
-            }
+            do { try Data().write(to: info, options: .withoutOverwriting) }
+            catch let error as CocoaError where error.code == .fileWriteFileExists { continue }
             if exists(destination) {
                 try? files.removeItem(at: info)
                 continue
@@ -116,7 +108,7 @@ public final class DesktopTrash {
     private func volumeLocation(from directory: String, device sourceDevice: NSNumber) throws -> Location {
         var top = URL(fileURLWithPath: directory).resolvingSymlinksInPath().path
         while top != "/" {
-            let parent = (top as NSString).deletingLastPathComponent
+            let parent = top.pathWithSingleSlashes.deletingLastPathComponent
             guard device(of: URL(fileURLWithPath: parent).resolvingSymlinksInPath().path) == sourceDevice else { break }
             top = parent
         }
@@ -165,14 +157,12 @@ public final class DesktopTrash {
     private func existingAncestor(of path: String) -> String {
         var current = path
         while !exists(current), current != "/", !current.isEmpty {
-            current = (current as NSString).deletingLastPathComponent
+            current = current.pathWithSingleSlashes.deletingLastPathComponent
         }
         return current
     }
 
-    private func exists(_ path: String) -> Bool {
-        (try? files.attributesOfItem(atPath: path)) != nil
-    }
+    private func exists(_ path: String) -> Bool { (try? files.attributesOfItem(atPath: path)) != nil }
 
     private func isInside(_ path: String, _ directory: String) -> Bool {
         path == directory || path.hasPrefix(directory.hasSuffix("/") ? directory : directory + "/")

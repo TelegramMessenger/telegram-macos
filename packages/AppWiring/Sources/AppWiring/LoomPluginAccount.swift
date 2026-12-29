@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import HiddenChats
 import ImageDecodeXPC
@@ -407,5 +408,40 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         message.id.namespace == Namespaces.Message.Cloud &&
             runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(message.id.peerId)) &&
             !message.containsSecretMedia && !message.isCopyProtected()
+    }
+}
+
+private extension LoomPluginPeer {
+    var composerPeerId: EnginePeer.Id? {
+        guard let id = TelegramReadPeerID(self.id), id.namespace != Namespaces.Peer.SecretChat._internalGetInt32Value() else { return nil }
+        return peerID(id)
+    }
+}
+
+extension TelegramEngine: @retroactive LoomPluginComposerBackend {
+    public func observeComposerPeer(_ peer: LoomPluginPeer, _ update: @escaping (LoomPluginComposerPeer?) -> Void) -> () -> Void {
+        guard let id = peer.composerPeerId else { update(nil); return {} }
+        let changes = data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Messages.PeerUnreadCount(id: id),
+                                     EngineItem.Peer.CachedData(id: id), EngineItem.Peer.IsPremiumRequiredForMessaging(id: id))
+        let observation = (changes |> deliverOnMainQueue).startStandalone(next: { peer, unread, cachedData, requiresPremium in
+            update(peer.map {
+                let peer = $0._asPeer()
+                let rights = peer.textSendingRights(cachedData: cachedData, isPremiumRequired: requiresPremium)
+                return LoomPluginComposerPeer(title: peer.displayTitle, canSend: rights.canSend, unreadCount: unread, restriction: rights.reason)
+            })
+        })
+        return observation.dispose
+    }
+
+    public func sendComposedText(_ text: String, to peer: LoomPluginPeer, completion: @escaping (Bool) -> Void) {
+        guard let id = peer.composerPeerId else { completion(false); return }
+        let sent = messages.enqueueOutgoingMessage(to: id, replyTo: nil, threadId: nil, storyId: nil,
+                                                   content: .text(text, []), silentPosting: false, scheduleTime: nil)
+        _ = (sent |> deliverOnMainQueue).startStandalone(next: { completion($0.contains { $0 != nil }) })
+    }
+
+    public func markComposerPeerRead(_ peer: LoomPluginPeer) {
+        guard let id = TelegramReadPeerID(peer.id) else { return }
+        _ = messages.togglePeersUnreadMarkInteractively(peerIds: [peerID(id)], setToValue: false).startStandalone()
     }
 }

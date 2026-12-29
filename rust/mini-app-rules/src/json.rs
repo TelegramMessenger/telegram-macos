@@ -1,4 +1,4 @@
-use crate::number::Number;
+pub use crate::number::Number;
 use crate::order;
 use crate::text::script_string;
 use std::collections::HashMap;

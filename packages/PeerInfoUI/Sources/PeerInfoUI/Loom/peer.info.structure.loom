@@ -219,9 +219,7 @@ func affiliateTerms(d) {
     let months = d.programMonths
     let term = months == nil ? l10n("AffiliateProgram.DurationLifetime")
         : months < 12 ? l10nPlural("Timer.Months", months) : l10nPlural("Timer.Years", floor(months / 12))
-    let whole = floor(d.commission / 10)
-    let tenth = d.commission - whole * 10
-    return str(whole) + (tenth == 0 ? "" : amounts.decimalSeparator() + str(tenth)) + "%, " + term
+    return amounts.permille(d.commission) + ", " + term
 }
 
 func blockTitle(d) = l10n(d.bot ? (d.blocked ? "PeerInfo.RestartBot" : "PeerInfo.StopBot") : d.blocked ? "PeerInfo.UnblockUser" : "PeerInfo.BlockUser")
@@ -610,7 +608,7 @@ func managedProfile(d, channel) {
     let counters = channel && !compact && p.admin != [] ? managedRowRoles(d) : [:]
     let directoryRoles = !directory ? [:] : [
         "viewChannel": ["contactMode": 27, "title": l10n("Chat.Message.ViewChannel")],
-        "members": ["contactMode": d.addMembers ? 31 : 28, "title": l10n("Peer.Status.Subscribers_other", d.memberCount ?? 0)],
+        "members": ["contactMode": d.addMembers ? 31 : 28, "title": counts.grouped(l10n("Peer.Status.Subscribers_other", d.memberCount ?? 0), d.memberCount ?? 0)],
         "administrators": ["contactMode": 29, "title": d.adminCount == nil ? l10n("PeerInfo.Administrators") : l10nPlural("PeerInfo.Directory.Admins", d.adminCount)],
         "joinChannel": ["contactMode": 30, "title": l10n("PeerInfo.Directory.Join")]
     ]

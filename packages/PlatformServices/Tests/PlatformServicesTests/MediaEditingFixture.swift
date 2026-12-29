@@ -1,5 +1,6 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class FixtureMovies: PlatformMediaDecoding {
@@ -18,6 +19,9 @@ final class FixtureMovies: PlatformMediaDecoding {
     }
 
     var movies: [String: Movie] = [:]
+    var described: (PlatformMediaContents) -> PlatformMediaContents = { $0 }
+    var read: (Int) -> Void = { _ in }, closed: () -> Void = {}
+    let opened = Locked(0), pictureSeeks = Locked(0), pictureReads = Locked(0), soundSeeks = Locked(0), soundReads = Locked(0)
 
     static func url(_ name: String) -> URL { URL(fileURLWithPath: "/fixture/\(name).mp4") }
     static func level(_ index: Int) -> UInt8 { UInt8(20 + index * 8) }
@@ -36,16 +40,22 @@ final class FixtureMovies: PlatformMediaDecoding {
             }
         }
         let longest = ([length] + sounds.map(\.duration)).max { $0.seconds < $1.seconds } ?? zero
-        return PlatformMediaContents(duration: longest, picture: picture, sounds: sounds, title: "Title", locationStrings: ["+25-055/"])
+        return described(PlatformMediaContents(duration: longest, picture: picture, sounds: sounds, title: "Title", locationStrings: ["+25-055/"]))
     }
 
     private final class Pictures: PlatformMediaPictureReader {
-        let movie: Movie
+        let movie: Movie, owner: FixtureMovies
         var next: Int?
 
-        init(_ movie: Movie) { self.movie = movie }
+        init(_ movie: Movie, _ owner: FixtureMovies) {
+            (self.movie, self.owner) = (movie, owner)
+            owner.opened.change { $0 += 1 }
+        }
+
+        deinit { owner.closed() }
 
         func seek(to time: PlatformVideoTime) -> Bool {
+            owner.pictureSeeks.change { $0 += 1 }
             let step = Double(movie.step.value) / Double(movie.step.timescale)
             next = max(0, Int((time.seconds - Double(movie.start) / Double(movie.step.timescale)) / step) - 2)
             return true
@@ -57,6 +67,8 @@ final class FixtureMovies: PlatformMediaDecoding {
         }
 
         func read() -> PlatformMediaRead<PlatformMediaPicture> {
+            owner.pictureReads.change { $0 += 1 }
+            owner.read(owner.pictureReads.value)
             guard let index = next, index < movie.failsAfter else { return .failed }
             guard index < movie.frames else { return .ended }
             next = index + 1
@@ -72,16 +84,19 @@ final class FixtureMovies: PlatformMediaDecoding {
     private final class Sounds: PlatformMediaSoundReader {
         let sound: (rate: Int, channels: Int, seconds: Double, sample: (Int, Int) -> Float)
         let time: (Int) -> PlatformVideoTime?
+        let owner: FixtureMovies
         var next: Int?
 
-        init(_ movie: Movie, _ index: Int) { (sound, time) = (movie.sounds[index], movie.soundTime) }
+        init(_ movie: Movie, _ index: Int, _ owner: FixtureMovies) { (sound, time, self.owner) = (movie.sounds[index], movie.soundTime, owner) }
 
         func seek(to time: PlatformVideoTime) -> Bool {
+            owner.soundSeeks.change { $0 += 1 }
             next = Int(time.seconds * Double(sound.rate)) / 1024 * 1024
             return true
         }
 
         func read() -> PlatformMediaRead<PlatformMediaSound> {
+            owner.soundReads.change { $0 += 1 }
             guard let start = next, let time = PlatformVideoTime(ticks: Int64(start), timescale: Int32(sound.rate)) else { return .failed }
             let end = min(start + 1024, Int(sound.seconds * Double(sound.rate)))
             guard end > start else { return .ended }
@@ -90,8 +105,15 @@ final class FixtureMovies: PlatformMediaDecoding {
         }
     }
 
-    func openPictures(of url: URL) -> PlatformMediaPictureReader? { movie(url).map(Pictures.init) }
-    func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { movie(url).map { Sounds($0, index) } }
+    func openPictures(of url: URL) -> PlatformMediaPictureReader? { movie(url).map { Pictures($0, self) } }
+    func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { movie(url).map { Sounds($0, index, self) } }
+
+    func firstFrame() throws -> PlatformVideoFrame {
+        let reader = try XCTUnwrap(openPictures(of: Self.url("film")))
+        XCTAssertTrue(reader.seek(to: try XCTUnwrap(PlatformVideoTime(ticks: 0, timescale: 1))))
+        guard case let .next(picture) = reader.read() else { throw MediaDecodingFailure() }
+        return picture.frame
+    }
 }
 
 final class FixtureSample {

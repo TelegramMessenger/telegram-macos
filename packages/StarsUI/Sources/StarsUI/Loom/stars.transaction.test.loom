@@ -187,6 +187,11 @@ test "the description reads Markdown in the document: medium bold for the fee, a
     expect(describedText("{transaction-peer-name} kept it. [More >](stars)", "A **b** [c](d)", "semibold", "Only you.") == ["spans": [["text": "A **b** [c](d) kept it. "], ["color": "accent", "link": "stars", "text": "More" + fromCodepoints([160]) + ">"], ["text": "\n\n"], ["text": "Only you.", "color": "secondary"]], "speech": "A **b** [c](d) kept it. More" + fromCodepoints([160]) + ">" + "\n\nOnly you."])
 }
 
+test "bold marks of a translation are neither shown nor spoken in the paid media of a transaction" {
+    scenario("arabic")
+    expect(transactionDescription(["media": ["photo", "photo", "video", "video", "video"]]) == ["spans": [["text": "2 صورة و 3 مقطع مرئي"]], "speech": "2 صورة و 3 مقطع مرئي"])
+}
+
 test "Stars link opens the shared promo" {
     handle("descLink", args: ["stars"])
     expectCall("ui.modal", args: ["stars.promo", [:], ""], count: 1)
@@ -271,4 +276,30 @@ test "a preview that did not load keeps the receipt open and says so" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 0)
     expect(!upgrading)
+}
+
+test "the price a gift sells for is grouped as its value" {
+    set(model: ["purpose": "starGift", "txId": "", "value": 12750, "hasReference": true, "date": 1, "now": 2, "accountId": "9", "transactionPeer": ["id": "9"], "gift": ["generic": ["price": 15000], "convertStars": 12750]])
+    handle("change", args: ["model"])
+    expect(where(state("tx").rows, "id", "value")[0].right == "15,000")
+    expect(where(state("tx").rows, "id", "value")[0].badgeText == "sell for 12,750 stars")
+}
+
+test "the value of a gift, the price it sells for and the description write one number, in any region" {
+    set(model: ["purpose": "starGift", "txId": "", "value": 2500, "hasReference": true, "date": 1, "now": 2, "accountId": "9", "transactionPeer": ["id": "9"], "gift": ["generic": ["price": 2500], "convertStars": 2500]])
+    handle("change", args: ["model"])
+    expect(contains(state("tx").descSpans[0].text, " " + where(state("tx").rows, "id", "value")[0].right + " "))
+    expect(contains(where(state("tx").rows, "id", "value")[0].badgeText, " " + where(state("tx").rows, "id", "value")[0].right + " "))
+}
+
+test "a commission in a receipt has the decimal mark of the region" {
+    set(model: ["purpose": "payment", "txId": "", "commission": 25, "peer": ["id": "5", "compact": "Bot", "internalId": "5"], "value": 10])
+    handle("change", args: ["model"])
+    expect(state("tx").title == formatNumber(2.5) + "% commission")
+    set(model: ["purpose": "payment", "txId": "", "commission": 25, "peer": ["id": "5", "compact": "Bot", "internalId": "5"], "starrefPeer": ["id": "6", "compact": "App"], "value": 10])
+    handle("change", args: ["model"])
+    expect(count(where(state("tx").rows, "right", formatNumber(2.5) + "%")) == 1)
+    set(model: ["purpose": "payment", "txId": "", "messageCount": 3, "commission": 145])
+    handle("change", args: ["model"])
+    expect(state("tx").descSpans[1] == ["text": formatNumber(85.5) + "%", "weight": "medium"])
 }

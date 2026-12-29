@@ -4,7 +4,6 @@ import LoomCore
 import LoomUI
 import Foundation; import FoundationUtils
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import ChatHeaderPanels
 import InputTextView
@@ -148,7 +147,7 @@ public final class ChatControllerView: ChatInputDelegate {
         inputView = ChatInputView(frame: initial?.rect("input") ?? .zero, chatInteraction: chatInteraction, scene: host.composer)
 
         let sharedContext = chatInteraction.interactionContext.sharedContext
-        host.watchSecurity(serviceChat: chatInteraction.peerId == PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777000)), activeCall: { sharedContext.hasActiveCall }, back: { [weak self] in
+        host.watchSecurity(serviceChat: chatInteraction.peerId == EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(777000)), activeCall: { sharedContext.hasActiveCall }, back: { [weak self] in
             self?.bubblesView.backHandler?()
         }, confirm: { [weak self] title, text, button, confirmed in
             guard let window = self?.window else { return }

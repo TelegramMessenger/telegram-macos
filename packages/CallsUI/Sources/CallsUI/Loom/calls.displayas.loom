@@ -16,6 +16,7 @@ meta autoFocus = false
 meta host = "CallsUI.CallPage"
 requires account
 
+import counts from "telegram:counts"
 import "./calls.clock.loom"
 import app
 import nameMark from "telegram:peerStatus"
@@ -58,13 +59,14 @@ func defaultScheduleDate() {
     return date <= scheduleCutoff(timestamp) ? nextScheduleMinute(timestamp) : date
 }
 
+func ofGroup() = data.isGroup || data.isSupergroup
 func headerText() = isAlone()
     ? l10n("DisplayMeAs.Alone")
-    : (data.isGroup || data.isSupergroup ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
+    : (ofGroup() ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
 
 func peerStatus(p) = p.subscribers == nil ? l10n("Chat.ChannelBadge")
-    : p.isChannel ? l10n("VoiceChat.JoinAs.Channel_other", p.subscribers)
-    : p.isGroup || p.isSupergroup ? l10n("VoiceChat.JoinAs.Group_other", p.subscribers) : ""
+    : p.isChannel ? counts.grouped(l10n("VoiceChat.JoinAs.Channel_other", p.subscribers), p.subscribers)
+    : p.isGroup || p.isSupergroup ? counts.grouped(l10n("VoiceChat.JoinAs.Group_other", p.subscribers), p.subscribers) : ""
 
 func userTitle(user, compact) = compact ? people.shortName(user) : people.longName(user)
 
@@ -225,7 +227,7 @@ Screen {
                     TextButton(title: l10n(next.today ? "Time.TodayAt" : "Time.TomorrowAt", next.time), height: 40)
                         .fillWidth().id("suggested-time").onTap { scheduleDate = nextScheduleMinute(app.now()) }
                 } else {
-                    Footer(text: l10n("DisplayMeAs.Scheduled.Desc", countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
+                    Footer(text: l10n(ofGroup() ? "DisplayMeAs.Scheduled.Desc.Group" : "DisplayMeAs.Scheduled.Desc", countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
                 }
             }
         }

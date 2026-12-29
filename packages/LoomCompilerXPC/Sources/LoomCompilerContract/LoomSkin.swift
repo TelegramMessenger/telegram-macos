@@ -52,10 +52,6 @@ public struct LoomSkinManifest: Codable, Equatable {
 public struct LoomSkinTheme: Codable, Equatable {
     public let icons: [String: String]
 
-    public init(icons: [String: String]) {
-        self.icons = icons
-    }
-
     public static let roles: Set<String> = ["accent", "accentIcon", "grayIcon", "grayText", "text", "link", "redUI", "greenUI", "accentSelect",
                                             "listGrayText", "darkGrayText", "underSelectedColor", "badge", "badgeMuted"]
 }

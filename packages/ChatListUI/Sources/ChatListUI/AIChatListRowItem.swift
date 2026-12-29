@@ -1,6 +1,5 @@
 import Foundation
 import LoomUI
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -54,7 +53,7 @@ final class AIChatListRowItem: ChatListRowItem {
         ChatListSyntheticPreview.readState(unread: item.unread)
     }
 
-    static func previewMessages(_ item: ChatListAIChatItem) -> [Message] {
+    static func previewMessages(_ item: ChatListAIChatItem) -> [EngineMessage] {
         ChatListSyntheticPreview.messages(peer: item.peer._asPeer(), text: item.preview, id: item.id + 1, timestamp: item.timestamp, allowEmpty: true)
     }
 }

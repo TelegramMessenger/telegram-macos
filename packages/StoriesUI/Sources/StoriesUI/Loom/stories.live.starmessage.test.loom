@@ -47,6 +47,16 @@ test "a pin shorter than a minute is shown in seconds" {
     expect(element("period").text == "1m pin in chat")
 }
 
+test "the length of a pin uses the short units of the language" {
+    scenario("russian")
+    set(perkTiers: [["minimum": 100, "period": 3600, "length": 400, "emojis": 20], ["minimum": 10, "period": 60, "length": 60, "emojis": 1], ["minimum": 0, "period": 30, "length": 30, "emojis": 0]], amount: 9)
+    expect(element("period").text == "30с в чате")
+    set(amount: 10)
+    expect(element("period").text == "1м в чате")
+    set(amount: 100)
+    expect(element("period").text == "1ч в чате")
+}
+
 test "a tap before the balance is known does not ask for a top-up" {
     set(amount: 50, wallet: ["available": false, "ready": false, "balance": 0, "nanos": 0])
     handle("primary")

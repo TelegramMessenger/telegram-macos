@@ -1,7 +1,6 @@
 import AccountResetSupport
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 import XCTest
 
@@ -20,7 +19,7 @@ final class DeveloperAppResetBackupTests: XCTestCase {
     }
 
     private func store(key: UInt8 = 1, folder: URL? = nil) throws -> DeveloperAppResetBackupStore {
-        let parameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: try XCTUnwrap(.init(data: Data(repeating: key, count: 32))),
+        let parameters = EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: try XCTUnwrap(.init(data: Data(repeating: key, count: 32))),
                                                       salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
         return DeveloperAppResetBackupStore(accountBasePath: (folder ?? root).path, accountId: AccountRecordId(rawValue: 5), encryptionParameters: parameters)
     }

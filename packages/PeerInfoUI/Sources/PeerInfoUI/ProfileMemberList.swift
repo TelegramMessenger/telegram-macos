@@ -359,16 +359,9 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
         return (member.peer.id == context.peerId && channel.hasPermission(.editRank)) || channel.hasPermission(.manageRanks)
     }
 
-    private func canPromote(_ member: Member) -> Bool {
-        guard let channel = group as? TelegramChannel, member.channelParticipant != nil else { return false }
-        return member.peer.id != context.peerId && member.badge == .none && channel.hasPermission(.addAdmins)
-    }
-
-    private func canRestrict(_ member: Member) -> Bool {
-        guard let channel = group as? TelegramChannel, member.channelParticipant != nil,
-              member.peer.id != context.peerId, member.badge != .owner else { return false }
-        return channel.hasPermission(.banMembers)
-            && (member.badge == .none || member.promotedBy == context.peerId || channel.flags.contains(.isCreator))
+    private func canManage(_ member: Member, _ right: TelegramChannelPermission) -> Bool {
+        guard let channel = group as? TelegramChannel, member.channelParticipant != nil, member.peer.id != context.peerId, member.badge != .owner else { return false }
+        return channel.hasPermission(right) && (member.badge == .none || member.promotedBy == context.peerId || channel.flags.contains(.isCreator))
     }
 
     private func canRemove(_ member: Member) -> Bool {
@@ -380,7 +373,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
             default: return false
             }
         }
-        return canRestrict(member)
+        return canManage(member, .banMembers)
     }
 
     func present(_ value: Value, screen: LoomScreenController?) {
@@ -407,7 +400,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
             let tag = fields.count == 3 ? fields[2].text : ""
             guard !tag.isEmpty else { return }
             ChatNavigationHooks.showUserTagInfoObserved(context, tag, member.peer.compactDisplayTitle, group?.compactDisplayTitle ?? "", member.badge, analyticsContext: target)
-        case "promote" where canPromote(member), "restrict" where canRestrict(member):
+        case "promote" where canManage(member, .addAdmins), "restrict" where canManage(member, .banMembers):
             guard let participant = member.channelParticipant else { return }
             let promote = fields[1].text == "promote"
             var native: [String: Any] = ["peerId": peerId, "initialParticipant": participant.participant, "analyticsContext": target]

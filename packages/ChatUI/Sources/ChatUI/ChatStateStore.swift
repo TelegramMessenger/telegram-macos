@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import OnDeviceSpeech
@@ -15,8 +14,8 @@ struct ChatHistoryStyle: Equatable {
     var presentation: TelegramPresentationTheme = theme
     var useLocalVoiceTranscription = false
     var prefersLocalVoiceTranscription = false
-    var localVoiceTranscriptions: [MessageId: LocalVoiceTranscriptionState] = [:]
-    var topicCreatorId: PeerId?
+    var localVoiceTranscriptions: [EngineMessage.Id: LocalVoiceTranscriptionState] = [:]
+    var topicCreatorId: EnginePeer.Id?
     var translate: ChatLiveTranslateContext.State?
     var storyReadId: Int32?
     var quoteRevealed: Set<QuoteMessageIndex> = []
@@ -30,15 +29,15 @@ struct ChatHistoryStyle: Equatable {
 }
 
 struct ChatHistoryOverlay: Equatable {
-    var mediaRevealed: Set<MessageId> = []
-    var factCheck: Set<MessageId> = []
-    var solutionRevealed: Set<MessageId> = []
-    var spoilersRevealed: Set<MessageId> = []
-    var pollAnswers: [MessageId: ChatPollStateData] = [:]
-    var threadLoading: MessageId?
-    var transribe: [MessageId: TranscribeAudioState] = [:]
+    var mediaRevealed: Set<EngineMessage.Id> = []
+    var factCheck: Set<EngineMessage.Id> = []
+    var solutionRevealed: Set<EngineMessage.Id> = []
+    var spoilersRevealed: Set<EngineMessage.Id> = []
+    var pollAnswers: [EngineMessage.Id: ChatPollStateData] = [:]
+    var threadLoading: EngineMessage.Id?
+    var transribe: [EngineMessage.Id: TranscribeAudioState] = [:]
 
-    func changedIds(from previous: ChatHistoryOverlay) -> Set<MessageId> {
+    func changedIds(from previous: ChatHistoryOverlay) -> Set<EngineMessage.Id> {
         var ids = mediaRevealed.symmetricDifference(previous.mediaRevealed)
         ids.formUnion(factCheck.symmetricDifference(previous.factCheck))
         ids.formUnion(solutionRevealed.symmetricDifference(previous.solutionRevealed))
@@ -56,7 +55,7 @@ struct ChatHistoryOverlay: Equatable {
         return ids
     }
 
-    func data(for id: MessageId, _ data: MessageEntryAdditionalData) -> MessageEntryAdditionalData {
+    func data(for id: EngineMessage.Id, _ data: MessageEntryAdditionalData) -> MessageEntryAdditionalData {
         data.withOverlay(isRevealed: mediaRevealed.contains(id), factCheckRevealed: factCheck.contains(id), solutionRevealed: solutionRevealed.contains(id), pollStateData: pollAnswers[id] ?? ChatPollStateData(), isThreadLoading: threadLoading == id, transribeState: transribe[id], spoilerRevealed: spoilersRevealed.contains(id))
     }
 }
@@ -98,7 +97,7 @@ struct ChatControllerState {
     private(set) var headerVersion = 0
     private(set) var historyPeer: ChatHistoryPeer?
     var ads = ChatAds() {
-        didSet { if ads.feed.fixed !== oldValue.feed.fixed { header.ad = ads.feed.fixed } }
+        didSet { if ads.feed.fixed?._asMessage() !== oldValue.feed.fixed?._asMessage() { header.ad = ads.feed.fixed?._asMessage() } }
     }
     var emoticon: ChatTheme?
     var awaited: Set<AnyKeyPath> = [], followsEverySource = false

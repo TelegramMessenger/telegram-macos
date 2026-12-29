@@ -1,10 +1,9 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 final class ChatDrawnReactionLanding {
     struct Key: Hashable {
-        let messageId: MessageId
+        let messageId: EngineMessage.Id
         let value: MessageReaction.Reaction
     }
 

@@ -18,7 +18,6 @@ SIGNER = Path(__file__).resolve().parents[2] / "buildbox/ed25519-sign.swift"
 PROGRAMS = {"Telegram.exe": "windows", "Telegram.bin": "linux"}
 PE_MACHINES = {0x8664: "x64", 0xAA64: "arm64"}
 ELF_MACHINES = {62: "x64", 183: "arm64"}
-UNKNOWN_HARDLINK = object()
 FEED = """<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
 <channel>
@@ -57,8 +56,6 @@ def tar_path(parts):
 def linux_entrypoint_problem(archive, entries, root):
     for name in ("Telegram", "Telegram.bin"):
         member = entries.get((root, name))
-        if member is UNKNOWN_HARDLINK:
-            continue
         if member is None:
             return f"does not contain a regular Linux entry point {name}"
         if not member.mode & stat.S_IXUSR:
@@ -83,7 +80,11 @@ def beginnings(path, wanted):
         roots.add(parts[0])
         if parts[0] in ("", ".", "..") or len(roots) != 1:
             raise ValueError("archive must contain a single app directory")
+        if len(parts) == 1 and not directory:
+            raise ValueError("archive must contain a single app directory")
         relative = tar_path(parts[1:])
+        if relative is None:
+            raise ValueError("archive contains an unsafe path")
         if not directory and relative and relative[0].lower().startswith(".telegram-update") and problem is None:
             problem = f"contains reserved update path {'/'.join(relative)}"
         return parts
@@ -110,11 +111,14 @@ def beginnings(path, wanted):
                     entries[canonical] = member
                 elif member.islnk():
                     target = None if member.linkname.startswith("/") else tar_path(member.linkname.split("/"))
-                    entries[canonical] = entries.get(target, UNKNOWN_HARDLINK)
+                    entries[canonical] = entries.get(target)
                 else:
                     entries[canonical] = None
-            if len(parts) == 2 and parts[1] in wanted and member.isfile():
-                found[parts[1]] = archive.extractfile(member).read(1 << 16)
+            if len(parts) == 2 and parts[1] in wanted:
+                source = entries.get(canonical) if parts[1] == "Telegram.bin" else member
+                if source is not None and source.isfile():
+                    with archive.extractfile(source) as file:
+                        found[parts[1]] = file.read(1 << 16)
         system = package_system(found)
         if problem is None and system and system.startswith("linux-"):
             problem = linux_entrypoint_problem(archive, entries, next(iter(roots)))

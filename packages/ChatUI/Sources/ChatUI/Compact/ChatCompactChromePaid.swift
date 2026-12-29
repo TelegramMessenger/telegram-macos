@@ -1,7 +1,6 @@
 import LoomUI; import PlatformServices; import Foundation
 import ChatCore
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramTheme
 import Colors
@@ -20,9 +19,9 @@ extension ChatCompactChrome {
         paidIcons.value(color.argb) { themeImage(.iconPaidMessageStatus).precomposed(color) }
     }
 
-    static func paid(_ messages: [Message], look: ChatHistoryStatus.Look) -> Paid? {
-        guard let message = messages.first, let stars = message.paidStarsAttribute, let plan = ChatCompactPaidPresentation.plan("stamp", [
-            .int(Int(stars.stars.value)), .int(messages.count), .bool(message.id.peerId.namespace == Namespaces.Peer.CloudUser)
+    static func paid(_ stars: PaidStarsMessageAttribute?, count messages: Int, peerId: EnginePeer.Id?, look: ChatHistoryStatus.Look) -> Paid? {
+        guard let stars, let peerId, let plan = ChatCompactPaidPresentation.plan("stamp", [
+            .int(Int(stars.stars.value)), .int(messages), .bool(peerId.namespace == Namespaces.Peer.CloudUser)
         ]), let color = look.ink("paidInk"), let font = look.font("paidFont"), let icon = look.ink("paidTint").map(paidIcon) ?? look.icon("paidIcon"),
             let title = plan["text"]?.asString, let count = line(ChatTextSpans(title, color: color, font: font), interactions: TextViewInteractions()) else { return nil }
         return Paid(count: count, icon: icon)

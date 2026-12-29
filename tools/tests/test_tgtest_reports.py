@@ -45,6 +45,11 @@ if args == ["build-rust-bridge"]:
 if args[-1] == "list":
     print("\\n".join(data["listing"]))
     sys.exit(0)
+if "--skip-build" in args and "--parallel" not in args:
+    for line in data["lines"]:
+        print(line)
+    if data["status"]:
+        sys.exit(data["status"])
 if "--xunit-output" not in args:
     sys.exit(0)
 report = pathlib.Path(args[args.index("--xunit-output") + 1])
@@ -163,6 +168,13 @@ class ParallelReportTests(unittest.TestCase):
 
     def test_missing_requested_suite_is_not_success(self):
         self.assert_rejected({"main": [self.panel]}, "no reported tests for OtherTests")
+
+    def test_custom_target_uses_the_listed_module_in_an_explicit_package(self):
+        listing = ["LayoutTests.SizingTests/testWidth", "OtherTests.LayoutTests/testHeight"]
+        result, calls = self.run_tool({"main": [("LayoutTests.SizingTests", "testWidth", "ok")]},
+                                      names=("LayoutTests",), listing=listing)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(calls[-1][calls[-1].index("--filter") + 1], r"^LayoutTests\.")
 
     def test_unrelated_or_wrong_method_cannot_cover_discovered_suite(self):
         for record in (("UnlistedTests.OtherTests", "testOther", "ok"),
@@ -349,10 +361,60 @@ class ParallelReportTests(unittest.TestCase):
         self.assertEqual(len(commands), 2)
         self.assertNotIn("--xunit-output", commands[-1])
 
+    def test_serial_rejects_only_confirmed_xctest_skips(self):
+        for name in ("PanelTests.testOpen", "-[ExampleTests.PanelTests testOpen]"):
+            with self.subTest(name=name):
+                skip = f"Test Case '{name}' skipped (0.001 seconds)."
+                result, commands = self.run_tool({}, names=("PanelTests",), serial=True, lines=[skip])
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("no requested tests executed", result.stdout)
+                self.assertNotIn("--xunit-output", commands[-1])
+                self.assertNotIn("--parallel", commands[-1])
+        skip = "Test Case 'PanelTests.testOpen' skipped (0.001 seconds)."
+        passed = "Test Case 'PanelTests.testOpen' passed (0.001 seconds)."
+        for names, lines in [((), [skip]), (("PanelTests",), [skip, passed]), (("PanelTests", "OtherTests"), [skip])]:
+            with self.subTest(names=names):
+                result, _ = self.run_tool({}, serial=True, names=names, lines=lines)
+                self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_serial_preserves_a_failure_alongside_a_skip(self):
+        lines = ["Test Case 'PanelTests.testOpen' skipped (0.001 seconds)", "Other.swift:1: error: expected 42"]
+        result, commands = self.run_tool({}, serial=True, status=1, lines=lines)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("expected 42", result.stdout)
+        self.assertNotIn("no requested tests executed", result.stdout)
+        self.assertEqual(len(commands), 2)
+
+    def test_serial_keeps_success_for_ambiguous_xctest_names(self):
+        listing = ["ExampleTests.PanelTests/testOpen", "OtherTests.PanelTests/testOpen"]
+        skip = "Test Case 'PanelTests.testOpen' skipped (0.001 seconds)"
+        result, _ = self.run_tool({}, serial=True, names=("PanelTests",), listing=listing, lines=[skip, skip])
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_serial_swift_testing_uses_function_names_for_skipped_tests(self):
+        listing = ["ExampleTests.Outer/Inner/check(_:)/ExampleTests/Panel.swift:12:3", "ExampleTests.проверка()"]
+        skipped = [("ExampleTests.Outer.Inner", "check(_:)", "skipped"), ("ExampleTests", "проверка()", "skipped")]
+        result, commands = self.run_tool({"swift": skipped}, names=("ExampleTests",), listing=listing, serial=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("no requested tests executed", result.stdout)
+        self.assertIn("--xunit-output", commands[-1])
+        self.assertNotIn("--parallel", commands[-1])
+
+    def test_serial_mixed_selection_requires_evidence_for_every_test(self):
+        listing = [self.listing[0], "ExampleTests.OtherTests/check()"]
+        skip = "Test Case 'PanelTests.testOpen' skipped (0.001 seconds)"
+        swift = ("ExampleTests.OtherTests", "check()", "skipped")
+        other = ("ExampleTests.OtherTests", "other()", "skipped")
+        for lines, records, code in (([skip], [swift], 1), ([], [swift], 0), ([skip], [other], 0),
+                                     ([skip], [], 0), ([skip], [(*swift[:2], "ok")], 0)):
+            with self.subTest(lines=lines, records=records):
+                result, _ = self.run_tool({"swift": records}, listing=listing, serial=True, lines=lines)
+                self.assertEqual(result.returncode, code, result.stdout)
+
     def test_commented_class_is_not_discovered(self):
         tool = runpy.run_path(str(SCRIPT))
-        self.assertFalse(tool["defines_tests"]("/*\nfinal class Ghost: XCTestCase {}\n*/", "Ghost"))
-        self.assertTrue(tool["defines_tests"]("final class RealTests: XCTestCase {}", "RealTests"))
+        source = "/*\nfinal class Ghost: XCTestCase {}\n*/\nfinal class RealTests: XCTestCase {}"
+        self.assertEqual(list(tool["defined_tests"](source, ["Ghost", "RealTests"])), ["RealTests"])
 
     def test_selector_matches_nested_swift_testing_suite(self):
         tool = runpy.run_path(str(SCRIPT))

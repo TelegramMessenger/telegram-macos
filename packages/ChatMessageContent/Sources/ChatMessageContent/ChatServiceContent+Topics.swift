@@ -1,6 +1,5 @@
 import ChatCore; import Foundation
 import TelegramCore
-import Postbox
 import LoomCore
 import Strings
 import TelegramTheme
@@ -25,20 +24,20 @@ extension ChatServiceContent {
             }
             appendTopic(["created": .bool(false), "changes": .list(changes), "author": author, "byAccount": byAccount])
         case let .todoCompletions(completed, incompleted):
-            guard let (todo, media) = repliedTodo() else { return }
+            guard let (todoId, media) = repliedTodo() else { return }
             let plan = ChatServicePresentation.record("todo", [
                 "append": .bool(false), "completed": .list(completed.map { .int(Int($0)) }),
                 "incompleted": .list(incompleted.map { .int(Int($0)) }),
                 "author": author, "byAccount": byAccount, "items": .list(Self.todoItemFacts(media.items))
             ])
-            appendTodo(plan, todoId: todo.id, items: media.items)
+            appendTodo(plan, todoId: todoId, items: media.items)
         case let .todoAppendTasks(tasks):
-            guard let (todo, media) = repliedTodo() else { return }
+            guard let (todoId, media) = repliedTodo() else { return }
             let plan = ChatServicePresentation.record("todo", [
                 "append": .bool(true), "author": author, "byAccount": byAccount,
                 "title": .string(media.text), "items": .list(Self.todoItemFacts(tasks))
             ])
-            appendTodo(plan, todoId: todo.id, items: tasks)
+            appendTodo(plan, todoId: todoId, items: tasks)
         case let .pollOptionAppended(option), let .pollOptionDeleted(option):
             let added: Bool
             if case .pollOptionAppended = action { added = true } else { added = false }
@@ -70,14 +69,14 @@ extension ChatServiceContent {
         if plan["created"]?.isTruthy != true { linkAuthorName() }
     }
 
-    private func repliedTodo() -> (Message, TelegramMediaTodo)? {
+    private func repliedTodo() -> (EngineMessage.Id, TelegramMediaTodo)? {
         guard let reply = message.replyAttribute,
               let todo = message.associatedMessages[reply.messageId],
               let media = todo.media.first as? TelegramMediaTodo else { return nil }
-        return (todo, media)
+        return (todo.id, media)
     }
 
-    private func appendTodo(_ plan: LoomRecord?, todoId: MessageId, items: [TelegramMediaTodo.Item]) {
+    private func appendTodo(_ plan: LoomRecord?, todoId: EngineMessage.Id, items: [TelegramMediaTodo.Item]) {
         if let plan {
             let result = Self.decodeTodo(plan, items: items)
             composer.append(string: result.text, color: grayTextColor, font: .normal(theme.fontSize))
@@ -87,7 +86,7 @@ extension ChatServiceContent {
         linkAuthorName()
     }
 
-    private func linkServiceValue(_ range: NSRange, messageId: MessageId, pollOptionId: Data? = nil) {
+    private func linkServiceValue(_ range: NSRange, messageId: EngineMessage.Id, pollOptionId: Data? = nil) {
         guard range.location != NSNotFound else { return }
         composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
             chatInteraction?.focusMessageId(nil, .init(messageId: messageId, string: nil, pollOptionId: pollOptionId), .CenterEmpty)

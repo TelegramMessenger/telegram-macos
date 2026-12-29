@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 #if !SHARE
@@ -19,7 +18,7 @@ open class SharedAccountCore {
     #if !SHARE
     private let settings = Atomic(value: BaseApplicationSettings.defaultSettings)
     private let settingsDisposable = MetaDisposable()
-    private var batteryLevel = 100.0
+    private var batteryLevel: Double?
     private var batteryObservation: PlatformObservation?
 
     public var baseSettings: BaseApplicationSettings { settings.with { $0 } }
@@ -38,14 +37,14 @@ open class SharedAccountCore {
     deinit { settingsDisposable.dispose() }
 
     public func observeSettings() {
-        LiteMode.current = { [weak self] in (self?.baseSettings.liteMode ?? .standart, self?.batteryLevel ?? 100) }
+        LiteMode.current = { [weak self] in (self?.baseSettings.liteMode ?? .standart, self?.batteryLevel) }
         settingsDisposable.set((baseApplicationSettings |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self else { return }
             _ = settings.swap(value)
             baseSettingsChanged()
         }))
         batteryObservation = Platform.current.power.observeBattery(on: .main) { [weak self] battery in
-            self?.batteryLevel = Double(battery.percent ?? 100)
+            self?.batteryLevel = battery.percent.map(Double.init)
             self?.batteryChanged()
         }
     }

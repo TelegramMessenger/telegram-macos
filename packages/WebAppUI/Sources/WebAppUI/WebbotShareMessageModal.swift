@@ -5,7 +5,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import MiniAppSecurity
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -88,45 +87,44 @@ final class WebbotShareMessage: LoomScreenLibrary {
 }
 
 private final class WebbotShareMessagePreviewMedia: LoomSlotControl {
-    static func previewMessage(context: any AccountContextProtocol, bot: EnginePeer, result: ChatContextResult) -> Message {
+    static func previewMessage(context: any AccountContextProtocol, bot: EnginePeer, result: ChatContextResult) -> EngineMessage {
         var text = ""
-        var textAttributes: MessageAttribute?
-        var media: [Media] = []
+        var textAttributes: EngineMessage.Attribute?
+        var media: [EngineMedia] = []
 
         switch result.message {
         case let .auto(value, attributes, _):
             text = value; textAttributes = attributes
             switch result {
-            case let .internalReference(ref): media = [(ref.file as Media?) ?? ref.image].compactMap { $0 }
-            case let .externalReference(ref): media = ref.content.map { [$0] } ?? []
+            case let .internalReference(ref): media = [ref.file.map(EngineMedia.file) ?? ref.image.map(EngineMedia.image)].compactMap { $0 }
+            case let .externalReference(ref): media = ref.content.map { [.webFile($0)] } ?? []
             }
         case let .text(value, entities, richText, _, _, _):
-            text = value; textAttributes = (richText as MessageAttribute?) ?? entities
+            text = value; textAttributes = (richText as EngineMessage.Attribute?) ?? entities
         case let .webpage(value, entities, url, _, _):
             text = value.isEmpty ? url : value; textAttributes = entities
-        case let .contact(contact, _): media = [contact]
-        case let .mapLocation(map, _): media = [map]
-        case let .invoice(invoice, _): media = [invoice]
+        case let .contact(contact, _): media = [.contact(contact)]
+        case let .mapLocation(map, _): media = [.geo(map)]
+        case let .invoice(invoice, _): media = [.invoice(invoice)]
         case let .widget(widget, caption, attributes, _):
-            text = caption; textAttributes = attributes; media = [widget]
+            text = caption; textAttributes = attributes; media = [.widget(widget)]
         }
 
-        let peer = bot._asPeer()
-        var attributes: [MessageAttribute] = [InlineBotMessageAttribute(peerId: bot.id, title: peer.displayTitle)]
+        var attributes: [EngineMessage.Attribute] = [InlineBotMessageAttribute(peerId: bot.id, title: bot.displayTitle)]
         if let textAttributes { attributes.append(textAttributes) }
-        return Message(stableId: 0, stableVersion: 0, id: MessageId(peerId: bot.id, namespace: 0, id: 1), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: context.timestamp, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes, media: media, peers: SimpleDictionary([bot.id: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineMessage(stableId: 0, stableVersion: 0, id: EngineMessage.Id(peerId: bot.id, namespace: 0, id: 1), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: context.timestamp, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: bot, text: text, attributes: attributes, media: media, peers: [bot.id: bot], associatedMessages: [:], associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private static let source = "prepared-share:message"
     private let context: any AccountContextProtocol
-    private let message: Message
+    private let message: EngineMessage
     private var host: (any BrowserSharePreviewHost)!
     private let analyticsContext: AnalyticsContext?
     private var preview: (any BrowserSharePreviewMessage)?
     private var measuredWidth: CGFloat?
     private var presentation: TelegramPresentationTheme?
 
-    init(context: any AccountContextProtocol, message: Message, analyticsContext: AnalyticsContext? = nil) {
+    init(context: any AccountContextProtocol, message: EngineMessage, analyticsContext: AnalyticsContext? = nil) {
         self.context = context
         self.message = message
         self.analyticsContext = analyticsContext

@@ -14,6 +14,7 @@ import InAppSettings
 @testable import InlineStickerLayer
 @testable import InlineStickers
 import InputDataUI
+import InputTextView
 import InstantPageRendering
 import Localization
 import LoomCore; import LoomUI
@@ -22,6 +23,7 @@ import Postbox; import SwiftSignalKit
 import TelegramContext; import TelegramCore; import TelegramTheme; import TelegramUtils
 import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import InputView
+import ThemeSettings
 import XCTest
 @testable import ChatUI
 
@@ -34,7 +36,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(123))
         let channel = makeChatTestChannel(id: peerId, title: "News", info: .broadcast(.init(flags: [])))
         let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 42), timestamp: 0, author: channel, text: "intro 1:30")
-        let spans = try XCTUnwrap(ChatMessageEntities.bodySpans(message.text, entities: [.init(range: 0 ..< 5, type: .Spoiler)], message: message, context: context, fontSize: 13,
+        let spans = try XCTUnwrap(ChatMessageEntities.bodySpans(message.text, entities: [.init(range: 0 ..< 5, type: .Spoiler)], message: EngineMessage(message), context: context, fontSize: 13,
             openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in }, applyProxy: { _ in }, textColor: .black, linkColor: .black, monospacedCode: .black,
             openPhoneNumber: nil, openTonAddress: nil, ignoreLinks: false, spoilers: true, mediaDuration: 120))
         XCTAssertEqual(spans.spoilerRanges, [NSRange(location: 0, length: 5)])
@@ -115,6 +117,33 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         }
     }
 
+    func testACodeBlockTakesItsColorsFromTheThemeOfTheChat() throws {
+        let helpers = HeadlessIsolatedHelpers(), platform = Platform.current
+        helpers.handle("CodeHighlightService") { _, answer in answer(.reply(Data([0, 0, 0, 0, 3, 0, 0, 0, 25, 0, 0, 0]))) }
+        Platform.install(Platform.headless(isolatedHelpers: helpers))
+        defer { Platform.install(platform) }
+        try cardContext { context, peer, interaction in
+            var known = CodeSyntaxCache(), loaded = 0
+            interaction.interactionEnqueueCodeSyntax = { key, look in
+                guard !known.touch(key) else { return }
+                CodeSyntax.syntax(code: key.code, language: key.language, theme: look) { result in DispatchQueue.main.async { known.insert(.init(highlight: result), for: key); loaded += 1 } }
+            }
+            let message = cardMessage(chat: peer, media: []).withUpdatedText("let a").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [.init(range: 0 ..< 5, type: .Pre(language: "swift"))])]), isIncoming = message.isIncoming(context.account, true)
+            for (count, palette) in [whitePalette, dayClassicPalette, nightAccentPalette].enumerated() {
+                let look = generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
+                func spans() throws -> ChatTextSpans {
+                    try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: .MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(codeSyntaxData: known.values))), interaction: interaction, presentation: look, channelCommentButton: nil)).textSpans
+                }
+                _ = try spans()
+                runMain { loaded > count }
+                let shown = try spans(), word = try XCTUnwrap(LoomCaptionContent(shown.captionSpans()).runs.first?.ink)
+                XCTAssertEqual(PlatformColor(word).hexString, generateSyntaxThemeParams(look, bubbled: true, isIncoming: isIncoming)["keyword"]?.hexString, palette.name)
+                XCTAssertEqual(shown.blockStyle?.codeColors.main.hexString, look.chat.bubble(isIncoming, true).activity.hexString, palette.name)
+                XCTAssertEqual(shown.blockStyle?.isDark, look.colors.isDark, palette.name)
+            }
+        }
+    }
+
     private func shortTexts(of message: Message, pinned: Message, context: any AccountContextProtocol) -> [String] {
         let reply = ReplyModel(message: nil, replyMessageId: message.id, context: context, replyMessage: message)
         let found = InputContextLoomRecordCache().rows([.message(message)], kind: "inline", context: context, appearance: Appearance(language: appCurrentLanguage, presentation: theme), width: 400)
@@ -148,7 +177,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
             for (original, known, hidden) in [([], [], []), ([4 ..< 9], [5 ..< 10], [5 ..< 10]), ([4 ..< 9], [], [line]), ([4 ..< 9], [30 ..< 35], [line]), ([4 ..< 9, 19 ..< 20], [5 ..< 10], [line])] as [([Range<Int>], [Range<Int>], [Range<Int>])] {
                 let marks = [original, known].map { $0.map { MessageTextEntity(range: $0, type: .Spoiler) } }
                 let message = cardMessage(chat: peer, media: []).withUpdatedText(source).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: marks[0]), TranslationMessageAttribute(text: text, entities: marks[1], toLang: "en"), TranslationMessageAttribute(text: "", entities: [], toLang: "de")])
-                XCTAssertEqual(message.translatedText(toLang: "en")?.entities.map(\.range), hidden)
+                XCTAssertEqual(message.attributes.translatedText(toLang: "en")?.entities.map(\.range), hidden)
                 for (language, text, hidden, isPinned) in [("en", text, hidden, false), ("en", text, hidden, true), ("de", source, original, false)] {
                     let reply = ReplyModel(message: nil, replyMessageId: message.id, context: context, replyMessage: message, isPinned: isPinned, translate: .complete(toLang: language))
                     XCTAssertEqual(reply.messageSpans?.string, hidden.reduce(text) { $0.spoiler(NSRange($1)) })
@@ -387,9 +416,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
     var premiumOrder: PremiumPromoOrder { fatalError() }
-    let globalPeerHandler = Promise<ChatLocation?>(nil)
-    let globalForumId = ValuePromise<PeerId?>(nil)
-    var globalLocationId: ChatLocation? { nil }
     lazy var diceCache = DiceCache(postbox: account.postbox, engine: engine)
     let captureExclusionManager = CaptureExclusionManager()
     var autoplayMedia = AutoplayMediaPreferences.defaultSettings

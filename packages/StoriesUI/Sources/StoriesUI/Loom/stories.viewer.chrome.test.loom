@@ -1053,6 +1053,7 @@ test "a long author keeps to one line, and a repost or a live story stands witho
     expectEvent("date", args: ["8"], count: 1)
     handle("setHeader", args: [["title": "Lab", "authorName": "Bob", "authorId": "3", "isLive": true, "broadcasting": true, "watchers": 12, "date": "today"], 360, false, [:]])
     expect(head.live.on && !head.byline.on && !head.date.press && !contains(head.author.value, "•"))
+    expect(storyDate(["broadcasting": true, "watchers": 12345])[0].text == "12,345 watching")
 }
 
 test "a caption keeps its lines while it unfolds and folds, and fades only into other words" {

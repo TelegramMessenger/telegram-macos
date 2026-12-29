@@ -40,6 +40,13 @@
   "width": 600,
   "height": 1900,
   "scenarios": {
+    "german": {
+      "strings": {
+        "AIConversation.ProfileController.None": "Keine",
+        "Modal.Remove": "Entfernen",
+        "NetworkUsage.ResetConfirm.Ok": "Zurücksetzen"
+      }
+    },
     "changed": {
       "state": {
         "stored": {

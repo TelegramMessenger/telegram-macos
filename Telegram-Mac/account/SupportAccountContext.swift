@@ -1,6 +1,6 @@
 import TelegramCore; import ChatCore; import InputDataUI; import AppWiring
-import Postbox
 import SwiftSignalKit
+import TelegramCoreBackend
 import LoomAppKit
 import LoomUI
 import AppKit
@@ -100,9 +100,8 @@ final class SupportAccountContext {
     }, account: { appDelegate?.accountContext(for: $0) })
 
     func open(account: Account) {
-        let folders = chatListFilterPreferences(engine: TelegramEngine(account: account))
-        let initialData = account.postbox.transaction { AccountContextInitialData.read($0, peerId: account.peerId) }
-        let data = combineLatest(folders, initialData, TelegramEngine(account: account).accountData.simBindState()) |> deliverOnMainQueue |> take(1)
+        let engine = TelegramEngine(account: account)
+        let data = combineLatest(chatListFilterPreferences(engine: engine), engine.initialContextData(), engine.accountData.simBindState()) |> deliverOnMainQueue |> take(1)
         _ = data.start(next: { [self] folders, initialData, state in
             if state?.restricted == true {
                 self.applicationContext.sharedContext.switchToAccount(id: account.id, action: nil)
@@ -161,7 +160,6 @@ final class SupportAccountContext {
             self.contexts.append(entry)
             entry.presentWhenReady()
         })
-        
     }
     
     private func close(account: Account) {

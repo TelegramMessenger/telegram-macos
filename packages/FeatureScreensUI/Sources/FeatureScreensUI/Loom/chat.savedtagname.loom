@@ -1,6 +1,7 @@
 title "Chat.Reaction.Context.EditTag"
 meta presentation = "modal"
 meta button = "Modal.Done"
+meta buttonState = "button"
 meta closeButton = true
 meta width = 340
 meta height = 300
@@ -12,22 +13,44 @@ import ui
 
 state reaction = nil
 state label = ""
+state openedLabel = nil
 state submitted = false
+state button = ["title": "Modal.Done", "loading": false]
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = openedLabel != nil && label != openedLabel
+
+on appear() { openedLabel = label }
 
 on submit(id) {
     if id == "label" { emit("primary") }
 }
 
 on primary() {
-    if !submitted {
-        submitted = true
-        savedMessages.setTagTitle(reaction, label == "" ? nil : label)
-        ui.success(0.5)
+    if submitted { return }
+    submitted = true
+    if openedLabel == label {
         ui.done()
+        return
     }
+    let title = label
+    button["loading"] = true
+    try {
+        await savedMessages.setTagTitle(reaction, title == "" ? nil : title)
+        openedLabel = title
+        if label == title {
+            ui.success(0.5)
+            ui.done()
+            return
+        }
+    } catch err {
+        if err != "cancelled" { ui.info(l10n("UnknownError")) }
+    }
+    submitted = false
+    button["loading"] = false
 }
 
 FormPage(sections: [
     ["footer": l10n("Chat.Reaction.Context.EditTag.Info"), "rows": [
         ["kind": "input", "id": "label", "value": $label, "placeholder": l10n("Chat.Reaction.EditTag.Placeholder"), "limit": 12]]]
-])
+]).busy(submitted)

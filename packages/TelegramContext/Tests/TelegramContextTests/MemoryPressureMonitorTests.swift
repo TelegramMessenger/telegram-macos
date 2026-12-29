@@ -1,7 +1,6 @@
 import AccountTestSupport
 import Foundation
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest

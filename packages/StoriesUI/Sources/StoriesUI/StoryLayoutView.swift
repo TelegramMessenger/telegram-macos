@@ -4,7 +4,6 @@ import FoundationUtils; import Colors
 import PlatformServices
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import MediaPlayerCore
 import InAppSettings
 import TelegramCallsCore
@@ -76,12 +75,12 @@ class StoryLayoutView {
     }
     
     fileprivate(set) var story: EngineStoryItem?
-    fileprivate var peer: Peer?
+    fileprivate var peer: EnginePeer?
     fileprivate var context: (any AccountContextProtocol)?
     
-    var mediaId: StoryId? {
+    var mediaId: EngineStoryId? {
         guard let peer, let story else { return nil }
-        return StoryId(peerId: peer.id, id: story.id)
+        return EngineStoryId(peerId: peer.id, id: story.id)
     }
     
     private(set) var state: State = .waiting
@@ -128,23 +127,20 @@ class StoryLayoutView {
         self.priorityDisposable.dispose()
     }
     
-    var statusMedia: Media? {
-        return self.media?._asMedia()
-    }
-
-    var statusSignal: Signal<MediaResourceStatus, NoError> {
-        if let context = self.context {
-            if let media = self.statusMedia as? TelegramMediaImage {
-                return chatMessagePhotoStatus(account: context.account, photo: media, dimension: NSMakeSize(10000, 10000))
-            } else if let media = self.statusMedia as? TelegramMediaFile {
-                return context.account.postbox.mediaBox.resourceStatus(media.resource)
-            }
+    var statusSignal: Signal<EngineMediaResource.FetchStatus, NoError> {
+        guard let context, let media else { return .single(.Local) }
+        switch media {
+        case let .image(image):
+            return chatMessagePhotoStatus(account: context.account, photo: image, dimension: NSMakeSize(10000, 10000)) |> map(EngineMediaResource.FetchStatus.init)
+        case let .file(file):
+            return context.engine.resources.status(resource: EngineMediaResource(file.resource))
+        default:
+            return .single(.Local)
         }
-        return .single(.Local)
     }
     
     
-    func update(context: any AccountContextProtocol, peerId: PeerId, story: EngineStoryItem, peer: Peer?, arguments: StoryArguments?) {
+    func update(context: any AccountContextProtocol, peerId: EnginePeer.Id, story: EngineStoryItem, peer: EnginePeer?, arguments: StoryArguments?) {
         self.peer = peer
         self.context = context
         self.story = story
@@ -162,7 +158,7 @@ class StoryLayoutView {
     private(set) var loading = StoryLoading(on: false, animated: false)
     var onLoading: ((StoryLoading) -> Void)?
 
-    func updateStatus(_ status: MediaResourceStatus, animated: Bool) {
+    func updateStatus(_ status: EngineMediaResource.FetchStatus, animated: Bool) {
         let hasLoading = status != .Local
         guard isLoadingStatus != hasLoading else { return }
         isLoadingStatus = hasLoading
@@ -256,7 +252,7 @@ class StoryLayoutView {
     
     static var size: NSSize { StoryStagePlacement.mediaSize }
     
-    static func makeView(for story: EngineStoryItem, isHighQuality: Bool, peerId: PeerId, peer: Peer?, context: any AccountContextProtocol, frame: NSRect, arguments: StoryArguments?) -> StoryLayoutView {
+    static func makeView(for story: EngineStoryItem, isHighQuality: Bool, peerId: EnginePeer.Id, peer: EnginePeer?, context: any AccountContextProtocol, frame: NSRect, arguments: StoryArguments?) -> StoryLayoutView {
         let view: StoryLayoutView
         let media = story.media._asMedia()
         if let file = media as? TelegramMediaFile, file.isVideo {
@@ -304,29 +300,29 @@ class StoryLiveStreamView: StoryLayoutView {
     }
     
     
-    override func update(context: any AccountContextProtocol, peerId: PeerId, story: EngineStoryItem, peer: Peer?, arguments: StoryArguments?) {
+    override func update(context: any AccountContextProtocol, peerId: EnginePeer.Id, story: EngineStoryItem, peer: EnginePeer?, arguments: StoryArguments?) {
         super.update(context: context, peerId: peerId, story: story, peer: peer, arguments: arguments)
         
         if let peer, let dimension = peer.profileImageRepresentations.last?.dimensions.size {
         
             let id = peer.profileImageRepresentations.first?.resource.id.hashValue ?? Int(peerId.toInt64())
-            let media = TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(id)), representations: peer.profileImageRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: Int64(id)), representations: peer.profileImageRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             
             let scale = overlay.backingScaleFactor > 0 ? overlay.backingScaleFactor : System.backingScale
             resizeBackground = { [weak backgroundLayer, account = context.account] size in
                 let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: dimension, boundingSize: size, resizeMode: .blurBackground)
-                backgroundLayer?.display(chatMessagePhoto(account: account, imageReference: ImageMediaReference.standalone(media: media), peer: peer, scale: scale), arguments: arguments, cached: cachedStoryMedia(media: media, arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: { result in
-                    cacheStoryMedia(result, media: media, arguments: arguments, scale: scale)
+                backgroundLayer?.display(chatMessagePhoto(account: account, imageReference: ImageMediaReference.standalone(media: media), peer: peer._asPeer(), scale: scale), arguments: arguments, cached: cachedStoryMedia(media: .image(media), arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: { result in
+                    cacheStoryMedia(result, media: .image(media), arguments: arguments, scale: scale)
                 })
             }
             resizeBackground?(overlay.frame.size)
-            if let reference = PeerReference(peer) {
-                avatarFetchDisposable.set(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peerId), userContentType: .image, reference: .avatar(peer: reference, resource: media.representations.last!.resource)).start())
+            if let reference = PeerReference(peer._asPeer()) {
+                avatarFetchDisposable.set(context.engine.resources.fetch(reference: .avatar(peer: reference, resource: media.representations.last!.resource), userLocation: .peer(peerId), userContentType: .image).start())
             }
         } else if let peer {
             resizeBackground = nil
             avatarFetchDisposable.set(nil)
-            self.backgroundLayer.display(generateEmptyRoundAvatar(overlay.frame.size, peer: peer))
+            self.backgroundLayer.display(generateEmptyRoundAvatar(overlay.frame.size, peer: peer._asPeer()))
         }
         
         updateStatus(.Remote(progress: 0), animated: false)
@@ -442,7 +438,7 @@ class StoryImageView : StoryLayoutView {
         awaitingDisposable.dispose()
     }
     
-    override func update(context: any AccountContextProtocol, peerId: PeerId, story: EngineStoryItem, peer: Peer?, arguments: StoryArguments?) {
+    override func update(context: any AccountContextProtocol, peerId: EnginePeer.Id, story: EngineStoryItem, peer: EnginePeer?, arguments: StoryArguments?) {
         super.update(context: context, peerId: peerId, story: story, peer: peer, arguments: arguments)
 
         if unsupported {
@@ -451,7 +447,7 @@ class StoryImageView : StoryLayoutView {
             return
         }
 
-        guard let peer = peer, let peerReference = PeerReference(peer), let media = self.media?._asMedia() else {
+        guard let peer = peer, let peerReference = PeerReference(peer._asPeer()), let media = self.media else {
             return
         }
         
@@ -465,14 +461,12 @@ class StoryImageView : StoryLayoutView {
         }
 
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: (item.dimensions ?? size).aspectFilled(size), boundingSize: size, resizeMode: .none)
-        imageLayer.display(item.signal(scale), arguments: arguments, cached: cachedStoryMedia(media: media, arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: { [weak media] result in
-            if let media = media {
-                cacheStoryMedia(result, media: media, arguments: arguments, scale: scale)
-            }
+        imageLayer.display(item.signal(scale), arguments: arguments, cached: cachedStoryMedia(media: media, arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: { result in
+            cacheStoryMedia(result, media: media, arguments: arguments, scale: scale)
         })
         
-        if let resource = (media as? TelegramMediaImage)?.representations.last?.resource {
-            let signal = context.account.postbox.mediaBox.resourceStatus(resource, approximateSynchronousValue: true) |> deliverOnMainQueue
+        if case let .image(image) = media, let resource = image.representations.last?.resource {
+            let signal = context.engine.resources.status(resource: EngineMediaResource(resource), approximateSynchronousValue: true) |> deliverOnMainQueue
             awaitingDisposable.set(signal.start(next: { [weak self] status in
                 self?.applyMediaStatus(status)
             }))
@@ -489,7 +483,7 @@ class StoryImageView : StoryLayoutView {
         self.ready.set(true)
     }
 
-    func applyMediaStatus(_ status: MediaResourceStatus) {
+    func applyMediaStatus(_ status: EngineMediaResource.FetchStatus) {
         waitingForMedia = status != .Local
         if !waitingForMedia && awaitPlaying { play() }
     }
@@ -525,14 +519,13 @@ class StoryVideoView : StoryImageView {
     
     private let statusDisposable = MetaDisposable()
         
-    override func update(context: any AccountContextProtocol, peerId: PeerId, story: EngineStoryItem, peer: Peer?, arguments: StoryArguments?) {
+    override func update(context: any AccountContextProtocol, peerId: EnginePeer.Id, story: EngineStoryItem, peer: EnginePeer?, arguments: StoryArguments?) {
         super.update(context: context, peerId: peerId, story: story, peer: peer, arguments: arguments)
         
-        guard let peer = peer, let peerReference = PeerReference(peer), let media = self.media?._asMedia() else {
+        guard let peer = peer, let peerReference = PeerReference(peer._asPeer()), case let .file(file)? = self.media else {
             return
         }
         
-        let file = media as! TelegramMediaFile
         let reference = FileMediaReference.story(peer: peerReference, id: story.id, media: file)
         self.mediaPlayer?.pause()
         let mediaPlayer = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(peerId), userContentType: .video, reference: reference.resourceReference(file.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: true, volume: FastSettings.storyIsMuted ? 0 : FastSettings.volumeStoryRate, fetchAutomatically: true)
@@ -562,25 +555,21 @@ class StoryVideoView : StoryImageView {
         
     }
     
-    override var statusSignal: Signal<MediaResourceStatus, NoError> {
-        if let context = self.context, let mediaPlayer = mediaPlayer {
-            if let media = self.statusMedia as? TelegramMediaFile {
-                return combineLatest(context.account.postbox.mediaBox.resourceStatus(media.resource), mediaPlayer.status) |> map { resourceStatus, playerStatus in
-                    switch resourceStatus {
-                    case .Local:
-                        return .Local
-                    default:
-                        switch playerStatus.status {
-                        case .buffering:
-                            return .Fetching(isActive: true, progress: 0)
-                        default:
-                            return .Local
-                        }
-                    }
-                } |> distinctUntilChanged
+    override var statusSignal: Signal<EngineMediaResource.FetchStatus, NoError> {
+        guard let context, let mediaPlayer, case let .file(file)? = media else { return .single(.Local) }
+        return combineLatest(context.engine.resources.status(resource: EngineMediaResource(file.resource)), mediaPlayer.status) |> map { resourceStatus, playerStatus in
+            switch resourceStatus {
+            case .Local:
+                return .Local
+            default:
+                switch playerStatus.status {
+                case .buffering:
+                    return .Fetching(isActive: true, progress: 0)
+                default:
+                    return .Local
+                }
             }
-        }
-        return .single(.Local)
+        } |> distinctUntilChanged
     }
     
     deinit {
@@ -630,7 +619,7 @@ class StoryVideoView : StoryImageView {
         super.init(frame: frameRect)
         overlay.addSubview(view)
         self.view.frame = overlay.bounds
-        self.view.setVideoLayerGravity(.resizeAspectFill)
+        self.view.setVideoGravity(.resizeAspectFill)
     }
     
     

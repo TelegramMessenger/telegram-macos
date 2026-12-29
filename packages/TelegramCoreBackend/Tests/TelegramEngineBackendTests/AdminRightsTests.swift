@@ -1,6 +1,5 @@
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import TelegramCore
 @testable import TelegramEngineBackend
 import XCTest
@@ -49,19 +48,19 @@ final class AdminRightsTests: XCTestCase {
 
     func testTheRightsAnOwnerHoldsAreAllOfThemExceptStayingAnonymous() {
         let all = AdminRight.allFlags.subtracting(.canBeAnonymous)
-        XCTAssertEqual(AdminRight.held(by: PickerPeers.channel(1, "A", flags: [.isCreator])), all)
-        XCTAssertEqual(AdminRight.held(by: PickerPeers.channel(1, "A", group: true, flags: [.isCreator], rights: [.canPostMessages])), all)
-        XCTAssertEqual(AdminRight.held(by: PickerPeers.channel(1, "A", flags: [.isCreator], rights: [.canBeAnonymous])), all.union(.canBeAnonymous))
-        XCTAssertEqual(AdminRight.held(by: PickerPeers.group(2, "G", role: .creator(rank: nil))), TelegramChatAdminRightsFlags.internal_groupSpecific.union(.canManageWelcomeMessages).subtracting(.canBeAnonymous))
+        XCTAssertEqual(AdminRight.held(by: .channel(PickerPeers.channel(1, "A", flags: [.isCreator]))), all)
+        XCTAssertEqual(AdminRight.held(by: .channel(PickerPeers.channel(1, "A", group: true, flags: [.isCreator], rights: [.canPostMessages]))), all)
+        XCTAssertEqual(AdminRight.held(by: .channel(PickerPeers.channel(1, "A", flags: [.isCreator], rights: [.canBeAnonymous]))), all.union(.canBeAnonymous))
+        XCTAssertEqual(AdminRight.held(by: .legacyGroup(PickerPeers.group(2, "G", role: .creator(rank: nil)))), TelegramChatAdminRightsFlags.internal_groupSpecific.union(.canManageWelcomeMessages).subtracting(.canBeAnonymous))
     }
 
     func testAnAdminHoldsExactlyTheListedRightsAndOthersNone() {
-        XCTAssertEqual(AdminRight.held(by: PickerPeers.channel(1, "A", rights: [.canPinMessages, .canBeAnonymous])), [.canPinMessages, .canBeAnonymous])
-        XCTAssertEqual(AdminRight.held(by: PickerPeers.group(2, "G", role: .admin(.init(rights: [.canBanUsers]), rank: nil))), [.canBanUsers])
-        XCTAssertEqual(AdminRight.held(by: PickerPeers.group(2, "G")), [])
-        XCTAssertEqual(AdminRight.held(by: PickerPeers.channel(1, "A")), [])
-        XCTAssertEqual(AdminRight.held(by: PickerPeers.user(3, "U")), [])
-        XCTAssertTrue(AdminRight.pinMessages.isHeld(by: PickerPeers.channel(1, "A", rights: [.canPinMessages])))
-        XCTAssertFalse(AdminRight.pinMessages.isHeld(by: PickerPeers.channel(1, "A", rights: [.canEditMessages])))
+        XCTAssertEqual(AdminRight.held(by: .channel(PickerPeers.channel(1, "A", rights: [.canPinMessages, .canBeAnonymous]))), [.canPinMessages, .canBeAnonymous])
+        XCTAssertEqual(AdminRight.held(by: .legacyGroup(PickerPeers.group(2, "G", role: .admin(.init(rights: [.canBanUsers]), rank: nil)))), [.canBanUsers])
+        XCTAssertEqual(AdminRight.held(by: .legacyGroup(PickerPeers.group(2, "G"))), [])
+        XCTAssertEqual(AdminRight.held(by: .channel(PickerPeers.channel(1, "A"))), [])
+        XCTAssertEqual(AdminRight.held(by: .user(PickerPeers.user(3, "U"))), [])
+        XCTAssertTrue(AdminRight.pinMessages.isHeld(by: .channel(PickerPeers.channel(1, "A", rights: [.canPinMessages]))))
+        XCTAssertFalse(AdminRight.pinMessages.isHeld(by: .channel(PickerPeers.channel(1, "A", rights: [.canEditMessages]))))
     }
 }

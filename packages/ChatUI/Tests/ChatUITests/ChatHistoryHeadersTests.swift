@@ -5,7 +5,6 @@ import HostedRows
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -54,7 +53,7 @@ extension ChatHistoryMediaModeTests {
             return item
         }
         func date(_ id: Int32, at timestamp: Int32) throws -> ChatLoomHistoryDateItem {
-            let index = MessageIndex(id: MessageId(peerId: group.interaction.peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: timestamp)
+            let index = EngineMessage.Index(id: EngineMessage.Id(peerId: group.interaction.peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: timestamp)
             return try XCTUnwrap(ChatLoomHistorySeparatorItem.make(NSSize(width: size.width, height: 30), entry: .DateEntry(index, .bubble, presentation, ChatHistoryEntryData()), interaction: group.interaction, presentation: presentation) as? ChatLoomHistoryDateItem)
         }
         let topicEntry = ChatHistoryEntry.topicSeparator(.absoluteLowerBound(), .topic(17, .init(title: "Design Review", icon: nil, iconColor: 0, isClosed: false)), .bubble, .init(nil, .init(monoforumState: .horizontal)))

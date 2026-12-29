@@ -24,7 +24,7 @@ state saving = false
 state submitted = ""
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = !saving && opened != nil && name != opened
+func hasDraft() = opened != nil && name != opened
 
 on input(id, text) {
     if saving { name = submitted }

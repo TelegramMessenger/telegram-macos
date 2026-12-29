@@ -1,18 +1,17 @@
 import InstantPageCore
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageDocument
 
 final class InstantPageDrawnVideoTests: XCTestCase {
     private func videoFile(id: Int64, mimeType: String = "video/mp4") -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: [.ImageSize(size: PixelDimensions(width: 640, height: 360))], alternativeRepresentations: [])
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: [.ImageSize(size: PixelDimensions(width: 640, height: 360))], alternativeRepresentations: [])
     }
 
     private func build(blocks: [InstantPageBlock], files: [TelegramMediaFile]) -> InstantPageSource {
         let page = InstantPage(blocks: blocks, media: Dictionary(uniqueKeysWithValues: files.map { ($0.fileId, .file($0)) }), isComplete: true, rtl: false, url: "", views: nil)
-        return InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
+        return InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil)))
     }
 
     private func empty() -> InstantPageCaption {
@@ -71,7 +70,7 @@ final class InstantPageDrawnVideoTests: XCTestCase {
 
     func testDrawnVideoComparesByRoleAutoplayAndMedia() {
         let image = videoFile(id: 4, mimeType: "image/png")
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil))
         let first = InstantPageDrawnMedia(file: image, autoplay: false, webpage: webpage)
         let second = InstantPageDrawnMedia(file: image, autoplay: false, webpage: webpage)
         let other = InstantPageDrawnMedia(file: image, autoplay: true, webpage: webpage)

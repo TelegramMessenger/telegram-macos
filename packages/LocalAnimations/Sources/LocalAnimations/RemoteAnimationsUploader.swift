@@ -4,7 +4,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramHelpers
-import Postbox
 import LocalAnimationsCore
 
 public enum RemoteAnimationsUploader {
@@ -216,7 +215,7 @@ private final class RemoteAnimationsUploadJob {
         return failures > 0 || emoji != .done ? .incomplete : .done
     }
 
-    private func postEmojiOrdering(peerId: PeerId) -> UploadExit {
+    private func postEmojiOrdering(peerId: EnginePeer.Id) -> UploadExit {
         let ordering = EmojiOrdering.bundled
         do {
             try ordering.validate()
@@ -237,7 +236,7 @@ private final class RemoteAnimationsUploadJob {
         let fileName = "emoji-ordering-\(ordering.version).json"
         var newestId: Int32 = 0
         var inspected = Set<Int32>()
-        func check(_ messages: [Message]) -> Int32? {
+        func check(_ messages: [EngineRawMessage]) -> Int32? {
             for message in messages.sorted(by: { $0.id.id < $1.id.id }) where message.id.peerId == peerId && message.id.namespace == Namespaces.Message.Cloud {
                 newestId = max(newestId, message.id.id)
                 guard let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile else {
@@ -311,7 +310,7 @@ private final class RemoteAnimationsUploadJob {
         return .incomplete
     }
 
-    private func download(message: Message, file: TelegramMediaFile) -> Data? {
+    private func download(message: EngineRawMessage, file: TelegramMediaFile) -> Data? {
         let limit = RemoteAnimations.maximumSize
         guard let declared = file.size, declared > 0, declared <= limit else {
             return nil
@@ -353,8 +352,8 @@ private final class RemoteAnimationsUploadJob {
         return .success(channel)
     }
 
-    private func messages(peerId: PeerId, from: Int32) -> [Message]? {
-        let ids = (from + 1 ... from + 100).map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }
+    private func messages(peerId: EnginePeer.Id, from: Int32) -> [EngineRawMessage]? {
+        let ids = (from + 1 ... from + 100).map { EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }
         let result = self.wait(self.engine.messages.getMessagesLoadIfNecessary(ids, strategy: .cloud(skipLocal: true))
         |> map(Optional.init)
         |> `catch` { _ -> Signal<GetMessagesResult?, NoError> in
@@ -372,7 +371,7 @@ private final class RemoteAnimationsUploadJob {
         return messages
     }
 
-    private func window(peerId: PeerId, from: Int32) -> RemoteAnimationsHistoryWindow? {
+    private func window(peerId: EnginePeer.Id, from: Int32) -> RemoteAnimationsHistoryWindow? {
         guard let messages = self.messages(peerId: peerId, from: from) else {
             return nil
         }
@@ -393,8 +392,8 @@ private final class RemoteAnimationsUploadJob {
         return code.rawValue
     }
 
-    private func allMessages(peerId: PeerId) -> [Message]? {
-        var all: [Message] = []
+    private func allMessages(peerId: EnginePeer.Id) -> [EngineRawMessage]? {
+        var all: [EngineRawMessage] = []
         var from: Int32 = 0
         var emptyWindows = 0
         while emptyWindows < 3 {
@@ -408,11 +407,11 @@ private final class RemoteAnimationsUploadJob {
         return all.filter { $0.id.peerId == peerId && $0.id.namespace == Namespaces.Message.Cloud }.sorted(by: { $0.id.id < $1.id.id })
     }
 
-    private func document(_ message: Message) -> TelegramMediaFile? {
+    private func document(_ message: EngineRawMessage) -> TelegramMediaFile? {
         return message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile
     }
 
-    private func validEmojiOrderingPosts(_ messages: [Message]) -> Set<Int32> {
+    private func validEmojiOrderingPosts(_ messages: [EngineRawMessage]) -> Set<Int32> {
         var newest: [Int: Int32] = [:]
         for message in messages {
             guard let file = self.document(message), let version = RemoteAnimations.emojiOrderingVersion(fileName: file.fileName), let signature = RemoteAnimations.emojiOrderingSignature(caption: message.text), let bytes = self.download(message: message, file: file), EmojiOrdering.verify(data: bytes, signature: signature, publicKey: EmojiOrdering.publicKey) else {
@@ -511,7 +510,7 @@ private final class RemoteAnimationsUploadJob {
         guard apply, !candidates.isEmpty else {
             return .done
         }
-        let ids = candidates.map { MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: $0.id) }
+        let ids = candidates.map { EngineMessage.Id(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: $0.id) }
         _ = self.wait(self.engine.messages.deleteMessagesInteractively(messageIds: ids, type: .forEveryone), timeout: 60)
         self.write("deleted \(ids.map { "\($0.id)" }.joined(separator: " "))")
         Thread.sleep(forTimeInterval: 3.0)
@@ -558,7 +557,7 @@ private final class RemoteAnimationsUploadJob {
                 hashes[remoteAnimationSha256(bytes)] = name
             }
         }
-        var all: [Message] = []
+        var all: [EngineRawMessage] = []
         var from: Int32 = 0
         var emptyWindows = 0
         while emptyWindows < 3 {
@@ -616,7 +615,7 @@ private final class RemoteAnimationsUploadJob {
         return UploadExit.done.rawValue
     }
 
-    private func send(fileName: String, bytes: Data, peerId: PeerId, caption: String, mimeType: String) -> RemoteAnimationsSendResult {
+    private func send(fileName: String, bytes: Data, peerId: EnginePeer.Id, caption: String, mimeType: String) -> RemoteAnimationsSendResult {
         let name = fileName
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("remote-animations-upload/\(UUID().uuidString)", isDirectory: true)
         let url = folder.appendingPathComponent(fileName)
@@ -628,7 +627,7 @@ private final class RemoteAnimationsUploadJob {
             return .failed
         }
         let resource = LocalFileReferenceMediaResource(localFilePath: url.path, randomId: Int64.random(in: 1 ... Int64.max), isUniquelyReferencedTemporaryFile: false, size: Int64(bytes.count))
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: Int64.random(in: 1 ... Int64.max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: Int64(bytes.count), attributes: [.FileName(fileName: fileName)], alternativeRepresentations: [])
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: Int64.random(in: 1 ... Int64.max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: Int64(bytes.count), attributes: [.FileName(fileName: fileName)], alternativeRepresentations: [])
         let message = EnqueueMessage.message(text: caption, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         guard let localId = self.wait(enqueueMessages(account: self.account, peerId: peerId, messages: [message]), timeout: 60)?.first.flatMap({ $0 }) else {
             self.write("\(name): cannot enqueue")

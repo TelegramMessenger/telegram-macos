@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import time
 import xml.etree.ElementTree as ElementTree
 from contextlib import ExitStack
@@ -108,7 +109,7 @@ SUITES = [
     {"package": "ChatCompactRows", "suite": "ChatDrawnRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCompactRows", "suite": "BubbleTextTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "ChatCompactRows", "suite": "RichMessageLayoutTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
-    {"package": "ChatCompactRows", "suite": "ChatCompactRulesTests", "submodules": []},
+    {"package": "ChatCompactRows", "suite": "ChatCompactRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCompactRows", "suite": "ReactionsLayoutTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "InputView", "suite": "InputViewTests", "rust_bridge": True, "submodules": []},
     {"package": "NeuralActivityViews", "suite": "NeuralActivityMotionTests", "rust_bridge": True, "submodules": []},
@@ -227,7 +228,7 @@ package.targets.removeAll { $0.type == .plugin || $0.type == .test }
 for target in package.targets { target.plugins = nil }
 """
 
-FILTER = """
+FILTER = """\
 let portableTargets: Set<String> = %s
 let portableProducts: Set<String> = %s
 let portablePackages: Set<String> = %s
@@ -295,9 +296,14 @@ def reachable(manifest, roots, platform):
     return sorted(found), sorted(products), sorted(packages)
 
 
-def portable_manifest(source, targets, products, packages):
+def portable_manifest(source, targets, products, packages, *, offered=None):
     source = re.sub(r"\A// ?swift-tools-version: ?5\.[0-5]\b", "// swift-tools-version:5.6", source)
-    return source + FILTER % tuple(json.dumps(names, ensure_ascii=False) for names in (targets, products, packages))
+    body = FILTER % tuple(json.dumps(names, ensure_ascii=False) for names in (targets, products, packages))
+    if offered is not None:
+        kept = json.dumps(sorted(offered), ensure_ascii=False)
+        body = (f"let offeredProducts = package.products.filter {{ Set<String>({kept}).contains($0.name) }}\n"
+                + body + "package.products = offeredProducts\n")
+    return source + "\ndo {\n" + textwrap.indent(body, "    ") + "}\n"
 
 
 def reports(report):
@@ -336,7 +342,10 @@ def test_output(output, code):
 
 def sibling_keeping_relative_paths(package, cleanup):
     copy = package.with_name(f"{package.name}.{PLATFORM}")
-    copy.mkdir()
+    try:
+        copy.mkdir()
+    except FileExistsError:
+        sys.exit(f"{copy} already exists. Another parser run may be using it; if no parser or Swift build is using it, move it aside before running again.")
     cleanup.callback(shutil.rmtree, copy, ignore_errors=True)
     return copy
 
@@ -394,9 +403,7 @@ def redirected(manifest, copies):
 def portable_dependency(source, manifest, wanted, platform):
     offered = {product["name"]: product["targets"] for product in manifest["products"] if product["name"] in wanted}
     roots = [target for targets in offered.values() for target in targets]
-    kept = json.dumps(sorted(offered), ensure_ascii=False)
-    return (portable_manifest(source + f"\nlet offeredProducts = package.products.filter {{ Set<String>({kept}).contains($0.name) }}\n", *reachable(manifest, roots, platform))
-            + "package.products = offeredProducts\n")
+    return portable_manifest(source, *reachable(manifest, roots, platform), offered=offered)
 
 
 def staged_app_data(entry, wanted, scratch, prefix, cleanup):
@@ -426,21 +433,21 @@ def run(entry, scratch, prefix):
     os.environ.pop("LOOM_PORTABLE_WEBP", None)
     if entry.get("webp"):
         os.environ["LOOM_PORTABLE_WEBP"] = "1"
-    if entry.get("loom_media"):
-        build_rust_library("core-xprojects/loom-media")
     package = ROOT / "packages" / entry["package"]
-    targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
-    print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
-    libraries = build_webp(scratch, prefix) if entry.get("webp") else []
-    if "SecurityKeyFixtures" in targets:
-        libraries.extend(["-Xswiftc", "-DTEST_SECURITY_KEY_FIXTURES"])
-    if entry.get("tlottie"):
-        build_rust_library("core-xprojects/tlottie")
-    report = scratch / (entry["suite"] + ".xml")
-    for path in reports(report):
-        path.unlink(missing_ok=True)
     with ExitStack() as cleanup:
         copy = sibling_keeping_relative_paths(package, cleanup)
+        if entry.get("loom_media"):
+            build_rust_library("core-xprojects/loom-media")
+        targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
+        print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
+        libraries = build_webp(scratch, prefix) if entry.get("webp") else []
+        if "SecurityKeyFixtures" in targets:
+            libraries.extend(["-Xswiftc", "-DTEST_SECURITY_KEY_FIXTURES"])
+        if entry.get("tlottie"):
+            build_rust_library("core-xprojects/tlottie")
+        report = scratch / (entry["suite"] + ".xml")
+        for path in reports(report):
+            path.unlink(missing_ok=True)
         shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         manifest = (package / "Package.swift").read_text(encoding="utf-8")
         if entry.get("app_data"):
@@ -521,7 +528,7 @@ def main():
         targets, count, result = run(entry, scratch, options.prefix)
         failed |= result != "passed"
         lines.append(f"| {entry['suite']} | {', '.join(name for name in targets if name != entry['suite'])} | {count} | {time.time() - started:.0f} | {result} |")
-    if PLATFORM == "linux":
+    if sys.platform == "linux":
         lines += ["", "Prerequisites in this job:", ""]
         lines += [f"- {name}: {'available' if present else 'missing'}" for name, present in sandbox().items()]
     print("\n".join(lines))

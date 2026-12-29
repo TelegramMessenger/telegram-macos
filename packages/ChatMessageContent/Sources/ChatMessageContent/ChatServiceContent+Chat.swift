@@ -2,7 +2,6 @@ import ChatCore
 import Foundation
 import LoomUI
 import TelegramCore
-import Postbox
 import LoomCore
 import ChatModeTypes
 import Strings
@@ -36,15 +35,15 @@ extension ChatServiceContent {
         case let .customText(text, _, _):
             if ChatServicePresentation.resolve("customText", ["text": .string(text)])?.isTruthy == true {
                 let monoforum = (peer as? TelegramChannel)?.linkedMonoforumId.flatMap { message.peers[$0] }
-                suggestPostHeader = SuggestpostHeader(text: text, peer: monoforum ?? peer, isIncoming: isIncoming)
+                suggestPostHeader = SuggestpostHeader(text: text, senderName: isIncoming ? (monoforum ?? peer).displayTitle : nil)
             } else {
                 composer.append(string: text, color: grayTextColor, font: font)
             }
         case .pinnedMessageUpdated:
-            let reply = message.attributes.reversed().lazy.compactMap { [message] attribute -> (id: MessageId, message: Message)? in
-                guard let attribute = attribute as? ReplyMessageAttribute,
-                      let reply = message.associatedMessages[attribute.messageId] else { return nil }
-                return (attribute.messageId, reply)
+            let reply = message.attributes.reversed().lazy.compactMap { [message] attribute in
+                (attribute as? ReplyMessageAttribute).flatMap { attr in
+                    message.associatedMessages[attr.messageId].map { (id: attr.messageId, message: $0) }
+                }
             }.first
             let replyText = reply.map { pullText(from: $0.message).string as String } ?? ""
             let restricted = reply?.message.restrictedText(context.contentSettings)
@@ -146,19 +145,18 @@ extension ChatServiceContent {
             ]) {
                 appendLinkingAuthor(text, color: grayTextColor, font: font)
             }
-        case let .copyProtectionToggle(_, newValue):
-            let plan = ChatServicePresentation.record("copyProtection", ["author": author, "byAccount": byAccount, "disabled": .bool(newValue)])
-            guard let text = plan?["text"]?.asString, let name = plan?["name"]?.asString else { return }
-            composer.append(string: text, color: grayTextColor, font: font)
-            if let authorId { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }
-        case let .copyProtectionRequest(hasExpired, _, _):
-            let expirePeriod = context.appConfiguration.getGeneralValue("no_forwards_request_expire_period", orElse: 86400)
-            if let text = ChatServicePresentation.text("copyRequest", [
-                "expired": .bool(hasExpired), "period": .int(Int(expirePeriod)),
-                "timestamp": .int(Int(message.timestamp)), "now": .int(Int(context.timestamp))
-            ]) {
-                composer.append(string: text, color: grayTextColor, font: font)
+        case let .copyProtectionToggle(_, newValue), let .copyProtectionRequest(_, _, newValue):
+            var facts: [String: Value] = ["author": author, "byAccount": byAccount, "disabled": .bool(newValue)]
+            if case let .copyProtectionRequest(hasExpired, _, _) = action {
+                let period = context.appConfiguration.getGeneralValue("no_forwards_request_expire_period", orElse: 86400)
+                facts["expired"] = .bool(hasExpired)
+                facts["period"] = .int(Int(period))
+                facts["timestamp"] = .int(Int(message.timestamp))
+                facts["now"] = .int(Int(context.timestamp))
             }
+            guard let plan = ChatServicePresentation.record("copyProtection", facts), let text = plan["text"]?.asString else { return }
+            composer.append(string: text, color: grayTextColor, font: font)
+            if let authorId, let name = plan["name"]?.asString { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }
         default:
             break
         }

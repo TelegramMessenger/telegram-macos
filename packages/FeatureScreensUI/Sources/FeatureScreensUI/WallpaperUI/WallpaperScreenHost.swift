@@ -6,7 +6,6 @@ import LoomCore
 import LoomTelegramAPI
 import Colors
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -40,7 +39,7 @@ private extension AccountContextProtocol {
 
 final class ChannelWallpapersHost: LoomAppDataHost, LoomImageSource, LoomBoundLibrary {
     private struct Tile { let id, emoji: String; let wallpaper: TelegramWallpaper?; let presentation: TelegramPresentationTheme; let sticker: StickerPackItem? }
-    let context: any AccountContextProtocol, peerId: PeerId, boostLevel: Int32, selected: (Bool, TelegramWallpaper?)
+    let context: any AccountContextProtocol, peerId: EnginePeer.Id, boostLevel: Int32, selected: (Bool, TelegramWallpaper?)
     private let importer = WallpaperImport()
     private var themeGeneration = 0, wallpapers: [String: TelegramWallpaper] = [:], images: [String: LoomPixelImage] = [:]
     private var importedWallpaper: TelegramWallpaper?, importedImages: [String: LoomPixelImage] = [:]
@@ -48,7 +47,7 @@ final class ChannelWallpapersHost: LoomAppDataHost, LoomImageSource, LoomBoundLi
     private let picked: (TelegramWallpaper?) -> Void
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let peerId: PeerId = arguments.native("peerId"), let level: Int32 = arguments.native("level"),
+        guard let context = arguments.context, let peerId: EnginePeer.Id = arguments.native("peerId"), let level: Int32 = arguments.native("level"),
               let selected: (Bool, TelegramWallpaper?) = arguments.native("selected"), let picked: (TelegramWallpaper?) -> Void = arguments.native("callback") else { return nil }
         (self.context, self.peerId, boostLevel, self.selected, self.picked) = (context, peerId, level, selected, picked)
     }
@@ -220,7 +219,7 @@ final class WallpaperPickerHost: LoomAppDataHost, LoomBoundLibrary {
         case .applyWallpaper(let id):
             guard let item = choices[id], !item.canPreview else { return }
             if case let .chat(peer, _) = source { _ = (context.engine.changeChatWallpaper(peerId: peer.id, wallpaper: nil, forBoth: false) |> deliverOnMainQueue).start(error: { [context] _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }) }
-            else { _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { $0.updateWallpaper { $0.withUpdatedWallpaper(item.wallpaper) }.saveDefaultWallpaper() }).start() }
+            else { _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { $0.updateWallpaper { $0.with(\.wallpaper, item.wallpaper) }.saveDefaultWallpaper() }).start() }
         case .deleteWallpaper(let id):
             guard let item = choices[id], let cloud = item.cloud, !item.selected, item.kind != "default", item.kind != "builtin" else { return }
             _ = TelegramCore.deleteWallpaper(account: context.account, wallpaper: cloud).start()
@@ -347,7 +346,9 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         }
     }
 
-    private var chat: Peer? { if case let .chat(peer, _) = source { peer } else { nil } }
+    private var chat: (id: EnginePeer.Id, compactDisplayTitle: String, isUser: Bool)? {
+        if case let .chat(peer, _) = source { (peer.id, peer.compactDisplayTitle, peer.isUser) } else { nil }
+    }
     private func mutate(_ f: (inout State) -> Void) { f(&state); states.set(state) }
     private static func colorSettings(_ wallpaper: Wallpaper) -> WallpaperSettings {
         if case .image = wallpaper { return WallpaperSettings() }
@@ -391,7 +392,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             statusDisposable.set(nil)
             return mutate { s in s.fetching = false; s.fetchProgress = 0 }
         }
-        statusDisposable.set((context.account.postbox.mediaBox.resourceStatus(resource, approximateSynchronousValue: synchronous) |> deliverOnMainQueue).start(next: { [weak self] status in
+        statusDisposable.set((context.engine.resources.status(resource: resource, approximateSynchronousValue: synchronous) |> deliverOnMainQueue).start(next: { [weak self] status in
             switch status {
             case let .Fetching(_, progress), let .Paused(progress): self?.mutate { s in s.fetching = true; s.fetchProgress = Double(progress) }
             case .Local: self?.mutate { s in s.fetching = false; s.fetchProgress = 1.0 }
@@ -457,7 +458,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
 
     private func apply(forBoth: Bool) {
         let current = state.wallpaper, context = context, engine = context.engine, accountManager = context.sharedContext.accountManager, source = source, onComplete = onComplete
-        let messageId: MessageId? = if case let .message(id, _) = source { id } else { nil }
+        let messageId: EngineMessage.Id? = if case let .message(id, _) = source { id } else { nil }
         if case .custom = source {
             _ = cropAndCache(current).start(next: { onComplete?($0.cloudWallpaper) })
         } else if let peerId = chat?.id ?? messageId?.peerId {
@@ -469,7 +470,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             })
         } else {
             _ = cropAndCache(current).start(next: { wallpaper in
-                _ = (updateThemeInteractivetly(accountManager: accountManager, f: { $0.updateWallpaper { $0.withUpdatedWallpaper(wallpaper) }.saveDefaultWallpaper().withSavedAssociatedTheme().withUpdatedBubbled(true) }) |> deliverOnMainQueue).start(completed: {
+                _ = (updateThemeInteractivetly(accountManager: accountManager, f: { $0.updateWallpaper { $0.with(\.wallpaper, wallpaper) }.saveDefaultWallpaper().withSavedAssociatedTheme().withUpdatedBubbled(true) }) |> deliverOnMainQueue).start(completed: {
                     if let cloud = source.cloudWallpaperToInstall(current) {
                         _ = installWallpaper(account: engine.account, wallpaper: cloud).start()
                         if case .link = source { _ = saveWallpaper(account: engine.account, wallpaper: cloud).start() }
@@ -517,7 +518,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             |> mapToSignal { [context] in moveWallpaperToCache(postbox: context.account.postbox, wallpaper: $0) }
     }
 
-    private func startMedia(for wallpaper: Wallpaper, synchronous: Bool, force: Bool, onImage: @escaping (Bool) -> Void) -> MediaResource? {
+    private func startMedia(for wallpaper: Wallpaper, synchronous: Bool, force: Bool, onImage: @escaping (Bool) -> Void) -> EngineMediaResource? {
         let isDark = theme.colors.isDark
         let key: String = switch wallpaper {
         case let .image(reps, s): "img|\(largestImageRepresentation(reps)?.resource.id.stringRepresentation ?? "")|\(s.blur ? 1 : 0)"
@@ -544,7 +545,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         let intensity = abs(CGFloat(wallpaper.settings.intensity ?? 0)) / 100
         let transformed = WallpaperUploadRendering.render(src, args) |> map { img, _, _ in pattern && isDark ? generateDarkPatternMask(img, intensity: intensity) : img } |> deliverOnMainQueue
         imageDisposable.set(transformed.start(next: { [weak self] img in self?.loadedImage = img; onImage(true) }))
-        return largest.resource
+        return EngineMediaResource(largest.resource)
     }
 
     func handles(_ name: String) -> Bool { name.hasPrefix("wpLoaded:") || name.hasPrefix("wpPat:") }

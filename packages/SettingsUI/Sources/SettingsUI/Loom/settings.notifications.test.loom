@@ -85,3 +85,26 @@ test "a preview override counts only in its message category" {
     set(prefs: ["exceptions": [["kind": "user", "mute": "default", "sound": "default", "previews": "show", "storyMute": "default", "storyHideSender": "default"]]])
     expect(exceptionCount("privateChats") == 1 && exceptionCount("groupChats") == 0 && storyExceptions() == 0)
 }
+
+test "a link reveals its row when the page is on screen" {
+    set(focus: "badgeEnabled")
+    expectCall("ui.reveal", count: 0)
+    handle("appeared")
+    expectCall("ui.reveal", args: ["badgeEnabled"], count: 1)
+}
+
+test "the device tone resolves its exact cloud file and forgets removed files" {
+    set(prefs: ["tone": "cloud.9007199254740993", "cloud": [
+        ["id": "cloud.9007199254740992", "fileName": "Other.mp3"], ["id": "cloud.9007199254740993", "fileName": "Two.Words.m4a"]]])
+    expect(deviceToneTitle() == "Two.Words")
+    set(prefs: [...prefs, "cloud": [], "file": ["fileName": "Stale.mp3"]])
+    expect(deviceToneTitle() == "Default")
+    set(prefs: ["tone": "cloud.7", "file": ["fileName": "Legacy.mp3"]])
+    expect(deviceToneTitle() == "Legacy")
+}
+
+test "One exception is counted in the words the language already has" {
+    scenario("german")
+    expect(categoryDetail("privateChats", 1, "Ein") == "Ein, 1 Ausnahme")
+    expect(categoryDetail("privateChats", 2, "Ein") == "Ein, 2 Ausnahmen")
+}

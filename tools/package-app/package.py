@@ -123,7 +123,7 @@ config=${XDG_CONFIG_HOME:-}
 case $config in /*) ;; *) config=$HOME/.config ;; esac
 autostart=$config/autostart/@AUTOSTART@.desktop
 runnable() { [ -f "$1" ] && [ -x "$1" ]; }
-started_by() { sed -n 's/\r$//; s/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
+started_by() { desktop_try_exec "$applications/$1"; }
 desktop_try_exec() {
     LC_ALL=C awk '
         { sub(/\r$/, "") }
@@ -169,7 +169,6 @@ forget_links() {
 move_autostart() {
     [ -f "$autostart" ] && [ ! -L "$autostart" ] && runnable "$here/Telegram.bin" && runnable "$here/Telegram" || return 0
     case $listed in /*/Telegram) ;; *) return 0 ;; esac
-    case $listed:$here in *=*) return 0 ;; esac
     [ -z "$(printf '%s' "$listed$here" | LC_ALL=C tr -cd '\001-\037\177')" ] || return 0
     old_argument=$(printf '%s' "$listed" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g; s/\t/\\t/g')
     old_prefix=
@@ -450,6 +449,10 @@ def system_library(name: str) -> bool:
     return name.startswith(SYSTEM_LIBRARIES)
 
 
+def linux_package_environment():
+    return {name: value for name, value in os.environ.items() if name not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
+
+
 def check_package(output, programs):
     for path in sorted(output.rglob("*")):
         name = path.relative_to(output).as_posix()
@@ -458,9 +461,15 @@ def check_package(output, programs):
         for folder in library_folders(path) if path.is_file() else ():
             if not internal_library_folder(output, path, folder):
                 sys.exit(f"{name} looks for libraries in {folder}, which is outside the package")
-    environment = {name: value for name, value in os.environ.items() if name not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
+    environment = linux_package_environment()
+    environment["LC_ALL"] = "C"
     for program in programs:
-        for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
+        checked = run("ldd", "-r", output / program, capture_output=True, text=True, env=environment)
+        lines = checked.stdout.splitlines()
+        for line in (*lines, *checked.stderr.splitlines()):
+            if re.fullmatch(r"(?:undefined symbol: .+\s+\(.+\)|.+: version [`'][^']+' not found \(required by .+\))", line.strip()):
+                sys.exit(f"{program} has unresolved library symbols: {line.strip()}")
+        for line in lines:
             name, arrow, found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", line.strip()).partition(" => ")
             if not arrow:
                 found = name
@@ -549,6 +558,8 @@ def add_menu_entry(tree, desktop, output):
 
 def list_files(output):
     names = [path.relative_to(output).as_posix() + ("/" if path.is_dir() else "") for path in sorted(output.rglob("*"), reverse=True)]
+    if any("\n" in name for name in names):
+        sys.exit("a package file name contains a line break, which uninstall cannot represent")
     (output / FILES).write_text("\n".join([*names, FILES, ""]))
 
 
@@ -951,13 +962,13 @@ def system_folder():
     return Path(os.environ["SYSTEMROOT"], "System32")
 
 
-def copy_swift_libraries(output, architecture, swift_folders):
+def copy_swift_libraries(output, architecture, swift_folders, *, copy=shutil.copy2):
     core = matching(swift_folders, "swiftCore.dll", architecture)
     if core is None:
         sys.exit(f"swiftCore.dll for {architecture} is in none of these folders: {', '.join(map(str, swift_folders)) or 'PATH is empty'}. Install the {architecture} Swift toolchain with its runtime and open a new terminal")
     for library in core.parent.glob("*.dll"):
         if architecture_of(library) == architecture:
-            shutil.copy2(library, output)
+            copy(library, output / library.name)
     return core
 
 
@@ -1080,11 +1091,10 @@ def smoke(package, program, arguments):
         else:
             shutil.unpack_archive(package, folder)
         program = next(folder.iterdir()) / program
-        environment = dict(os.environ)
+        environment = linux_package_environment() if SYSTEM == "Linux" else dict(os.environ)
         if SYSTEM == "Windows":
             environment["PATH"] = os.pathsep.join(map(str, (system_folder(), system_folder().parent)))
         elif SYSTEM == "Linux":
-            environment.pop("LD_LIBRARY_PATH", None)
             for key, prefix in (("XDG_DATA_HOME", "xdg-data-"), ("XDG_CONFIG_HOME", "xdg-config-")):
                 environment[key] = tempfile.mkdtemp(prefix=prefix, dir=folder)
         shot = folder / "shot.png"
@@ -1160,8 +1170,9 @@ class App:
         run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs)
         if SYSTEM == "Windows":
             script = load(self.script)
-            self.files = script.files(engine)
-            return script.products(configuration, **script.variables(engine)), None
+            products = script.products(configuration, **script.variables(engine))
+            self.files = script.package_files(products) if hasattr(script, "package_files") else script.files(engine)
+            return products, None
         return self.tree / ".build" / configuration, None
 
     def build(self, configuration="release"):

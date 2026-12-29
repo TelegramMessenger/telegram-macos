@@ -28,7 +28,7 @@ final class ChatListLoomRowsTests: ChatListTestCase {
     func testActivityBatchKeepsTheResolvedTextPaletteAndAnimation() throws {
         let strings = macEnglishStrings()
         applyMacEnglishStrings(strings)
-        let peers = ChatListLoomBench.sampleUsers(2)
+        let peers = ChatListLoomBench.sampleUsers(2).map { EnginePeer($0) }
         let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: peers[0].id.id)
         typealias Activity = PeerListState.InputActivities.Activity
         let samples: [(PeerId, [Activity])] = [

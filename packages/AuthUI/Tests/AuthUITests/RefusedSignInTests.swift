@@ -6,7 +6,6 @@ import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import NetworkPrimitives
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -36,7 +35,7 @@ final class RefusedSignInTests: XCTestCase {
     override func setUpWithError() throws {
         UITestBootstrap.install()
         let manager = OfflineAccount.manager(at: root.path)
-        _ = manager.transaction { $0.updateSharedData(ApplicationSharedPreferencesKeys.appConfiguration) { _ in PreferencesEntry(AppConfiguration.defaultValue) } }.start()
+        _ = manager.transaction { $0.updateSharedData(ApplicationSharedPreferencesKeys.appConfiguration) { _ in AccountManagerPreferencesEntry(AppConfiguration.defaultValue) } }.start()
         account = try OfflineAccount.openSignIn(at: root.path, server: server, manager: manager)
         backend = SignInRequests(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccounts: [], switchToAccount: { _ in }, steps: AuthStepsHost())
         for step in ["phone", "code", "password"] { try observe(step, LoomReadRequest(.authStep, [.string(step)])) }
@@ -47,8 +46,7 @@ final class RefusedSignInTests: XCTestCase {
     override func tearDown() {
         stops.forEach { $0() }
         (stops, backend, account) = ([], nil, nil)
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 
@@ -64,7 +62,7 @@ final class RefusedSignInTests: XCTestCase {
 
     private func open(_ step: String, _ contents: UnauthorizedAccountStateContents) throws {
         let target: UnauthorizedAccount = account
-        _ = target.postbox.transaction { $0.setState(UnauthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: target.masterDatacenterId, contents: contents)) }.start()
+        _ = TelegramEngineUnauthorized(account: target).auth.setState(state: UnauthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: target.masterDatacenterId, contents: contents)).start()
         try wait { self.steps[step]?["ready"] == true }
     }
 

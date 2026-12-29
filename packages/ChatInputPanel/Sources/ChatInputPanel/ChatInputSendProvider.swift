@@ -17,23 +17,17 @@ public final class ChatInputSendProvider {
     private var bubble: Value = .null
     private var bubbleTicker: LoomFrameLink?
     private let glassDrag = ChatInputGlassDrag()
-    private var glassDragPart: Part = .voice
     private var suppressDrag = false
-    var rootGlassPress: ChatInputGlassPress?
 
     private var animates: Bool { ChatInputSendModel.animatesDictation(chatInteraction.context) }
 
     init(chatInteraction: ChatInteraction) {
         self.chatInteraction = chatInteraction
         screen = ChatInputPartScreen(kind: "sendcluster", state: [:], images: images)
-        glassDrag.press = { [weak self] transform, motion in
-            guard let self else { return }
-            self.rootGlassPress?(transform, motion)
-            guard let presenter = self.screen.presenter else { return }
-            presenter.view.pressGlass(id: presenter.prefix + self.glassDragPart.rawValue + ".press", transform: transform, motion: motion)
-        }
         screen.onEvent = { [weak self] name, args in self?.perform(name, Array(args.dropFirst())) }
     }
+
+    func setGlassPress(_ press: @escaping ChatInputGlassPress) { glassDrag.press = press }
 
     func attach(to document: ChatInputDocumentHost) {
         screen.attach(to: document, role: "send")
@@ -90,7 +84,6 @@ public final class ChatInputSendProvider {
             }
             if ended { return glassDrag.drag(dx, dy, true) }
             guard part == active else { return }
-            glassDragPart = part
             glassDrag.drag(dx, dy, false)
         default: break
         }

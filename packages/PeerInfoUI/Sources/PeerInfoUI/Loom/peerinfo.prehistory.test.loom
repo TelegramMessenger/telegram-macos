@@ -293,3 +293,45 @@ test "a saved choice that the server confirms is no longer unsaved" {
     set(peerId: "42", history: ["visible": false])
     expect(!hasDraft())
 }
+
+test "Done holds an explicit hidden choice until visibility arrives" {
+    scenario("saveSucceeds")
+    set(peerId: "42", history: nil)
+    tap("hidden")
+    handle("done")
+    expectCall("ui.done", count: 0)
+    expectCall("peers.setHistoryVisible", count: 0)
+    expect(hasDraft())
+    set(history: ["visible": true])
+    advance(25)
+    expectCall("peers.setHistoryVisible", args: ["42", false], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "Done waits for a matching choice without a redundant save" {
+    set(peerId: "42", history: ["visible": nil])
+    tap("visible")
+    handle("done")
+    expectCall("peers.setHistoryVisible", count: 0)
+    expectCall("ui.done", count: 0)
+    set(history: ["visible": true])
+    advance(25)
+    expectCall("ui.done", count: 1)
+    expectCall("peers.setHistoryVisible", count: 0)
+}
+
+test "retry after conversion writes only the visibility on the new group" {
+    scenario("retryUpgrade")
+    set(peerId: "42", group: true, history: ["visible": false])
+    tap("visible")
+    handle("done")
+    advance(25)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(hasDraft())
+    handle("done")
+    advance(25)
+    expectCall("peers.upgradeGroup", args: ["42"], count: 1)
+    expectCall("peers.setHistoryVisible", args: ["84", true], count: 2)
+    expectCall("ui.done", args: ["84"], count: 1)
+}

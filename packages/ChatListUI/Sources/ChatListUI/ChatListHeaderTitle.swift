@@ -1,7 +1,7 @@
 import Foundation
 import ChatModeTypes
 import PlatformServices; import FoundationUtils
-import Postbox
+import TelegramCore
 import TelegramContext
 import InlineStickerLayer
 import TelegramUtils
@@ -31,7 +31,7 @@ final class ChatListHeaderTitle {
         element.image == statusKey ? badge : nil
     }
 
-    func updateStatus(_ peer: Peer?, context: any AccountContextProtocol, animated: Bool) {
+    func updateStatus(_ peer: EnginePeer?, context: any AccountContextProtocol, animated: Bool) {
         guard let peer else {
             hasStatus = false
             badge = nil
@@ -47,7 +47,7 @@ final class ChatListHeaderTitle {
             badge = nil
             badgeGeneration += 1
         }
-        if let current = PremiumStatusLayer.layer(peer, account: context.account, inlinePacksContext: context.inlinePacksContext, left: false, isSelected: false, isBig: true, playTwice: true, cached: badge, animated: animated) {
+        if let current = PremiumStatusLayer.layer(peer._asPeer(), account: context.account, inlinePacksContext: context.inlinePacksContext, left: false, isSelected: false, isBig: true, playTwice: true, cached: badge, animated: animated) {
             if current !== badge {
                 badge = current
                 badgeGeneration += 1

@@ -1,5 +1,4 @@
 import Foundation
-import ImageDecodeCore
 import ImageDecodeTransport
 import LoomMediaNative
 import PlatformServices

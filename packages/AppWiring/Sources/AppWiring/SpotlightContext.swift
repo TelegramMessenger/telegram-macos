@@ -1,7 +1,6 @@
 import Foundation
 import HiddenChats
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -10,7 +9,7 @@ import TelegramUtils
 
 public struct SpotlightIdentifier: Hashable {
     public let recordId: AccountRecordId
-    public let peerId: PeerId
+    public let peerId: EnginePeer.Id
 
     var stringValue: String {
         "accountId=\(recordId.int64)&source=peerId:\(peerId.toInt64())"
@@ -29,18 +28,19 @@ final class SpotlightContext {
         let publisher = PlatformSearchPublisher(index: index)
         self.publisher = publisher
         let accountId = engine.account.id
-        let accountPeer = engine.account.postbox.loadedPeerWithId(engine.account.peerId)
+        let accountName = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: engine.account.peerId))
+        |> mapToSignal { peer -> Signal<String, NoError> in peer.map { .single($0.addressName ?? $0._asPeer().displayTitle) } ?? .complete() }
 
         let recently = engine.peers.recentlySearchedPeers()
         |> map { items in items.compactMap { $0.peer.chatMainPeer } }
-        let frequent = engine.peers.recentPeers() |> map { recent -> [Peer] in
+        let frequent = engine.peers.recentPeers() |> map { recent in
             if case let .peers(peers) = recent { return peers }
             return []
         }
-        let entries = combineLatest(queue: SpotlightContext.queue, accountPeer, combinedPeers(recently, frequent)) |> map { accountPeer, peers -> [PlatformSearchEntry] in
+        let entries = combineLatest(queue: SpotlightContext.queue, accountName, combinedPeers(recently, frequent)) |> map { accountName, peers -> [PlatformSearchEntry] in
             peers.map { peer in
                 PlatformSearchEntry(id: SpotlightIdentifier(recordId: accountId, peerId: peer.id).stringValue,
-                                    title: peer.displayTitle + " → \(accountPeer.addressName ?? accountPeer.displayTitle)",
+                                    title: peer.displayTitle + " → \(accountName)",
                                     detail: "Popular contact in telegram", thumbnail: thumbnail, kind: "Contact")
             }
         }
@@ -108,5 +108,5 @@ func parseSpotlightIdentifier(_ unique: String) -> SpotlightIdentifier? {
     guard let account = vars["accountid"].flatMap(Int64.init), let source = vars["source"] else { return nil }
     let parts = source.components(separatedBy: ":")
     guard parts.count == 2, parts[0] == "peerId", let peer = Int64(parts[1]) else { return nil }
-    return SpotlightIdentifier(recordId: AccountRecordId(rawValue: account), peerId: PeerId(peer))
+    return SpotlightIdentifier(recordId: AccountRecordId(rawValue: account), peerId: EnginePeer.Id(peer))
 }

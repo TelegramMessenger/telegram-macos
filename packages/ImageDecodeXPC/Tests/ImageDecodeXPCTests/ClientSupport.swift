@@ -31,9 +31,10 @@ final class FakeImageDecodeService {
     let transport: IsolatedService
     var onDecode: ((Int, ImageDecodeRequest, @escaping Reply) -> Void)?
 
-    init(workers: Int = 8, holding: Bool = false, _ change: (inout IsolatedLimits) -> Void = { _ in }) {
+    init(workers: Int = 8, holding: Bool = false, onDecode: ((Int, ImageDecodeRequest, @escaping Reply) -> Void)? = nil, _ change: (inout IsolatedLimits) -> Void = { _ in }) {
         var limits = IsolatedHelper.imageDecodeLimits
         change(&limits)
+        self.onDecode = onDecode
         transport = IsolatedTransport(helper: .imageDecode(workers: workers), backend: helpers, limits: limits)
         state.withLock { $0.holding = holding }
         helpers.handle("ImageDecodeService") { [weak self] in self?.receive($0, $1) }
@@ -46,37 +47,22 @@ final class FakeImageDecodeService {
     var receivedInputs: [UInt8] { requests.map { $0.source.first ?? 0 } }
 
     static func onePixelReply(_ request: ImageDecodeRequest, count: Int = 1, type: String? = nil) -> Answer {
-        var reply = ImageDecodeReply(width: 1, height: 1)
-        reply.count = count
-        reply.type = type
-        reply.properties = ["input": Int(request.source.first ?? 0)]
-        if request.options.expectsPixels {
-            reply.pixels = Data([0, 0, 0, 255])
-            (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (1, 1, 4)
-        }
-        return .message(reply.message)
+        let reply = ImageDecodeReply(width: 1, height: 1, count: count, type: type, properties: ["input": Int(request.source.first ?? 0)])
+        return .message((request.options.expectsPixels ? reply.withPixels(Data([0, 0, 0, 255]), width: 1, height: 1) : reply).message)
     }
 
     static var photoSized: FakeImageDecodeService {
-        let service = FakeImageDecodeService()
-        service.onDecode = { _, request, answer in
+        FakeImageDecodeService(onDecode: { _, request, answer in
             let width = request.options.maxPixelSize, height = max(1, width * 3 / 4)
-            var reply = ImageDecodeReply(width: width, height: height)
-            reply.pixels = Data(count: width * height * 4)
-            (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (width, height, width * 4)
-            answer(.message(reply.message))
-        }
-        return service
+            answer(.message(ImageDecodeReply(width: width, height: height).withPixels(Data(count: width * height * 4), width: width, height: height).message))
+        })
     }
 
     static func fixed(_ answer: Answer) -> FakeImageDecodeService {
-        let service = FakeImageDecodeService()
-        service.onDecode = { _, _, reply in reply(answer) }
-        return service
+        FakeImageDecodeService(onDecode: { _, _, reply in reply(answer) })
     }
 
     func hold(_ reply: @escaping Reply, _ answer: Answer) { state.withLock { $0.held.append((reply, answer)) } }
-    var isHolding: Bool { state.current.holding }
 
     func releaseHeld(stopHolding: Bool = true, with answer: Answer? = nil) {
         let held = state.withLock { state -> [(reply: Reply, answer: Answer)] in

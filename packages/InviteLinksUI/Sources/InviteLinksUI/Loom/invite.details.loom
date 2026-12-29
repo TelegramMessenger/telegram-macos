@@ -13,6 +13,7 @@ meta host = "InviteLinksUI.InvitePage"
 import amounts from "telegram:amounts"
 import app
 import invite from "./invite.shared.loom"
+import numbers from "telegram:counts"
 import navigate
 import peers
 import time
@@ -24,13 +25,15 @@ state peerId = ""
 state link = ""
 state isChannel = false
 state details = nil from peers.inviteLinkDetails(peerId, link)
-state now = 0 from time.now(1000, details.expiresAt != nil && !details.revoked && !expired())
+state now = 0 from time.now(1000, details.invite.expires != nil && !details.invite.revoked && !expired())
 state revoking = false
 state heading = nil
 
-func expired() = details.expiresAt != nil && details.expiresAt <= now
-func exhausted() = invite.exhausted(details.usedCount, details.usageLimit)
-func canShare() = !details.revoked && !expired() && !exhausted()
+func peopleText(key, n) = numbers.grouped(l10n(key, n), n)
+func subscribersText(price, n) = replace(numbers.grouped(l10n("InviteLink.SubFee.Monthly", "{price}", n), n), "{price}", price)
+func expired() = details.invite.expires != nil && details.invite.expires <= now
+func exhausted() = invite.exhausted(details.invite.joined, details.invite.limit)
+func canShare() = !details.invite.revoked && !expired() && !exhausted()
 func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : formatDate(peer.date, "dateTime", appLocale.language)
 func peerTitle(peer) = invite.peerTitle(peer)
 func usdPerStar() = 0.013
@@ -38,7 +41,7 @@ func monthlyPrice(pricing) = amounts.stars(parseInt(pricing.stars), pricing.nano
 func monthlyRevenue(joined, pricing) = "~$" + amounts.dollars(parseDouble(joined) * parseDouble(pricing.stars) * usdPerStar())
 
 on change(name) {
-    if name == "details" { heading = details.title != nil && details.title != "" ? ["text": details.title] : nil }
+    if name == "details" { heading = details.invite.title != nil && details.invite.title != "" ? ["text": details.invite.title] : nil }
 }
 
 on primary() { ui.done() }
@@ -48,7 +51,7 @@ on loadMore(id) {
     else if details.moreJoined { peers.moreInviteImporters(peerId, link, false) }
 }
 
-on copy() { ui.copy(details.link, l10n("Share.Link.Copied")) }
+on copy() { ui.copy(details.invite.url, l10n("Share.Link.Copied")) }
 
 on linkMenu() {
     var items = [["id": "copy", "title": l10n("ExportedInvitation.Context.Copy"), "icon": "menu_copy"]]
@@ -56,10 +59,10 @@ on linkMenu() {
         items = items + [["id": "share", "title": l10n("ManageLinks.Context.Share"), "icon": "menu_share"]]
         items = items + [["id": "qr", "title": l10n("ManageLinks.Context.QrCode")]]
     }
-    if !details.revoked && !details.permanent {
+    if !details.invite.revoked && !details.invite.permanent {
         items = items + [["id": "edit", "title": l10n("ManageLinks.Context.Edit"), "icon": "menu_edit"]]
     }
-    if !details.revoked && !details.admin.bot {
+    if !details.invite.revoked && !details.admin.bot {
         items = items + [["separator": true]]
         items = items + [["id": "revoke", "title": l10n("ManageLinks.Context.Revoke"), "icon": "menu_delete", "destructive": true]]
     }
@@ -68,13 +71,12 @@ on linkMenu() {
 
 on linkAction(id) {
     if id == "copy" { emit("copy") }
-    else if id == "share" && canShare() { ui.share(details.link) }
-    else if id == "qr" && canShare() { ui.modal("invite.qr", ["link": details.link, "isChannel": isChannel], "qrClosed") }
-    else if id == "edit" && !details.revoked && !details.permanent {
-        ui.forward("invite.edit", ["peerId": peerId, "invite": ["url": details.link, "title": details.title, "approval": details.approval,
-            "expires": details.expiresAt, "limit": details.usageLimit, "joined": details.usedCount, "price": details.pricing]], "edited")
+    else if id == "share" && canShare() { ui.share(details.invite.url) }
+    else if id == "qr" && canShare() { ui.modal("invite.qr", ["link": details.invite.url, "isChannel": isChannel], "qrClosed") }
+    else if id == "edit" && !details.invite.revoked && !details.invite.permanent {
+        ui.forward("invite.edit", ["peerId": peerId, "invite": details.invite], "edited")
     }
-    else if id == "revoke" && !details.revoked && !details.admin.bot && !revoking {
+    else if id == "revoke" && !details.invite.revoked && !details.admin.bot && !revoking {
         let answer = await ui.ask(removals.inviteLink(false, isChannel))
         if answer.ok { emit("revoke") }
     }
@@ -122,7 +124,7 @@ Screen {
             VStack(spacing: 0) {
                 Surface(role: .surface, shape: .button) {
                 HStack(spacing: 0) {
-                    Label(text: invite.label(details.link)).lineLimit(1).lineBreak(.head).textAlign(.center).padding(top: 1, bottom: 1)
+                    Label(text: invite.label(details.invite.url)).lineLimit(1).lineBreak(.head).textAlign(.center).padding(top: 1, bottom: 1)
                         .accessibility(role: "none")
                     Spacer()
                     RowTrailing(pending: revoking) {
@@ -134,7 +136,7 @@ Screen {
                     }
                 }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter("round")
                 }.pressScale(1.03)
-                    .accessibility(l10n("VoiceOver.Common.Link"), value: invite.label(details.link))
+                    .accessibility(l10n("VoiceOver.Common.Link"), value: invite.label(details.invite.url))
                     .id("link")
                     .onTap { emit("copy") }
                     .onMenu { emit("linkMenu") }
@@ -143,7 +145,7 @@ Screen {
         }.onMenu { emit("linkMenu") }.id("linkMenu")
 
         if details.admin != nil {
-            if details.pricing != nil {
+            if details.invite.price != nil {
                 SectionGap()
                 Header(text: l10n("InviteLink.SubFee.Header"))
                 Card(trailing: 0) {
@@ -152,10 +154,10 @@ Screen {
                         VStack(spacing: 0, alignment: .leading) {
                             HStack(spacing: 2) {
                                 Media("lottie:star_currency_new").frame(width: 16, height: 16).accessibility(role: "none")
-                                Label(text: l10n("InviteLink.SubFee.Monthly", monthlyPrice(details.pricing), details.joinedCount), role: .headline).lineLimit(1)
+                                Label(text: subscribersText(monthlyPrice(details.invite.price), details.joinedCount), role: .headline).lineLimit(1)
                             }
                             Spacer()
-                            Label(text: details.joinedCount == 0 ? l10n("InviteLink.JoinedNew_other", 0) : l10n("InviteLink.SubFee.Revenue", monthlyRevenue(details.joinedCount, details.pricing)), role: .secondary)
+                            Label(text: details.joinedCount == 0 ? l10n("InviteLink.JoinedNew_other", 0) : l10n("InviteLink.SubFee.Revenue", monthlyRevenue(details.joinedCount, details.invite.price)), role: .secondary)
                         }.padding(v: 7).grow()
                     }.padding(h: rowInset).frame(minHeight: 50).fillWidth().pixelCenter("round").id("pricing")
                 }
@@ -167,15 +169,15 @@ Screen {
             }
         }
 
-        Importers(title: l10n("ExportedInvitation.PeopleRequested_other", details.requestedCount), people: details.requested, section: "requested")
-        Importers(title: l10n("ExportedInvitation.PeopleJoined_other", details.joinedCount), people: details.joined, section: "joined")
+        Importers(title: peopleText("ExportedInvitation.PeopleRequested_other", details.requestedCount), people: details.requested, section: "requested")
+        Importers(title: peopleText("ExportedInvitation.PeopleJoined_other", details.joinedCount), people: details.joined, section: "joined")
         Spacer().frame(height: 0)
             .loadMore(hasMore: details.moreRequested || details.moreJoined, token: [details.moreRequested, count(details.requested), count(details.joined)])
 
-        if details.joinedCount == 0 && canShare() && details.usageLimit != nil && details.usedCount == nil {
+        if details.joinedCount == 0 && canShare() && details.invite.limit != nil && details.invite.joined == nil {
             SectionGap()
             Card(trailing: 0) {
-                Label(text: l10n("InviteLink.EmptyJoinDesc_other", details.usageLimit)).padding(h: rowInset, v: 12)
+                Label(text: peopleText("InviteLink.EmptyJoinDesc_other", details.invite.limit)).padding(h: rowInset, v: 12)
                     .fillWidth().id("usageLimit")
             }
         }

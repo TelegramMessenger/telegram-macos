@@ -21,8 +21,6 @@ import XCTest
 
 private final class CallStage: ShownWindows {
     let loading = ValuePromise(false), context: StartContext
-    var opened: [LoomPresentedWindow] = []
-    private(set) weak var raised: LoomPresentedWindow?
     private let calls: IncomingCalls
 
     init(_ shared: StartShared, _ account: Account) {
@@ -38,13 +36,6 @@ private final class CallStage: ShownWindows {
         super.init()
         LoomPresentedWindow.presenter = self
     }
-
-    override func present(_ window: LoomPresentedWindow) {
-        if !opened.contains(where: { $0 === window }) { opened.append(window) }
-        super.present(window)
-    }
-
-    override func activate(_ window: LoomPresentedWindow) { raised = window }
 }
 
 private final class SharedPhone: PlatformCaptureInput {
@@ -59,7 +50,7 @@ private final class SharedWindow: PlatformScreenSharing {
 }
 
 extension AccountMediaTests {
-    private static let otherFriend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
+    private static let otherFriend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_003))
 
     private func openStage() -> CallStage {
         (Platform.current.captureDevices as? HeadlessCaptureDevices)?.microphones = [HeadlessMicrophoneInput(uniqueID: "microphone")]
@@ -68,7 +59,7 @@ extension AccountMediaTests {
 
     private func finishEarlierSteps() { _ = Self.outcome(getPrivateCallSessionData(Self.account, sharedContext: Self.shared, peerId: Self.friend)) }
 
-    private func ring(from peer: PeerId) throws -> CallSessionInternalId {
+    private func ring(from peer: EnginePeer.Id) throws -> CallSessionInternalId {
         let versions = Api.PhoneCallProtocol.phoneCallProtocol(.init(flags: 0, minLayer: 65, maxLayer: 92, libraryVersions: [CallSessionManagerImplementationVersion].supported.map(\.version)))
         var id: CallSessionInternalId?
         Self.account.callSessionManager.updateSession(.phoneCallRequested(.init(flags: 0, id: .random(in: 1 ... .max), accessHash: 1, date: 1_700_000_000, adminId: peer.id._internalGetInt64Value(),
@@ -88,6 +79,14 @@ extension AccountMediaTests {
             guard case let .dropping(reason) = state else { return nil }
             return reason
         }
+    }
+
+    private func accept(_ call: PCallSession, _ id: CallSessionInternalId) {
+        call.acceptCallSession()
+        XCTAssertEqual(first(id) { state -> Bool? in
+            if case .accepting = state { return true }
+            return nil
+        }, true)
     }
 
     private func startsACall(_ start: () -> Disposable) throws -> PCallSession {
@@ -116,7 +115,7 @@ extension AccountMediaTests {
             _ = Self.outcome(HiddenChatsStorage.update(postbox: Self.account.postbox, userId: Self.account.peerId, change))
         }
         update { $0.adding(hidden) }
-        var shown: Set<PeerId> = []
+        var shown: Set<EnginePeer.Id> = []
         let requests = [Self.otherFriend, Self.friend].map { id in
             avatars.loadImage(LoomPeerAvatars.name(id), size: CGSize(width: 40, height: 40), scale: 1) { image, _ in if image != nil { shown.insert(id) } }
         }
@@ -144,11 +143,7 @@ extension AccountMediaTests {
         finishEarlierSteps()
         XCTAssertTrue(host.getCrossAccountCallSession() === call)
         XCTAssertEqual([stage.opened.count, stage.shown.count], [1, 1])
-        call.acceptCallSession()
-        XCTAssertEqual(first(id) { state -> Bool? in
-            if case .accepting = state { return true }
-            return nil
-        }, true)
+        accept(call, id)
         end(call)
         XCTAssertFalse(host.hasActiveCall)
         XCTAssertTrue(settles { stage.shown.isEmpty && host.peerCall == nil })
@@ -169,11 +164,7 @@ extension AccountMediaTests {
         XCTAssertTrue(settles { host.hasActiveCall })
         let call = try XCTUnwrap(host.getCrossAccountCallSession())
         defer { end(call) }
-        call.acceptCallSession()
-        XCTAssertEqual(first(id) { state -> Bool? in
-            if case .accepting = state { return true }
-            return nil
-        }, true)
+        accept(call, id)
     }
 
     func testTheWindowOfACallIsNamedMovesAndFollowsThePointer() throws {
@@ -236,16 +227,9 @@ extension AccountMediaTests {
             XCTAssertFalse(call.isScreenCapture)
         }
         press {
-            final class Covered: LoomWindowSystem {
-                func isOccluded(_ window: LoomViewWindow) -> Bool? { true }
-                func visibleScreenFrame(of window: LoomViewWindow) -> CGRect? { nil }
-                func setCaptureExclusion(_ rect: CGRect?, of window: LoomViewWindow) -> Bool { false }
-                func isFullScreen(_ window: LoomViewWindow) -> Bool? { nil }
-                func titleChanged(of window: LoomViewWindow) {}
-                func hasSheetOrMenu(_ window: LoomViewWindow) -> Bool { false }
-            }
             guard let window = picker as? PortableWindow else { return XCTFail("Missing picker window") }
-            let cover = Covered()
+            let cover = WindowRecorder()
+            cover.isCovered = true
             var exposed: [Bool] = []
             let watch = window.exposure.start(next: { exposed.append($0) })
             window.system = cover
@@ -319,7 +303,7 @@ extension AccountMediaTests {
     }
 
     func testTheCallsTabListsAStoredCallAndCallsBack() throws {
-        let stage = openStage(), id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_000), tags: GlobalMessageTags = [.Calls, .MissedCalls]
+        let stage = openStage(), id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_000), tags: GlobalMessageTags = [.Calls, .MissedCalls]
         let missed = TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: true))
         let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: tags, localTags: [], forwardInfo: nil,
                                    authorId: Self.friend, text: "", attributes: [], media: [missed])

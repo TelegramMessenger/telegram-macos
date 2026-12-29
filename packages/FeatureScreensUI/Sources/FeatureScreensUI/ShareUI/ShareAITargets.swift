@@ -1,25 +1,20 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
 public struct ShareAITarget: Equatable {
     public let id: Int32
-    public let title, status: String, peer: Peer, date: Int32
+    public let title, status: String, peer: EnginePeer, date: Int32
     public let badge: Bool
-    public init(id: Int32, title: String, status: String, peer: Peer, date: Int32, badge: Bool = false) {
+    public init(id: Int32, title: String, status: String, peer: EnginePeer, date: Int32, badge: Bool = false) {
         (self.id, self.title, self.status) = (id, title, status)
         (self.peer, self.date, self.badge) = (peer, date, badge)
-    }
-
-    public static func == (lhs: ShareAITarget, rhs: ShareAITarget) -> Bool {
-        lhs.id == rhs.id && lhs.title == rhs.title && lhs.status == rhs.status && lhs.date == rhs.date && lhs.badge == rhs.badge && lhs.peer.isEqual(rhs.peer)
     }
 }
 
 public enum ShareAIContent: Equatable {
-    case messages([MessageId])
+    case messages([EngineMessage.Id])
     case text(String)
 }
 

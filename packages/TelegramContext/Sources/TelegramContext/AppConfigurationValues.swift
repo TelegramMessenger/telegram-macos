@@ -1,13 +1,12 @@
 import FoundationUtils
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 
 public struct LaunchAppConfiguration {
-    private let entry: PreferencesEntry?
+    private let entry: EnginePreferencesEntry?
     public let value: AppConfiguration?
 
-    public init(entry: PreferencesEntry?) {
+    public init(entry: EnginePreferencesEntry?) {
         self.entry = entry
         self.value = entry?.get(AppConfiguration.self)
     }
@@ -17,7 +16,7 @@ public struct LaunchAppConfiguration {
         self.value = value
     }
 
-    public static func takeMatching(_ entry: PreferencesEntry?, from initial: inout LaunchAppConfiguration?) -> AppConfiguration? {
+    public static func takeMatching(_ entry: EnginePreferencesEntry?, from initial: inout LaunchAppConfiguration?) -> AppConfiguration? {
         defer { initial = nil }
         guard let entry, let initial, initial.entry == entry else { return nil }
         return initial.value
@@ -44,7 +43,7 @@ public struct LaunchAppConfiguration {
             self.updateContentSettings = updateContentSettings
         }
 
-        func receive(_ entry: PreferencesEntry?) {
+        func receive(_ entry: EnginePreferencesEntry?) {
             let configuration = takeMatching(entry, from: &launch) ?? entry?.get(AppConfiguration.self) ?? .defaultValue
             revision += 1
             let current = revision
@@ -64,7 +63,7 @@ public struct LaunchAppConfiguration {
     }
 
     public static func observe(
-        _ entries: Signal<PreferencesEntry?, NoError>,
+        _ entries: Signal<EnginePreferencesEntry?, NoError>,
         initial: LaunchAppConfiguration?,
         walletAvailability: ValuePromise<Bool>? = nil,
         updateConfiguration: @escaping (AppConfiguration) -> Void,

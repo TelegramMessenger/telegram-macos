@@ -1,6 +1,5 @@
 import Colors
 import Foundation
-import Postbox
 import TelegramCore
 @testable import TelegramMediaResources
 import XCTest
@@ -29,10 +28,10 @@ final class ResourceRegistrationTests: XCTestCase {
     func testRegisteredResourcesDecodeAfterRepeatedRegistration() throws {
         registerTelegramMediaResources(); registerTelegramMediaResources()
         let resources: [(any TelegramMediaResource, String)] = [
-            (VideoLibraryMediaResource(decoder: PostboxDecoder(buffer: MemoryBuffer())), "vi-"),
+            (VideoLibraryMediaResource(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer())), "vi-"),
             (LocalFileVideoMediaResource(randomId: -1, path: "/sample.mov"), "lmov--1"),
             (LocalFileGifMediaResource(randomId: 2, path: "/sample.gif"), "lgif-2"),
-            (LottieSoundMediaResource(decoder: PostboxDecoder(buffer: MemoryBuffer())), "lottie-sound-0"),
+            (LottieSoundMediaResource(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer())), "lottie-sound-0"),
             (LocalFileArchiveMediaResource(randomId: 4, path: "/sample.zip"), "larchive-4"),
             (LocalFileArchiveMediaResource(randomId: 5, path: "/staging", isStagingDirectory: true), "larchive-5"),
             (ExternalMusicAlbumArtResource(title: "A/B", performer: "C/D", isThumbnail: true), "ext-album-art-thump-A_B-C_D"),
@@ -41,9 +40,9 @@ final class ResourceRegistrationTests: XCTestCase {
 
         for (resource, key) in resources {
             XCTAssertEqual(resource.id.stringRepresentation, key)
-            let encoder = PostboxEncoder()
+            let encoder = EnginePostboxEncoder()
             encoder.encodeRootObject(resource)
-            let decoder = PostboxDecoder(buffer: encoder.makeReadBufferAndReset())
+            let decoder = EnginePostboxDecoder(buffer: encoder.makeReadBufferAndReset())
             let decoded = try XCTUnwrap(decoder.decodeRootObject() as? any TelegramMediaResource)
             XCTAssertEqual(String(reflecting: type(of: decoded)), String(reflecting: type(of: resource)))
             XCTAssertEqual(decoded.id, resource.id)
@@ -70,13 +69,13 @@ final class ResourceRegistrationTests: XCTestCase {
     }
 
     func testFileAndImageLocationsUseTheMessagePeer() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(7))
-        let user: Peer = TelegramGroup(id: peerId, title: "G", photo: [], participantCount: 1, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
-        func message(_ namespace: MessageId.Namespace) -> Message {
-            Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: namespace, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: .init([peerId: user]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(7))
+        let user: EngineRawPeer = TelegramGroup(id: peerId, title: "G", photo: [], participantCount: 1, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        func message(_ namespace: EngineMessage.Id.Namespace) -> EngineRawMessage {
+            EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: namespace, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: .init([peerId: user]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         }
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: 1, attributes: [], alternativeRepresentations: [])
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: 1, attributes: [], alternativeRepresentations: [])
         let cloud = MessageReference(message(Namespaces.Message.Cloud)), local = MessageReference(message(Namespaces.Message.Local))
         XCTAssertEqual(FileMediaReference.message(message: cloud, media: file).userLocation, .peer(peerId)); XCTAssertEqual(ImageMediaReference.message(message: cloud, media: photo).userLocation, .peer(peerId))
         XCTAssertEqual(FileMediaReference.message(message: local, media: file).userLocation, .other); XCTAssertEqual(ImageMediaReference.message(message: local, media: photo).userLocation, .other)

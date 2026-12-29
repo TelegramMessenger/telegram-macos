@@ -1,3 +1,8 @@
+import people from "telegram:people"
+
+func userTitle(user) = user.firstName == "" || user.lastName == "" ? people.shortName(user) : people.longName(user)
+export func namedPeer(peer) = peer.user == nil ? peer : [...peer, "title": userTitle(peer.user), "user": nil]
+
 export func messageConfigured(mute, tone, previews) = mute != "default" || tone != "default" || (previews ?? "default") != "default"
 
 export func storiesConfigured(kind, mute, hideSender, sound) = kind != "community" && (mute != "default" || hideSender != "default" || (sound ?? "default") != "default")
@@ -11,5 +16,5 @@ export func orderedExceptions(list, category) {
     let configured = category == "stories"
         ? filter(list, e => storiesConfigured(e.kind, e.storyMute, e.hideSender, e.storySound))
         : filter(list, e => belongsToCategory(e.kind, category) && messageConfigured(e.mute, e.tone, e.previews))
-    return sortBy(configured, e => lower(e.title))
+    return sortBy(map(configured, e => namedPeer(e)), e => lower(e.title))
 }

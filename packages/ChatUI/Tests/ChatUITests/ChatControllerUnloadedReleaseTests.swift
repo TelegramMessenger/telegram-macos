@@ -1,5 +1,4 @@
 import Foundation; import InputDataUI
-import Postbox
 import TelegramCore
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
@@ -8,7 +7,7 @@ import XCTest
 extension ChatHistoryMediaModeTests {
     func testGroupMemberCanHideButCannotPinWithoutPinRights() throws {
         let context = try sharedCardAccount()
-        let id = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(19)), namespace: Namespaces.Message.Cloud, id: 7)
+        let id = EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(19)), namespace: Namespaces.Message.Cloud, id: 7)
         let group = makeChatTestGroup(id: id.peerId, title: "Group", participantCount: 3, defaultBannedRights: .init(flags: .banPinMessages, untilDate: .max))
         let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(group.id.toInt64()))])
         let controller = try XCTUnwrap(ChatController<MediaModeTestContext>.binding(page as? LoomScreenController))
@@ -22,7 +21,7 @@ extension ChatHistoryMediaModeTests {
 
     func testAChatControllerReleasedBeforeItsViewLoadsDeallocatesWithoutLoadingTheView() throws {
         let context = try sharedCardAccount()
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         weak var released: ChatController<MediaModeTestContext>?
         autoreleasepool {
             let controller = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as! LoomScreenController

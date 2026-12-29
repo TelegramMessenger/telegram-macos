@@ -375,16 +375,12 @@ final class ChatInputRecordingPanel {
             case "pause": togglePause()
             case "once": toggleViewOnce()
             case "transcribe":
-                guard !isTranscribing else { return }
-                if isPaused { transcribeToComposer() } else { startTranscribing() }
+                if isPaused, !isTranscribing { transcribeToComposer() } else { startTranscribing() }
             default: break
             }
-        case "partLock":
+        case "partLock", "partTranscribe":
             guard state != .fixed, !isDismissing else { return }
-            hold()
-        case "partTranscribe":
-            guard state != .fixed, !isDismissing else { return }
-            beginTranscription()
+            if name == "partLock" { hold() } else { startTranscribing() }
         case "partMenu":
             let id = args.first?.asString ?? ""
             guard id == "transcribe" || (id == "blob" && canTranscribe), let anchor = overlayScreen?.menuView,
@@ -544,12 +540,7 @@ final class ChatInputRecordingPanel {
         }
         layoutFloatingControls(motion)
         push()
-        if recorder.canPause, !isTranscribing { showPauseTooltip() }
-    }
-
-    private func beginTranscription() {
-        guard !isTranscribing else { return }
-        startTranscribing()
+        if recorder.canPause, !isTranscribing, !recorder.isResting { showPauseTooltip() }
     }
 
     func transcribeToComposer() {
@@ -702,7 +693,7 @@ final class ChatInputRecordingPanel {
         if isVideoRecorder {
             setVideo(path: preview.path, placeholder: preview.thumb)
         } else {
-            let player = RecordingPreviewPlayer(postbox: chatInteraction.context.account.postbox, preview: preview, trimRange: trimRange)
+            let player = RecordingPreviewPlayer(account: chatInteraction.context.account, preview: preview, trimRange: trimRange)
             player.onUpdate = { [weak self, weak player] in
                 guard let self, let player else { return }
                 self.updateTimeline("play", ["position": .double(player.position), "playing": .bool(player.isPlaying)])

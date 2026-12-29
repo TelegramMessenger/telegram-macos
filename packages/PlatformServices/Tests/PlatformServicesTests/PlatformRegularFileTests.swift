@@ -450,6 +450,15 @@ final class PlatformRegularFileTests: FolderTestCase {
         }
     }
 
+    func testATemporaryFolderGoesAsSoonAsItsFileIsFree() throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_temp_archive_4000000002_1"), file = folder.appendingPathComponent("Holiday/photo.png")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data([1]).write(to: file)
+        try release(hold(file, sharing: FILE_SHARE_READ), after: 0.3)
+        PlatformFiles.removeTemporary(folder.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
     func testAFileHeldForLongIsLeftAsItWas() throws {
         let file = root.appendingPathComponent("file"), next = root.appendingPathComponent("next"), unused = root.appendingPathComponent("unused")
         try Data([1]).write(to: file)

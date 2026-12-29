@@ -13,3 +13,13 @@ test "user titles use the first name and deleted users their label" {
     expect(compactTitle(["kind": "bot", "firstName": "", "lastName": "", "phone": "", "deleted": true]) == "Deleted Account")
     expect(compactTitle(["kind": "channel", "title": "Telegram News"]) == "Telegram News")
 }
+
+test "short tab names keep three equal buttons" {
+    expect(element("favorite").frame.width == 90 && element("recent").frame.x == 115 && element("both").frame.x == 215)
+}
+
+test "a long tab name takes its room from the short ones" {
+    scenario("belarusian")
+    expect(element("favorite").text == "Папулярныя" && element("favorite").frame.width > 95)
+    expect(element("favorite").frame.x == 15 && element("both").frame.x + element("both").frame.width == 305)
+}

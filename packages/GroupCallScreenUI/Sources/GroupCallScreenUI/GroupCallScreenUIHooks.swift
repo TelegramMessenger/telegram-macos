@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
 import PlatformServices
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramCallsCore
@@ -28,8 +27,8 @@ public enum GroupCallScreenUIHooks {
     public static var showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void = { _, _ in }
     public static var groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError> = { _ in .single(nil) }
     public static var currentCall: (any SharedAccountContextProtocol) -> CallSessionInternalId? = { _ in nil }
-    public static var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
-    public static var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
+    public static var makeNewVoiceChatConfirmation: (any AccountContextProtocol, EnginePeer.Id?) -> Signal<Bool, NoError> = { _, _ in .complete() }
+    public static var selectGroupCallJoiner: (any AccountContextProtocol, EnginePeer.Id, @escaping (EnginePeer.Id, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
     public static var isCallActionBlockedByPasscodeLock: (AppLockState, PlatformWindow) -> Bool = { _, _ in true }
     public static var findRichInput: (LoomHost, String) -> (any GroupCallRichInput)? = { _, _ in nil }
 }

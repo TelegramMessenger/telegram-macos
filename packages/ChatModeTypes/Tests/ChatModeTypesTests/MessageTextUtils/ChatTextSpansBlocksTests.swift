@@ -21,4 +21,24 @@ final class ChatTextSpansBlocksTests: XCTestCase {
             }
         }
     }
+    func testSplitOverlappingQuotesRetainsHiddenPreFacesAndOwner() {
+        let swift = MessageTextEntityType.Pre(language: "swift"), rust = MessageTextEntityType.Pre(language: "rust")
+        let quote = MessageTextEntityType.BlockQuote(isCollapsed: false)
+        let entities: [MessageTextEntity] = [.init(range: 1 ..< 5, type: swift), .init(range: 0 ..< 3, type: quote),
+                                             .init(range: 3 ..< 7, type: rust), .init(range: 2 ..< 6, type: .Bold)]
+        XCTAssertEqual(ChatTextSpans.separatingBlocks(entities, length: 7), [
+            .init(range: 2 ..< 6, type: .Bold),
+            .init(range: 1 ..< 3, type: ChatTextSpans.preFace), .init(range: 3 ..< 5, type: ChatTextSpans.preFace),
+            .init(range: 0 ..< 3, type: quote), .init(range: 3 ..< 5, type: swift), .init(range: 5 ..< 7, type: rust),
+        ])
+    }
+
+    func testParagraphPlacementKeepsMappedQuoteAndBold() throws {
+        let text = "a\nx\nb"
+        let blocks = ChatTextSpans.Blocks(quote: .init(main: PlatformColor(0x00ff00)), code: PlatformColor(0x996633), pre: PlatformColor(0x996633), isDark: false)
+        let entities = [MessageTextEntity(range: 1..<4, type: .BlockQuote(isCollapsed: false)), MessageTextEntity(range: 0..<5, type: .Bold)]
+        let result = try XCTUnwrap(ChatTextSpans.quoting(text, entities: entities, blocks: blocks))
+        XCTAssertEqual(result.string, text)
+        XCTAssertEqual(result.entities, [MessageTextEntity(range: 2..<3, type: .BlockQuote(isCollapsed: false)), MessageTextEntity(range: 0..<5, type: .Bold)])
+    }
 }

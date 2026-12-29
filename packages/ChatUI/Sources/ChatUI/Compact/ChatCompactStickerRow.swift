@@ -186,7 +186,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
     override var height: CGFloat { geometry.height + bubbleGapDelta }
     var fullDate: String {
-        ChatMessageFullDate(parent, timeDifference: context.timeDifference, untilOnline: .replacesText,
+        ChatMessageFullDate(EngineMessage(parent), timeDifference: context.timeDifference, untilOnline: .replacesText,
                             signature: mediaChrome?.channel?.signatureName, editDate: marks.edit?.date, includesForward: false).text
     }
 

@@ -31,16 +31,14 @@ public extension String {
 }
 
 public func suggestedPostTonShare(_ nanotons: Int64, share: Double) -> String {
-    let shared = Int64((Double(nanotons) * share).rounded())
-    let fraction = String(shared % 1_000_000_000)
-    return "\(shared / 1_000_000_000).\(String(repeating: "0", count: 9 - fraction.count))\(fraction)".prettyCurrencyNumberUsd
+    return formatTonAmountText(Int64((Double(nanotons) * share).rounded()))
 }
 
 public extension StarsAmount {
     func string(_ currency: CurrencyAmount.Currency, abs _abs: Bool = false) -> String {
         switch currency {
         case .stars: return stringValue
-        case .ton: return formatCurrencyAmount(_abs ? abs(value) : value, currency: "TON").prettyCurrencyNumberUsd
+        case .ton: return formatTonAmountText(_abs ? abs(value) : value)
         }
     }
 }
@@ -61,10 +59,8 @@ public extension CurrencyAmount.Currency {
 public extension CurrencyAmount {
     var fullyFormatted: String {
         switch currency {
-        case .ton:
-            return amount.string(currency) + " TON"
-        case .stars:
-            return L.star.listItemCount(Int(amount.value)).replacingOccurrences(of: "\(amount.value)", with: amount.value.separatedNumber)
+        case .ton: return amount.string(currency) + " TON"
+        case .stars: return L.star.listItemCount(Int(amount.value)).replacingOccurrences(of: "\(amount.value)", with: amount.value.formattedWithSeparator)
         }
     }
 }

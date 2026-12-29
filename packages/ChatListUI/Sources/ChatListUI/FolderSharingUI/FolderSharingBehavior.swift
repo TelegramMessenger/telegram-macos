@@ -1,9 +1,8 @@
-import Postbox
 import TelegramCore
 
-func folderSharingJoinedChannelIds(_ peers: [EnginePeer]) -> Set<PeerId> {
+func folderSharingJoinedChannelIds(_ peers: [EnginePeer]) -> Set<EnginePeer.Id> {
     return Set(peers.filter { peer in
-        if let channel = peer._asPeer() as? TelegramChannel {
+        if case let .channel(channel) = peer {
             return channel.participationStatus == .member
         }
         return false

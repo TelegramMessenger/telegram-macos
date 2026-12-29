@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import MediaPlayerCore
 import PlatformServices
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import XCTest
 @testable import MediaDecodeServer
@@ -42,9 +42,9 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
         if let previous { Platform.install(previous) }
     }
 
-    private func makeVideo(frameCount: Int) throws -> TempBoxFile {
+    private func makeVideo(frameCount: Int) throws -> EngineTempBoxFile {
         ensureTestTempBox()
-        let file = TempBox.shared.tempFile(fileName: UUID().uuidString + ".mp4")
+        let file = EngineTempBox.shared.tempFile(fileName: UUID().uuidString + ".mp4")
         let writer = try AVAssetWriter(outputURL: URL(fileURLWithPath: file.path), fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 96, AVVideoHeightKey: 64])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 96, kCVPixelBufferHeightKey as String: 64])
@@ -76,7 +76,7 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
     private func withPlayer(frameCount: Int, body: (ChunkMediaPlayerV2, MediaPlayerView, Double) throws -> Void) throws {
         XCTAssertTrue(Thread.isMainThread); _ = NSApplication.shared
         let duration = Double(frameCount) / 15.0, file = try makeVideo(frameCount: frameCount)
-        defer { TempBox.shared.dispose(file) }
+        defer { EngineTempBox.shared.dispose(file) }
         let part = ChunkMediaPlayerPart(startTime: 0, endTime: duration, content: .init(file: file), codecName: "h264", offsetTime: 0)
         let view = MediaPlayerView(); view.frame = CGRect(x: 0, y: 0, width: 96, height: 64)
         let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -107,7 +107,7 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
 
     func testAGifPlaysARealFileAndLoops() throws {
         let file = try makeVideo(frameCount: 9)
-        defer { TempBox.shared.dispose(file) }
+        defer { EngineTempBox.shared.dispose(file) }
         let surface = GIFPlayerSurface()
         func seconds() -> Double? { surface.controlTimebase?.seconds }
         surface.set(data: AVGifData.dataFrom(file.path))

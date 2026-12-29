@@ -457,7 +457,7 @@ component InfoOptionItem(o, font = "medium") {
     }
 }
 component InfoOptionText(text, links = false, selectable = false, id = nil) {
-    if links { Text(text).font(.body).color(.secondary).markdown("medium").selectable(selectable).onLink { emit("link", url) }.id(id) } else { Text(text).font(.body).color(.secondary).selectable(selectable).id(id) }
+    if links { Text(text).font(.body).color(.secondary).markdown("medium").selectable(selectable).onLink { emit("link", url) }.id(id) } else { Text(text).font(.body).color(.secondary).markdown("medium").selectable(selectable).id(id) }
 }
 component InfoBox(title, text, inset = infoInset, id = nil) {
     VStack(spacing: 10, alignment: .center) {
@@ -657,8 +657,8 @@ component PanelSearchField(placeholder, text, id) {
 component RichTextField(placeholder, text, options, id, ink) {
     TextField(placeholder, text: text).rich(options).id(id).fillWidth().color(ink)
 }
-component RichFieldInput(placeholder, value, options, limit, id, fill = "clear") {
-    TextField(placeholder).text(value).rich(options).limit(limit).lineLimit(limit > 32 ? 28 : 0).id(id).background(fill)
+component RichFieldInput(placeholder, value, options, limit, id, fill = "clear", ink = nil) {
+    TextField(placeholder).text(value).rich(options).limit(limit).lineLimit(limit > 32 ? 28 : 0).id(id).background(fill).color(ink)
 }
 component AllowedInputField(placeholder, text, allow, id) {
     TextField(placeholder, text: text).allow(allow).id(id)
@@ -739,7 +739,7 @@ component FilledSearchInput(text, fill) {
     SearchField(l10n("SearchField.Search"), text: text).background(fill)
 }
 component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, counter = false, transforms = true, linkHosts = [], placeholderLines = 1, emoji = false, play = "loop", inline = false, padded = true) {
-    let inset = padded ? (inline ? 14 : rowInset) : 0
+    let inset = padded ? rowInset : 0
     HStack(spacing: 0) {
         TextFieldFrame(focused: focusedField == id, error: counter && limit > 0 && utf16(text) > limit, placeholder: placeholder, filled: text != "", inline: inline, rich: true) {
             slot input(fill, hint) {
@@ -915,7 +915,7 @@ component TextButton(title, size = 13, weight = "regular", color = "accent", bac
         .pressScale(scale).pressOpacity(1).cornerRadius(radius, curve: "continuous").clip().disabled(!enabled || loading).cursor(cursor)
 }
 component InviteLinkButton(title, id, enabled = true) {
-    Button { Text(title).font(.body).fontWeight("medium").color(.accentText).lineLimit(1).textAlign(.center).fillWidth() }
+    Button { Text(title).font(.body).fontWeight("medium").color(.accentText).lineLimit(1).textAlign(.center).fillWidth().opacity(enabled ? 1 : 0.5) }
         .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
         .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous").disabled(!enabled).id(id)
 }
@@ -930,7 +930,7 @@ component InviteLinkBox(id, text, url = nil, copy = nil, menu = nil, textColor =
             Spacer()
             if pending {
                 ZStack { RowSpinner(size: 18) }.frame(width: 20, height: 20).id(id + "Pending")
-            } else {
+            } else if target != nil {
                 MoreActionsButton(press: 0.8).accessibility(l10n("VoiceOver.Common.More"))
                     .id(id + "More").tapOnPress().onTap { emit("linkMenu", target) }
             }
@@ -977,7 +977,7 @@ component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expire
             Text(title).font(.body).fontWeight("medium").lineLimit(1)
             Spacer()
             Text(status).font(size: 12).lineLimit(2)
-        }.padding(leading: 65, top: 9, bottom: 9, trailing: 45).frame(height: 54).fillWidth()
+        }.padding(leading: 65, top: 9, bottom: 9, trailing: 45).frame(minHeight: 54).fillWidth()
         HStack(spacing: 0) {
             Spacer()
             if pending {
@@ -987,7 +987,7 @@ component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expire
                     .id("more:" + id).onTap { emit("linkMenu", url) }
             }
         }.padding(trailing: 15).frame(height: 25).fillWidth().offset(y: 15)
-    }.frame(height: 54).fillWidth().pressScale(1.03).pressOpacity(1).cornerRadius(10, curve: "continuous").id(id)
+    }.frame(minHeight: 54).fillWidth().pressScale(1.03).pressOpacity(1).cornerRadius(10, curve: "continuous").id(id)
         .onTap { emit("linkOpen", url, id) }.onMenu { emit("linkMenu", url) }.accessibility(title, value: status).busy(pending)
 }
 component Overlay(hover = "", highlight = "", animated = false, enabled = true) {
@@ -1056,7 +1056,7 @@ component ErrorLabel(text, shown = true) {
     HStack(spacing: 0) { if text != "" { Text(text).font(.body).color("#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(.center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
 }
 component ThemeCard(id, title, image, selected = false, loading = false, platform = false, isNew = false) {
-    VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .center) {
         ZStack(alignment: .topTrailing) {
             ZStack {
                 if loading { Spinner().color(.grayIcon).padding(leading: 1, top: 1) }
@@ -1066,8 +1066,8 @@ component ThemeCard(id, title, image, selected = false, loading = false, platfor
             if isNew { Image("icon.newBadge").padding(top: 4, trailing: 4) }
         }
         Spacer()
-        Text(title).font(size: 12, weight: selected ? "medium" : "regular").color(selected ? "accent" : "text").lineLimit(1).textAlign(.center).fillWidth()
-    }.padding(leading: 10).frame(width: 90, height: 74).id("theme." + id)
+        Text(title).font(size: 12, weight: selected ? "medium" : "regular").color(selected ? "accent" : "text").lineLimit(1).textAlign(.center).frame(minWidth: 80, maxWidth: 120)
+    }.padding(leading: 10).frame(height: 74).id("theme." + id)
 }
 component ThemeStrip(themes, selected) {
     VStack(spacing: 0) {
@@ -1308,13 +1308,14 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
     }
 }
 component MenuRowFrame(title, pick = -1, enabled = true, selected = false, height = 26, wrap = 0, value = "", plain = nil) {
-    VStack(spacing: 0) {
-        Button { content }.spacing(0).padding(leading: 9, trailing: 9).frame(height: wrap > 0 ? nil : height, minHeight: height).fillWidth()
+    Button {
+        HStack(spacing: 0) { content }.padding(leading: 9, trailing: 9).frame(height: wrap > 0 ? nil : height, minHeight: height).fillWidth()
             .background(selected ? "grayIcon@0.15" : "clear").hoverColor(enabled ? "grayIcon@0.15" : "").pressColor(enabled ? "grayIcon@0.15" : "")
-            .pressScale(1.03).pressOpacity(1).cornerRadius(7, curve: "continuous").clip().disabled(!enabled)
-            .onTap { if pick >= 0 { emit("menuPick", pick) } }
-            .accessibility(title, role: "menuItem", value: value)
-    }.padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
+            .cornerRadius(7, curve: "continuous").clip()
+    }.spacing(0).padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
+        .pressScale(1.03).pressOpacity(1).disabled(!enabled)
+        .onTap { if pick >= 0 { emit("menuPick", pick) } }
+        .accessibility(title, role: "menuItem", value: value)
 }
 component MenuSliderTick(color) {
     VStack(spacing: 2) {
@@ -1459,8 +1460,8 @@ component MenuAvatars(images, color = "grayIcon@0.14") {
     }.frame(width: total > 0 ? total * 17 + 1 : 0, height: 18).accessibility(role: "none")
 }
 component MenuPeerRow(title, avatar, status = "", ring = false, lock = false, enabled = true, selected = false, pick = -1, lockImage = "") {
-    VStack(spacing: 0) {
-        Button {
+    Button {
+        HStack(spacing: 0) {
             ZStack(alignment: .center) {
                 Image(avatar).frame(width: 25, height: 25)
                 if ring { Rect().border("accent", 1).cornerRadius(29 / 2).frame(width: 29, height: 29) }
@@ -1477,12 +1478,13 @@ component MenuPeerRow(title, avatar, status = "", ring = false, lock = false, en
                 }.padding(top: 16)
             }.frame(height: 33)
             Spacer()
-        }.spacing(0).padding(leading: 7, trailing: 9).frame(height: 33).fillWidth()
+        }.padding(leading: 7, trailing: 9).frame(height: 33).fillWidth()
             .background(selected ? "grayIcon@0.15" : "clear").hoverColor(enabled ? "grayIcon@0.15" : "").pressColor(enabled ? "grayIcon@0.15" : "")
-            .pressScale(1.03).pressOpacity(1).cornerRadius(7, curve: "continuous").clip().disabled(!enabled)
-            .onTap { if pick >= 0 { emit("menuPick", pick) } }
-            .accessibility(title, role: "menuItem", value: status)
-    }.padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
+            .cornerRadius(7, curve: "continuous").clip()
+    }.spacing(0).padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
+        .pressScale(1.03).pressOpacity(1).disabled(!enabled)
+        .onTap { if pick >= 0 { emit("menuPick", pick) } }
+        .accessibility(title, role: "menuItem", value: status)
 }
 component MenuSeparator(color = "text@0.14") {
     VStack(spacing: 0) { Rect().background(color).frame(height: 1).fillWidth().hardEdges() }.padding(leading: 14, trailing: 14, top: 2, bottom: 2).fillWidth()
@@ -1567,8 +1569,13 @@ component GlassButton(image, size = 40, width = 0, height = 0, tint = nil, tintA
     ImageButton(image: image, width: width > 0 ? width : size, height: height > 0 ? height : size, enabled: enabled, hardImage: true).glass(radius: 999, tint: tint, tintAlpha: tintAlpha, appearance: appearance, interactive: interactive)
 }
 component BarBack(image = "icon.navigationBack", glass = true) { BarImageButton(image: image, glass: glass) }
-component BarImageButton(image, glass = true, enabled = true) {
-    if glass { ImageButton(image: image, width: 40, height: 40, enabled: enabled, hardImage: true).glass(radius: 999, interactive: true) } else { ImageButton(image: image, width: 40, height: 40, enabled: enabled, hardImage: true) }
+component BarImageButton(image, glass = true, enabled = true, tint = nil) {
+    if glass {
+        ImageButton(image: image, width: 40, height: 40, radius: 20, enabled: enabled, hardImage: true)
+            .glass(radius: 20, tint: tint, interactive: true, clip: true, shadow: false)
+    } else {
+        ImageButton(image: image, width: 40, height: 40, enabled: enabled, hardImage: true)
+    }
 }
 component BarTextButton(title, glass = true, enabled = true, loading = false) {
     if loading {
@@ -2237,7 +2244,7 @@ component CallListRow(id, call, avatar, title, status, date, failed = false, out
                         Label(text: title, role: .title, tone: failed ? "destructive" : "").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
                     }
                     HStack(spacing: 0, alignment: .top) {
-                        Icon(name: statusIcon).margin(top: 2, trailing: 4)
+                        if statusIcon != "" { Icon(name: statusIcon).margin(top: 2, trailing: 4) }
                         Label(text: status, role: .secondary).lineLimit(1)
                     }
                 }.padding(leading: 10)
@@ -2488,13 +2495,8 @@ component NavigationBarContent(bar, width, height, leading = 0) {
                         TextButton(title: a.title, size: 14, weight: a.style == "plain" ? "regular" : "medium", color: ink, padH: 20, height: 40, enabled: a.enabled != false, loading: a.loading == true)
                             .frame(minWidth: a.loading == true ? 40 : nil).glass(radius: 999, tint: bar.tint, interactive: true)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? a.title).id("navigation.action." + a.id)
-                    } else if bar.tint != nil {
-                        ImageButton(image: a.image, width: 40, height: 40, enabled: a.enabled != false, hardImage: true).glass(radius: 999, tint: bar.tint, interactive: true)
-                            .opacity(motion.open == true ? 0 : 1)
-                            .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
-                            .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? "").id("navigation.action." + a.id)
                     } else {
-                        BarImageButton(image: a.image, enabled: a.enabled != false)
+                        BarImageButton(image: a.image, enabled: a.enabled != false, tint: bar.tint)
                             .opacity(motion.open == true ? 0 : 1)
                             .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? "").id("navigation.action." + a.id)
@@ -2788,7 +2790,7 @@ component SheetIconButton(image, hardImage = false, tint = nil, appearance = nil
             }
         }.justify(.center).frame(width: 36, height: 36).hoverColor("#FFFFFF12").cornerRadius(18).ripple("#FFFFFF26")
     } else {
-        ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: hardImage).glass(radius: 18, tint: tint, appearance: appearance, interactive: true)
+        ImageButton(image: image, width: 36, height: 36, radius: 18, scale: 1.03, hardImage: hardImage).glass(radius: 18, tint: tint, appearance: appearance, interactive: true, clip: true, shadow: false)
     }
 }
 component GlassTextButton(title, ink = "text", tint = nil, size = 13, width = 0, height = 34, radius = 999, appearance = nil, enabled = true, loading = false) {
@@ -3338,10 +3340,11 @@ component StickerSilhouetteBlock(color, radius) {
     Rect().fill(color).cornerRadius(radius)
 }
 component MemberPickerCard(placeholder, text, tokens) {
+    let inset = min(pageInset, 10)
     VStack(spacing: 0, alignment: .leading) {
         HStack(spacing: 0) {
             RecipientInput(placeholder: placeholder, text: text, tokens: tokens).fillWidth()
-        }.padding(h: 10, v: 10).fillWidth().id("top")
+        }.padding(h: inset, v: inset).fillWidth().id("top")
         content
     }.background(.card).cornerRadius(16, curve: "continuous").clip()
 }
@@ -3552,7 +3555,7 @@ component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth 
         TextButton(title: title, weight: "medium", color: ink, height: 40, scale: 1.03, enabled: enabled, loading: loading)
             .fillWidth().glass(radius: 20, tint: "accent", interactive: true)
     } else if variant == "solid" {
-        TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1) }
+        TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1).opacity(enabled ? 1 : 0.5) }
             .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
             .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous")
     } else if variant == "glass" || variant == "glassFilled" {

@@ -1,0 +1,9 @@
+test "a typed language counts as unsaved until it is put back" {
+    scenario("filled")
+    handle("appear")
+    expect(!hasDraft())
+    type("language", "3")
+    expect(language == "python3" && hasDraft())
+    set(language: "python")
+    expect(!hasDraft())
+}

@@ -4,7 +4,7 @@ import Localization
 import LoomCore
 import LoomUI
 import ChatModeTypes
-import Postbox
+import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
@@ -28,14 +28,14 @@ final class ChatCompactAppUpdate {
     private static let source = LoomScreenSource.bundled(id: screenId, bundle: .module)
     private static let environment = Environment()
     private static let expansionLock = NSLock()
-    private static var expandedMessages: Set<MessageId> = []
+    private static var expandedMessages: Set<EngineMessage.Id> = []
 
     private struct Key: Hashable {
         let width: CGFloat
         let expanded: Bool
     }
 
-    let messageId: MessageId
+    let messageId: EngineMessage.Id
     let text: String
     private let fontSize: CGFloat
     private let textColor: String
@@ -44,10 +44,9 @@ final class ChatCompactAppUpdate {
     private let lock = NSLock()
     private var layouts: [Key: Layout] = [:]
 
-    init?(message: Message, presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool) {
-        guard let text = AppUpdateMessage.text(of: message) else { return nil }
+    init(messageId: EngineMessage.Id, text: String, presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool) {
         let chat = presentation.chat
-        self.messageId = message.id
+        self.messageId = messageId
         self.text = text
         self.fontSize = presentation.fontSize
         self.textColor = ChatLoomTextBubble.color(chat.bubble(isIncoming, bubbled).text)
@@ -55,11 +54,11 @@ final class ChatCompactAppUpdate {
         self.linkColor = ChatLoomTextBubble.color(chat.bubble(isIncoming, bubbled).link)
     }
 
-    static func isExpanded(_ messageId: MessageId) -> Bool {
+    static func isExpanded(_ messageId: EngineMessage.Id) -> Bool {
         expansionLock.withLock { expandedMessages.contains(messageId) }
     }
 
-    static func toggleExpanded(_ messageId: MessageId) {
+    static func toggleExpanded(_ messageId: EngineMessage.Id) {
         expansionLock.lock()
         defer { expansionLock.unlock() }
         if !expandedMessages.insert(messageId).inserted { expandedMessages.remove(messageId) }

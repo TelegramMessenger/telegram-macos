@@ -46,10 +46,10 @@ package enum ChatListSyntheticPreview {
         )
     }
 
-    package static func messages(peer: Peer, text: String, id: Int32 = 1, timestamp: Int32, allowEmpty: Bool = false) -> [Message] {
+    package static func messages(peer: Peer, text: String, id: Int32 = 1, timestamp: Int32, allowEmpty: Bool = false) -> [EngineMessage] {
         guard allowEmpty || !text.isEmpty else {
             return []
         }
-        return [message(peer: peer, text: text, id: id, timestamp: timestamp)]
+        return [EngineMessage(message(peer: peer, text: text, id: id, timestamp: timestamp))]
     }
 }

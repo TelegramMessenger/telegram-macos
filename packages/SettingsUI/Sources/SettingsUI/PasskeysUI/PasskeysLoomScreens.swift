@@ -37,4 +37,5 @@ public final class PasskeyList: LoomBoundLibrary, LoomPageBackend {
         let disposable = (registration |> deliverOnMainQueue).start(next: { finish($0 == nil ? "failed" : "created", $0) }, completed: { finish("failed") })
         return { settled = true; disposable.dispose() }
     }
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { guard case let .deletePasskey(id) = write.fields else { return false }; backend.complete(call, backend.engine.auth.deletePasskey(id: id) |> take(1), value: Value.bool); return true }
 }

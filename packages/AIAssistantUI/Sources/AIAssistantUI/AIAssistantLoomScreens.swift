@@ -148,8 +148,14 @@ public enum AIAssistantLoomScreens {
         AIAssistantChats.shared(context: context).createGroup(name: name, members: members) { call.send(event, [$0 ?? .null]) }
     }
 
+    public static func openSettings(_ context: any AccountContextProtocol, provider: String? = nil) {
+        let state: [String: Value] = provider.map { ["provider": .string($0), "providerEdited": .bool(true)] } ?? [:]
+        LoomScreens.open("ai.settings", context: context, state: state, presentation: .push)
+    }
+
     public static func pickChat(context: any AccountContextProtocol, call: LoomCall, completion: @escaping (PeerId) -> Void) {
-        AIAssistantChatContents.pickChat?(context, bestWindow(context, call.ownerScreen), completion)
+        let selection = LoomPeerPicker.present(window: bestWindow(context, call.ownerScreen), context: context, title: L.selectPeers.titleSelectChat, source: .chats(settings: [.contacts, .remote, .groups, .channels, .bots]), limit: 1)
+        _ = (selection |> deliverOnMainQueue).start(next: { if let peer = $0.first { completion(peer) } })
     }
 
     public static func pickEmoji(context: any AccountContextProtocol, call: LoomCall, anchorId: String, completion: @escaping (String, Int64?) -> Void) {

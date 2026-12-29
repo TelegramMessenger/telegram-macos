@@ -314,7 +314,7 @@ component CardText(text, size, style = "digits", ink = "#FFFFFF", smooth = false
     } else if style == "mono" {
         Text(text).font(size: size, weight: .semibold).monospaced().color(ink).smoothFonts(smooth)
     } else if style == "address" {
-        Text(text).font(size: size).fontDesign(.monospaced).color(ink).smoothFonts(smooth)
+        Text(text).font(size: size).monospaced().color(ink).smoothFonts(smooth)
     } else if style == "code" {
         Text(text).font(size: size).monospaced().color(ink).smoothFonts(smooth)
     } else {
@@ -1034,7 +1034,7 @@ component WalletCardShadowText(text, size, style, ink = "#FFFFFF", smooth = fals
         .shadow(color: "#000000", radius: 2.2 * width / 370, x: 0, y: 0.8 * width / 370, opacity: emphasis, path: false).colorAnimation(duration: 0.45, curve: "easeInOut")
 }
 component WalletCardScrambleLine(spans, size, width, smooth) {
-    Text(spans: spans).font(size: size).fontDesign(.monospaced).smoothFonts(smooth).frame(width: width, alignment: .topLeading).pixelSnap(false)
+    Text(spans: spans).font(size: size).monospaced().smoothFonts(smooth).frame(width: width, alignment: .topLeading).pixelSnap(false)
 }
 component WalletCardAddressGlow(width, covered) {
     ZStack(alignment: .topLeading) { content }

@@ -41,33 +41,9 @@ private func runDraftFormat(_ state: Updated_ChatTextInputState, op: [UInt8]) ->
         draftEditsPut(UInt64(bitPattern: Int64(attr.range.upperBound)), &input)
         draftEditsPut(UInt64(payload), &input)
     }
-    guard let bytes = telegram_draft_format(0, input, input.count).bytes else { return state }
-    var c = 0
-    func nextU64() -> UInt64? {
-        guard bytes.count - c >= 8 else { return nil }
-        let v = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[c + $1]) << ($1 * 8) }
-        c += 8; return v
-    }
-    guard let len = nextU64().flatMap(Int.init(exactly:)), len >= 0, len <= bytes.count - c else { return state }
-    let text = String(decoding: bytes[c ..< c + len], as: UTF8.self); c += len
-    guard let s0 = nextU64().map({ Int(Int64(bitPattern: $0)) }), let s1 = nextU64().map({ Int(Int64(bitPattern: $0)) }), s0 <= s1,
-          let n = nextU64().flatMap(Int.init(exactly:)) else { return state }
-    var out: [ChatTextInputAttribute] = []; out.reserveCapacity(n)
-    for _ in 0 ..< n {
-        guard c < bytes.count else { return state }
-        let kind = bytes[c]; c += 1
-        guard let lo = nextU64().map({ Int(Int64(bitPattern: $0)) }), let hi = nextU64().map({ Int(Int64(bitPattern: $0)) }),
-              let p = nextU64().flatMap(Int.init(exactly:)), lo <= hi else { return state }
-        let r = lo ..< hi
-        switch kind {
-        case 0: out.append(.bold(r)); case 1: out.append(.italic(r)); case 3: out.append(.code(r)); case 4: out.append(.strikethrough(r))
-        case 7: out.append(.spoiler(r)); case 8: out.append(.underline(r)); case 11: out.append(.quote(r, p != 0)); case 12: out.append(.analyticsExcluded(r))
-        case 2, 5, 6, 9, 10: guard p < state.attributes.count else { return state }; out.append(state.attributes[p].updateRange(r))
-        default: return state
-        }
-    }
-    guard c == bytes.count else { return state }
-    return Updated_ChatTextInputState(normalized: text, attributes: out, selectionRange: s0 ..< s1)
+    guard let bytes = telegram_draft_format(0, input, input.count).bytes,
+          let decoded = draftEditsDecode(bytes, attributes: state.attributes, reply: .format) else { return state }
+    return Updated_ChatTextInputState(normalized: decoded.text, attributes: decoded.attributes, selectionRange: decoded.selection)
 }
 
 public func chatTextInputAddFormattingAttribute(_ state: Updated_ChatTextInputState, style: ChatTextInputStyle) -> Updated_ChatTextInputState {

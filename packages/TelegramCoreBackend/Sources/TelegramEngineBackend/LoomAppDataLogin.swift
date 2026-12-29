@@ -4,6 +4,13 @@ import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
 
+public func signInContents(_ engine: TelegramEngineUnauthorized) -> Signal<UnauthorizedAccountStateContents, NoError> {
+    engine.auth.state() |> map { state in
+        guard case let .unauthorized(value)? = state else { return .empty }
+        return value.contents
+    }
+}
+
 extension LoomAppDataAccountBackend {
     func loginWrite(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
         switch requestWrite.fields {

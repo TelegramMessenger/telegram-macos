@@ -31,17 +31,17 @@ test "TON is cut to its digits and loses the zeros at the end" {
     expect(ton(0, 2) == "0" && ton(1000000000, 2) == "1")
     expect(ton(500000000, 2) == "0.5" && ton(250000000, 2) == "0.25")
     expect(ton(1234500000, 2) == "1.23" && ton(1234590000, 2) == "1.23")
-    expect(ton(90000, 2) == "0" && ton(1234567890123, 2) == "1,234.56")
+    expect(ton(90000, 2) == "0.00009" && ton(1234567890123, 2) == "1,234.56")
     expect(ton((12345678 * 1000000000 + 901234567), 2) == "12,345,678.9" && ton(-500000000, 2) == "-0.5")
     expect(ton(-2500000000, 2) == "-2.5" && ton(-1234500000000, 2) == "-1,234.5")
-    expect(ton(-1234567000, 2) == "-1.23" && ton(-5, 2) == "-0")
-    expect(ton(5000000, 2) == "0" && ton(10000000, 2) == "0.01")
+    expect(ton(-1234567000, 2) == "-1.23" && ton(-5, 2) == "-0.000000005")
+    expect(ton(5000000, 2) == "0.005" && ton("5000000", 2) == "0.005" && ton("0", 2) == "0" && ton(1000000001, 2) == "1" && ton(10000000, 2) == "0.01")
     expect(ton(999999999, 2) == "0.99" && ton(1234567000000000, 2) == "1,234,567")
     expect(ton(-1234567890123, 2) == "-1,234.56")
     expect(ton(0, 4) == "0" && ton(1000000000, 4) == "1")
     expect(ton(500000000, 4) == "0.5" && ton(250000000, 4) == "0.25")
     expect(ton(1234500000, 4) == "1.2345" && ton(1234590000, 4) == "1.2345")
-    expect(ton(90000, 4) == "0" && ton(1234567890123, 4) == "1,234.5678")
+    expect(ton(90000, 4) == "0.00009" && ton(1234567890123, 4) == "1,234.5678")
     expect(ton((12345678 * 1000000000 + 901234567), 4) == "12,345,678.9012" && ton(-500000000, 4) == "-0.5")
     expect(ton(-2500000000, 4) == "-2.5" && ton(-1234500000000, 4) == "-1,234.5")
     expect(ton(-1234567000, 4) == "-1.2345")
@@ -59,6 +59,7 @@ test "Stars show cents only when they have some, and the biggest balance stays e
     expect(stars(10, 5000000) == "10.01")
     expect(stars(10, 1000000) == "10.00")
     expect(stars(1000000000, 0) == "1,000,000,000")
+    expect(groupStars("Unlock for 12750", 12750) == "Unlock for 12,750" && starsLabel(12750) == "12,750 Stars")
     expect(stars(123456, 780000000) == "123,456.78")
     expect(stars(5, 125000000) == "5.12")
     expect(stars(12, 999999999) == "13.00")
@@ -133,6 +134,17 @@ test "Digits of every script become 0-9 and everything else stays" {
     expect(typedGrams("۱۲,۵۶۷ TON", 2) == "12.56")
 }
 
+test "All five mathematical decimal alphabets keep the value of each digit" {
+    expect(latinDigits("𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗") == "0123456789")
+    expect(latinDigits("𝟘𝟙𝟚𝟛𝟜𝟝𝟞𝟟𝟠𝟡") == "0123456789")
+    expect(latinDigits("𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫") == "0123456789")
+    expect(latinDigits("𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵") == "0123456789")
+    expect(latinDigits("𝟶𝟷𝟸𝟹𝟺𝟻𝟼𝟽𝟾𝟿") == "0123456789")
+    expect(latinDigits("²Ⅳ①𝟋.,٫٬") == "²Ⅳ①𝟋.,٫٬")
+    expect(typedGrams("𝟙𝟚,𝟛𝟜", 2) == "12.34" && typedGrams("𝟙𝟚.𝟛𝟜", 2) == "12.34")
+    expect(wholeStars(typedStars("𝟷𝟸𝟹")) == 123 && isFraction(typedStars("𝟷٫𝟸")))
+}
+
 test "Stars may be grouped by spaces, by several marks or the way the app writes a number" {
     expect(wholeStars(typedStars("1255")) == 1255 && wholeStars(typedStars("1 255")) == 1255 && wholeStars(typedStars(fromCodepoints([49, 160, 50, 53, 53]))) == 1255)
     expect(wholeStars(typedStars(fromCodepoints([49, 8239, 50, 53, 53]))) == 1255 && wholeStars(typedStars("1'255")) == 1255 && wholeStars(typedStars("1٬255")) == 1255)
@@ -150,4 +162,18 @@ test "A fraction or a broken group is no number of Stars" {
     expect(isFraction(typedStars("١٢٥٫٥")) && isFraction(typedStars("١٫٢٥٥")) && isFraction(typedStars("125，5")) && isFraction(typedStars("125،5")))
     expect(isFraction(typedStars("125。5")))
     expect(typedStars("abc") == "" && !isFraction("") && wholeStars("") == nil && wholeStars("12345678901234567890") == 123456789012345678)
+}
+
+test "A percent sign is added only where the translation has none" {
+    expect(percentArgument("Your battery is below %1$@.", 30) == "30%")
+    expect(percentArgument("You get %@ of the fee (~%2$@$).", 85.5) == "85.5%")
+    expect(percentArgument("weniger als %1$@% hat (~%2$@$)", 30) == "30")
+    expect(percentArgument("debajo del %1$@ %.", 30) == "30" && percentArgument("% %1$@ değerinin altına", 30) == "30")
+    expect(percentArgument("inférieure à %1$@%", 30) == "30" && percentArgument("على %1$@٪ من", 85) == "85")
+    expect(percentArgument("below %1$@%%.", 30) == "30" && percentArgument("%%%1$@", 30) == "30")
+}
+
+test "a commission in permille keeps a decimal only for a fraction" {
+    expect(permille(850) == "85%" && permille(1000) == "100%" && permille(0) == "0%")
+    expect(permille(25) == formatNumber(2.5) + "%" && permille(1000 - 145) == formatNumber(85.5) + "%")
 }

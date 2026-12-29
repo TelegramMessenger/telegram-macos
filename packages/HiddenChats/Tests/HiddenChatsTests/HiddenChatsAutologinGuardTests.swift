@@ -1,5 +1,5 @@
 import XCTest
-import Postbox
+import TelegramCore
 @testable import HiddenChats
 
 final class HiddenChatsAutologinGuardTests: XCTestCase {
@@ -10,7 +10,7 @@ final class HiddenChatsAutologinGuardTests: XCTestCase {
         return link + "?t=" + token
     }
 
-    private let hiddenPeer = PeerId(namespace: PeerId.Namespace._internalFromInt32Value(0), id: PeerId.Id._internalFromInt64Value(1))
+    private let hiddenPeer = EnginePeer.Id(namespace: EnginePeer.Id.Namespace._internalFromInt32Value(0), id: EnginePeer.Id.Id._internalFromInt64Value(1))
 
     func testUnloadedStateIsProtected() {
         XCTAssertTrue(HiddenChatsAutologinGuard.isProtected(nil))

@@ -32,7 +32,7 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
         : key == "menu_globe" && startsWith(title, l10n("Wallet.Controller.Currency") + ": ") ? "ip_address"
         : key == "menu_cloud" && title == l10n("Wallet.Controller.KeysAndBackup") ? "permissions"
         : key == "menu_apps" && title == l10n("Wallet.Controller.ConnectedApps") ? "link"
-        : key == "menu_show_info" && contains([l10n("Archive.Guide.Help"), l10n("Wallet.Controller.HowItWorks"), l10n("Wallet.TransactionController.WhatIsGram")], title) ? "faq"
+        : key == "menu_show_info" && contains([l10n("Wallet.PeerBalanceController.HowDoesItWork"), l10n("Wallet.Controller.HowItWorks"), l10n("Wallet.TransactionController.WhatIsGram")], title) ? "faq"
         : key == "menu_atsign" && title == l10n("Wallet.Username.UseAsAddress") ? "payment_email"
         : key == "menu_transfer" && title == l10n("Gift.Context.Transfer") ? "input_replace"
         : key == "menu_open_with" && contains([l10n("Wallet.TransactionController.ViewInExplorer"), l10n("Wallet.CollectibleDetailsController.ViewInExplorer")], title) ? "search"

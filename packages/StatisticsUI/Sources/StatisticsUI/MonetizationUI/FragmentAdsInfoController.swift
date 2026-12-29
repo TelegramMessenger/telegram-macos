@@ -2,21 +2,21 @@ import ChatModeTypes
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 
 public extension AppAction {
-    static var monetizationAdMenuItems: AppAction<(Message, any ChatInteractionProtocol), Signal<[ContextMenuItem], NoError>> { .init("monetization.adMenuItems") }
+    static var monetizationAdMenuItems: AppAction<(EngineMessage, any ChatInteractionProtocol), Signal<[ContextMenuItem], NoError>> { .init("monetization.adMenuItems") }
 }
 
 public final class SponsoredAdMenu: LoomScreenLibrary {
     private weak var context: (any AccountContextProtocol)?
-    private let message: Message
+    private let message: EngineMessage
     private weak var interactions: (any ChatInteractionProtocol)?
     private let disposable = MetaDisposable()
 
-    public init(context: any AccountContextProtocol, message: Message, interactions: any ChatInteractionProtocol) {
+    public init(context: any AccountContextProtocol, message: EngineMessage, interactions: any ChatInteractionProtocol) {
         self.context = context
         self.message = message
         self.interactions = interactions

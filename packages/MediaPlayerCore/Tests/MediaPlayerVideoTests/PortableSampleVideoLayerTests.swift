@@ -24,12 +24,18 @@ final class PortableSampleVideoLayerTests: XCTestCase {
     }
 
     private func settle() {
+        PortableSampleVideoLayer.decoding.sync {}
         let done = expectation(description: "decoded")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { done.fulfill() }
+        DispatchQueue.main.async { done.fulfill() }
         wait(for: [done], timeout: 5)
     }
 
     private var level: UInt8? { (layer.contents as? LoomPixelImage)?.pixels.first }
+
+    private func shown() -> [Int] {
+        guard let image = layer.contents as? LoomPixelImage else { return [] }
+        return [image.width, image.height, Int(image.pixels[0]), Int(image.pixels[4])]
+    }
 
     func testPicturesFollowTheClockAndLatePicturesAreSkipped() throws {
         let rig = SampleRig()
@@ -124,6 +130,113 @@ final class PortableSampleVideoLayerTests: XCTestCase {
         XCTAssertEqual(asked, 0)
     }
 
+    private func whileNothingConverts(_ body: () throws -> Void) rethrows {
+        PortableSampleVideoLayer.decoding.suspend()
+        defer { PortableSampleVideoLayer.decoding.resume() }
+        try body()
+    }
+
+    func testAHiddenWindowConvertsNothingAndReturnsWithTheRightPicture() throws {
+        let window = LoomPlatformWindow(size: CGSize(width: 2, height: 1))
+        let clock = PortableMediaClock(now: { 0 })
+        var presented: [Int64] = []
+        var readiness: [Bool] = []
+        var turns: [() -> Void] = []
+        let video = PortableSampleVideoLayer(layer) { turns.append($1) }
+        let observer = video.observeDisplayReadiness { readiness.append(video.isReadyForDisplay) }
+        defer { observer.cancel() }
+        video.presented = { presented.append($0.position.value) }
+        window.root.addSubview(LoomLayerView(layer))
+        XCTAssertTrue(clock.setRate(1))
+        video.clock = clock
+        video.enqueue(try sample(10, at: 0))
+        settle()
+        window.isVisible = false
+        layer.setAffineTransform(CGAffineTransform(rotationAngle: -.pi / 2))
+        try whileNothingConverts {
+            weak var skipped: MediaDecodeSampleBuffer?
+            for (level, frame) in [(UInt8(20), Int64(1)), (30, 2), (40, 5), (50, 3)] {
+                if frame == 3 { video.flush() }
+                clock.setTime(Double(frame) / 10)
+                let sample = try sample(level, at: frame)
+                if frame == 2 { skipped = sample }
+                video.enqueue(sample)
+            }
+            video.enqueue(try sample(60, at: 4))
+            XCTAssertNil(skipped)
+            XCTAssertEqual(presented, [0, 1, 2, 5, 3])
+            XCTAssertFalse(turns.isEmpty)
+            turns = []
+            XCTAssertTrue(clock.setRate(0))
+            window.isVisible = true
+            XCTAssertEqual(shown(), [1, 2, 0, 10])
+        }
+        settle()
+        XCTAssertEqual(shown(), [1, 2, 0, 50])
+        XCTAssertTrue(turns.isEmpty)
+        XCTAssertTrue(clock.setRate(1, anchoredAt: 0.4))
+        XCTAssertEqual(shown(), [1, 2, 0, 60])
+        window.isVisible = false
+        XCTAssertEqual(readiness, [true])
+        video.flushAndRemoveImage()
+        for level in [UInt8(70), 80] { video.enqueue(try sample(level, at: 4)) }
+        settle()
+        XCTAssertEqual(shown(), [1, 2, 0, 70])
+        XCTAssertEqual(readiness, [true, false, true])
+        window.isVisible = true
+        XCTAssertEqual(shown(), [1, 2, 0, 80])
+    }
+
+    func testALatePictureStaysOutOfAPlayerThatHasGoneOn() throws {
+        let window = LoomPlatformWindow(size: CGSize(width: 2, height: 1))
+        let video = PortableSampleVideoLayer(layer) { _, _ in }
+        window.root.addSubview(LoomLayerView(layer))
+        video.clock = clock
+        let ways: [(name: String, goesOn: () -> Void, stands: UInt8?, back: UInt8?)] = [
+            ("hidden again", { window.isVisible = false }, 10, 20),
+            ("jumped", video.flush, 10, 10),
+            ("closed", video.flushAndRemoveImage, nil, nil)
+        ]
+        for (name, goesOn, stands, back) in ways {
+            video.enqueue(try sample(10, at: 0))
+            settle()
+            window.isVisible = false
+            video.enqueue(try sample(20, at: 0))
+            whileNothingConverts {
+                window.isVisible = true
+                XCTAssertEqual(level, 10, name)
+                goesOn()
+            }
+            settle()
+            XCTAssertEqual(level, stands, name)
+            window.isVisible = true
+            XCTAssertEqual(level, back, name)
+            video.enqueue(try sample(30, at: 0))
+            settle()
+            XCTAssertEqual(level, 30, name)
+        }
+    }
+
+    func testEachPictureIsConvertedOnceHoweverOftenTheWindowReturns() throws {
+        var looks = 0
+        let window = LoomPlatformWindow(size: CGSize(width: 2, height: 1))
+        let video = PortableSampleVideoLayer(layer) { _, _ in looks += 1 }
+        window.root.addSubview(LoomLayerView(layer))
+        video.clock = clock
+        video.enqueue(try sample(10, at: 0))
+        settle()
+        try whileNothingConverts {
+            video.enqueue(try sample(20, at: 0))
+            window.isVisible = false
+            video.enqueue(try sample(30, at: 1))
+            for isVisible in [true, false, true] { window.isVisible = isVisible }
+            looks = 0
+        }
+        settle()
+        XCTAssertEqual(level, 20)
+        XCTAssertEqual(looks, 1)
+    }
+
     func testARotatedVideoTurnsItsPixels() throws {
         let row = try XCTUnwrap(MediaPlaneBuffer(format: .bgra, width: 2, height: 1, bytes: [1, 0, 0, 255, 2, 0, 0, 255]))
         XCTAssertEqual([1, 2, 3, -1, 4].map { row.bgra(turns: $0)[0] }, [1, 2, 2, 2, 1])
@@ -163,10 +276,6 @@ final class PortableSampleVideoLayerTests: XCTestCase {
     }
 
     func testAFilmFollowsTheTurnOfItsLayerBeforeAndAfterItIsDecoded() throws {
-        func shown() -> [Int] {
-            guard let image = layer.contents as? LoomPixelImage else { return [] }
-            return [image.width, image.height, Int(image.pixels[0]), Int(image.pixels[4])]
-        }
         layer.setAffineTransform(CGAffineTransform(rotationAngle: .pi / 2))
         let video = PortableSampleVideoLayer(layer) { _, _ in }
         video.clock = clock

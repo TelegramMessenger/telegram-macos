@@ -4,16 +4,15 @@ import InputDataUI
 import InputView
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 public final class ChecklistScreen: LoomBoundLibrary {
     private let interaction: any PollChatInteraction
-    private let original: LoomRecord?, messageId: MessageId?, opened: Set<Int32>, appends: Bool
+    private let original: LoomRecord?, messageId: EngineMessage.Id?, opened: Set<Int32>, appends: Bool
     private var pending: (id: UUID, request: MetaDisposable, removeGlow: (() -> Void)?)?
     struct Draft: Hashable {
-        let account: PeerId, message: MessageId, appends: Bool
+        let account: EnginePeer.Id, message: EngineMessage.Id, appends: Bool
     }
     private static var refused: [Draft: (fields: LoomRecord, opened: Set<Int32>)] = [:]
 
@@ -70,7 +69,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
         guard let messageId, case let .record(fields) = result, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
         let engine = interaction.interactionContext.engine
         _ = (engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { [self] result in
-            guard let message = result?._asMessage(), let current = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }
+            guard let message = result, let current = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }
             let items = Self.items(tasks, opened: opened, current: current.items, appends: appends)
             let context = interaction.interactionContext
             let key = Draft(account: context.peerId, message: messageId, appends: appends), kept = (fields: fields, opened: opened)

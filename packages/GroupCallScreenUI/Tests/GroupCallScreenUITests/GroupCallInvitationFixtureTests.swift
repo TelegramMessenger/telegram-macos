@@ -3,7 +3,6 @@ import HiddenChats
 import LoomCompiler
 import LoomCore
 import LoomTelegram
-import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramCore
@@ -38,12 +37,12 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
         try JSONDecoder().decode([String: [[String: Field]]].self, from: Data(contentsOf: GroupCallInvitationScenarios.fixture)).mapValues { $0.map { $0.mapValues(\.value) } }
     }
 
-    private func presenceStatus(_ presence: PeerPresence?) -> (text: String, accent: Bool)? {
-        (presence as? TelegramUserPresence).map { guard case let .present(until) = $0.status else { return ("recently", false) }; return ("until \(until)", until % 2 == 1) }
+    private func presenceStatus(_ presence: EnginePeer.Presence?) -> (text: String, accent: Bool)? {
+        presence.map { guard case let .present(until) = $0.status else { return ("recently", false) }; return ("until \(until)", until % 2 == 1) }
     }
-    private func peerRow(_ peer: Peer, presence: PeerPresence?, rowId: String, enabled: Bool, ignoreStatus: Bool, selectLeft: Bool, passLeft: Bool, actions: [Value]) -> Value {
-        let st = presenceStatus(presence)
-        return .record(["id": .string(rowId), "kind": .string("peer"), "peerId": .string(String(peer.id.toInt64())), "title": .string(peer.displayTitle), "shortTitle": .string(peer.compactDisplayTitle), "avatar": .string("peer:\(peer.id.toInt64())"), "enabled": .bool(enabled), "presence": st.map { .string($0.text) } ?? .null, "presenceAccent": .bool(st?.accent == true), "bot": .bool(peer.isBot), "channel": .bool(peer.isChannel), "group": .bool(peer.isGroup || peer.isSupergroup), "account": .bool(peer.id == accountPeerId), "ignoreStatus": .bool(ignoreStatus), "selectLeft": .bool(selectLeft), "passLeft": .bool(passLeft), "actions": .list(actions)])
+    private func peerRow(_ peer: EnginePeer, presence: EnginePeer.Presence?, rowId: String, enabled: Bool, ignoreStatus: Bool, selectLeft: Bool, passLeft: Bool, actions: [Value]) -> Value {
+        let raw = peer._asPeer(), st = presenceStatus(presence)
+        return .record(["id": .string(rowId), "kind": .string("peer"), "peerId": .string(String(peer.id.toInt64())), "title": .string(raw.displayTitle), "shortTitle": .string(raw.compactDisplayTitle), "avatar": .string("peer:\(peer.id.toInt64())"), "enabled": .bool(enabled), "presence": st.map { .string($0.text) } ?? .null, "presenceAccent": .bool(st?.accent == true), "bot": .bool(raw.isBot), "channel": .bool(raw.isChannel), "group": .bool(raw.isGroup || raw.isSupergroup), "account": .bool(peer.id == accountPeerId), "ignoreStatus": .bool(ignoreStatus), "selectLeft": .bool(selectLeft), "passLeft": .bool(passLeft), "actions": .list(actions)])
     }
     private func record(_ facts: GroupCallInvitationFacts, visibility: HiddenChatsVisibility = GroupCallInvitationScenarios.visibility) -> Value {
         let p = facts.pickerFacts(); var rec = p.fields; rec["request"] = .string(p.request)
@@ -51,7 +50,7 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
             let visible = rows.filter { (!visibility.isPrivate && visibility.hiddenPeerIds.isEmpty) || visibility.allowsActivity(from: $0.peer.id) }
             rec[k] = .list(visible.map { r in
                 var f: [String: Value] = r.flags.mapValues { .bool($0) }
-                f["row"] = peerRow(r.peer, presence: r.presence, rowId: "peer:\(r.peer.id.toInt64())", enabled: true, ignoreStatus: false, selectLeft: false, passLeft: false, actions: [])
+                f["row"] = peerRow(EnginePeer(r.peer), presence: (r.presence as? TelegramUserPresence).map(EnginePeer.Presence.init), rowId: "peer:\(r.peer.id.toInt64())", enabled: true, ignoreStatus: false, selectLeft: false, passLeft: false, actions: [])
                 return .record(f)
             })
         }

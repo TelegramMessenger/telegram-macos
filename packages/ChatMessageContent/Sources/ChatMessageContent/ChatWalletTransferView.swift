@@ -3,7 +3,7 @@ import ChatCore; import ChatWalletTransferMotion
 import Foundation
 import HostedRows
 import PlatformServices; import FoundationUtils; import Colors
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import InputDataUI
 import InputTextView
@@ -133,7 +133,7 @@ public final class ChatWalletTransferSurface {
     private let walletStateDisposable = MetaDisposable()
     private var isObservingWalletState = false
     private weak var item: (any ChatServiceCardRow)?
-    private(set) var messageId: MessageId?
+    private(set) var messageId: EngineMessage.Id?
     private(set) var messageStableId: UInt32?
     private(set) var transferOperationId: String?
     private(set) var transferTransactionHash: Data?
@@ -235,13 +235,13 @@ public final class ChatWalletTransferSurface {
         ]))
         guard cardView != nil else { return }
         let walletContext = ChatHistoryUIHooks.walletHooks.walletContext(item.context)
-        let stableId = item.message?.stableId
+        let stableId = item.cardMessage?.stableId
         let isSameMessage = stableId != nil && self.messageStableId == stableId && self.walletContext === walletContext
         if !isSameMessage {
             cancelIncomingTransferAnimation()
         }
         self.item = item
-        self.messageId = item.message?.id
+        self.messageId = item.cardMessage?.id
         self.messageStableId = stableId
         updateWalletSubscription(walletContext: walletContext, data: data, isSameMessage: isSameMessage)
         setAwaitingTransferFlight(!data.isIncoming && item.chatInteraction.walletTransferAnimation?.isAwaitingFlight(self) == true)
@@ -419,7 +419,7 @@ public final class ChatWalletTransferSurface {
     }
 
     func updateIncomingTransferVisibility() {
-        guard let cardView, let item, let message = item.message, isIncomingTransfer, view.frame.width > 0, let animation = item.chatInteraction.walletTransferAnimation else {
+        guard let cardView, let item, let message = item.cardMessage, isIncomingTransfer, view.frame.width > 0, let animation = item.chatInteraction.walletTransferAnimation else {
             return
         }
         var state = animation.arrivalState(message.id)

@@ -3,7 +3,6 @@ import HostedRows
 import LoomCore
 import FoundationUtils
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 
@@ -18,7 +17,7 @@ extension ChatLoomHistoryList {
 
     struct SendFlight {
         let id: String
-        let media: MediaId?
+        let media: EngineMedia.Id?
         let known: Set<AnyHashable>
     }
     static func isUnsupportedWarning(_ item: HostedRowItem?) -> Bool {
@@ -173,7 +172,7 @@ extension ChatLoomHistoryList {
         if !publishingDrawnRows { loomView?.updateNow() }
     }
 
-    func flightWillLaunch(_ id: String, media: MediaId? = nil) {
+    func flightWillLaunch(_ id: String, media: EngineMedia.Id? = nil) {
         resources.sendFlight = SendFlight(id: id, media: media, known: Set(lastList.map(\.stableId)))
     }
 
@@ -209,7 +208,7 @@ extension ChatLoomHistoryList {
             "first": .list([.double(first.x), .double(first.y)])])
     }
 
-    private func mediaFlightEntry(_ row: ChatHistoryMessageRow, key: Int, width: CGFloat, media: MediaId?) -> Value? {
+    private func mediaFlightEntry(_ row: ChatHistoryMessageRow, key: Int, width: CGFloat, media: EngineMedia.Id?) -> Value? {
         let matches = row.messages.contains { message in
             guard !message.flags.contains(.Incoming), !message.containsSecretMedia,
                   !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) else { return false }

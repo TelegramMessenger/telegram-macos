@@ -25,13 +25,13 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
         let reply = message(replyingTo: root)
         let implicit = ReplyMessageAttribute(messageId: root.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
         let quoted = ReplyMessageAttribute(messageId: root.id, threadMessageId: nil, quote: nil, isQuote: true, innerSubject: nil)
-        XCTAssertTrue(ChatMessageEligibility.hidesReply(to: implicit, in: reply, threadId: nil))
-        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: quoted, in: reply, threadId: nil))
-        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: message(replyingTo: message()), threadId: nil))
-        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: message(), threadId: nil))
-        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: message(replyingTo: root, threadId: 3), threadId: nil))
+        XCTAssertTrue(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(reply), threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: quoted, in: EngineMessage(reply), threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(message(replyingTo: message())), threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(message()), threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(message(replyingTo: root, threadId: 3)), threadId: nil))
         let otherChat = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(200))
-        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: message(replyingTo: root, in: otherChat), threadId: nil))
+        XCTAssertFalse(ChatMessageEligibility.hidesReply(to: implicit, in: EngineMessage(message(replyingTo: root, in: otherChat)), threadId: nil))
     }
 
     private func view(_ messages: [Message], loading: Bool = false, earlier: Bool = false, later: Bool = false) -> MessageHistoryView {
@@ -64,8 +64,10 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
     }
 
     func testDustRequiresACompleteClear() {
-        XCTAssertTrue([view([]), view([message(.historyCleared)])].allSatisfy(ChatReadingHelpers.isCleared))
-        XCTAssertFalse([view([], loading: true), view([], earlier: true), view([], later: true), view([message()]), view([message(.historyCleared), message()])].contains(where: ChatReadingHelpers.isCleared))
+        let input = ChatHistoryLocationInput(content: .Initial(count: 1, scrollPosition: nil), chatLocation: location(), tag: nil, id: 0)
+        let wrap: (MessageHistoryView) -> ChatHistoryView = { ChatHistoryView(originalView: $0, filteredEntries: [], theme: theme, locationInput: input) }
+        XCTAssertTrue([view([]), view([message(.historyCleared)])].map(wrap).allSatisfy(ChatReadingHelpers.isCleared))
+        XCTAssertFalse([view([], loading: true), view([], earlier: true), view([], later: true), view([message()]), view([message(.historyCleared), message()])].map(wrap).contains(where: ChatReadingHelpers.isCleared))
     }
 
     func testOrdinaryEmptyChatsAndCommentThreadsNeverWaitOnPersistentHole() {

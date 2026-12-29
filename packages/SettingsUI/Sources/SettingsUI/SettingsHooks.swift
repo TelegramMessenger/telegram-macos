@@ -1,7 +1,6 @@
 import Foundation
 import InputDataUI
 import ColorPalette
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -17,7 +16,7 @@ func settingsProfile(_ controller: LoomScreenHost) -> SettingsPeerInfoController
 }
 
 public protocol SettingsPeerInfoController: AnyObject {
-    var peerId: PeerId { get }
+    var peerId: EnginePeer.Id { get }
 }
 
 public enum SettingsHooks {

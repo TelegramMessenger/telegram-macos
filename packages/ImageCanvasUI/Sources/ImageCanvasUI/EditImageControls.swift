@@ -25,15 +25,6 @@ public struct EditedImageData : Equatable {
         public var rect: NSRect
         public var multiplier: CGSize = NSMakeSize(1, 1)
         public var rotation: CGFloat
-
-        public init(url: URL, image: LoomPixelImage, stableId: AnyHashable, rect: NSRect, multiplier: CGSize = NSMakeSize(1, 1), rotation: CGFloat) {
-            self.url = url
-            self.image = image
-            self.stableId = stableId
-            self.rect = rect
-            self.multiplier = multiplier
-            self.rotation = rotation
-        }
     }
 
     public var originalUrl: URL

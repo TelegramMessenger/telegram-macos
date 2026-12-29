@@ -47,7 +47,7 @@ test "disconnected microphone uses the default input" {
     expect(element("input-level-0").exists)
     expect(contains(element("input").text, "Saved microphone"))
     expect(state("devices").selected.input == "mic-saved")
-    expect(deviceMenu("input")[3].id == "mic-saved" && deviceMenu("input")[3].available == false)
+    expect(deviceMenu("input")[3].id == "mic-saved" && deviceMenu("input")[3].enabled == false)
     expectCall("calls.setDevice", count: 0)
 }
 
@@ -57,7 +57,7 @@ test "disconnected camera keeps the default preview" {
     expect(element("cameraLoading").exists)
     expect(contains(element("camera").text, "Saved camera"))
     expect(state("devices").selected.camera == "cam-saved")
-    expect(deviceMenu("camera")[3].id == "cam-saved" && deviceMenu("camera")[3].available == false)
+    expect(deviceMenu("camera")[3].id == "cam-saved" && deviceMenu("camera")[3].enabled == false)
     expectCall("calls.setDevice", count: 0)
 }
 
@@ -66,7 +66,7 @@ test "suspended capture devices use the default" {
     expect(activeInputDevice() == "mic-default")
     expect(element("input-level-0").exists && element("cameraPreview").exists)
     expect(state("devices").selected.input == "mic-saved" && state("devices").selected.camera == "cam-saved")
-    expect(deviceMenu("input")[3].available == false && deviceMenu("camera")[3].available == false)
+    expect(deviceMenu("input")[3].enabled == false && deviceMenu("camera")[3].enabled == false)
     expectCall("calls.setDevice", count: 0)
 }
 
@@ -101,7 +101,7 @@ test "connected selected devices work without defaults" {
     expect(activeInputDevice() == "mic-saved")
     expect(element("input-level-0").exists && element("cameraPreview").exists)
     expect(contains(element("input").text, "Saved microphone") && contains(element("camera").text, "Saved camera"))
-    expect(deviceMenu("input")[2].available == true && deviceMenu("camera")[2].available == true)
+    expect(deviceMenu("input")[2].enabled == true && deviceMenu("camera")[2].enabled == true)
     expectCall("calls.setDevice", count: 0)
 }
 

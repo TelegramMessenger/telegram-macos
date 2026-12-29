@@ -505,7 +505,7 @@ extension ChatListLoomRows {
     private static func nonChatRow(_ entry: UIChatListEntry, key: String, item: ChatListRow, groupId: EngineChatList.Group, context: any AccountContextProtocol, width: CGFloat, dates: DateCache, peers: inout [Peer]) -> Value? {
         switch route(entry) {
         case .synthetic:
-            guard let synthetic = synthesized(entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [$0] } ?? [] }),
+            guard let synthetic = synthesized(entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [EngineMessage($0)] } ?? [] }),
                   let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: dates) else { return nil }
             if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
                 appendRowPeers(chat, to: &peers, includeAuthors: false)
@@ -524,7 +524,7 @@ extension ChatListLoomRows {
         var fields: [String: Value] = ["id": .string(key), "height": .double(Double(height)), "compact": .bool(width <= 70)]
         switch entry {
         case let .empty(filter, mode, _, peer, hidden):
-            fields["kind"] = "empty"
+            fields["kind"] = mode.groupId == .archive ? "emptyArchive" : "empty"
             fields["isFolder"] = .bool(filter != .allChats)
             fields["isForum"] = .bool(mode.isForum)
             fields["forumId"] = (peer?.peer as? TelegramChannel).flatMap { $0.hasPermission(.manageTopics) || $0.hasPermission(.createTopics) ? .string(String($0.id.toInt64())) : nil } ?? .null

@@ -18,22 +18,10 @@ final class NativeOpusRecordingTests: MediaRecorderTestCase {
         return path
     }
 
-    private func decodedSampleCount(_ path: String) -> Int? {
-        guard let reader = RecordedOpusReader(path: path) else { return nil }
-        var buffer = [Int16](repeating: 0, count: voiceFrameSamples * 8)
-        var total = 0
-        while true {
-            let count = reader.read(&buffer)
-            guard count >= 0 else { return nil }
-            if count == 0 { return total }
-            total += Int(count)
-        }
-    }
-
     func testDefaultNativeCodecUsesRealOpusWithoutAnInstalledOverride() throws {
         XCTAssertTrue(VoicePackets.codec is LibOpus)
         XCTAssertEqual(VoicePackets.codec?.version, LibOpus().version)
-        XCTAssertEqual(try decodedSampleCount(encodedSource()), voiceFrameSamples)
+        XCTAssertEqual(samples(in: try encodedSource()).count, voiceFrameSamples)
     }
 
     func testDefaultNativeCodecRecordsAndTrimsRealOpus() throws {
@@ -44,12 +32,12 @@ final class NativeOpusRecordingTests: MediaRecorderTestCase {
         let finished = try XCTUnwrap(recorder.takeData())
         XCTAssertEqual(finished.path, path)
         XCTAssertEqual(finished.duration, Double(samples) / 48000, accuracy: 1e-8)
-        XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), samples)
+        XCTAssertEqual(self.samples(in: path).count, samples)
 
         let trimmed = temporaryPath("native-voice-trimmed")
         XCTAssertTrue(trimOpusFile(path, to: trimmed, start: 0.1, end: 0.4))
-        XCTAssertEqual(try XCTUnwrap(decodedSampleCount(trimmed)), 14400)
-        XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), samples)
+        XCTAssertEqual(self.samples(in: trimmed).count, 14400)
+        XCTAssertEqual(self.samples(in: path).count, samples)
     }
 
     func testExplicitCodecOverrideAndNilPreserveTheExistingCodecSnapshot() throws {

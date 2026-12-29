@@ -5,7 +5,6 @@ import InstantPageRendering
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageUI
@@ -48,7 +47,7 @@ final class InstantPageStackTests: XCTestCase {
             .details(title: .plain("Outer"), blocks: [.details(title: .plain("Inner"), blocks: [.paragraph(.plain("needle deep"))], expanded: false)], expanded: false),
         ] + (0 ..< 60).map { .paragraph(.anchor(text: .plain("Row \($0) " + String(repeating: "text that wraps when the page is narrow ", count: 6) + ($0 % 20 == 0 ? "needle" : "")), name: "row \($0)")) }
         let content = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "https://example.com/\(number)", views: nil)
-        let id = MediaId(namespace: 0, id: number)
+        let id = EngineMedia.Id(namespace: 0, id: number)
         let source = InstantPageSource(page: content, webPage: TelegramMediaWebpage(webpageId: id, content: .Pending(0, nil)))
         let doc = source.document(theme: instantPageThemeForType(.light, settings: .defaultSettings), ring: .black).merging(["ready": true]) { $1 }
         let screen = try PageScreen(.bundled(id: "instantPage.article", bundle: .module), environment: environment)

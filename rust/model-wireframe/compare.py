@@ -141,7 +141,8 @@ def corpus() -> list[Case]:
 
 
 def array_bytes(values: array) -> bytes:
-    assert values.itemsize == 4
+    if values.itemsize != 4:
+        raise ValueError("wireframe input requires four-byte values")
     if sys.byteorder == "little":
         return values.tobytes()
     copy = values[:]
@@ -162,8 +163,11 @@ def write_cases(path: Path, cases: list[Case]) -> None:
 
 
 def digest(path: Path) -> str:
+    checksum = hashlib.sha256()
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        while block := stream.read(1024 * 1024):
+            checksum.update(block)
+    return checksum.hexdigest()
 
 
 def check_equal(first: Path, second: Path) -> None:
@@ -191,8 +195,8 @@ def main() -> None:
         parser.error("--record requires --swift")
     args.directory.mkdir(parents=True, exist_ok=True)
     expected = None if args.record else json.loads(GOLDEN.read_text(encoding="utf-8"))
-    if expected is not None:
-        assert expected["swift_source_blob"] == SWIFT_SOURCE and expected["loom"] == LOOM
+    if expected is not None and (expected["swift_source_blob"] != SWIFT_SOURCE or expected["loom"] != LOOM):
+        raise ValueError("the wireframe record uses a different Swift source or Loom revision")
     recorded = {"swift_source_blob": SWIFT_SOURCE, "loom": LOOM, "cases": {}}
     generated = {"corpus": corpus(), **{key: [case] for key, case in benchmark_cases().items()}}
     for name, cases in generated.items():

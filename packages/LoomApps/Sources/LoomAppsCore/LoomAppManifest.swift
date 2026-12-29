@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 import LoomTelegramAPI
 
 public struct LoomAppManifest: Equatable {
@@ -47,10 +48,10 @@ public struct LoomAppManifest: Equatable {
     public static var allowedPermissions: Set<String> { TelegramReadLibrary.allPermissions }
 
     public static func validID(_ id: String) -> Bool {
-        let bytes = Array(id.utf8)
-        guard (3...48).contains(bytes.count), let first = bytes.first, let last = bytes.last,
-              (97...122).contains(first), isLowercaseAlphanumeric(last), !id.contains(".."), !id.contains("--") else { return false }
-        return bytes.allSatisfy { isLowercaseAlphanumeric($0) || $0 == 45 || $0 == 46 }
+        guard (3...48).contains(id.utf8.count) else { return false }
+        let input = Array(id.utf8)
+        var empty: UInt8 = 0
+        return telegram_loom_app_id(0, input, input.count, &empty, 0) == TELEGRAM_RUST_DONE
     }
 
     public static func validTitle(_ title: String) -> Bool {
@@ -78,34 +79,29 @@ public struct LoomAppManifest: Equatable {
         iconSize(data) != nil
     }
 
+    private static let permissionBytes = Array(allowedPermissions.joined(separator: "\0").utf8)
+
     public init(json: Data) throws {
-        guard json.count <= Self.maximumManifestBytes,
-              let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
-              Set(object.keys).isSubset(of: ["id", "title", "permissions", "width", "height"]),
-              let id = object["id"] as? String, let title = object["title"] as? String else { throw Failure.invalidManifest }
-        let permissions: [String]
-        if let value = object["permissions"] {
-            guard let list = value as? [String] else { throw Failure.invalidManifest }
-            permissions = list
-        } else {
-            permissions = []
+        guard json.count <= Self.maximumManifestBytes else { throw Failure.invalidManifest }
+        let input = Array(json) + Self.permissionBytes
+        guard let result = telegram_loom_app_manifest(UInt64(json.count), input, input.count).bytes,
+              let tag = result.first else { throw Failure.invalidManifest }
+        if tag == 5 { throw Failure.unknownPermission(String(decoding: result.dropFirst(), as: UTF8.self)) }
+        if tag != 0 {
+            let failures: [Failure] = [.invalidID, .invalidTitle, .tooManyPermissions, .invalidSize]
+            throw tag <= failures.count ? failures[Int(tag) - 1] : Failure.invalidManifest
         }
-        func dimension(_ key: String, _ fallback: Int) throws -> Int {
-            guard let value = object[key] else { return fallback }
-            guard let number = value as? NSNumber, !["c", "B"].contains(String(cString: number.objCType)),
-                  number.doubleValue == number.doubleValue.rounded(), abs(number.doubleValue) < 100_000 else { throw Failure.invalidManifest }
-            return number.intValue
-        }
-        try self.init(id: id, title: title, permissions: permissions,
-                      width: dimension("width", Self.defaultWidth), height: dimension("height", Self.defaultHeight))
+        let fields = result.dropFirst(5).split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+        guard fields.count >= 2 else { throw Failure.invalidManifest }
+        width = Int(result[1]) | Int(result[2]) << 8
+        height = Int(result[3]) | Int(result[4]) << 8
+        id = fields[0]
+        title = fields[1]
+        permissions = Array(fields.dropFirst(2))
     }
 
     public func json() -> Data {
         let object: [String: Any] = ["id": id, "title": title, "permissions": permissions, "width": width, "height": height]
         return (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])) ?? Data()
-    }
-
-    private static func isLowercaseAlphanumeric(_ byte: UInt8) -> Bool {
-        (97...122).contains(byte) || (48...57).contains(byte)
     }
 }

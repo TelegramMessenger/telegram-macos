@@ -1,41 +1,28 @@
 import Colors; import Foundation; import LoomCore; import PlatformServices
 import Strings
-import Postbox
 import TelegramCore
 
 public struct QuoteMessageIndex: Hashable {
-    public let messageId: MessageId
+    public let messageId: EngineMessage.Id
     public let index: Int
-    public init(messageId: MessageId, index: Int) { self.messageId = messageId; self.index = index }
+    public init(messageId: EngineMessage.Id, index: Int) { self.messageId = messageId; self.index = index }
 }
 
 public struct DetailsMessageIndex: Hashable {
-    public let messageId: MessageId
+    public let messageId: EngineMessage.Id
     public let index: Int
-    public init(messageId: MessageId, index: Int) { self.messageId = messageId; self.index = index }
-}
-
-public struct CodeSyntaxThemeKey: Hashable {
-    public let dark: Bool
-    public let textColor: PlatformColor
-    public let textFont: LoomFont
-    public let italicFont: LoomFont
-    public let mediumFont: LoomFont
-
-    public init(dark: Bool, textColor: PlatformColor, textFont: LoomFont, italicFont: LoomFont, mediumFont: LoomFont) {
-        self.dark = dark; self.textColor = textColor; self.textFont = textFont; self.italicFont = italicFont; self.mediumFont = mediumFont
-    }
+    public init(messageId: EngineMessage.Id, index: Int) { self.messageId = messageId; self.index = index }
 }
 
 public struct CodeSyntaxKey: Hashable {
-    public let messageId: MessageId
+    public let messageId: EngineMessage.Id
     public let range: NSRange
     public let language: String
-    public let theme: CodeSyntaxThemeKey
+    public let colors: [String: PlatformColor]
     public let code: String
 
-    public init(messageId: MessageId, range: NSRange, language: String, code: String = "", theme: CodeSyntaxThemeKey) {
-        self.messageId = messageId; self.range = range; self.language = language; self.theme = theme; self.code = code
+    public init(messageId: EngineMessage.Id, range: NSRange, language: String, code: String = "", colors: [String: PlatformColor]) {
+        self.messageId = messageId; self.range = range; self.language = language; self.colors = colors; self.code = code
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -43,7 +30,6 @@ public struct CodeSyntaxKey: Hashable {
         hasher.combine(range)
         hasher.combine(language)
         hasher.combine(code)
-        hasher.combine(theme.textColor.hexString)
     }
 }
 

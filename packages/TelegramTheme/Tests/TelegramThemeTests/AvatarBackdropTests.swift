@@ -7,15 +7,9 @@ import TelegramTheme
 import LoomUI
 import XCTest
 
-final class AvatarBackdropTests: XCTestCase {
+final class AvatarBackdropTests: ThemeInkTestCase {
     #if !os(macOS)
-    override func setUp() {
-        LoomPictureBackends.current = ThemeInkBackend(drawsLabels: true)
-    }
-
-    override func tearDown() {
-        LoomPictureBackends.current = nil
-    }
+    override class var ink: ThemeInkBackend { ThemeInkBackend(drawsLabels: true) }
     #endif
 
     func testPeerGradientAndTwoInitialsAtBothScales() throws {

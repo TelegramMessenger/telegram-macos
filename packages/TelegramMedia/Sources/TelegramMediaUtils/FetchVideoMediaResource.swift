@@ -1,12 +1,12 @@
 import TelegramMediaImages
 import Foundation
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramHelpers
 import TelegramMediaResources
 import TelegramUtils
 
-func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     if let events = PendingVideoRenders.shared.events(for: resource.path) {
         return Signal { subscriber in
             subscriber.putNext(.reset)
@@ -45,26 +45,30 @@ func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<Medi
     return copyMovMediaResource(resource: resource)
 }
 
-private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
+    return writeTemporaryFilm(named: "\(resource.randomId)") { path in
+        removeFile(at: path)
+        try FileManager.default.copyItem(atPath: resource.path, toPath: path)
+    }
+}
+
+private func writeTemporaryFilm(named name: @autoclosure @escaping () -> String, write: @escaping (String) throws -> Void) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
-        let exportPath = temporaryMediaFolder + "\(resource.randomId).mp4"
-        if FileManager.default.fileExists(atPath: exportPath) {
-            removeFile(at: exportPath)
-        }
+        let path = temporaryMediaFolder + "\(name()).mp4"
         do {
-            try FileManager.default.copyItem(atPath: resource.path, toPath: exportPath)
-            subscriber.putNext(.moveLocalFile(path: exportPath))
+            try write(path)
+            subscriber.putNext(.moveLocalFile(path: path))
             subscriber.putCompletion()
         } catch {
-            try? FileManager.default.removeItem(atPath: exportPath)
+            removeFile(at: path)
             subscriber.putError(.generic)
         }
         return EmptyDisposable
     }
 }
 
-func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
         let source: ArchiveSource = .resource(resource)
@@ -83,18 +87,8 @@ func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signa
     }
 }
 
-func fetchLottieSoundData(resource: LottieSoundMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
-    return Signal { subscriber in
-        subscriber.putNext(.reset)
-        let remuxedPath = temporaryMediaFolder + "\(UUID().uuidString).mp4"
-        do {
-            try resource.data.write(to: URL(fileURLWithPath: remuxedPath), options: .atomic)
-            subscriber.putNext(.moveLocalFile(path: remuxedPath))
-            subscriber.putCompletion()
-        } catch {
-            try? FileManager.default.removeItem(atPath: remuxedPath)
-            subscriber.putError(.generic)
-        }
-        return EmptyDisposable
+func fetchLottieSoundData(resource: LottieSoundMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
+    return writeTemporaryFilm(named: UUID().uuidString) { path in
+        try resource.data.write(to: URL(fileURLWithPath: path), options: .atomic)
     }
 }

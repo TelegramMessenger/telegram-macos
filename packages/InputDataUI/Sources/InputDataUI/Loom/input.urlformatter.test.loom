@@ -285,10 +285,29 @@ test "a long decoded URL displays in full and returns the original" {
     expectCall("ui.done", args: [["text": "A long link", "url": "https://EXAMPLE.COM/Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20End"]])
 }
 
-test "fields that carry their own label have no section title" {
-    set(labeledFields: false)
-    expect(element("text").frame.y > 44 && element("url").frame.y - element("text").frame.y > 95)
-    set(labeledFields: true)
-    expect(element("text").frame.y < 44)
-    expect(element("url").frame.y - element("text").frame.y < 95)
+test "the current skin decides whether the fields need section titles" {
+    expect((element("text").frame.y < 44) == labeledFields())
+    expect((element("url").frame.y - element("text").frame.y < 95) == labeledFields())
+}
+
+test "a typed text or address counts as unsaved until it is put back" {
+    set(text: "Label")
+    handle("appear")
+    advance(0)
+    expect(!hasDraft())
+    type("url", "example.com")
+    expect(hasDraft())
+    set(url: "")
+    expect(!hasDraft())
+    type("text", "s")
+    expect(text == "Labels" && hasDraft())
+    set(text: "Label")
+    expect(!hasDraft())
+}
+
+test "an address from the clipboard is not unsaved text" {
+    scenario("clipboard")
+    handle("appear")
+    advance(0)
+    expect(url != "" && !hasDraft())
 }

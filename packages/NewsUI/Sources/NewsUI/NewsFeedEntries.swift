@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -141,7 +140,7 @@ enum NewsFeedRowsPresentation {
         return plan
     }
 
-    static func related(_ records: [Value], post: String, channel: PeerId) -> [String] {
+    static func related(_ records: [Value], post: String, channel: EnginePeer.Id) -> [String] {
         resolve("related", [.list(records), .string(post), .int(Int(channel.toInt64()))]).compactMap(\.asString)
     }
 

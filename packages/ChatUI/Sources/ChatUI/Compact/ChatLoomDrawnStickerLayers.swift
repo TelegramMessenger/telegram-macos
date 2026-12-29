@@ -2,7 +2,6 @@ import InlineStickerLayer
 import LocalAnimations
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -14,7 +13,7 @@ final class ChatLoomDrawnFileStickerLayer: LoomSlotArtwork {
 
     private let resolve: () -> Source?
     private var sticker: InlineStickerItemLayer?
-    private var shown: (id: MediaId, size: CGSize)?
+    private var shown: (id: EngineMedia.Id, size: CGSize)?
     private weak var context: (any AccountContextProtocol)?
 
     init(resolve: @escaping () -> Source?) {

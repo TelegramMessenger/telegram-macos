@@ -171,8 +171,7 @@ final class RichTextEditorCoordinator {
     static func installSyntaxHighlighter(on editor: RichTextEditorView,
                                                 theme: @escaping () -> TelegramPresentationTheme) {
         editor.registerSyntaxHighlighter { language, code, completion in
-            let theme = theme()
-            let colors = SyntaxterTheme(dark: theme.colors.isDark, textColor: theme.colors.text, fontSize: 14, themeKeys: generateSyntaxThemeParams(theme, bubbled: false, isIncoming: false))
+            let colors = SyntaxterTheme(colors: generateSyntaxThemeParams(theme(), bubbled: false, isIncoming: false))
             CodeSyntax.syntax(code: code, language: language, theme: colors) { highlighted in
                 DispatchQueue.main.async { completion(highlighted.map { $0.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color) } }) }
             }
@@ -280,13 +279,13 @@ final class RichTextEditorCoordinator {
         view.setFrameSize(size)
         slides.cornerRadius = 0
         slides.configure(medias: medias, context: context, config: { media, _, index, _ in
-            let parent = Message(media, stableId: .random(in: .min ... .max),
+            let parent = Message(media._asMedia(), stableId: .random(in: .min ... .max),
                                  messageId: MessageId(peerId: PeerId(0), namespace: Namespaces.Message.Local, id: 0))
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: theme)
             let parameters = ChatMediaGalleryParameters(showMedia: { _ in }, showMessage: { _ in },
-                                                        presentation: presentation, media: media, automaticDownload: true)
+                                                        presentation: presentation, media: media._asMedia(), automaticDownload: true)
             parameters.forceSpoiler = spoilers.indices.contains(index) && spoilers[index]
-            return (parent, parameters)
+            return (EngineMessage(parent), parameters)
         }, size: size)
         if let previousIndex {
             let index = previousMedia.flatMap { previous in
@@ -589,8 +588,8 @@ final class RichTextEditorCoordinator {
         guard let tileIndex = editor.mediaTileIndex(forBlock: ctx.blockID, controlIndex: tileIndex) else { return }
         let tileArg: Int? = isGroup ? tileIndex : nil
         guard let mediaID = editor.mediaID(forBlock: ctx.blockID, tileIndex: tileArg) else { return }
-        let isImage = cache.media[mediaID] is TelegramMediaImage
-        let isVideo = (cache.media[mediaID] as? TelegramMediaFile)?.isVideo == true
+        let isImage = if case .image? = cache.media[mediaID] { true } else { false }
+        let isVideo = if case let .file(file)? = cache.media[mediaID] { file.isVideo } else { false }
         let on = editor.isMediaSpoiler(blockID: ctx.blockID, tileIndex: tileArg)
         let items = documentMenuItems("tileMenu", facts: ["image": .bool(isImage), "video": .bool(isVideo), "spoiler": .bool(on)], actions: [
             "edit": {
@@ -657,7 +656,7 @@ final class RichTextEditorCoordinator {
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
         guard editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID,
-              let image = cache.media[mediaID] as? TelegramMediaImage,
+              case let .image(image)? = cache.media[mediaID],
               let resource = image.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource else { return }
         let operation = DisposableSet()
         disposable.set(operation)
@@ -707,11 +706,11 @@ final class EmojiFileCache {
 
 @available(macOS 12, *)
 final class MediaFileCache {
-    var media: [String: Media] = [:]
+    var media: [String: EngineMedia] = [:]
 
     func store(_ value: Media) -> String {
         let id = "media-\(UInt32.random(in: .min ... .max))"
-        media[id] = value
+        media[id] = EngineMedia(value)
         return id
     }
 }

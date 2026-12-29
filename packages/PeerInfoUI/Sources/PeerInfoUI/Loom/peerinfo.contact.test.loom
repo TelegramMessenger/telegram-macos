@@ -53,6 +53,20 @@ test "a note-only save sends its entities, survives a failure and closes once" {
     expectCall("ui.done", count: 1)
 }
 
+test "a note that is too long stays in the window until it is shortened" {
+    set(first: "Noor", last: "Ali", note: "", entities: [], draft: nil)
+    handle("appear")
+    set(first: "Noora", note: padStart("", 129, "a"))
+    handle("primary")
+    expectCall("app.contactSave", count: 0)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.shake", args: ["note"], count: 1)
+    expect(!saving && count(note) == 129)
+    set(note: padStart("", 128, "a"))
+    handle("primary")
+    expectCall("app.contactSave", args: ["Noora", "Ali", padStart("", 128, "a"), []], count: 1)
+}
+
 test "formatting alone or clearing the note saves only the note" {
     set(first: "Noor", note: "Example", entities: [], draft: nil)
     handle("appear")
@@ -147,13 +161,15 @@ test "a short contact form omits unavailable photo actions" {
     expect(!element("set").exists && element("delete").exists)
 }
 
-test "a changed name or note counts as unsaved until it is saved" {
+test "a changed name or note counts as unsaved, also while it is being saved" {
     scenario("contact")
     expect(!hasDraft())
     set(draft: ["firstName": " Nora ", "lastName": "Quinn"], first: " Nora ")
     expect(!hasDraft())
     set(first: first + "x")
     expect(hasDraft())
-    set(saving: true)
-    expect(!hasDraft())
+    handle("primary")
+    expect(saving && hasDraft())
+    handle("failed")
+    expect(!saving && hasDraft())
 }

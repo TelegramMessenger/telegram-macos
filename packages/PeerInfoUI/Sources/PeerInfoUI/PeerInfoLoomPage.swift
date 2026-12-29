@@ -6,7 +6,7 @@ import LoomSignalBridge
 import LoomUI
 import InputDataUI
 import TelegramContext
-import Postbox
+import TelegramCore
 import LoomTelegram
 import LoomTelegramAPI
 import SwiftSignalKit
@@ -365,7 +365,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         screen?.loomView?.dispatch("headerFacts", [.null])
     }
 
-    func setHeaderAvatarPeers(_ item: HostedRowItem, peers: [Peer]) {
+    func setHeaderAvatarPeers(_ item: HostedRowItem, peers: [EnginePeer]) {
         guard items.first === item else { return }
         cardAvatars?.update(peers)
     }
@@ -1033,7 +1033,7 @@ extension PeerInfoLoomPage {
         }
         if refreshed {
             cardImages.update(all.map(\.item))
-            cardAvatars?.update(all.compactMap(\.item.avatarPeer))
+            cardAvatars?.update(all.compactMap { $0.item.avatarPeer })
         }
         return refreshed
     }
@@ -1405,13 +1405,12 @@ extension PeerInfoLoomPage {
             (card, card.item.expectedFields.map { card.ns + $0.rawValue })
         }
         guard !pending.isEmpty else { return }
-        let found = view.placements(Set(pending.flatMap { $0.1 }))
         for (card, ids) in pending {
-            guard ids.allSatisfy({ found[$0]?.isTextField == true }) else { continue }
+            guard ids.allSatisfy({ view.placement(id: $0)?.isTextField == true }) else { continue }
             editValidated[card.key] = ObjectIdentifier(card.item)
             guard !ids.isEmpty else { continue }
             card.item.editSession?.hasMountedLoom = true
-            _ = view.firstTextInputResponder()
+            for id in ids { _ = view.textInputResponder(id: id) }
         }
     }
 
@@ -1454,18 +1453,17 @@ extension PeerInfoLoomPage {
             return (id, name)
         }
         let found = view.placements(Set(names.map(\.0)))
-        var offset: CGFloat?
+        var offset = frame.minY
         for (id, _) in names {
             guard let element = found[id], element.isRendered else { continue }
             offset = frame.minY + element.frame.minY - element.rect.minY
             break
         }
-        guard let offset else { return }
         var live = Set<String>()
         for (id, name) in names {
             live.insert(name)
-            if !full, let element = found[id] {
-                let color = fill(frame.minY + element.frame.minY)
+            if !full, let row = view.pageRect(id: id) ?? found[id]?.frame {
+                let color = fill(frame.minY + row.minY)
                 view.setGradientSpace(name, offset: 0) { _ in color }
             } else {
                 view.setGradientSpace(name, offset: offset, color: fill)
@@ -1552,7 +1550,7 @@ extension PeerInfoLoomPage {
     var peerInfoEditInputViews: [PlatformHost] {
         guard let view = screen?.loomView else { return [] }
         let ids = Set(orderedEditCards.filter { !$0.item.isStandaloneFooter }.flatMap { card in card.item.expectedFields.map { card.ns + $0.rawValue } })
-        return view.placements(ids).values.compactMap(\.nativeView)
+        return ids.compactMap { view.placement(id: $0)?.nativeView }
     }
 
     func peerInfoEditMorphSource(stableId: AnyHashable) -> PlatformHost? {

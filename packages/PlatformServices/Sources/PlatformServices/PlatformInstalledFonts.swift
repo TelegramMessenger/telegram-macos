@@ -60,7 +60,7 @@ open class PlatformInstalledFonts: PlatformFonts {
     private func installedFaces() -> (names: [String: [Face]], all: [Face]) {
         if let found { return found }
         var names: [String: [Face]] = [:], all: [Face] = []
-        for face in installed.installedFaces() where face.hasOutlines && ["ttf", "ttc"].contains((face.file.path as NSString).pathExtension.lowercased()) {
+        for face in installed.installedFaces() where face.hasOutlines && ["ttf", "ttc"].contains(face.file.path.pathWithSingleSlashes.pathExtension.lowercased()) {
             let style = face.names.style.first ?? "Regular"
             let entry = Face(file: face.file, isBold: style.contains("Bold"), isItalic: style.contains("Italic") || style.contains("Oblique"),
                              isPlain: Self.plainStyles.contains(style))

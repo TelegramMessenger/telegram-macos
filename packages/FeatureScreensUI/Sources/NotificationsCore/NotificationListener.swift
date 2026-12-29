@@ -6,7 +6,6 @@ import PlatformServices
 import HiddenChats
 import InAppSettings
 import ChatModeTypes
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -66,12 +65,12 @@ public final class NotificationListener {
                         if case let .custom(fileId) = reaction { file = files[fileId] }
                         let threadId = message.attributes.compactMap { ($0 as? ReplyMessageAttribute)?.threadMessageId }.last
                         let threadData = threadId.flatMap { transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: Int64($0.id))?.data.get(MessageHistoryThreadData.self) }
-                        return .reaction(message, author, reaction, timestamp, file, threadData)
+                        return .reaction(EngineMessage(message), EnginePeer(author), reaction, timestamp, file, threadData)
                     }
                 }
             }
         }
-        let notificationMessages: Signal<[([Message], PeerGroupId, Bool, MessageHistoryThreadData?)], NoError> = account.stateManager.notificationMessages |> filter { !$0.isEmpty }
+        let notificationMessages = account.stateManager.notificationMessages |> filter { !$0.isEmpty }
 
         let settings = appNotificationSettings(accountManager: accountManager) |> take(1) |> filter {
             shouldPrepareNotifications(primary: primary, notifyAllAccounts: $0.notifyAllAccounts, enabled: $0.enabled, muteUntil: $0.muteUntil)
@@ -79,25 +78,27 @@ public final class NotificationListener {
         return startNotificationBatches(messages: notificationMessages, reactions: reactions) { batches in
             return (batches |> mergeNotificationBatches { $0 |> mapToSignal { messages, reactions -> Signal<([NotificationSource], InAppNotificationSettings), NoError> in
                 return combineLatest(settings, HiddenChatsContext.context(for: account).currentWhenLoaded) |> map { inAppSettings, hiddenChats in
-                    let msgs:[NotificationSource] = messages.filter { $0.2 || $0.0.first?.wasScheduled ?? true }.filter {
-                        $0.0.first.map { hiddenChats.allowsActivity(from: $0) } ?? true
-                    }.map { return .messages($0.0, $0.1, $0.3) }
+                    let msgs: [NotificationSource] = messages.compactMap { batch, group, notify, thread in
+                        guard notify || (batch.first?.wasScheduled ?? true), batch.first.map({ hiddenChats.allowsActivity(from: EngineMessage($0)) }) ?? true else { return nil }
+                        return .messages(batch.map(EngineMessage.init), group, thread)
+                    }
                     return (msgs + reactions.filter { hiddenChats.allowsActivity(from: $0.messages[0]) }, inAppSettings)
                 }
-            } |> mapToSignal { sources, inAppSettings -> Signal<([NotificationSource], [MessageId: LoomPixelImage], InAppNotificationSettings, Bool), NoError> in
+            } |> mapToSignal { sources, inAppSettings -> Signal<([NotificationSource], [EngineMessage.Id: LoomPixelImage], InAppNotificationSettings, Bool), NoError> in
                 return notificationPhotos(screenLocked: screenLocked) {
-                    var photos: [(MessageId, Signal<LoomPixelImage?, NoError>)] = []
+                    var photos: [(EngineMessage.Id, Signal<LoomPixelImage?, NoError>)] = []
                     for source in sources {
                         for message in source.messages {
-                            var peer = source.sender(of: message)
-                            if let mainPeer = coreMessageMainPeer(message) {
+                            let rawMessage = message._asMessage()
+                            var peer = source.sender(of: message)?._asPeer()
+                            if let mainPeer = coreMessageMainPeer(rawMessage) {
                                 if mainPeer is TelegramChannel || mainPeer is TelegramGroup || source.isScheduledDelivery(message) { peer = mainPeer }
                             }
-                            if message.id.peerId == repliesPeerId { peer = message.chatPeer(account.peerId) }
+                            if message.id.peerId == repliesPeerId { peer = rawMessage.chatPeer(account.peerId) }
                             if let peer {
                                 let photo: PeerPhoto
                                 if let threadData = source.threadData { photo = .topic(threadData.info, message.threadId == 1) } else {
-                                    photo = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), message, nil)
+                                    photo = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), rawMessage, nil)
                                 }
                                 photos.append((message.id, peerAvatarImage(account: account, photo: photo, genCap: false) |> map { $0.0 } |> inTime(or: .single(nil))))
                             }
@@ -106,9 +107,9 @@ public final class NotificationListener {
                     return photos
                 } |> map { photos, isLocked in (sources, notificationPhotosByKey(photos), inAppSettings, isLocked) }
             }
-            |> mapToSignal { sources, images, inAppSettings, screenIsLocked -> Signal<(([NotificationSource], [MessageId: LoomPixelImage], InAppNotificationSettings, Peer, [String: NotificationPresentation], [(PeerMessageSound, String?)]), Bool), NoError> in
+            |> mapToSignal { sources, images, inAppSettings, screenIsLocked -> Signal<(([NotificationSource], [EngineMessage.Id: LoomPixelImage], InAppNotificationSettings, EnginePeer, [String: NotificationPresentation], [(PeerMessageSound, String?)]), Bool), NoError> in
                 if sources.isEmpty { return .complete() }
-                return account.postbox.loadedPeerWithId(account.peerId) |> inTime(or: .complete()) |> mapToSignal { accountPeer in
+                return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> mapToSignal { $0.map(Signal<EnginePeer, NoError>.single) ?? .never() } |> inTime(or: .complete()) |> mapToSignal { accountPeer in
                     return account.postbox.transaction { transaction -> [String: NotificationPresentation] in
                         let globalSettings = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
                         var result: [String: NotificationPresentation] = [:]
@@ -122,7 +123,7 @@ public final class NotificationListener {
                                 case .reaction: presentation = reactionNotificationPresentation(settings: globalSettings.reactionSettings)
                                 case .messages:
                                     presentation = messageNotificationPresentation(
-                                        peer: message.peers[message.id.peerId], globalSettings: globalSettings, peerSettings: peerSettings,
+                                        peer: message.peers[message.id.peerId].map(EnginePeer.init), globalSettings: globalSettings, peerSettings: peerSettings,
                                         serverNow: PeerMuteRules.serverNow(timeDifference: account.network.globalTimeDifference)
                                     )
                                 }
@@ -152,14 +153,15 @@ public final class NotificationListener {
                         guard let presentation = presentations[key], !alreadyNotified.contains(key), source.shouldNotify(message, presentation: presentation, accountPeerId: account.peerId) else { continue }
                         alreadyNotified.record(key)
                         if !self.shouldPresent(accountId: account.id, wasScheduled: source.isScheduledDelivery(message)) { continue }
+                        let rawMessage = message._asMessage()
                         self.deliver(composer.message(
                             message, of: source, presentation: presentation, image: images[message.id].map { PlatformImage($0) },
-                            canSendMessage: { $0.canSendMessage($1, threadData: source.threadData) },
+                            canSendMessage: { $0._asPeer().canSendMessage($1, threadData: source.threadData) },
                             text: {
-                                if case .reaction = source { return pullText(from: message).string as String }
-                                return chatListPreviewText(accountPeerId: account.peerId, for: message, applyUserName: true, notifications: true).text
+                                if case .reaction = source { return pullText(from: rawMessage).string as String }
+                                return chatListPreviewText(accountPeerId: account.peerId, for: rawMessage, applyUserName: true, notifications: true).text
                             },
-                            reaction: { reactionText(source) }, repliesChatTitle: { message.chatPeer(account.peerId)?.displayTitle }
+                            reaction: { reactionText(source) }, repliesChatTitle: { rawMessage.chatPeer(account.peerId)?.displayTitle }
                         ))
                     }
                 }
@@ -167,10 +169,10 @@ public final class NotificationListener {
         }
     }
 
-    private func composer(_ account: Account, _ accountPeer: Peer, _ settings: InAppNotificationSettings, _ soundPaths: [(PeerMessageSound, String?)],
+    private func composer(_ account: Account, _ accountPeer: EnginePeer, _ settings: InAppNotificationSettings, _ soundPaths: [(PeerMessageSound, String?)],
                           screenLocked: Bool) -> NotificationComposer {
         NotificationComposer(accountId: account.id, accountPeer: accountPeer, repliesPeerId: repliesPeerId, severalAccounts: activeAccounts.accounts.count > 1,
-                             displayPreviews: settings.displayPreviews, screenLocked: screenLocked, deviceTone: settings.tone, soundPaths: soundPaths) { $0.displayTitle }
+                             displayPreviews: settings.displayPreviews, screenLocked: screenLocked, deviceTone: settings.tone, soundPaths: soundPaths) { $0._asPeer().displayTitle }
     }
 
     private func deliver(_ notification: PlatformNotificationRequest) {
@@ -195,28 +197,29 @@ public final class NotificationListener {
             let visibility = context.current
             return peers.filter { visibility.allowsActivity(from: $0.id) }
         } |> filter { !$0.isEmpty }
-        let topPeerIds: Signal<Set<PeerId>, NoError> = engine.peers.recentPeers() |> take(1) |> map { recentPeers in
+        let topPeerIds: Signal<Set<EnginePeer.Id>, NoError> = engine.peers.recentPeers() |> take(1) |> map { recentPeers in
             guard case let .peers(peers) = recentPeers else { return Set() }
             return Set(peers.prefix(5).map { $0.id })
         }
-        let signal = newStoryPeers |> mapToQueue { peers -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: LoomPixelImage], [(PeerMessageSound, String?)]), Bool), NoError> in
-            return combineLatest(appNotificationSettings(accountManager: accountManager) |> take(1), topPeerIds, screenLocked |> take(1), account.postbox.loadedPeerWithId(account.peerId) |> take(1)) |> mapToSignal { inAppSettings, topPeerIds, isLocked, accountPeer in
+        let signal = newStoryPeers |> mapToQueue { peers -> Signal<(([StoryNotification], InAppNotificationSettings, EnginePeer, [EnginePeer.Id: LoomPixelImage], [(PeerMessageSound, String?)]), Bool), NoError> in
+            return combineLatest(appNotificationSettings(accountManager: accountManager) |> take(1), topPeerIds, screenLocked |> take(1), engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> mapToSignal { $0.map(Signal<EnginePeer, NoError>.single) ?? .never() } |> take(1)) |> mapToSignal { inAppSettings, topPeerIds, isLocked, accountPeer in
                 guard shouldPrepareNotifications(primary: primary, notifyAllAccounts: inAppSettings.notifyAllAccounts,
                                                  enabled: inAppSettings.enabled, muteUntil: inAppSettings.muteUntil) else { return .complete() }
-                return account.postbox.transaction { transaction -> [StoryNotification] in
-                    let globalSettings = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
+                return engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.globalNotifications), EngineDataMap(peers.map { TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: $0.id) })) |> map { entry, peerSettings -> [StoryNotification] in
+                    let globalSettings = entry?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
                     let globalStorySettings = globalSettings.privateChats.storySettings
                     var result: [StoryNotification] = []
                     for peer in peers {
-                        let storySettings = (transaction.getPeerNotificationSettings(id: peer.id) as? TelegramPeerNotificationSettings)?.storySettings ?? PeerStoryNotificationSettings.default
+                        let storySettings = peerSettings[peer.id]?._asNotificationSettings().storySettings ?? PeerStoryNotificationSettings.default
                         if let presentation = storyNotificationPresentation(peerSettings: storySettings, globalSettings: globalStorySettings, isTopPeer: topPeerIds.contains(peer.id)) {
                             result.append(StoryNotification(peer: peer, hideSender: presentation.hideSender, sound: presentation.sound))
                         }
                     }
                     return result
-                } |> mapToSignal { notifications -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: LoomPixelImage], [(PeerMessageSound, String?)]), Bool), NoError> in
+                } |> mapToSignal { notifications -> Signal<(([StoryNotification], InAppNotificationSettings, EnginePeer, [EnginePeer.Id: LoomPixelImage], [(PeerMessageSound, String?)]), Bool), NoError> in
                     if notifications.isEmpty { return .complete() }
-                    let photos = storyNotificationPhotos(notifications, screenLocked: isLocked) { peer in
+                    let photos = storyNotificationPhotos(notifications, screenLocked: isLocked) { sender in
+                        let peer = sender._asPeer()
                         return peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil), genCap: false) |> map { (peer.id, $0.0) } |> inTime(or: .single((peer.id, nil)))
                     }
                     let paths = notificationSoundPaths(notifications.lazy.map(\.sound), screenLocked: isLocked,
@@ -248,7 +251,7 @@ private func reactionText(_ source: NotificationSource) -> String {
     switch value {
     case let .builtin(emoji): return emoji.normalizedEmoji
     case let .custom(fileId):
-        let file = file ?? message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
+        let file = file ?? message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
         return (file?.customEmojiText ?? file?.stickerText ?? "").normalizedEmoji
     case .stars: return "⭐️"
     }

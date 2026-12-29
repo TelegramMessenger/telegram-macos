@@ -22,7 +22,7 @@ import TelegramUtils
 final class PeerMediaListPresentation {
     let images: LoomMediaImages
     private let context: any AccountContextProtocol
-    private let tags: MessageTags
+    private let tags: EngineMessage.Tags
     private var artwork = ArtworkChanges<LoomMediaImages.Item>()
     private var chromeCache = PeerMediaListChromeCache()
     private var lastPeer: Peer?
@@ -36,8 +36,6 @@ final class PeerMediaListPresentation {
         let status: MediaResourceStatus?
         let complete: Bool
         let hasVideo: Bool
-        let position: PeerMediaRowPosition
-        let hasNext: Bool
         let selected: Bool
         let revision: Int
         let rowsRevision: Int
@@ -80,7 +78,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    init(context: any AccountContextProtocol, tags: MessageTags) {
+    init(context: any AccountContextProtocol, tags: EngineMessage.Tags) {
         self.context = context
         self.tags = tags
         images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
@@ -95,7 +93,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(entries: [PeerMediaSharedEntry], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
+    func record(messages: [Message], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -106,32 +104,23 @@ final class PeerMediaListPresentation {
         artwork.begin()
         let chrome = chromeCache.prepare(theme: theme, profile: profile, tags: tags, artwork: &artwork)
         var nextCache: [String: CachedRow] = [:]
-        nextCache.reserveCapacity(entries.count)
+        nextCache.reserveCapacity(messages.count)
 
-        let rows: [Value] = entries.enumerated().map { index, entry in
-            switch entry {
-            case let .date(date):
-                return chromeCache.dateRow(id: date.id, timestamp: date.timestamp)
-            case let .messageEntry(message, type):
-                let id = LoomMediaImages.key(message.id)
-                let hasNext = index + 1 < entries.count && entries[index + 1].message != nil
-                let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: status(id), complete: complete(id), hasVideo: hasVideo(id),
-                                             position: type, hasNext: hasNext, selected: interface.presentation.isSelectedMessageId(message.id),
-                                             revision: chrome.revision, rowsRevision: rowsRevision)
-                if let cached = rowCache[id], cached.signature == signature {
-                    if let key = cached.artworkKey { artwork.retain(key) }
-                    nextCache[id] = cached
-                    return cached.value
-                }
-                var fields = row(message, id: id, status: signature.status, complete: signature.complete, hasVideo: signature.hasVideo,
-                                 interface: interface, theme: theme, profile: profile)
-                fields["position"] = .string(type.rawValue)
-                fields["hasNext"] = .bool(hasNext)
-                let value: Value = .record(fields)
-                let artworkKey = artworkKey(id)
-                nextCache[id] = CachedRow(signature: signature, value: value, artworkKey: artwork.updates[artworkKey] == nil ? nil : artworkKey)
-                return value
+        let rows: [Value] = messages.map { message in
+            let id = LoomMediaImages.key(message.id)
+            let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: status(id), complete: complete(id), hasVideo: hasVideo(id),
+                                         selected: interface.presentation.isSelectedMessageId(message.id),
+                                         revision: chrome.revision, rowsRevision: rowsRevision)
+            if let cached = rowCache[id], cached.signature == signature {
+                if let key = cached.artworkKey { artwork.retain(key) }
+                nextCache[id] = cached
+                return cached.value
             }
+            let value: Value = .record(row(message, id: id, status: signature.status, complete: signature.complete, hasVideo: signature.hasVideo,
+                                           interface: interface, theme: theme, profile: profile))
+            let artworkKey = artworkKey(id)
+            nextCache[id] = CachedRow(signature: signature, value: value, artworkKey: artwork.updates[artworkKey] == nil ? nil : artworkKey)
+            return value
         }
 
         var fields = chrome.baseRecord
@@ -188,7 +177,7 @@ final class PeerMediaListPresentation {
 
         let kind = SharedMediaRow(tags)
         if kind == .link {
-            return fields.merging(linkRow(SharedMediaRow.covered(message), id: id, interface: interface)) { _, value in value }
+            return fields.merging(linkRow(message, id: id, interface: interface)) { _, value in value }
         }
         var author = ""
         if kind == .voice {
@@ -197,7 +186,7 @@ final class PeerMediaListPresentation {
                 author = channel.displayTitle
             }
         }
-        fields.merge(kind.fields(message, message.anyMedia, author: author)) { _, value in value }
+        fields.merge(kind.fields(file, attributes: message.attributes, author: author)) { _, value in value }
         guard let file else { return fields }
         switch kind {
         case .file:
@@ -208,7 +197,7 @@ final class PeerMediaListPresentation {
         case .music:
             let placeholder = profile == nil ? theme.icons[.playerMusicPlaceholder] : nil
             if let resource = peerMediaMusicArtworkResource(file) {
-                let reference = peerMediaMusicArtworkReference(file, message: message, resource: resource)
+                let reference = peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource)
                 fields["thumb"] = .string(store(id, .init(media: file, dimensions: CGSize(width: 40, height: 40), placeholder: placeholder, signal: { [account = context.account] scale in
                     chatMessageImageFile(account: account, fileReference: reference, scale: scale)
                 })))
@@ -227,21 +216,18 @@ final class PeerMediaListPresentation {
         return fields
     }
 
-    func hasInstantPage(_ message: Message) -> Bool {
-        SharedMediaRow.hasInstantPage(message.anyMedia)
-    }
-
     private func linkRow(_ message: Message, id: String, interface: ChatInteraction) -> [String: Value] {
-        var fields = SharedMediaRow.link.fields(message, message.anyMedia, webURL: { url in
+        let row = SharedMediaRow.covered(message.shownText, webpage: message.anyMedia as? TelegramMediaWebpage,
+                                         firstPage: message.media.lazy.compactMap { $0 as? TelegramMediaWebpage }.first)
+        var fields = SharedMediaRow.linkFields(row, webURL: { url in
             guard case let .external(address, _) = self.chatLink(url, interface: interface),
                   let web = URL(string: address), ["http", "https"].contains(web.scheme?.lowercased() ?? ""), web.host != nil else { return nil }
             return address
         })
-        fields["instant"] = .bool(hasInstantPage(message))
+        fields["instant"] = .bool(SharedMediaRow.hasInstantPage(row.webpage))
         fields["copyProtected"] = .bool(message.isCopyProtected(cachedData: interface.presentation.cachedData))
-        fields["thumb"] = ""
         fields["entities"] = LoomInputRichText.displayRecords([])
-        guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content else { return fields }
+        guard let webpage = row.webpage, case let .Loaded(content) = webpage.content else { return fields }
         if let text = content.text, !text.isEmpty {
             fields["entities"] = LoomInputRichText.displayRecords(previewLinks(in: text, interface: interface).map(\.entity))
         }
@@ -267,8 +253,8 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func previewLink(_ url: String, message: Message, interface: ChatInteraction) -> inAppLink? {
-        guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content,
+    func previewLink(_ url: String, webpage: TelegramMediaWebpage?, interface: ChatInteraction) -> inAppLink? {
+        guard case let .Loaded(content)? = webpage?.content,
               let subtitle = content.text else { return nil }
         return previewLinks(in: subtitle, interface: interface).first { $0.url == url }?.link
     }
@@ -284,7 +270,7 @@ final class PeerMediaListPresentation {
     }
 
     static func staticImageItem(_ image: LoomPixelImage) -> LoomMediaImages.Item {
-        let marker = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let marker = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         return .init(media: marker, dimensions: nil, placeholder: image, signal: { _ in .complete() })
     }
 
@@ -308,7 +294,7 @@ struct PeerMediaListChromeCache {
     mutating func prepare(
         theme: TelegramPresentationTheme,
         profile: ProfileColors?,
-        tags: MessageTags,
+        tags: EngineMessage.Tags,
         scale: CGFloat = System.backingScale,
         artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>
     ) -> (changed: Bool, revision: Int, baseRecord: [String: Value]) {
@@ -325,14 +311,14 @@ struct PeerMediaListChromeCache {
         return (changed, revision, snapshot?.baseRecord ?? [:])
     }
 
-    func dateRow(id: MessageId, timestamp: Int32) -> Value {
+    func dateRow(id: EngineMessage.Id, timestamp: Int32) -> Value {
         .record(["id": .string("date_" + LoomMediaImages.key(id)), "kind": .string("date"), "timestamp": .int(Int(timestamp))])
     }
 
     private func buildSnapshot(
         theme: TelegramPresentationTheme,
         profile: ProfileColors?,
-        tags: MessageTags,
+        tags: EngineMessage.Tags,
         revision: Int,
         artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>
     ) -> Snapshot {
@@ -362,43 +348,32 @@ struct PeerMediaListChromeCache {
         let unselectedImage = profile?.unselectedImage ?? theme.icons[.chatToggleUnselected]
 
         var baseRecord: [String: Value] = [
-            "background": profile.map { hex($0.backgroundColor) } ?? .string("card"),
-            "emptyBackground": profile == nil ? .string("background") : hex(.clear),
-            "dateBackground": profile == nil ? .string("background@0.8") : hex(.clear),
             "tinted": .bool(profile != nil),
-            "text": profile.map { hex($0.textColor) } ?? .string("text"),
-            "secondary": profile.map { hex($0.grayTextColor) } ?? .string("secondary"),
-            "section": profile.map { hex($0.grayTextColor) } ?? .string("listGray"),
-            "link": profile.map { hex($0.grayTextColor) } ?? .string("link"),
-            "decimalSeparator": .string(SystemLanguage.formats.decimalSeparator ?? "."),
             "captionHeight": .double(Double(LoomCoreTextBackend.LabelLayout(.init("A", font: theme.fonts.normal(12.5))).size.height)),
-            "border": profile.map { hex($0.borderColor) } ?? .string("separator"),
-            "accent": profile.map { hex($0.accentColor) } ?? .string("accent"),
             "voiceBackground": hex(profile?.accentColor ?? colors.fileActivityBackground),
             "voiceInk": hex(voiceInk),
             "instantBackground": hex(.blackTransparent),
             "hairline": .double(Double(CGFloat.borderSize)),
             "kind": .string(kind),
-            "unsentFlag": .int(Int(MessageFlags.Unsent.rawValue)),
+            "unsentFlag": .int(Int(EngineMessage.Flags.Unsent.rawValue)),
             "emptyIcon": .string(storeIcon("empty", emptyImage)),
             "emptyWidth": .double(Double(icon.backingSize.width)),
             "emptyHeight": .double(Double(icon.backingSize.height)),
             "searchIcon": .string(storeIcon("search", searchImage)),
-            "searchWidth": .double(Double(searching.backingSize.width)),
-            "searchHeight": .double(Double(searching.backingSize.height)),
             "selectedImage": .string(storeIcon("selected", selectedImage)),
             "unselectedImage": .string(storeIcon("unselected", unselectedImage)),
         ]
-        if kind == "music", let profile {
+        if let profile {
+            baseRecord["colors"] = .record(["background": hex(profile.backgroundColor), "text": hex(profile.textColor), "secondary": hex(profile.grayTextColor),
+                                            "border": hex(profile.borderColor), "accent": hex(profile.accentColor), "fill": hex(profile.grayForeground)])
+        }
+        if kind == "music", profile != nil {
             let note = themeImage(.iconMusicPlayerSmallAlbumArtPlaceholder)
             if let image = note.cgImage {
                 baseRecord["note"] = .string(storeIcon("note", image))
                 baseRecord["noteWidth"] = .double(note.size.width)
                 baseRecord["noteHeight"] = .double(note.size.height)
             }
-            baseRecord["thumbFill"] = hex(profile.grayForeground)
-        } else if kind == "link" {
-            baseRecord["thumbFill"] = profile.map { hex($0.grayForeground) } ?? .string("background")
         }
         return Snapshot(baseRecord: baseRecord, artworkKeys: artworkKeys)
     }

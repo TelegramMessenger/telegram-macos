@@ -1,5 +1,6 @@
 meta presentation = "modal"
 meta button = "Fragment.AdsInfo.OK"
+meta returnKey = "primary"
 meta width = 370
 meta background = "card"
 meta modalBackground = "card"

@@ -5,7 +5,6 @@ import Foundation
 import InputDataUI
 import InputView
 import InputTextView
-import Postbox
 import PreviewSenderRules
 import TelegramMedia
 import SwiftSignalKit
@@ -31,36 +30,6 @@ public struct PreviewSenderPaintRequest {
     public let finishRendering: (Bool) -> Void
     public let applyResult: (URL, OpaqueEditedImageData?) -> Bool
     public let retryEditing: () -> Bool
-
-    public init(
-        context: any AccountContextProtocol,
-        url: URL,
-        existingData: OpaqueEditedImageData?,
-        image: LoomPixelImage,
-        analyticsContext: AnalyticsContext,
-        onCancelled: @escaping () -> Void,
-        beginExport: @escaping () -> Bool,
-        setDisposable: @escaping (Disposable?) -> Void,
-        startRendering: @escaping (@escaping () -> Void) -> Void,
-        updatePreview: @escaping (LoomPixelImage?) -> Void,
-        finishRendering: @escaping (Bool) -> Void,
-        applyResult: @escaping (URL, OpaqueEditedImageData?) -> Bool,
-        retryEditing: @escaping () -> Bool
-    ) {
-        self.context = context
-        self.url = url
-        self.existingData = existingData
-        self.image = image
-        self.analyticsContext = analyticsContext
-        self.onCancelled = onCancelled
-        self.beginExport = beginExport
-        self.setDisposable = setDisposable
-        self.startRendering = startRendering
-        self.updatePreview = updatePreview
-        self.finishRendering = finishRendering
-        self.applyResult = applyResult
-        self.retryEditing = retryEditing
-    }
 }
 
 public struct PreviewSenderImageEditorHooks {
@@ -81,9 +50,9 @@ public struct PreviewSenderImageEditorHooks {
 
 public struct PreviewSenderEmojies {
     public let controller: LoomScreenHost
-    public let update: (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, ChatInteraction) -> Void
+    public let update: (EnginePeer.Id, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, ChatInteraction) -> Void
 
-    public init(controller: LoomScreenHost, update: @escaping (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, ChatInteraction) -> Void) {
+    public init(controller: LoomScreenHost, update: @escaping (EnginePeer.Id, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, ChatInteraction) -> Void) {
         self.controller = controller
         self.update = update
     }
@@ -95,13 +64,13 @@ public protocol PreviewSenderAgentGlowHost: AnyObject {
 
 public protocol PreviewSenderMediaContentViewHost: AnyObject {
     var view: LoomView { get }
-    func update(with media: Media, size: NSSize, parameters: ChatMediaLayoutParameters?)
+    func update(with media: EngineMedia, size: NSSize, parameters: ChatMediaLayoutParameters?)
 }
 
 public struct PreviewSenderChatHooks {
-    public var makeMediaContentView: (Media, any AccountContextProtocol) -> (any PreviewSenderMediaContentViewHost)? = { _, _ in nil }
-    public var mediaContentIdentifier: (Media) -> String = { _ in "" }
-    public var makeMessageEffectsPanel: (any AccountContextProtocol, PeerId, [AvailableMessageEffects.MessageEffect], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _ in nil }
+    public var makeMediaContentView: (EngineMedia, any AccountContextProtocol) -> (any PreviewSenderMediaContentViewHost)? = { _, _ in nil }
+    public var mediaContentIdentifier: (EngineMedia) -> String = { _ in "" }
+    public var makeMessageEffectsPanel: (any AccountContextProtocol, EnginePeer.Id, [AvailableMessageEffects.MessageEffect], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _ in nil }
     public var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
 
     public init() {}

@@ -10,7 +10,8 @@
     "inputLevel": 0.5
   },
   "scenarios": {
-    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}, "calls.resetGroupLink": {"value": true}}},
+    "resetFailed": {"libraries": {"ui.ask": {"value": {"ok": true}}, "calls.resetGroupLink": {"error": "failed"}}},
     "pending": {"state": {"pending": "end"}},
     "error": {"libraries": {"calls.endGroup": {"error": "failed"}}, "actions": [{"handle": "endCall"}, {"advance": 10}]},
     "done": {"actions": [{"handle": "endCall"}, {"advance": 10}]},

@@ -5,7 +5,6 @@ import InputDataUI
 import LoomCore
 import PlatformServices
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -121,7 +120,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
     func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ anchor: String, _ call: LoomCall) {
         guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchor), let event = Platform.current.input.currentEvent else { return }
         let window = call.window(in: context)
-        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil
+        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
         let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { [weak context] in
             guard let context else { return }
             LoomModals.closeAll(in: window)

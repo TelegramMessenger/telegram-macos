@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -17,7 +16,7 @@ final class AccountConfigurationObservationTests: XCTestCase {
     }
 
     func testConfigurationCallbackCannotRestoreSupersededWalletOrContentSettings() {
-        let updates = ValuePipe<PreferencesEntry?>()
+        let updates = ValuePipe<EnginePreferencesEntry?>()
         let wallet = ValuePromise<Bool>(ignoreRepeated: true)
         var flags: [Bool] = []
         let reader = wallet.get().start(next: { flags.append($0) })
@@ -28,19 +27,19 @@ final class AccountConfigurationObservationTests: XCTestCase {
         var settings: [ContentSettings] = []
         let observer = LaunchAppConfiguration.observe(updates.signal(), initial: nil, walletAvailability: wallet, updateConfiguration: { value in
             if value.isWalletAvailable {
-                updates.putNext(PreferencesEntry(latest))
+                updates.putNext(EnginePreferencesEntry(latest))
             }
         }, updateContentSettings: { settings.append($0) })
         defer { observer.dispose() }
-        updates.putNext(PreferencesEntry(old))
+        updates.putNext(EnginePreferencesEntry(old))
         XCTAssertEqual(flags, [false])
         XCTAssertEqual(settings, [ContentSettings(ignoreContentRestrictionReasons: ["new"], addContentRestrictionReasons: ["macos"])])
-        updates.putNext(PreferencesEntry(latest))
+        updates.putNext(EnginePreferencesEntry(latest))
         XCTAssertEqual(settings.count, 1)
     }
 
     func testWalletCallbackCanRemoveConfigurationBeforeContentDelivery() {
-        let updates = ValuePipe<PreferencesEntry?>()
+        let updates = ValuePipe<EnginePreferencesEntry?>()
         let wallet = ValuePromise<Bool>(ignoreRepeated: true)
         let reader = wallet.get().start(next: { enabled in
             if enabled { updates.putNext(nil) }
@@ -51,16 +50,16 @@ final class AccountConfigurationObservationTests: XCTestCase {
         var settings: [ContentSettings] = []
         let observer = LaunchAppConfiguration.observe(updates.signal(), initial: nil, walletAvailability: wallet, updateConfiguration: { _ in }, updateContentSettings: { settings.append($0) })
         defer { observer.dispose() }
-        updates.putNext(PreferencesEntry(old))
+        updates.putNext(EnginePreferencesEntry(old))
         XCTAssertEqual(settings, [.default])
-        updates.putNext(PreferencesEntry(configuration([], [.string("new")])))
+        updates.putNext(EnginePreferencesEntry(configuration([], [.string("new")])))
         XCTAssertEqual(settings, [.default, ContentSettings(ignoreContentRestrictionReasons: [], addContentRestrictionReasons: ["new"])])
     }
 
     func testWaitingObserversReleaseLaunchEntriesOnDisposal() {
-        let updates = ValuePipe<PreferencesEntry?>()
+        let updates = ValuePipe<EnginePreferencesEntry?>()
         let entries = updates.signal()
-        var entry = PreferencesEntry(configuration([], [.string("macos")]))
+        var entry = EnginePreferencesEntry(configuration([], [.string("macos")]))
         weak var retained = entry
         var launch: LaunchAppConfiguration? = LaunchAppConfiguration(entry: entry)
         entry = nil
@@ -86,13 +85,13 @@ final class AccountConfigurationObservationTests: XCTestCase {
         let first = configuration([.string("a"), .string("a")], [.string("b"), .string("c"), .string("b")])
         let renamed = configuration([.string("a")], [.string("b"), .string("c"), .string("b")], revision: 2)
         let changed = configuration([.string("d")], [.string("c"), .string("b"), .string("b")])
-        var entry = PreferencesEntry(first)
+        var entry = EnginePreferencesEntry(first)
         weak var retained = entry
-        let replay = try PreferencesEntry(data: XCTUnwrap(entry).data)
+        let replay = try EnginePreferencesEntry(data: XCTUnwrap(entry).data)
         var starts = 0
         var stops = 0
-        let updates = ValuePipe<PreferencesEntry?>()
-        let entries = Signal<PreferencesEntry?, NoError> { subscriber in
+        let updates = ValuePipe<EnginePreferencesEntry?>()
+        let entries = Signal<EnginePreferencesEntry?, NoError> { subscriber in
             starts += 1
             let disposable = updates.signal().start(next: subscriber.putNext)
             return ActionDisposable {
@@ -112,8 +111,8 @@ final class AccountConfigurationObservationTests: XCTestCase {
         XCTAssertNotNil(retained)
         updates.putNext(replay)
         XCTAssertNil(retained)
-        updates.putNext(PreferencesEntry(renamed))
-        updates.putNext(PreferencesEntry(changed))
+        updates.putNext(EnginePreferencesEntry(renamed))
+        updates.putNext(EnginePreferencesEntry(changed))
         updates.putNext(nil)
         observer.dispose()
         updates.putNext(replay)
@@ -130,17 +129,17 @@ final class AccountConfigurationObservationTests: XCTestCase {
         let previous = configuration([.string("old")], [.string("x")])
         let mixed = configuration([.string("new"), .number(1)], [.string("y")])
         let other = configuration([.string("new")], [.bool(false), .string("z")])
-        let updates = ValuePipe<PreferencesEntry?>()
+        let updates = ValuePipe<EnginePreferencesEntry?>()
         var configurations: [AppConfiguration] = []
         var settings: [ContentSettings] = []
-        let observer = LaunchAppConfiguration.observe(updates.signal(), initial: LaunchAppConfiguration(entry: PreferencesEntry(previous)), updateConfiguration: {
+        let observer = LaunchAppConfiguration.observe(updates.signal(), initial: LaunchAppConfiguration(entry: EnginePreferencesEntry(previous)), updateConfiguration: {
             configurations.append($0)
         }, updateContentSettings: {
             settings.append($0)
         })
         defer { observer.dispose() }
-        updates.putNext(PreferencesEntry(mixed))
-        updates.putNext(PreferencesEntry(other))
+        updates.putNext(EnginePreferencesEntry(mixed))
+        updates.putNext(EnginePreferencesEntry(other))
         updates.putNext(nil)
         XCTAssertEqual(configurations, [mixed, other, .defaultValue])
         XCTAssertEqual(settings, [
@@ -160,7 +159,7 @@ final class AccountConfigurationObservationTests: XCTestCase {
         for input in inputs {
             var value = AppConfiguration.defaultValue
             value.data = .dictionary(["ignore_restriction_reasons": input, "restriction_add_platforms": input])
-            let entry = PreferencesEntry(value)
+            let entry = EnginePreferencesEntry(value)
             let expected = value.data?["restriction_add_platforms"] as? [String] ?? []
             var delivered: ContentSettings?
             let subscription = LaunchAppConfiguration.observe(
@@ -174,19 +173,19 @@ final class AccountConfigurationObservationTests: XCTestCase {
     }
 
     func testWalletAvailabilityWaitsForStoredConfigurationAndFollowsChanges() {
-        func entry(_ flag: JSON, revision: Double = 1) -> PreferencesEntry? {
+        func entry(_ flag: JSON, revision: Double = 1) -> EnginePreferencesEntry? {
             var value = AppConfiguration.defaultValue
             value.data = .dictionary(["wallet_available": flag, "revision": .number(revision)])
-            return PreferencesEntry(value)
+            return EnginePreferencesEntry(value)
         }
         let enabled = entry(.bool(true))
-        let updates = ValuePipe<PreferencesEntry?>()
+        let updates = ValuePipe<EnginePreferencesEntry?>()
         let availability = ValuePromise<Bool>(ignoreRepeated: true)
         var values: [Bool] = []
         let listener = availability.get().start(next: { values.append($0) })
         defer { listener.dispose() }
         var starts = 0
-        let entries = Signal<PreferencesEntry?, NoError> { subscriber in
+        let entries = Signal<EnginePreferencesEntry?, NoError> { subscriber in
             starts += 1
             return updates.signal().start(next: subscriber.putNext)
         }

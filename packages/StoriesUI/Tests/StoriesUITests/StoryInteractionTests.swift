@@ -3,16 +3,15 @@ import InAppSettings
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import StoriesUI
 @testable import StoryContent
 
-func testStory(id: Int32, owner: PeerId) -> StoryContentItem {
+func testStory(id: Int32, owner: EnginePeer.Id) -> StoryContentItem {
     let peer = TelegramUser(id: owner, accessHash: nil, firstName: "Owner", lastName: nil, username: "storyowner", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-    let media = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    let media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     let item = EngineStoryItem(id: id, timestamp: 0, expirationTimestamp: 3600, media: EngineMedia(media), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
     return StoryContentItem(position: nil, dayCounters: nil, peer: .user(peer), storyItem: item, itemPeer: nil)
 }
@@ -79,7 +78,7 @@ final class StoryInteractionTests: XCTestCase {
     }
 
     private func author(_ id: Int64) -> EnginePeer {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
         return .user(TelegramUser(id: peerId, accessHash: .personal(id), firstName: "Author", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
     }
 
@@ -94,8 +93,8 @@ final class StoryInteractionTests: XCTestCase {
         }
         let profile = slice(nil)
         let search = slice(other)
-        XCTAssertEqual(profile.mediaId, StoryId(peerId: group.id, id: 7))
-        XCTAssertEqual(search.mediaId, StoryId(peerId: other.id, id: 7))
+        XCTAssertEqual(profile.mediaId, EngineStoryId(peerId: group.id, id: 7))
+        XCTAssertEqual(search.mediaId, EngineStoryId(peerId: other.id, id: 7))
         XCTAssertEqual(search.mediaPeer, other)
         let interaction = StoryInteraction()
         func present(_ slice: StoryContentContextState.FocusedSlice) {
@@ -153,10 +152,10 @@ final class StoryInteractionTests: XCTestCase {
 
     func testStoryInteractionReplyValidityAndLock() {
         let interaction = StoryInteraction(presentation: .init(isMuted: false))
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(101))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(101))
         interaction.update(animated: false) { current in
             current.entryId = peerId
-            current.focusedStoryId = StoryId(peerId: peerId, id: 1)
+            current.focusedStoryId = EngineStoryId(peerId: peerId, id: 1)
         }
 
         let validity = interaction.captureReplyValidity()
@@ -170,7 +169,7 @@ final class StoryInteractionTests: XCTestCase {
         XCTAssertEqual(interaction.presentation.messageStarPrice, 50)
 
         interaction.update(animated: false) { current in
-            current.focusedStoryId = StoryId(peerId: peerId, id: 2)
+            current.focusedStoryId = EngineStoryId(peerId: peerId, id: 2)
         }
         XCTAssertFalse(validity())
         XCTAssertFalse(interaction.presentation.lock)

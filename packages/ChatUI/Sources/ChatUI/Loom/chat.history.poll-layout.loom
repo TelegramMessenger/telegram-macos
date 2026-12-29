@@ -21,10 +21,11 @@ func pollMeasure(f) {
     let explanation = pollBlock(f.explanation, gap)
     let heading = f.title[1] + gap + f.type[1] + attached + description + explanation
     let width = max(f.width, f.title[0], f.type[0], f.description[0] ?? 0, reduce(f.options, 0, (w, option) => max(w, option[0])))
-    let answers = reduce(f.options, ["y": heading + (f.bubbled ? gap : 0), "frames": []], (acc, option) =>
+    let timerAbove = f.deadline && f.total == nil
+    let answers = reduce(f.options, ["y": heading + (timerAbove ? 18 : f.bubbled ? gap : 0), "frames": []], (acc, option) =>
         ["y": acc.y + option[1], "frames": acc.frames + [["x": 0, "y": acc.y, "w": width, "h": option[1]]]])
-    let height = answers.y + (f.bubbled ? 0 : gap) + pollBlock(f.total, gap)
-        + (f.add ? f.options[0][1] ?? 33 : 0) + (f.deadline ? 16 : 0) + (f.action ? gap + 15 : 0)
+    let height = answers.y + (f.bubbled && !timerAbove ? 0 : gap) + pollBlock(f.total, gap)
+        + (f.add ? f.options[0][1] ?? 33 : 0) + (f.deadline && !timerAbove ? 16 : 0) + (f.action ? gap + 15 : 0)
     return ["width": width, "height": height, "answers": answers.frames,
             "attached": attached, "description": description, "explanation": explanation]
 }

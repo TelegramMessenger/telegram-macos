@@ -8,7 +8,6 @@ import LoomCore
 import PlatformServices; import Colors
 import LoomTelegram
 import LoomUI
-import Postbox
 import SceneEffects
 import SwiftSignalKit
 import TelegramContext
@@ -18,7 +17,7 @@ import TelegramTheme
 import TelegramUtils
 
 public final class PremiumBoardingSession: LoomBoundLibrary {
-    private let environment: LoomUIEnvironment?, focus: PremiumBoardingEntryTag?
+    private let environment: LoomUIEnvironment?
     let context: any AccountContextProtocol
     let source: PremiumLogEventsSource
     let openFeatures: Bool
@@ -41,7 +40,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         screen.environment = environment.map { Self.periodEnvironment($0, presentation: presentation) }
         screen.state.merge([
             "hostStyle": hostStyleRecord(),
-            "focus": .string(focus == .toggleAds ? "toggle_ads" : ""),
             "openInitialFeature": .bool(openFeatures),
         ]) { $1 }
         screen.meta["analytics"] = .string(Self.analytics(source).rawValue)
@@ -82,7 +80,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         source = arguments.native("source") ?? PremiumLogEventsSource(loomName: arguments.state["sourceName"]?.text ?? "settings")
         openFeatures = arguments.state["openFeatures"] == .bool(true)
         presentation = arguments.native("theme") ?? theme
-        focus = arguments.native("focus")
         let analytics: AnalyticsContext? = arguments.native("analytics")
         analyticsContext = analytics ?? Analytics.shared.unresolvedContext()
         presented = analytics?.beginPresentation()
@@ -161,7 +158,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         }
     }
 
-    private func openInfo(_ peerId: PeerId, _ action: ChatInitialAction?) {
+    private func openInfo(_ peerId: EnginePeer.Id, _ action: ChatInitialAction?) {
         var updated = action
         if case let .start(parameter, _) = action { updated = .start(parameter: parameter, behavior: .automatic) }
         PremiumAppActions.openChatObserved(context, peerId, updated, analyticsContext: analyticsContext)
@@ -219,7 +216,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         var answered = false
         defer { if !answered { call.reply(.null) } }
         let context = self.context, analyticsContext = self.analyticsContext
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void = { [weak self] peerId, _, _, action in
+        let openInfo: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void = { [weak self] peerId, _, _, action in
             self?.openInfo(peerId, action); close()
         }
         if source == .grace_period {

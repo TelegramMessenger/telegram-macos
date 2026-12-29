@@ -174,7 +174,7 @@ public struct MediaExport {
 
 public func downloadToShow(_ file: TelegramMediaFile, from message: Message, context: any AccountContextProtocol, in window: @escaping () -> PlatformWindow?,
                            _ notice: @escaping (_ window: PlatformWindow, _ isLocal: Bool, _ show: @escaping () -> Void) -> Void) {
-    let status = chatMessageFileStatus(context: context, message: message, file: file) |> take(1) |> deliverOnMainQueue
+    let status = chatMessageFileStatus(context: context, messageId: message.id, file: file) |> take(1) |> deliverOnMainQueue
     _ = status.startStandalone(next: { status in
         guard let window = window() else { return }
         guard status != .Local else { return notice(window, true) { showInFinder(file, account: context.account) } }
@@ -187,7 +187,7 @@ public func showInFinder(_ file:TelegramMediaFile, account:Account)  {
     let window = InputDataUIHooks.mainWindow()
     confirmLockdownFileExport(file, for: window) { confirmed in
         if confirmed {
-            _ = (copyToDownloads(file, postbox: account.postbox) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in
+            _ = (copyToDownloads(file, engine: TelegramEngine(account: account)) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in
                 guard let path else { return explainUnsavedFile(file, for: window) }
                 if lockdownFileRule(file, scope: .extended) != .never {
                     Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])

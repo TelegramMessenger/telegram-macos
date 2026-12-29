@@ -41,14 +41,14 @@ final class ChatTranslationContextTests: XCTestCase {
         }
     }
 
-    private func context(visibleHistory: Signal<[Message], NoError>? = nil, summaryFailed: @escaping (SummarizeError) -> Void = { _ in }) -> ChatLiveTranslateContext {
+    private func context(visibleHistory: Signal<[Message], NoError>? = nil, requestFailed: @escaping (Bool) -> Void = { _ in }) -> ChatLiveTranslateContext {
         let environment = ChatTranslationEnvironment(engine: TelegramEngine(account: offline.account), accountManager: offline.manager, language: .single("en"), currentLanguage: { "en" },
-                                                     isAvailable: { [available] in available }, summaryFailed: summaryFailed)
+                                                     isAvailable: { [available] in available }, requestFailed: requestFailed)
         return ChatLiveTranslateContext(peerId: OfflineAccount.chatId, environment: environment, visibleHistory: visibleHistory)
     }
 
-    private func enabled() throws -> ChatLiveTranslateContext {
-        let context = context()
+    private func enabled(requestFailed: @escaping (Bool) -> Void = { _ in }) throws -> ChatLiveTranslateContext {
+        let context = context(requestFailed: requestFailed)
         try state(context, "offer") { $0.canTranslate }
         context.toggleTranslate()
         try state(context, "on") { $0.translate }
@@ -128,22 +128,25 @@ final class ChatTranslationContextTests: XCTestCase {
         XCTAssertTrue(loading.result.values.allSatisfy { $0 == .loading(toLang: "en") })
         let translated = try first(offline.account.postbox.combinedView(keys: [.messages(Set(visible.map(\.id)))]) |> mapToSignal { view -> Signal<[Message], NoError> in
             let stored = ((view.views.values.first as? MessagesView)?.messages.values).map(Array.init) ?? []
-            return stored.count == 3 && stored.allSatisfy { $0.hasTranslationAttribute(toLang: "en") } ? .single(stored.sorted { $0.id < $1.id }) : .complete()
+            return stored.count == 3 && stored.allSatisfy { $0.attributes.hasTranslationAttribute(toLang: "en", poll: $0.media.first as? TelegramMediaPoll) } ? .single(stored.sorted { $0.id < $1.id }) : .complete()
         }, "stored translation")
-        XCTAssertEqual(translated.map { $0.translationAttribute(toLang: "en")?.text }, ["Message 1", "Message 2", "Message 3"])
+        XCTAssertEqual(translated.map { $0.attributes.translationAttribute(toLang: "en")?.text }, ["Message 1", "Message 2", "Message 3"])
         context.translate(translated)
         try state(context, "complete") { $0.result.values.allSatisfy { $0 == .complete(toLang: "en") } }
         XCTAssertEqual(requests(1), [.init(subject: .messages([3, 2, 1]), language: "en")])
     }
 
-    func testAFailedRequestIsClearedAndTheNextListIsSentAgain() throws {
+    func testARefusedTranslationIsSaidOnceAndTheBarGoesBack() throws {
         try open()
         server.answer = { _ in .failure("INPUT_TEXT_TOO_LONG") }
-        let context = try enabled()
+        let said = expectation(description: "said")
+        let context = try enabled(requestFailed: { limited in XCTAssertFalse(limited); said.fulfill() })
         context.translate(try messages(1 ... 2))
-        try state(context, "loading") { $0.result.count == 2 }
-        try state(context, "failure") { $0.result.isEmpty }
+        wait(for: [said], timeout: 10)
+        XCTAssertTrue(try state(context, "back") { !$0.translate }.result.isEmpty)
         server.answer = nil
+        context.toggleTranslate()
+        try state(context, "on again") { $0.translate }
         context.translate(try messages(1 ... 3))
         try state(context, "second request") { $0.result.count == 3 }
         XCTAssertEqual(requestedIds(2), [[2, 1], [3, 2, 1]])
@@ -198,7 +201,7 @@ final class ChatTranslationContextTests: XCTestCase {
         try open()
         server.answer = { _ in .failure("FLOOD_WAIT_30") }
         let failed = expectation(description: "failure")
-        var errors: [SummarizeError] = []
+        var errors: [Bool] = []
         let context = context {
             XCTAssertTrue(Thread.isMainThread)
             errors.append($0)
@@ -209,7 +212,7 @@ final class ChatTranslationContextTests: XCTestCase {
         context.summarize(message)
         context.summarize(message)
         wait(for: [failed], timeout: 10)
-        XCTAssertEqual(errors, [.limitExceeded])
+        XCTAssertEqual(errors, [true])
         XCTAssertTrue(try first(context.state).summarizeResult.isEmpty)
 
         server.answer = { _ in .texts(["Fog over the harbour"]) }
@@ -222,7 +225,7 @@ final class ChatTranslationContextTests: XCTestCase {
         wait(for: [completed], timeout: 10)
         disposable.dispose()
         XCTAssertEqual(try state(context, "summary") { !$0.summarizeResult.isEmpty }.summarizeResult, [.Key(id: message.id): .complete(toLang: "en")])
-        XCTAssertEqual(try messages(1 ... 1)[0].summarizeAttribute?.summaryForLang("en")?.text, "Fog over the harbour")
+        XCTAssertEqual(try messages(1 ... 1)[0].attributes.summarizeAttribute?.summaryForLang("en")?.text, "Fog over the harbour")
         XCTAssertEqual(server.requests, Array(repeating: .init(subject: .summary(1), language: "en"), count: 2))
     }
 

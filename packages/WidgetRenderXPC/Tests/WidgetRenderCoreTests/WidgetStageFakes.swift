@@ -1,32 +1,15 @@
 import Foundation
 import PlatformServices
+import IsolatedServiceChecks
 
-final class StageTestEvent: PlatformInputEvent {
+final class StageTestEvent: StandInInputEvent {
     let pointer: PlatformStagePointer?
     let scroll: PlatformStageScroll?
 
     init(pointer: PlatformStagePointer? = nil, scroll: PlatformStageScroll? = nil) {
         (self.pointer, self.scroll) = (pointer, scroll)
+        super.init(pointer?.kind ?? .scroll, modifiers: pointer?.modifiers ?? [], clickCount: pointer?.clickCount ?? 0, at: pointer?.location ?? scroll?.location ?? .zero)
     }
-
-    var kind: PlatformEventKind { pointer?.kind ?? .scroll }
-    var modifiers: PlatformModifierFlags { pointer?.modifiers ?? [] }
-    var locationInWindow: CGPoint { pointer?.location ?? scroll?.location ?? .zero }
-    var clickCount: Int { pointer?.clickCount ?? 0 }
-    var timestamp: TimeInterval { 0 }
-    var hostWindow: PlatformWindow? { nil }
-    var stage: Int { 0 }
-    var isARepeat: Bool { false }
-    var characters: String? { nil }
-    var charactersIgnoringModifiers: String? { nil }
-    var scrollingDeltaX: CGFloat { 0 }
-    var scrollingDeltaY: CGFloat { 0 }
-    var hasPreciseScrollingDeltas: Bool { false }
-    var keyPress: UInt16? { nil }
-    var scrollPhase: PlatformScrollPhase { .none }
-    var momentumScrollPhase: PlatformScrollPhase { .none }
-    var deltaX: CGFloat { 0 }
-    var deltaY: CGFloat { 0 }
 }
 
 final class StageTestHost: HeadlessHost {

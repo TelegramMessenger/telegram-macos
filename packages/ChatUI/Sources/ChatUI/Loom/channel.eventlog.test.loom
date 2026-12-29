@@ -257,3 +257,13 @@ test "the search button turns into a cross and back outside a window" {
     handle("rightButton")
     expect(!searching && searchButton == searchButtonSpec(false))
 }
+
+test "info tells whose actions the list holds" {
+    scenario("history")
+    set(chat: ["group": false])
+    tap("info")
+    expectCall("ui.ask", args: [["title": "What is the event log?", "text": "This is a list of all notable actions by the admins of this channel in the last 48 hours.", "single": true]], count: 1)
+    set(chat: ["group": true])
+    tap("info")
+    expectCall("ui.ask", args: [["title": "What is the event log?", "text": "This is a list of all notable actions by group members and admins in the last 48 hours.", "single": true]], count: 1)
+}

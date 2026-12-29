@@ -1,7 +1,6 @@
 import XCTest
 import Cocoa
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import LoomAppKit; import FoundationUtils; import Colors
 import TelegramTheme
@@ -9,7 +8,7 @@ import TelegramTheme
 @testable import StoryContent
 
 final class StorySharingTests: XCTestCase {
-    private let ownerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
+    private let ownerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
 
     override func setUp() {
         super.setUp()
@@ -58,8 +57,8 @@ final class StorySharingTests: XCTestCase {
     }
 
     func testListTransitionUsesTheFocusedAuthorsTileOnOpenAndClose() {
-        let group = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101))
-        let message = MessageId(peerId: group, namespace: 0, id: 33)
+        let group = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101))
+        let message = EngineMessage.Id(peerId: group, namespace: 0, id: 33)
         let groupTile = NSView(frame: NSRect(x: 12, y: 20, width: 90, height: 120))
         let authorTile = NSView(frame: NSRect(x: 104, y: 20, width: 90, height: 120))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 180), styleMask: .borderless, backing: .buffered, defer: false)

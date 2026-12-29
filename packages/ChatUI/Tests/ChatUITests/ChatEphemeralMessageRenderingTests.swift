@@ -37,8 +37,8 @@ final class ChatEphemeralMessageRenderingTests: ChatUITestCase {
         let reverted = message(namespace: Namespaces.Message.Cloud, attributes: [EphemeralReplacementMessageAttribute(state: .reverted, replacementMessageId: anchored.id, receiverId: 0)], associated: anchored)
         XCTAssertEqual(ChatCompactVisibilityBadge.title(active, incoming: false), L.welcomeMessage.onlyVisibleToYou)
         XCTAssertNil(ChatCompactVisibilityBadge.title(reverted, incoming: false))
-        XCTAssertTrue(ChatMessageEligibility.allowsPrivateReply(incoming, accountPeerId: ownId))
-        for blocked in [active, anchored, pending] { XCTAssertFalse(ChatMessageEligibility.allowsPrivateReply(blocked, accountPeerId: ownId)) }
+        XCTAssertTrue(ChatMessageEligibility.allowsPrivateReply(EngineMessage(incoming), accountPeerId: ownId))
+        for blocked in [active, anchored, pending] { XCTAssertFalse(ChatMessageEligibility.allowsPrivateReply(EngineMessage(blocked), accountPeerId: ownId)) }
         XCTAssertTrue(ChatCompactChrome.Delivery.state([pending], updating: false).sending)
         let failedGroup = ChatCompactChrome.Delivery.state([pending, failed], updating: false)
         XCTAssertTrue(failedGroup.failed && !failedGroup.sending)

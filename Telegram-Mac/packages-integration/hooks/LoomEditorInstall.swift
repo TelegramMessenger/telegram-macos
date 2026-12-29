@@ -29,10 +29,10 @@ enum LoomEditorTools {
         LoomDeveloperHooks.fetchScreens = { done in fetchScreens(done) }
         LoomDeveloperHooks.previewConfiguration = { target in previewConfiguration(target) }
         LoomDemoBrowser.install()
-        LoomEditorPermissions.install()
+        DeveloperLoomTools.installPermissions(present: LoomEditorPermissions.review, recheck: LoomEditorView.recheckConsent)
         #if DEBUG
         bundledSourcesQueue.async {
-            let empty = bundledSources.isEmpty
+            let empty = LoomScreenCatalog.bundledSources.isEmpty
             DispatchQueue.main.async {
                 if empty {
                     loomScreenUpdates.baseline?.cached { catalog in baseline = catalog }
@@ -40,7 +40,7 @@ enum LoomEditorTools {
             }
         }
         #else
-        if bundledSources.isEmpty {
+        if LoomScreenCatalog.bundledSources.isEmpty {
             loomScreenUpdates.baseline?.cached { catalog in baseline = catalog }
         }
         #endif
@@ -53,28 +53,14 @@ enum LoomEditorTools {
     private static var baseline: LoomBaselineSources.Catalog?
 
     private static let bundledSourcesQueue = DispatchQueue(label: "loom-editor-catalog", qos: .utility)
-    private static let bundledSourcesLock = NSLock()
-    private static var scannedSources: [String: URL]?
-
-    private static var bundledSources: [String: URL] {
-        bundledSourcesLock.lock()
-        defer { bundledSourcesLock.unlock() }
-        if let scannedSources {
-            return scannedSources
-        }
-        let found = Dictionary(LoomScreenCatalog.bundledScreens().filter { $0.url.pathExtension == "loom" }.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
-        scannedSources = found
-        return found
-    }
-
     static var screenSources: [String: URL] {
-        guard bundledSources.isEmpty else {
+        guard LoomScreenCatalog.bundledSources.isEmpty else {
             #if DEBUG
             if let registry = LoomLiveRegistry.shared {
-                return bundledSources.reduce(into: [:]) { out, entry in out[entry.key] = registry.sourceURL(for: entry.key) ?? entry.value }
+                return LoomScreenCatalog.bundledSources.reduce(into: [:]) { out, entry in out[entry.key] = registry.sourceURL(for: entry.key) ?? entry.value }
             }
             #endif
-            return bundledSources
+            return LoomScreenCatalog.bundledSources
         }
         return Dictionary((baseline?.screens ?? []).map { ($0.id, $0.source) }, uniquingKeysWith: { first, _ in first })
     }
@@ -110,7 +96,7 @@ enum LoomEditorTools {
     }
 
     private static func fetchScreens(_ done: @escaping () -> Void) {
-        guard bundledSources.isEmpty, let sources = loomScreenUpdates.baseline else { return done() }
+        guard LoomScreenCatalog.bundledSources.isEmpty, let sources = loomScreenUpdates.baseline else { return done() }
         sources.cached { catalog in
             if let catalog {
                 baseline = catalog

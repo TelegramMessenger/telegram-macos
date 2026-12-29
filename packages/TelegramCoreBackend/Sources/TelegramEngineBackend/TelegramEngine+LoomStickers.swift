@@ -1,26 +1,20 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 extension TelegramEngine {
-    package func loomReorderStickerPacks(namespace: ItemCollectionId.Namespace, ids: [Int64]) -> Signal<Void, NoError> {
-        account.postbox.transaction { transaction in
-            let infos = transaction.getItemCollectionsInfos(namespace: namespace)
+    package func loomReorderStickerPacks(namespace: EngineItemCollectionId.Namespace, ids: [Int64]) -> Signal<Void, NoError> {
+        data.get(EngineData.Item.ItemCollections.InstalledPackInfos(namespace: namespace)) |> mapToSignal { [stickers] infos in
             let order = Dictionary(ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
             let sorted = infos.enumerated().sorted { lhs, rhs in
-                let left = order[lhs.element.0.id] ?? ids.count + lhs.offset, right = order[rhs.element.0.id] ?? ids.count + rhs.offset
+                let left = order[lhs.element.id.id] ?? ids.count + lhs.offset, right = order[rhs.element.id.id] ?? ids.count + rhs.offset
                 return left < right
-            }.map(\.element)
-            guard sorted.map(\.0) != infos.map(\.0) else { return }
-            addSynchronizeInstalledStickerPacksOperation(transaction: transaction, namespace: namespace, content: .sync, noDelay: false)
-            transaction.replaceItemCollectionInfos(namespace: namespace, itemCollectionInfos: sorted)
+            }.map(\.element.id)
+            guard sorted != infos.map(\.id) else { return .single(Void()) }
+            return stickers.reorderStickerPacks(namespace: namespace, itemIds: sorted) |> map { _ -> Void in } |> then(.single(Void()))
         }
     }
 
-    package func loomReadInstalledPacks(namespace: ItemCollectionId.Namespace) -> Signal<[StickerPackCollectionInfo], NoError> {
-        account.postbox.combinedView(keys: [.itemCollectionInfos(namespaces: [namespace])]) |> map { view in
-            guard let infos = view.views[.itemCollectionInfos(namespaces: [namespace])] as? ItemCollectionInfosView else { return [] }
-            return (infos.entriesByNamespace[namespace] ?? []).compactMap { $0.info as? StickerPackCollectionInfo }
-        }
+    package func loomReadInstalledPacks(namespace: EngineItemCollectionId.Namespace) -> Signal<[StickerPackCollectionInfo], NoError> {
+        data.subscribe(EngineData.Item.ItemCollections.InstalledPackInfos(namespace: namespace)) |> map { $0.compactMap { $0.info as? StickerPackCollectionInfo } }
     }
 }

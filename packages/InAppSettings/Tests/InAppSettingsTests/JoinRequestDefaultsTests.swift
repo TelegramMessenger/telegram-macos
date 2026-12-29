@@ -4,8 +4,10 @@ import Postbox
 import XCTest
 
 final class JoinRequestDefaultsTests: XCTestCase {
+    private let account = PeerId(7)
+
     private func withGroup(_ id: PeerId, _ body: (PeerId, UserDefaults, String) -> Void) {
-        let key = "pendingRequests2_\(id)"
+        let key = "pendingRequests2_\(id)_\(account.toInt64())"
         let defaults = UserDefaults.standard
         let old = defaults.object(forKey: key)
         defer { defaults.set(old, forKey: key) }
@@ -18,12 +20,12 @@ final class JoinRequestDefaultsTests: XCTestCase {
             let a = PeerId(1)
             let b = PeerId(2)
             let c = PeerId(3)
-            XCTAssertFalse(FastSettings.canBeShownPendingRequests([], for: group))
-            XCTAssertTrue(FastSettings.canBeShownPendingRequests([a, a], for: group))
-            FastSettings.dismissPendingRequests([a, b, a], for: group)
-            XCTAssertFalse(FastSettings.canBeShownPendingRequests([b, a], for: group))
-            XCTAssertFalse(FastSettings.canBeShownPendingRequests([b, b, a], for: group))
-            XCTAssertTrue(FastSettings.canBeShownPendingRequests([a, a, c], for: group))
+            XCTAssertFalse(FastSettings.canBeShownPendingRequests([], for: group, account: account))
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests([a, a], for: group, account: account))
+            FastSettings.dismissPendingRequests([a, b, a], for: group, account: account)
+            XCTAssertFalse(FastSettings.canBeShownPendingRequests([b, a], for: group, account: account))
+            XCTAssertFalse(FastSettings.canBeShownPendingRequests([b, b, a], for: group, account: account))
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests([a, a, c], for: group, account: account))
         }
     }
 
@@ -32,17 +34,17 @@ final class JoinRequestDefaultsTests: XCTestCase {
             let page = (1...256).map { PeerId(Int64($0)) }
             defaults.set([3, 1, 3], forKey: key)
             let expected = [Int64(3), 1, 2] + (4...256).map(Int64.init)
-            FastSettings.dismissPendingRequests(page + page, for: group)
+            FastSettings.dismissPendingRequests(page + page, for: group, account: account)
             XCTAssertEqual(defaults.array(forKey: key)?.compactMap { ($0 as? NSNumber)?.int64Value }, expected)
-            FastSettings.dismissPendingRequests(Array(page.reversed()), for: group)
+            FastSettings.dismissPendingRequests(Array(page.reversed()), for: group, account: account)
             XCTAssertEqual(defaults.array(forKey: key)?.compactMap { ($0 as? NSNumber)?.int64Value }, expected)
-            XCTAssertFalse(FastSettings.canBeShownPendingRequests(page + page, for: group))
-            XCTAssertTrue(FastSettings.canBeShownPendingRequests(page + [PeerId(257)], for: group))
+            XCTAssertFalse(FastSettings.canBeShownPendingRequests(page + page, for: group, account: account))
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests(page + [PeerId(257)], for: group, account: account))
             defaults.set([1, 2, 2.5], forKey: key)
-            XCTAssertTrue(FastSettings.canBeShownPendingRequests([PeerId(1)], for: group))
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests([PeerId(1)], for: group, account: account))
             defaults.set(["invalid", "2"], forKey: key)
-            XCTAssertTrue(FastSettings.canBeShownPendingRequests(page, for: group))
-            FastSettings.dismissPendingRequests([PeerId(2)], for: group)
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests(page, for: group, account: account))
+            FastSettings.dismissPendingRequests([PeerId(2)], for: group, account: account)
             XCTAssertEqual(defaults.array(forKey: key)?.compactMap { ($0 as? NSNumber)?.int64Value }, [2])
         }
     }
@@ -56,7 +58,7 @@ final class JoinRequestDefaultsTests: XCTestCase {
                 var visible = 0
                 for _ in 0..<count {
                     autoreleasepool {
-                        if FastSettings.canBeShownPendingRequests(page, for: group) {
+                        if FastSettings.canBeShownPendingRequests(page, for: group, account: account) {
                             visible += 1
                         }
                     }

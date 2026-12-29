@@ -117,6 +117,6 @@ if portableOnly {
 #endif
 if includeDocumentIcons {
     package.dependencies.append(.package(name: "Loom", path: "../Loom"))
-    package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "LoomWireBytes", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")]))
+    package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]))
     package.products.append(.library(name: "DocumentIcons", targets: ["DocumentIcons"]))
 }

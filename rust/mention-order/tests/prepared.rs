@@ -1,0 +1,23 @@
+use telegram_mention_order::map_prepared;
+
+fn sample() -> Vec<u8> {
+    let mut input = Vec::new();
+    for v in [4i64, 2, 1, 4, 3, 3] { input.extend(v.to_le_bytes()); }
+    for (id, name) in [(1i64, "Z"), (2, "A"), (3, ""), (4, "A")] {
+        input.extend(id.to_le_bytes());
+        input.extend((name.len() as i64).to_le_bytes());
+        input.extend(name.as_bytes());
+    }
+    input
+}
+#[test]
+fn exact_and_bounded() {
+    let input = sample(); let mut output = [0; 32];
+    assert!(map_prepared(&input, &mut output));
+    let indices = output.as_chunks::<8>().0.iter().map(|x| i64::from_le_bytes(*x)).collect::<Vec<_>>();
+    assert_eq!(indices, [3, 2, 1, 0]);
+    for i in 0..input.len() { assert!(!map_prepared(&input[..i], &mut output)); }
+    assert!(!map_prepared(&input, &mut output[..31]));
+    let mut excess = input.clone(); excess.push(0); assert!(!map_prepared(&excess, &mut output));
+    let mut non_ascii = sample(); *non_ascii.last_mut().unwrap() = 0xff; assert!(!map_prepared(&non_ascii, &mut output));
+}

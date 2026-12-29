@@ -4,7 +4,6 @@ import FoundationUtils; import Colors
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TextDetection
@@ -118,7 +117,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             let info = hooks.info()
             emit(LoomAppDataUpdate(LoomAppData.appInfo(name: info.name, version: info.version, build: info.build, channel: info.channel, liquidGlass: info.liquidGlass, arch: LoomAppDataAppBackend.arch)))
             return {}
-        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.isMac, "grammarCheck": LoomAppSettingsCatalog.isMac, "accountWindows": LoomAppSettingsCatalog.isMac, "autostart": self.hooks.autostart != nil]) { $1 }.mapValues(Value.bool))) }
+        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.isMac, "grammarCheck": LoomAppSettingsCatalog.isMac, "accountWindows": LoomAppSettingsCatalog.isMac, "battery": LiteMode.current().battery != nil, "autostart": self.hooks.autostart != nil]) { $1 }.mapValues(Value.bool))) }
         case .callDevices, .callInputLevel: return callDevices.start(requestRead, emit)
         case .captureDefaults:
             func send() { emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: FastSettings.defaultVideoShare().map { "camera:" + $0 }, screen: FastSettings.defaultScreenShare().map { "desktop:" + $0 }))) }

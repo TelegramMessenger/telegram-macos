@@ -9,14 +9,11 @@ import LocalAnimations
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
-import FoundationUtils
 
 final class LeftSidebarSession: LoomAppDataHost {
     weak var environment: SidebarUIEnvironment?
@@ -85,8 +82,7 @@ private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountCont
         guard var predicate = predicateForFilter(filter) else { return .complete() }
         let visibility = HiddenChatsContext.context(for: context.account).current
         if !visibility.isPrivate { predicate.excludePeerIds.formUnion(visibility.hiddenPeerIds) }
-        let items: [(EngineChatList.Group, ChatListFilterPredicate?)] = [(.root, predicate)] + predicate.includeAdditionalPeerGroupIds.map { (EngineChatList.Group($0), predicate) }
-        return context.engine.messages.markAllChatsAsReadInteractively(items: items)
+        return context.engine.messages.markAllChatsAsReadInteractively(items: [(.root, predicate)] + predicate.includeAdditionalPeerGroupIds.map { (EngineChatList.Group($0), predicate) })
     }).start()
 }
 

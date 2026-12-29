@@ -2,7 +2,6 @@ import Foundation; import LoomCore; import PlatformServices
 import FeatureNavigation
 import AppAnalytics
 import LoomUI
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -12,7 +11,7 @@ import ChatHistoryModel
 import InputDataUI
 
 public protocol ChatListPeerInfoController: AnyObject {
-    var peerId: PeerId { get }
+    var peerId: EnginePeer.Id { get }
     var threadInfo: ThreadInfo? { get }
 }
 
@@ -21,7 +20,7 @@ protocol ChatListControllerKind: AnyObject {
     var mode: PeerListMode { get }
     func collapseOrExpandArchive()
     func toggleHideArchive()
-    func hidePromoItem(_ peerId: PeerId)
+    func hidePromoItem(_ peerId: EnginePeer.Id)
     func setAnimateGroupNextTransition(_ groupId: EngineChatList.Group)
 }
 
@@ -49,10 +48,10 @@ public struct ChatListAIAssistantItem: Equatable {
     public let timestamp: Int32
     public let isOnline: Bool
     public let unread: Int
-    public let unreadPeers: Set<PeerId>
+    public let unreadPeers: Set<EnginePeer.Id>
     public let showsRow: Bool
 
-    public init(peer: EnginePeer, preview: String, timestamp: Int32, isOnline: Bool, unread: Int = 0, unreadPeers: Set<PeerId> = [], showsRow: Bool = true) {
+    public init(peer: EnginePeer, preview: String, timestamp: Int32, isOnline: Bool, unread: Int = 0, unreadPeers: Set<EnginePeer.Id> = [], showsRow: Bool = true) {
         self.unreadPeers = unreadPeers
         self.showsRow = showsRow
         self.peer = peer
@@ -85,7 +84,7 @@ public struct ChatListAIChatItem: Equatable {
 
 public extension AppAction {
     static var chatListFilterContextMenuItems: AppAction<(ChatListFilter, Int?, Bool?), [ContextMenuItem]> { .init("chatList.filterContextMenuItems") }
-    static var chatListOpenPeerInNewWindow: AppAction<PeerId, Void> { .init("chatList.openPeerInNewWindow") }
+    static var chatListOpenPeerInNewWindow: AppAction<EnginePeer.Id, Void> { .init("chatList.openPeerInNewWindow") }
     static var chatListAIAssistant: AppAction<Void, Signal<ChatListAIAssistantItem?, NoError>> { .init("chatList.aiAssistant") }
     static var chatListOpenAIAssistant: AppAction<Bool, Void> { .init("chatList.openAIAssistant") }
     static var chatListAIAssistantMenuItems: AppAction<Void, [ContextMenuItem]> { .init("chatList.aiAssistantMenuItems") }
@@ -95,12 +94,12 @@ public extension AppAction {
     static var chatListHideAIChat: AppAction<Int32, Void> { .init("chatList.hideAIChat") }
     static var chatListMarkAIChatRead: AppAction<Int32, Void> { .init("chatList.markAIChatRead") }
     static var chatListOpenAIChatProfile: AppAction<Int32, Void> { .init("chatList.openAIChatProfile") }
-    static var chatListOpenedAIChat: AppAction<PeerId, Int32?> { .init("chatList.openedAIChat") }
+    static var chatListOpenedAIChat: AppAction<EnginePeer.Id, Int32?> { .init("chatList.openedAIChat") }
     static var chatListCrashReportCard: AppAction<Void, Signal<ChatListCrashReportCard?, NoError>> { .init("chatList.crashReportCard") }
 }
 
 enum ChatListAppActions {
-    static func navigateToChatObserved(_ context: any AccountContextProtocol, _ chatLocation: ChatLocation, _ mode: ChatMode, _ focusTarget: ChatFocusTarget?, _ initialAction: ChatInitialAction?, _ holder: Atomic<ChatLocationContextHolder?>?, _ additional: Bool, _ style: ViewControllerStyle?, analyticsContext: AnalyticsContext?, callback: @escaping (LoomScreenHost) -> Void) {
+    static func navigateToChatObserved(_ context: any AccountContextProtocol, _ chatLocation: ChatLocation, _ mode: ChatMode, _ focusTarget: ChatFocusTarget?, _ initialAction: ChatInitialAction?, _ holder: Atomic<ChatLocationContextHolder?>?, _ additional: Bool, _ style: ViewControllerStyle?, analyticsContext: AnalyticsContext?, cancelled: @escaping () -> Void = {}, callback: @escaping (LoomScreenHost) -> Void) {
         let origin = ForumNavigationOrigin(context: context, peerId: chatLocation.peerId, inherited: analyticsContext)
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }
@@ -110,12 +109,12 @@ enum ChatListAppActions {
                 callback(controller)
             }
         }
-        context.openChat(chatLocation, mode: mode, focus: focusTarget, action: initialAction, holder: holder, additional: additional, style: style, analyticsContext: origin.context, opened: completed)
+        context.openChat(chatLocation, mode: mode, focus: focusTarget, action: initialAction, holder: holder, additional: additional, style: style, analyticsContext: origin.context, cancelled: cancelled, opened: completed)
     }
 }
 
 public func installChatListActions() {
-    AppActions.register(.featurePeerFolders, searchPeerFolderChoices)
+    AppActions.register(.featurePeerFolders) { searchPeerFolderChoices(context: $0, peer: $1) }
     AppActions.register(.featureAccountUnreadCount) { .single(0) |> then(accountBadgeCount($1, sharedContext: $0.sharedContext)) |> runOn(.mainQueue()) }
     AppActions.register(.chatOpenTopic) { context, topic in
         guard let action = topic.2 else { return ForumUI.open(topic.0, addition: true, context: context, threadId: topic.1) }

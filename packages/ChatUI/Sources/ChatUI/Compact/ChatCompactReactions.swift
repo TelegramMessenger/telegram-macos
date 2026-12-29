@@ -17,7 +17,7 @@ enum ChatCompactReactions {
         layout(message, entry: entry, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: isList,
                isOutOfBounds: isOutOfBounds) { [weak interaction] in
             guard let interaction else { return false }
-            return message.peers[message.id.peerId] != nil && !interaction.isPeerSavedMessages && message.adAttribute == nil && !ChatMessageEligibility.isUnsupported(message)
+            return message.peers[message.id.peerId] != nil && !interaction.isPeerSavedMessages && message.adAttribute == nil && !ChatMessageEligibility.isUnsupported(EngineMessage(message))
         }
     }
 
@@ -58,7 +58,7 @@ enum ChatCompactReactions {
             }
         }, starReact: {
             reactionMessageAction { current in
-                if let controller = LoomScreens.modal("stars.reaction", context: context, native: ["message": current]) {
+                if let controller = LoomScreens.modal("stars.reaction", context: context, native: ["message": EngineMessage(current)]) {
                     LoomScreens.present(controller, for: context.window)
                 }
             }

@@ -18,12 +18,9 @@ extension LocalAgentGroup: AssistantListedGroup {}
 public final class AIAssistantChats {
     private static var instances: [AccountRecordId: AIAssistantChats] = [:]
 
-    public static var open: ((any AccountContextProtocol, AIAssistantChatContents, Bool) -> Void)?
-    public static var openWithDraft: ((any AccountContextProtocol, AIAssistantChatContents, String) -> Void)?
+    public static var open: ((any AccountContextProtocol, AIAssistantChatContents, Bool, String?) -> Void)?
     public static var editImage: ((any AccountContextProtocol, URL, @escaping (URL) -> Void) -> Void)?
     public static var updateSidebar: ((any AccountContextProtocol, Bool) -> Void)?
-    public static var openSettings: ((any AccountContextProtocol, String?) -> Void)?
-    public static var openLockdownSettings: ((any AccountContextProtocol) -> Void)?
     public static var notify: ((any AccountContextProtocol, Int32, String, String) -> Void)?
     public static var markdownPage: ((any AccountContextProtocol, String, URL) -> Signal<InstantPage?, NoError>)?
     public static var installProject: ((any AccountContextProtocol, [String: String]) -> Void)?
@@ -549,7 +546,7 @@ public final class AIAssistantChats {
 
     private func show(_ contents: AIAssistantChatContents, animated: Bool = true) {
         pickForTab(contents.conversationId)
-        AIAssistantChats.open?(context, contents, animated)
+        AIAssistantChats.open?(context, contents, animated, nil)
     }
 
     private func pickForTab(_ id: Int32) {
@@ -780,9 +777,9 @@ public final class AIAssistantChats {
         }
         select(target.conversationId)
         changed(leaving: .window)
-        if let openWithDraft = AIAssistantChats.openWithDraft {
+        if let present = AIAssistantChats.open {
             pickForTab(target.conversationId)
-            openWithDraft(context, target, draft)
+            present(context, target, true, draft)
         } else {
             show(target)
         }
@@ -926,7 +923,7 @@ public final class AIAssistantChats {
         let newEditorChat = loadedContents.peek(id)?.embeddedNewChat
         removeConversation(id)
         changed()
-        if emptied.contains(.window) { AIAssistantChats.open?(context, current, true) }
+        if emptied.contains(.window) { AIAssistantChats.open?(context, current, true, nil) }
         if emptied.contains(.panel) { floating?.show(nil) }
         if emptied.contains(.editor(id)) { newEditorChat?() }
     }
@@ -1203,7 +1200,7 @@ public final class AIAssistantChats {
     }
 
     func inputChips() -> Signal<[ChatCustomInputChip], NoError> { AIAssistantModelPicker.shared.chips(context: context) }
-    func openSettings() { AIAssistantChats.openSettings?(context, nil) }
+    func openSettings() { AIAssistantLoomScreens.openSettings(context) }
 
     func headerActions(for contents: AIAssistantChatContents) -> [ChatCustomHeaderAction] {
         if contents.embeddedNewChat != nil { return [] }

@@ -94,15 +94,10 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
     func seek(timestamp: Double) -> Signal<QueueLocalObject<DecodedMediaFrameSourceSeekResult>, MediaFrameSourceSeekError> {
         Signal { [weak self] subscriber in
             guard let self else { subscriber.putError(.generic); return EmptyDisposable }
-            self.generation &+= 1
+            self.stop()
             self.failed = false
-            self.dataDisposable.set(nil)
-            self.fetchDisposable.set(nil)
-            self.input?.cancel()
-            self.input = nil
             let generation = self.generation
             let hardware = !self.preferSoftwareDecoding
-            self.audio = nil; self.video = nil
             self.target = (max(0, timestamp) * 1_000_000).rounded() / 1_000_000
             self.seekCompletion = { [weak self] success in
                 guard success else { subscriber.putError(.generic); return }
@@ -141,12 +136,8 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
             return ActionDisposable { [weak self] in
                 self?.queue.async { [weak self] in
                     guard let self, self.generation == generation, self.seekCompletion != nil else { return }
-                    self.generation &+= 1
                     self.seekCompletion = nil
-                    self.audio = nil; self.video = nil
-                    self.dataDisposable.set(nil); self.fetchDisposable.set(nil)
-                    self.input?.cancel()
-                    self.input = nil
+                    self.stop()
                 }
             }
         }
@@ -281,18 +272,22 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
         })
     }
 
-    private func fail() {
-        guard !failed else { return }
-        failed = true
+    private func stop() {
         generation &+= 1
-        audio?.stream.close()
-        video?.stream.close()
         audio = nil
         video = nil
         dataDisposable.set(nil)
         fetchDisposable.set(nil)
         input?.cancel()
         input = nil
+    }
+
+    private func fail() {
+        guard !failed else { return }
+        failed = true
+        audio?.stream.close()
+        video?.stream.close()
+        stop()
         let completion = seekCompletion
         seekCompletion = nil
         emit(.decodedFailure)

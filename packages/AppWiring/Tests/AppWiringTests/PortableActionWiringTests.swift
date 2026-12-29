@@ -9,7 +9,6 @@ import LoomCore
 import LoomUI
 import PeerInfoUI
 import PlatformServices
-import Postbox
 import StarsUI
 @testable import SettingsUI
 import SwiftSignalKit
@@ -56,6 +55,30 @@ final class PortableActionWiringTests: WiringTestCase {
         XCTAssertEqual(fallback, .authorized)
     }
 
+    func testRecurrentNotificationStatusStopsPollingWhenWindowIsNotKey() {
+        let keyWindow = ValuePromise<Bool>(false)
+        let reads = Atomic<Int>(value: 0)
+        var emitted: [NotificationAuthorizationStatus] = []
+        let signal = AppHooks.recurrentNotificationAuthorizationStatus(keyWindow: keyWindow.get(), status: { done in
+            let count = reads.modify { $0 + 1 }
+            done(count == 1 ? .denied : .authorized)
+        }, interval: 0.03)
+        let token = (signal |> deliverOnMainQueue).start(next: { emitted.append($0) })
+        defer { token.dispose() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.09))
+        XCTAssertEqual(reads.with { $0 }, 1)
+        XCTAssertEqual(emitted, [.denied])
+        keyWindow.set(true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.11))
+        XCTAssertGreaterThanOrEqual(reads.with { $0 }, 3)
+        XCTAssertEqual(emitted, [.denied, .authorized])
+        keyWindow.set(false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        let paused = reads.with { $0 }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.09))
+        XCTAssertEqual(reads.with { $0 }, paused)
+    }
+
     func testBrowserOpenInvoicePresentsStarsAndPaymentsModals() throws {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.browserOpenInvoice))
@@ -93,7 +116,7 @@ final class PortableActionWiringTests: WiringTestCase {
         XCTAssertTrue((PeerInfoSession<WiredAccount>.self as Any.Type) is ChatListPeerInfoController.Type)
 
         let context = try account()
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
+        let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
         let created = try XCTUnwrap(AppActions.perform(.peerInfoMakeInviteLinksManager, context, channelId) ?? nil)
         XCTAssertTrue(created.raw is InviteLinkStore)
 
@@ -112,7 +135,7 @@ final class PortableActionWiringTests: WiringTestCase {
         let resource = LocalFileMediaResource(fileId: 881)
         let bytes = Data(dayClassicPalette.withUpdatedWallpaper(.none).toString.utf8)
         context.account.postbox.mediaBox.storeResourceData(resource.id, data: bytes, synchronous: true)
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 881), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgtheme-macos", size: Int64(bytes.count), attributes: [], alternativeRepresentations: [])
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 881), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgtheme-macos", size: Int64(bytes.count), attributes: [], alternativeRepresentations: [])
         let storedTheme = TelegramTheme(id: 881, accessHash: 1, slug: "stored", emoticon: nil, title: "Stored", file: file, settings: nil, isCreator: false, isDefault: false, installCount: nil)
 
         _ = values(of: try XCTUnwrap(AppActions.perform(.settingsDownloadAndApplyCloudTheme, context, (storedTheme, nil, true))))

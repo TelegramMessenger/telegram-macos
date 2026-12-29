@@ -1,9 +1,8 @@
-import Postbox
 import TelegramCore
 
-public func hiddenChatsStrangerPeer(_ peer: Peer) -> Peer {
-    guard let channel = peer as? TelegramChannel, channel.participationStatus == .member else {
-        return peer
+public func hiddenChatsStrangerChannel(_ channel: TelegramChannel) -> TelegramChannel {
+    guard channel.participationStatus == .member else {
+        return channel
     }
     var flags = channel.flags
     flags.remove(.isCreator)

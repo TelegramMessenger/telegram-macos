@@ -1173,7 +1173,7 @@ component NftValueValuationHeader(data, money) {
 }
 component SelfAuctionAvailabilityBar(sold, fraction, left, spans) {
     let fill = str(fraction * 100) + "%"
-    let right = sold > 0 ? l10n("Star.Auction.SendPreview.Sold_other", sold) : ""
+    let right = sold > 0 ? replace(l10n("Star.Auction.SendPreview.Sold_other", sold), str(sold), formatNumber(sold)) : ""
     ZStack {
         HStack(spacing: 0) {
             Surface(role: .accent, shape: .rectangle) {}.frame(width: fill, height: 30)
@@ -1404,7 +1404,7 @@ component OnchainOfferFundsError() {
 }
 component StarReactionSendButton(value, inlineStar) {
     ButtonFrame {
-        RichLabel(spans: inlineStar, role: .textMedium, tone: .onAccent).textAlign(.center).padding(h: infoInset)
+        RichLabel(spans: inlineStar, role: .textMedium, tone: .onAccent).textAlign(.center).padding(h: infoInset).id("send-text")
     }.fillWidth().frame(height: 40).justify(.center).pixelCenter("round").background(.accent)
         .cornerRadius(20, curve: "continuous").pressScale(1.03)
         .accessibility(l10n("Stars.ReactScreen.Send_other", "", value), role: "button")
@@ -1414,7 +1414,7 @@ component StarReactionShowMeLabel() {
     Text(l10n("Stars.ReactScreen.ShowMeInTop")).font(.body)
 }
 component StarReactionInfo(sentAmount, details) {
-    Text(sentAmount != nil ? l10n("Stars.ReactScreen.SentValue_other", sentAmount) : l10n("Stars.ReactScreen.Info", details.targetTitle ?? ""))
+    Text(sentAmount != nil ? replace(l10n("Stars.ReactScreen.SentValue_other", sentAmount), str(sentAmount), formatNumber(sentAmount)) : l10n("Stars.ReactScreen.Info", details.targetTitle ?? ""))
         .font(.body).textAlign(.center).markdown("medium").disabled(true).padding(h: infoInset).fillWidth().id("info")
 }
 component GiftCraftFlash(tint, modalW, mh, pageFlash) {
@@ -1616,7 +1616,7 @@ component GiftingAvatarPortrait(name, size) {
 component StarsPurchaseBadge(count, width, height) {
     ZStack {
         ZStack {
-            Text(str(count)).font(size: 11, weight: .bold, design: .rounded).color(.white).lineLimit(1).offset(y: 1)
+            Text(formatUnits(count, 0)).font(size: 11, weight: .bold, design: .rounded).color(.white).lineLimit(1).offset(y: 1)
         }.frame(width: width - 4, height: height - 4).background("#FFAC04").cornerRadius((height - 4) / 2)
     }.frame(width: width, height: height).background(.card).cornerRadius(height / 2).accessibility(role: "none")
 }

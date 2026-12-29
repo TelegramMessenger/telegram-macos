@@ -350,11 +350,11 @@ public class ChatListRowItem: ChatListRow {
     
     private var textLeftCutout: CGFloat = 0.0
 
-    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, pinnedType: ChatListPinnedType, groupId: EngineChatList.Group, messages: [Message], unreadCount: Int, animateGroup: Bool = false, hideStatus: ItemHideStatus = .normal, hasFailed: Bool = false, filter: ChatListFilter = .allChats, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil) {
+    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, pinnedType: ChatListPinnedType, groupId: EngineChatList.Group, messages: [EngineMessage], unreadCount: Int, animateGroup: Bool = false, hideStatus: ItemHideStatus = .normal, hasFailed: Bool = false, filter: ChatListFilter = .allChats, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil) {
         self.groupId = groupId
         self.peer = nil
         self.mode = .chat
-        self.messages = messages
+        self.messages = messages.map { $0._asMessage() }
         self.chatListIndex = nil
         self.context = context
         self.mentionsCount = nil
@@ -447,9 +447,10 @@ public class ChatListRowItem: ChatListRow {
     let monoforumCaption: ChatListMonoForumCaption?
 
 
-    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [Message], index: ChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, draft:EngineChatList.Draft? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer:EngineRenderedPeer, forumTopicData: EngineChatList.ForumTopicData? = nil, forumTopicItems:[EngineChatList.ForumTopicData] = [], projectsSearchCaptions: Bool = false, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasFailed: Bool = false, hasUnreadMentions: Bool = false, hasUnreadReactions: Bool = false, hasUnreadVotes: Bool = false, hasAssistantReply: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, titleMode: TitleMode = .normal, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, displayAsTopics: Bool = false, canPreviewChat: Bool = false, savedMessagesParentPeerId: PeerId? = nil) {
+    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [EngineMessage], index: ChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, draft:EngineChatList.Draft? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer:EngineRenderedPeer, forumTopicData: EngineChatList.ForumTopicData? = nil, forumTopicItems:[EngineChatList.ForumTopicData] = [], projectsSearchCaptions: Bool = false, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasFailed: Bool = false, hasUnreadMentions: Bool = false, hasUnreadReactions: Bool = false, hasUnreadVotes: Bool = false, hasAssistantReply: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, titleMode: TitleMode = .normal, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, displayAsTopics: Bool = false, canPreviewChat: Bool = false, savedMessagesParentPeerId: PeerId? = nil) {
         self.savedMessagesParentPeerId = savedMessagesParentPeerId
         var draft = draft
+        let messages = messages.map { $0._asMessage() }
 
         if let peer = renderedPeer.chatMainPeer?._asPeer() as? TelegramChannel {
             if !peer.hasPermission(.sendSomething) {
@@ -697,10 +698,6 @@ public class ChatListRowItem: ChatListRow {
         return !isSecret && !isUnreadMarked && badgeWidth == nil && !showsMentionSlot && !self.mode.savedMessages && peer?.isForumOrMonoForum != true
     }
     
-    public func collapseOrExpandArchive() {
-        ChatListRowItem.collapseOrExpandArchive(context: context)
-    }
-    
     public static func collapseOrExpandArchive(context: any AccountContextProtocol) {
         mainChatList(context)?.collapseOrExpandArchive()
     }
@@ -709,17 +706,9 @@ public class ChatListRowItem: ChatListRow {
         mainChatList(context)?.toggleHideArchive()
     }
 
-    public static func markAsUnread(context: any AccountContextProtocol, peerId: PeerId) {
-        _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: true).start()
-    }
-
-    public static func markAsRead(context: any AccountContextProtocol, peerId: PeerId) {
-        markAsRead(context: context, peerIds: [peerId])
-    }
-
-    static func markAsRead(context: any AccountContextProtocol, peerIds: [PeerId]) {
-        _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: peerIds, setToValue: false).start()
-        peerIds.forEach { _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: $0, threadId: nil).start() }
+    static func setUnread(_ unread: Bool, context: any AccountContextProtocol, peerIds: [PeerId]) {
+        _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: peerIds, setToValue: unread).start()
+        if !unread { peerIds.forEach { _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: $0, threadId: nil).start() } }
     }
 
     public static func markTopicAsRead(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64) {
@@ -729,7 +718,7 @@ public class ChatListRowItem: ChatListRow {
 
     public func toggleUnread() {
         guard let peerId, case .chat = mode else { return }
-        if markAsUnread { Self.markAsUnread(context: context, peerId: peerId) } else { Self.markAsRead(context: context, peerId: peerId) }
+        Self.setUnread(markAsUnread, context: context, peerIds: [peerId])
     }
     
     public func toggleMuted() {
@@ -793,12 +782,8 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public func toggleArchive() {
-        ChatListRowItem.toggleArchive(context: context, associatedGroupId: associatedGroupId, peerId: peerId)
-    }
-    
-    public static func toggleArchive(context: any AccountContextProtocol, associatedGroupId: EngineChatList.Group?, peerId: PeerId?) {
         guard let peerId else { return }
-        move(context: context, peerIds: [peerId], to: associatedGroupId == .root ? .archive : .root)
+        Self.move(context: context, peerIds: [peerId], to: associatedGroupId == .root ? .archive : .root)
     }
 
     static func move(context: any AccountContextProtocol, peerIds: [PeerId], to group: EngineChatList.Group) {
@@ -853,7 +838,7 @@ public class ChatListRowItem: ChatListRow {
         let shared: (Value) -> Bool = { id in
             switch ChatListRowMenu.action(id) {
             case "showInMainList":
-                if let hiddenPeerId { _ = hiddenChats.unhide([hiddenPeerId]).start() }
+                if let hiddenPeerId { context.sayIfRefused(hiddenChats.unhide([hiddenPeerId])) }
             case "plugin":
                 plugins.pick(id)
             default:
@@ -887,6 +872,7 @@ public class ChatListRowItem: ChatListRow {
         let isSecret = self.isSecret
         let markAsUnread = self.markAsUnread
         let hideStatus = self.hideStatus
+        let isDirect = mode.savedMessages && peerId != context.peerId
 
         let runCommon: (String) -> Void = { action in
             switch action {
@@ -947,8 +933,8 @@ public class ChatListRowItem: ChatListRow {
         let isArchivedSignal: Signal<Bool, NoError> = peerId.map { peerId in
             context.account.postbox.transaction { $0.getPeerChatListIndex(peerId)?.0 == EngineChatList.Group.archive._asGroup() }
         } ?? .single(false)
-        let folderStateSignal: Signal<(Peer, SearchPeerFolderState)?, NoError> = (peerId != nil && peerId!.namespace != Namespaces.Peer.SecretChat && !mode.savedMessages)
-            ? searchPeerFolderStateSignal(peerId: peerId!, fallbackPeer: peer, context: context)
+        let folderStateSignal: Signal<(EnginePeer, SearchPeerFolderState)?, NoError> = (peerId != nil && peerId!.namespace != Namespaces.Peer.SecretChat && !mode.savedMessages)
+            ? searchPeerFolderStateSignal(peerId: peerId!, fallbackPeer: peer.map(EnginePeer.init), context: context)
             : .single(nil)
 
         return combineLatest(queue: .mainQueue(), menuFolderPreferences(context.engine), cachedData, soundsDataSignal, isArchivedSignal, folderStateSignal) |> take(1) |> map { filters, cachedData, soundsData, isArchived, folderState -> ChatListRowMenu? in
@@ -969,6 +955,7 @@ public class ChatListRowItem: ChatListRow {
             record["peer"] = .bool(peer != nil && peerId != nil && resolvedPeer != nil)
             record["peerId"] = .bool(peerId != nil)
             record["saved"] = .bool(mode.savedMessages)
+            record["direct"] = .bool(isDirect)
             record["community"] = .bool(resolvedPeer?.isCommunity ?? false)
             record["ad"] = .bool(isAd)
             record["root"] = .bool(groupId == .root)
@@ -997,7 +984,7 @@ public class ChatListRowItem: ChatListRow {
             let playSound: (PeerMessageSound) -> Void = { tone in
                 let effectiveTone = tone == .default ? appTone : tone
                 guard effectiveTone != .default && effectiveTone != .none else { return }
-                _ = fileNameForNotificationSound(postbox: context.account.postbox, sound: effectiveTone, list: savedSounds).start(next: { resource in
+                _ = fileNameForNotificationSound(engine: context.engine, sound: effectiveTone, list: savedSounds).start(next: { resource in
                     if let resource { SoundEffectPlay.play(postbox: context.account.postbox, resource: resource) }
                 })
             }
@@ -1013,29 +1000,22 @@ public class ChatListRowItem: ChatListRow {
                         context.sayIfRefused(context.engine.peers.toggleCommunityCollapsedInDialogs(communityId: peerId, collapsed: false))
                     }
                 case "archive":
-                    select(isArchived || associatedGroupId != .root ? .unarchive : .archive)
-                    if let peerId { ChatListRowItem.toggleArchive(context: context, associatedGroupId: isArchived ? .archive : associatedGroupId, peerId: peerId) }
-                case "muteFor":
+                    let archives = !isArchived && associatedGroupId == .root
+                    select(archives ? .archive : .unarchive)
+                    if let peerId { ChatListRowItem.move(context: context, peerIds: [peerId], to: archives ? .archive : .root) }
+                case "muteFor", "muteUntil":
                     select(.mute)
-                    if let effectivePeerId, let interval = ChatListRowMenu.argument(id)?.asInt {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: PeerMuteRules.Change(seconds: interval).muteInterval).start()
-                    }
-                case "muteUntil":
-                    select(.mute)
-                    guard let effectivePeerId else { return }
-                    presentDateSelector(context: context, window: context.window, request: .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), selectedAt: { date, _ in
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: PeerMuteRules.Change.until(date).muteInterval).start()
-                    })
+                    if let effectivePeerId { ChatListRowMenu.mute(id, context: context, peerId: effectivePeerId, threadId: threadId) }
                 case "sound":
                     guard let peerId, let tone = ChatListRowMenu.argument(id).flatMap({ ChatListRowMenu.sound(id: $0.text) }) else { return }
                     playSound(tone)
                     _ = context.engine.peers.updatePeerNotificationSoundInteractive(peerId: peerId, threadId: threadId, sound: tone).start()
-                case "unread":
-                    select(.markUnread)
-                    if let peerId { ChatListRowItem.markAsUnread(context: context, peerId: peerId) }
-                case "read":
-                    select(.markRead)
-                    if let peerId { ChatListRowItem.markAsRead(context: context, peerId: peerId) }
+                case let action where action == "read" || action == "unread":
+                    let unread = action == "unread"
+                    select(unread ? .markUnread : .markRead)
+                    guard let peerId else { return }
+                    guard isDirect, let threadId else { return ChatListRowItem.setUnread(unread, context: context, peerIds: [peerId]) }
+                    _ = context.engine.messages.togglePeerUnreadMarkInteractively(peerId: peerId, threadId: threadId, setToValue: unread).start()
                 case "hidePromo":
                     if let peerId { mainChatList(context)?.hidePromoItem(peerId) }
                 case "archiveExpand":
@@ -1054,7 +1034,7 @@ public class ChatListRowItem: ChatListRow {
                     if let removeFilterId { applySearchPeerFolderClickUpdate(context: context, filterId: removeFilterId, isIncluded: true, stateSignal: folderStateSignal |> map { $0.map { ($0.0, $0.1.listed) } }) }
                 case "clearHistory":
                     select(.clearHistory)
-                    if let mainPeer = peer, let resolvedPeer { clearHistory(context: context, peer: resolvedPeer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll, useLoomCaption: true) }
+                    if let mainPeer = peer, let resolvedPeer { clearHistory(context: context, peer: EnginePeer(resolvedPeer), mainPeer: EnginePeer(mainPeer), canDeleteForAll: canDeleteForAll, useLoomCaption: true) }
                 case let action:
                     runCommon(action)
                 }
@@ -1154,7 +1134,7 @@ extension ChatListRowItem {
 }
 
 func chatListPinLimit(filter: ChatListFilter, group: EngineChatList.Group) -> PremiumLimitKind {
-    if case .filter = filter { return .pinInFolders(.group(filter.folderId)) }
+    if case .filter = filter { return .pinInFolders(filter.folderId) }
     if case .archive = group { return .pinInArchive }
     return .pin
 }

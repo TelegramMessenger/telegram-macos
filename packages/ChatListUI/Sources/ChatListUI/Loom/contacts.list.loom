@@ -25,9 +25,12 @@ state byName = false from settings.get("contacts.by_name")
 state directory = nil from contacts.directory(visible || !data.ready)
 state colors = [] from theme.components(["grayText", "accent"])
 state data = ["ready": false, "items": []]
-state minute = 0 from time.tick(60000, 0, data.now, visible && data.ready)
+state now = 0 from time.now(60000, visible && data.ready)
+state loaded = nil
+state shown = nil
 state location = nil from chats.location()
 state selection = ""
+state shownPeer = ""
 state pending = []
 state query = nil
 state cursor = ""
@@ -39,23 +42,35 @@ func contactName(peer) = people.readyTitle(peer)
 func contactRank(p) = p == nil ? 5 : p.status == "present" ? -p.timestamp :
     (["recently": 1, "lastWeek": 2, "lastMonth": 3][p.status] ?? 4)
 
+func contactKey(p) = str(contactRank(p.presence) + 20000000000) + ":" + str(2000000000000000000 + (parseInt(p.id) ?? 0))
+
 func contactsInOrder(items, names) {
     let peers = filter(items, p => p.isSelf != true)
     return names ? map(app.localizedOrder(map(peers, p => contactName(p)), true), i => peers[i])
-        : sortBy(sortBy(peers, p => parseInt(p.id)), p => contactRank(p.presence))
+        : sortBy(peers, p => contactKey(p))
 }
 
 func listed(contacts) = (query ?? "") == "" ? contacts :
     filter(contacts, c => contains(map(found.peers, "id"), c.id)) +
-    filter(found.peers, p => contains(["user", "bot"], p.kind) && p.isSelf != true && find(contacts, c => c.id == p.id) == nil)
+    map(filter(found.peers, p => contains(["user", "bot"], p.kind) && p.isSelf != true && find(contacts, c => c.id == p.id) == nil), p => [...p, "stranger": true])
 
 func showDirectory() {
-    if directory != nil && ((query ?? "") == "" || found.query == query) {
-        let rows = listed(contactsInOrder(directory.items, byName))
-        data = ["ready": true, "query": query, "items": rows, "now": directory.now, "timeDifference": directory.timeDifference]
-        if waitingForReturn && (count(rows) > 0 || found.complete) {
+    if directory != nil {
+        loaded = directory
+        directory = nil
+    }
+    if loaded != nil && ((query ?? "") == "" || found.query == query) {
+        let key = ["items": loaded.items, "byName": byName, "query": query, "found": (query ?? "") == "" ? [] : found.peers, "timeDifference": loaded.timeDifference]
+        if !data.ready || shown != key {
+            shown = key
+            let rows = listed(contactsInOrder(loaded.items, byName))
+            if !data.ready || data.query != query || data.items != rows || data.timeDifference != loaded.timeDifference {
+                data = ["ready": true, "query": query, "items": rows, "now": loaded.now, "timeDifference": loaded.timeDifference]
+            }
+        }
+        if waitingForReturn && (count(data.items) > 0 || found.complete) {
             waitingForReturn = false
-            if count(rows) > 0 { emit("moveSelection", 0, false) }
+            if count(data.items) > 0 { emit("moveSelection", 0, false) }
         }
     }
 }
@@ -69,7 +84,11 @@ func cancelSelection() {
 on willDisappear() { cancelSelection() }
 
 on change(slot) {
-    if slot == "directory" { showDirectory() }
+    if slot == "directory" && directory != nil {
+        loaded = directory
+        directory = nil
+        if visible || !data.ready { showDirectory() }
+    }
     if slot == "query" {
         cancelSelection()
         cursor = ""
@@ -77,9 +96,14 @@ on change(slot) {
     }
     if slot == "found" && found.query == query { showDirectory() }
     if slot == "location" && !location.thread {
-        if selection != (location.peer ?? "") { cancelSelection() }
-        selection = location.peer ?? ""
+        shownPeer = location.peer ?? ""
+        if selection != shownPeer { cancelSelection() }
+        selection = shownPeer
     }
+}
+
+on restoreChatSelection(id) {
+    if selection == id { selection = shownPeer }
 }
 
 on open(id) {
@@ -152,12 +176,10 @@ on validated(start, result) {
     }
 }
 
-func contactStatus(p) = dates.userStatus(p, data.now + minute * 60, data.timeDifference ?? 0)
-
-func stranger(p) = contains(map(found.peers, "id"), p.id) && find(directory.items, c => c.id == p.id) == nil
+func contactStatus(p) = dates.userStatus(p, now > 0 ? floor(now) : data.now, data.timeDifference ?? 0)
 
 func shownStatus(p) = p.kind == "bot" ? ["text": l10n("Presence.bot"), "online": false] :
-    p.presence == nil && stranger(p) ? ["text": (p.username ?? "") == "" ? "" : "@" + p.username, "online": false] : contactStatus(p.presence)
+    p.presence == nil && p.stranger == true ? ["text": (p.username ?? "") == "" ? "" : "@" + p.username, "online": false] : contactStatus(p.presence)
 
 component ContactRow(peer, divider) {
     let status = shownStatus(peer)
@@ -180,11 +202,13 @@ TrailingRuleScroll {
         }
     }
 }.fillHeight().onChange(of: byName) {
-    showDirectory()
-    if count(pending) > 0 && pending[0].id == nil {
-        time.cancelAwaits()
-        emit("validate", pending[0].start)
+    if visible || !data.ready {
+        showDirectory()
+        if count(pending) > 0 && pending[0].id == nil {
+            time.cancelAwaits()
+            emit("validate", pending[0].start)
+        }
     }
 }.onChange(of: visible) {
-    if !visible { cancelSelection() }
+    if !visible { cancelSelection() } else if directory != nil || loaded != nil { showDirectory() }
 }

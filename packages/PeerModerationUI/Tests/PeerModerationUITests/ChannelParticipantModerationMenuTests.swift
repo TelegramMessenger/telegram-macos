@@ -4,7 +4,6 @@ import Foundation
 import LoomCore
 import LoomUI
 import PlatformServices; import FoundationUtils; import Colors
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 @testable import PeerModerationUI
@@ -142,7 +141,7 @@ final class ChannelParticipantModerationMenuTests: ParticipantModerationTestCase
             subscriptions += 1
             return EmptyDisposable
         }
-        let cases: [(TelegramChannel, Peer, ChannelParticipant?)] = [(channel(), peer(), .creator(id: peer().id, adminInfo: nil, rank: nil)), (channel(), peer(), participant(admin: true)), (channel(), peer(), participant(7)), (channel(), peer(1), nil), (channel(rights: []), peer(), nil), (channel(broadcast: true), peer(), nil)]
+        let cases: [(TelegramChannel, EnginePeer, ChannelParticipant?)] = [(channel(), peer(), .creator(id: peer().id, adminInfo: nil, rank: nil)), (channel(), peer(), participant(admin: true)), (channel(), peer(), participant(7)), (channel(), peer(1), nil), (channel(rights: []), peer(), nil), (channel(broadcast: true), peer(), nil)]
         for (channel, member, participant) in cases {
             let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: member, participant: signal)
             XCTAssertTrue(authorization.items(channel: channel, participant: participant, restrict: {}, ban: {}).isEmpty)

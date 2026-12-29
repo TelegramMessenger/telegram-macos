@@ -8,7 +8,7 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
 
     private func makeRecorder() -> VoiceRecorder {
         try? FileManager.default.removeItem(atPath: path("voice"))
-        return VoiceRecorder(path: path("voice"), queue: .main, codec: codec, devices: devices, reportLevel: { self.levels.append($0) }, reportState: { self.states.append($0) })
+        return recorder("voice", devices: devices)
     }
 
     private var duration: Double {
@@ -109,5 +109,24 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
         recorder = nil
         XCTAssertNil(released)
         XCTAssertEqual(devices.opened.map(\.isStopped), [true])
+    }
+
+    func testAMissingMicrophoneIsNamedInsteadOfRecording() {
+        devices = HeadlessCaptureDevices()
+        makeRecorder().start()
+        XCTAssertEqual(states, [.interrupted(.microphone, duration: 0)])
+    }
+
+    func testADeniedPermissionIsNamedInsteadOfRecording() {
+        devices.isMicrophoneDenied = true
+        makeRecorder().start()
+        XCTAssertEqual(states, [.interrupted(.microphoneDenied, duration: 0)])
+    }
+
+    func testSoundThatArrivesWhilePausedIsDropped() {
+        let voice = makeRecorder()
+        voice.receive(.sound([UInt8](repeating: 1, count: 3840)))
+        XCTAssertEqual(states, [])
+        XCTAssertEqual(voice.takeData()?.duration, 0)
     }
 }

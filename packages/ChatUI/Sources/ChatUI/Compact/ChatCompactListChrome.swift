@@ -72,8 +72,8 @@ extension ChatCompactChrome {
             if message.forwardInfo != nil {
                 forwardShare = ChatCompactForward.canShare(message, incoming: incoming, interaction: interaction)
             }
-            if ChatHistoryReply.hasReference(message) {
-                reply = ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: false, hasBubble: false)
+            if ChatHistoryReply.hasReference(message.attributes) {
+                reply = ChatCompactReply(EngineMessage(message), entry: entry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: false, hasBubble: false)
             }
             return true
         }

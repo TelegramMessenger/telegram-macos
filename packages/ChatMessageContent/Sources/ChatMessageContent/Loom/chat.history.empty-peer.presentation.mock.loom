@@ -1,0 +1,3 @@
+scenario "marked" {
+    strings(["Chat.Empty.PaidMessage": "Every message to **%1$@** costs **%2$@ ⭐️**."])
+}

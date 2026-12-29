@@ -6,6 +6,7 @@ meta ready = "data"
 meta widthState = "screenWidth"
 requires account
 
+import account
 import navigate
 import selectColor
 import text
@@ -18,12 +19,15 @@ import "telegram:avatar"
 import counts from "telegram:counts"
 
 state screenWidth = 600
+state profileBox = nil
 state bar = ["title": "SelectColor.Apply", "enabled": false, "loading": false]
 state saving = false
 state buying = ""
 state buyControl = ""
 state offer = nil
 state buyCurrency = "stars"
+state stars = nil from account.stars()
+state ton = nil from account.ton()
 state data = [
     "ready": false,
     "source": "account",
@@ -54,19 +58,22 @@ state data = [
     "gifts": [],
     "resell": nil
 ] from selectColor.state()
+state iconLevel = nil from account.config("channel_bg_icon_level_min")
+state packLevel = nil from account.config("group_emoji_stickers_level_min")
+state profileIconLevel = nil from account.config(data.source + "_profile_bg_icon_level_min")
+state statusLevel = nil from account.config(data.source + "_emoji_status_level_min")
+state wallpaperLevel = nil from account.config(data.source + "_wallpaper_level_min")
+state customWallpaperLevel = nil from account.config(data.source + "_custom_wallpaper_level_min")
+state draft = nil
 state beforeGift = nil
 state unsaved = false from ui.unsaved(hasDraft())
 
 func previewSample() = [
-    "first": l10n("SelectColor.Message1"),
-    "second": l10n("SelectColor.Message2"),
-    "linkTitle": l10n("SelectColor.Message2.Preview.Title"),
-    "linkText": l10n("SelectColor.Message2.Preview.Text"),
-    "firstTime": 18 * 3600 + 18 * 60,
-    "secondTime": 18 * 3600 + 20 * 60,
-    "firstIncoming": false,
-    "secondIncoming": true,
-    "secondRepliesToFirst": true,
+    "messages": [
+        ["id": 0, "author": 0, "text": l10n("SelectColor.Message1"), "time": 18 * 3600 + 18 * 60, "incoming": false, "hidden": true, "group": 0],
+        ["id": 1, "author": 0, "text": l10n("SelectColor.Message2"), "time": 18 * 3600 + 20 * 60, "incoming": true, "replyTo": 0, "group": 0,
+         "webpage": ["type": "photo", "title": l10n("SelectColor.Message2.Preview.Title"), "text": l10n("SelectColor.Message2.Preview.Text")]]
+    ],
     "textInset": 28,
     "backdropPadding": 24
 ]
@@ -76,7 +83,8 @@ func buyWidth() = max(0, cardWidth() - 40)
 func stackedAppearance() = profileFieldLayout == 1 && (data.source == "group" || data.source == "channel")
 func swatchColumns(scope) = stackedAppearance() ? (scope == "name" ? 7 : 8) : max(1, floor((cardWidth() - 2 * (rowInset - 9)) / 45))
 func visibleGifts() = data.source != "account" ? []
-    : data.destination == "name" && (data.selectedCollectionId ?? -1) == -1 ? filter(data.gifts ?? [], g => g.nameColor != nil) : data.gifts ?? []
+    : (data.selectedCollectionId ?? -1) != -1 ? filter(data.gifts ?? [], g => g.listed != false)
+    : data.destination == "name" ? filter(data.gifts ?? [], g => g.nameColor != nil) : data.gifts ?? []
 func selectedGift() {
     let match = data.destination == "name" ? find(visibleGifts(), g => "collectible:" + g.gift == picks().nameColor) : find(visibleGifts(), g => g.file == picks().statusFile)
     return match == nil ? "" : match.gift
@@ -92,16 +100,40 @@ func profileSubtextColor() = data.profileCover == nil ? "listGray" : data.profil
 func statusShown(s) = s != nil && (s.verified || s.scam || s.fake || s.premium || s.emoji)
 func statusWidth(s) = statusShown(s) ? 20 + (s.scam || s.fake ? 20 : 0) + (s.verified && s.emoji ? 18 : 0) : 0
 func statusMedia(s) = statusShown(s) ? "selectColorStatus:" + (data.profileCover == nil ? "accent" : data.profileCover.ink) + ":" + s.key : ""
-func picks() = data.selection ?? [:]
+func picks() = draft != nil && draft.base == data.selection ? draft.selection : data.selection ?? [:]
+func choose(next) {
+    let status = next.status ?? ""
+    let previous = picks()
+    let statusFile = status == (previous.status ?? "") ? previous.statusFile
+        : startsWith(status, "emoji:") ? split(status, ":")[1]
+        : startsWith(status, "gift:") ? find(data.gifts ?? [], g => g.gift == split(status, ":")[1])?.file ?? beforeGift?.statusFile : nil
+    draft = ["base": data.selection, "selection": [...next, "statusFile": statusFile]]
+    bar = doneBar()
+    selectColor.select(next)
+}
 func wearsGift() = startsWith(picks().status ?? "", "gift:")
 func giftPicked() = (picks().nameGift ?? "") != "" || (picks().statusGift ?? "") != ""
 func pickedField(field) = (picks()[field] ?? "") != ((data.saved ?? [:])[field] ?? "")
 func selectedProfileSwatch() = wearsGift() ? "" : picks().profileColor ?? ""
-func buyPrice() = data.resell == nil || data.resell.owned ? "" : amountText(data.resell)
+func buyPrice() {
+    let price = data.resalePrices == nil ? data.resell : (picks().nameGift ?? "") == "" ? data.resalePrices.status : data.resalePrices.name
+    return price == nil || price.owned ? "" : amountText(price)
+}
 func badgeLevel(required) = required != nil && required > 0 && (data.boostLevel ?? 0) < required ? required : 0
 func colorLevel(levels, color) = (levels.colors ?? [:])[parseInt(color ?? "") == nil ? "0" : color] ?? 0
+func configuredLevel(value, fallback) = value != nil && value != str(value) && floor(value) == value && value >= -2147483648 && value <= 2147483647 ? value : fallback
+func minimumLevels() {
+    let group = data.source == "group"
+    return data.colorLevels == nil ? (data.boostLevels ?? [:])[data.source] ?? [:]
+        : data.source == "account" ? [:] : [
+            "colors": data.colorLevels[data.source], "nameIcon": group ? nil : configuredLevel(iconLevel, 4),
+            "emojiPack": group ? configuredLevel(packLevel, 9) : nil, "profileIcon": configuredLevel(profileIconLevel, 7),
+            "emojiStatus": configuredLevel(statusLevel, 8), "wallpaper": configuredLevel(wallpaperLevel, 9),
+            "customWallpaper": configuredLevel(customWallpaperLevel, group ? 9 : 10)
+        ]
+}
 func boostForSave() {
-    let levels = (data.boostLevels ?? [:])[data.source] ?? [:]
+    let levels = minimumLevels()
     let requirements = [
         ["reason": "wallpaper", "level": data.wallpaperKind == "emoticon" ? levels.wallpaper : levels.customWallpaper,
             "changed": data.wallpaperEdited && data.wallpaperKind != nil],
@@ -114,7 +146,7 @@ func boostForSave() {
     ]
     return find(requirements, r => r.changed && badgeLevel(r.level) > 0)
 }
-func profileGiftName(rev) = "selectColorProfileGift:\(rev):0.5:90:120:0.5:0.5"
+func profileGiftName(b, width, height) = b == nil ? "" : "uniqueGiftBackdrop:" + hex(b.center) + "," + hex(b.edge) + "," + hex(b.pattern) + "," + b.patternId + ",,p," + str(width / 2) + ",90,120," + str(height) + ",0.5,0.5"
 func iconMedia(id, tint) = (id ?? "") == "" ? "" : "selectColorIcon:\(id):\(tint):25"
 func patternMedia(cover, pattern) = "selectColorPattern:" + (cover != nil ? "cover" : "plain") + ":" + pattern + ":text@0.3:90:90"
 func noGiftsText() = data.destination == "all" ? l10n("SelectColor.NoGifts") : (data.destination == "profile" ? l10n("SelectColor.NoGifts.Profile") : l10n("SelectColor.NoGifts.Name"))
@@ -126,7 +158,7 @@ func doneBar() = ["title": "SelectColor.Apply", "enabled": !saving && buying == 
 func filteredCollections() {
     let base = [["id": "-1", "title": l10n("SelectColor.MyGifts"), "icon": "", "tab": -1]]
     let list = data.collections ?? []
-    let visible = data.destination == "name" ? filter(list, c => c.peerColorAvailable ?? false) : list
+    let visible = filter(list, c => c.title != nil && (data.destination != "name" || (c.peerColorAvailable ?? false)))
     return base + map(visible, c => ["id": "\(c.tab)", "title": c.title, "icon": "selectColorCollectionIcon:\(c.fileId)", "tab": c.tab])
 }
 
@@ -137,6 +169,7 @@ func selectedCollectionIndex(cols) {
 
 on change(name) {
     if name == "data" {
+        draft = nil
         bar = doneBar()
     }
 }
@@ -201,8 +234,9 @@ async func prepareBuy(control) {
         let answer = await ui.ask(buyAsk(loaded, buyCurrency))
         offer = nil
         if answer.ok {
-            let confirmed = await selectColor.confirmBuy(buyCurrency)
-            if confirmed { await payConfirmed() }
+            let topUp = topUp(loaded, buyCurrency, stars, ton)
+            if topUp != nil { ui.open(topUp.screen, topUp.args, "modal") }
+            else if await selectColor.confirmBuy(buyCurrency) { await payConfirmed() }
         }
     }
 }
@@ -244,39 +278,51 @@ async func payConfirmed() {
 }
 
 on gift(key) {
-    let g = find(data.gifts ?? [], x => x.id == key || x.key == key)
+    let g = find(visibleGifts(), x => x.id == key || x.key == key)
     if g != nil && data.destination == "name" && g.nameColor != nil {
         if !giftPicked() { beforeGift = picks() }
-        selectColor.select([...picks(), "nameColor": g.nameColor, "nameGift": g.gift])
+        choose([...picks(), "nameColor": g.nameColor, "nameGift": g.gift])
     } else if g != nil && data.destination != "name" && g.cover != nil {
         if !giftPicked() { beforeGift = picks() }
-        selectColor.select([...picks(), "status": "gift:" + g.gift, "statusGift": g.gift, "profileColor": g.cover.color, "profileIcon": g.cover.icon])
+        choose([...picks(), "status": "gift:" + g.gift, "statusGift": g.gift, "profileColor": g.cover.color, "profileIcon": g.cover.icon])
     }
 }
 
 on pick(id, scope) {
     if scope == "name" {
-        selectColor.select([...picks(), "nameColor": id, "nameGift": ""])
+        choose([...picks(), "nameColor": id, "nameGift": ""])
     } else if wearsGift() {
-        selectColor.select([...picks(), "profileColor": id, "status": "", "statusGift": ""])
+        choose([...picks(), "profileColor": id, "status": "", "statusGift": ""])
     } else {
-        selectColor.select([...picks(), "profileColor": id])
+        choose([...picks(), "profileColor": id])
+    }
+}
+
+on pickedEmoji(scope, file, mime) {
+    let icon = startsWith(mime, "bundle") ? "" : file
+    if scope == "status" {
+        choose([...picks(), "status": icon == "" ? "" : "emoji:" + icon, "statusGift": ""])
+    } else if scope == "name" {
+        choose([...picks(), "nameIcon": icon])
+    } else if scope == "profile" {
+        choose([...picks(), "profileIcon": icon])
     }
 }
 
 on resetPick(scope) {
     if scope == "name" {
-        selectColor.select([...picks(), "nameColor": data.peerNameColor, "nameIcon": "", "nameGift": ""])
+        choose([...picks(), "nameColor": data.peerNameColor, "nameIcon": "", "nameGift": ""])
     } else {
-        selectColor.select([...picks(), "profileColor": "", "profileIcon": "", "status": wearsGift() ? "" : picks().status, "statusGift": ""])
+        choose([...picks(), "profileColor": "", "profileIcon": "", "status": wearsGift() ? "" : picks().status, "statusGift": ""])
     }
 }
 
 on openCollection(tab) {
+    if !any(filteredCollections(), c => c.tab == tab) { return }
     if tab != (data.selectedCollectionId ?? -1) && giftPicked() {
         let before = beforeGift ?? picks()
+        choose([...picks(), "nameColor": before.nameColor, "profileColor": before.profileColor, "profileIcon": before.profileIcon, "status": before.status, "nameGift": "", "statusGift": ""])
         beforeGift = nil
-        selectColor.select([...picks(), "nameColor": before.nameColor, "profileColor": before.profileColor, "profileIcon": before.profileIcon, "status": before.status, "nameGift": "", "statusGift": ""])
     }
     selectColor.selectCollection(tab)
 }
@@ -363,12 +409,12 @@ component ProfilePreview() {
     let status = statusMedia(data.profileStatus)
     ZStack(alignment: .top) {
         if wearsGift() {
-            Picture(name: profileGiftName(data.rev ?? 0)).frame(height: 240).fillWidth()
+            Picture(name: profileGiftName(data.giftBackdrop, profileBox?.width ?? cardWidth(), profileBox?.height ?? 240)).frame(height: 240).fillWidth()
         } else {
             ProfileCover(cover: data.profileCover, pattern: (picks().profileIcon ?? "") == "" ? nil : picks().profileIcon)
         }
         ProfilePreviewIdentity(avatar: avatarLetters(data.profileAvatar ?? "", 18), title: peerTitle(data.peer), status: profileStatusText(), titleColor: profileTextColor(), statusColor: profileSubtextColor(), maxWidth: nameMax, statusMedia: status, statusWidth: statusWidth(data.profileStatus))
-    }.frame(height: 240).fillWidth().accessibility(peerTitle(data.peer), role: "staticText", value: profileStatusText()).id("preview_profile")
+    }.frame(height: 240).fillWidth().geometry($profileBox).accessibility(peerTitle(data.peer), role: "staticText", value: profileStatusText()).id("preview_profile")
 }
 
 component IconRow(id, title, badge, icon, anchorId, scope) {
@@ -407,7 +453,7 @@ ZStack(alignment: .bottom) {
         ScrollView {
             SettingsColumn {
                 if data.ready ?? false {
-                    let mins = (data.boostLevels ?? [:])[data.source] ?? [:]
+                    let mins = minimumLevels()
                     let nameIconBadge = badgeLevel(mins.nameIcon)
                     let profileIconBadge = badgeLevel(mins.profileIcon)
                     let wallpaperBadge = badgeLevel(mins.wallpaper)

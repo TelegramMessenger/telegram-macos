@@ -1,5 +1,6 @@
 @testable import InputDataUI
 import LoomCore
+import LoomSignalBridge
 import LoomUI
 import PlatformServices
 @testable import TelegramStart
@@ -19,6 +20,28 @@ final class WindowInputTests: XCTestCase {
             input.follow(kind, kind == .secondaryDown ? press : DesktopInputEvent(typeMask: 0, location: .zero))
             return input.currentEvent === press
         }, [true, true, true, false])
+    }
+
+    func testAMonitorThatPassesAnEventToAnotherWindowHearsItOnce() {
+        let usual = Platform.current, size = CGSize(width: 100, height: 100)
+        Platform.install(Platform.headless(input: WindowInput.start()))
+        defer { Platform.install(usual) }
+        let pressed = PortableWindow(size: size), other = PortableWindow(size: size)
+        var heard = 0, passed = 0
+        other.set(.mouseDown, with: self, priority: .low) { _ in
+            passed += 1
+            return .invoked
+        }
+        let monitor = Platform.current.input.monitorLocal(mask: PlatformEventKind.mouseDown.mask) { event in
+            heard += 1
+            if heard < 5 { other.sendEvent(event) }
+            return event
+        }
+        defer { monitor?.cancel() }
+        for presses in 1 ... 2 {
+            pressed.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.mouseDown.mask, kind: .mouseDown, hostWindow: pressed, clickCount: 1, location: CGPoint(x: 50, y: 50)))
+            XCTAssertEqual([heard, passed], [presses, presses])
+        }
     }
 
     func testAPageWithoutItsClassIsReportedAndDoesNotOpen() throws {

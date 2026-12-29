@@ -35,7 +35,7 @@ component ComposerActionChip(key, c, chip) {
             }
         }
             .frame(width: chip.w, height: chip.h)
-            .keyframes(opacity: chip.running ? [1, 0.45] : [1, 1], duration: 0.7, repeat: true, autoreverse: true, curve: "linear")
+            .keyframes(opacity: chip.running ? [1, 0.45] : [], duration: 0.7, repeat: true, autoreverse: true, curve: "linear")
             .id(idp + "chip.pulse." + chip.id)
     }
         .frame(width: chip.w, height: chip.h)

@@ -1,10 +1,18 @@
 import AccountTestSupport
+import ChatCore
+import ColorPalette
+import InputTextView
+import InputView
+import InstantPageRendering
 import LoomCompiler
 import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
+import PlatformTestSupport
 import StoryRules
+import TelegramCore
+import TelegramTheme
 import UITestSupport
 import LoomSignalBridge
 import XCTest
@@ -100,6 +108,42 @@ final class StoryCreationActionsTests: XCTestCase {
         }
     }
 
+    private final class Context: TestAccountContext {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        private lazy var offline = try! OfflineAccount.open(at: folder.path).account
+        override var account: Account { offline }
+    }
+
+    func testCaptionsCanBeReadOnTheDarkGroundOfAStoryInEveryTheme() throws {
+        func fields(in view: LoomPlatformView) -> [ChatInputTextView] { view.subviews.flatMap { [$0].compactMap(ChatInputTextView.owner(of:)) + fields(in: $0) } }
+        let helpers = HeadlessIsolatedHelpers(), platform = Platform.current, context = Context()
+        Hosts.prepare()
+        helpers.handle("CodeHighlightService") { _, answer in answer(.reply(Data([0, 0, 0, 0, 3, 0, 0, 0, 25, 0, 0, 0]))) }
+        Platform.install(Platform.headless(isolatedHelpers: helpers))
+        defer {
+            Platform.install(platform)
+            TestTheme.install()
+            try? FileManager.default.removeItem(at: context.folder)
+        }
+        let entities = [MessageTextEntity(range: 0 ..< 4, type: .BlockQuote(isCollapsed: false)), MessageTextEntity(range: 5 ..< 10, type: .Pre(language: "swift"))], colored = expectation(description: "code")
+        CodeSyntax.syntax(code: "let a", language: "swift", theme: SyntaxterTheme(colors: [:])) { _ in colored.fulfill() }
+        wait(for: [colored], timeout: 10)
+        let document = try Document(data: LoomCompiler.compile("Media(\"storyCreation:caption\").frame(width: 300, height: 60)").encoded())
+        for palette in [dayClassicPalette, whitePalette, nightAccentPalette, systemPalette, darkPalette, monochromePalette, monochromeDarkPalette] {
+            TestTheme.install(palette)
+            let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 300, height: 60), media: StoryCreationSurface.make(context: nil).media)
+            view.updateNow()
+            let field = try XCTUnwrap(fields(in: view).first)
+            XCTAssertLessThan(field.inputView.selectionColor.lightness, 0.7, palette.name)
+            XCTAssertTrue(field.theme.fontSize == 14 && field.theme.grayTextColor == PlatformColor.white.withAlphaComponent(0.72), palette.name)
+            let comment = GroupCallMessagesContext.Message(id: .init(space: .remote, id: 1), stableId: 1, isIncoming: true, author: nil, isFromAdmin: false, text: "told\nlet a", entities: entities, date: 0, lifetime: 10, paidStars: nil)
+            for spans in [StoryChromeView.captionValue(text: comment.text, entities: entities, context: context, anchor: nil, arguments: nil), StoryStreamRowFactory(context: context, registry: LoomHostText(limit: 8), images: StoryStreamImages(context: context)).makeRow(comment, id: "1", position: nil).copyText] {
+                let caption = LoomCaptionContent(spans.captionSpans()), inks = (caption.runs.compactMap(\.ink) + caption.blockData.map(\.colors.main)).map { PlatformColor($0) }
+                XCTAssertTrue(inks.count > 4 && inks.allSatisfy { $0.lightness > 0.35 }, "\(palette.name) \(inks.map(\.hexString))")
+            }
+        }
+    }
+
     func testThePageHearsHowManyPhotosWereChosenAndHowManyFit() throws {
         let panels = StandInPanels(), photos = (1...11).map { URL(fileURLWithPath: "/\($0).jpg") }
         (panels.answer, panels.others) = (photos[0], Array(photos[1...]))
@@ -123,5 +167,14 @@ final class StoryCreationActionsTests: XCTestCase {
         let area: Value = ["id": "area", "kind": "reaction", "x": 100, "y": 200, "w": 100, "h": 40, "rotation": 45, "flipped": true, "dark": false, "count": 0, "sticker": ""]
         let host = LoomLayerHost(document: try Document(data: LoomScreenBuild.binary(at: url, profile: .telegram)), initialState: ["areas": ["items": [area]]], size: CGSize(width: 360, height: 640))
         XCTAssertEqual([246, 190].map { host.element(at: CGPoint(x: 176, y: $0), where: { $0.style.id == "area.cover" }) != nil }, [true, false])
+    }
+
+    func testAFilmInANewStoryTakesTheCompositionPlayerNotTheOneForFiles() {
+        Hosts.prepare(); TestTheme.once
+        let usual = Platform.current, films = StandInFilms()
+        Platform.install(Platform.headless(films: films))
+        defer { Platform.install(usual) }
+        _ = StoryCreationSurface.make(context: nil)
+        XCTAssertEqual(films.players.map { $0 === films.composed }, [true], "the film went to the player that knows only files")
     }
 }

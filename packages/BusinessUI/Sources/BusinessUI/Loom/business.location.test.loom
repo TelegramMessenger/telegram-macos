@@ -112,6 +112,28 @@ test "a pin without an address asks for the address" {
     expectCall("business.setLocation", count: 0)
 }
 
+test "a save with no answer gives Done back and can be retried" {
+    scenario("saveTimeout")
+    set(address: "123 Sample Street")
+    handle("edited")
+    expect(changed)
+    handle("done")
+    advance(29999)
+    expect(saving.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving.loading && changed && address == "123 Sample Street")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    advance(1)
+    expectCall("business.setLocation", count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
 test "the page waits for the server and keeps a refused change" {
     scenario("refused")
     set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil], address: "Tashkent")

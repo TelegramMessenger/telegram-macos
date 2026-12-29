@@ -4,7 +4,7 @@ import InputDataUI
 import Localization
 import LoomCore
 import FoundationUtils
-import LoomTelegram
+import LoomTelegram; import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import Postbox
@@ -45,7 +45,7 @@ private enum PickerItem {
     case botRequestEmpty(Value, create: () -> Void)
 }
 
-final class PeerPickerSession: LoomBoundLibrary {
+final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol
     let source: PeerPickerSource
     let limit: Int32
@@ -58,11 +58,8 @@ final class PeerPickerSession: LoomBoundLibrary {
     private var actions: [String: () -> Void] = [:]
     private var peerAction: ((PeerId, Int) -> Void)?
     private var revision = 0
-    private let entriesDisposable = MetaDisposable()
-    private let confirmDisposable = MetaDisposable()
-    private let menuDisposable = MetaDisposable()
-    private let loadDisposable = MetaDisposable()
-    private let adminsDisposable = MetaDisposable()
+    private let entriesDisposable = MetaDisposable(), confirmDisposable = MetaDisposable(), menuDisposable = MetaDisposable()
+    private let loadDisposable = MetaDisposable(), adminsDisposable = MetaDisposable()
     private weak var screen: LoomScreenController?
 
     private let picked: (([PeerId]) -> Void)?, closed: (() -> Void)?, isGroupCreation: Bool
@@ -93,6 +90,13 @@ final class PeerPickerSession: LoomBoundLibrary {
 
     func finish(_ result: Value) { if let picked, let ids = Self.peerIds(from: result) { picked(ids) } }
     func close() { closed?() }
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .cachePeers(inputIds) = write.fields else { return false }
+        let cached = cachedPeers.with { $0 }
+        let peers = inputIds.compactMap { backend.peerId($0.text).flatMap { cached[$0] } }.filter { $0 is TelegramUser || $0 is TelegramGroup || $0 is TelegramChannel || $0 is TelegramSecretChat || $0 is TelegramCommunity }
+        if peers.isEmpty { call.reply(.null) } else { backend.complete(call, backend.engine.loomCachePickerPeers(peers)) }
+        return true
+    }
 
     deinit {
         entriesDisposable.dispose()
@@ -157,7 +161,7 @@ final class PeerPickerSession: LoomBoundLibrary {
                 let q = showsStrangers ? req : ""
                 let filtered = items.filter { item in
                     guard case let .peer(peer, _, _, _, _, _) = item else { return true }
-                    return vis.allowsActivity(from: peer.id) || vis.showsAsStranger(peer, query: q)
+                    return vis.allowsActivity(from: peer.id) || vis.showsAsStranger(peer.id, addressName: peer.addressName, query: q)
                 }
                 return (self?.encodeItems(filtered, query: req, updated: updated) ?? .null, updated)
             }
@@ -476,7 +480,7 @@ final class PeerPickerSession: LoomBoundLibrary {
 public enum LoomPeerPicker {
     public static func close(in window: PlatformWindow) {
         for case let modal as LoomScreenModal in LoomModals.controllers(in: window) where modal.screen.screenId == "app.peer_picker" {
-            modal.close()
+            modal.closeDirectly()
         }
     }
 

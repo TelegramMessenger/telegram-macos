@@ -16,6 +16,19 @@ test "taps reach the same calls" {
     expectEvent("toggle", count: 0)
 }
 
+test "the account itself is not offered as an exception" {
+    set(me: ["id": "1"], settings: ["ready": true, "loaded": true, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "muteUntil": 0, "mute": "unmuted", "tone": "default", "previews": "default"]], "automatic": []])
+    tap("addException")
+    expectCall("ui.pickPeer", args: ["exceptionPicked", "Add an Exception", ["contacts", "remote", "bots"], ["101", "1"]], count: 1)
+    handle("open", args: ["deleteAll"])
+    expectCall("ui.confirm", count: 1)
+    handle("deleteAll")
+    expectCall("notifications.removeExceptions", args: ["privateChats", ["101"]], count: 1)
+    set(stories: true, category: "stories", settings: [...settings, "category": "stories", "exceptions": []])
+    tap("addException")
+    expectCall("ui.pickPeer", args: ["exceptionPicked", "Add an Exception", ["contacts", "remote"], ["1"]], count: 1)
+}
+
 test "the bar title names the category" {
     set(settings: ["ready": true, "loaded": true, "category": "channels", "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "exceptions": [], "automatic": []])
     handle("change", args: ["settings"])
@@ -33,6 +46,8 @@ test "a saved story sound replaces the suggestion and participates in Delete All
     expect(suggested("1") && rows()[1].automatic)
     set(settings: [...settings, "automatic": []])
     expect(count(rows()) == 1 && exceptionIds() == ["1"])
+    handle("open", args: ["deleteAll"])
+    expectCall("ui.confirm", count: 1)
     handle("deleteAll")
     expectCall("notifications.removeExceptions", args: ["stories", ["1"]])
 }
@@ -49,6 +64,21 @@ test "stories suggest the first five recent peers" {
 test "the sound row names the saved tone inherited from this device" {
     set(stories: true, appSounds: ["cloud": [["id": "cloud.7", "fileName": "Night.m4a", "voice": false]]], settings: ["ready": true, "loaded": true, "enabled": true, "storyMute": "default", "hideSender": "default", "tone": "default", "appTone": "cloud.7", "defaultCloud": "", "file": nil, "exceptions": [], "automatic": []])
     expect(element("sound").text == "Sound Default (Night)")
+}
+
+test "Delete All excludes exceptions received after the question opened" {
+    set(settings: [...settings, "category": "privateChats", "loaded": false, "exceptions": [
+        ["id": "1", "kind": "user", "title": "Ada", "mute": "default", "tone": "default", "previews": "hide"]]])
+    tap("deleteAll")
+    expectCall("ui.confirm", count: 1)
+    expectCall("notifications.removeExceptions", count: 0)
+    set(settings: [...settings, "loaded": true, "exceptions": settings.exceptions + [
+        ["id": "2", "kind": "user", "title": "Bo", "mute": "unmuted", "tone": "default", "previews": "default"]]])
+    expect(exceptionIds() == ["1", "2"])
+    handle("deleteAll")
+    expectCall("notifications.removeExceptions", args: ["privateChats", ["1"]], count: 1)
+    handle("deleteAll")
+    expectCall("notifications.removeExceptions", count: 1)
 }
 
 test "Delete All includes chats with only a message preview override" {
@@ -76,4 +106,27 @@ test "Desktop Sound starts with Default when the category was silent on entry" {
     set(category: "groupChats", settings: [...settings, "enabled": true, "tone": "none"])
     handle("toggle", args: ["audible"])
     expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "default"], count: separateSound() ? 1 : 0)
+}
+
+test "message exceptions sort by the displayed peer name including phone and group fallbacks" {
+    set(settings: ["category": "privateChats", "exceptions": [
+        ["kind": "user", "id": "1", "user": ["firstName": "zoe"], "mute": "unmuted"],
+        ["kind": "user", "id": "2", "user": ["firstName": "", "lastName": "", "phone": "123"], "mute": "muted"],
+        ["kind": "user", "id": "3", "user": ["firstName": "Ada", "lastName": "Smith"], "mute": "unmuted"],
+        ["kind": "legacyGroup", "id": "4", "title": "Group", "mute": "unmuted"]]])
+    expect(count(rows()) == 3 && rows()[0].id == "2" && rows()[1].id == "3" && rows()[2].id == "1")
+    expect(peerTitle(rows()[0]) == "123" && peerTitle(rows()[1]) == "Ada Smith")
+    set(settings: [...settings, "category": "groupChats"])
+    expect(count(rows()) == 1 && peerTitle(rows()[0]) == "Group")
+    set(stories: true, settings: ["category": "stories", "loaded": true, "storyMute": "default", "exceptions": [],
+        "automatic": [["id": "4", "user": ["firstName": "", "lastName": "Lee"]], ["id": "5", "user": ["firstName": "Ada", "lastName": ""]]]])
+    expect(peerTitle(rows()[0]) == "Lee" && peerTitle(rows()[1]) == "Ada")
+}
+
+test "category sound picks from its own current files before the separate picker loads" {
+    set(settings: ["tone": "cloud.8", "cloud": [["id": "cloud.8", "fileName": "Raindrop.mp3"]],
+        "appTone": "cloud.8", "defaultCloud": "cloud.0"])
+    expect(soundTitle() == "Raindrop")
+    set(settings: [...settings, "tone": "default"])
+    expect(soundTitle() == "Default (Raindrop)")
 }

@@ -1,12 +1,15 @@
 import AccountTestSupport
 import ChatModeTypes
+import ColorPalette
+import Colors
 import InputDataUI
 import LoomCore; import LoomUI
 import NetworkPrimitives
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramTheme
+import ThemeSettings
 import UITestSupport
 import XCTest
 @testable import GalleryUI
@@ -19,7 +22,7 @@ extension XCTestCase {
     }
 
     func image(_ id: Int64) -> TelegramMediaImage {
-        TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1, size: 4), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1, size: 4), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 }
 
@@ -35,15 +38,15 @@ private final class PhotoServer: OfflineServer {
 }
 
 final class GalleryEntryTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
     private lazy var user = TelegramUser(id: peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
-    private func message(_ id: Int32, peerId: PeerId? = nil) -> Message {
-        Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId ?? self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: id, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [image(1)], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func message(_ id: Int32, peerId: EnginePeer.Id? = nil) -> EngineRawMessage {
+        EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peerId ?? self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: id, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [image(1)], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func instant(_ index: Int, namespace: Int32 = Namespaces.Media.CloudWebpage) -> GalleryInstantMedia {
-        let page = TelegramMediaWebpage(webpageId: MediaId(namespace: namespace, id: 5), content: .Pending(0, nil))
+        let page = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: namespace, id: 5), content: .Pending(0, nil))
         return GalleryInstantMedia(index: index, media: image(1), webpage: page)
     }
 
@@ -84,7 +87,7 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testSaveControlFactsUseTheSaveProtectionRule() {
-        let secret = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7))
+        let secret = EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7))
         for (parent, expected) in [(message(1), false), (message(2, peerId: secret), true)] {
             guard case let .record(facts) = GalleryControls.entryFacts(.instantMedia(instant(0), parent), cachedData: nil) else { return XCTFail() }
             XCTAssertEqual(facts["protected"]?.isTruthy, expected)
@@ -123,8 +126,22 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(GPreviewValue.image(image, nil).size, image.size)
     }
 
+    func testACaptionCanBeReadOnItsDarkGroundInEveryTheme() {
+        let shown = theme, types: [MessageTextEntityType] = [.Code, .FormattedDate(format: nil, date: 1), .BlockQuote(isCollapsed: false), .Pre(language: nil)]
+        defer { telegramUpdateTheme(shown, animated: false) }
+        let entities = types.enumerated().map { MessageTextEntity(range: $0 * 5 ..< $0 * 5 + 4, type: $1) }
+        let message = message(1).withUpdatedText("code date\ntold\nlet a").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
+        for palette in [dayClassicPalette, whitePalette, nightAccentPalette, systemPalette, monochromePalette, monochromeDarkPalette] {
+            telegramUpdateTheme(generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper()), animated: false)
+            let item = MGalleryItem(TestAccountContext(), .media(image(1), 0, message), CGSize(width: 600, height: 400))
+            let inks = item.caption?.sections.flatMap { $0.content.runs.compactMap(\.ink) + $0.content.blockData.map(\.colors.main) } ?? []
+            XCTAssertGreaterThanOrEqual(inks.count, 6)
+            XCTAssertEqual(inks.filter { PlatformColor($0).lightness < 0.35 }, [], palette.name)
+        }
+    }
+
     func testOnlyTheOriginalPreviewReusesRecognitionGeometry() {
-        let id = MediaId(namespace: Namespaces.Media.CloudImage, id: 7)
+        let id = EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 7)
         let preview = LoomImage(size: CGSize(width: 13, height: 17))
         XCTAssertEqual(GPreviewValue.image(preview, nil).recognitionCacheId(for: id), id)
         XCTAssertNil(GPreviewValue.image(preview, .right).recognitionCacheId(for: id))
@@ -134,7 +151,7 @@ final class GalleryEntryTests: XCTestCase {
 
     func testPortraitAndLandscapeVideosOfferTheirQualitiesForDownload() {
         func file(_ id: Int64, _ mimeType: String, _ attributes: [TelegramMediaFileAttribute], alternatives: [TelegramMediaFile] = []) -> TelegramMediaFile {
-            TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: 1024, attributes: attributes, alternativeRepresentations: alternatives)
+            TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: 1024, attributes: attributes, alternativeRepresentations: alternatives)
         }
         func downloads(_ sizes: [PixelDimensions]) -> [[Int64]] {
             let alternatives = sizes.enumerated().flatMap { index, size -> [TelegramMediaFile] in
@@ -152,7 +169,7 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testCopyProtectedPrivateChatAndCreatorGroupsRestrictShareAndProtection() {
-        let userMessage = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: [image(1)], peers: SimpleDictionary([peerId: user]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let userMessage = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: [image(1)], peers: EngineSimpleDictionary([peerId: user]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let userEntry = GalleryEntry.media(image(1), 0, userMessage)
         XCTAssertTrue(userEntry.canShare(cachedData: nil))
         XCTAssertFalse(userEntry.isProtected(cachedData: nil))
@@ -162,9 +179,9 @@ final class GalleryEntryTests: XCTestCase {
             XCTAssertTrue(userEntry.isProtected(cachedData: locked))
         }
 
-        let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9))
+        let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9))
         let group = TelegramGroup(id: groupId, title: "Group", photo: [], participantCount: 2, role: .creator(rank: nil), membership: .Member, flags: [.copyProtectionEnabled], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
-        let groupMessage = Message(stableId: 2, stableVersion: 0, id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 2, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: [image(2)], peers: SimpleDictionary([groupId: group]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let groupMessage = EngineRawMessage(stableId: 2, stableVersion: 0, id: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 2, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: [image(2)], peers: EngineSimpleDictionary([groupId: group]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let groupEntry = GalleryEntry.media(image(2), 0, groupMessage)
         XCTAssertEqual(groupEntry.interfaceState?.0, user.id)
         XCTAssertEqual(groupEntry.interfaceState?.1, TimeInterval(groupMessage.timestamp))
@@ -200,7 +217,11 @@ final class GalleryEntryTests: XCTestCase {
         }
         XCTAssertEqual(shown([0], selected: 0), 0)
         XCTAssertEqual(shown([0, 1, 2], selected: 1), 1)
+        var ends: [Bool] = []
+        gallery.pager.boundaryReached = { ends.append($0) }
+        for turn in [gallery.pager.prev, gallery.pager.prev, gallery.pager.next, gallery.pager.next] { turn() }
         gallery.pager.next()
+        XCTAssertEqual(ends, [true, false])
         XCTAssertEqual(shown([0, 1, 2], selected: 1), 2)
         XCTAssertEqual(shown([0, 2], selected: 0), 2)
         XCTAssertEqual(shown([0], selected: 0), 0)

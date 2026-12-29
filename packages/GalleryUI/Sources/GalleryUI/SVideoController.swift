@@ -315,17 +315,12 @@ public final class SVideoController {
         }, with: self, for: .T, priority: .supreme, modifierFlags: [.command])
         #endif
 
-        SVideoController.setPlaybackKeyHandlers(on: window, with: self) { [weak self] forward in
-            self?.stepFrame(forward: forward)
-        }
-    }
-
-    static func setPlaybackKeyHandlers(on window: HandlerWindow, with owner: AnyObject, stepFrame: @escaping (Bool) -> Void) {
         for (key, forward) in [(KeyboardKey.Comma, false), (.Period, true)] {
-            window.setGalleryKeyHandler({ _ in
-                stepFrame(forward)
-                return .invoked
-            }, with: owner, for: key, priority: .modal)
+            window.setGalleryKeyHandler({ [weak self] _ in self?.stepFrame(forward: forward); return .invoked }, with: self, for: key, priority: .modal)
+        }
+        guard !isControlsLimited else { return }
+        for (key, step) in [(KeyboardKey.Minus, -1), (.Equal, 1)] {
+            window.setGalleryKeyHandler({ [weak self] _ in self?.sendControls("stepRate", .int(step)); return .invoked }, with: self, for: key, priority: .modal, modifierFlags: [.command, .option])
         }
     }
 
@@ -414,7 +409,8 @@ public final class SVideoController {
         let duration = Double(reference.media.duration ?? 0)
         statusDisposable.set((playerStatus.get() |> deliverOnMainQueue).start(next: { [weak self] status in
             guard let self else { return }
-            let status = status.duration == 0 ? status.withUpdatedDuration(duration) : status
+            var status = status
+            if status.duration == 0 { status.duration = duration }
             displayAwake.hold(status.isPlayRequested)
             view.status = status
             if mediaControlsActive { mediaControls.setupNowPlaying(videoTitle: L.chat.listVideo, status: status) }
@@ -459,7 +455,7 @@ public final class SVideoController {
         }, volume: { [weak self] value in
             self?.mediaPlayer.setVolume(value)
             FastSettings.setVolumeRate(value)
-            self?.view.status = self?.view.status?.withUpdatedVolume(value)
+            self?.view.status?.volume = value
         }, toggleFullScreen: { [weak self] in self?.toggleFullScreen() },
            togglePictureInPicture: { [weak self] in self?.togglePictureInPicture() },
            setBaseRate: { [weak self] in self?.setBaseRate($0) },
@@ -493,7 +489,7 @@ public final class SVideoController {
 
     public func togglePictureInPicture() {
         guard let function = togglePictureInPictureImpl else { return }
-        let panel = pictureInPicture ? nil : Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: "")
+        let panel = pictureInPicture ? nil : Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: localizedString("VoiceOver.Common.PictureInPicture"))
         guard pictureInPicture || panel != nil else { return }
         if fullScreenRestoreState != nil { toggleFullScreen() }
         pictureInPicture.toggle()

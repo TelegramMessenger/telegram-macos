@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
+from zipfile import ZipFile
 
 sys.dont_write_bytecode = True
 from corpus import cases, features, samples
@@ -19,11 +20,33 @@ EXE = ".exe" if os.name == "nt" else ""
 GOLDEN = HERE / "tests" / "swift.txt"
 
 
+def swift_packages(work):
+    revision = "a12b576316b31f77e4b8670e3c0385fdd161de5f"
+    sources = [
+        "BoundedInflate/Sources/BoundedInflate", "BoundedInflate/Sources/ContentDigest", "BoundedInflate/Sources/PictureCompression",
+        "DocumentXPC/Sources/DocumentPDF", "DocumentXPC/Sources/DocumentIcons/PortableSVG.swift",
+        "PlatformServices/Sources/PathRaster", "Svg/Sources/Svg/SvgFont.swift",
+        *(f"PlatformServices/Sources/PlatformServices/OpenType{name}.swift" for name in ("Font", "FormulaFont", "Outlines")),
+    ]
+    archive = work / "swift.zip"
+    try:
+        subprocess.run(["git", "archive", "--format=zip", "--output", archive, f"{revision}:packages", *sources], cwd=ROOT, check=True)
+    except subprocess.CalledProcessError:
+        if subprocess.run(["git", "cat-file", "-e", revision], cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0:
+            raise
+        raise SystemExit(f"The PDF Swift comparison needs Git history through {revision}. Fetch the full loom history and retry.") from None
+    folder = work / "swift"
+    with ZipFile(archive) as files:
+        files.extractall(folder)
+    return folder
+
+
 def swift_program(work):
     (work / "main.swift").write_text(SWIFT, encoding="utf-8")
-    pdf = ROOT / "packages/DocumentXPC/Sources/DocumentPDF"
-    shared = ROOT / "packages/BoundedInflate/Sources"
-    path = ROOT / "packages/PlatformServices/Sources/PathRaster"
+    packages = swift_packages(work)
+    pdf = packages / "DocumentXPC/Sources/DocumentPDF"
+    shared = packages / "BoundedInflate/Sources"
+    path = packages / "PlatformServices/Sources/PathRaster"
     files = [pdf / ("PDF" + name + ".swift") for name in ("Budget", "Object", "File", "Filters", "Cipher", "Names")]
     files += [shared / "ContentDigest" / (name + ".swift") for name in ("SHA256Digest", "SHA512Digest", "WipedBytes")]
     files += [shared / "BoundedInflate/BoundedInflate.swift", shared / "PictureCompression/LZWReader.swift",

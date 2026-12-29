@@ -32,6 +32,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     let chatInteraction: ChatInteraction
     let presentation: TelegramPresentationTheme
     let firstMessage: Message?
+    var cardMessage: EngineMessage? { message.map(EngineMessage.init) }
     let historyChannelCommentButton: Bool?
     let walletTransferData: ChatServicePayloads.WalletTransferData?
     let isSharable: Bool
@@ -52,7 +53,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     private var pendingWidth: CGFloat?
     private var selectableText: ChatHostSelectableText?
     private(set) lazy var reactionsLayout: ChatReactionsLayout? = {
-        guard case .gramTransfer? = Self.action(in: entry)?.action, let message else { return nil }
+        guard let message else { return nil }
         return ChatCompactReactions.layout(message, entry: entry, interaction: chatInteraction, presentation: presentation,
                                            isIncoming: message.isIncoming(context.account, renderType == .bubble), isList: renderType == .list) { [weak self] in
             guard let self else { return false }
@@ -168,7 +169,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
               message.activeEphemeralReplacementMessage == nil && message.scheduleRepeatPeriod == nil &&
               message.pendingProcessingAttribute == nil && message.editedTime == nil &&
               !message.attributes.contains(where: {
-                  $0 is RichTextMessageAttribute || $0 is ReactionsMessageAttribute || $0 is SourceReferenceMessageAttribute
+                  $0 is RichTextMessageAttribute || $0 is SourceReferenceMessageAttribute
                       || $0 is InlineBotMessageAttribute || $0 is EphemeralOutgoingMessageAttribute || $0 is ReplyMarkupMessageAttribute
               }) && !interaction.isLogInteraction && interaction.mode.customChatContents == nil) else { return nil }
 

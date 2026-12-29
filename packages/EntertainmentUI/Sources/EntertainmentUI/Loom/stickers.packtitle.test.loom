@@ -8,3 +8,13 @@ test "an empty title shakes and a typed one is returned trimmed" {
     expectCall("ui.request", args: [["submit", "Loom"]], count: 1)
     expectCall("ui.done", args: ["Loom"], count: 1)
 }
+
+test "a typed set name counts as unsaved until it is put back" {
+    set(name: "Loom Builders", renaming: true)
+    handle("appear")
+    expect(!hasDraft())
+    type("title", "!")
+    expect(name == "Loom Builders!" && hasDraft())
+    set(name: "Loom Builders")
+    expect(!hasDraft())
+}

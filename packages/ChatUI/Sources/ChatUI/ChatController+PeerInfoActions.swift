@@ -2,7 +2,6 @@ import TelegramContext
 import Foundation
 import LoomUI; import TelegramTheme
 import TelegramCore
-import Postbox
 import InAppSettings
 import ChatHistoryModel
 import ChatModeTypes
@@ -14,9 +13,9 @@ extension ChatController {
     func installPeerInfoActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
         let mode = self.mode
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, action, analyticsContext in
+        let openInfo: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, action, analyticsContext in
             if let strongSelf = self {
                 if let contents = strongSelf.mode.customChatContents, contents.openAuthor(peerId) {
                     return
@@ -40,7 +39,7 @@ extension ChatController {
                     if peerId == strongSelf.chatInteraction.peerId {
                         strongSelf.inheritAnalyticsContext(origin)
                         if let postId = postId {
-                            var fromId: MessageId? = nil
+                            var fromId: EngineMessage.Id? = nil
                             var pollOptionId: Data? = nil
                             if let action = action {
                                 switch action {
@@ -64,7 +63,7 @@ extension ChatController {
                 } else if source == nil || source?.navigationController != nil {
                     let threadInfo = strongSelf.chatInteraction.threadInfo(peerId, holder: strongSelf.chatLocationContextHolder)
                     let stories = peerId == strongSelf.chatInteraction.peerId ? strongSelf.stories : nil
-                    let mediaOnly = peerId == context.peerId || peerId == PeerId(anonymousSavedMessagesId)
+                    let mediaOnly = peerId == context.peerId || peerId == EnginePeer.Id(anonymousSavedMessagesId)
                     if mode.isSavedMessagesThread && (mediaOnly || LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") != 1) {
                         pushPeerMedia(from: source, context: context, peerId: peerId, thread: threadInfo, inherited: origin)
                     } else {
@@ -94,7 +93,7 @@ extension ChatController {
             guard let `self` = self else {
                 return
             }
-            FastSettings.dismissPendingRequests(peerIds, for: self.chatInteraction.peerId)
+            FastSettings.dismissPendingRequests(peerIds, for: self.chatInteraction.peerId, account: self.context.peerId)
             self.chatInteraction.update { $0.updatingHeader { $0.inviteRequestsPending = nil }.withUpdatedInviteRequestsPendingPeers(nil) }
         }
 
@@ -152,7 +151,7 @@ extension ChatController {
     }
 }
 
-func pushPeerMedia(from source: LoomScreenController?, context: any AccountContextProtocol, peerId: PeerId, thread: ThreadInfo?, inherited: AnalyticsContext) {
+func pushPeerMedia(from source: LoomScreenController?, context: any AccountContextProtocol, peerId: EnginePeer.Id, thread: ThreadInfo?, inherited: AnalyticsContext) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited)
     let presentation = origin.beginPresentation()
     let page = LoomScreens.controller("peerinfo.media", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["thread": thread as Any, "analytics": origin]) as? LoomScreenHost

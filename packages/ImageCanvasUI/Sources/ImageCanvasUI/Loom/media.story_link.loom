@@ -27,7 +27,8 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 func url() = messages.linkAddress(address)
 func loaded() = preview != nil && preview.url == url() && url() != ""
-func hasDraft() = opened != nil && [address, label] != opened
+func rearranged(page) = page != nil && [visible, below, large] != [page.visible, page.below, page.large]
+func hasDraft() = opened != nil && ([address, label] != opened || rearranged(preview?.page))
 func link() = ["address": address, "title": label, "visible": visible, "below": below, "large": large]
 func previewLabel(image) = join(filter([image.site, image.headline, image.summary], part => part != ""), ". ")
 

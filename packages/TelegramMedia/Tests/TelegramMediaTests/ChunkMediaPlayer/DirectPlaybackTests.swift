@@ -1,6 +1,5 @@
 import AccountTestSupport
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -37,7 +36,7 @@ final class DirectPlaybackTests: XCTestCase {
             XCTAssertEqual(failed.status, .paused)
             XCTAssertFalse(paused.isFailed)
 
-            let tracks = (0 ..< 2).map { APPlayback.Track(id: .id(AnyHashable($0)), resource: MediaResourceId("voice-\($0)")) }
+            let tracks = (0 ..< 2).map { APPlayback.Track(id: .id(AnyHashable($0)), resource: EngineMediaResource.Id("voice-\($0)")) }
             let subscription = UUID(), session = UUID()
             var queue = APPlayback(kind: .voice, rate: 1, volume: 1)
             _ = queue.reduce(.start, from: nil, request: subscription, choice: 0)

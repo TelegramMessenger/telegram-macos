@@ -3,6 +3,7 @@ import Foundation
 import TelegramCore
 import NetworkPrimitives
 import Strings
+import TelegramRust
 
 public func escape(with link:String, addPercent: Bool = true) -> String {
     let escaped = addPercent ? link.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? link : link
@@ -10,24 +11,12 @@ public func escape(with link:String, addPercent: Bool = true) -> String {
 }
 
 public func urlVars(with url: String, formEncoded: Bool = false) -> ([String: String], Set<String>) {
-    var vars: [String: String] = [:]
-    let range = url.nsstring.range(of: "?")
-    let ns: NSString = range.location != NSNotFound ? url.nsstring.substring(from: range.location + 1).nsstring : url.nsstring
-
-    let hashes = ns.components(separatedBy: "&")
-    var emptyVars: Set<String> = Set()
-    for hash in hashes {
-        let param = hash.components(separatedBy: "=")
-        if param.count > 1 {
-            let key = param[0].lowercased()
-            let joined = param[1...].joined(separator: "=")
-            let rawValue = formEncoded ? joined.replacingOccurrences(of: "+", with: " ") : joined
-            vars[key] = rawValue.removingPercentEncoding ?? rawValue
-        } else if param.count == 1 {
-            emptyVars.insert(param[0].lowercased())
-        }
+    var fields = LinkFields(telegram_link_query(formEncoded ? 1 : 0, Array(url.utf8), url.utf8.count))
+    var vars: [String: String] = [:], flags: Set<String> = []
+    while let name = fields.maybeText() {
+        if let value = fields.maybeText() { vars[name] = value } else { flags.insert(name) }
     }
-    return (vars, emptyVars)
+    return (vars, flags)
 }
 
 public func normalizedTelegramLinkQuery(_ url: String) -> String {
@@ -114,92 +103,6 @@ public enum ParsedSendGramsLink: Equatable {
     case staking
     case send(recipient: ParsedSendGramsRecipient, amount: Int64?)
     case invalid
-}
-
-let sendGramsPath = "sendgrams"
-private let keyURLSendGramsRecipient = "to"
-private let keyURLSendGramsAmount = "amount"
-private let sendGramsDecimalDigits = 9
-private let sendGramsDigits = CharacterSet(charactersIn: "0123456789")
-
-func isSendGramsStakingPath(_ value: String) -> Bool {
-    let path = value.prefix { $0 != "?" && $0 != "#" }.lowercased()
-    return path == sendGramsPath + "/stake" || path == sendGramsPath + "/stake/"
-}
-
-func isSendGramsWebPath(_ value: String) -> Bool {
-    var path = value.components(separatedBy: "?")[0]
-    while path.hasSuffix("/") {
-        path.removeLast()
-    }
-    return path.lowercased() == sendGramsPath
-}
-
-func isSendGramsSchemeAction(_ action: String) -> Bool {
-    return action == sendGramsPath || action.hasPrefix(sendGramsPath + "?") || action.hasPrefix(sendGramsPath + "/")
-}
-
-func parseSendGramsAmount(_ value: String) -> Int64? {
-    let parts = value.components(separatedBy: ".")
-    guard parts.count <= 2 else {
-        return nil
-    }
-    let integerPart = parts[0]
-    let fractionPart = parts.count == 2 ? parts[1] : ""
-    guard !integerPart.isEmpty, integerPart.rangeOfCharacter(from: sendGramsDigits.inverted) == nil else {
-        return nil
-    }
-    guard parts.count == 1 || !fractionPart.isEmpty, fractionPart.count <= sendGramsDecimalDigits, fractionPart.rangeOfCharacter(from: sendGramsDigits.inverted) == nil else {
-        return nil
-    }
-    let paddedFraction = fractionPart.padding(toLength: sendGramsDecimalDigits, withPad: "0", startingAt: 0)
-    guard let integerValue = Int64(integerPart), let fractionValue = Int64(paddedFraction) else {
-        return nil
-    }
-    let (scaled, scaleOverflow) = integerValue.multipliedReportingOverflow(by: 1_000_000_000)
-    let (amount, sumOverflow) = scaled.addingReportingOverflow(fractionValue)
-    guard !scaleOverflow, !sumOverflow, amount > 0 else {
-        return nil
-    }
-    return amount
-}
-
-func isSendGramsAddress(_ value: String) -> Bool {
-    guard (48 ... 68).contains(value.utf8.count), !value.contains("://") else {
-        return false
-    }
-    return value.utf8.allSatisfy {
-        (65 ... 90).contains($0) || (97 ... 122).contains($0) || (48 ... 57).contains($0)
-            || $0 == 45 || $0 == 95 || $0 == 58
-    }
-}
-
-func parseSendGramsLink(_ vars: [String: String]) -> ParsedSendGramsLink {
-    let recipient = (vars[keyURLSendGramsRecipient] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    let amountValue = vars[keyURLSendGramsAmount] ?? ""
-    guard !recipient.isEmpty else {
-        return amountValue.isEmpty ? .wallet : .invalid
-    }
-    var amount: Int64?
-    if !amountValue.isEmpty {
-        guard let value = parseSendGramsAmount(amountValue) else {
-            return .invalid
-        }
-        amount = value
-    }
-    if recipient.hasPrefix("@") {
-        let username = String(recipient.dropFirst())
-        guard !username.isEmpty, username.utf8.allSatisfy({
-            (65 ... 90).contains($0) || (97 ... 122).contains($0) || (48 ... 57).contains($0) || $0 == 95
-        }) else {
-            return .invalid
-        }
-        return .send(recipient: .username(username), amount: amount)
-    }
-    guard isSendGramsAddress(recipient) else {
-        return .invalid
-    }
-    return .send(recipient: .address(recipient), amount: amount)
 }
 
 public func explicitUrl(_ url: String) -> String {

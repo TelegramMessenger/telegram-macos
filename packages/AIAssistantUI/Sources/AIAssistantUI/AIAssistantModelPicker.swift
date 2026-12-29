@@ -91,7 +91,7 @@ final class AIAssistantModelPicker {
         return LoomMenuHost.items("ai.model.menu", bundle: .module, data: .record(LoomRecord(data)), handler: "model") { [weak self] id in
             guard let self else { return }
             if id.asString == "settings" {
-                AIAssistantChats.openSettings?(context, nil)
+                AIAssistantLoomScreens.openSettings(context)
                 return
             }
             guard let pair = id.asList, pair.count == 2, let kind = pair[0].asString, let value = pair[1].asString else { return }
@@ -103,7 +103,7 @@ final class AIAssistantModelPicker {
                 if provider.isConnected {
                     self.switchProvider(provider.id, context: context)
                 } else {
-                    AIAssistantChats.openSettings?(context, provider.id)
+                    AIAssistantLoomScreens.openSettings(context, provider: provider.id)
                 }
             default:
                 break

@@ -6,7 +6,6 @@ import InputDataUI
 import class LoomCore.LoomTypingHold
 import LockdownDialogs
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -40,7 +39,7 @@ extension ChatController {
         }
     }
 
-    static func openComments(_ post: MessageId, while canPresent: (() -> Bool)?, in context: Context) {
+    static func openComments(_ post: EngineMessage.Id, while canPresent: (() -> Bool)?, in context: Context) {
         let page = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(post), preload: false) |> take(1) |> deliverOnMainQueue
         |> mapToSignal { threadPage($0, origin: post, in: context) |> deliverOnMainQueue }
         _ = withLoomSpinner(page, progress: LoomSpinnerBinding.current, window: context.window).saying(.post, in: context.window, while: canPresent).start(next: { page in
@@ -51,7 +50,7 @@ extension ChatController {
         })
     }
 
-    static func threadPage(_ thread: ThreadInfo, origin: MessageId, focus: ChatFocusTarget? = nil, in context: Context) -> Signal<LoomScreenController, FetchChannelReplyThreadMessageError> {
+    static func threadPage(_ thread: ThreadInfo, origin: EngineMessage.Id, focus: ChatFocusTarget? = nil, in context: Context) -> Signal<LoomScreenController, FetchChannelReplyThreadMessageError> {
         let mode: ReplyThreadMode = thread.isChannelPost ? .comments(origin: origin) : .replies(origin: origin)
         let page = LoomScreens.controller("chat.screen", context: context, native: ["location": ChatLocation.thread(thread.message), "mode": ChatMode.thread(mode: mode), "focus": focus as Any, "holder": thread.contextHolder as Any]) as! LoomScreenController
         guard focus == nil, thread.isChannelPost, !thread.message.isNotAvailable, let opening = binding(page)?.preloadOpeningComments() else { return .single(page) }
@@ -86,7 +85,7 @@ extension ChatController {
         let open = { [weak navigation] in
             let delivery = analyticsContext?.beginPresentation()
             defer { delivery?.end() }
-            guard let navigation, chat.canPresent?() != false else { return }
+            guard let navigation, chat.canPresent?() != false else { return chat.cancelled() }
             if visit == nil, let current = binding(navigation.controller), current.newsRecommendationVisit == nil, chat.additional || context.isExternal, current.mode == chat.mode, chat.mode == .history || chat.mode.threadMode != nil,
                current.chatLocation.peerId == location.peerId, current.chatLocation.threadId == location.threadId {
                 if let analyticsContext { current.inheritAnalyticsContext(analyticsContext) }
@@ -98,15 +97,12 @@ extension ChatController {
             let page = child(analyticsContext) {
                 LoomScreens.controller("chat.screen", context: context, state: ["additional": .bool(chat.additional)], native: ["location": location, "mode": chat.mode, "focus": chat.focus as Any, "action": chat.action as Any, "holder": chat.holder as Any]) as! LoomScreenController
             }
-            guard let controller = binding(page) else { return }
+            guard let controller = binding(page) else { return chat.cancelled() }
             controller.newsRecommendationVisit = visit
             controller.typingHold = hold ?? holdTyping()
             hold = nil
-            if let present = chat.present {
-                present(navigation, page)
-            } else {
-                navigation.push(page, chat.animated, style: chat.style, while: chat.canPresent ?? { true })
-            }
+            if let present = chat.present { present(navigation, page) }
+            else { navigation.push(page, chat.animated, style: chat.style, while: chat.canPresent ?? { true }) }
             chat.opened(page)
         }
         var peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: location.peerId)) |> take(1) |> deliverOnMainQueue
@@ -116,22 +112,19 @@ extension ChatController {
                 hold?.end(opened: false)
                 hold = nil
             }
-            guard chat.canPresent?() != false, let peer = peer?._asPeer() else { return }
+            guard chat.canPresent?() != false, let peer = peer?._asPeer() else { return chat.cancelled() }
             if peer.isCommunity {
-                guard let page = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost else { return }
-                context.mainNavigation.push(child(analyticsContext) { page }, !chat.instant)
-                return
+                guard let page = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost else { return chat.cancelled() }
+                return context.mainNavigation.push(child(analyticsContext) { page }, !chat.instant)
             }
             let openIfAllowed = {
-                if binding(navigation?.controller)?.chatLocation.peerId == location.peerId {
-                    open()
-                } else {
-                    confirmLockdownChat(context: context, peerId: location.peerId, open: open)
-                }
+                if binding(navigation?.controller)?.chatLocation.peerId == location.peerId { return open() }
+                confirmLockdownChat(context: context, peerId: location.peerId, cancelled: chat.cancelled, open: open)
             }
             guard peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings), !context.contentConfig.sensitiveContentEnabled else { return openIfAllowed() }
             let adjustable = context.contentConfig.canAdjustSensitiveContent
             if adjustable, context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false) {
+                chat.cancelled()
                 guard let modal = LoomScreens.modal("account.verifyage", context: context, state: ["country": .string(context.appConfiguration.getStringValue("verify_age_country", orElse: ""))]) else { return }
                 LoomScreens.present(child(analyticsContext) { modal }, for: context.window)
                 return
@@ -139,7 +132,7 @@ extension ChatController {
             let consent = analyticsContext?.beginPresentation()
             LoomAppUI.ask(L.chat.sensitiveContentConfirm, title: L.chat.sensitiveContent, ok: L.chat.sensitiveContentConfirmOk, option: adjustable ? L.chat.sensitiveContentConfirmThird : nil, for: context.window) { answer in
                 defer { DispatchQueue.main.async { consent?.end() } }
-                guard answer.ok else { return }
+                guard answer.ok else { return chat.cancelled() }
                 if answer.checked {
                     _ = updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: true).start()
                 }

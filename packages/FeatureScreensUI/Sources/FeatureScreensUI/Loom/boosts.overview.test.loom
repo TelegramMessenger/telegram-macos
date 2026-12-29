@@ -75,3 +75,48 @@ test "a boost puts its result in the title" {
     expect(status.boosted && status.count == 8)
     expect(heading == "You Boosted The Channel")
 }
+
+test "an owner who has boosted still reads which level the feature needs" {
+    set(facts: ["peer": ["id": "10", "group": false, "creator": true], "target": ["kind": "profileColor", "amount": 7], "infoOnly": true], status: ["level": 2, "count": 7, "floor": 5, "next": 10, "boosted": true, "slots": []])
+    expect(titleForStatus() == "Set Cover Color")
+    expect(indexOf(description(), "Your channel needs **Level 7** to change channel cover color.") == 0)
+    set(facts: [...facts, "target": ["kind": "nameColor", "amount": 7]])
+    expect(indexOf(description(), "Your channel needs **Level 7** to change channel color.") == 0)
+    set(facts: [...facts, "target": ["kind": "basic", "amount": 0]])
+    expect(description() == "This channel reached **Level 2**.")
+}
+
+test "an admin who isn't the owner gets the link that the text asks to share, and can boost" {
+    set(facts: ["peer": ["id": "10", "channelId": "10", "username": "design", "title": "Design", "group": false, "creator": false], "target": ["kind": "wallpaper", "amount": 9], "infoOnly": true, "linkPrefix": "https://t.me/"])
+    expect(titleForStatus() == "Enable Wallpapers")
+    expect(indexOf(description(), "Your channel needs **Level 9** to change wallpaper.") == 0)
+    expect(element("copy").exists && element("accept").exists && !element("giveaway").exists)
+    set(facts: [...facts, "infoOnly": false])
+    expect(!element("copy").exists && element("accept").exists)
+}
+
+test "a boost made in the window is answered there" {
+    scenario("boosted")
+    set(facts: ["peer": ["id": "10", "channelId": "10", "title": "Design", "group": false, "creator": false], "target": ["kind": "profileIcon", "amount": 7], "infoOnly": true, "linkPrefix": ""])
+    expect(titleForStatus() == "Set Cover Icon")
+    handle("accept")
+    advance(25)
+    expect(heading == "You Boosted The Channel")
+    expect(description() == "This channel reached **Level 2**.")
+    expect(!element("copy").exists && element("accept").exists)
+}
+
+test "a group is called a group" {
+    set(facts: ["peer": ["id": "10", "channelId": "10", "title": "Design", "group": true, "creator": true], "target": ["kind": "profileIcon", "amount": 7], "infoOnly": true, "linkPrefix": ""], status: ["level": 0, "count": 1, "floor": 0, "next": 4, "boosted": true, "slots": []])
+    expect(indexOf(description(), "Your group needs **Level 7** to change group cover icon.") == 0)
+    set(facts: [...facts, "target": ["kind": "profileColor", "amount": 5]])
+    expect(indexOf(description(), "Your group needs **Level 5** to change group cover color.") == 0)
+    expect(element("giveaway").exists)
+    set(facts: [...facts, "target": ["kind": "emojiPack", "amount": 9]])
+    expect(indexOf(description(), "Your group needs **Level 9** to set an emoji pack.") == 0)
+    set(facts: [...facts, "infoOnly": false])
+    expect(titleForStatus() == "You Boosted The Group")
+    expect(description() == "This group needs **3** more boosts to enable stories.")
+    set(status: [...status, "count": 4])
+    expect(description() == "This group reached **Level 1** and can now post stories.")
+}

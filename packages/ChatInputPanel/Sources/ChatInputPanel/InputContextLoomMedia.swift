@@ -11,7 +11,6 @@ import Localization
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -386,7 +385,7 @@ final class InputContextThumbnailLayer: LoomSlotArtwork {
     init(account: Account, representation: TelegramMediaImageRepresentation) {
         self.account = account
         thumbnail = representation
-        photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         super.init(image.layer, playsMedia: false)
     }
 

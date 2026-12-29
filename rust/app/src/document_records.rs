@@ -75,6 +75,16 @@ pub fn contact_cards(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
+pub fn units(limits: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let Some((count, marks)) = output.split_at_mut_checked(4) else { return false };
+    let Ok(maximum) = usize::try_from(limits >> 1) else { return false };
+    let Some(length) = telegram_document_records::utf16_marks(input, maximum, limits & 1 != 0, marks) else {
+        return false;
+    };
+    count.copy_from_slice(&length.to_le_bytes());
+    true
+}
+
 pub fn safe_link(_: u64, input: &[u8], _: &mut [u8]) -> bool {
     std::str::from_utf8(input).is_ok_and(is_safe_link)
 }

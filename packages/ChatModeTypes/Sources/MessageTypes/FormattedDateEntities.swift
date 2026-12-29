@@ -1,8 +1,7 @@
 import Foundation
-import Postbox
 import TelegramCore
 
-public extension Message {
+public extension EngineRawMessage {
     var shownText: (text: String, entities: [MessageTextEntity]) {
         let marks = attributes.lazy.compactMap { $0 as? TextEntitiesMessageAttribute }.first?.entities ?? []
         return resolveFormattedDateEntities(text, entities: marks)

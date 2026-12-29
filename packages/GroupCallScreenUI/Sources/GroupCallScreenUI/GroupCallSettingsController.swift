@@ -8,7 +8,6 @@ import LoomUI
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramCore
@@ -20,7 +19,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
     private weak var captions: CallCaptionsSession?
     private let settings: Signal<Value, NoError>
     private let credentials = Promise<GroupCallStreamCredentials?>(nil)
-    private let streamPeer: PeerId?
+    private let streamPeer: EnginePeer.Id?
     private let permission = ValuePromise<Bool?>(nil, ignoreRepeated: true)
     private let permissionDisposable: Disposable
     private var recorder: KeyboardGlobalHandler?
@@ -36,10 +35,10 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
         streamPeer = call.peer?.groupAccess.isCreator == true ? chatId : nil
         let people = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: accountId), TelegramEngine.EngineData.Item.Peer.Peer(id: chatId ?? accountId))
         settings = combineLatest(queue: prepareQueue, facts, Self.named(voiceCallSettings(manager)), people, call.joinAsPeerIdValue, call.displayAsPeers, permission.get())
-            |> mapToSignal { facts, named, people, joinAs, list, permission -> Signal<(Value, [Peer]), NoError> in
-                guard let account = people.0?._asPeer() else { return .complete() }
-                let value = Self.record(facts: facts, settings: named.settings, shortcut: named.shortcut, peer: chatId == nil ? nil : people.1?._asPeer(), accountPeer: account, joinAs: joinAs, list: list, permission: permission, timeOffset: offset)
-                return .single((value, [account] + (list ?? []).map { $0.peer._asPeer() }))
+            |> mapToSignal { facts, named, people, joinAs, list, permission -> Signal<(Value, [EnginePeer]), NoError> in
+                guard let account = people.0 else { return .complete() }
+                let value = Self.record(facts: facts, settings: named.settings, shortcut: named.shortcut, peer: chatId == nil ? nil : people.1, accountPeer: account, joinAs: joinAs, list: list, permission: permission, timeOffset: offset)
+                return .single((value, [account] + (list ?? []).map(\.peer)))
             }
             |> distinctUntilChanged(isEqual: { $0.0 == $1.0 })
             |> deliverOnMainQueue
@@ -88,14 +87,13 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
         func save(_ change: @escaping (VoiceCallSettings) -> VoiceCallSettings) { _ = updateVoiceCallSettingsSettingsInteractively(accountManager: call.sharedContext.accountManager, change).start() }
         switch action.fields {
         case let .setGroupTitle(title, force): call.updateTitle(title, force: force)
-        case let .joinGroupAs(id): Int64(id).map { call.reconnect(as: PeerId($0)) }
+        case let .joinGroupAs(id): Int64(id).map { call.reconnect(as: EnginePeer.Id($0)) }
         case let .setGroupComments(enabled): call.updateMessagesEnabled(isEnabled: enabled)
         case let .recordGroup(on, title, portrait): call.setShouldBeRecording(on, title: on ? title : nil, videoOrientation: on ? portrait : nil)
         case let .muteNewMembers(muted): call.updateDefaultParticipantsAreMuted(isMuted: muted)
         case let .setInputMode(mode): save { $0.with(\.mode, mode == "always" ? .always : mode == "pushToTalk" ? .pushToTalk : .none) }
         case let .setNoiseSuppression(enabled): save { $0.with(\.noiseSuppression, enabled) }
         case let .setGroupCaptions(enabled): captions?.setEnabled(enabled, remember: true)
-        case .resetGroupLink: call.resetListenerLink()
         default: return false
         }
         return true
@@ -103,6 +101,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
 
     public func write(_ write: LoomWriteRequest, _ request: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch write.operation {
+        case .resetGroupLink: request.complete(call.resetSpeakerLink(), value: Value.bool)
         case .endGroup: request.complete(call.sharedContext.endGroupCall(terminate: true))
         case .revokeGroupKey:
             guard let streamPeer else { request.fail("peer"); break }
@@ -149,7 +148,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
         withKeyboardLayout(settings) |> map { ($0, $0.pushToTalk.map(names) ?? .null) }
     }
 
-    static func record(facts: GroupCallFacts, settings: VoiceCallSettings, shortcut: Value, peer: Peer?, accountPeer: Peer, joinAs: PeerId, list: [FoundPeer]?, permission: Bool?, timeOffset: Int32) -> Value {
+    static func record(facts: GroupCallFacts, settings: VoiceCallSettings, shortcut: Value, peer: EnginePeer?, accountPeer: EnginePeer, joinAs: EnginePeer.Id, list: [FoundPeer]?, permission: Bool?, timeOffset: Int32) -> Value {
         let call = facts.state
         return .record([
             "ready": .bool(true),
@@ -157,8 +156,8 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
             "canManage": .bool(call.canManageCall),
             "isStream": .bool(call.isStream),
             "scheduledAt": call.scheduleTimestamp.map { .int(Int($0)) } ?? .null,
-            "peer": peer.map { .record(["isCreator": .bool($0.groupAccess.isCreator)]) } ?? .null,
-            "callPeer": facts.chatPeer.map { .record(["isChannel": .bool($0.isChannel), "isGigagroup": .bool($0.isGigagroup)]) } ?? .null,
+            "peer": peer.map { .record(["isCreator": .bool($0._asPeer().groupAccess.isCreator)]) } ?? .null,
+            "callPeer": facts.chatPeer.map { .record(["isChannel": .bool($0._asPeer().isChannel), "isGigagroup": .bool($0._asPeer().isGigagroup)]) } ?? .null,
             "hasActiveVideo": .bool(facts.activeVideos.contains { $0.mode == .list }),
             "recordingStart": call.recordingStartTimestamp.map { .int(Int($0)) } ?? .null,
             "timeOffset": .int(Int(timeOffset)),
@@ -166,7 +165,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
             "messagesEnabled": call.messagesEnabled.map { .record(["canChange": .bool($0.canChange), "isEnabled": .bool($0.isEnabled)]) } ?? .null,
             "joinAs": .string(String(joinAs.toInt64())),
             "account": peerRecord(accountPeer, subscribers: nil),
-            "peers": list.map { .list($0.map { peerRecord($0.peer._asPeer(), subscribers: $0.subscribers) }) } ?? .null,
+            "peers": list.map { .list($0.map { peerRecord($0.peer, subscribers: $0.subscribers) }) } ?? .null,
             "mode": .string(mode(settings.mode)),
             "shortcut": shortcut,
             "noise": .bool(settings.noiseSuppression),
@@ -174,12 +173,12 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
         ] as LoomRecord)
     }
 
-    private static func peerRecord(_ peer: Peer, subscribers: Int32?) -> Value {
+    private static func peerRecord(_ peer: EnginePeer, subscribers: Int32?) -> Value {
         .record([
             "id": .string(String(peer.id.toInt64())),
-            "title": .string(peer.displayTitle),
+            "title": .string(peer._asPeer().displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "kind": .string(peer.isChannel ? "channel" : (peer.isSupergroup || peer.isGroup ? "group" : "")),
+            "kind": .string(peer._asPeer().isChannel ? "channel" : (peer._asPeer().isSupergroup || peer._asPeer().isGroup ? "group" : "")),
             "subscribers": subscribers.map { .int(Int($0)) } ?? .null,
         ])
     }

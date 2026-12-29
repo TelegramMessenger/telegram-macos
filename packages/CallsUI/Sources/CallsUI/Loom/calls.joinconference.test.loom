@@ -49,3 +49,8 @@ test "two lines about who has joined are centered in the whole window, like the 
     set(participants: [["id": "1", "user": ["firstName": "Elizabeth Josephine"]], ["id": "2", "user": ["firstName": "Alexander Christopher"]]])
     expect(element("joined").frame.width == 380 && element("joined").frame.height > 45)
 }
+
+test "one name that is not shown is 1 other, two are 2 others" {
+    expect(endsWith(joinedText(["Anna", "Boris", "Carla"]), "and 1 other already joined this call."))
+    expect(endsWith(joinedText(["Anna", "Boris", "Carla", "Dmitry"]), "and 2 others already joined this call."))
+}

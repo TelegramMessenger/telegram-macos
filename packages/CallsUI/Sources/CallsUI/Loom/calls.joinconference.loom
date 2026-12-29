@@ -16,7 +16,7 @@ func participantName(peer) = peer.user == nil ? (peer.title ? peer.title : " ") 
 func participantNames() = map(participants, p => participantName(p))
 func participantAvatars() = map(slice(participants, 0, 3), p => "peer:" + p.id + ":letters:" + str(35 / 3 + 3))
 
-func joinedText(names) = count(names) == 0 ? l10n("GroupCall.Join.None") : count(names) == 1 ? l10n("GroupCall.Join.Single", names[0]) : count(names) == 2 ? l10n("GroupCall.Join.Double", names[0], names[1]) : l10n("GroupCall.Join.Multiple", names[0], names[1], l10n("GroupCall.Join.Multiple.Others_other", count(names) - 2))
+func joinedText(names) = count(names) == 0 ? l10n("GroupCall.Join.None") : count(names) == 1 ? l10n("GroupCall.Join.Single", names[0]) : count(names) == 2 ? l10n("GroupCall.Join.Double", names[0], names[1]) : l10n("GroupCall.Join.Multiple", names[0], names[1], l10nPlural("GroupCall.Join.Multiple.Others", count(names) - 2))
 
 on primary() {
     if !submitted {

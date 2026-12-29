@@ -162,7 +162,7 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
     }
 
     private func updateDownloads(_ change: @escaping (AutomaticMediaDownloadSettings) -> AutomaticMediaDownloadSettings) {
-        _ = updateMediaDownloadSettingsInteractively(postbox: context.account.postbox, change).startStandalone()
+        _ = updateMediaDownloadSettingsInteractively(engine: context.engine, change).startStandalone()
     }
 
     private func updateDownloads(_ kind: String, _ change: @escaping (AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategoryPeers) {
@@ -177,7 +177,7 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
     }
 
     private func updateAutoplay(_ change: @escaping (AutoplayMediaPreferences) -> AutoplayMediaPreferences) {
-        _ = updateAutoplayMediaSettingsInteractively(postbox: context.account.postbox, change).startStandalone()
+        _ = updateAutoplayMediaSettingsInteractively(engine: context.engine, change).startStandalone()
     }
 
     private func updateExceptions(_ ids: [String], _ change: @escaping (inout [AccountSpecificCacheStorageSettings.Value], [PeerId]) -> Void) {
@@ -190,10 +190,9 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
     }
 
     private var state: Signal<LoomAppDataUpdate, NoError> {
-        let postbox = context.account.postbox
         content.set(.single(context.contentConfig) |> then(contentSettingsConfiguration(network: context.account.network)))
         let proxy = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { $0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? .defaultSettings }
-        return combineLatest(queue: .mainQueue(), usage.get(), automaticDownloadSettings(postbox: postbox), autoplayMediaSettings(postbox: postbox), proxy, content.get()) |> map { usage, settings, autoplay, proxy, content in
+        return combineLatest(queue: .mainQueue(), usage.get(), automaticDownloadSettings(engine: context.engine), autoplayMediaSettings(engine: context.engine), proxy, content.get()) |> map { usage, settings, autoplay, proxy, content in
             func category(_ peers: AutomaticMediaDownloadCategoryPeers, size: Bool = true) -> Value {
                 ["privateChats": .bool(peers.privateChats), "groups": .bool(peers.groupChats), "channels": .bool(peers.channels), "fileSize": size ? .optionalInt(peers.fileSize) : .null]
             }
@@ -209,8 +208,7 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
     }
 
     private func download(_ kind: String) -> Signal<LoomAppDataUpdate, NoError> {
-        let postbox = context.account.postbox
-        return combineLatest(automaticDownloadSettings(postbox: postbox), autoplayMediaSettings(postbox: postbox)) |> map { settings, autoplay in
+        return combineLatest(automaticDownloadSettings(engine: context.engine), autoplayMediaSettings(engine: context.engine)) |> map { settings, autoplay in
             let categories = settings.categories, peers = switch kind { case "video": categories.video case "file": categories.files default: categories.photo }
             return LoomAppDataUpdate(["ready": true, "privateChats": .bool(peers.privateChats), "groupChats": .bool(peers.groupChats), "channels": .bool(peers.channels),
                                       "fileSize": .optionalInt(peers.fileSize), "preload": .bool(autoplay.preloadVideos)])

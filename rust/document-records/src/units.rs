@@ -88,3 +88,41 @@ impl<'a> Place<'a> {
         &self.text[self.at..]
     }
 }
+
+pub fn utf16_marks(input: &[u8], maximum: usize, inline: bool, marks: &mut [u8]) -> Option<u32> {
+    if maximum > crate::limits::TEXT_UNITS
+        || input.len() > maximum * 3
+        || marks.len() != input.len().min(maximum).div_ceil(4)
+    {
+        return None;
+    }
+    marks.fill(0);
+    if input.is_ascii() {
+        return (input.len() <= maximum).then_some(input.len() as u32);
+    }
+    let mut at = 0;
+    for (group, bytes) in input.chunks(BLOCK).enumerate() {
+        if bytes.is_ascii() {
+            at += bytes.len();
+        } else if bytes.iter().all(|&b| b < 0xef) {
+            at += count_block(bytes);
+        } else {
+            for (i, &byte) in bytes.iter().enumerate() {
+                if byte >= 0xf0 {
+                    at += 1;
+                    *marks.get_mut(at / 4)? |= 1 << (at % 4 * 2);
+                } else if byte == 0xef && input[group * BLOCK + i..].starts_with("\u{fffc}".as_bytes()) {
+                    if inline {
+                        return None;
+                    }
+                    *marks.get_mut(at / 4)? |= 2 << (at % 4 * 2);
+                }
+                at += usize::from(byte & 0xc0 != 0x80);
+            }
+        }
+        if at > maximum {
+            return None;
+        }
+    }
+    Some(at as u32)
+}

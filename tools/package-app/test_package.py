@@ -1011,7 +1011,7 @@ class TelegramPackageTests(unittest.TestCase):
             with self.subTest(system), patch.object(build, "SYSTEM", system), patch.object(build, "call_engine", return_value=Path("calls/x64/lib")):
                 self.assertEqual(build.variables("engine").get("VOICE_OPUS_LIBRARY"), codec)
                 libraries = {"call_media.dll", "loom_media.dll", "tinyasr.dll", "tlottie.dll"}
-                self.assertEqual(libraries & {file.name for file in build.files(Path("engine"))}, libraries if system == "Windows" else set())
+                self.assertEqual(libraries & {file.name for file in build.files(Path("window"), Path("engine"))}, libraries if system == "Windows" else set())
 
     def test_the_engine_is_staged_and_the_build_script_runs(self):
         app = package.App(HOST)
@@ -1045,16 +1045,15 @@ class TelegramPackageTests(unittest.TestCase):
             grammars.touch()
             for system, host in (("Linux", "x86_64-unknown-linux-gnu"), ("Windows", "x86_64-pc-windows-msvc"), ("Darwin", "aarch64-apple-darwin")):
                 host_library = engine / "gpui/target/release"
-                cases = [(environment, "") for environment in ({}, {"CARGO_TARGET_DIR": str(engine / "external target")},
+                cases = [(environment, "", "") for environment in ({}, {"CARGO_TARGET_DIR": str(engine / "external target")},
                          {"CARGO_TARGET_DIR": "relative target"}, {"CARGO_BUILD_TARGET": host}, {"CARGO_BUILD_TARGET": "host-tuple"})]
-                if system == "Linux":
-                    cases += [({}, host), ({"CLIENT_NATIVE_LIBRARY": str(engine / "custom")}, host)]
+                cases += [({}, host, host), ({}, host, ""), ({}, "", host), ({"CLIENT_NATIVE_LIBRARY": str(engine / "custom")}, host, host)]
                 native = engine / "native"
-                for environment, configured_target in cases:
-                    with self.subTest(system=system, environment=environment, configured_target=configured_target):
+                for environment, window_target, engine_target in cases:
+                    with self.subTest(system=system, environment=environment, window=window_target, engine=engine_target):
                         outputs, variables = {}, {}
-                        selected = host_library.parent / configured_target / "release"
-                        selected_native = native / "target" / configured_target / "release"
+                        selected = host_library.parent / window_target / "release"
+                        selected_native = native / "target" / engine_target / "release"
 
                         def run(*command, **options):
                             if command == ("cargo", "-vV"):
@@ -1065,11 +1064,16 @@ class TelegramPackageTests(unittest.TestCase):
                                 cargo = command[:command.index("--")] if "--" in command else command
                                 destination = cargo[cargo.index("--target-dir") + 1]
                                 cwd = Path(options["cwd"])
-                                target = os.environ.get("CARGO_BUILD_TARGET", configured_target)
+                                target = os.environ.get("CARGO_BUILD_TARGET", engine_target if cwd == native else window_target)
                                 output = (cwd / destination / target / "release").resolve()
                                 outputs[cwd] = output
                                 if "--message-format=json-render-diagnostics" in cargo:
-                                    manifest, filename = (native / "Cargo.toml", "libclient_native.a") if cwd == native else (build.WINDOW_WITH_APP, "libloom_gpui.so")
+                                    if cwd == native:
+                                        manifest = native / "Cargo.toml"
+                                        filename = "client_native.lib" if system == "Windows" else "libclient_native.a"
+                                    else:
+                                        manifest = build.WINDOW_WITH_APP
+                                        filename = {"Windows": "loom_gpui.dll", "Darwin": "libloom_gpui.dylib", "Linux": "libloom_gpui.so"}[system]
                                     artifact = output / filename
                                     artifact.parent.mkdir(parents=True, exist_ok=True)
                                     artifact.touch()
@@ -1091,7 +1095,7 @@ class TelegramPackageTests(unittest.TestCase):
                                 self.assertRaises(ReachedSwift):
                             build.main()
                         self.assertEqual(outputs, {native: selected_native, build.WINDOW: selected})
-                        if system == "Linux" and "CLIENT_NATIVE_LIBRARY" not in environment:
+                        if "CLIENT_NATIVE_LIBRARY" not in environment:
                             self.assertEqual(Path(variables["CLIENT_NATIVE_LIBRARY"]), selected_native)
                         else:
                             self.assertNotIn("CLIENT_NATIVE_LIBRARY", variables)
@@ -1100,8 +1104,42 @@ class TelegramPackageTests(unittest.TestCase):
                         self.assertEqual(bash.call_args_list, [call("../rust/app/build.sh")] if system == "Darwin" else [])
                         expected = [call(build.WINDOW / "Cargo.lock", build.WINDOW_WITH_APP.with_name("Cargo.lock"))]
                         if system == "Windows":
-                            expected.append(call(host_library / "loom_gpui.dll.lib", host_library / "loom_gpui.lib"))
+                            expected.append(call(selected / "loom_gpui.dll.lib", selected / "loom_gpui.lib"))
                         self.assertEqual(copy.call_args_list, expected)
+
+    def test_windows_package_uses_only_dlls_from_the_selected_outputs(self):
+        app = package.App(HOST)
+        build = package.load(app.script)
+        with tempfile.TemporaryDirectory(prefix="Telegram DLLs ") as scratch:
+            root = Path(scratch)
+            products = root / "release"
+            products.mkdir()
+            window = root / "gpui/target/x86_64-pc-windows-msvc/release"
+            engine = root / "engine"
+            native = engine / "native/target/x86_64-pc-windows-msvc/release"
+            with patch.multiple(build, ROOT=root, SYSTEM="Windows", LIBRARY=root / "gpui/target/release",
+                                resources=lambda: [], call_engine=lambda: root / "calls"):
+                for path in (build.LIBRARY / "loom_gpui.dll", engine / "native/target/release/engine.dll",
+                             products / "old.dll", products / "loom_gpui.dll"):
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"stale")
+                native.mkdir(parents=True)
+                (native / "engine.dll").write_bytes(b"engine")
+                for path in build.files(window, native):
+                    if not path.exists():
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(b"current")
+                build.place_resources(window, native, products)
+            script = package.load(app.script)
+            with patch.multiple(script, SYSTEM="Windows", resources=lambda: [], call_engine=lambda: root / "calls",
+                                products=lambda *_, **__: products), \
+                 patch.multiple(package, SYSTEM="Windows", load=lambda _: script, run=MagicMock()), \
+                 patch.dict(os.environ, TELEGRAM_ENGINE=str(engine)):
+                app.build("release")
+            packed = {p.name: p.read_bytes() for p in app.files}
+            self.assertEqual(packed["loom_gpui.dll"], b"current")
+            self.assertEqual(packed["engine.dll"], b"engine")
+            self.assertNotIn("old.dll", packed)
 
 
 class WindowsPackageTests(unittest.TestCase):
@@ -1527,6 +1565,79 @@ class LinuxPackageTests(unittest.TestCase):
             package.check_package(self.output, ["App"])
         return str(stopped.exception)
 
+    def native(self, name, text, *arguments):
+        source = self.put(f"{name}.c", text)
+        binary = self.output / name
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["cc", str(source), *map(str, arguments), "-o", str(binary)], check=True)
+        return binary
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_the_package_refuses_a_library_missing_a_required_symbol(self):
+        library = self.native("lib/libfixture.so.1", "int fixture(void) { return 1; }", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1")
+        program = self.native("App", "int fixture(void); int main(void) { return fixture() != 1; }", library, "-Wl,-rpath,$ORIGIN/lib")
+        subprocess.run([str(program)], check=True)
+        package.check_package(self.output, ["App"])
+        self.native("lib/libfixture.so.1", "int unrelated(void) { return 1; }", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1")
+        self.assertNotEqual(subprocess.run([str(program)], capture_output=True).returncode, 0)
+        self.assertEqual(subprocess.run(["ldd", str(program)], capture_output=True).returncode, 0)
+        with self.assertRaisesRegex(SystemExit, "undefined symbol: fixture"):
+            package.check_package(self.output, ["App"])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_the_package_refuses_a_library_missing_a_required_version(self):
+        source = "int fixture(void) { return 1; }"
+        newer = self.put("new.map", "FIXTURE_2 { global: fixture; };\n")
+        older = self.put("old.map", "FIXTURE_1 { global: fixture; };\n")
+        flags = ["-shared", "-fPIC", "-Wl,-soname,libfixture.so.1"]
+        library = self.native("lib/libfixture.so.1", source, *flags, f"-Wl,--version-script={newer}")
+        program = self.native("App", "int fixture(void); int main(void) { return fixture() != 1; }", library, "-Wl,-rpath,$ORIGIN/lib")
+        subprocess.run([str(program)], check=True)
+        package.check_package(self.output, ["App"])
+        self.native("lib/libfixture.so.1", source, *flags, f"-Wl,--version-script={older}")
+        self.assertNotEqual(subprocess.run([str(program)], capture_output=True).returncode, 0)
+        self.assertEqual(subprocess.run(["ldd", str(program)], capture_output=True).returncode, 0)
+        with self.assertRaisesRegex(SystemExit, r"version [`']FIXTURE_2' not found"):
+            package.check_package(self.output, ["App"])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_optional_weak_symbols_and_plugins_are_not_rejected(self):
+        plugin = self.native("lib/plugin.so", "int host(void); int answer(void) { return host(); }", "-shared", "-fPIC")
+        program = self.native("App", """
+#include <dlfcn.h>
+int host(void) { return 1; }
+extern void optional(void) __attribute__((weak));
+int main(int argc, char **argv) {
+    if (optional) optional();
+    void *plugin = dlopen(argv[1], RTLD_NOW);
+    if (!plugin) return 1;
+    int (*answer)(void) = (int (*)(void)) dlsym(plugin, "answer");
+    return !answer || answer() != 1;
+}
+""", "-Wl,--export-dynamic", "-ldl", "-Wl,-rpath,$ORIGIN/lib")
+        subprocess.run([str(program), str(plugin)], check=True)
+        package.check_package(self.output, ["App"])
+
+    def test_loader_errors_from_either_stream_are_refused_even_with_status_zero(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        messages = ("undefined symbol: fixture\t(App)", f"{self.output / 'App'}: libfixture.so.1: version `FIXTURE_2' not found (required by App)")
+        for message in messages:
+            for stream in ("stdout", "stderr"):
+                with self.subTest(message=message, stream=stream), patch.object(package, "run") as run:
+                    text = ldd("libc.so.6 => /usr/lib/libc.so.6")
+                    run.return_value = subprocess.CompletedProcess([], 0, text + (message if stream == "stdout" else ""), message if stream == "stderr" else "")
+                    with self.assertRaisesRegex(SystemExit, re.escape(message)):
+                        package.check_package(self.output, ["App"])
+                    self.assertEqual(run.call_args.args[:2], ("ldd", "-r"))
+                    self.assertEqual(run.call_args.kwargs["env"]["LC_ALL"], "C")
+
+    def test_a_nonfatal_loader_version_warning_is_not_a_relocation_error(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        with patch.object(package, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, ldd("libc.so.6 => /usr/lib/libc.so.6"),
+                                                           "App: libfixture.so.1: no version information available (required by App)")
+            package.check_package(self.output, ["App"])
+
     def test_a_package_that_needs_nothing_outside_passes(self):
         self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib", package.DT_RPATH))
         with patch.object(package, "run") as run:
@@ -1632,6 +1743,13 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root / "data").exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
+    def test_a_file_with_a_line_break_is_refused_before_writing_the_uninstall_manifest(self):
+        self.put("output/notes\nbackup")
+        with self.assertRaisesRegex(SystemExit, "package file name contains a line break"):
+            package.list_files(self.output)
+        self.assertFalse((self.output / package.FILES).exists())
+
     def script(self, name, *arguments):
         return subprocess.run(["sh", str(self.output / name), *arguments], env=os.environ | {"XDG_DATA_HOME": str(self.root / "data"), "XDG_CONFIG_HOME": str(self.root / "config")}, capture_output=True, text=True)
 
@@ -1728,6 +1846,17 @@ class LinuxPackageTests(unittest.TestCase):
                     self.assertFalse(entry.exists())
                 else:
                     self.assertEqual(entry.read_text(encoding="utf-8"), original)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_reads_the_menu_tryexec_with_spaces_around_equals(self):
+        entry = self.installed()
+        entry.write_text(f"[Desktop Entry]\nTryExec = {self.output}/Telegram\n")
+
+        result = self.script("uninstall")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(entry.exists())
 
     def test_the_start_entry_the_app_writes_is_the_one_uninstall_removes(self):
         source = (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux/DesktopAutostart.swift").read_text("utf-8")
@@ -2036,6 +2165,21 @@ class LinuxPackageTests(unittest.TestCase):
                     self.assertEqual(generated, [])
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_autostart_follows_a_moved_release_when_path_has_equals(self):
+        self.installed("Release=old")
+        self.put("Release=old/Telegram.bin", b"binary").chmod(0o755)
+        autostart = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop",
+                             f"[Desktop Entry]\nTryExec={self.output}/Telegram\nExec=\"{self.output}/Telegram\"\n")
+        moved = self.output.rename(self.root / "Release moved")
+        self.output = moved
+        result = self.script("add-to-menu", "--moved")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(autostart.read_text(),
+                         f"[Desktop Entry]\nTryExec={moved}/Telegram\nExec=\"{moved}/Telegram\"\n")
+        self.assertIn(f"TryExec={moved}/Telegram",
+                      (self.root / "data/applications/telegram.desktop").read_text())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_entry_survives_a_missing_template_and_follows_the_next_start(self):
         entry = self.installed()
         written, first = entry.read_text(), self.output
@@ -2284,10 +2428,11 @@ class CleanPathTests(unittest.TestCase):
             paths = {"XDG_DATA_HOME": str(root / "data"), "XDG_CONFIG_HOME": str(root / "config")}
             (root / "Telegram-test").mkdir()
             run.return_value.returncode = 1
-            with patch.dict(os.environ, inherited | paths | {"LD_LIBRARY_PATH": str(root / "libraries")}), self.assertRaises(SystemExit):
+            with patch.dict(os.environ, inherited | paths | {"LD_PRELOAD": "smoke-marker", "LD_LIBRARY_PATH": str(root / "libraries")}), self.assertRaises(SystemExit):
                 package.smoke(root / "Telegram-test", "Telegram", [])
             environment = run.call_args.kwargs["env"]
             self.assertIsNone(environment.get("LD_LIBRARY_PATH"))
+            self.assertIsNone(environment.get("LD_PRELOAD"))
             for key, value in inherited.items():
                 self.assertEqual(environment[key], value)
             self.assertNotEqual(environment["XDG_DATA_HOME"], environment["XDG_CONFIG_HOME"])

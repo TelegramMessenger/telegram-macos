@@ -4,7 +4,6 @@ import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI
-import Postbox
 import TelegramCore
 import UITestSupport
 import XCTest
@@ -14,30 +13,30 @@ final class StoryViewerRulesTests: XCTestCase {
     func testMediaTooltipFactsAndSaveableMediaHelpers() {
         let resource = LocalFileMediaResource(fileId: 1)
         let image = TelegramMediaImage(
-            imageId: MediaId(namespace: 0, id: 1),
+            imageId: EngineMedia.Id(namespace: 0, id: 1),
             representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 100, height: 100), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
             immediateThumbnailData: nil,
             reference: nil,
             partialReference: nil,
             flags: []
         )
-        let video = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
-        let gif = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 3), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 2, size: PixelDimensions(width: 100, height: 100), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil), .Animated], alternativeRepresentations: [])
-        let sticker = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 4), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil)], alternativeRepresentations: [])
-        let audio = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 5), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: nil, attributes: [.Audio(isVoice: false, duration: 10, title: "Song", performer: "Artist", waveform: nil)], alternativeRepresentations: [])
+        let video = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 2), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+        let gif = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 3), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 2, size: PixelDimensions(width: 100, height: 100), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil), .Animated], alternativeRepresentations: [])
+        let sticker = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 4), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil)], alternativeRepresentations: [])
+        let audio = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 5), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: nil, attributes: [.Audio(isVoice: false, duration: 10, title: "Song", performer: "Artist", waveform: nil)], alternativeRepresentations: [])
 
-        func facts(_ medias: [Media]) -> [String: Value] {
+        func facts(_ medias: [EngineMedia]) -> [String: Value] {
             guard case let .record(fields) = StoryViewerLoomLibrary.mediaFacts(medias) else { return [:] }
             return fields.dictionary
         }
         let none: [String: Value] = ["count": .int(0), "image": .bool(false), "sticker": .bool(false), "video": .bool(false), "animated": .bool(false), "music": .bool(false)]
         XCTAssertEqual(facts([]), none)
-        XCTAssertEqual(facts([image, video]), none.merging(["count": .int(2), "image": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([image]), none.merging(["count": .int(1), "image": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([video]), none.merging(["count": .int(1), "video": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([gif]), none.merging(["count": .int(1), "video": .bool(true), "animated": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([sticker]), none.merging(["count": .int(1), "sticker": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([audio]), none.merging(["count": .int(1), "music": .bool(true)]) { $1 })
+        XCTAssertEqual(facts([.image(image), .file(video)]), none.merging(["count": .int(2), "image": .bool(true)]) { $1 })
+        XCTAssertEqual(facts([.image(image)]), none.merging(["count": .int(1), "image": .bool(true)]) { $1 })
+        XCTAssertEqual(facts([.file(video)]), none.merging(["count": .int(1), "video": .bool(true)]) { $1 })
+        XCTAssertEqual(facts([.file(gif)]), none.merging(["count": .int(1), "video": .bool(true), "animated": .bool(true)]) { $1 })
+        XCTAssertEqual(facts([.file(sticker)]), none.merging(["count": .int(1), "sticker": .bool(true)]) { $1 })
+        XCTAssertEqual(facts([.file(audio)]), none.merging(["count": .int(1), "music": .bool(true)]) { $1 })
 
         let ownImageStory = EngineStoryItem(id: 1, timestamp: 1_700_000_000, expirationTimestamp: 1_700_086_400, media: EngineMedia(image), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil)
         let savedOwn = StoryViewerLoomLibrary.saveableMediaFile(for: ownImageStory, isOwn: true)

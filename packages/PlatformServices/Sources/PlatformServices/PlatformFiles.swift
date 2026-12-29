@@ -23,10 +23,26 @@ public enum PlatformFiles {
         "tg_image_[0-9]+\\.[A-Za-z0-9]+", "tg_image_\(uuid)\\.(jpeg|tiff)", "tg_avatar_[0-9]+\\.jpg",
         "tg_preview_-?[0-9]+_[0-9]+\\.[^.]*", "tg_preview_placeholder_.+\\.png", "loom-image-\(uuid)\\.png",
         "telegram_event_\(uuid)\\.ics", "voice_trim(_source)?_\(uuid)\\.ogg",
+        "(avatar|tgs)_\(uuid)\\.(mp4|jpg)", "edited_(video_)?\(uuid)\\.mp4", "edited_video_(stream_)?[0-9]+\\.mp4",
+        "ios_scan_[0-9]+\\.pdf", "subject_sticker_-?[0-9]+\\.webp", "tg_temp_archive_[0-9]+_[0-9]+",
     ]
 
     static func isTemporaryName(_ name: String) -> Bool {
         name.range(of: "^(\(leftoverNames.joined(separator: "|")))$", options: .regularExpression) != nil
+    }
+
+    public static func removeTemporary(_ path: String) {
+        let url = URL(fileURLWithPath: path), name = url.lastPathComponent
+        guard isTemporaryName(name), url.deletingLastPathComponent().path == URL(fileURLWithPath: NSTemporaryDirectory()).path else { return }
+        guard name.hasPrefix("tg_temp_archive_"), kind(url) == .directory else { return _ = remove(url) }
+        removeFiles(url)
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    private static func removeFiles(_ url: URL) {
+        guard kind(url) == .directory else { return _ = remove(url) }
+        makeWritable(url)
+        entries(url)?.forEach { removeFiles(url.appendingPathComponent($0)) }
     }
 
     public static func exists(_ url: URL) -> Bool {

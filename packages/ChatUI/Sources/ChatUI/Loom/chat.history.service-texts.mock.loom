@@ -1,0 +1,3 @@
+scenario "korean" {
+    strings(["Chat.Service.StoryMentioned": "**%@**이(가) 나를 스토리에서 언급했습니다."])
+}

@@ -1,6 +1,5 @@
 import AppAnalytics
 import InputDataUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -13,7 +12,7 @@ public final class ChatPaidMediaPurchase {
 
     public init() {}
 
-    public func open(context: any AccountContextProtocol, messageId: MessageId, image: TelegramMediaImage, photoCount: Int, videoCount: Int, analyticsContext: AnalyticsContext, progress: LoomSpinnerBinding? = nil) {
+    public func open(context: any AccountContextProtocol, messageId: EngineMessage.Id, image: TelegramMediaImage, photoCount: Int, videoCount: Int, analyticsContext: AnalyticsContext, progress: LoomSpinnerBinding? = nil) {
         guard !active.swap(true) else { return }
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
@@ -48,7 +47,7 @@ public final class ChatPaidMediaPurchase {
     }
 }
 
-func openChatMessagePayment(context: any AccountContextProtocol, messageId: MessageId, invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext) {
+func openChatMessagePayment(context: any AccountContextProtocol, messageId: EngineMessage.Id, invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext)
     let presentation = origin.beginPresentation()
     defer { presentation.end() }

@@ -173,10 +173,7 @@ final class LockdownSettingsTests: XCTestCase {
 
     func testPreviousPrivacyIsKeptPerAccount() {
         let first = EnginePeer.Id(7001), second = EnginePeer.Id(7002)
-        defer {
-            LockdownPreviousPrivacy.clear(account: first)
-            LockdownPreviousPrivacy.clear(account: second)
-        }
+        defer { [first, second].forEach { LockdownPreviousPrivacy.clear(account: $0) } }
         LockdownPreviousPrivacy(callsEveryone: true, invitesEveryone: true, nonContactChats: .everybody).save(account: first)
         XCTAssertNil(LockdownPreviousPrivacy.load(account: second))
         LockdownPreviousPrivacy(callsEveryone: false, invitesEveryone: false, nonContactChats: .requirePremium).save(account: second)
@@ -200,6 +197,12 @@ final class LockdownSettingsTests: XCTestCase {
         func contacts(_ always: [EnginePeer.Id: SelectivePrivacyPeer] = [:], never: [EnginePeer.Id: SelectivePrivacyPeer] = [:]) -> Rule { .enableContacts(enableFor: always, disableFor: never, enableForPremium: false, enableForBots: false) }
         let withoutBob = Rule.enableEveryone(disableFor: listed), price = GlobalPrivacySettings.NonContactChatsPrivacy.paidMessages(StarsAmount(value: 200, nanos: 0))
         let open = privacy(withoutBob, everyone, .everybody), limited = privacy(contacts(never: listed), contacts(), .requirePremium)
+        var confirmed = open, failure: String?
+        _ = LockdownPage.confirmed(.complete()).start(next: { confirmed = $0 }, error: { failure = $0 })
+        XCTAssertEqual(failure, "failed")
+        XCTAssertEqual(confirmed, open)
+        _ = LockdownPage.confirmed(.single(limited)).start(next: { confirmed = $0 })
+        XCTAssertEqual(confirmed, limited)
         let first = LockdownPreviousPrivacy(open, earlier: nil, limitsMessages: true), reopened = privacy(withoutBob, contacts(), .requirePremium)
         XCTAssertEqual(first.applied(true, to: open), limited)
         XCTAssertEqual(LockdownPreviousPrivacy(reopened, earlier: first, limitsMessages: true).applied(true, to: reopened), limited)

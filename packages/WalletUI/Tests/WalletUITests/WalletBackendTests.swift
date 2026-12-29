@@ -5,7 +5,6 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -49,8 +48,7 @@ final class WalletBackendTests: WalletUITestCase {
         LoomModals.closeAll(in: context.window)
         (held, questions) = ([], [])
         (stops, features, wallet, backend, context, shown) = ([], nil, nil, nil, nil, [:])
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 
@@ -137,7 +135,7 @@ final class WalletBackendTests: WalletUITestCase {
         wallet.output.publish(state: WalletSamples.state(canSign: true, balance: 50))
         let info = WalletContext.WalletInfo(address: WalletSamples.own, publicKey: "made up", canSign: true)
         let order = LoomTransferOrder(address: WalletSamples.otherRaw, amount: 10, sendAll: false, comment: nil, encrypted: false, estimatedFee: nil)
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
         XCTAssertEqual(try failure(of: wallet.beginWalletFlow(reason: "")), .unavailable)
         XCTAssertEqual(try failure(of: LoomAppDataAccountBackend.registerOrder(order, wallet: wallet, identity: info, peer: peer, key: nil)), .unavailable)
         XCTAssertTrue(wallet.stateValue.pendingTransfers.isEmpty)
@@ -200,7 +198,7 @@ final class WalletBackendTests: WalletUITestCase {
                                "inputOpen": true, "processing": false, "iconVersion": shown["iconVersion"] ?? .null, "iconLoaded": .bool(shown["iconLoaded"] == true)])
     }
 
-    private func approval(_ subject: WalletTonConnectSubject, bot: Peer? = nil) -> WalletApproval {
+    private func approval(_ subject: WalletTonConnectSubject, bot: TelegramUser? = nil) -> WalletApproval {
         let approval = WalletApproval(context: context, wallet: wallet, subject: subject, bot: bot, authorize: { _ in }, cancelled: {}, closed: {})
         held.append(approval)
         return approval
@@ -305,7 +303,7 @@ final class WalletBackendTests: WalletUITestCase {
 
     func testARecipientHasEveryFactOfTheMarkBesideTheName() throws {
         for (index, flags) in [UserInfoFlags.isScam, .isFake, .isVerified, .isPremium, [], []].enumerated() {
-            let user = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), accessHash: nil, firstName: "Erin", lastName: nil, username: "erin", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil,
+            let user = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), accessHash: nil, firstName: "Erin", lastName: nil, username: "erin", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil,
                                     flags: flags, emojiStatus: index == 4 ? PeerEmojiStatus(content: .emoji(fileId: 9), expirationDate: nil) : nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: index == 5 ? 3 : nil)
             guard case let .record(record) = WalletLookup.record(EnginePeer(user), "EQ") else { return XCTFail("no record") }
             XCTAssertEqual(["scam", "fake", "verified", "premium", "emojiStatus", "verificationIcon"].map { record[$0] }, (0 ..< 6).map { .bool($0 == index) })

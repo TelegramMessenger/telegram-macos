@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import CurrencyFormat
 import LoomCore
@@ -5,7 +6,6 @@ import LoomTelegramAPI
 import LoomUI
 import PasscodeCore
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -40,7 +40,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    static func submitTransfer(_ wallet: WalletContext, _ transfer: WalletContext.PreparedTransfer, _ peer: PeerId?, _ session: PasscodeSession?) -> Signal<LoomTransferEvent, WalletContext.WalletError> {
+    static func submitTransfer(_ wallet: WalletContext, _ transfer: WalletContext.PreparedTransfer, _ peer: EnginePeer.Id?, _ session: PasscodeSession?) -> Signal<LoomTransferEvent, WalletContext.WalletError> {
         observeSubmission(wallet, id: transfer.id, registered: false, request: wallet.submitTransfer(transfer, recipientPeerId: peer, session: session))
     }
 
@@ -85,7 +85,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    static func registerOrder(_ order: LoomTransferOrder, wallet: WalletContext, identity: WalletContext.WalletInfo, peer: PeerId, key: Data?)
+    static func registerOrder(_ order: LoomTransferOrder, wallet: WalletContext, identity: WalletContext.WalletInfo, peer: EnginePeer.Id, key: Data?)
         -> Signal<(String, Signal<LoomTransferEvent, WalletContext.WalletError>), WalletContext.WalletError> {
         wallet.state |> filter { $0.activeOperation == nil } |> take(1) |> castError(WalletContext.WalletError.self)
         |> mapToSignal { _ in wallet.beginWalletFlow(reason: "Send Grams") }
@@ -177,5 +177,65 @@ extension LoomAppDataAccountBackend {
             emit(LoomAppDataUpdate(.record(record)))
         }
         return { unsubscribe(); jobs.dispose() }
+    }
+}
+
+@available(macOS 10.15, *)
+private extension WalletContext.State {
+    var chatTransferSnapshot: ChatWalletTransferSnapshot {
+        return ChatWalletTransferSnapshot(transactions: transactions.items.map { transaction in
+            let status: ChatWalletTransferSnapshot.TransactionStatus
+            switch transaction.status {
+            case .pending:
+                status = .pending
+            case .completed:
+                status = .completed
+            case .failed:
+                status = .failed
+            }
+            return ChatWalletTransferSnapshot.Transaction(
+                id: transaction.id,
+                presentationId: transaction.presentationId,
+                transactionHash: transaction.transactionHash,
+                isOutgoingTransfer: transaction.direction == .outgoing && transaction.collectible == nil && transaction.kind == .transfer,
+                status: status
+            )
+        }, pendingTransfers: pendingTransfers.map { pending in
+            let status: ChatWalletTransferSnapshot.PendingStatus
+            switch pending.status {
+            case .broadcasting:
+                status = .broadcasting
+            case .pending:
+                status = .pending
+            case .submissionUnknown:
+                status = .submissionUnknown
+            case .confirmed:
+                status = .confirmed
+            }
+            return ChatWalletTransferSnapshot.PendingTransfer(id: pending.id, transactionHash: pending.transactionHash, isCollectible: pending.collectibleAddress != nil, status: status)
+        })
+    }
+
+    var chatFiatRate: ChatWalletFiatRate? {
+        fiat.selectedRate.map { ChatWalletFiatRate(unitsPerGram: $0.unitsPerGram, currencySymbol: fiat.selectedCurrency.symbol) }
+    }
+}
+
+@available(macOS 10.15, *)
+extension WalletContext: @retroactive ChatWalletContext {
+    public var chatFiatRate: ChatWalletFiatRate? {
+        stateValue.chatFiatRate
+    }
+
+    public var chatFiatRateState: Signal<ChatWalletFiatRate?, NoError> {
+        state |> map(\.chatFiatRate) |> distinctUntilChanged
+    }
+
+    public var chatTransferSnapshot: ChatWalletTransferSnapshot {
+        stateValue.chatTransferSnapshot
+    }
+
+    public var chatTransferState: Signal<ChatWalletTransferSnapshot, NoError> {
+        state |> map(\.chatTransferSnapshot)
     }
 }

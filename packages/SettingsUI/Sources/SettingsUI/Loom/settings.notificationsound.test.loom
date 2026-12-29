@@ -70,3 +70,22 @@ test "a chat category or reaction tone shows the cloud default as Default, the a
     set(categoryTone: true, sounds: ["ready": true, "tone": "modern.3", "defaultCloud": "cloud.5078299559046677200", "toneLegacy": nil, "cloud": [], "maxSavedCount": 5])
     expect(selectedTone() == "modern.3")
 }
+
+test "removing a saved tone asks once and waits" {
+    handle("remove", args: ["cloud.7"])
+    expectCall("ui.ask", args: [["title": "Remove Tone", "text": "This action can't be undone", "ok": "Delete", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("notifications.removeTone", count: 0)
+}
+
+test "a saved tone is removed after a yes" {
+    scenario("confirmed")
+    handle("remove", args: ["cloud.7"])
+    expectCall("notifications.removeTone", args: ["cloud.7"], count: 1)
+}
+
+test "Cancel keeps the saved tone" {
+    scenario("cancelled")
+    handle("remove", args: ["cloud.7"])
+    expectCall("ui.ask", count: 1)
+    expectCall("notifications.removeTone", count: 0)
+}

@@ -1,3 +1,4 @@
+import "./chatlist.fold.loom"
 import "./chatlist.header-plan.loom"
 import "./chatlist.banners.loom"
 import "./chatlist.swipes.loom"
@@ -6,6 +7,7 @@ meta background = "clear"
 meta acceptsFocus = false
 
 import rowFields from "./chatlist.row-fields.loom"
+import amounts from "telegram:amounts"
 import previews from "telegram:preview"
 
 state panels = ["navigation": 50, "underButtons": 50, "downloads": true, "undo": true]
@@ -29,7 +31,7 @@ on title(forum) {
         panels.mode == "forum" ? l10n("PeerList.Title.Forum") : l10n("PeerList.Title.Chats")
 }
 
-on arrange(w, buttons, sidebar, header, stories, scale) { frames = headerFrames(panels, w, buttons, sidebar, header, stories, scale) }
+on arrange(w, buttons, sidebar, header, stories, scale) { frames = headerFrames(panels, foldedSpan(w, headerFold(panels, w)), buttons, sidebar, header, stories, scale) }
 
 func messageSections() = [256, 512, 8, 4, 16, 128, 2, -7, -6, -5]
 
@@ -200,7 +202,7 @@ on auctionNotice(active, now, width) { decision = auctionNotice(active, now, wid
 state caption = [:]
 
 func balanceCaption(amount, names) {
-    let stars = l10n("ChatList.SubscriptionsLowBalance_other", amount)
+    let stars = amounts.groupStars(l10n("ChatList.SubscriptionsLowBalance_other", amount), amount)
     return count(names) == 1 ?
         ["title": l10n("ChatList.SubscriptionsLowBalance.Single.Title", stars, names[0]), "info": l10n("ChatList.SubscriptionsLowBalance.Single.Text")] :
         ["title": l10n("ChatList.SubscriptionsLowBalance.Multiple.Title", stars), "info": l10n("ChatList.SubscriptionsLowBalance.Multiple.Text")]
@@ -219,8 +221,9 @@ state bottomFrames = [:]
 state viewport = [:]
 
 on measureViewport(w, h, sidebar, stories) {
-    let top = headerExtent(panels, sidebar, 0)
-    viewport = ["navigation": headerExtent(panels, sidebar, stories), "search": [0, top, w, max(0, h - top)]]
+    let fold = headerFold(panels, w)
+    let top = headerExtent(panels, sidebar, 0, fold)
+    viewport = ["navigation": headerExtent(panels, sidebar, stories, fold), "search": [0, top, w, max(0, h - top)]]
 }
 
 on dock(w, h, inset, hasDownloads, hasUndo, scale) {

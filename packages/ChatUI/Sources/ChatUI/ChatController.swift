@@ -11,6 +11,7 @@ import OnDeviceSpeech
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
+import MediaRecorder
 import InAppSettings
 import ThemeSettings
 import SceneEffects
@@ -80,9 +81,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         mode == .history && context.layout == .single
     }
 
-    public var chatLocation: ChatLocation {
-        return chatInteraction.chatLocation
-    }
+    public var chatLocation: ChatLocation { chatInteraction.chatLocation }
+    public var chatLocationChanges: Signal<ChatLocation, NoError> { chatInteraction.chatLocationUpdates |> map { $0.value } }
     let peerView = Promise<PeerView>()
 
     let emojiEffects: EmojiScreenEffect
@@ -629,6 +629,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             } }
         }
         chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
+        if !AppQuit.isAgreed, chatInteraction.storesDraft { chatInteraction.presentation.recordingState?.keep(in: chatLocation, context: context, until: deadline) }
     }
 
     private func setVisibleRefreshActive(_ isActive: Bool) {
@@ -676,7 +677,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     private var audioAttach: (APController) -> Void { { [weak self] in self?.attachVisibleAudioListeners($0) } }
 
     private func attachVisibleAudioListeners(_ controller: APController) {
-        InstantVideoPIP.attach(controller: controller, context: context, history: genericView.history, peerId: chatInteraction.peerId, cachedData: chatInteraction.presentation.cachedData)
+        InstantVideoPIP.attach(controller: controller, context: context, history: genericView.history, peerId: chatInteraction.peerId, cachedData: chatInteraction.presentation.cachedData as? CachedUserData)
         controller.notifyGlobalStateChanged(animated: false)
     }
 
@@ -735,7 +736,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         }
         let list = genericView.loomHistoryList.list
         for row in historyMessages() {
-            guard let message = row.message, isOwnAgentMessage(message), message.text.trimmingCharacters(in: .whitespacesAndNewlines) == pending.text else { continue }
+            guard let message = row.message, isOwnAgentMessage(EngineMessage(message)), message.text.trimmingCharacters(in: .whitespacesAndNewlines) == pending.text else { continue }
             if row.view == nil { list.refreshRowView(for: row) }
             guard row.view == nil, let drawn = list.drawnGlow(for: row) else { continue }
             guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
@@ -746,11 +747,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     private func suspendChat() {
-        chatInteraction.filePicks.cancel()
+        chatInteraction.invalidateDeferredSendActions()
         imageDecodeDemand.setVisible(false, in: nil)
         chatInteraction.mediaSendFlight?.cancel()
         cancelAlwaysUseAIRequest()
-        chatInteraction.invalidateDeferredSendActions()
         self.cancelMessageFocus()
         chatInteraction.voiceTranscription?.stopForNavigation()
 
@@ -841,7 +841,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         self.run(.failures, (context.account.pendingMessageManager.failedMessageErrorEvents(peerId: chatInteraction.peerId, isScheduled: self.mode == .scheduled)
         |> deliverOnMainQueue).start(next: { [weak self] code in
             guard let self else { return }
-            let failure = ChatSendFailure.spec(code: code, peer: self.chatInteraction.presentation.mainPeer)
+            let failure = ChatSendFailure.spec(code: code, peer: self.chatInteraction.presentation.mainPeer.map { ($0.isChannel, $0.compactDisplayTitle) })
             let text = failure?["text"]?.asString ?? code
             let title = failure?["title"]?.asString ?? ""
             if let moreInfo = failure?["more"]?.asString {
@@ -907,17 +907,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         }
 
         let context = self.context
-
-        switch self.mode {
-        case .history, .thread:
-            self.context.globalPeerHandler.set(.single(chatLocation))
-        case let .customChatContents(contents):
-            if contents.kind.isAIAssistant, let peerId = contents.avatarPeer?.id, self.navigationController === self.context.bindings.rootNavigation() {
-                self.context.globalPeerHandler.set(.single(.peer(peerId)))
-            }
-        default:
-            break
-        }
 
         self.genericView.history.notifyScrollHandlers()
         if let controller = APController.current(context), let navigation = navigationController, navigation.hasHeader(.audio) {
@@ -1156,8 +1145,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.loomHistoryList.pins.photos.reveal(released: true)
     }
 
-    public func focusExistingMessage(_ message: Message) -> Void {
-        let scroll: TableScrollState = .center(id: ChatHistoryEntryId.message(message), innerId: nil, animated: true, focus: .init(focus: true, string: nil), inset: 0)
+    public func focusExistingMessage(_ entryId: ChatHistoryEntryId) -> Void {
+        let scroll: TableScrollState = .center(id: entryId, innerId: nil, animated: true, focus: .init(focus: true, string: nil), inset: 0)
         genericView.history.scroll(to: scroll)
     }
 
@@ -1207,8 +1196,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         nextTransaction.swap(nil)?()
 
-        if #available(macOS 10.15, *) {
-            chatInteraction.walletTransferAnimation?.updateOpenReadStates(processedView.originalView?.fixedReadStates)
+        if #available(macOS 10.15, *), case let .peer(states)? = processedView.originalView?.fixedReadStates {
+            chatInteraction.walletTransferAnimation?.updateOpenReadStates { states[$0.id.peerId]?.isIncomingMessageIndexRead($0) ?? true }
         }
         let reactionLandings = ChatDrawnReactionLanding.candidates(updated: transition.updated + transition.inserted, previous: { self.genericView.history.item(stableId: $0) })
         if let openingPosition {

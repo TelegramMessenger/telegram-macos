@@ -156,3 +156,16 @@ test "the modal keeps the default title and retitles it when the call can be sch
     handle("appear")
     expect(state("titleKey") == "DisplayMeAs.New.Title")
 }
+
+test "the number of people is grouped" {
+    expect(peerStatus(["isChannel": true, "isGroup": false, "isSupergroup": false, "subscribers": 12345]) == "12,345 subscribers")
+    expect(peerStatus(["isChannel": false, "isGroup": false, "isSupergroup": true, "subscribers": 12345]) == "12,345 participants")
+}
+
+test "a scheduled call says who will be notified" {
+    scenario("tenSeconds")
+    set(data: [...data, "isGroup": false, "isSupergroup": false], schedule: true, scheduleDate: 1706710000)
+    expect(startsWith(element("schedule-desc").text, "Subscribers of the channel will be notified that the live stream starts in "))
+    set(data: [...data, "isSupergroup": true])
+    expect(startsWith(element("schedule-desc").text, "Members of the group will be notified that the video chat starts in "))
+}

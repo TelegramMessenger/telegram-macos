@@ -19,7 +19,8 @@ import account
 import ui
 import time
 
-state data = ["ready": false, "calls": []] from calls.recent()
+state limit = 100
+state data = ["ready": false, "calls": []] from calls.recent(limit)
 state conferenceLimit = nil from account.config("conference_call_size_limit")
 state width = 380
 state pending = ""
@@ -77,6 +78,8 @@ func callStatus(c, failed, duration, groupLabel, missedLabel, outgoingLabel, inc
     failed ? missedLabel :
     (c.outgoing ? outgoingLabel : incomingLabel) + (duration > 0 ? " (\(callDuration(duration)))" : "")
 
+func callIcon(c) = c.outgoing ? "icon.callOutgoing" : ""
+
 on open(id) {
     let c = call(id)
     if c != nil && !conferenceEnded(c) && pending == "" {
@@ -128,7 +131,7 @@ on callFailed(code) {
 component CallRow(c, separator, groupLabel, missedLabel, outgoingLabel, incomingLabel, deleteLabel) {
     let display = callDisplay(c)
     let mark = nameMark.row(c, c.peerId)
-    CallListRow(id: c.id, call: c, avatar: c.avatar, title: display.title, failed: display.failed, outgoing: c.outgoing,
+    CallListRow(id: c.id, call: c, avatar: c.avatar, title: display.title, failed: display.failed, outgoing: c.outgoing, statusIcon: callIcon(c),
                 status: callStatus(c, display.failed, display.durationSeconds, groupLabel, missedLabel, outgoingLabel, incomingLabel),
                 date: dates.messageListDateIn(c.timestamp, now, nil, nil), when: callWhen(c.timestamp, now, nil, nil), pending: pending == c.id, divider: separator,
                 leftMark: mark.leftMark, leftMarkWidth: 16, mark: mark.status, markWidth: mark.statusWidth,
@@ -142,12 +145,16 @@ component StartCall(empty) {
                   emptyText: l10n("RecentCalls.Empty"), width: width, empty: empty)
 }
 
+func hasOlderCalls() = data.more == true && data.limit < 5000
+
+on loadMore(id) { if hasOlderCalls() && data.limit == limit { limit = limit + 100 } }
+
 on scrollToTop() { scroll.toOffset("recentCalls", 0, true) }
 
 ColumnPage(title: l10n("RecentCalls.RecentCalls"), edge: data.ready) {
     if !data.ready {
         Spacer()
-    } else if count(data.calls) == 0 {
+    } else if count(data.calls) == 0 && !hasOlderCalls() {
         StartCall(empty: true)
     } else {
         ScrollView {
@@ -164,7 +171,7 @@ ColumnPage(title: l10n("RecentCalls.RecentCalls"), edge: data.ready) {
                     for c, i in calls key c.id {
                         CallRow(c: callPresentation(c), separator: i < lastIndex, groupLabel: groupLabel, missedLabel: missedLabel, outgoingLabel: outgoingLabel, incomingLabel: incomingLabel, deleteLabel: deleteLabel)
                     }
-                }
+                }.loadMore(hasMore: hasOlderCalls(), loading: data.limit != limit, token: data.limit)
             }.fillWidth()
         }.id("recentCalls").fillWidth().fillHeight()
     }

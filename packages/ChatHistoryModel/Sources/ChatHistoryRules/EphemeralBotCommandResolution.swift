@@ -1,9 +1,8 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 public struct ResolvedEphemeralBotCommand {
-    public let botPeerId: PeerId
+    public let botPeerId: EnginePeer.Id
     public let commandLength: Int
 
     public func apply(to messages: [EnqueueMessage]) -> [EnqueueMessage] {
@@ -68,7 +67,7 @@ public func mayContainTypedEphemeralBotCommand(_ text: String) -> Bool {
     parseFirstBotCommandToken(text) != nil
 }
 
-public func ephemeralBotCommand(botPeerId: PeerId, text: String) -> ResolvedEphemeralBotCommand {
+public func ephemeralBotCommand(botPeerId: EnginePeer.Id, text: String) -> ResolvedEphemeralBotCommand {
     ResolvedEphemeralBotCommand(botPeerId: botPeerId, commandLength: parseFirstBotCommandToken(text)?.length ?? 0)
 }
 

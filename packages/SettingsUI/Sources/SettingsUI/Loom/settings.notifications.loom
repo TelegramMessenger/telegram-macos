@@ -19,7 +19,7 @@ state prefs = ["loaded": false] from notifications.preferences()
 state previousReactionAudience = "contacts"
 state focus = ""
 
-on appear() { if focus != "" { ui.reveal(focus) } }
+on appeared() { if focus != "" { ui.reveal(focus) } }
 on resetConfirmed() { notifications.resetAll() }
 on toggle(id) { notifications.toggle(["messagePreviews": "previews", "bounce": "attention", "snoof": "inFocus", "messageEffect": "inAppSounds", "badgeEnabled": "badge", "includeGroups": "groups", "includeChannels": "channels", "unreadCountCategory": "countMessages", "joinedNotifications": "contactsJoined"][id] ?? id) }
 on disabled(id) { }
@@ -33,13 +33,17 @@ on open(id) {
 
 func onOff(on) = on ? l10n("NotificationSettings.On") : l10n("NotificationSettings.Off")
 func storiesValue(mute) = mute == "default" ? l10n("NotificationSettings.TopChats") : onOff(mute == "unmuted")
+func deviceToneTitle() {
+    let id = tones.selectedId(prefs.tone, prefs.toneLegacy)
+    return tones.title(id, prefs.cloud == nil ? prefs.file : tones.toneFile(id, prefs.cloud))
+}
 func exceptionCount(category) = count(prefs.exceptions, e => exceptions.belongsToCategory(e.kind, category) && exceptions.messageConfigured(e.mute, e.sound, e.previews))
 func inFocus() = !prefs.showNotificationsOutOfFocus
 func storyExceptions() = count(prefs.exceptions, e => exceptions.storiesConfigured(e.kind, e.storyMute, e.storyHideSender, e.storySound))
 
 component CategoryTitle(title, exceptions) {
     if exceptions > 0 {
-        let summary = l10n(exceptions == 1 ? "NotificationSettings.OneException" : "NotificationSettings.Exceptions_other", exceptions)
+        let summary = l10nPlural("StorageUsage.KeepMedia.Exceptions", exceptions)
         VStack(spacing: 3, alignment: .leading) {
             Label(title, role: .row).padding(bottom: 1)
             Label(summary, role: .secondary).padding(bottom: 1)
@@ -56,7 +60,7 @@ func categoryDetail(id, count, value) {
     if id == "reactions" && categoryOn(id) { return l10n("PrivacySettings.Messages") }
     if id == "stories" && prefs.storiesMute == "default" { return value }
     if count == 0 { return l10n("NotificationSettings.ClickToChange") }
-    return l10n("NotificationSettings.CategorySummary", value, l10n(count == 1 ? "NotificationSettings.OneException" : "NotificationSettings.Exceptions_other", count))
+    return l10n("NotificationSettings.CategorySummary", value, l10nPlural("StorageUsage.KeepMedia.Exceptions", count))
 }
 
 on categoryToggle(id) {
@@ -114,7 +118,7 @@ SettingsPage(ready: prefs.loaded, sections: [
     ["header": l10n("NotificationSettings.ThisDevice.Header"), "footer": l10n("NotificationSettings.ThisDevice.Info"), "rows": [
         ["kind": "switch", "id": "enabled", "title": l10n("NotificationSettings.ToggleNotifications"), "on": prefs.enabled],
         ["kind": "switch", "id": "messagePreviews", "title": l10n("NotificationSettings.ThisDevice.ShowMessageText"), "on": prefs.previews],
-        ["kind": "value", "id": "tone", "title": l10n("NotificationSettings.ThisDevice.DefaultSound"), "value": tones.title(tones.selectedId(prefs.tone, prefs.toneLegacy), prefs.file)],
+        ["kind": "value", "id": "tone", "title": l10n("NotificationSettings.ThisDevice.DefaultSound"), "value": deviceToneTitle()],
         ["kind": "switch", "id": "bounce", "title": l10n("NotificationSettings.BounceDockIcon"), "on": prefs.attention]]],
     ["header": l10n("NotificationSettings.SnoofHeader"), "footer": inFocus() ? l10n("NotificationSettings.Snoof.On") : l10n("NotificationSettings.Snoof.Off"), "rows": [
         ["kind": "switch", "id": "snoof", "title": l10n("NotificationSettings.Snoof"), "on": inFocus()]]],

@@ -3,7 +3,6 @@ import LoomUI
 import XCTest
 import ColorPalette
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
@@ -11,10 +10,10 @@ import ChatHistoryModel
 @testable import PeerMediaUI
 
 final class PeerMediaHistorySupportTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42))
 
-    private func index(_ id: Int32, timestamp: Int32 = 1_700_000_000) -> MessageIndex {
-        MessageIndex(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: timestamp + id)
+    private func index(_ id: Int32, timestamp: Int32 = 1_700_000_000) -> EngineMessage.Index {
+        EngineMessage.Index(id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: timestamp + id)
     }
 
     private func mediaElement(_ screen: String, id: String, data: Value) throws -> Element {
@@ -148,7 +147,7 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let optB = Data([2])
         let optC = Data([3])
         let poll = TelegramMediaPoll(
-            pollId: MediaId(namespace: 0, id: 7),
+            pollId: EngineMedia.Id(namespace: 0, id: 7),
             publicity: .anonymous,
             kind: .poll(multipleAnswers: true),
             text: "Question",
@@ -179,7 +178,7 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         XCTAssertEqual(PeerMediaHistorySupport.selectedPollOptions(in: poll), Set([optA, optC]))
 
         let emptyPoll = TelegramMediaPoll(
-            pollId: MediaId(namespace: 0, id: 8),
+            pollId: EngineMedia.Id(namespace: 0, id: 8),
             publicity: .anonymous,
             kind: .poll(multipleAnswers: false),
             text: "Empty",
@@ -273,7 +272,7 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         XCTAssertEqual(scaledRemoved.sorted(), icons.map { "peerMedia_1_\($0)" })
         XCTAssertEqual(scaled.baseRecord["emptyIcon"], Value.string(LoomMediaImages.name("peerMedia_2_empty")))
 
-        let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 101)
+        let messageId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 101)
         let timestamp: Int32 = 1_700_000_000
         let dateRow1 = cache.dateRow(id: messageId, timestamp: timestamp)
         let dateRow2 = cache.dateRow(id: messageId, timestamp: timestamp)

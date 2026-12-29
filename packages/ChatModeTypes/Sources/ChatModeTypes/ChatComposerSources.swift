@@ -1,13 +1,13 @@
-import Postbox
+import TelegramCore
 
 public enum ChatTodoSource {
     case create
-    case edit(Message, taskId: Int32?)
-    case addOption(Message)
+    case edit(EngineMessage, taskId: Int32?)
+    case addOption(EngineMessage)
 }
 
 public enum ChatPollSource {
     case new
     case setup(isQuiz: Bool?)
-    case addOption(messageId: MessageId, existingOptions: [String])
+    case addOption(messageId: EngineMessage.Id, existingOptions: [String])
 }

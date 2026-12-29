@@ -80,14 +80,14 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertFalse(platform.captureProtection.setProtected(true, for: .window(1)))
     }
 
+    private func setEnvironment(_ name: String, _ value: String? = nil) {
+        let before = ProcessInfo.processInfo.environment[name]
+        addTeardownBlock { if let before { setenv(name, before, 1) } else { unsetenv(name) } }
+        if let value { setenv(name, value, 1) } else { unsetenv(name) }
+    }
+
     func testTheScreensAndWindowsAreListedInALocalX11SessionOnly() {
-        let names = ["DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"], before = names.map { ProcessInfo.processInfo.environment[$0] }
-        defer {
-            for (name, value) in zip(names, before) {
-                if let value { setenv(name, value, 1) } else { unsetenv(name) }
-            }
-        }
-        names.forEach { unsetenv($0) }
+        for name in ["DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"] { setEnvironment(name) }
         XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing)
         setenv("DISPLAY", ":0", 1)
         XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing is LinuxX11ScreenSharing)
@@ -102,15 +102,9 @@ final class LinuxServicesTests: XCTestCase {
     }
 
     func testAWaylandSessionSharesThroughThePortalOnlyWhenTheHostGivesItsBus() {
-        let names = ["DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"], before = names.map { ProcessInfo.processInfo.environment[$0] }
-        defer {
-            for (name, value) in zip(names, before) {
-                if let value { setenv(name, value, 1) } else { unsetenv(name) }
-            }
-        }
-        unsetenv("DISPLAY")
-        setenv("XDG_SESSION_TYPE", "wayland", 1)
-        setenv("WAYLAND_DISPLAY", "wayland-0", 1)
+        setEnvironment("DISPLAY")
+        setEnvironment("XDG_SESSION_TYPE", "wayland")
+        setEnvironment("WAYLAND_DISPLAY", "wayland-0")
         let bus = ScreenCast()
         XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing)
         XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(screenCast: bus)).screenSharing is LinuxWaylandScreenSharing)
@@ -119,6 +113,21 @@ final class LinuxServicesTests: XCTestCase {
         unsetenv("WAYLAND_DISPLAY")
         XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(screenCast: bus)).screenSharing)
         XCTAssertEqual(bus.asked, 1)
+    }
+
+    func testDesktopScaleDoesNotRunOnTheLaunchThread() throws {
+        let root = temporaryFolder(), caller = Thread.current, read = expectation(description: "scale")
+        try FileManager.default.createSymbolicLink(atPath: root.path + "/gsettings", withDestinationPath: "/bin/false")
+        setEnvironment("PATH", root.path)
+        setEnvironment("XDG_CURRENT_DESKTOP", "GNOME")
+        setEnvironment("WAYLAND_DISPLAY", "wayland-0")
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: .init(followsTimeZone: false, textScale: { factor in
+            XCTAssertFalse(Thread.current === caller)
+            XCTAssertEqual(factor, 1)
+            read.fulfill()
+        })))
+        wait(for: [read], timeout: 10)
     }
 
     func testTheServicesFitTheInstallOfTheBackendAndInstallItOnce() {

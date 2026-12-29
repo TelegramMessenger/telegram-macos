@@ -84,6 +84,12 @@ test "copy protection expires only past the deadline unless explicitly expired" 
     expect(state("output") == "Sharing request has expired")
     handle("copyRequest", args: [["expired": true, "timestamp": 1000, "period": 200, "now": 1199]])
     expect(state("output") == "Sharing request has expired")
+    handle("copyProtection", args: [["byAccount": true, "disabled": true, "expired": false, "timestamp": 1000, "period": 200, "now": 1200]])
+    expect(state("output").text == "You would like to disable sharing" && state("output").name == "You")
+    handle("copyProtection", args: [["author": "Ada", "disabled": false, "expired": false, "timestamp": 1000, "period": 200, "now": 1199]])
+    expect(state("output").text == "Ada would like to enable sharing" && state("output").name == "Ada")
+    handle("copyProtection", args: [["author": "Ada", "disabled": true, "expired": true, "timestamp": 1000, "period": 200, "now": 1199]])
+    expect(state("output").text == "Sharing request has expired" && state("output").name == nil)
     handle("copyProtection", args: [["byAccount": true, "disabled": false, "author": "Ada"]])
     expect(state("output").text == "You enabled sharing in this chat" && state("output").name == "You")
 }
@@ -395,6 +401,13 @@ test "What a gift says under its name follows its state" {
     expect(output.info == "Bob can add this gift to their profile or convert it to 50 Stars.")
 }
 
+test "What a gift is worth is grouped, as on the page of the gift" {
+    handle("giftCard", args: [["author": "Eve", "incoming": true, "stars": 12750]])
+    expect(output.info == "You can keep this gift on your Profile or convert it to 12,750 Stars.")
+    handle("giftCard", args: [["author": "Eve", "peer": "Bob", "converted": true, "stars": 12750]])
+    expect(output.info == "Bob converted this gift to 12,750 Stars.")
+}
+
 test "The ribbon of a collectible says burned, sold or gift" {
     handle("uniqueGiftCard", args: [["burned": true, "crafted": true, "offer": true, "author": "Eve"]])
     expect(output.heading == "Burned Gift" && output.red && output.ribbon == "burned")
@@ -412,4 +425,12 @@ test "The ribbon of a collectible says burned, sold or gift" {
     expect(output.heading == "Gift for Bob")
     handle("uniqueGiftCard", args: [["direct": true, "incoming": true, "from": "Ada", "author": "Eve"]])
     expect(output.heading == "Gift from Ada")
+}
+
+test "giveaway notices write a thousand and more with a separator and leave the name alone" {
+    handle("giveawayStarted", args: [["author": "Club 10000", "stars": 10000]])
+    expect(state("output") == "Club 10000 just started a giveaway of " + formatNumber(10000) + " Telegram Stars for its followers.")
+    expect(count(formatNumber(10000)) > 5)
+    handle("giveawayResults", args: [["stars": true, "winners": 1500, "unclaimed": 2300]])
+    expect(contains(state("output"), formatNumber(1500)) && contains(state("output"), formatNumber(2300)))
 }

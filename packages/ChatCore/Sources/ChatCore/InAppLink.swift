@@ -2,7 +2,6 @@ import AppAnalytics
 import ChatInputText
 import ChatModeTypes
 import Foundation; import LoomCore
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramLinks
@@ -10,7 +9,7 @@ import TelegramUtils
 
 public enum inAppLink {
     case external(link: String, Bool)
-    case peerInfo(link: String, peerId: PeerId, action: ChatInitialAction?, openChat: Bool, postId: Int32?, callback: LinkPeerOpener)
+    case peerInfo(link: String, peerId: EnginePeer.Id, action: ChatInitialAction?, openChat: Bool, postId: Int32?, callback: LinkPeerOpener)
     case followResolvedName(link: String, username: String, postId: Int32?, forceProfile: Bool, context: any AccountContextProtocol, action: ChatInitialAction?, callback: LinkPeerOpener)
     case botCommand(String, (String) -> Void)
     case callback(String, (String) -> Void, LinkType = .plain)
@@ -50,7 +49,7 @@ public enum inAppLink {
     }
 }
 
-public func inApp(for url: NSString, context: (any AccountContextProtocol)? = nil, peerId: PeerId? = nil, messageId: MessageId? = nil, openInfo: LinkPeerOpener? = nil, hashtag: ((String) -> Void)? = nil, command: ((String) -> Void)? = nil, applyProxy: ((ProxyServerSettings) -> Void)? = nil, confirm: Bool = false) -> inAppLink {
+public func inApp(for url: NSString, context: (any AccountContextProtocol)? = nil, peerId: EnginePeer.Id? = nil, messageId: EngineMessage.Id? = nil, openInfo: LinkPeerOpener? = nil, hashtag: ((String) -> Void)? = nil, command: ((String) -> Void)? = nil, applyProxy: ((ProxyServerSettings) -> Void)? = nil, confirm: Bool = false) -> inAppLink {
     if let route = passportUnavailableRoute(url as String) {
         return .passportUnavailable(link: route.link, context: context, cancellationURL: route.cancellationURL)
     }

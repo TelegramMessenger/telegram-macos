@@ -1,5 +1,4 @@
 import ChatPermissions
-import Postbox
 import TelegramCore
 import XCTest
 
@@ -36,7 +35,7 @@ final class WritingRightsTests: XCTestCase {
             XCTAssertFalse(testChannel(nil, info: .group(.init(flags: [])), banned: .banSendText, status: status).canSendMessage(true))
         }
         for (state, canWrite) in [(.active, true), (.handshake, false), (.terminated, false)] as [(SecretChatEmbeddedPeerState, Bool)] {
-            let chat = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: state, messageAutoremoveTimeout: nil)
+            let chat = TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: state, messageAutoremoveTimeout: nil)
             XCTAssertEqual(chat.canSendMessage(), canWrite)
         }
     }

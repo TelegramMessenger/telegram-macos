@@ -1,6 +1,5 @@
 import InAppSettings
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramMediaResources
 import XCTest
@@ -12,7 +11,7 @@ final class NotificationPagesTests: XCTestCase {
             muteState: .muted(until: .max), messageSound: .cloud(fileId: 1234567890123456789), displayPreviews: .show,
             storySettings: .init(mute: .unmuted, hideSender: .hide, sound: .none)
         )
-        let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(42)), title: "Group", photo: [], participantCount: 1,
+        let group = TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(42)), title: "Group", photo: [], participantCount: 1,
                                   role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
         XCTAssertEqual(NotificationPage.exception(.init(peer: EnginePeer(group), settings: settings)), .record([
             "kind": .string("legacyGroup"), "mute": .string("muted"), "sound": .string("cloud.1234567890123456789"), "previews": .string("show"),
@@ -33,9 +32,9 @@ final class NotificationPagesTests: XCTestCase {
     func testServerRefreshKeepsLocalOrderAndAppendsOnlyNewPeersInSourceOrder() {
         let settings = TelegramPeerNotificationSettings.defaultSettings
         for size in [0, 5, 32, 63, 64, 65, 1000] {
-            let ids = (0..<size).map { PeerId(Int64($0 + 1)) }
+            let ids = (0..<size).map { EnginePeer.Id(Int64($0 + 1)) }
             let incoming = Dictionary(uniqueKeysWithValues: ids.map { ($0, settings) }).keys
-            let local = PeerId(5000)
+            let local = EnginePeer.Id(5000)
             let cached = Array(ids.reversed())
             XCTAssertEqual(NotificationExceptions.merged([], adding: incoming), Array(incoming))
             XCTAssertEqual(NotificationExceptions.merged(cached, adding: incoming), cached)
@@ -55,7 +54,7 @@ final class NotificationPagesTests: XCTestCase {
         let fileId: Int64 = 5078299559046677214
         let tone = PeerMessageSound.cloud(fileId: fileId)
         let file = TelegramMediaFile(
-            fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: fileId), partialReference: nil,
+            fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId), partialReference: nil,
             resource: LocalFileReferenceMediaResource(localFilePath: "/sample.m4a", randomId: 0),
             previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
             mimeType: "audio/mp4", size: nil, attributes: [], alternativeRepresentations: []

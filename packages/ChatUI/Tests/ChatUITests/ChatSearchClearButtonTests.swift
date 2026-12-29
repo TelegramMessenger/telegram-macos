@@ -56,10 +56,13 @@ extension ChatHistoryMediaModeTests {
             place()
         }
         var jumps: [(id: MessageId, usesSearchScroll: Bool)] = []
+        let secretId = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(21))
+        let nothing = context.engine.messages.searchMessages(location: .peer(peerId: secretId, fromId: nil, tags: nil, reactions: nil, threadId: nil, minDate: nil, maxDate: nil), query: "harbour", state: nil)
+            |> map { result -> ([Message], SearchMessagesState?, Int32) in (result.0.messages, result.1, result.0.totalCount) }
         let interactions = ChatSearchInteractions(
             jump: { jumps.append(($0.id, $1 == nil)) },
             cancel: { [weak header] in if let header { setSearch(header, .init(main: .none), animated: true) } },
-            searchRequest: { req, _, _, _ in req == query ? .single(([message], nil, 1)) : .single(([], nil, 0)) }
+            searchRequest: { req, _, _, _ in req == query ? .single(([message], nil, 1)) : req == "harbour" ? nothing : .single(([], nil, 0)) }
         )
         func openSearch() throws -> ChatSearchView {
             setSearch(header, .init(main: .search(interactions, nil, nil, nil, nil, location)), animated: false)
@@ -110,6 +113,8 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNotNil(header.searchController)
         guard reopenedResults.superview == nil else { return }
 
+        reopened.setString("harbour")
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in header.searchController.flatMap { document.view.element(id: $0.documentRowKey + "|count") } != nil }, object: nil)], timeout: 5)
         let beforeCancel = try waitForPopup(in: reopened), popup = try XCTUnwrap(beforeCancel as? LoomView)
         jumps.removeAll()
         let row = try XCTUnwrap(popup.element(id: String(message.id.string.hashValue)))

@@ -63,7 +63,7 @@ extension ChatController {
             guard self?.mode != .preview else { return }
             if message != nil { self?.textSendFlight?.finishAll() }
             if #available(macOS 12, *), let self = self, let message = message, message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
-                showRichTextEditor(chatInteraction: self.chatInteraction, editing: message)
+                showRichTextEditor(chatInteraction: self.chatInteraction, editing: EngineMessage(message))
                 return
             }
 
@@ -95,7 +95,7 @@ extension ChatController {
             }
 
             if let message, message.media.first is TelegramMediaTodo, let self {
-                self.chatInteraction.showChecklist(.edit(message, taskId: nil))
+                self.chatInteraction.showChecklist(.edit(EngineMessage(message), taskId: nil))
                 return
             }
             
@@ -113,7 +113,7 @@ extension ChatController {
                     context.showPremium(.todo, features: true)
                 })
             } else {
-                self.chatInteraction.showChecklist(.addOption(message))
+                self.chatInteraction.showChecklist(.addOption(EngineMessage(message)))
             }
         }
 

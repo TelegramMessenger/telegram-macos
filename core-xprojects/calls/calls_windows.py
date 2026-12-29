@@ -10,12 +10,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from calls import DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, add_jobs_argument, copy, digests, finish, own_files, pinned, run, unpack
+from calls import CallsPreparation, DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, add_jobs_argument, copy, digests, direct_output, finish, libraries_present, own_files, pinned, run, unpack
 import stamp
 
 WINDOWS = HERE / "windows"
 LINUX_ONLY = {"call_engine.map", "linux.cmake", "opus.py", "pipewire_stubs.cc", "pipewire_stubs.h", "pkg-config", "x11_stubs.cc", "x11.sigs"}
 TOOLS = ("clang", "clang-cl", "cmake", "git", "lld-link", "llvm-ar", "llvm-lib", "llvm-readobj", "make", "meson", "nasm", "ninja")
+PREPARATION_TOOLS = (*TOOLS, "clang++", "llvm-nm", "llvm-ranlib", "cl", "link", "lib", "nmake", "perl", "sh", "true", "rc", "mt")
 CMAKE = "cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL"
 MESON = "meson setup build --buildtype=release --default-library=static -Db_vscrt=md"
 RECIPES = {
@@ -294,12 +295,14 @@ def check_arm64_compilers(environment):
     print(f"clang: {target}; clang-cl: {clang_cl[1]}", flush=True)
 
 
-def build_calls(output, known, environment):
+def build_calls(output, known, environment, preparation=None):
     folder = output / "build/calls"
     configure = [part.format(**known) for part in shlex.split(CMAKE)]
     if known.get("arch") == "arm64":
         configure.append("-DCALLS_ARCH=arm64")
     run(*configure, "-S", HERE, "-B", folder, f"-DCALLS_OUTPUT={output.as_posix()}", env=environment)
+    if preparation is not None:
+        preparation.remember()
     run("ninja", "-C", folder, f"-j{known['jobs']}", env=environment)
     for library in ("call_engine", "call_parts", "call_media"):
         check_library(output, library, environment)
@@ -334,10 +337,13 @@ def main():
             sys.exit("ARM64 requires Windows on ARM64 to run the native probes")
         check_arm64_image(Path(sys.executable))
     output = options.output.resolve() / arch
+    if not direct_output(output):
+        sys.exit(f"choose a regular build folder for {output}")
     if " " in str(output):
         sys.exit("choose a folder without spaces, configure and the compiler flags can't hold them")
     built = digests(tuple(RECIPES), own_files(LINUX_ONLY), arch)
-    if stamp.is_current(output, output / "SHA256SUMS", *built):
+    complete = libraries_present(output)
+    if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
     environment = clean_environment(output, visual_studio(arch, options.msvc_version) if options.msvc_version else visual_studio(arch))
     environment["PATH"] = swift_first(environment["PATH"])
@@ -348,7 +354,11 @@ def main():
     zlib_library = zlib(environment["PATH"], arch)
     started = time.monotonic()
     known = {"arch": arch, "jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "zlib": WINDOWS.as_posix()}
-    if stamp.only_last_changed(output, output / "build/calls", *built):
+    libraries = [target for names in LIBRARIES.values() for target in names.values()]
+    preparation = CallsPreparation(output, built, known, environment, [*libraries, zlib_library.name], PREPARATION_TOOLS, (zlib_library,))
+    if preparation.resume(build_calls, output, known, environment):
+        return finish(output, arch, started, built)
+    if complete and stamp.only_last_changed(output, output / "build/calls", *built):
         (output / stamp.UNFINISHED).touch()
         build_calls(output, known, environment)
         return finish(output, arch, started, built)
@@ -363,7 +373,7 @@ def main():
     shutil.copy(zlib_library, output / "lib")
     prepare(output / "sources", environment)
     copy_headers(output)
-    build_calls(output, known, environment)
+    build_calls(output, known, environment, preparation)
     finish(output, arch, started, built)
 
 

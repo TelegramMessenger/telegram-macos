@@ -1,67 +1,9 @@
 import Foundation
-import TelegramRust
 #if os(Windows)
 import WinSDK
 #endif
 
 package enum ExportFiles {}
-
-final class ExportLock {
-    private let lock = NSLock()
-    private var handle: UInt64
-
-    init(_ path: String, creates: Bool) throws {
-        let input = Array(path.utf8)
-        guard let id = telegram_export_lock_open(creates ? 1 : 0, input, input.count).object else {
-            throw ExportArchiveError.io(operation: "create", path: path, code: EIO)
-        }
-        guard let status = telegram_export_lock_status(id, [], 0).bytes else {
-            _ = loom_bridge_free(id)
-            throw ExportArchiveError.io(operation: "create", path: path, code: EIO)
-        }
-        if status.first != 0 {
-            _ = loom_bridge_free(id)
-            var offset = 0
-            throw ExportWire.decodeError(status, at: &offset)
-        }
-        self.handle = id
-    }
-
-    deinit {
-        release()
-    }
-
-    static func isFree(_ path: String) -> Bool {
-        let input = Array(path.utf8)
-        var out: [UInt8] = [0]
-        guard telegram_export_lock_is_free(0, input, input.count, &out, 1) == TELEGRAM_RUST_DONE else {
-            return false
-        }
-        return out[0] != 0
-    }
-
-    func discard(_ directory: URL) {
-        lock.lock()
-        let id = handle
-        handle = 0
-        lock.unlock()
-        guard id != 0 else { return }
-        let input = Array(directory.path.utf8)
-        var out: [UInt8] = [0]
-        _ = telegram_export_lock_discard(id, input, input.count, &out, 1)
-        _ = loom_bridge_free(id)
-    }
-
-    private func release() {
-        lock.lock()
-        let id = handle
-        handle = 0
-        lock.unlock()
-        if id != 0 {
-            _ = loom_bridge_free(id)
-        }
-    }
-}
 
 #if os(Windows)
 final class ExportFile {

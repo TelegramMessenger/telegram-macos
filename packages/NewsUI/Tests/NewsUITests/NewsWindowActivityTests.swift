@@ -1,6 +1,5 @@
 import NewsRules
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest

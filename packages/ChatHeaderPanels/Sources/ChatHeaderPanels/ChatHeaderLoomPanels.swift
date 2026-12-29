@@ -9,9 +9,9 @@ import PlatformServices; import Colors
 import LoomTelegram
 import LoomUI
 import OnDeviceSpeech
-import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
@@ -467,7 +467,7 @@ final class ChatPendingRequestsLoomView: ChatHeaderLoomPanelView {
         ])
     }
 
-    static func dismissalPeers(_ ids: Value?, available: [PeerId]) -> [PeerId]? {
+    static func dismissalPeers(_ ids: Value?, available: [EnginePeer.Id]) -> [EnginePeer.Id]? {
         guard let ids = ids?.asList else { return nil }
         let byId = Dictionary(available.map { (String($0.toInt64()), $0) }, uniquingKeysWith: { first, _ in first })
         let selected = ids.compactMap { $0.asString.flatMap { byId[$0] } }

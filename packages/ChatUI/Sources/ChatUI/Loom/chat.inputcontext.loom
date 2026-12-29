@@ -317,6 +317,8 @@ func activateSuggestion(row) {
     ui.chooseSuggestion(row.id, false, completionText(row))
 }
 
+func keyForward(name, rightToLeft) = (name == "right") != rightToLeft
+
 on navKey(name, inputText) {
     forgetKey()
     let chosen = selected == "" && kind == "mentions" && (name == "return" || name == "tab") ? highlighted : selected
@@ -359,8 +361,9 @@ on navKey(name, inputText) {
         }
     } else if name == "left" || name == "right" {
         let i = rowIndex(selected)
+        let forward = keyForward(name, env.rtl)
         if kind == "emoji" && selected != "" && cell >= 0 {
-            if i >= 0 && name == "right" {
+            if i >= 0 && forward {
                 cell = min(cell + 1, lastCell(i))
             } else if i >= 0 {
                 cell = cell - 1
@@ -368,7 +371,7 @@ on navKey(name, inputText) {
             }
         } else if kind == "stickers" && i >= 0 {
             if rows[i].kind == "stickerRow" {
-                if name == "right" {
+                if forward {
                     if cell < 0 {
                         cell = 0
                     } else if cell + 1 > lastCell(i) {

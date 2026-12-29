@@ -3,7 +3,6 @@ import LoomCompiler
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -75,8 +74,8 @@ final class LocationMapEventsTests: XCTestCase {
         XCTAssertEqual(map.focuses.map(\.animated), [false, true])
     }
 
-    private func live(peer: Peer? = nil, author: @escaping (PeerId) -> Signal<Peer?, NoError> = { _ in .never() },
-                      avatar: @escaping (Peer, CGFloat) -> Signal<LoomPixelImage?, NoError> = { _, _ in .never() }, changed: @escaping (Value) -> Void = { _ in }) throws -> LocationMapView {
+    private func live(peer: EnginePeer? = nil, author: @escaping (EnginePeer.Id) -> Signal<EnginePeer?, NoError> = { _ in .never() },
+                      avatar: @escaping (EnginePeer, CGFloat) -> Signal<LoomPixelImage?, NoError> = { _, _ in .never() }, changed: @escaping (Value) -> Void = { _ in }) throws -> LocationMapView {
         let control = try XCTUnwrap(LocationMapView(peer: peer, map: map, author: author, avatar: avatar, changed: changed))
         map.surface.frame.size = CGSize(width: 380, height: 330)
         return control
@@ -129,8 +128,8 @@ final class LocationMapEventsTests: XCTestCase {
     }
 
     func testTheMessageAuthorReplacesTheChatPeerOnThePin() throws {
-        let chat = testUser(1), author = testUser(2), answers = ValuePipe<Peer?>()
-        var requested: [PeerId] = [], drawn: [(PeerId, CGFloat)] = []
+        let chat = EnginePeer.user(testUser(1)), author = EnginePeer.user(testUser(2)), answers = ValuePipe<EnginePeer?>()
+        var requested: [EnginePeer.Id] = [], drawn: [(EnginePeer.Id, CGFloat)] = []
         let control = try live(peer: chat, author: { requested.append($0); return answers.signal() }, avatar: { drawn.append(($0.id, $1)); return .single(nil) })
         let source = "location-preview:1,2,\(author.id.toInt64()),0"
         try update(control, source)
@@ -154,7 +153,7 @@ final class LocationMapEventsTests: XCTestCase {
         let images = ValuePipe<LoomPixelImage?>()
         try update(try live(), "location-preview:1,2,,0")
         XCTAssertNil(avatarRequest())
-        try update(try live(peer: testUser(1), avatar: { _, _ in images.signal() }), "location-preview:1,2,,0")
+        try update(try live(peer: .user(testUser(1)), avatar: { _, _ in images.signal() }), "location-preview:1,2,,0")
         var shown = 0
         let request = try XCTUnwrap(avatarRequest())(2) { _ in shown += 1 }
         images.putNext(nil)

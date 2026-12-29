@@ -75,8 +75,7 @@ final class PreviewSenderAttachmentsTests: XCTestCase {
 
     func testACoverFollowsAnEditedVideoButNotAnotherFile() {
         var list = list(2)
-        XCTAssertTrue(list.setPreview("cover", for: files[0].path))
-        XCTAssertFalse(list.setPreview("cover", for: files[0].path))
+        for cover in ["cover", nil, "cover"] { XCTAssertEqual([list.setPreview(cover, for: files[0].path), list.setPreview(cover, for: files[0].path), list.hasChanges], [true, false, cover != nil]) }
         for keeps in [true, false] { XCTAssertFalse(list.replace(files[0], with: files[0], keepsPreview: keeps)) }
         XCTAssertEqual(list.previews, [files[0].path: "cover"])
         XCTAssertTrue(list.replace(files[0], with: files[2], keepsPreview: true))

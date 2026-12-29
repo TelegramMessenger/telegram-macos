@@ -21,7 +21,6 @@ import LottiePlayer
 import PeerModerationUI
 import PlatformServices
 import PollResultsUI
-import Postbox
 import PremiumUI
 import PreviewSenderUI
 import QrStudioUI
@@ -29,6 +28,7 @@ import StoriesUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
@@ -38,11 +38,13 @@ public extension AppHooks {
     internal static func installPages() {
         sweepExportStaging()
         LottiePlayerView.registerAnimationSlot()
+        LockdownDialogsHooks.peerAndContact = { $0.data.peerAndContact($1) }
         LockdownDialogsHooks.renderLockFrames = renderLockFrames
         FeatureNavigationHooks.hasFeatureModal = hasFeatureModal
         connectBrowser()
         WebAppLoomScreens.register()
         InstantPageInlineViews.install()
+        GalleryHooks.savedGifs = { $0.loomReadOrderedMedia(listId: Namespaces.OrderedItemList.CloudRecentGifs, limit: Int.max) }
         GalleryHooks.install()
         connectGroupCalls()
         AppActions.register(.featureShowReactionsWindow) { context, input in

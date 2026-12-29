@@ -19,10 +19,13 @@ state data = ["ready": false, "gifts": [], "sorting": "date", "filter": [:]] fro
 state selected = []
 state unselected = []
 state draft = [:]
+state unsaved = false from ui.unsaved(hasDraft())
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": false]
 
+func hasDraft() = count(selected) + count(unselected) > 0
 func inCollection(g) = contains(g.collectionIds, collectionId)
 func isOn(g) = inCollection(g) ? !contains(unselected, g.key) : contains(selected, g.key)
+func pickedGift(g) = displayGift([...g, "toggle": isOn(g)], false, false)
 func tile() = floor((380 - 40 - 20) / 3)
 
 component PickRow(gifts) {
@@ -30,7 +33,7 @@ component PickRow(gifts) {
     HStack(spacing: 10, alignment: .top) {
         for g in gifts key g.id {
             ZStack(alignment: .topLeading) {
-                let card = displayGift(g, false, false)
+                let card = pickedGift(g)
                 GiftCard(g: card, width: tile(), height: h, showsToggle: false)
                 Checkbox(selected: isOn(g)).padding(leading: 5, top: 5)
             }.frame(width: tile(), height: h).transition("bounce")
@@ -127,5 +130,3 @@ on key(name) {
 on primary() {
     ui.done([selected, unselected])
 }
-
-on closeButton() { ui.done() }

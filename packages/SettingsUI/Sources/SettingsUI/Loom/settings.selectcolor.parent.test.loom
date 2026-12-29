@@ -180,3 +180,33 @@ test "Back and Close wait for the submitted payment" {
     handle("back")
     expectCall("navigate.back", count: 1)
 }
+
+test "a short Stars balance opens the top-up for the full form price" {
+    scenario("paid")
+    set(stars: ["balance": 499])
+    handle("done")
+    advance(25)
+    expectCall("ui.open", args: ["stars.list", ["amount": 500], "modal"], count: 1)
+    expectCall("selectColor.confirmBuy", count: 0)
+    expectCall("selectColor.pay", count: 0)
+}
+
+test "a TON-only offer asks for the missing nanotons" {
+    scenario("tonOnly")
+    set(ton: ["balance": 2499999999])
+    handle("done")
+    advance(25)
+    expectCall("ui.open", args: ["ton.add_funds", ["tonAmount": 1], "modal"], count: 1)
+    expectCall("selectColor.confirmBuy", count: 0)
+    expectCall("selectColor.pay", count: 0)
+}
+
+test "exact TON funds confirm the chosen form" {
+    scenario("tonOnly")
+    set(ton: ["balance": 2500000000])
+    handle("done")
+    advance(25)
+    expectCall("ui.open", count: 0)
+    expectCall("selectColor.confirmBuy", args: ["ton"], count: 1)
+    expectCall("selectColor.pay", count: 1)
+}

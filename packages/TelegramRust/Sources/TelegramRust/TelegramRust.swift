@@ -10,3 +10,9 @@ public extension TelegramRustAnswer {
         return loom_bridge_read(object, &bytes, length) ? bytes : nil
     }
 }
+
+public extension [UInt8] {
+    mutating func append<Word: FixedWidthInteger>(littleEndian word: Word) {
+        for shift in stride(from: 0, to: Word.bitWidth, by: 8) { append(UInt8(truncatingIfNeeded: word >> shift)) }
+    }
+}

@@ -7,7 +7,6 @@ import LoomCore
 import LoomTelegram
 @_spi(LoomDesktop) import LoomUI
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -97,7 +96,7 @@ final class AuthSecretStepTests: XCTestCase {
     func testACodeFromALinkIsFilledIntoTheOpenField() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = OfflineAccount.manager(at: root.path), account = try OfflineAccount.openSignIn(at: root.path, manager: manager)
-        _ = manager.transaction { $0.updateSharedData(ApplicationSharedPreferencesKeys.appConfiguration) { _ in PreferencesEntry(AppConfiguration.defaultValue) } }.start()
+        _ = manager.transaction { $0.updateSharedData(ApplicationSharedPreferencesKeys.appConfiguration) { _ in AccountManagerPreferencesEntry(AppConfiguration.defaultValue) } }.start()
         let requests = SignInRequests(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccounts: [], switchToAccount: { _ in }, steps: AuthStepsHost())
         let shell = try XCTUnwrap(LoomReadRequest(.authState, [])), code = try XCTUnwrap(LoomReadRequest(.authStep, ["code"]))
         let stop = requests.startScoped(shell, LoomCall { _, _ in }) { _ in }
@@ -109,9 +108,7 @@ final class AuthSecretStepTests: XCTestCase {
                 update($0)
             }
         }
-        _ = account.postbox.transaction { [id = account.masterDatacenterId] in
-            $0.setState(UnauthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: id, contents: .confirmationCodeEntry(number: "+12025550123", type: .sms(length: 5), hash: "a", timeout: nil, nextType: nil, syncContacts: false, previousCodeEntry: nil, usePrevious: false)))
-        }.start()
+        _ = TelegramEngineUnauthorized(account: account).auth.setState(state: UnauthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: account.masterDatacenterId, contents: .confirmationCodeEntry(number: "+12025550123", type: .sms(length: 5), hash: "a", timeout: nil, nextType: nil, syncContacts: false, previousCodeEntry: nil, usePrevious: false))).start()
         try wait { shown["ready"] == true }
         requests.applyExternalLoginCode("1234")
         XCTAssertEqual(surface.secretText, "")

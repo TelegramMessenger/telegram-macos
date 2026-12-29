@@ -102,14 +102,7 @@ package enum LoomPluginNetwork {
         }
 
         func start(_ request: URLRequest, timeout: TimeInterval?) {
-            let config = URLSessionConfiguration.ephemeral
-            config.httpCookieStorage = nil
-            config.httpShouldSetCookies = false
-            config.urlCredentialStorage = nil
-            config.urlCache = nil
-            config.connectionProxyDictionary = [:]
-            config.timeoutIntervalForRequest = timeout ?? 8
-            config.timeoutIntervalForResource = timeout ?? 12
+            let config = LoomPluginNetwork.ephemeralSessionConfiguration(requestTimeout: timeout ?? 8, resourceTimeout: timeout ?? 12)
             var handlers = PlatformSessionHandlers()
             handlers.redirect = { self.redirect($0) }
             handlers.respond = { self.accepts($0) }

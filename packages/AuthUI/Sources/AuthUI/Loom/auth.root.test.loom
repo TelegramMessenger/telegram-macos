@@ -23,6 +23,9 @@ test "back removes auth on initial steps when other accounts exist and confirms 
     set(data: ["ready": true, "stage": "passwordEntry", "hasOtherAccounts": true, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
     tap("back")
     expectCall("ui.confirm", count: 1)
+    handle("escape")
+    expectCall("ui.confirm", count: 2)
+    expectCall("auth.removeAuth", count: 1)
 }
 
 test "proxy visibility and suggested language button follow shell state" {

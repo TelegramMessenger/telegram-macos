@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -12,10 +11,10 @@ extension LoomAppDataAccountBackend {
     }
 
     public enum WebApp {
-        case main(PeerId, RequestSimpleWebViewSource), simple(String?, RequestSimpleWebViewSource)
-        case menu(PeerId, String?, String?, Bool, MessageId?, Int64?), resolved(RequestWebViewResult)
+        case main(EnginePeer.Id, RequestSimpleWebViewSource), simple(String?, RequestSimpleWebViewSource)
+        case menu(EnginePeer.Id, String?, String?, Bool, EngineMessage.Id?, Int64?), resolved(RequestWebViewResult)
     }
-    public func prepareWebApp(_ app: WebApp, bot: PeerId, attach: Bool, theme: [String: Any]) -> (
+    public func prepareWebApp(_ app: WebApp, bot: EnginePeer.Id, attach: Bool, theme: [String: Any]) -> (
         String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>) {
         let launch = ValuePipe<Void>()
         let (key, close) = register(\.pendingWebApps, { launch.putNext(()) })
@@ -57,14 +56,14 @@ extension LoomAppDataAccountBackend {
         }
     }
     public func webPage(state: @escaping (@escaping (Value) -> Void) -> () -> Void, dispatch: @escaping (String, String) -> Void) -> (
-    key: String, close: () -> Void, biometry: (PeerId) -> Signal<TelegramBotBiometricsState?, NoError>,
-    setBiometry: (PeerId, TelegramBotBiometricsState) -> Void, attached: (PeerId?) -> Signal<Bool, NoError>,
-    button: (PeerId, String) -> Signal<ReplyMarkupButton, GetRequestedWebViewButtonError>,
-    read: (PeerId, String) -> Signal<String?, NoError>, write: (PeerId, String, String?) -> Signal<Never, BotStorageError>,
-    clear: (PeerId) -> Signal<Never, BotStorageError>, canSend: (PeerId) -> Signal<Bool, NoError>,
-    allow: (PeerId) -> Signal<Never, NoError>, blocked: (PeerId) -> Signal<Bool, NoError>,
-    share: (PeerId, Bool) -> Signal<Bool, NoError>, invoke: (PeerId, String, String) -> Signal<String, InvokeBotCustomMethodError>,
-    send: (PeerId, String, String) -> Void, enableSensitive: () -> Void) {
+    key: String, close: () -> Void, biometry: (EnginePeer.Id) -> Signal<TelegramBotBiometricsState?, NoError>,
+    setBiometry: (EnginePeer.Id, TelegramBotBiometricsState) -> Void, attached: (EnginePeer.Id?) -> Signal<Bool, NoError>,
+    button: (EnginePeer.Id, String) -> Signal<ReplyMarkupButton, GetRequestedWebViewButtonError>,
+    read: (EnginePeer.Id, String) -> Signal<String?, NoError>, write: (EnginePeer.Id, String, String?) -> Signal<Never, BotStorageError>,
+    clear: (EnginePeer.Id) -> Signal<Never, BotStorageError>, canSend: (EnginePeer.Id) -> Signal<Bool, NoError>,
+    allow: (EnginePeer.Id) -> Signal<Never, NoError>, blocked: (EnginePeer.Id) -> Signal<Bool, NoError>,
+    share: (EnginePeer.Id, Bool) -> Signal<Bool, NoError>, invoke: (EnginePeer.Id, String, String) -> Signal<String, InvokeBotCustomMethodError>,
+    send: (EnginePeer.Id, String, String) -> Signal<Never, SendWebViewDataError>, enableSensitive: () -> Void) {
         let page = LiveSession(state: state, dispatch: dispatch)
         let (key, close) = register(\.webPages, page), engine = self.engine, blocked = { [weak context = hooks.context] in context?.blockedPeersContext }
         return (key, close, { page.run(.webBiometry, engine.data.subscribe(EngineItem.Peer.BotBiometricsState(id: $0))) },
@@ -79,13 +78,13 @@ extension LoomAppDataAccountBackend {
             { page.run(.webBlocked, engine.data.get(EngineItem.Peer.IsBlocked(id: $0)) |> map { $0.knownValue ?? false }) },
             { page.run(.webShareContact, engine.shareBotContact($0, unblock: $1, blocked: blocked)) },
             { page.run(.webCustomMethod, engine.messages.invokeBotCustomMethod(botId: $0, method: $1, params: $2)) },
-            { id, title, data in page.send(.webSendData) { _ = engine.messages.sendWebViewData(botId: id, buttonText: title, data: data).start() } },
+            { page.run(.webSendData, engine.messages.sendWebViewData(botId: $0, buttonText: $1, data: $2)) },
             { page.send(.webEnableSensitive) { engine.enableSensitiveMedia() } })
     }
 }
 
 private extension TelegramEngine {
-    func shareBotContact(_ bot: PeerId, unblock: Bool, blocked: @escaping () -> BlockedPeersContext?) -> Signal<Bool, NoError> {
+    func shareBotContact(_ bot: EnginePeer.Id, unblock: Bool, blocked: @escaping () -> BlockedPeersContext?) -> Signal<Bool, NoError> {
         account.postbox.loadedPeerWithId(account.peerId) |> deliverOnMainQueue |> mapToSignal { [account] peer -> Signal<Bool, NoError> in
             guard let peer = peer as? TelegramUser, let phone = peer.phone, !phone.isEmpty else { return .complete() }
             let contact = TelegramMediaContact(firstName: peer.firstName ?? "", lastName: peer.lastName ?? "", phoneNumber: phone, peerId: peer.id, vCardData: nil)

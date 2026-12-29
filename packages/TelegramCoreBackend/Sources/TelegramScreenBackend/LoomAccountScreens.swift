@@ -2,7 +2,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -29,7 +28,7 @@ extension LoomPeerAvatars {
 
 extension AccountContextProtocol {
     @discardableResult
-    public func openPrivacyLimited(_ peerId: PeerId, _ failures: [(PeerId, AddChannelMemberError)]) -> PeerId? {
+    public func openPrivacyLimited(_ peerId: EnginePeer.Id, _ failures: [(EnginePeer.Id, AddChannelMemberError)]) -> EnginePeer.Id? {
         let limited = failures.filter { switch $0.1 { case .bot, .botDoesntSupportGroups, .tooMuchBots: false default: true } }
         guard !limited.isEmpty else { return failures.compactMap { if case let .bot(id) = $0.1 { id } else { nil } }.first }
         let ids = limited.map { Value.int(Int($0.0.toInt64())) }, forbidden = limited.compactMap { if case let .restricted(peer) = $0.1 { peer } else { nil } }
@@ -39,17 +38,16 @@ extension AccountContextProtocol {
 }
 
 extension LoomAppDataAccountHooks {
-    public mutating func setPages(present: @escaping ([Peer], LoomCall) -> Void, openPeer: @escaping (PeerId, LoomCall) -> Void, openMessage: @escaping (MessageId, LoomCall) -> Void,
-                                  openURL: @escaping (String, LoomCall) -> Void, block: @escaping (PeerId, Bool, LoomCall) -> Void) {
+    public mutating func setPages(present: @escaping ([EngineRawPeer], LoomCall) -> Void, openPeer: @escaping (EnginePeer.Id, LoomCall) -> Void, openMessage: @escaping (EngineMessage.Id, LoomCall) -> Void,
+                                  openURL: @escaping (String, LoomCall) -> Void, block: @escaping (EnginePeer.Id, Bool, LoomCall) -> Void) {
         (self.present, self.openPeer, self.openMessage, self.openURL, self.block) = (present, openPeer, openMessage, openURL, block)
     }
 
     public init(context: any AccountContextProtocol, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
         self.init(visibility: visibility)
-        (self.context, accountManager) = (context, context.sharedContext.accountManager)
+        self.context = context
         present = { [engine = context.engine] in LoomPeerAvatars.source($1, account: engine.account)?.update($0) }
-        activeAccounts = context.sharedContext.activeAccountsWithInfo |> map { primary, accounts in accounts.map { ($0.account, $0.peer, $0.account.id == primary) } }
-        chatLocation = context.globalPeerHandler.get() |> map { ($0?.peerId, $0?.threadId) }
+        chatLocation = context.openChatLocations |> map { ($0?.peerId, $0?.threadId) }
         savedAvatarName = { LoomPeerAvatars.savedLookName($0, accountPeerId: $0) }
         presentStickers = { files, call in if let stickers = call.ownerScreen?.stickerFiles { files.forEach { stickers.register($0) } } }
         forumTopics = { chatListViewForLocation(chatListLocation: .forum(peerId: $1), location: .Initial(100, nil), filter: nil, account: $0) |> map { $0.list } }
@@ -61,7 +59,6 @@ extension LoomAppDataAccountHooks {
             guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }
             LoomScreens.present(modal, for: call.hostWindow ?? context.hostWindow)
         }
-        members = { [weak context] in context?.peerChannelMemberCategoriesContextsManager.members($0, $1, $2) ?? .complete() }
         restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
         requestPassword = { [weak context] title, desc, call, check in
             guard let context else { return }

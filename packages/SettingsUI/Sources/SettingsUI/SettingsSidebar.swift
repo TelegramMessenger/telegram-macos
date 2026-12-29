@@ -8,7 +8,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
 import TelegramMedia
-import Postbox
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -48,7 +47,6 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
         switch event {
         case "attach":
             data.start()
-            root.start()
         case "prepare":
             data.pollNotificationStatus.set(true)
             LoomShareArtwork.preload(context.engine)
@@ -66,7 +64,8 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             data.pollNotificationStatus.set(false)
             screen.window?.removeAllHandlers(for: screen)
             root.viewWillDisappear()
-        case "focus": _ = root.focusSearch(animated: true, text: args.first?.asString)
+        case "focus": root.focusSearch(text: args.first?.asString)
+        case "cancelSettingsSearch": data.searchRequest.set(nil)
         case "scroll": screen.handle("scrollUp", [.int(Platform.current.input.currentEvent?.clickCount ?? 0), .bool(context.isSupport)], directInput: true)
         default: break
         }
@@ -80,10 +79,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         return navigation
     }
     let images: SettingsRootImages
-    private var isSearching = false
     private let searchKeyboard = SettingsSearchKeyboard()
-    private let sidebarDisposable = MetaDisposable()
-    private var folders: Value = .null
     private lazy var backing = PlatformWindowWatch([.scale]) { [weak self] _ in self?.updateBackingScale() }
     private var headerVideo: TelegramMediaImage.VideoRepresentation?
     private var statusEffectSeq = 0
@@ -121,7 +117,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             if let record { update(record) }
             let disposable = data.source.start(next: { [weak self] source in
                 self?.apply(source)
-                self?.screen?.readyOnce()
             })
             return { [weak self] in
                 disposable.dispose()
@@ -129,12 +124,11 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                 self?.update = nil
             }
         case .settingsCatalog:
-            guard case let .settingsCatalog(mode) = request.fields else { return {} }
-            guard mode != "off" else {
+            guard case let .settingsCatalog(mode) = request.fields, mode != "off" else {
                 update(.null)
                 return {}
             }
-            return SettingsAgentSearch.catalog(context: context, data: data, recent: mode == "recent").start(next: update).dispose
+            return SettingsAgentSearch.catalog(context: context, data: data, recent: mode == "recent", features: loomView?.value(of: "features") ?? .null).start(next: update).dispose
         default: return {}
         }
     }
@@ -142,7 +136,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         switch request.fields {
         case .statusFlight(let fileId, let rect): presentStatusFlight(fileId: fileId, origin: rect)
         case .openSection(let id, let focus): open(id, focus: focus ?? "")
-        case .openSectionScreen(let id): if let id, let controller = LoomScreens.controller(id, context: context, state: id == "settings.general" ? ["tabsHidden": .bool(LoomSkinHost.split?["navigationTabHeight"]?.asInt == 0)] : [:]) as? LoomScreenHost { presentController(controller, main: true) }
+        case .openSectionScreen(let id): if let id { presentScreen(id, state: id == "settings.general" ? ["tabsHidden": .bool(LoomSkinHost.split?["navigationTabHeight"]?.asInt == 0)] : [:]) }
         case .searchSettings(let focused, _, _): search(focused: focused)
         case .settingsResponder: updateSearchKeyboard()
         default: break
@@ -163,25 +157,10 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         screen.layers = { [weak self] element in
             self?.videoLayer(element) ?? self?.statusLayer(element)
         }
-        screen.set("folders", folders)
         self.screen = screen
         updateBackingScale()
     }
     var loomView: LoomView? { screen?.loomView }
-    func start() {
-        let preferences = chatListFilterPreferences(engine: context.engine) |> map { folders in
-            Value.record([
-                "sidebar": .bool(folders.sidebar),
-                "count": .int(folders.list.count),
-                "firstIsAllChats": .bool(folders.list.first == .allChats),
-            ])
-        }
-        sidebarDisposable.set((preferences |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] folders in
-            guard let self else { return }
-            self.folders = folders
-            self.screen?.set("folders", folders)
-        }))
-    }
 
     func modalMorphSource(_ id: String) -> () -> LoomHost? {
         { [weak self] in self?.loomView?.interactionView(id: id) }
@@ -233,13 +212,10 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         return view.searchField(for: element)
     }
 
-    func focusSearch(animated: Bool, text: String? = nil) -> Bool {
-        guard let field = searchField else { return false }
-        screen?.set("searchAnimated", .bool(animated))
-        defer { screen?.set("searchAnimated", .bool(true)) }
-        field.change(state: .focus, animated: animated)
+    func focusSearch(text: String? = nil) {
+        guard let field = searchField else { return }
+        field.change(state: .focus, animated: true)
         if let text { field.setString(text) }
-        return true
     }
 
     func handleEscape() -> KeyHandlerResult {
@@ -266,8 +242,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     func search(focused: Bool) {
         data.searchRequest.set(nil)
-        guard focused != isSearching else { return }
-        isSearching = focused
         if focused {
             Analytics.shared.screens.showStandalone(.settingsSearch, owner: self, context: screen?.analyticsContext)
         } else {
@@ -291,11 +265,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     deinit {
-        sidebarDisposable.dispose()
         peerPhotosDisposable.dispose()
-        if isSearching {
-            Analytics.shared.screens.hideStandalone(owner: self)
-        }
+        Analytics.shared.screens.hideStandalone(owner: self)
         for disposable in unreadDisposables.values {
             disposable.dispose()
         }
@@ -349,6 +320,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                                    "hiddenChatsPrivate": .bool(picker.hiddenChatsPrivate),
                                    "normalLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(picker.premiumBlocked)]
         record["dictator"] = source.dictator
+        record["folders"] = ["sidebar": .bool(source.folders.sidebar), "count": .int(source.folders.list.count), "firstIsAllChats": .bool(source.folders.list.first == .allChats)]
         record["proxy"] = ["servers": .int(source.proxy.servers), "enabled": .bool(source.proxy.enabled), "status": .string(source.proxy.status)]
         record["walletBalance"] = source.walletBalance.map { .string(String($0)) }
         if let stars = source.stars {
@@ -383,7 +355,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     func showStatusPopover() {
         guard let peer = source?.user, peer.isPremium, let anchor = loomView?.popoverAnchor(id: "info-status") else { return }
-        setStatus(anchor, peer)
+        LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("status")], native: ["peer": peer])
     }
 
     func open(_ id: String, focus: String) {
@@ -395,7 +367,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         case "developer":
             LoomScreens.open("settings.developer", context: context, presentation: .push)
         case "searchFocus":
-            _ = focusSearch(animated: true)
+            focusSearch()
         case "searchDismiss":
             searchField?.cancel(true)
         case "searchClearAndDismiss":
@@ -409,25 +381,26 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         case "headerLogout":
             LoomScreens.present("settings.logout", context: context, source: loomView.map { .element("account-edit", in: $0) } ?? .automatic)
         case "headerEdit":
-            openEditAccount()
+            presentScreen("settings.editAccountInfo")
         case "headerQr":
-            openQrStudio(anchorId: "account-qr-code")
+            SettingsAppActions.openQrStudioObserved(context, modalMorphSource("account-qr-code"), analyticsContext: capturedAnalyticsContext())
         case "info-photo":
-            openHeaderPhoto()
+            if let peer = source?.user, peer.largeProfileImage != nil { context.openGallery(.photos(peer.id, stableId: SettingsRootLoom.headerStableId), from: self) }
         case "info-story":
             guard let peer = source?.user else { return }
-            openStory(.init(peerId: peer.id, id: nil, messageId: nil, transitionSlot: { [weak self] _, _, _ in
+            let initial = StoryInitialIndex(peerId: peer.id, id: nil, messageId: nil, transitionSlot: { [weak self] _, _, _ in
                 self?.loomView?.interactionView(id: "info-avatar").map(ObjectIdentifier.init)
-            }))
+            })
+            SettingsAppActions.showStoriesObserved(context, false, initial, true, analyticsContext: capturedAnalyticsContext())
         default:
             guard let source, let action = SettingsRootAction.resolve(id, source: source) else { return }
             perform(action, focus: focus)
         }
     }
 
-    private func peerFields(_ peer: Peer, account: Account, big: Bool) -> [String: Value] {
+    private func peerFields(_ peer: EnginePeer, account: Account) -> [String: Value] {
         let id = account.id.int64
-        images.avatars(for: account).update([peer])
+        images.avatars(for: account).update([peer._asPeer()])
         let status = peer.emojiStatus
         var fields: [String: Value] = [
             "avatar": .string(SettingsRootImages.avatarName(account: id, peerId: peer.id)),
@@ -435,22 +408,21 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "emojiStatusId": status.map { .string(String($0.fileId)) } ?? .null,
             "emojiStatusExpiry": status?.expirationDate.map { .int(Int($0)) } ?? .null,
             "statusKey": .string("\(id):\(peer.id.toInt64())"),
-            "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, big, left: false)?.width ?? 0)),
         ]
         if case let .starGift(giftId, _, _, _, _, innerColor, _, _, _)? = status?.content {
             fields["emojiStatusGiftId"] = .string(String(giftId))
             fields["emojiStatusGiftColor"] = .int(Int(innerColor))
         }
-        if let user = peer as? TelegramUser {
+        if case let .user(user) = peer {
             fields["user"] = .record(LoomPeerRecord.user(user))
         } else {
-            fields["title"] = .string(peer.compactDisplayTitle)
+            fields["title"] = .string(peer._asPeer().compactDisplayTitle)
         }
         return fields
     }
 
     private func headerRecord(_ peer: TelegramUser) -> Value {
-        var fields = peerFields(peer, account: context.account, big: true)
+        var fields = peerFields(.user(peer), account: context.account)
         fields["emojiStatus"] = .bool(peer.emojiStatus != nil)
         fields["video"] = .string(headerVideo?.resource.id.stringRepresentation ?? "")
         fields["story"] = storyRecord()
@@ -460,7 +432,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     private func accountRecord(_ info: AccountWithInfo) -> Value {
         let id = info.account.id.int64
-        var fields = peerFields(info.peer, account: info.account, big: false)
+        var fields = peerFields(EnginePeer(info.peer), account: info.account)
         if unreadDisposables[id] == nil {
             unreadDisposables[id] = (AppActions.perform(.featureAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
                 self?.setUnreadCount(count, account: id)
@@ -492,7 +464,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             guard let info = source?.accountPicker.account(id: accountId) else { return nil }
             account = info.account
         }
-        guard let peer = images.avatars(for: account).peer(PeerId(peerId)) else { return nil }
+        guard let peer = images.avatars(for: account).peer(EnginePeer.Id(peerId)) else { return nil }
         return LoomEmojiStatusLayer(peer: peer, account: account, context: context, isBig: parts[3] == "1", selected: parts.last == "selected")
     }
 
@@ -521,11 +493,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         return layer
     }
 
-    private func openHeaderPhoto() {
-        guard let peer = source?.user, peer.largeProfileImage != nil else { return }
-        context.openGallery(.photos(peer.id, stableId: SettingsRootLoom.headerStableId), from: self)
-    }
-
     func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
         guard stableId == SettingsRootLoom.headerStableId else { return nil }
         if animateIn { avatarVideoLayer?.seekToStart() }
@@ -543,22 +510,19 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         statusEffectUpdate?(.record([
             "seq": .int(statusEffectSeq),
             "fileId": .string(String(fileId)),
-            "rect": rect.map { .list([.double(Double($0.minX)), .double(Double($0.minY)), .double(Double($0.width)), .double(Double($0.height))]) } ?? .null,
+            "rect": rect.map(SettingsStatusFlight.rectValue) ?? .null,
         ]))
     }
 
     func presentStatusFlight(fileId: String, origin: Value) {
         statusFlightOverlay?.close()
         statusFlightOverlay = nil
+        let landed = { [weak self] in DispatchQueue.main.async { _ = self?.loomView?.handle("statusLanded") } }
         guard let view = loomView, let document = SettingsStatusFlight.document,
-              let overlay = view.presentWindowOverlay(document, trust: .app) else {
-            DispatchQueue.main.async { [weak self] in _ = self?.loomView?.handle("statusLanded") }
-            return
-        }
+              let overlay = view.presentWindowOverlay(document, trust: .app) else { return landed() }
         guard let target = overlay.rect(ofElement: "info-status", in: view) else {
             overlay.close()
-            DispatchQueue.main.async { [weak self] in _ = self?.loomView?.handle("statusLanded") }
-            return
+            return landed()
         }
         let context = self.context
         overlay.view.overlayEffects = { [weak flight = overlay.view] name, size in
@@ -567,31 +531,28 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             return parts[0] == "sticker" ? LoomStickerOverlay(fileId, size: size, over: flight, context: context) : FeatureSceneEffectsHooks.reactionOverlay(fileId, size: size, over: flight, context: context)
         }
         overlay.view.onEmit = { [weak self, weak overlay] (name: String, _: [Value]) in
-            switch name {
-            case "landed":
-                DispatchQueue.main.async { _ = self?.loomView?.handle("statusLanded") }
-            case "finished":
+            if name == "landed" {
+                landed()
+            } else if name == "finished" {
                 overlay?.close()
                 if self?.statusFlightOverlay === overlay { self?.statusFlightOverlay = nil }
-            default:
-                break
             }
         }
         statusFlightOverlay = overlay
-        let destination: Value = .list([.double(Double(target.minX)), .double(Double(target.minY)), .double(Double(target.width)), .double(Double(target.height))])
-        _ = overlay.view.handle("start", [.string(fileId), SettingsStatusFlight.overlayRect(origin, from: view, to: overlay.view), destination])
+        _ = overlay.view.handle("start", [.string(fileId), SettingsStatusFlight.overlayRect(origin, from: view, to: overlay.view), SettingsStatusFlight.rectValue(target)])
     }
 }
 
 private enum SettingsStatusFlight {
     static let document = try? LoomScreenSource.bundled(id: "settings.status.flight", bundle: .module).bundledDocument()
 
+    static func rectValue(_ rect: CGRect) -> Value {
+        .list([.double(Double(rect.minX)), .double(Double(rect.minY)), .double(Double(rect.width)), .double(Double(rect.height))])
+    }
+
     static func overlayRect(_ value: Value, from source: LoomView, to overlay: LoomView) -> Value {
-        guard let list = value.asList, list.count == 4 else { return .null }
-        let numbers = list.compactMap { $0.asDouble }
-        guard numbers.count == 4 else { return .null }
-        let rect = overlay.rect(CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), fromHost: source)
-        return .list([.double(Double(rect.minX)), .double(Double(rect.minY)), .double(Double(rect.width)), .double(Double(rect.height))])
+        guard let numbers = value.asList?.compactMap(\.asDouble), numbers.count == 4 else { return .null }
+        return rectValue(overlay.rect(CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), fromHost: source))
     }
 }
 
@@ -604,7 +565,7 @@ final class SettingsRootImages {
 
     init(fallback: LoomImageSource?) { self.fallback = fallback }
 
-    static func avatarName(account: Int64, peerId: PeerId) -> String {
+    static func avatarName(account: Int64, peerId: EnginePeer.Id) -> String {
         avatarPrefix + "\(account):" + LoomPeerAvatars.name(peerId)
     }
 

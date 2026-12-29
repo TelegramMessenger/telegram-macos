@@ -1,6 +1,5 @@
 import Foundation
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import Colors; import FoundationUtils; import LoomUI; import PlatformServices
 #if !SHARE

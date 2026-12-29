@@ -2,7 +2,6 @@ import InputDataUI
 import Foundation
 import ChatModeTypes
 import TelegramCore
-import Postbox
 import InlineStickerLayer
 import InputTextView
 import ChatInputText
@@ -41,23 +40,23 @@ private func openCalendarWithEvent(date: Date, title: String) {
 
 public enum ChatMessageEntities {
     public static func caption(_ text: String, entities: [MessageTextEntity], context: any AccountContextProtocol, fontSize: CGFloat,
-                               textColor: PlatformColor = theme.colors.text, linkColor: PlatformColor = theme.colors.link,
-                               code: PlatformColor = theme.colors.monospacedCode, pre: PlatformColor = theme.colors.monospacedPre,
-                               underlineLinks: Bool = false, isDark: Bool = theme.colors.isDark,
-                               openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void = { _, _, _, _ in },
+                               look: TelegramPresentationTheme = theme, textColor: PlatformColor? = nil, linkColor: PlatformColor? = nil,
+                               code: PlatformColor? = nil, pre: PlatformColor? = nil, underlineLinks: Bool = false,
+                               openInfo: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void = { _, _, _, _ in },
                                hashtag: @escaping (String) -> Void = { _ in }) -> ChatTextSpans {
-        let blocks = ChatTextSpans.Blocks(quote: .init(main: theme.colors.accent), code: theme.chat.bubble(false, false).activity,
-                                          pre: pre, isDark: theme.colors.isDark, separatesParagraphs: false, syntax: { text, range, language in
-            codeSyntaxColors(text, range, language, isDark: isDark, textColor: textColor, fontSize: fontSize)
+        let textColor = textColor ?? look.colors.text
+        let blocks = ChatTextSpans.Blocks(quote: .init(main: look.colors.accent), code: look.chat.bubble(false, false).activity,
+                                          pre: pre ?? look.colors.monospacedPre, isDark: look.colors.isDark, separatesParagraphs: false, syntax: { text, range, language in
+            codeSyntaxColors(text, range, language, look: look)
         })
         return entitySpans(text, entities: entities, message: nil, context: context, fontSize: fontSize, textColor: textColor,
-                           linkColor: linkColor, codeColor: code, emoji: .embedded([:]), blocks: blocks, underlineLinks: underlineLinks) { type, text in
+                           linkColor: linkColor ?? look.colors.link, codeColor: code ?? look.colors.monospacedCode, emoji: .embedded([:]), blocks: blocks, underlineLinks: underlineLinks) { type, text in
             linkValue(type, text: text, message: nil, context: context, openInfo: openInfo, botCommand: { _ in }, hashtag: hashtag,
                       applyProxy: { _ in }, openBank: { _ in }, openPhoneNumber: nil, openTonAddress: nil, confirm: true)
         }
     }
 
-    public static func originalHashtag(_ shown: String, in message: Message) -> String {
+    public static func originalHashtag(_ shown: String, in message: EngineMessage) -> String {
         func hashtags(_ text: String, _ entities: [MessageTextEntity]) -> Set<String> {
             Set(entities.compactMap { entity in
                 guard entity.type == .Hashtag, entity.range.lowerBound >= 0, entity.range.upperBound <= text.utf16.count else { return nil }
@@ -76,8 +75,8 @@ public enum ChatMessageEntities {
         return shown
     }
 
-    public static func linkValue(_ type: MessageTextEntityType, text: String, message: Message?, context: any AccountContextProtocol,
-                                 openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, botCommand: @escaping (String) -> Void,
+    public static func linkValue(_ type: MessageTextEntityType, text: String, message: EngineMessage?, context: any AccountContextProtocol,
+                                 openInfo: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void, botCommand: @escaping (String) -> Void,
                                  hashtag: @escaping (String) -> Void, applyProxy: @escaping (ProxyServerSettings) -> Void, openBank: @escaping (String) -> Void,
                                  openPhoneNumber: ((String) -> Void)?, openTonAddress: ((String) -> Void)?, confirm: Bool,
                                  timecode: @escaping (Double?) -> Void = { _ in }) -> Any? {
@@ -117,7 +116,7 @@ public enum ChatMessageEntities {
         }
     }
 
-    public static func formattedDateData(_ format: MessageTextEntityType.DateTimeFormat?, date: Int32, message: Message?,
+    public static func formattedDateData(_ format: MessageTextEntityType.DateTimeFormat?, date: Int32, messageId: EngineMessage.Id?,
                                          context: any AccountContextProtocol) -> TextViewFormattedDateData {
         let effectiveFormat = format ?? .full(timeFormat: .long, dateFormat: .long, dayOfWeek: false)
         let fullDate = stringForFullDate(timestamp: date)
@@ -127,9 +126,9 @@ public enum ChatMessageEntities {
                 Platform.current.pasteboard.copy(fullDate)
                 LoomAppUI.toast(L.share.linkCopied, for: context.window)
             case "remind":
-                guard let message else { return }
+                guard let messageId else { return }
                 showDateSelector(context: context, defaultDate: Date(timeIntervalSince1970: TimeInterval(date)), mode: .schedule(context.peerId), selectedAt: { date, repeatPeriod in
-                    _ = Sender.forwardMessages(messageIds: [message.id], context: context, peerId: context.peerId, threadId: nil, atDate: date, repeatPeriod: repeatPeriod).start()
+                    _ = Sender.forwardMessages(messageIds: [messageId], context: context, peerId: context.peerId, threadId: nil, atDate: date, repeatPeriod: repeatPeriod).start()
                     context.openChat(.peer(context.peerId), mode: .scheduled)
                 })
             case "calendar":
@@ -140,13 +139,13 @@ public enum ChatMessageEntities {
         })
     }
 
-    public static func entitySpans(_ text: String, entities: [MessageTextEntity], message: Message?, context: any AccountContextProtocol, fontSize: CGFloat,
+    public static func entitySpans(_ text: String, entities: [MessageTextEntity], message: EngineMessage?, context: any AccountContextProtocol, fontSize: CGFloat,
                                    textColor: PlatformColor, linkColor: PlatformColor, codeColor: PlatformColor, emoji: ChatTextSpans.EmojiSource?, blocks: ChatTextSpans.Blocks?,
                                    underlineLinks: Bool = false, link: @escaping (MessageTextEntityType, String) -> Any?) -> ChatTextSpans {
         let resolved = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
         let shown = linkedEntities(concatMessageAttributes(resolved.entities), in: resolved.text, link: link)
         return ChatTextSpans(message: resolved.text, entities: shown, fontSize: fontSize, color: textColor, linkColor: linkColor, codeColor: codeColor, spoilers: true,
-                             emoji: emoji, blocks: blocks, dates: { formattedDateData($0, date: $1, message: message, context: context) }, underlineLinks: underlineLinks, link: link)
+                             emoji: emoji, blocks: blocks, dates: { formattedDateData($0, date: $1, messageId: message?.id, context: context) }, underlineLinks: underlineLinks, link: link)
             ?? ChatTextSpans(resolved.text, color: textColor, font: .normal(fontSize))
     }
 
@@ -162,17 +161,17 @@ public enum ChatMessageEntities {
         }
     }
 
-    static func timecodeLink(_ code: Double?, message: Message?, context: any AccountContextProtocol) -> String {
+    static func timecodeLink(_ code: Double?, message: EngineMessage?, context: any AccountContextProtocol) -> String {
         guard let message else { return "" }
-        let peer = message.forwardInfo.map { $0.author } ?? message.effectiveAuthor
+        let peer = message.forwardInfo.map { $0.author } ?? message._asMessage().effectiveAuthor
         let messageId = message.forwardInfo.map { $0.sourceMessageId } ?? message.id
         guard let peer, let messageId, let code, peer.isChannel || peer.isSupergroup else { return "" }
         let address = peer.addressName ?? "c/\(messageId.peerId.id._internalGetInt64Value())"
         return context.meUrlDisplayPrefix + "\(address)/\(messageId.id)?t=\(Int(round(code)))"
     }
 
-    public static func bodySpans(_ text: String, entities: [MessageTextEntity], message: Message, context: any AccountContextProtocol, fontSize: CGFloat,
-                                 openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, botCommand: @escaping (String) -> Void,
+    public static func bodySpans(_ text: String, entities: [MessageTextEntity], message: EngineMessage, context: any AccountContextProtocol, fontSize: CGFloat,
+                                 openInfo: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void, botCommand: @escaping (String) -> Void,
                                  hashtag: @escaping (String) -> Void, applyProxy: @escaping (ProxyServerSettings) -> Void, openBank: @escaping (String) -> Void = { _ in },
                                  textColor: PlatformColor, linkColor: PlatformColor,
                                  monospacedCode: PlatformColor, openPhoneNumber: ((String) -> Void)?, openTonAddress: ((String) -> Void)?, ignoreLinks: Bool,
@@ -197,7 +196,7 @@ public enum ChatMessageEntities {
             }
         }, in: text, link: resolve)
         return ChatTextSpans(message: text, entities: shown, fontSize: fontSize, color: textColor, linkColor: linkColor, codeColor: monospacedCode,
-                             spoilers: spoilers, emoji: emoji, blocks: blocks, dates: { formattedDateData($0, date: $1, message: message, context: context) }, link: resolve)
+                             spoilers: spoilers, emoji: emoji, blocks: blocks, dates: { formattedDateData($0, date: $1, messageId: message.id, context: context) }, link: resolve)
     }
 }
 

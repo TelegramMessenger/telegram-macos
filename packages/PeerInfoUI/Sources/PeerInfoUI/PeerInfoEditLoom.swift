@@ -6,7 +6,6 @@ import InputView
 import InputTextView
 import LoomCore
 import Colors
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -124,14 +123,14 @@ struct PeerInfoEditBlock: Equatable {
             && lhs.cards.compactMap(\.rowRange).allSatisfy { $0.allSatisfy { lhs.rows.indices.contains($0) && lhs.rows[$0] == rhs.rows[$0] } }
     }
 
-    static func replace<Context: AccountContextProtocol>(_ entries: [PeerInfoEntry], arguments: PeerInfoArguments<Context>, view: PeerView) -> [PeerInfoEntry] {
+    static func replace<Context: AccountContextProtocol>(_ entries: [PeerInfoEntry], arguments: PeerInfoArguments<Context>, mainPeer: EnginePeer?, peerIsContact: Bool) -> [PeerInfoEntry] {
         let environment = (arguments.context as? LoomUIContextProviding)?.loomUI
         if let state = arguments.state as? PeerInfoManagedState {
             return fold(entries, enabled: state.editingState != nil, environment: environment, session: arguments.loomEditSession) { $0.item($1, $2, arguments) }
         }
         guard (arguments.state as? UserInfoState)?.editingState != nil,
-              let peer = peerViewMainPeer(view) as? TelegramUser, peer.id != arguments.context.peerId, arguments.peerId == peer.id else { return entries }
-        let isContact = PeerInfoProfileHeader<Context>.usesContactEditor(for: view)
+              let peer = mainPeer?._asPeer() as? TelegramUser, peer.id != arguments.context.peerId, arguments.peerId == peer.id else { return entries }
+        let isContact = PeerInfoProfileHeader<Context>.usesContactEditor(isContact: peerIsContact, mainPeer: peer)
         return fold(entries, enabled: peer.botInfo.map { $0.flags.contains(.canEdit) } ?? isContact, includesNotes: isContact, environment: environment, session: arguments.loomEditSession) { $0.item($1, $2, arguments) }
     }
 
@@ -224,7 +223,7 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
     let context: any AccountContextProtocol, environment: LoomUIEnvironment, session: Int
     let editing: PeerInfoEditEditing?, editSession: PeerInfoEditSession?
     private let cards: [PeerInfoEditCard], rows: [PeerInfoRowItem], hasActionRows: Bool
-    let avatarPeers: [Peer], footers: [Int: PeerInfoEditFooterItem]
+    let avatarPeers: [EnginePeer], footers: [Int: PeerInfoEditFooterItem]
     private var cachedRecord: (themeKey: ObjectIdentifier, width: CGFloat, value: Value)?
     var contentHeight: CGFloat?
 

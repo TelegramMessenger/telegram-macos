@@ -1,12 +1,11 @@
 import ChatModeTypes
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 
 extension TelegramEngine {
-    func chatListAccountPeer(_ id: PeerId) -> Signal<PeerEquatable?, NoError> {
-        getPeerView(peerId: id, postbox: account.postbox) |> map { $0.map { PeerEquatable($0) } }
+    func chatListAccountPeer(_ id: EnginePeer.Id) -> Signal<EnginePeer?, NoError> {
+        data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
     }
 
     func protectingPreviews(of list: EngineChatList) -> Signal<EngineChatList, NoError> {
@@ -21,31 +20,30 @@ extension TelegramEngine {
         }
     }
 
-    func chatListForum(_ id: PeerId) -> Signal<PeerListState.ForumData?, NoError> {
-        account.postbox.peerView(id: id) |> map { view in
-            guard let peer = peerViewMainPeer(view) as? TelegramChannel, peerIsChannelForum(peer) else { return nil }
-            return .init(peer: peer, peerView: view, online: 0)
+    func chatListForum(_ id: EnginePeer.Id) -> Signal<PeerListState.ForumData?, NoError> {
+        data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.ParticipantCount(id: id), TelegramEngine.EngineData.Item.Peer.GroupCallDescription(id: id), TelegramEngine.EngineData.Item.Peer.CallJoinAsPeerId(id: id)) |> map { peer, count, call, callJoinPeerId in
+            guard case let .channel(channel) = peer, peerIsChannelForum(channel) else { return nil }
+            let activeCall = call.map { CachedChannelData.ActiveCall(id: $0.id, accessHash: $0.accessHash, title: $0.title, scheduleTimestamp: $0.scheduleTimestamp, subscribedToScheduled: $0.subscribedToScheduled, isStream: $0.isStream) }
+            return .init(peer: channel, memberCount: count.map(Int32.init(clamping:)), activeCall: activeCall, callJoinPeerId: callJoinPeerId, online: 0)
         }
     }
 
     func chatListConfiguration() -> Signal<AppConfiguration, NoError> {
-        account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration]) |> map {
-            $0.values[PreferencesKeys.appConfiguration]?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
-        }
+        data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
     }
 
-    func chatListBirthdays(_ birthdays: [PeerId: TelegramBirthday], dismissed: [String]) -> Signal<[UIChatListBirthday], NoError> {
-        account.postbox.transaction { transaction in
-            guard !dismissed.contains(ServerProvidedSuggestion.todayBirthdays.id) else { return [] }
-            return birthdays.compactMap { id, birthday in
-                transaction.getPeer(id).map { UIChatListBirthday(birthday: birthday, peer: .init($0)) }
+    func chatListBirthdays(_ birthdays: [EnginePeer.Id: TelegramBirthday], dismissed: [String]) -> Signal<[UIChatListBirthday], NoError> {
+        guard !dismissed.contains(ServerProvidedSuggestion.todayBirthdays.id) else { return .single([]) }
+        return data.get(EngineDataMap(birthdays.keys.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { peers in
+            birthdays.compactMap { id, birthday in
+                (peers[id] ?? nil).map { UIChatListBirthday(birthday: birthday, peer: $0) }
             }
         }
     }
 
     func chatListActivities() -> Signal<PeerListState.InputActivities, NoError> {
-        let postbox = account.postbox
-        let previousPeerCache = Atomic<[PeerId: Peer]>(value: [:])
+        let data = data
+        let previousPeerCache = Atomic<[EnginePeer.Id: EnginePeer]>(value: [:])
         let previousActivities = Atomic<PeerListState.InputActivities?>(value: nil)
         return account.allPeerInputActivities()
             |> mapToSignal { activitiesByPeerId -> Signal<[PeerActivitySpace: [PeerListState.InputActivities.Activity]], NoError> in
@@ -66,12 +64,12 @@ extension TelegramEngine {
                     }
                 }
                 if foundAllPeers { return .single(cachedResult) }
-                return postbox.transaction { transaction in
+                return data.get(EngineDataMap(Set(activitiesByPeerId.values.joined().map(\.0)).map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { peers in
                     var result: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [:]
-                    var peerCache: [PeerId: Peer] = [:]
+                    var peerCache: [EnginePeer.Id: EnginePeer] = [:]
                     for (chatPeerId, activities) in activitiesByPeerId {
                         result[chatPeerId] = activities.compactMap { peerId, activity in
-                            guard let peer = transaction.getPeer(peerId) else { return nil }
+                            guard let peer = peers[peerId] ?? nil else { return nil }
                             peerCache[peerId] = peer
                             return .init(peer, activity)
                         }

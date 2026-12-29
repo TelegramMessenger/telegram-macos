@@ -67,3 +67,46 @@ test "one username too many says to hide one first" {
     expect(pending.lovelace == nil)
     expectCall("ui.info", args: ["Too many usernames are shown already; hide one first."], count: 1)
 }
+
+test "a typed name asks before the page is left, until it is saved or typed back" {
+    handle("change", args: ["usernames"])
+    expect(!hasDraft())
+    type("name", "new")
+    expect(hasDraft())
+    set(name: "")
+    type("name", "ada")
+    expect(!hasDraft())
+}
+
+test "a name that could not be saved still asks" {
+    scenario("saveFails")
+    handle("done", args: [])
+    expect(hasDraft())
+}
+
+test "a pending username save keeps the submitted name through late input" {
+    scenario("available")
+    set(saving: true)
+    expect(element("name").disabled)
+    set(name: "ada_next")
+    handle("input", args: ["name", "ada_next"])
+    expect(name == "adanew" && query == "adanew" && hasDraft())
+    handle("done")
+    expectCall("account.setUsername", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a refused username save lets the next edit through" {
+    scenario("saveFails")
+    handle("done")
+    expect(!element("name").disabled)
+    type("name", "_next")
+    expect(name == "adanew_next" && query == "adanew_next" && hasDraft())
+}
+
+test "a saved name leaves without a question" {
+    scenario("available")
+    handle("done", args: [])
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}

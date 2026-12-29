@@ -7,7 +7,7 @@ import ChatModeTypes
 import InputDataUI
 import InputTextView
 import LoomCore
-import Postbox
+import TelegramCore
 
 final class ChatLoomDrawnActivityTrack {
     private static let motion = LoomDocumentEvaluator(id: "chat.activity.motion",
@@ -30,7 +30,7 @@ final class ChatLoomDrawnActivityTrack {
 
     static let settleDuration: Double = 0.2
     private static let lifetime: Double = 300
-    private static var tracks: [MessageId: ChatLoomDrawnActivityTrack] = [:]
+    private static var tracks: [EngineMessage.Id: ChatLoomDrawnActivityTrack] = [:]
     private static let planner = (try? LoomScreenSource.bundled(id: "chat.activity.counter", bundle: .module).bundledDocument())
         .map { LoomRule(document: $0, trust: .app) }
     private static let previousGlyphShape = LoomShape.of(sorted: ["delay", "id", "leaving", "since", "source", "text", "width", "x"])
@@ -63,7 +63,7 @@ final class ChatLoomDrawnActivityTrack {
     var resolveStart: Double?
     var settleUntil: Double?
 
-    static func track(_ id: MessageId, now: Double) -> ChatLoomDrawnActivityTrack {
+    static func track(_ id: EngineMessage.Id, now: Double) -> ChatLoomDrawnActivityTrack {
         if tracks.count > 64 {
             tracks = tracks.filter { now - $0.value.lastBuild < lifetime }
         }

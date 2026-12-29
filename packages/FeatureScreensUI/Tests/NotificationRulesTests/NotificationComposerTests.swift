@@ -1,13 +1,12 @@
 import Localization
 import PlatformServices
-import Postbox
 import TelegramCore
 import XCTest
 @testable import NotificationRules
 
 final class NotificationComposerTests: XCTestCase {
-    private let me = testUser(1, first: "Me", username: "me"), ann = testUser(2, first: "Ann"), replies = testUser(3, first: "Replies")
-    private let family = testChannel(4, title: "Family", broadcast: false), news = testChannel(5, title: "News", broadcast: true)
+    private let me = EnginePeer(testUser(1, first: "Me", username: "me")), ann = EnginePeer(testUser(2, first: "Ann")), replies = EnginePeer(testUser(3, first: "Replies"))
+    private let family = EnginePeer(testChannel(4, title: "Family", broadcast: false)), news = EnginePeer(testChannel(5, title: "News", broadcast: true))
     private let account = AccountRecordId(rawValue: 9), photo = PlatformImage.empty, chime = PeerMessageSound.cloud(fileId: 42)
     private let hiddenSender = NotificationPresentation(muted: false, sound: .default, showPreview: true, hideSender: true)
 
@@ -23,8 +22,8 @@ final class NotificationComposerTests: XCTestCase {
                              deviceTone: tone, soundPaths: [(.default, "tone"), (chime, "chime"), (.none, nil)]) { $0.debugDisplayTitle }
     }
 
-    private func compose(_ message: Message, _ source: NotificationSource? = nil, _ presentation: NotificationPresentation = .visible, with composer: NotificationComposer? = nil,
-                         canSend: @escaping (Peer, Bool) -> Bool = { _, _ in true }, text: @escaping () -> String = { "Ann\rHello" }) -> PlatformNotificationRequest {
+    private func compose(_ message: EngineMessage, _ source: NotificationSource? = nil, _ presentation: NotificationPresentation = .visible, with composer: NotificationComposer? = nil,
+                         canSend: @escaping (EnginePeer, Bool) -> Bool = { _, _ in true }, text: @escaping () -> String = { "Ann\rHello" }) -> PlatformNotificationRequest {
         (composer ?? self.composer()).message(message, of: source ?? .messages([message], .root, nil), presentation: presentation, image: photo,
                                               canSendMessage: canSend, text: text, reaction: { "👍" }, repliesChatTitle: { "Travel" })
     }
@@ -46,7 +45,7 @@ final class NotificationComposerTests: XCTestCase {
         XCTAssertEqual(direct.dismissButtonTitle, "Mark as Read")
         XCTAssertTrue(direct.hasActionButton)
         let crew = TelegramGroup(id: testPeerId(Namespaces.Peer.CloudGroup, 6), title: "Family", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1)
-        for group in [family, crew] as [Peer] { assert(compose(testMessage(in: group, from: ann)), title: "Family", subtitle: "Ann", body: "Hello", reply: true) }
+        for group in [family, .legacyGroup(crew)] { assert(compose(testMessage(in: group, from: ann)), title: "Family", subtitle: "Ann", body: "Hello", reply: true) }
         assert(compose(testMessage(in: family, from: ann), canSend: { peer, isThread in peer.id != self.family.id || isThread }), title: "Family", subtitle: "Ann", body: "Hello", reply: false)
         assert(compose(testMessage(in: news, from: news)), title: "News", subtitle: "Ann", body: "Hello", reply: false)
     }
@@ -57,7 +56,7 @@ final class NotificationComposerTests: XCTestCase {
             let shown = compose(message, source, with: locked, text: { XCTFail("The text of a locked message was read"); return "" })
             assert(shown, title: "Telegram", body: body, sound: nil, reply: false, photo: false)
         }
-        let story = locked.story(StoryNotification(peer: .user(ann), hideSender: false, sound: .default), image: photo)
+        let story = locked.story(StoryNotification(peer: ann, hideSender: false, sound: .default), image: photo)
         assert(story, title: "Telegram", body: "New story", sound: nil, reply: false, photo: false)
     }
 
@@ -66,7 +65,7 @@ final class NotificationComposerTests: XCTestCase {
         let hidden = NotificationPresentation(muted: false, sound: chime, showPreview: false, hideSender: false), message = testMessage(in: ann, from: ann)
         assert(compose(message, with: composer(previews: false)), title: "Ann", body: "New message", reply: true)
         assert(compose(message, nil, hidden), title: "Ann", body: "New message", sound: "chime", reply: true)
-        assert(compose(testMessage(in: secret, from: ann)), title: "Ann", body: "New message", reply: true)
+        assert(compose(testMessage(in: .secretChat(secret), from: ann)), title: "Ann", body: "New message", reply: true)
     }
 
     func testAReactionNamesTheReactorOnlyWhenAllowed() {
@@ -91,18 +90,18 @@ final class NotificationComposerTests: XCTestCase {
     func testMarkAsReadReadsWhatTheNotificationShows() {
         let secret = TelegramSecretChat(id: testPeerId(Namespaces.Peer.SecretChat, 1), creationDate: 0, regularPeerId: ann.id, accessHash: 0, role: .participant, embeddedState: .active, messageAutoremoveTimeout: nil)
         let mention = ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false), played = ConsumableContentMessageAttribute(consumed: true), unplayed = ConsumableContentMessageAttribute(consumed: false)
-        let forum = testChannel(6, broadcast: false, flags: .isForum), trips = Message.AssociatedThreadInfo(title: "Trips", icon: nil, iconColor: 0, isClosed: false)
-        func heart(isUnseen: Bool) -> MessageAttribute {
+        let forum = EnginePeer(testChannel(6, broadcast: false, flags: .isForum)), trips = EngineMessage.AssociatedThreadInfo(title: "Trips", icon: nil, iconColor: 0, isClosed: false)
+        func heart(isUnseen: Bool) -> EngineMessage.Attribute {
             ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [.init(value: .stars, isLarge: false, isUnseen: isUnseen, isMy: false, peerId: ann.id, timestamp: 1)], topPeers: [])
         }
         for (chat, topic, flags, attributes, reads) in [
-            (forum, trips, .Incoming, [], [.wholeTopic(50), .topic(50)]), (forum, nil, .Incoming, [], [.chat]), (me, trips, .CountedAsIncoming, [], [.chat]), (secret, nil, .Incoming, [], []),
+            (forum, trips, .Incoming, [], [.wholeTopic(50), .topic(50)]), (forum, nil, .Incoming, [], [.chat]), (me, trips, .CountedAsIncoming, [], [.chat]), (.secretChat(secret), nil, .Incoming, [], []),
             (family, nil, .Incoming, [mention, played], [.mention, .chat]), (family, nil, .Incoming, [mention, unplayed], [.chat]),
             (ann, nil, [], [heart(isUnseen: true)], [.reaction]), (ann, nil, [], [heart(isUnseen: false)], []),
-        ] as [(Peer, Message.AssociatedThreadInfo?, MessageFlags, [MessageAttribute], [NotificationRead])] {
+        ] as [(EnginePeer, EngineMessage.AssociatedThreadInfo?, EngineMessage.Flags, [EngineMessage.Attribute], [NotificationRead])] {
             XCTAssertEqual(notificationReads(testMessage(in: chat, from: ann, threadId: 50, topic: topic, flags: flags, attributes: attributes), isNewestInTopic: true), reads)
         }
-        XCTAssertNil(compose(testMessage(in: secret, from: ann)).dismissButtonTitle)
+        XCTAssertNil(compose(testMessage(in: .secretChat(secret), from: ann)).dismissButtonTitle)
     }
 
     func testScheduledMessagesAreReminders() {
@@ -122,14 +121,14 @@ final class NotificationComposerTests: XCTestCase {
     func testSeveralAccountsAreNamed() {
         let several = composer(several: true)
         assert(compose(testMessage(in: ann, from: ann), with: several), title: "Ann → me", subtitle: "Ann", body: "Hello", reply: true)
-        let story = several.story(StoryNotification(peer: .user(ann), hideSender: false, sound: chime), image: photo)
+        let story = several.story(StoryNotification(peer: ann, hideSender: false, sound: chime), image: photo)
         assert(story, title: "Ann → me", body: "Posted a story", sound: "chime", reply: false)
         XCTAssertEqual(notificationPeerId(story.userInfo), ann.id)
-        assert(several.story(StoryNotification(peer: .user(ann), hideSender: true, sound: .none), image: photo), title: "Telegram → me", body: "New story", sound: nil, reply: false, photo: false)
+        assert(several.story(StoryNotification(peer: ann, hideSender: true, sound: .none), image: photo), title: "Telegram → me", body: "New story", sound: nil, reply: false, photo: false)
     }
 
     func testTopicsAndRepliesLeadBackToTheirThread() {
-        let first = MessageId(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 50)
+        let first = EngineMessage.Id(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 50)
         let message = testMessage(in: family, from: ann, threadId: 50, attributes: [ReplyMessageAttribute(messageId: first, threadMessageId: first, quote: nil, isQuote: false, innerSubject: nil)])
         let shown = compose(message, .messages([message], .root, topic()))
         assert(shown, title: "Family", subtitle: "Ann → Trips", body: "Hello", reply: true)
@@ -138,7 +137,7 @@ final class NotificationComposerTests: XCTestCase {
         XCTAssertTrue(shown.userInfo["is_thread"] as? Bool == true && shown.userInfo["thread_data"] is Data && shown.userInfo["accountId"] as? Int64 == 9)
 
         let general = compose(testMessage(in: family, from: ann, threadId: 1))
-        XCTAssertEqual(getNotificationMessageId(userInfo: general.userInfo, for: "thread"), MessageId(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 1))
+        XCTAssertEqual(getNotificationMessageId(userInfo: general.userInfo, for: "thread"), EngineMessage.Id(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 1))
         XCTAssertNil(general.userInfo["is_thread"])
 
         let reply = testMessage(in: replies, from: ann, attributes: [SourceReferenceMessageAttribute(messageId: first)], peers: [family])

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Swift sources of the app beside the crate on the same lines: compare.py OUT [--count N] [--seed N] [--record] [--time]"""
+"""The Swift sources of the app beside the crate on the same lines: compare.py OUT [--count N] [--seed N] [--record | --time]"""
 import argparse
 import os
 import random
@@ -10,13 +10,19 @@ parser = argparse.ArgumentParser()
 parser.add_argument("out", type=Path)
 parser.add_argument("--count", type=int, default=300_000)
 parser.add_argument("--seed", type=int, default=1)
-parser.add_argument("--record", action="store_true", help="write tests/swift.txt")
-parser.add_argument("--time", action="store_true", help="only time it, Swift and Rust in turns")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--record", action="store_true", help="write tests/classes.txt and tests/swift.txt after all answers agree")
+mode.add_argument("--time", action="store_true", help="only time it, Swift and Rust in turns")
 args = parser.parse_args()
 crate = Path(__file__).resolve().parent
 packages = crate.parents[1] / "packages"
 rules = packages / "ChatCore/Sources/ChatMessageRules"
 out = args.out.resolve()
+classes_fixture = crate / "tests/classes.txt"
+swift_fixture = crate / "tests/swift.txt"
+for report in (out / "classes.txt", out / "differences.txt"):
+    if report.exists() and any(fixture.exists() and report.samefile(fixture) for fixture in (classes_fixture, swift_fixture)):
+        parser.error(f"{report} would overwrite an input context fixture")
 out.mkdir(parents=True, exist_ok=True)
 
 DRIVER = r"""
@@ -85,16 +91,21 @@ def build_swift():
     end = strings.index("    static var ZeroWidthJoiner")
     end = strings.index("\n}\n", end) + 3
     one_glyph = "public extension String { var isSingleEmoji: Bool { unicodeScalars.contains(where: \\.isEmoji) && unicodeScalars.count <= 2 } }\n"
-    (out / "Strings.swift").write_text("import Foundation\n" + one_glyph + strings[start:end])
-    (out / "main.swift").write_text(DRIVER)
+    swift_reference = "88ef27b30:packages/ChatCore/Sources/ChatMessageRules/"
+    for name in ("ChatInterfaceInputContext.swift", "TelegramCommandAutocomplete.swift"):
+        text = subprocess.check_output(["git", "show", swift_reference + name], cwd=crate).decode("utf-8")
+        (out / name).write_text(text, encoding="utf-8")
+    (out / "Strings.swift").write_text("import Foundation\n" + one_glyph + strings[start:end], encoding="utf-8")
+    (out / "main.swift").write_text(DRIVER, encoding="utf-8")
     flags = ["-O", "-wmo", "-package-name", "compare", "-module-cache-path", out / "modules", "-I", out]
     swiftc = os.environ.get("SWIFTC", "swiftc")
     modules = {"Strings": [out / "Strings.swift"],
-               "ChatMessageRules": [rules / "ChatInterfaceInputContext.swift", rules / "TelegramCommandAutocomplete.swift"]}
+               "ChatMessageRules": [out / "ChatInterfaceInputContext.swift", out / "TelegramCommandAutocomplete.swift"]}
     for name, sources in modules.items():
         subprocess.run([swiftc, *flags, "-parse-as-library", "-module-name", name, "-emit-module", "-emit-module-path", out / f"{name}.swiftmodule",
                         "-emit-object", "-o", out / f"{name}.o", *sources], check=True, cwd=out)
-    program = out / "swift-reference"
+    exe = ".exe" if os.name == "nt" else ""
+    program = out / ("swift-reference" + exe)
     subprocess.run([swiftc, *flags, out / "main.swift", *[out / f"{name}.o" for name in modules], "-o", program], check=True, cwd=out)
     return program
 
@@ -104,7 +115,8 @@ def build_rust():
     if args.time:
         del env["RUSTFLAGS"]
     subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "compare"], env=env, check=True)
-    return out / "target/release/examples/compare"
+    exe = ".exe" if os.name == "nt" else ""
+    return out / ("target/release/examples/compare" + exe)
 
 
 rng = random.Random(args.seed)
@@ -174,15 +186,13 @@ rust = build_rust()
 classes = subprocess.run([swift, "classes"], capture_output=True, text=True, check=True).stdout
 (out / "classes.txt").write_text(classes)
 os.environ["CLASSES"] = str(out / "classes.txt")
-if args.record:
-    (crate / "tests/classes.txt").write_text(classes)
 if args.time:
     for turn in range(3):
         for name, program in (("swift", swift), ("rust", rust)):
             print(f"{name}: {', '.join(run(program, timed_cases(), 'time'))}")
     raise SystemExit
+lines = []
 if args.record:
-    lines = []
     for count in range(17, 24):
         for start in ("#", "x @", "x :", "/", "x #"):
             for letter in ("a", "\u00e9", "\u044b"):
@@ -195,9 +205,11 @@ if args.record:
         item = random_line()
         if len(item) < 200:
             lines.append(item)
-    (crate / "tests/swift.txt").write_text("".join(f"{a}\t{b}\n" for a, b in zip(lines, run(swift, lines))))
-lines = every_scalar() + [random_line() for _ in range(args.count)]
-differences = [(a, x, y) for a, x, y in zip(lines, run(swift, lines), run(rust, lines)) if x != y]
+fixture_count = len(lines)
+lines.extend(every_scalar())
+lines.extend(random_line() for _ in range(args.count))
+answers = run(swift, lines)
+differences = [(a, x, y) for a, x, y in zip(lines, answers, run(rust, lines)) if x != y]
 differences.sort(key=lambda item: len(item[0]))
 (out / "differences.txt").write_text("".join(f"{a}\n  swift {x}\n  rust  {y}\n" for a, x, y in differences))
 for a, x, y in differences[:12]:
@@ -205,3 +217,7 @@ for a, x, y in differences[:12]:
 print(f"{len(lines)} inputs, {len(differences)} differences")
 if differences:
     raise SystemExit(1)
+if args.record:
+    recording = "".join(f"{lines[i]}\t{answers[i]}\n" for i in range(fixture_count))
+    classes_fixture.write_text(classes)
+    swift_fixture.write_text(recording)

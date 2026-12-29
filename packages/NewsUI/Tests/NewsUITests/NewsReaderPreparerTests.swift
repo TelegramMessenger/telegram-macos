@@ -1,6 +1,5 @@
 import ChatModeTypes
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -31,13 +30,13 @@ final class NewsReaderPreparerTests: XCTestCase {
         made = []
     }
 
-    private static let channel = TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7)), accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+    private static let channel = TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7)), accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
 
     private static func post(_ id: Int32, text: String? = nil, _ entities: [MessageTextEntity] = []) -> NewsPost {
         let peer = channel
-        let messageId = MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id)
-        let message = Message(stableId: UInt32(id), stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000 - id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text ?? "Post \(id)", attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        var post = NewsPost(identity: "post\(id)", position: EngineFeedPosition(date: 1_700_000_000 - id, peerId: peer.id, id: id), messageId: messageId, message: message, mediaMessage: nil, media: nil, peer: peer)
+        let messageId = EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id)
+        let message = EngineMessage(stableId: UInt32(id), stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000 - id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: .channel(peer), text: text ?? "Post \(id)", attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)], media: [], peers: [:], associatedMessages: [:], associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        var post = NewsPost(identity: "post\(id)", position: EngineFeedPosition(date: 1_700_000_000 - id, peerId: peer.id, id: id), messageId: messageId, message: message, mediaMessage: nil, media: nil, peer: .channel(peer))
         post.displayMode = .expanded
         post.locksDisplayMode = true
         return post
@@ -67,16 +66,19 @@ final class NewsReaderPreparerTests: XCTestCase {
 
     func testAPostLeavesOutThePicturesThatTheChatCovers() throws {
         let peer = Self.channel
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let messages = [1, 2].map { (id: Int32) in
-            Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "", attributes: [], media: [photo], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            EngineMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: .channel(peer), text: "", attributes: [], media: [.image(photo)], peers: [:], associatedMessages: [:], associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         }
         let entry = EngineFeedEntry(position: .init(date: 1_700_000_000, peerId: peer.id, id: 2), messageIds: messages.map(\.id), groupingKey: 5, recommendations: nil)
-        func post(covered: Set<Int32>) throws -> NewsPost {
-            let resolved = NewsResolvedMessages(ids: messages.map(\.id), messages: Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0) }), peers: [peer.id: peer]) { covered.contains($0.id.id) }
+        func post(covered: Set<Int32>, channel: EnginePeer?) throws -> NewsPost {
+            let resolved = NewsResolvedMessages(ids: entry.messageIds, messages: Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0) }), peers: [peer.id: channel]) { covered.contains($0.id.id) }
+            XCTAssertTrue(resolved.peers.keys.contains(peer.id))
             return try XCTUnwrap(newsPosts([entry], resolved: resolved).first)
         }
-        let posts = try [[], [1], [1, 2]].map { try post(covered: $0) }
+        let posts = try [[], [1], [1, 2]].map { try post(covered: $0, channel: .channel(peer)) }
+        XCTAssertEqual(try post(covered: [], channel: nil), posts[0])
+        XCTAssertTrue(posts[0].albumMessages.elementsEqual(messages, by: ===))
         XCTAssertEqual(posts.map { $0.galleryItems.map(\.0.id.id) }, [[1, 2], [2], []])
         XCTAssertEqual(posts.map { $0.mediaMessage?.id.id }, [1, 2, nil])
         XCTAssertNotEqual(posts[0], posts[1])

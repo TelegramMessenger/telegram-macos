@@ -5,6 +5,11 @@ test "the first searchable viewer count reserves space for the field" {
     expect(showSearch() && bodyHeight() == 410)
 }
 
+test "the title counts the views with the separator of the region" {
+    set(story: [...story, "channel": false, "audience": 1, "views": ["seen": 12345]], isPremium: true)
+    expect(titleText() == formatNumber(12345) + " views")
+}
+
 test "a viewer search waits for the server before it says nothing was found" {
     scenario("search")
     set(query: "harbour", page: ["rows": [], "loaded": 0, "total": 0, "pending": true])
@@ -32,7 +37,7 @@ test "a Premium change updates the expired viewer list" {
 test "a view from the story's day reads today at its time, an older one its full date" {
     set(story: [...story, "timestamp": 1765800000])
     expect(viewDate(1765800000) == "today at " + formatDate(1765800000, "time"))
-    expect(viewDate(1765540800) == formatDate(1765540800, "mediumDateTime"))
+    expect(viewDate(1765540800) == "Dec " + str(dateParts(1765540800).day) + ", 2025 at " + formatDate(1765540800, "jms"))
 }
 
 test "a viewer menu action stays on the active list" {
@@ -66,4 +71,112 @@ test "Down and Return open a found viewer from the search field" {
     handle("key", args: ["down", [], false])
     handle("key", args: ["return", [], false])
     expectCall("ui.done", args: ["2"], count: 1)
+}
+
+test "searching a large channel story list shows only matching people and empties on an absent name" {
+    set(story: ["channel": true, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 250, "reacted": 101, "forwarded": 0]],
+        page: ["total": 101, "loaded": 101, "pending": false, "rows": [
+            ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100],
+            ["id": "v2", "peerId": "2", "kind": "view", "name": "Bob", "timestamp": 100]
+        ]])
+    type("search", "Harbour")
+    expect(!element("v1").exists && !element("v2").exists)
+    expect(contains(element("emptySearch").text, "No Results Found") && contains(element("emptySearch").text, "\"Harbour\""))
+    set(query: "")
+    expect(element("v1").exists && element("v2").exists)
+    type("search", "alice")
+    expect(element("v1").exists && !element("v2").exists && !element("emptySearch").exists)
+    focus("search")
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["return", [], false])
+    expectCall("ui.done", args: ["1"], count: 1)
+}
+
+test "a large channel story search waits for later pages before saying nothing was found" {
+    set(story: ["channel": true, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 250, "reacted": 101, "forwarded": 0]],
+        page: ["total": 101, "loaded": 50, "pending": false, "rows": [
+            ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100]
+        ]])
+    type("search", "Zoe")
+    expect(!element("v1").exists && element("emptySearch").exists && !contains(element("emptySearch").text, "No Results"))
+    set(page: ["total": 101, "loaded": 101, "pending": false, "rows": [
+        ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100],
+        ["id": "v2", "peerId": "2", "kind": "view", "name": "Zoe", "timestamp": 100]
+    ]])
+    expect(element("v2").exists && !element("v1").exists && !element("emptySearch").exists)
+}
+
+test "a channel story up to 100 reactions keeps source username search without switching mode" {
+    set(story: ["channel": true, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 250, "reacted": 100, "forwarded": 0]],
+        page: ["total": 100, "loaded": 100, "pending": false, "rows": [
+            ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100],
+            ["id": "v2", "peerId": "2", "kind": "view", "name": "Bob", "timestamp": 100]
+        ]])
+    type("search", "wonderland")
+    expect(viewerQuery() == "wonderland" && element("v1").exists && element("v2").exists)
+    set(page: ["total": 1, "loaded": 1, "pending": false, "rows": [
+        ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100]
+    ]])
+    expect(viewerQuery() == "wonderland" && element("v1").exists && !element("emptySearch").exists)
+}
+
+test "a personal story search keeps server matches even when the query is not in the display name" {
+    set(story: ["channel": false, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 200, "reacted": 20, "forwarded": 0]],
+        page: ["total": 120, "loaded": 50, "pending": false, "rows": [
+            ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100]
+        ]])
+    type("search", "wonderland")
+    expect(element("v1").exists && !element("emptySearch").exists)
+}
+
+test "only channel stories above 100 reactions clear the source query" {
+    set(story: ["channel": true, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 250, "reacted": 100, "forwarded": 0]],
+        page: ["total": 100, "loaded": 100, "pending": false, "rows": []])
+    type("search", "wonderland")
+    expect(viewerQuery() == "wonderland")
+    set(page: ["total": 1, "loaded": 1, "pending": false, "rows": []])
+    expect(viewerQuery() == "wonderland")
+    set(query: "", story: [...story, "views": ["seen": 250, "reacted": 101, "forwarded": 0]],
+        page: ["total": 101, "loaded": 101, "pending": false, "rows": []])
+    type("search", "wonderland")
+    expect(viewerQuery() == "")
+    set(story: [...story, "channel": false])
+    expect(viewerQuery() == "wonderland")
+}
+
+test "sorting a large channel story by recent keeps local search when page total drops or fails" {
+    set(story: ["channel": true, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 250, "reacted": 101, "forwarded": 10]],
+        page: ["total": 101, "loaded": 101, "pending": false, "rows": [
+            ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100],
+            ["id": "v2", "peerId": "2", "kind": "view", "name": "Bob", "timestamp": 100]
+        ]])
+    type("search", "Harbour")
+    handle("sorted", args: ["recent"])
+    set(page: ["total": 98, "loaded": 98, "pending": false, "rows": [
+        ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100],
+        ["id": "v2", "peerId": "2", "kind": "view", "name": "Bob", "timestamp": 100]
+    ]])
+    expect(viewerQuery() == "" && !element("v1").exists && !element("v2").exists)
+    expect(contains(element("emptySearch").text, "No Results Found") && contains(element("emptySearch").text, "\"Harbour\""))
+    set(page: ["total": 0, "loaded": 0, "pending": false, "rows": []])
+    expect(viewerQuery() == "")
+}
+
+test "Premium is offered only where it would show the viewers of your own story" {
+    scenario("empty")
+    expect(contains(element("empty").text, "Nobody has viewed") && !element("premium").exists)
+    set(story: [...story, "expiresAt": 1765600100, "views": ["seen": 3, "reacted": 0]])
+    expect(contains(element("empty").text, "becomes unavailable") && element("premium").exists)
+    set(story: [...story, "channel": true])
+    expect(element("empty").exists && !element("premium").exists)
+}
+
+test "the Contacts tab without contacts says so and reports no failed search" {
+    set(story: ["channel": false, "premium": false, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 30, "reacted": 0]], mode: 1, page: ["rows": [], "loaded": 0, "total": 0, "pending": true])
+    expect(element("loading").exists && !element("empty").exists)
+    set(page: ["rows": [], "loaded": 0, "total": 0])
+    expect(contains(element("empty").text, "None of your contacts viewed this story."))
+    expect(!element("emptySearch").exists && !element("premium").exists)
+    set(query: "harbour")
+    expect(contains(element("emptySearch").text, "No Results Found"))
 }

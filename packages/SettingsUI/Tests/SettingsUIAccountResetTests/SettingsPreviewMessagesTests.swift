@@ -1,12 +1,11 @@
 import InputDataUI
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import SettingsUI
 
 final class SettingsPreviewMessagesTests: XCTestCase {
-    private func facts(_ message: Message) -> [String] {
+    private func facts(_ message: EngineMessage) -> [String] {
         let quoted = message.attributes.compactMap { $0 as? ReplyMessageAttribute }.first.flatMap { message.associatedMessages[$0.messageId] }
         return ["\(message.stableId)", "\(message.id.peerId.toInt64())", "\(message.id.id)", "\(message.author?.id.toInt64() ?? 0)", "\(message.timestamp)", message.text,
                 message.flags.contains(.Incoming) ? "in" : "out", quoted.map { "\($0.stableId) \($0.id.id) \($0.text)" } ?? ""]

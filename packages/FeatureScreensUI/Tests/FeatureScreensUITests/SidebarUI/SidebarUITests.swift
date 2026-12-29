@@ -13,20 +13,20 @@ import XCTest
 
 private final class SidebarTestEnvironment: SidebarUIEnvironment {
     var opened: [Int32] = []
-    var picker: (shown: Set<PeerId>, done: ([PeerId]) -> Signal<Never, NoError>)?
+    var picker: (shown: Set<EnginePeer.Id>, done: ([EnginePeer.Id]) -> Signal<Never, NoError>)?
     var filterPredicates: Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError> { .never() }
     func navigateToFilter(_ id: Int32) { opened.append(id) }
-    func showComposeMenu() {}; func openPeerInfo(_ id: PeerId) {}; func shareFolder(_ filter: ChatListFilter) {}; func deleteSharedFolder(_ filter: ChatListFilter) {}; func showFolderTagsPremium() {}
+    func showComposeMenu() {}; func openPeerInfo(_ id: EnginePeer.Id) {}; func shareFolder(_ filter: ChatListFilter) {}; func deleteSharedFolder(_ filter: ChatListFilter) {}; func showFolderTagsPremium() {}
     func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget { fatalError() }
     func openSharedFolderLink(filter: ChatListFilter, link: ExportedChatFolderLink?, updated: @escaping (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void) {}
     func peerCanBeSharedInFolder(_ peer: Peer) -> Bool { false }
-    func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) { picker = (defaultSelectedIds, callback) }
+    func selectPeers(defaultSelectedIds: Set<EnginePeer.Id>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([EnginePeer.Id]) -> Signal<Never, NoError>) { picker = (defaultSelectedIds, callback) }
 }
 
 final class SidebarUITests: XCTestCase {
-    private func peer(_ v: Int64) -> PeerId { testPeerId(Namespaces.Peer.CloudUser, v) }
+    private func peer(_ v: Int64) -> EnginePeer.Id { testPeerId(Namespaces.Peer.CloudUser, v) }
 
-    private func filter(_ id: Int32 = 10, categories: ChatListFilterPeerCategories = [], include: [PeerId] = [], exclude: [PeerId] = [], shared: Bool = false, muted: Bool = false, read: Bool = false, archived: Bool = false) -> ChatListFilter {
+    private func filter(_ id: Int32 = 10, categories: ChatListFilterPeerCategories = [], include: [EnginePeer.Id] = [], exclude: [EnginePeer.Id] = [], shared: Bool = false, muted: Bool = false, read: Bool = false, archived: Bool = false) -> ChatListFilter {
         var included = ChatListFilterIncludePeers(); included.setPeers(include)
         return .filter(id: id, title: .init(text: "Folder", entities: [], enableAnimations: true), emoticon: nil, data: ChatListFilterData(isShared: shared, hasSharedLinks: false, categories: categories, excludeMuted: muted, excludeRead: read, excludeArchived: archived, includePeers: included, excludePeers: exclude, color: nil))
     }

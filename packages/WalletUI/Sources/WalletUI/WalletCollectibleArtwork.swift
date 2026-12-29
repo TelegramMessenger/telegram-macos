@@ -2,7 +2,8 @@ import Foundation
 import ColorPalette
 import FoundationUtils
 import TelegramCore
-import Postbox
+import TelegramEngineBackend
+import TelegramScreenBackend
 import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
@@ -23,14 +24,12 @@ func walletCollectibleLottieData(_ data: Data) -> Data? {
 }
 
 func walletCollectibleLottieContents(context: any AccountContextProtocol, file: TelegramMediaWebFile, synchronous: Bool, next: @escaping (Data) -> Void) -> Disposable {
-    let mediaBox = context.account.postbox.mediaBox
+    let resources = context.engine.resources, resource = EngineMediaResource(file.resource)
     let disposable = DisposableSet()
-    disposable.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.standalone(resource: file.resource)).start())
-    disposable.add((mediaBox.resourceData(file.resource, attemptSynchronously: synchronous)
-    |> filter { $0.complete }
-    |> take(1)
+    disposable.add(resources.fetchStandalone(resource).start())
+    disposable.add((resources.completeData(resource, synchronous: synchronous)
     |> deliverOnMainQueue).start(next: { data in
-        guard data.size <= Int64(walletCollectibleLottieMaximumSize), let fileData = data.read(), let contents = walletCollectibleLottieData(fileData) else { return }
+        guard data.availableSize <= Int64(walletCollectibleLottieMaximumSize), let fileData = data.read(), let contents = walletCollectibleLottieData(fileData) else { return }
         next(contents)
     }))
     return disposable
@@ -69,7 +68,7 @@ private func walletCollectiblePattern(_ gift: StarGift.UniqueGift) -> TelegramMe
 
 func walletCollectiblePhoto(_ file: TelegramMediaWebFile, context: any AccountContextProtocol, size: CGSize, scale: CGFloat, actualDimensions: Bool, deliver: @escaping LoomImagePipeline.Deliver) -> () -> Void {
     let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: scale)
-    let fetch = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.standalone(resource: file.resource)).start()
+    let fetch = context.engine.resources.fetchStandalone(EngineMediaResource(file.resource)).start()
     let disposable = (chatMessageWebFilePhoto(account: context.account, photo: file, scale: scale, useActualDimensions: actualDimensions)
     |> deliverOnMainQueue).start(next: { data in
         deliver(data.execute(arguments, data.data)?.makeImage(), data.data.fullSizeComplete)
@@ -81,13 +80,13 @@ func walletCollectiblePhoto(_ file: TelegramMediaWebFile, context: any AccountCo
 }
 
 func walletEncodedMediaFile(_ file: TelegramMediaFile) -> Data {
-    let encoder = PostboxEncoder()
+    let encoder = EnginePostboxEncoder()
     encoder.encodeRootObject(file)
     return encoder.makeData()
 }
 
 func walletDecodedMediaFile(_ data: Data) -> TelegramMediaFile? {
-    return PostboxDecoder(buffer: MemoryBuffer(data: data)).decodeRootObject() as? TelegramMediaFile
+    return EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: data)).decodeRootObject() as? TelegramMediaFile
 }
 
 final class WalletCollectibleArtworks {
@@ -101,11 +100,11 @@ final class WalletCollectibleArtworks {
         var value = WalletCollectibleArtwork()
         let changes = Promise<WalletCollectibleArtwork>(WalletCollectibleArtwork())
         let loads = DisposableSet()
-        weak var postbox: Postbox?
+        weak var engine: TelegramEngine?
         var requested = false
-        var model: MediaId?
+        var model: EngineMedia.Id?
         var inset: Double?
-        var pattern: MediaId?
+        var pattern: EngineMedia.Id?
     }
     private var entries: [String: Entry] = [:]
     private var revision = 0
@@ -221,8 +220,8 @@ final class WalletCollectibleArtworks {
     private func load(_ collectible: WalletContext.Collectible, context: any AccountContextProtocol, modelFile: Data?) {
         guard collectible.kind == .gift else { return }
         let address = collectible.address, entry = self.entry(address)
-        if entry.postbox !== context.account.postbox {
-            entry.postbox = context.account.postbox
+        if entry.engine !== context.engine {
+            entry.engine = context.engine
             if entry.value.art == nil || entry.value.pattern == nil {
                 (entry.requested, entry.model, entry.inset, entry.pattern) = (false, nil, nil, nil)
             }
@@ -269,12 +268,12 @@ final class WalletCollectibleArtworks {
 
     private func loadModel(_ file: TelegramMediaFile, address: String, inset requested: Double? = nil) {
         let entry = self.entry(address)
-        guard let postbox = entry.postbox, let inset = requested ?? entry.value.artInset ?? WalletCollectibleArtworks.documentArtInset.value,
+        guard let engine = entry.engine, let inset = requested ?? entry.value.artInset ?? WalletCollectibleArtworks.documentArtInset.value,
               entry.model != file.fileId || entry.inset != inset else { return }
         (entry.model, entry.inset) = (file.fileId, inset)
         update(address) { $0.modelFile = walletEncodedMediaFile(file) }
         let side = WalletCollectibleArtworks.artSide
-        entry.loads.add(frame(file, box: CGFloat(side) * (1 - CGFloat(inset) * 2), postbox: postbox).start(next: { [weak self] image in
+        entry.loads.add(frame(file, box: CGFloat(side) * (1 - CGFloat(inset) * 2), engine: engine).start(next: { [weak self] image in
             guard let canvas = TelegramThemeInk.collectible.bitmap(image, state: ["side": .int(side), "inset": .double(inset)]) else { return }
             self?.update(address) { ($0.art, $0.artInset) = (canvas, inset) }
         }))
@@ -282,19 +281,19 @@ final class WalletCollectibleArtworks {
 
     private func loadPattern(_ file: TelegramMediaFile, address: String) {
         let entry = self.entry(address)
-        guard let postbox = entry.postbox, entry.pattern != file.fileId else { return }
+        guard let engine = entry.engine, entry.pattern != file.fileId else { return }
         entry.pattern = file.fileId
         let side = WalletCollectibleArtworks.patternSide
-        entry.loads.add(frame(file, box: CGFloat(side), postbox: postbox).start(next: { [weak self] image in
+        entry.loads.add(frame(file, box: CGFloat(side), engine: engine).start(next: { [weak self] image in
             guard let canvas = TelegramThemeInk.collectible.bitmap(image, state: ["side": .int(side)]) else { return }
             self?.update(address) { $0.pattern = canvas }
         }))
     }
 
-    private func frame(_ file: TelegramMediaFile, box: CGFloat, postbox: Postbox) -> Signal<LoomPixelImage, NoError> {
+    private func frame(_ file: TelegramMediaFile, box: CGFloat, engine: TelegramEngine) -> Signal<LoomPixelImage, NoError> {
         let size = file.dimensions?.size.aspectFitted(CGSize(width: box, height: box)) ?? CGSize(width: box, height: box)
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: 1.0)
-        return chatMessageAnimatedSticker(postbox: postbox, file: file.packFileReference, small: false, scale: 1.0, size: size, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker)
+        return chatMessageAnimatedSticker(resources: engine.resources.stickerImages, file: file.packFileReference, small: false, scale: 1.0, size: size, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker)
         |> deliverOn(queue)
         |> mapToSignal { data -> Signal<LoomPixelImage, NoError> in
             guard data.data.fullSizeComplete, let frame = data.execute(arguments, data.data)?.makeImage() else {

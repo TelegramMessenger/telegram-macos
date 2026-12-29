@@ -1,10 +1,8 @@
 import XCTest
 import WidgetSandbox
-import WidgetSandboxNova
 @testable import WidgetRenderXPC
-@testable import WidgetRenderServer
 
-final class MainTimeMeterTests: XCTestCase {
+final class MainTimeMeterTests: RemoteWidgetTestCase {
     private var trips = 0
 
     override func setUp() {
@@ -279,17 +277,6 @@ final class MainTimeMeterTests: XCTestCase {
     }
 
     func testTripPathEndsRendererWithoutStallingMain() throws {
-        QuickJSBackend.useNovaEverywhere()
-        let service = WidgetRenderService()
-        service.requiresSandbox = false
-        let rig = WidgetHelperRig(service)
-        RemoteWidgetRenderer.channels = rig.channels
-        let window = makeTestWindow()
-        defer {
-            window.orderOut(nil)
-            window.close()
-            RemoteWidgetRenderer.channels = nil
-        }
         let (host, renderer) = try makeRemoteHost("<div style='height:200px'>a</div>", in: window, asyncValidation: true)
         defer { host.destroy(); host.view.removeFromSuperview() }
         _ = drainMainGap(MainTimeMeter.grace + 0.2)

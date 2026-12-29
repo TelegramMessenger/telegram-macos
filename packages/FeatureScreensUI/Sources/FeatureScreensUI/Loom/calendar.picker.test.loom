@@ -233,3 +233,13 @@ test "an earlier year slides in from the left and a later one from the right" {
     handle("yearPicked", args: [2025])
     expect(displayYear == 2025 && displayMonth == 2 && transitionDirection == "pushFromRight")
 }
+
+test "the left and right keys follow the arrows on screen, also in a right-to-left interface" {
+    expect(element("previous").frame.x < element("next").frame.x)
+    handle("key", args: ["left"])
+    expect(displayYear == 2026 && displayMonth == 1)
+    handle("key", args: ["right"])
+    expect(displayYear == 2026 && displayMonth == 2)
+    expect(keyForward("right", false) && !keyForward("left", false))
+    expect(keyForward("left", true) && !keyForward("right", true))
+}

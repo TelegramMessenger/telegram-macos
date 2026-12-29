@@ -1048,3 +1048,16 @@ test "The chosen command stays while the next letter leaves the same commands" {
     handle("update", args: [[["id": "start", "kind": "command", "command": "start", "detail": ""], ["id": "stop", "kind": "command", "command": "stop", "detail": ""]], "commands", -1, false, "/st"])
     expectCall("ui.chooseSuggestion", args: ["stop", false, "/stop "], count: 1)
 }
+
+test "the left and right keys mark the suggestion on that side, also in a right-to-left interface" {
+    handle("update", args: [[[
+        "id": "emoji", "kind": "emoji", "height": 40,
+        "plainEmoji": [["action": "emoji:0", "text": "🙂"], ["action": "emoji:1", "text": "😀"]]
+    ]], "emoji", -1, false])
+    handle("navKey", args: ["right"])
+    expect(cell == 1 && element("emoji:0").frame.x < element("emoji:1").frame.x)
+    handle("navKey", args: ["left"])
+    expect(cell == 0)
+    expect(keyForward("right", false) && !keyForward("left", false))
+    expect(keyForward("left", true) && !keyForward("right", true))
+}

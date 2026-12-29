@@ -6,13 +6,15 @@ import LoomDesktop
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import XCTest
+@testable import MediaRecorder
 @testable import TelegramStart
 
 final class DraftTests: XCTestCase {
     private static var usedLater: (start: TelegramStart, logger: Logger)?
-    private let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
+    private let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
 
     private func read<T>(_ signal: Signal<T, NoError>) -> T? {
         var result: T?
@@ -115,6 +117,45 @@ final class DraftTests: XCTestCase {
         XCTAssertNil(stored(context).draft)
         XCTAssertEqual(messages(context, "sent while the database is busy"), 1)
 
+        let secret = ChatLocation.peer(PeerId(namespace: Namespaces.Peer.SecretChat, id: friend.id))
+        func record() -> ChatRecordingAudioState {
+            let devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")]), platform = Platform.current
+            defer { Platform.install(platform) }
+            Platform.install(Platform.headless(captureDevices: devices))
+            let voice = ChatRecordingAudioState(context: context, liveUpload: false, autohold: true)
+            voice.start()
+            _ = read(voice.previewData)
+            devices.opened.first?.playTone(seconds: 1)
+            return voice
+        }
+        func film() -> ChatRecordingVideoState {
+            let video = ChatRecordingVideoState(pipeline: VideoRecorderPipeline(path: NSTemporaryDirectory() + UUID().uuidString, liveUploading: nil) { _, _ in nil }, autohold: true)
+            video.pipeline.restore([Data([7])], seconds: [2]) {}
+            video.updateTrimRange(0.5 ..< 1.5, duration: 2)
+            video.isOneTime = true
+            return video
+        }
+        for recording in [record(), film()] {
+            recording.keep(in: secret, context: context, until: .now() + 10)
+            XCTAssertNil(ChatRecordingState.kept(in: secret, context: context))
+        }
+        interaction.update { $0.withRecordingState(film()) }
+        end()
+        XCTAssertNotNil(ChatRecordingState.kept(in: .peer(friend), context: context))
+        let video = try XCTUnwrap(ChatRecordingState.kept(in: .peer(friend), context: context) as? ChatRecordingVideoState)
+        video.start()
+        video.restore()
+        XCTAssertEqual((read(video.pipeline.pausedInfo |> filter { $0 != nil } |> take(1)) ?? nil).flatMap { FileManager.default.contents(atPath: $0.path) }, Data([7]))
+        XCTAssertEqual([video.pendingTrimRange, video.isOneTime && video.isResting ? 0 ..< 1 : nil], [0.5 ..< 1.5, 0 ..< 1])
+        XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context) == nil })
+        interaction.update { $0.withRecordingState(record()) }
+        end()
+        let kept = try XCTUnwrap(ChatRecordingState.kept(in: .peer(friend), context: context))
+        kept.restore()
+        XCTAssertEqual(try XCTUnwrap(read(kept.previewData) ?? nil).duration, 1, accuracy: 0.01)
+        XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context) == nil })
+        interaction.update { $0.withRecordingState(record()) }
+
         type("typed before the switch")
         _ = start.app?.shared.accountManager.transaction { $0.updateRecord(context.account.id) { _ in nil } }.start()
         XCTAssertTrue(wait { start.app?.context !== context })
@@ -127,6 +168,7 @@ final class DraftTests: XCTestCase {
         end()
         XCTAssertTrue(written.with { $0 })
         XCTAssertEqual(messages(context, "sent before the end"), 0)
+        XCTAssertTrue(wait { !FileManager.default.fileExists(atPath: context.engine.resources.mediaBasePath) }, "signing out leaves no recording")
         start.finish()
     }
 }

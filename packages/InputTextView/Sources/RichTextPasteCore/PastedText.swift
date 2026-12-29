@@ -41,12 +41,6 @@ public struct PastedText: Equatable {
         (text, styles, attachments) = telegram_text_paste(0, input, input.count).bytes.flatMap { Self.decode($0, runs: runs) } ?? ("", [], [])
     }
 
-    public static func isSelfReferential(label: String, url: String) -> Bool {
-        var input: [UInt8] = [], out: [UInt8] = [0]
-        put(label, &input); put(url, &input)
-        return telegram_text_paste_self_ref(0, input, input.count, &out, 1) == TELEGRAM_RUST_DONE && out[0] != 0
-    }
-
     private static func put(_ value: UInt64, _ out: inout [UInt8]) { for shift in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> shift)) } }
     private static func put(_ value: String, _ out: inout [UInt8]) { put(UInt64(value.utf8.count), &out); out.append(contentsOf: value.utf8) }
 

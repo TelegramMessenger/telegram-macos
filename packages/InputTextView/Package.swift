@@ -8,19 +8,19 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let standalone = portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false
 let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
 let rust: Target.Dependency = .product(name: "TelegramRust", package: "TelegramRust")
 let loomText: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
 let layoutTargets: [Target] = [
     .target(name: "RichTextPasteCore", dependencies: [rust]),
     .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
-    .target(name: "CaptionText", dependencies: loomText + [.product(name: "TelegramUtils", package: "TelegramUtils")]),
+    .target(name: "CaptionText", dependencies: loomText + [rust] + (standalone ? [.product(name: "FoundationUtils", package: "FoundationUtils")] : [.product(name: "SharedCore", package: "SharedCore")])),
     .testTarget(name: "CaptionTextTests", dependencies: ["CaptionText"] + loomText),
     .target(name: "MessageSelection", dependencies: [platformServices, .product(name: "LoomUI", package: "Loom")]),
     .testTarget(name: "MessageSelectionTests", dependencies: ["MessageSelection", platformServices] + loomText),
 ]
 
-let standalone = portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false
 let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
 
 let macEditorTests = [
@@ -53,7 +53,7 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
-    ] + macPackages,
+    ] + (portableOnly ? [.package(name: "PlatformIsolation", path: "../PlatformIsolation")] : []) + macPackages,
     targets: layoutTargets + [
         .target(
             name: "InputTextView",
@@ -90,7 +90,7 @@ package = Package(
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ] + (portableOnly ? [
                 .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomSpelling", package: "Loom"),
-                .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "UITestSupport", package: "TelegramUtils"),
+                .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"), .product(name: "UITestSupport", package: "TelegramUtils"),
             ] : []), exclude: portableOnly ? [] : ["MessageFieldTests.swift"]),
         .testTarget(
             name: "InputTextViewTests",
@@ -111,7 +111,7 @@ package = Package(
 } else {
 package = Package(
     name: "InputTextView",
-    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")],
+    dependencies: [.package(name: "FoundationUtils", path: "../FoundationUtils"), .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: layoutTargets
 )
 }

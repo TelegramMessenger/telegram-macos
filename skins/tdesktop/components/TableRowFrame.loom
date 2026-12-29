@@ -1,0 +1,3 @@
+component TableRowFrame(rule = true) {
+    ZStack(alignment: .leading) { content }.border("#E0E0E0|#313C49", bottom: rule ? 1 : 0)
+}

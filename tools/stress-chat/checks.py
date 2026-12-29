@@ -78,8 +78,13 @@ def scroll(d):
             break
     require(first - oldest >= 60, f"only {first - oldest} older messages loaded")
     d.scroll(-14000)
-    p = d.expect(lambda p: p.messages(LAST) and settled(p), "last row missing on return", 3)
+    p = d.read(lambda p: settled(p) and p.messages(LAST) == [p.rows[-1]], 3)
+    require(p.rows and p.messages(LAST) == [p.rows[-1]], "wrong last row on return")
     bottom(p)
+
+
+def station_one_label(p, sender):
+    return next((e for e in p.children(sender) if e.id.startswith("senderName-") and e.text == "Station 1"), None)
 
 
 def hosted(d):
@@ -97,7 +102,7 @@ def hosted(d):
     stickers = [r for r in p.rows if lo.bottom <= r.frame[1] < hi.frame[1]]
     require(any(e.kind == "media" and e.frame[2] >= 80 for r in stickers for e in p.children(r)), "sticker host missing")
     sender = row(p, "Probe 123")
-    name = next((e for e in p.children(sender) if e.id.startswith("senderName-") and e.text == "Station 1"), None)
+    name = station_one_label(p, sender)
     require(name, "sender name missing")
     x, y, w, _ = name.frame
     require(any(e.kind == "media" and 10 <= e.frame[2] <= 28 and abs(e.frame[0] - x - w) < 8
@@ -150,6 +155,7 @@ def landed(d, matches, description):
     bottom(p)
     if description == "photo":
         require(not p.messages("photo.jpg"), "photo.jpg landed as a file instead of a photo")
+    d.lab_tail = matches
     if d.native:
         require(len(rise) > 2 and rise[0] > 1 and abs(rise[-1]) < 1 and min(rise) < rise[0] / 2,
                 f"{description} landed once, no field-to-row flight for m{key}")
@@ -234,10 +240,13 @@ def view_media(d, kind, number):
     while True:
         view = d.viewer()
         if view and gallery(view):
-            break
-        require(time.monotonic() < until, f"no {kind} gallery")
+            caption = view.find("captionScroll")
+            correct = caption and any(e.text == f"Probe {number}" for e in view.children(caption))
+            if correct or time.monotonic() >= until:
+                break
+        else:
+            require(time.monotonic() < until, f"no {kind} gallery")
         d.wait(.15)
-    correct = any(e.text == f"Probe {number}" for e in view.shown)
     d.close_viewer()
     until = time.monotonic() + 3
     while True:
@@ -276,9 +285,14 @@ def forward(d):
     d.press("peer:7770001")
     d.expect(lambda p: p.find(SAVED) and not p.find("peer:7770001"), "forward did not reach Saved Messages", 5)
     d.press(SAVED)
-    p = d.expect(lambda p: p.find("title|title") and p.find("title|title").text == "Saved Messages" and p.messages(LAST),
-                 "forwarded probe missing in destination")
-    row(p, LAST)
+
+    def forwarded(p):
+        title = p.find("title|title")
+        # Only the forwarded probe belongs in Saved Messages. The title can change before the rows.
+        return (title and title.text == "Saved Messages" and p.markers() == [COUNT]
+                and p.messages(LAST) == [p.rows[-1]] and station_one_label(p, p.rows[-1]))
+
+    d.expect(forwarded, f"missing forward of {LAST} from Station 1 in Saved Messages")
 
 
 def deleted(p, targets):
@@ -287,6 +301,9 @@ def deleted(p, targets):
 
 
 def delete(d, targets):
+    lab_tail = getattr(d, "lab_tail", lambda p: p.messages(LAST))
+    if not lab_tail(d.page):
+        lab_tail = None
     for text in targets:
         d.type(text)
         d.submit()
@@ -316,22 +333,43 @@ def delete(d, targets):
     bottom(p)
     d.wait(.3)
     p = d.read()
+    verify_deletion(p, targets, neighbors, lab_tail)
+
+
+def verify_deletion(p, targets, neighbors, lab_tail):
     require(not any(p.messages(t) for t in targets), "deleted rows returned")
     require(neighbors.issubset(p.markers()), "Delete removed a neighboring probe")
     row(p, LAST)
+    if lab_tail:
+        require(lab_tail(p) == [p.rows[-1]], "Delete did not restore the previous last row")
 
 
 def switch(d):
-    for name, title in [(CHANNEL, "Stress Channel"), (LAB, "Stress Lab")] * 2:
+    probe = getattr(d, "channel_probe", LAST)
+    lab_tail = getattr(d, "lab_tail", lambda p: p.messages(probe))
+
+    def ready(p):
+        header = p.find("title|title")
+        if not header or header.text != title or not p.rows or len({r.page for r in p.rows}) != 1:
+            return False
+        last = p.rows[-1]
+        comments = any(e.id.startswith("comments-") for e in p.children(last))
+        if name == CHANNEL:
+            return comments and p.label("Mute|Unmute") and p.messages(probe) == [last]
+        return not comments and p.find("editable-content") and settled(p) and lab_tail(p) == [last]
+
+    for step, (name, title) in enumerate([(CHANNEL, "Stress Channel"), (LAB, "Stress Lab")] * 2):
         if d.page.find("header-back"):
             d.press("header-back")
-            d.expect(lambda p: not p.find("header-back"), "could not return from topics")
+            if d.read(lambda p: not p.find("header-back")).find("header-back"):
+                d.press("header-back")
+            d.expect(lambda p: not p.find("header-back") and p.find(name), "could not return from topics")
             d.wait(.3)
         d.press(name)
-        d.expect(lambda p: p.find("title|title") and p.find("title|title").text == title and p.rows
-                 and (p.find("editable-content") if name == LAB else p.messages(LAST) and p.label("Mute|Unmute")),
-                 f"did not switch to {title}", 3)
-    bottom(d.read(settled))
+        d.expect(ready, f"did not switch to {title} with its latest message", 3)
+        if step == 1:
+            d.read(lambda p: p.find("header-forum") and p.find("header-back"))
+    bottom(d.expect(ready, "Stress Lab history changed after switching back"))
 
 
 def theme(d):
@@ -375,11 +413,13 @@ def arrivals(d):
         gate.unlink(missing_ok=True)
     p = d.read(settled, 2)
     row(p, "Probe 1")
+    d.channel_probe = f"Probe {p.markers()[-1]}"
     bottom(p)
     compose(d, "safe")
     p = d.expect(lambda p: p.messages("staysafe") and settled(p), "incoming message disrupted typing", 4)
     row(p, "staysafe")
     bottom(p)
+    d.lab_tail = lambda p: p.messages("staysafe")
 
 
 CASES = {

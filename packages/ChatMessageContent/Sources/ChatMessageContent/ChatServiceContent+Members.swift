@@ -2,7 +2,6 @@ import Foundation
 import ChatCore
 import ChatModeTypes
 import TelegramCore
-import Postbox
 import LoomCore
 import Strings
 import TelegramTheme
@@ -30,8 +29,8 @@ extension ChatServiceContent {
             }
         default:
             let mark = UUID().uuidString
-            var people: [(name: String, id: PeerId?)] = []
-            func token(_ name: String, _ id: PeerId?) -> String {
+            var people: [(name: String, id: EnginePeer.Id?)] = []
+            func token(_ name: String, _ id: EnginePeer.Id?) -> String {
                 people.append((name, id))
                 return "\(mark)\(people.count - 1)\(mark)"
             }
@@ -50,7 +49,7 @@ extension ChatServiceContent {
         }
     }
 
-    func serviceMemberLinks(_ entries: [Value], peerIds: [PeerId]) -> ChatTextComposer {
+    func serviceMemberLinks(_ entries: [Value], peerIds: [EnginePeer.Id]) -> ChatTextComposer {
         let list = ChatTextComposer()
         for entry in entries {
             guard case let .record(member) = entry, let index = member["index"]?.asInt, peerIds.indices.contains(index),

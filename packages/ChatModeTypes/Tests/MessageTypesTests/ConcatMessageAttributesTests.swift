@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import MessageTypes
 
@@ -10,14 +9,12 @@ final class ConcatMessageAttributesTests: XCTestCase {
             MessageTextEntity(range: 0..<5, type: .Bold),
             MessageTextEntity(range: 5..<10, type: .Bold),
         ]
-        XCTAssertEqual(concatMessageAttributes(input), [
-            MessageTextEntity(range: 0..<20, type: .Bold),
-        ])
+        XCTAssertEqual(concatMessageAttributes(input), [MessageTextEntity(range: 0..<20, type: .Bold)])
     }
 
     func testMergesInterleavedSameWeightPayloadEntities() {
-        let peerA = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let peerB = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let peerA = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let peerB = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         let input = [
             MessageTextEntity(range: 0..<5, type: .TextUrl(url: "https://a.example")),
             MessageTextEntity(range: 5..<10, type: .TextUrl(url: "https://b.example")),
@@ -42,6 +39,7 @@ final class ConcatMessageAttributesTests: XCTestCase {
         XCTAssertTrue(merged.contains(MessageTextEntity(range: 0..<4, type: .FormattedDate(format: .relative, date: 100))))
         XCTAssertTrue(merged.contains(MessageTextEntity(range: 2..<4, type: .FormattedDate(format: .relative, date: 200))))
         XCTAssertEqual(merged.count, 8)
+        XCTAssertEqual(concatMessageAttributes(input + input + input), merged)
     }
 
     func testPreservesNonMergeableTypesAndDisjointRanges() {

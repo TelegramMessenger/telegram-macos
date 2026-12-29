@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public enum LiveCaptionsXPCInterface {
     public static let maximumModelBytes = 256 * 1024 * 1024
@@ -9,33 +10,17 @@ public enum LiveCaptionsXPCInterface {
     public static let maximumLanguagesLength = 256
 
     public static func encode(_ samples: [Float]) -> Data {
-        var bytes = [UInt8](repeating: 0, count: samples.count * MemoryLayout<Float>.size)
-        var byteIndex = 0
-        for sample in samples {
-            let bits = sample.bitPattern
-            bytes[byteIndex] = UInt8(truncatingIfNeeded: bits)
-            bytes[byteIndex + 1] = UInt8(truncatingIfNeeded: bits >> 8)
-            bytes[byteIndex + 2] = UInt8(truncatingIfNeeded: bits >> 16)
-            bytes[byteIndex + 3] = UInt8(truncatingIfNeeded: bits >> 24)
-            byteIndex += 4
-        }
+        guard !samples.isEmpty else { return Data() }
+        var bytes = [UInt8](repeating: 0, count: samples.count * 4)
+        _ = telegram_caption_wire_encode_samples(0, samples, bytes.count, &bytes, bytes.count)
         return Data(bytes)
     }
 
     public static func decode(_ data: Data) -> [Float]? {
-        guard data.count % MemoryLayout<Float>.size == 0, data.count / MemoryLayout<Float>.size <= maximumAppendSamples else {
-            return nil
-        }
-        let bytes = [UInt8](data)
-        let count = bytes.count / MemoryLayout<Float>.size
-        var samples = [Float](repeating: 0, count: count)
-        var byteIndex = 0
-        for index in samples.indices {
-            let bits = UInt32(bytes[byteIndex]) | UInt32(bytes[byteIndex + 1]) << 8 | UInt32(bytes[byteIndex + 2]) << 16 | UInt32(bytes[byteIndex + 3]) << 24
-            let sample = Float(bitPattern: bits)
-            samples[index] = sample.isFinite ? min(1, max(-1, sample)) : 0
-            byteIndex += 4
-        }
+        guard data.count % 4 == 0, data.count / 4 <= maximumAppendSamples else { return nil }
+        guard !data.isEmpty else { return [] }
+        var samples = [Float](repeating: 0, count: data.count / 4)
+        guard telegram_caption_wire_decode_samples(0, [UInt8](data), data.count, &samples, data.count) == TELEGRAM_RUST_DONE else { return nil }
         return samples
     }
 }

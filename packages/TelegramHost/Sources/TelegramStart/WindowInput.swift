@@ -10,6 +10,7 @@ extension WindowInput: DesktopKeyLayoutHost {}
 
 public final class WindowInput: DesktopInputHost {
     private static var monitor: LoomEventMonitor?
+    private var isDispatching = false
 
     public static func start() -> PlatformInput {
         let host = WindowInput(), input = DesktopInput(host: host)
@@ -19,6 +20,9 @@ public final class WindowInput: DesktopInputHost {
         ]) { event in
             let desktopEvent = Self.event(event)
             host.follow(event.eventKind, desktopEvent)
+            guard !host.isDispatching else { return false }
+            host.isDispatching = true
+            defer { host.isDispatching = false }
             return desktopEvent.map { input.dispatchLocal($0, isHardware: true) == nil } == true
         }
         return input

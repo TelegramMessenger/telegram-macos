@@ -8,8 +8,8 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
-import Postbox
 import TelegramContext
+import TelegramCore
 import WindowChrome
 
 public final class TelegramStart {
@@ -80,7 +80,7 @@ public final class TelegramStart {
         window.root.addSubview(screenScale)
         _ = AppInterfaceDirection.follow()
         StartMenuKeys.install(in: window)
-        let open = { [unowned self] (encryption: ValueBoxEncryptionParameters) in
+        let open = { [unowned self] (encryption: EngineValueBoxEncryptionParameters) in
             armCrashMarker(folder: folder.crashFolder)
             let app = StartApp(folder, encryption: encryption, window: window, scale: screenScale.scale, isDark: isDark, usesTestServers: usesTestServers, language: language, updates: updates, warn: warn)
             self.app = app

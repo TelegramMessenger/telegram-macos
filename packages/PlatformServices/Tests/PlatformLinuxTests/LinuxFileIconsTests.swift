@@ -142,6 +142,15 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertEqual(theme.files, ["file.tar.gz", "Отчёт #1.tar.gz"])
     }
 
+    func testRepeatedSlashesBeforeNonASCIINameDoNotCrash() {
+        theme.mime = "image/png"
+        theme.entries["image-png"] = [LinuxThemeIcon(identifier: "photo", pixels: 32...32)]
+        XCTAssertEqual(image(.path("/missing//é")), "photo")
+        XCTAssertEqual(image(.path("/missing//é/")), "photo")
+        XCTAssertEqual(image(.path("a//é")), "photo")
+        XCTAssertEqual(theme.files, ["é", "é", "é"])
+    }
+
     func testDirectoryBypassesMIMEAndEmptyPathUsesUnknown() {
         theme.entries["folder"] = [LinuxThemeIcon(identifier: "blue", pixels: 16...256)]
         XCTAssertEqual(image(.path(FileManager.default.temporaryDirectory.path)), "blue")

@@ -1,12 +1,11 @@
 import Foundation
-import Postbox
 import TelegramCore
 import XCTest
 @testable import MessageTypes
 
 final class RichTextMeaningTests: XCTestCase {
     private let inner = RichText.plain("x")
-    private let imageId = MediaId(namespace: 0, id: 5)
+    private let imageId = EngineMedia.Id(namespace: 0, id: 5)
 
     func testEveryCaseHasOneMeaning() {
         let size = PixelDimensions(width: 10, height: 20)
@@ -101,7 +100,7 @@ final class RichTextMeaningTests: XCTestCase {
             (.textBotCommand(text: .plain("/a")), .BotCommand),
             (.textTonAddress(text: .plain("EQ1")), .TonAddress),
             (.textBankCard(text: .plain("4242")), .BankCard),
-            (.textMentionName(text: .plain("Ann"), peerId: 7), .TextMention(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)))),
+            (.textMentionName(text: .plain("Ann"), peerId: 7), .TextMention(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)))),
             (.textDate(text: .plain("noon"), date: 100, format: nil), .FormattedDate(format: nil, date: 100)),
         ]
         for (text, type) in cases {

@@ -2,33 +2,33 @@ import Foundation
 import FoundationUtils
 import HiddenChats
 import NewsRules
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramUtils
 
 struct NewsPost: Equatable {
     let identity: String
     let position: EngineFeedPosition
-    let messageId: MessageId
-    let message: Message
-    let mediaMessage: Message?
-    let media: Media?
-    let peer: Peer
-    var albumMessages: [Message] = []
-    var coveredMedia = Set<MessageId>()
+    let messageId: EngineMessage.Id
+    let message: EngineMessage
+    let mediaMessage: EngineMessage?
+    let media: EngineMedia?
+    let peer: EnginePeer
+    var albumMessages: [EngineMessage] = []
+    var coveredMedia = Set<EngineMessage.Id>()
     var recommendations: [EngineFeedRecommendation] = []
     var surface: EngineFeedSurface = .feed
 
-    func recommendation(for messageId: MessageId) -> EngineFeedRecommendation? {
+    func recommendation(for messageId: EngineMessage.Id) -> EngineFeedRecommendation? {
         return recommendations.first(where: { $0.messageId == messageId })
     }
 
-    func attribution(for messageId: MessageId) -> EngineFeedAttribution? {
+    func attribution(for messageId: EngineMessage.Id) -> EngineFeedAttribution? {
         return recommendation(for: messageId).map { EngineFeedAttribution(recommendation: $0, role: .preview) }
     }
 
-    func report(_ action: EngineFeedAction, context: any AccountContextProtocol, messageId: MessageId? = nil, durationMs: Int32? = nil, eventTime: Int32 = Int32(clamping: Int64(Date().timeIntervalSince1970))) {
+    func report(_ action: EngineFeedAction, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, durationMs: Int32? = nil, eventTime: Int32 = Int32(clamping: Int64(Date().timeIntervalSince1970))) {
         let id = messageId ?? self.messageId
         context.engine.feed.reportEvent(peerId: id.peerId, messageId: id.id, action: action, surface: surface, attribution: attribution(for: id), durationMs: durationMs, eventTime: eventTime)
     }
@@ -45,12 +45,15 @@ struct NewsPost: Equatable {
         locksDisplayMode && displayMode == .expanded
     }
 
-    var galleryItems: [(Message, Media)] {
-        (albumMessages.isEmpty ? [message] : albumMessages).flatMap { message -> [(Message, Media)] in
-            guard !message.containsSecretMedia, message.paidContent == nil, !coveredMedia.contains(message.id) else { return [] }
+    var channelTitle: String { peer._asPeer().displayTitle }
+    var isCopyProtected: Bool { message._asMessage().isCopyProtected() }
+
+    var galleryItems: [(EngineMessage, EngineMedia)] {
+        (albumMessages.isEmpty ? [message] : albumMessages).flatMap { message -> [(EngineMessage, EngineMedia)] in
+            guard !message.containsSecretMedia, message._asMessage().paidContent == nil, !coveredMedia.contains(message.id) else { return [] }
             return message.media.compactMap { media in
-                if let image = media as? TelegramMediaImage, !image.representations.isEmpty { return (message, media) }
-                if let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, !file.isAnimated, !file.isSticker { return (message, media) }
+                if let image = media as? TelegramMediaImage, !image.representations.isEmpty { return (message, .image(image)) }
+                if let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, !file.isAnimated, !file.isSticker { return (message, .file(file)) }
                 return nil
             }
         }
@@ -68,14 +71,13 @@ struct NewsPost: Equatable {
     }
 
     var isInNews: Bool {
-        (peer as? TelegramChannel)?.flags.contains(.isInNews) == true
+        guard case let .channel(channel) = peer else { return false }
+        return channel.flags.contains(.isInNews)
     }
 
     var isJoined: Bool {
-        if let channel = peer as? TelegramChannel, case .member = channel.participationStatus {
-            return true
-        }
-        return false
+        guard case let .channel(channel) = peer else { return false }
+        return channel.participationStatus == .member
     }
 
     static func ==(lhs: NewsPost, rhs: NewsPost) -> Bool {
@@ -84,15 +86,10 @@ struct NewsPost: Equatable {
               lhs.albumMessages.elementsEqual(rhs.albumMessages, by: isSameVersion), lhs.coveredMedia == rhs.coveredMedia,
               lhs.identity == rhs.identity, lhs.position == rhs.position, lhs.messageId == rhs.messageId,
               isSameVersion(lhs.message, rhs.message), isSameVersion(lhs.mediaMessage, rhs.mediaMessage) else { return false }
-        if let lhsMedia = lhs.media, let rhsMedia = rhs.media {
-            guard lhsMedia.isEqual(to: rhsMedia) else { return false }
-        } else if (lhs.media == nil) != (rhs.media == nil) {
-            return false
-        }
-        return lhs.peer.isEqual(rhs.peer)
+        return lhs.media == rhs.media && lhs.peer == rhs.peer
     }
 
-    private static func isSameVersion(_ lhs: Message?, _ rhs: Message?) -> Bool {
+    private static func isSameVersion(_ lhs: EngineMessage?, _ rhs: EngineMessage?) -> Bool {
         lhs?.id == rhs?.id && lhs?.stableVersion == rhs?.stableVersion
     }
 }
@@ -127,23 +124,23 @@ struct NewsAddedFeed: Equatable {
     var isResolved: Bool
 }
 
-func newsPreviewMedia(_ message: Message) -> Media? {
+func newsPreviewMedia(_ message: EngineMessage) -> EngineMedia? {
     if message.containsSecretMedia {
         return nil
     }
     for media in message.media {
         if let image = media as? TelegramMediaImage, largestImageRepresentation(image.representations) != nil {
-            return image
+            return .image(image)
         }
         if let file = media as? TelegramMediaFile, file.isVideo, !file.isSticker, !file.isAnimatedSticker, !file.isVideoSticker, file.dimensions != nil {
-            return file
+            return .file(file)
         }
     }
     return nil
 }
 
-private func newsPreview(_ messages: [Message]) -> (message: Message, media: Media)? {
-    for message in messages {
+private func newsPreview(_ messages: [EngineMessage], covered: Set<EngineMessage.Id>) -> (message: EngineMessage, media: EngineMedia)? {
+    for message in messages where !covered.contains(message.id) {
         if let media = newsPreviewMedia(message) { return (message, media) }
     }
     return nil
@@ -151,14 +148,14 @@ private func newsPreview(_ messages: [Message]) -> (message: Message, media: Med
 
 private func newsPost(entry: EngineFeedEntry, resolved: NewsResolvedMessages) -> NewsPost? {
     let items = entry.messageIds.compactMap { resolved.messages[$0] }
-    guard let first = items.first, let peer = resolved.peers[entry.peerId] ?? first.peers[first.id.peerId] ?? first.author else {
+    guard let first = items.first, let peer = resolved.peers[entry.peerId, default: nil] ?? first.peers[first.id.peerId].map(EnginePeer.init) ?? first.author else {
         return nil
     }
     if items.contains(where: { $0.media.contains(where: { $0 is TelegramMediaAction }) }) {
         return nil
     }
     let textMessage = items.first(where: { !$0.text.isEmpty }) ?? first
-    let preview = newsPreview(items.filter { !resolved.coveredMedia.contains($0.id) })
+    let preview = newsPreview(items, covered: resolved.coveredMedia)
     return NewsPost(identity: newsPostIdentity(entry), position: entry.position, messageId: first.id, message: textMessage, mediaMessage: preview?.message, media: preview?.media, peer: peer, albumMessages: items, coveredMedia: resolved.coveredMedia.intersection(entry.messageIds), recommendations: entry.recommendations ?? [])
 }
 
@@ -170,13 +167,13 @@ func newsPosts(_ entries: [EngineFeedEntry], resolved: NewsResolvedMessages) -> 
     }
 }
 
-private func newsResolvedMessages(context: any AccountContextProtocol, ids: Signal<[MessageId], NoError>) -> Signal<NewsResolvedMessages, NoError> {
+private func newsResolvedMessages(context: any AccountContextProtocol, ids: Signal<[EngineMessage.Id], NoError>) -> Signal<NewsResolvedMessages, NoError> {
     return ids
     |> distinctUntilChanged
     |> mapToSignal { newsFeedMessages(context: context, ids: $0) }
 }
 
-private func newsForYouMessageIds(_ items: [EngineForYouItem]) -> [[MessageId]] {
+private func newsForYouMessageIds(_ items: [EngineForYouItem]) -> [[EngineMessage.Id]] {
     items.compactMap { item in
         guard case let .post(entry) = item else { return nil }
         return entry.messageIds
@@ -187,7 +184,7 @@ func newsForYouFeed(context: any AccountContextProtocol, feed: ForYouFeedContext
     let state = feed.state
     let initial = Atomic(value: firstRead)
     let messages = state |> map { newsForYouMessageIds($0.items) } |> distinctUntilChanged
-    |> mapToSignal { groups -> Signal<([[MessageId]], NewsResolvedMessages), NoError> in
+    |> mapToSignal { groups -> Signal<([[EngineMessage.Id]], NewsResolvedMessages), NoError> in
         let whole = newsFeedMessages(context: context, ids: groups.flatMap { $0 })
         guard !groups.isEmpty, initial.swap(false), groups.count > 20 else { return whole |> map { (groups, $0) } }
         let head = newsFeedMessages(context: context, ids: groups.prefix(20).flatMap { $0 }) |> take(1)
@@ -228,7 +225,7 @@ func newsAddedFeed(context: any AccountContextProtocol, feed: AddedFeedContext) 
         return state
     }
     let ids = state
-    |> map { state -> [MessageId] in
+    |> map { state -> [EngineMessage.Id] in
         return state.entries.flatMap { $0.messageIds }
     }
     return combineLatest(state, newsResolvedMessages(context: context, ids: ids))

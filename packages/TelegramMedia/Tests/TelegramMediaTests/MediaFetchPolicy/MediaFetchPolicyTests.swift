@@ -53,19 +53,19 @@ final class MediaFetchPolicyTests: XCTestCase {
             Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
         }
 
-        let postbox = try OfflineAccount.database(at: root.appendingPathComponent("postbox").path)
-        try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, downloads.path) })
+        let engine = try TelegramEngine(account: OfflineAccount.open(at: root.path).account)
+        try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, downloads.path) })
         let file = makeTestFile(id: 21, mimeType: "image/jpeg", attributes: [.FileName(fileName: "photo.jpg")])
         let script = makeTestFile(id: 22, mimeType: "video/mp4", attributes: [.FileName(fileName: "run.sh")])
-        for item in [file, script] { postbox.mediaBox.storeResourceData(item.resource.id, data: Data("photo".utf8), synchronous: true) }
+        for item in [file, script] { engine.resources.storeResourceData(id: EngineMediaResource.Id(item.resource.id), data: Data("photo".utf8), synchronous: true) }
 
         let destination = downloads.appendingPathComponent("photo.jpg").path
-        XCTAssertNotEqual(try read(copyToDownloads(file, postbox: postbox)), destination)
+        XCTAssertNotEqual(try read(copyToDownloads(file, engine: engine)), destination)
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination))
-        XCTAssertEqual(try read(copyToDownloads(file, postbox: postbox, saveAnyway: true)), destination)
+        XCTAssertEqual(try read(copyToDownloads(file, engine: engine, saveAnyway: true)), destination)
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination))
-        XCTAssertEqual(try read(copyToDownloads(file, postbox: postbox)), destination)
-        XCTAssertNotNil(try read(copyToDownloads(script, postbox: postbox, saveAnyway: true)))
+        XCTAssertEqual(try read(copyToDownloads(file, engine: engine)), destination)
+        XCTAssertNotNil(try read(copyToDownloads(script, engine: engine, saveAnyway: true)))
         let savedScript = downloads.appendingPathComponent("run.sh")
         XCTAssertFalse(FileManager.default.fileExists(atPath: savedScript.path))
 
@@ -75,32 +75,32 @@ final class MediaFetchPolicyTests: XCTestCase {
         }
         #endif
         LockdownMode.isEnabled = false
-        XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox, saveAnyway: true)), savedScript.path)
-        XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox)), savedScript.path)
+        XCTAssertEqual(try read(copyToDownloads(script, engine: engine, saveAnyway: true)), savedScript.path)
+        XCTAssertEqual(try read(copyToDownloads(script, engine: engine)), savedScript.path)
         #if os(macOS)
         XCTAssertEqual(removexattr(savedScript.path, "com.apple.quarantine", 0), 0)
         #endif
         LockdownMode.isEnabled = true
-        let copy = URL(fileURLWithPath: try XCTUnwrap(read(copyToDownloads(script, postbox: postbox))))
+        let copy = URL(fileURLWithPath: try XCTUnwrap(read(copyToDownloads(script, engine: engine))))
         XCTAssertNotEqual(copy.path, savedScript.path)
         XCTAssertEqual(try Data(contentsOf: copy), Data("photo".utf8))
         #if os(macOS)
         XCTAssertTrue(try isMarked(copy))
         XCTAssertFalse(try isMarked(savedScript))
         #endif
-        XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox, automatic: true)), savedScript.path)
+        XCTAssertEqual(try read(copyToDownloads(script, engine: engine, automatic: true)), savedScript.path)
         LockdownMode.setRule(.never, for: .riskyFiles)
-        XCTAssertNil(try read(copyToDownloads(script, postbox: postbox)))
+        XCTAssertNil(try read(copyToDownloads(script, engine: engine)))
         LockdownMode.isEnabled = false
-        XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox)), savedScript.path)
+        XCTAssertEqual(try read(copyToDownloads(script, engine: engine)), savedScript.path)
 
-        postbox.mediaBox.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
-        postbox.mediaBox.encryptWrites = true
+        engine.account.postbox.mediaBox.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
+        engine.account.postbox.mediaBox.encryptWrites = true
         let present = try FileManager.default.contentsOfDirectory(atPath: downloads.path).count
         for round in 1...20 {
             let files = [0, 1].map { makeTestFile(id: Int64(100 + round * 2 + $0), attributes: [.FileName(fileName: "report.pdf")]) }
-            for file in files { postbox.mediaBox.storeResourceData(file.resource.id, data: Data(repeating: UInt8(file.fileId.id), count: 300_000), synchronous: true) }
-            let copies = try read(combineLatest(copyToDownloads(files[0], postbox: postbox), copyToDownloads(files[1], postbox: postbox, automatic: true)))
+            for file in files { engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data(repeating: UInt8(file.fileId.id), count: 300_000), synchronous: true) }
+            let copies = try read(combineLatest(copyToDownloads(files[0], engine: engine), copyToDownloads(files[1], engine: engine, automatic: true)))
             for (file, path) in zip(files, [copies.0, copies.1]) {
                 let copy = URL(fileURLWithPath: try XCTUnwrap(path))
                 XCTAssertEqual(try Data(contentsOf: copy), Data(repeating: UInt8(file.fileId.id), count: 300_000))

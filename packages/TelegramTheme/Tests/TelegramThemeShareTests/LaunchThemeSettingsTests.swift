@@ -42,9 +42,9 @@ final class LaunchThemeSettingsTests: XCTestCase {
     }
 
     func testAutomaticThemesStayIdleWhileDisabledAndCancelPendingTicks() {
-        let manual = AutoNightThemePreferences.defaultSettings.withUpdatedSystemBased(false)
-        let system = manual.withUpdatedSystemBased(true)
-        let scheduled = manual.withUpdatedSchedule(.timeSensitive(from: 22, to: 7))
+        let manual = AutoNightThemePreferences.defaultSettings.with(\.systemBased, false)
+        let system = manual.with(\.systemBased, true)
+        let scheduled = manual.with(\.schedule, .timeSensitive(from: 22, to: 7))
         let settings = ValuePromise(manual)
         let appearance = ValuePromise(true)
         let clock = ValuePipe<Void>()
@@ -93,11 +93,11 @@ final class LaunchThemeSettingsTests: XCTestCase {
     }
 
     func testWaitingForSolarLocationKeepsTheCurrentThemeAndStopsTicks() {
-        let manual = AutoNightThemePreferences.defaultSettings.withUpdatedSystemBased(false)
-        let scheduled = manual.withUpdatedSchedule(.timeSensitive(from: 22, to: 7))
-        let locating = manual.withUpdatedSchedule(.sunrise(latitude: 0, longitude: 0, localizedGeo: nil))
-        let equator = manual.withUpdatedSchedule(.sunrise(latitude: 0, longitude: -78, localizedGeo: nil))
-        let meridian = manual.withUpdatedSchedule(.sunrise(latitude: 51, longitude: 0, localizedGeo: nil))
+        let manual = AutoNightThemePreferences.defaultSettings.with(\.systemBased, false)
+        let scheduled = manual.with(\.schedule, .timeSensitive(from: 22, to: 7))
+        let locating = manual.with(\.schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil))
+        let equator = manual.with(\.schedule, .sunrise(latitude: 0, longitude: -78, localizedGeo: nil))
+        let meridian = manual.with(\.schedule, .sunrise(latitude: 51, longitude: 0, localizedGeo: nil))
         let preferences = ValuePromise(scheduled)
         let appearance = ValuePromise(false)
         let clock = ValuePipe<Void>()

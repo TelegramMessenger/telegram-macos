@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -51,11 +50,11 @@ final class ShareListTests: XCTestCase {
     }
 
     func testTheTranslationFollowsTheCopyProtectionOfTheChat() {
-        let ada = testUser(12)
-        let openGroup = Self.group([]), lockedGroupCreator = Self.group([.copyProtectionEnabled], role: .creator(rank: nil))
-        let lockedChannelAdmin = testChannel(21, flags: [.copyProtectionEnabled], admin: true), lockedChannelCreator = testChannel(21, flags: [.isCreator, .copyProtectionEnabled], admin: true)
-        func canCopy(_ peer: Peer, _ cachedData: CachedPeerData? = nil, flags: MessageFlags = []) -> Bool {
-            let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Text", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let ada = EnginePeer.user(testUser(12))
+        let openGroup = EnginePeer.legacyGroup(Self.group([])), lockedGroupCreator = EnginePeer.legacyGroup(Self.group([.copyProtectionEnabled], role: .creator(rank: nil)))
+        let lockedChannelAdmin = EnginePeer.channel(testChannel(21, flags: [.copyProtectionEnabled], admin: true)), lockedChannelCreator = EnginePeer.channel(testChannel(21, flags: [.isCreator, .copyProtectionEnabled], admin: true))
+        func canCopy(_ peer: EnginePeer, _ cachedData: EngineCachedPeerData? = nil, flags: EngineMessage.Flags = []) -> Bool {
+            let message = EngineMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Text", attributes: [], media: [], peers: [:], associatedMessages: [:], associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
             return TranslateHost.canCopyMessage(message, cachedData: cachedData, peer: peer)
         }
         XCTAssertTrue(canCopy(openGroup))

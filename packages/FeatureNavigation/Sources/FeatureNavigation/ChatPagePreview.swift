@@ -1,10 +1,10 @@
 import LoomUI
-import Postbox
+import TelegramCore
 import TelegramContext
 import TelegramTheme
 
 public protocol ChatPagePreview: AnyObject {
-    func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme)
+    func update(messages: [EngineMessage], bubbled: Bool, presentation: TelegramPresentationTheme)
     func height(width: Double) -> Double
     func makeControl() -> LoomNativeControl?
 }

@@ -1,173 +1,96 @@
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramUtils
 import ChatPermissions
 import TelegramTheme
 
-public func canDeleteMessage(_ message:Message, account:Account, chatLocation: ChatLocation, mode: ChatMode) -> Bool {
-
-    if case .searchHashtag = mode.customChatContents?.kind {
-        return false
-    }
-
-    if mode.customChatContents != nil {
+public func canDeleteMessage(_ message: EngineRawMessage, account: Account, chatLocation: ChatLocation, mode: ChatMode) -> Bool {
+    if let contents = mode.customChatContents {
+        if case .searchHashtag = contents.kind { return false }
         return true
     }
-    if chatLocation.threadMsgId == message.id {
-        return false
-    }
-    if message.adAttribute != nil {
-        return false
-    }
-    if mode.isSavedMode {
-        return false
-    }
-
+    guard chatLocation.threadMsgId != message.id, message.adAttribute == nil, !mode.isSavedMode else { return false }
     return canDelete(message, accountPeerId: account.peerId)
 }
 
-public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any MessagePermissionSource) -> Bool {
+public func canForwardMessage(_ sourceMessage: EngineRawMessage, chatInteraction: any MessagePermissionSource) -> Bool {
     let message = messageForForwarding(sourceMessage)
+    let peer = message.peers[message.id.peerId]
+    guard message.flags.isDisjoint(with: [.Failed, .Unsent]), !(peer is TelegramSecretChat) else { return false }
+    if let attribute = message.attributes.lazy.compactMap({ $0 as? EphemeralMessageAttribute }).first, attribute.isForwardingDisabled {
+        return false
+    }
+    if let contents = chatInteraction.permissionMode.customChatContents {
+        if contents.canForwardMessages { return true }
+        guard case .searchHashtag = contents.kind else { return false }
+    }
 
-    if let attribute = message.attributes.first(where: { $0 is EphemeralMessageAttribute }) as? EphemeralMessageAttribute, attribute.isForwardingDisabled {
-        return false
-    }
-        
-    if message.peers[message.id.peerId] is TelegramSecretChat {
-        return false
-    }
-    
-    if let customChatContents = chatInteraction.permissionMode.customChatContents {
-        if customChatContents.canForwardMessages {
-            return !message.flags.contains(.Failed) && !message.flags.contains(.Unsent)
-        }
-        if case .searchHashtag = customChatContents.kind {
-        } else {
-            return false
-        }
-    }
-    
-    if message.isExpiredStory {
-        return false
-    }
-    
-    
+    if message.isExpiredStory { return false }
     if message.consumableContent != nil, let autoclear = message.autoclearTimeout, autoclear.timeout <= 60 || autoclear.timeout == viewOnceTimeout {
         return false
     }
-    
-    if message.flags.contains(.Failed) || message.flags.contains(.Unsent) {
+    guard !message.isScheduledMessage, message.adAttribute == nil,
+          !message.isCopyProtected(cachedData: chatInteraction.permissionCachedData),
+          !(message.extendedMedia is TelegramMediaAction) else { return false }
+    if let user = peer as? TelegramUser, user.isUser, let timer = message.autoremoveAttribute, timer.timeout <= 60 {
         return false
     }
-    if message.isScheduledMessage {
-        return false
-    }
-    if message.adAttribute != nil {
-        return false
-    }
-    if message.isCopyProtected(cachedData: chatInteraction.permissionCachedData) {
-        return false
-    }
-
-    if message.extendedMedia is TelegramMediaAction {
-        return false
-    }
-    
-    if let peer = message.peers[message.id.peerId] as? TelegramUser {
-        if peer.isUser, let timer = message.autoremoveAttribute {
-            if timer.timeout <= 60 {
-                return false;
-            }
-        }
-    }
-    
     return true
 }
 
-public func canReplyMessage(_ message: Message, peerId: PeerId, chatLocation: ChatLocation, mode: ChatMode, threadData: MessageHistoryThreadData? = nil) -> Bool {
-    if let peer = coreMessageMainPeer(message) {
-        if message.isScheduledMessage {
-            return false
-        }
-        if let contents = mode.customChatContents, contents.allowsReplies {
-            return !message.flags.contains(.Unsent) && !message.flags.contains(.Failed)
-        }
-        if mode.customChatContents != nil, message.id.namespace == Namespaces.Message.Local {
-            return false
-        }
-        if peerId == message.id.peerId, !message.flags.contains(.Unsent) && !message.flags.contains(.Failed) && (message.id.namespace != Namespaces.Message.Local || message.id.peerId.namespace == Namespaces.Peer.SecretChat) {
-            
-            switch mode {
-            case .history, .customChatContents:
-                return true
-            case .scheduled:
-                return false
-            case let .thread(mode):
-                if case let .thread(data) = chatLocation {
-                    switch mode {
-                    case .comments, .replies, .topic:
-                        if message.id.id == data.threadId {
-                            return false
-                        }
-                        if let channel = peer as? TelegramChannel, channel.hasPermission(.sendSomething) {
-                            return true
-                        } else {
-                            return peer.canSendMessage(false, threadData: threadData)
-                        }
-                    case .savedMessages:
-                        return false
-                    case .saved:
-                        return false
-                    }
-                }
-            case .pinned:
-                return false
-            case .customLink:
-                return false
-            case .preview:
-                return false
-            }
-        }
+public func canReplyMessage(_ message: EngineRawMessage, peerId: EnginePeer.Id, chatLocation: ChatLocation, mode: ChatMode, threadData: EngineMessageHistoryThreadData? = nil) -> Bool {
+    guard let peer = coreMessageMainPeer(message), !message.isScheduledMessage,
+          message.flags.isDisjoint(with: [.Unsent, .Failed]) else { return false }
+    if let contents = mode.customChatContents {
+        if contents.allowsReplies { return true }
+        if message.id.namespace == Namespaces.Message.Local { return false }
     }
-    return false
-}
-
-public func canEditMessage(_ message:Message, chatInteraction: any MessagePermissionSource, context: any AccountContextProtocol, ignorePoll: Bool = false) -> Bool {
-    
-    
-    if case .searchHashtag = chatInteraction.permissionMode.customChatContents?.kind {
+    guard peerId == message.id.peerId, message.id.namespace != Namespaces.Message.Local || peerId.namespace == Namespaces.Peer.SecretChat else { return false }
+    switch mode {
+    case .history, .customChatContents:
+        return true
+    case let .thread(thread):
+        guard case let .thread(data) = chatLocation, message.id.id != data.threadId else { return false }
+        switch thread {
+        case .comments, .replies, .topic:
+            if let channel = peer as? TelegramChannel, channel.hasPermission(.sendSomething) { return true }
+            return peer.canSendMessage(false, threadData: threadData)
+        case .savedMessages, .saved:
+            return false
+        }
+    case .scheduled, .pinned, .customLink, .preview:
         return false
     }
-    
-    if case .welcomeMessages = chatInteraction.permissionMode.customChatContents?.kind {
-        return message.id.namespace == Namespaces.Message.WelcomeMessageCloud
-            && !message.flags.contains(.Unsent)
-            && !message.flags.contains(.Failed)
-    }
+}
 
-    if chatInteraction.permissionMode.customChatContents?.kind.isAIAssistant == true {
-        return !message.flags.contains(.Incoming) && message.author?.id == context.peerId && message.media.isEmpty
-    }
-
-    if chatInteraction.permissionMode.customChatContents != nil {
+public func canEditMessage(_ message: EngineRawMessage, chatInteraction: any MessagePermissionSource, context: any AccountContextProtocol, ignorePoll: Bool = false) -> Bool {
+    if let contents = chatInteraction.permissionMode.customChatContents {
+        if case .searchHashtag = contents.kind { return false }
+        if case .welcomeMessages = contents.kind {
+            return message.id.namespace == Namespaces.Message.WelcomeMessageCloud && message.flags.isDisjoint(with: [.Unsent, .Failed])
+        }
+        if contents.kind.isAIAssistant {
+            return !message.flags.contains(.Incoming) && message.author?.id == context.peerId && message.media.isEmpty
+        }
         return true
     }
-    
-    return canEditMessage(message, media: message.anyMedia, isAnimatedEmoji: message.anyMedia.map(isAnimatedEmoji) == true, accountPeerId: context.peerId,
+
+    let media = message.anyMedia.map(EngineMedia.init)
+    return canEditMessage(EngineMessage(message), media: media, isAnimatedEmoji: isAnimatedEmoji(media), accountPeerId: context.peerId,
                           timestamp: context.account.network.getApproximateRemoteTimestamp(), interval: context.limitConfiguration.maxMessageEditingInterval, ignorePoll: ignorePoll)
 }
 
-private func isAnimatedEmoji(_ media: Media) -> Bool {
-    (media as? TelegramMediaFile)?.isEmojiAnimatedSticker == true
+private func isAnimatedEmoji(_ media: EngineMedia?) -> Bool {
+    guard case let .file(file)? = media else { return false }
+    return file.isEmojiAnimatedSticker
 }
 
-public func canFactCheck(_ message: Message) -> Bool {
-    guard let media = message.anyMedia else { return true }
-    return !hasFixedContent(media, isAnimatedEmoji: isAnimatedEmoji(media)) && !(media is TelegramMediaPoll) && !isAnimatedEmoji(media)
+public func canFactCheck(_ message: EngineRawMessage) -> Bool {
+    let media = message.anyMedia.map(EngineMedia.init)
+    return !isAnimatedEmoji(media) && !hasFixedContent(media, isAnimatedEmoji: false)
 }
 
-public func canReportMessage(_ message: Message, _ context: any AccountContextProtocol) -> Bool {
+public func canReportMessage(_ message: EngineRawMessage, _ context: any AccountContextProtocol) -> Bool {
     if message.isScheduledMessage || message.flags.contains(.Failed) || message.flags.contains(.Sending) {
         return false
     }

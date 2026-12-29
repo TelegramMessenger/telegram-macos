@@ -174,7 +174,7 @@ impl<'a> Header<'a> {
         let pcs = reader.text(20)?;
         let size = reader.integer(0, 4)?;
         let count = reader.integer(128, 4)?;
-        let intent = reader.integer(64, 4)?;
+        let intent = reader.integer(66, 2)?;
         let is_valid = reader.text(36)? == b"acsp"
             && (pcs == b"XYZ " || pcs == b"Lab ")
             && (HEADER..=bytes.len()).contains(&size)

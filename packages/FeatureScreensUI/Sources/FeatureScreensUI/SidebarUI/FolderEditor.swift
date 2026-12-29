@@ -7,11 +7,9 @@ import LocalAnimations
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -39,8 +37,8 @@ final class FolderEditor {
 
     func observe(_ update: @escaping (Value) -> Void) -> () -> Void {
         let engine = context.engine
-        func stored(_ ids: [PeerId]) -> Signal<[Peer], NoError> {
-            ids.isEmpty ? .single([]) : engine.data.get(EngineDataList(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { $0.compactMap { $0?._asPeer() } }
+        func stored(_ ids: [EnginePeer.Id]) -> Signal<[EnginePeer], NoError> {
+            ids.isEmpty ? .single([]) : engine.data.get(EngineDataList(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { $0.compactMap { $0 } }
         }
         return (combineLatest(appearanceSignal, promise.get(), HiddenChatsContext.context(for: context.account).visibility) |> mapToSignal { _, draft, hidden in
             let data = draft.filter.data
@@ -48,12 +46,12 @@ final class FolderEditor {
         } |> deliverOnMainQueue).start(next: { [weak self] in update(self?.record($0, $1, included: $2, excluded: $3) ?? .null) }).dispose
     }
 
-    private func record(_ draft: Draft, _ hidden: HiddenChatsVisibility, included: [Peer], excluded: [Peer]) -> Value {
+    private func record(_ draft: Draft, _ hidden: HiddenChatsVisibility, included: [EnginePeer], excluded: [EnginePeer]) -> Value {
         let data = draft.filter.data, title = draft.filter.customTitle, limits = context.premiumLimits
         let categories = folderCategories.filter { data?.allCategories.contains($0.value) == true }.map { ($0.name, TelegramFilterCategory(category: $0.value)) }
-        avatars?.update(categories.map(\.1) + included + excluded)
-        func rows(_ peers: [Peer]) -> Value {
-            .list(peers.map { ["id": .peerKey($0.id), "title": .string($0.chatTitle(for: context.peerId)), "avatar": .string(LoomPeerAvatars.savedLookName($0.id, accountPeerId: context.peerId))] })
+        avatars?.update(categories.map(\.1) + (included + excluded).map { $0._asPeer() })
+        func rows(_ peers: [EnginePeer]) -> Value {
+            .list(peers.map { ["id": .peerKey($0.id), "title": .string($0._asPeer().chatTitle(for: context.peerId)), "avatar": .string(LoomPeerAvatars.savedLookName($0.id, accountPeerId: context.peerId))] })
         }
         return [
             "ready": true, "gone": .bool(draft.isGone), "isNew": .bool(draft.isNew), "changed": .bool(draft.filter != draft.stored), "isPremium": .bool(context.isPremium),
@@ -102,7 +100,7 @@ final class FolderEditor {
         }
         self.change { data in
             if let color = change["color"] { data.color = color.asInt.flatMap { PeerNameColor(rawValue: Int32($0)) } }
-            if let id = change["removed"].flatMap({ Int64($0.text) }).map({ PeerId($0) }) {
+            if let id = change["removed"].flatMap({ Int64($0.text) }).map({ EnginePeer.Id($0) }) {
                 data.includePeers.setPeers(data.includePeers.peers.filter { $0 != id })
                 data.excludePeers.removeAll { $0 == id }
             }
@@ -176,7 +174,7 @@ final class FolderEditor {
             }))
         })
     }
-    private func export(_ ids: [PeerId], failed: @escaping (Value) -> Void) {
+    private func export(_ ids: [EnginePeer.Id], failed: @escaping (Value) -> Void) {
         disposables.add((peers.exportChatFolder(filterId: draft.filter.folderId, title: "", peerIds: ids) |> deliverOnMainQueue).start(next: { [weak self] link in
             guard let self else { return }
             change { data in

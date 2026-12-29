@@ -121,6 +121,15 @@ class CheckoutTests(unittest.TestCase):
         self.assertEqual(self.check("Windows", absent, calls=True), self.expected(absent))
         self.assertEqual(self.check("Linux", calls=True), [])
 
+    def test_mac_always_compiles_the_calls(self):
+        self.assertEqual(self.check("Darwin"), [])
+        self.assertEqual(self.check("Darwin", ("submodules/tgcalls",)), self.expected(("submodules/tgcalls",)))
+        self.assertEqual(self.check("Darwin", ("submodules/telegram-ios/third-party/td",)), [
+            "not checked out in telegram-ios: third-party/td/td: git -C submodules/telegram-ios submodule update --init -- third-party/td/td"])
+        self.assertIn(requirements.TELEGRAM_IOS, self.check("Darwin", ("submodules/telegram-ios",))[0])
+        for system in ("Linux", "Windows"):
+            self.assertEqual(self.check(system, ("submodules/tgcalls", "submodules/telegram-ios/third-party/td")), [])
+
 @unittest.skipUnless(shutil.which("git"), "requires Git")
 class WindowsCheckoutLinkTests(unittest.TestCase):
     def setUp(self):

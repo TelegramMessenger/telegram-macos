@@ -9,15 +9,12 @@ final class DesktopWindowsTests: XCTestCase {
         let name: String
         let windowNumber: Int
         var frame: CGRect
-        var isVisible = false
-        var isFullScreen = false
-        var isKeyWindow = false
-        var canBecomeKey = true
-        var ignoresMouseEvents = false
+        var isVisible = false, isFullScreen = false, isKeyWindow = false
+        var canBecomeKey = true, ignoresMouseEvents = false, staysOnTop = false
         var backingScaleFactor: CGFloat = 1
-        weak var app: Application?
+        weak var app: DesktopApplication?
 
-        init(_ name: String, _ app: Application, _ frame: CGRect = NSMakeRect(0, 0, 100, 100)) {
+        init(_ name: String, _ app: DesktopApplication, _ frame: CGRect = NSMakeRect(0, 0, 100, 100)) {
             Self.numbers += 1
             (self.name, windowNumber, self.app, self.frame) = (name, Self.numbers, app, frame)
         }
@@ -50,48 +47,10 @@ final class DesktopWindowsTests: XCTestCase {
         func host(at point: CGPoint) -> PlatformHost? { nil }
     }
 
-    private final class Native {}
+    private let host = StandInDesktopHost()
+    private lazy var app = StandInDesktopApplication(host: host, center: NotificationCenter(), eventPrefix: "Test")
 
-    private final class Host: StandInApplicationHost, DesktopApplicationHost {
-        var badge: String?
-        let native = Native()
-        var state = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true)
-        var nativeHandler: ((PlatformWindowEvent) -> Void)?
-        init() {
-            super.init()
-            windows = [native]
-        }
-        override func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
-        func windowState(_ window: AnyObject) -> PlatformWindowState { window === native ? state : PlatformWindowState() }
-        func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-            if window === native { nativeHandler = handler }
-            return PlatformBlockObservation {}
-        }
-    }
-
-    private final class Application: DesktopApplication, PlatformApplication {
-        var loop: () -> Void = {}
-        override func runLoop() { loop() }
-        func activate(ignoringOtherApps: Bool) {}
-        func activateCooperatively() {}
-        func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { 0 }
-        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
-    }
-
-    private let host = Host()
-    private lazy var app = Application(host: host, center: NotificationCenter(), eventPrefix: "Test")
-
-    private func running(_ body: () -> Void) {
-        withoutActuallyEscaping(body) { body in
-            app.loop = { [app] in
-                app.update(active: true, hidden: false)
-                body()
-            }
-            app.run()
-            app.loop = {}
-        }
-    }
-
+    private func running(_ body: () -> Void) { app.running(body) }
     private func names(_ windows: [AnyObject]) -> [String] { windows.compactMap { ($0 as? Window)?.name } }
 
     func testAWindowOfTheAppFollowsTheNativeWindowAndTheActivation() {
@@ -212,6 +171,38 @@ final class DesktopWindowsTests: XCTestCase {
         }
     }
 
+    func testAWindowThatStaysOnTopIsInFrontOfTheOneWithTheFocus() {
+        let main = Window("main", app), film = Window("film", app), menu = Window("menu", app), large = Window("large", app)
+        (film.staysOnTop, menu.canBecomeKey, large.isFullScreen) = (true, false, true)
+        running {
+            film.show()
+            main.show()
+            XCTAssertEqual(names(app.windows), ["film", "main"])
+            menu.show(focused: false)
+            main.show()
+            XCTAssertEqual(names(app.windows), ["menu", "film", "main"])
+            XCTAssertNil(app.competingWindow(excluding: main))
+            large.show()
+            XCTAssertTrue(app.competingWindow(excluding: main) === large)
+        }
+    }
+
+    func testAFilmStaysInSightWhenTheOnlyWindowIsMinimized() {
+        let main = Window("main", app), film = Window("film", app), middle = CGPoint(x: 50, y: 50)
+        film.staysOnTop = true
+        running {
+            main.show()
+            film.show(focused: false)
+            XCTAssertTrue(app.windowHit(at: middle)?.window === film)
+            host.state = PlatformWindowState(isMinimized: true, isOrderedIn: true)
+            app.occlusionChanged()
+            XCTAssertTrue(app.windowState(main).isMinimized && !app.windowState(main).isVisible)
+            XCTAssertTrue(app.windowState(film).isVisible && !app.windowState(film).isMinimized)
+            film.hide()
+            XCTAssertNil(app.windowHit(at: middle))
+        }
+    }
+
     func testTheListNamesTheWindowsFromFrontToBackAndForgetsReleasedOnes() {
         XCTAssertTrue(app.windows.first === host.native)
         let main = Window("main", app)
@@ -276,7 +267,7 @@ final class DesktopWindowsTests: XCTestCase {
         host.nativeHandler?(.close)
         XCTAssertEqual(events, [.close])
         XCTAssertEqual(app.windowState(host.native), host.state)
-        XCTAssertEqual(app.windowState(Native()), PlatformWindowState())
+        XCTAssertEqual(app.windowState(NSObject()), PlatformWindowState())
         host.windows = [window]
         XCTAssertEqual(app.windowState(window), PlatformWindowState())
     }

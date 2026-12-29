@@ -10,7 +10,6 @@ import InAppSettings
 import InstantPageRendering
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import UITestSupport
 import XCTest

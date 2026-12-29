@@ -4,7 +4,6 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SceneEffects
 import SwiftSignalKit
 import TelegramContext
@@ -19,7 +18,7 @@ extension StarReceipt {
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard read.operation == .starReceipt else { return nil }
         let engine = context.engine
-        func peer(_ id: PeerId?) -> Signal<EnginePeer?, NoError> {
+        func peer(_ id: EnginePeer.Id?) -> Signal<EnginePeer?, NoError> {
             guard let id else { return .single(nil) }
             return .single(nil) |> then(engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)))
         }
@@ -28,7 +27,7 @@ extension StarReceipt {
         if case let .unique(item) = initial.starGift, case .peerId = item.owner { ownerValue = nil }
         let transactions = Signal<StarsContext.State.Transaction, NoError>.single(initial) |> then(transactionUpdates ?? .complete())
         let records = transactions |> distinctUntilChanged |> mapToSignal { [fromPeerId] tx -> Signal<Value, NoError> in
-            let ownerId: PeerId?
+            let ownerId: EnginePeer.Id?
             if case let .unique(unique) = tx.starGift, case let .peerId(id) = unique.owner { ownerId = id } else { ownerId = nil }
             let parties = combineLatest(peer(tx.paidMessageId?.peerId), peer(ownerId), peer(ownerId == nil ? nil : fromPeerId),
                                         peer(tx.starrefPeerId), peer(tx.starGift?.releasedBy), appearanceSignal)
@@ -36,7 +35,7 @@ extension StarReceipt {
                 peerValue = recipient ?? peerValue
                 ownerValue = sender ?? ownerValue
                 let (kind, other) = Backend.monetizationSource(tx.peer)
-                let peers = [paid, peerValue, ownerValue, affiliate, author, other].compactMap { $0?._asPeer() }
+                let peers = [paid, peerValue, ownerValue, affiliate, author, other].compactMap { $0 }
                 let backdrop = bind(tx, peerValue, peers)
                 func person(_ peer: EnginePeer?) -> Value {
                     guard let peer else { return .null }
@@ -100,7 +99,7 @@ extension StarReceipt {
                 "generic": Self.giftStock(input.gift), "unique": unique]
     }
 
-    static func fields(_ tx: StarsContext.State.Transaction, _ reference: StarGiftReference?, account: PeerId) -> LoomRecord {
+    static func fields(_ tx: StarsContext.State.Transaction, _ reference: StarGiftReference?, account: EnginePeer.Id) -> LoomRecord {
         let unique = tx.starGift?.unique
         let owner: Value = if case let .peerId(id) = unique?.owner { .peerKey(id) } else { .null }
         let channel: Value = if case let .peer(id, _) = reference, id.namespace == Namespaces.Peer.CloudChannel { .peerKey(id) } else { .null }
@@ -174,7 +173,7 @@ extension StarReceipt {
     }
 }
 
-func giftAuthor(_ id: PeerId?, _ context: any AccountContextProtocol, _ show: @escaping (EnginePeer, EnginePeerCachedInfoItem<String?>) -> Void) {
+func giftAuthor(_ id: EnginePeer.Id?, _ context: any AccountContextProtocol, _ show: @escaping (EnginePeer, EnginePeerCachedInfoItem<String?>) -> Void) {
     typealias Item = TelegramEngine.EngineData.Item.Peer
     guard let id else { return }
     let details = context.engine.data.subscribe(Item.Peer(id: id), Item.AboutText(id: id))

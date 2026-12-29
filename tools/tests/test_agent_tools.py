@@ -422,7 +422,10 @@ class PrecommitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             tools = Path(root, "tools")
             tools.mkdir()
-            for name in ("tgprecommit", "check-markdown-links.py", "lint-deps", "lint_deps.py", "lint_common.py", "checkout_links.py", "lint_deps_manifest.py", "xcode_project.py"):
+            for name in (
+                "tgprecommit", "check-markdown-links.py", "lint-deps", "lint_deps.py", "lint_common.py",
+                "checkout_links.py", "lint_deps_manifest.py", "swift_masking.py", "xcode_project.py",
+            ):
                 shutil.copy(ROOT / "tools" / name, tools)
             shutil.copytree(ROOT / "tools/tgdocs", tools / "tgdocs")
             Path(root, "Guide.md").write_text("[Guide](Guide.md)\n")
@@ -431,7 +434,7 @@ class PrecommitTests(unittest.TestCase):
 
             def run():
                 return subprocess.run([sys.executable, "-B", "tools/tgprecommit", "--quick", "Guide.md"],
-                                      cwd=root, stdout=subprocess.PIPE, timeout=300)
+                                      cwd=root, env=dict(os.environ, PYTHONPATH=""), stdout=subprocess.PIPE, timeout=300)
 
             result = run()
             self.assertIn(b"ok    markdown links", result.stdout)
@@ -554,6 +557,43 @@ class TgtestTests(unittest.TestCase):
         self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
         self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
 
+    def test_custom_test_directory_respects_the_targets_source_list(self):
+        package = Path(self.root, "packages", "Reports")
+        tests = package / "Benchmarks" / "Layout" / "Tests"
+        tests.mkdir(parents=True)
+        (package / "Package.swift").write_text("""
+        let package = Package(name: "Reports", targets: [
+            .target(name: "Support", path: "Benchmarks/Support"),
+            .testTarget(name: "LayoutTests", dependencies: ["Support"], path: "Benchmarks/Layout/Tests",
+                        exclude: ["Skipped.swift"], sources: ["Cases.swift", "Skipped.swift"])
+        ])
+        """)
+        (tests / "Cases.swift").write_text("final class SizingTests: XCTestCase {}")
+        for name in ("Skipped", "Omitted"):
+            (tests / (name + ".swift")).write_text("final class %s: XCTestCase {}" % name)
+        names = ["SizingTests", "LayoutTests"]
+        missing = ["Support", "Skipped", "Omitted"]
+        self.assertEqual(self.locate(*names, *missing), ({str(package): names}, missing))
+
+    def test_lowercase_tests_directory_survives_an_unsupported_manifest(self):
+        package = Path(self.root, "packages", "Parts")
+        tests = package / "tests" / "PartTests"
+        tests.mkdir(parents=True)
+        (package / "Package.swift").write_text("let package = makePackage()")
+        (tests / "Cases.swift").write_text("final class PlaybackTests: XCTestCase {}")
+        names = ["PlaybackTests", "PartTests"]
+        self.assertEqual(self.locate(*names), ({str(package): names}, []))
+
+    def test_multiple_names_share_discovery_and_keep_the_requested_order(self):
+        source = 'import Testing\n@Suite struct First {}\nstruct Second {}\nlet text = "class NotATest {}"'
+        other = self.add_test("Suites", "SuiteTests", source)
+        self.add_test("Unused", "UnusedTests", "final class Unrelated: XCTestCase {}")
+        with mock.patch.object(tgtest, "mask_source", wraps=tgtest.mask_source) as mask:
+            found, missing = self.locate("Second", "ExampleTests", "First", "NotATest", "Second", "Missing")
+        self.assertEqual(list(found.items()), [(other, ["Second", "First", "Second"]), (self.package, ["ExampleTests"])])
+        self.assertEqual(missing, ["NotATest", "Missing"])
+        mask.assert_called_once_with(source)
+
     @mock.patch.object(tgtest.subprocess, "call", return_value=0)
     @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, "Suite.PanelTests/testOpen"))
     def test_incomplete_report_fails_the_package_and_keeps_running(self, build, bridge):
@@ -657,8 +697,10 @@ class TgcheckTests(unittest.TestCase):
 
     def test_reads_each_targets_own_settings(self):
         targets = {t["name"]: t for t in tgcheck.targets_of(str(ROOT / "packages/TelegramTheme"))}
-        self.assertNotIn("SHARE", targets["TelegramTheme"]["defines"])
-        self.assertIn("SHARE", targets.get("TelegramThemeShare", {"defines": ["SHARE"]})["defines"])
+        for flavour in tgcheck.FLAVOURS:
+            with self.subTest(flavour=flavour):
+                self.assertNotIn("SHARE", tgcheck.swift_arguments(targets["TelegramTheme"], flavour))
+                self.assertEqual(tgcheck.swift_arguments(targets["TelegramThemeShare"], flavour), ["-D", "SHARE"])
 
     def test_a_deleted_file_still_names_its_target(self):
         deleted = "packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/RemovedFile.swift"

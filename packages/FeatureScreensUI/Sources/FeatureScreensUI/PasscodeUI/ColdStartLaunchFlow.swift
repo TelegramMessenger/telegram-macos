@@ -1,5 +1,4 @@
 import BuildConfig
-import Postbox
 import TelegramCore
 
 public func databaseKeyAfterUnlock(_ encryption: AppEncryptionParameters, unlocked: DeviceSpecificEncryptionParameters) -> DeviceSpecificEncryptionParameters {

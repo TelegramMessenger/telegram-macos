@@ -88,6 +88,12 @@ test "posted story tiles keep even gutters and the portrait ratio at modal width
     expect(element("art.a").frame.width == mediaGrid(431, false).tileWidth - (mediaGrid(431, false).gap ?? 1))
 }
 
+test "the length of a story and its views stand apart" {
+    set(width: 431, data: ["standalone": false, "transparent": false, "albums": true, "isMy": false, "items": [["id": "a", "art": "icon.chatActions", "seconds": 13, "seenCount": 577, "timestamp": 1797000000], ["id": "b", "art": "icon.chatActions", "seconds": 13, "timestamp": 1797000000]]])
+    expect(element("length.a").frame.y + element("length.a").frame.height <= element("views.a").frame.y)
+    expect(element("length.b").frame.height == element("art.b").frame.height)
+}
+
 test "my account offers story creation near the last row and avoids duplicate album actions" {
     set(accountPage: true, viewportHeight: 200, width: 431, data: ["items": [], "albums": false, "selecting": false, "album": false, "loading": false, "standalone": false])
     expect(showStoryAction())
@@ -127,4 +133,18 @@ test "a story is spoken with its length and its views, and with whichever of the
     expect(spokenValue(["seenCount": nil], "1 minute") == "1 minute")
     expect(spokenValue(["seenCount": 3], nil) == "3 views")
     expect(spokenValue(["seenCount": 3], "1 minute") == "1 minute, " + "3 views")
+}
+
+test "a story menu never reverses a pin change that already arrived" {
+    set(data: ["archive": false, "items": [], "pinnedIds": [9, 7], "pinLimit": 3])
+    handle("storyPick", args: [storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": false])[1].id])
+    expectCall("stories.mediaSetPinned", count: 0)
+    set(data: [...data, "pinnedIds": [9]])
+    handle("storyPick", args: [storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": true])[1].id])
+    expectCall("stories.mediaSetPinned", count: 0)
+    handle("storyPick", args: [storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": false])[1].id])
+    expectCall("stories.mediaSetPinned", args: ["pinned", [9, 7], []], count: 1)
+    set(data: [...data, "pinnedIds": [9, 7]])
+    handle("storyPick", args: [storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": true])[1].id])
+    expectCall("stories.mediaSetPinned", args: ["unpinned", [9], []], count: 1)
 }

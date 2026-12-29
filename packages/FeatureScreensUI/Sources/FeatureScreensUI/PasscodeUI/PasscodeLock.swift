@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import BuildConfig
 import InputDataUI
@@ -130,8 +129,10 @@ public final class PasscodeLock: PasscodeLockSession {
         }))
     }
     func callTouchId(tryAnotherWay: Bool = false) {
+        touchIdCalled = true
         verification = Platform.current.userVerification.verify(tryAnotherWay ? .deviceOwner : .biometrics, reason: L.passcode.unlockTouchIdReason) { [weak self] result in
             guard let self else { return }
+            if case .failure(.cancelled) = result { return }
             guard case .success = result else {
                 if !tryAnotherWay { self.callTouchId(tryAnotherWay: true) } else { self.lockModel.isTouchIdVisible = Platform.current.userVerification.isAvailable }
                 return
@@ -142,10 +143,8 @@ public final class PasscodeLock: PasscodeLockSession {
     }
 
     func windowDidBecomeKey() {
-        if Platform.current.application.isActive, useTouchId, !touchIdCalled {
-            callTouchId()
-            touchIdCalled = true
-        }
+        guard Platform.current.application.isActive, useTouchId, !touchIdCalled else { return }
+        callTouchId()
     }
     private func stopTouchIdObserver() {
         if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }

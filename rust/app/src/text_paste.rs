@@ -1,6 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use std::str;
-use telegram_text_paste::{Run, Style, is_self_referential, paste as convert_paste};
+use telegram_text_paste::{Run, Style, paste as convert_paste};
 
 struct Reader<'a> {
     rest: &'a [u8],
@@ -109,21 +109,6 @@ pub fn paste(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn self_referential(_: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if output.len() != 1 {
-        return false;
-    }
-    let mut reader = Reader { rest: input };
-    let (Some(label), Some(url)) = (reader.str(), reader.str()) else {
-        return false;
-    };
-    if !reader.rest.is_empty() {
-        return false;
-    }
-    output[0] = u8::from(is_self_referential(label, url));
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn paste_and_self_ref_work_and_refuse_malformed_input() {
+    fn paste_works_and_refuses_malformed_input() {
         let input = pack_runs(&[
             (0x01, "\nhello ", None, None),
             (0x20 | 0x40, "site\n", Some("https://telegram.org"), Some(3)),
@@ -178,14 +163,5 @@ mod tests {
         trailing.push(0);
         assert!(answer_id(paste(0, &trailing)).is_none());
         assert!(answer_id(paste(0, &pack_runs(&[(0x80, "x", None, None)]))).is_none());
-
-        let mut pair = Vec::new();
-        push_bytes(&mut pair, b"example.com");
-        push_bytes(&mut pair, b"https://example.com/");
-        let mut out = [0u8; 1];
-        assert!(self_referential(0, &pair, &mut out));
-        assert_eq!(out[0], 1);
-        assert!(!self_referential(0, &pair, &mut []));
-        assert!(!self_referential(0, &pair[..pair.len() - 1], &mut out));
     }
 }

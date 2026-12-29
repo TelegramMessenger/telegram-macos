@@ -65,15 +65,13 @@ func subscriptionTitle(period) = l10n(
     : "Stars.Subscription.Period.Unknown"
 )
 
-func commissionText(permille) = permille % 10 == 0 ? str(permille / 10) + "%" : str(permille / 10.0) + "%"
-
 func giftTradeText(row) = row.giftResale == true
     ? l10n(txValueNegative(row) ? "Star.Transaction.GiftPurchase" : "Star.Transaction.GiftSale")
     : row.giftBid == true ? l10n("Stars.Transaction.GiftAuctionBid") : nil
 
 func paymentText(row) = row.paidMessages != nil ? l10n("Star.Transaction.MessageFee_other", row.paidMessages)
     : row.premiumMonths != nil ? l10n("Stars.Transaction.PremiumFor", row.premiumMonths)
-    : row.commission != nil ? l10n("Stars.Transaction.Commission", commissionText(row.commission))
+    : row.commission != nil ? l10n("Stars.Transaction.Commission", amounts.permille(row.commission))
     : nil
 
 func broadcastText(count, grouped) = grouped

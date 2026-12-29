@@ -81,6 +81,7 @@ public protocol PlatformAccessibility: AnyObject {
     func inspect(_ object: AnyObject) -> PlatformInspectedElement?
     var reduceMotion: Bool { get }
     var reduceTransparency: Bool { get }
+    var caretBlinkInterval: TimeInterval? { get }
     var voiceOverEnabled: Bool { get }
     func announce(_ text: String)
     func textChanged(in element: AnyObject, selection: Bool)

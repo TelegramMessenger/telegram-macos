@@ -2,7 +2,6 @@ import Colors
 import ChatCore
 import Foundation
 import TelegramCore
-import Postbox
 import CurrencyFormat
 import ChatHistoryModel
 import ChatModeTypes
@@ -78,7 +77,7 @@ extension ChatServiceContent {
             self.giftData = .init(from: authorId ?? message.id.peerId, to: toPeer?.id ?? message.id.peerId, text: header, info: info.flatMap { $0.string.isEmpty ? nil : $0 }, infoLineLimit: 4, source: .starGift(amount: isIncoming ? gift.price : -gift.price, date: message.timestamp, from: senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init)} ?? message.author.flatMap { .init($0) }, to: toPeer, details: details), ribbon: ribbon, uniqueAttributes: nil, giftMessage: nil, authorTitle: authorTitle, author: authorPeer, isPrepaidUpgrade: (upgradeStars ?? 0) > 0 && !upgraded, spoilersRevealed: spoilersRevealed)
             
             let text = genericStarGiftServiceText(
-                message, authorName: authorName, accountPeerId: context.peerId, authoredByAccount: authorId == context.peerId,
+                EngineMessage(message), authorName: authorName, accountPeerId: context.peerId, authoredByAccount: authorId == context.peerId,
                 price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade, upgradeSeparate: upgradeSeparate,
                 auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, style: .chat(recipient: toPeer)
             )
@@ -124,7 +123,7 @@ extension ChatServiceContent {
                     } else if isUpgrade {
                         text = uniqueGiftUpgradeServiceText(peerName: peerName, authoredByAccount: byAccount, isPrepaid: isPrepaidUpgrade, hasSender: senderId != nil)
                     } else if isSavedAssignment {
-                        let number = gift.number > 9999 ? Int(gift.number).separatedNumber : "\(gift.number)"
+                        let number = gift.number > 9999 ? gift.number.formattedWithSeparator : "\(gift.number)"
                         text = L.notification.starsGiftAssigned("**\(gift.title) #\(number)**")
                     } else if isTransferred {
                         text = uniqueGiftTransferServiceText(peerName: peerName, authoredByAccount: byAccount)
@@ -212,7 +211,7 @@ extension ChatServiceContent {
 
                 self.giftData = .init(from: authorId ?? message.id.peerId, to: message.id.peerId, text: header, info: info, infoLineLimit: 4, source: .starGift(amount: 0, date: message.timestamp, from: senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init)} ?? message.author.flatMap { .init($0) }, to: toPeer, details: details), ribbon: nil, uniqueAttributes: nil, giftMessage: nil, authorTitle: authorTitle, author: authorPeer, isPrepaidUpgrade: false)
             }
-        case .starGiftPurchaseOfferDeclined:
+        case .starGiftPurchaseOffer, .starGiftPurchaseOfferDeclined:
             composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(.text))
         case let .starGiftOnchainOffer(offer):
             let originalMessageId = StarGiftOnchainOfferCard(message: message)?.originalMessageId
@@ -251,21 +250,16 @@ extension ChatServiceContent {
     }
 
     func giftNote(_ text: String, entities: [MessageTextEntity]?, textColor: PlatformColor, linkColor: PlatformColor) -> ChatTextSpans {
-        Self.giftNote(text, entities: entities, associatedMedia: message.associatedMedia, context: context, theme: theme, textColor: textColor, linkColor: linkColor)
-    }
-
-    static func giftNote(_ text: String, entities: [MessageTextEntity]?, associatedMedia: [MediaId: Media], context: any AccountContextProtocol,
-                         theme: TelegramPresentationTheme, textColor: PlatformColor, linkColor: PlatformColor) -> ChatTextSpans {
         let link: (MessageTextEntityType, String) -> Any? = { type, text in
             ChatMessageEntities.linkValue(type, text: text, message: nil, context: context, openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in },
                                           applyProxy: { _ in }, openBank: { _ in }, openPhoneNumber: nil, openTonAddress: nil, confirm: true)
         }
         let blocks = ChatTextSpans.Blocks(quote: .init(main: textColor), code: theme.chat.bubble(false, true).activity, pre: textColor, isDark: theme.colors.isDark)
         return ChatMessageEntities.entitySpans(text, entities: entities ?? [], message: nil, context: context, fontSize: theme.fontSize, textColor: textColor,
-                                               linkColor: linkColor, codeColor: textColor, emoji: .embedded(associatedMedia), blocks: blocks, link: link)
+                                               linkColor: linkColor, codeColor: textColor, emoji: .embedded(message.associatedMedia), blocks: blocks, link: link)
     }
 
-    private func releasedGiftAuthor(_ id: PeerId?, color: PlatformColor) -> (EnginePeer?, LoomCoreTextBackend.Label?) {
+    private func releasedGiftAuthor(_ id: EnginePeer.Id?, color: PlatformColor) -> (EnginePeer?, LoomCoreTextBackend.Label?) {
         let peer = id.flatMap { message.peers[$0].flatMap(EnginePeer.init) }
         guard let addressName = peer?.addressName else { return (peer, nil) }
         return (peer, LoomCoreTextBackend.Label(L.star.transactionReleasedBy(addressName), font: .normal(.short), color: color.cgColor))
@@ -276,7 +270,7 @@ extension ChatServiceContent {
         return peer.flatMap(EnginePeer.init)
     }
 
-    private func giftSenderFacts(_ senderId: PeerId?) -> [String: Value] {
+    private func giftSenderFacts(_ senderId: EnginePeer.Id?) -> [String: Value] {
         var facts: [String: Value] = ["byAccount": .bool(context.peerId == message.author?.id), "author": .string(authorName)]
         facts["sender"] = senderId.flatMap { message.peers[$0] }.map { .string($0.displayTitle) }
         return facts

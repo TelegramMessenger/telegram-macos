@@ -220,7 +220,7 @@ final class ChatHistoryLoader {
                 answer.view = view
                 answer.window = ChatHistoryWindow(view, readIndex: contents?.maxReadIndex)
                 if case let .InitialSearch(.id(id, _, _), _, _) = input.content, let message = view.entries.first(where: { $0.message.id == id })?.message,
-                   floor.map({ hiddenChats.isVisibleWithoutHistory(message, floor: $0) }) != false {
+                   floor.map({ hiddenChats.isVisibleWithoutHistory(message.id, timestamp: message.timestamp, floor: $0) }) != false {
                     answer.target = message.index
                 }
             }

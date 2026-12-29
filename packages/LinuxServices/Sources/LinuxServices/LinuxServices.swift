@@ -33,6 +33,8 @@ public enum LinuxServices {
     }
 
     private static var installed: PlatformServicing?
+    private static let clockQueue = DispatchQueue(label: "org.telegram.LinuxClockFormat")
+    private static let scaleQueue = DispatchQueue(label: "org.telegram.LinuxTextScale")
     private static var clock: LinuxClockFormat?
     private static var textScale: LinuxTextScale?
 
@@ -78,8 +80,11 @@ public enum LinuxServices {
         Platform.installSystemProxy(options.systemProxy ?? LinuxSystemProxy(bus: nil))
         Platform.installCodeSigning(options.codeSigning)
         installed = Platform.current
-        clock = LinuxClockFormat(ProcessInfo.processInfo.environment, home: NSHomeDirectory())
-        textScale = options.textScale.flatMap { LinuxTextScale(ProcessInfo.processInfo.environment, home: NSHomeDirectory(), changed: $0) }
+        let environment = ProcessInfo.processInfo.environment, home = NSHomeDirectory()
+        clockQueue.async { clock = LinuxClockFormat(environment, home: home) }
+        scaleQueue.async { [scale = options.textScale] in
+            textScale = scale.flatMap { LinuxTextScale(environment, home: home, changed: $0) }
+        }
         return true
     }
 }

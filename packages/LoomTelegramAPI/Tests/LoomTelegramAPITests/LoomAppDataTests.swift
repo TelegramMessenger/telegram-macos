@@ -1331,8 +1331,8 @@ final class LoomAppDataTests: XCTestCase {
             for op in operations {
                 let signature = op.signature
                 if signature.parameters.isEmpty { XCTAssertNotNil(decode(op, []), op.rawValue) }
-                let samples: [Value] = ["1", 1, true, .list([]), .record([:])]
-                let valid = signature.parameters.map { samples.first(where: $0.accepts) ?? .null }
+                let valid = signature.parameters.map { ["1", 1, true, .list([]), .record([:])].first(where: $0.accepts) ?? .null }
+                XCTAssertLessThanOrEqual(signature.minimum + signature.defaults.count, signature.parameters.count, op.rawValue)
                 XCTAssertTrue(signature.accepts(valid), op.rawValue)
                 for count in 0..<signature.minimum { XCTAssertNil(decode(op, Array(valid.prefix(count))), op.rawValue) }
                 for (i, type) in signature.parameters.enumerated() where !type.accepts(.spans(.init(plain: "bad"))) {
@@ -1456,7 +1456,7 @@ final class LoomAppDataTests: XCTestCase {
         let proxyServer: Value = ["kind": "socks5", "host": "proxy.example", "port": 1080, "username": "sam", "address": "x"]
         let proxyClean: Value = ["kind": "socks5", "host": "proxy.example", "port": 1080, "username": "sam"]
 
-        for action: LoomAppDataAction in [.refreshSelection, .measurePasscode, .refreshDataStorageUsage, .resetAutoDownload,
+        for action: LoomAppDataAction in [.measurePasscode, .refreshDataStorageUsage, .resetAutoDownload,
                                           .storageUsageClearSelected, .storageUsageScrollTop, .clearRecentSettings,
                                           .deleteHiddenSpace, .channelAdminTwoStep, .recentActionsLoadMore, .recentActionsPlayAudio,
                                           .recentActionsRestoreAudio, .foldersCreate, .channelWallpapersCancelImport,
@@ -1482,7 +1482,7 @@ final class LoomAppDataTests: XCTestCase {
             (.moreJoinRequests, ["42", "bo"], ["42", "bo"]), (.moreInviteImporters, ["42", "https://t.me/+AbC", true], ["42", "https://t.me/+AbC", true]),
             (.moreInviteLinks, ["42", ""], ["42", ""]),
             (.renameBusinessLink, ["https://t.me/m/a", ""], ["https://t.me/m/a", ""]), (.deleteBusinessLink, ["https://t.me/m/a"], ["https://t.me/m/a"]),
-            (.renameQuickReply, [.double(5), "hello"], [5, "hello"]), (.deleteQuickReplies, [[1, 2]], [[1, 2]]),
+            (.renameQuickReply, [.double(5), .string(String(repeating: "あ", count: 32))], [5, .string(String(repeating: "あ", count: 32))]), (.deleteQuickReplies, [[1, 2]], [[1, 2]]),
             (.moreAffiliatePrograms, ["42", "revenue"], ["42", "revenue"]), (.leaveAffiliateProgram, ["42", "https://t.me/bot?start=_tgr_a"], ["42", "https://t.me/bot?start=_tgr_a"]),
             (.toggleNotification, ["calls"], ["calls"]), (.toggleImportantStories, ["stories"], ["stories"]),
             (.muteExceptionUntil, [7, .double(1_900_000_000)], ["7", 1_900_000_000]),
@@ -1709,8 +1709,8 @@ final class LoomAppDataTests: XCTestCase {
             (.setVisibility, ["100", ["address": .null, "forwarding": .null]], ["100", [:]]),
             (.prepareCalendarClear, ["42", 100, 200], ["42", 100, 200]), (.clearCalendarRange, ["42", 100, 200, true], ["42", 100, 200, true]),
             (.setCommunityCollapsed, ["42", true], ["42", true]), (.setCommunityLink, ["42", "7", .null], ["42", "7", .null]),
-            (.setCommunityLink, ["42", "7", true], ["42", "7", true]), (.saveCommunity, ["42", "Makers", false], ["42", "Makers", false]),
-            (.saveCommunity, ["42", .null, .null], ["42", .null, .null]), (.deleteCommunity, ["42"], ["42"]),
+            (.setCommunityLink, ["42", "7", true], ["42", "7", true]), (.saveCommunity, ["42", .string(String(repeating: "あ", count: 128)), false], ["42", .string(String(repeating: "あ", count: 128)), false]),
+            (.saveCommunity, ["42", .null, .null], ["42", .null, .null]), (.setBusinessLocation, [.string(String(repeating: "あ", count: 96)), .null, .null], [.string(String(repeating: "あ", count: 96)), .null, .null]), (.deleteCommunity, ["42"], ["42"]),
             (.toggleAntispam, ["10", true], ["10", true]), (.checkOwnershipTransfer, ["77"], ["77"]),
             (.recentActionsOpenFilters, [.null], [.null]), (.recentActionsOpenFilters, [["full": false]], [["full": false]]),
             (.loginWidgetAccept, ["1", true, false, .null], ["1", true, false, .null]),

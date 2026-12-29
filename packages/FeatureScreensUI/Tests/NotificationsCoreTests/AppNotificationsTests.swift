@@ -90,15 +90,15 @@ final class AppNotificationsTests: XCTestCase {
         return center.posted
     }
 
-    private func respond(_ response: PlatformNotificationResponse, to message: MessageId, source: MessageId? = nil, account: Int64? = nil) {
+    private func respond(_ response: PlatformNotificationResponse, to message: EngineMessage.Id, source: EngineMessage.Id? = nil, account: Int64? = nil) {
         var userInfo: [String: Any] = ["accountId": account ?? offline.account.id.int64, "timestamp": Int32(1)]
         setNotificationMessageId(message, for: "reply", in: &userInfo)
         if let source { setNotificationMessageId(source, for: "source", in: &userInfo) }
         center.delegate?.platformNotification(PlatformDeliveredNotification(identifier: "shown", userInfo: userInfo), didReceive: response)
     }
 
-    private func store(_ id: Int32, in chat: Peer, threadId: Int64? = nil, flags: StoreMessageFlags = [.Incoming], attributes: [MessageAttribute] = []) -> MessageId {
-        let messageId = MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: id)
+    private func store(_ id: Int32, in chat: Peer, threadId: Int64? = nil, flags: StoreMessageFlags = [.Incoming], attributes: [MessageAttribute] = []) -> EngineMessage.Id {
+        let messageId = EngineMessage.Id(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: id)
         change { transaction in
             _ = transaction.addMessages([StoreMessage(id: messageId, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [],
                                                       forwardInfo: nil, authorId: chat.id, text: "Question", attributes: attributes, media: [])], location: .UpperHistoryBlock)
@@ -106,7 +106,7 @@ final class AppNotificationsTests: XCTestCase {
         return messageId
     }
 
-    @discardableResult private func react(to id: Int32, in chat: Peer, isUnseen: Bool = true) -> MessageId {
+    @discardableResult private func react(to id: Int32, in chat: Peer, isUnseen: Bool = true) -> EngineMessage.Id {
         let message = store(id, in: chat, flags: [])
         change { [ann, bob, guide] in $0.replaceContactPeerIds(Set([ann, bob, guide].map(\.id))) }
         server.react("❤", to: message, isUnseen: isUnseen)
@@ -123,9 +123,31 @@ final class AppNotificationsTests: XCTestCase {
         server.send("Hello", from: ann.id, id: 1)
         let shown = try XCTUnwrap(shown().first)
         XCTAssertEqual([shown.title, shown.body, shown.categoryIdentifier, shown.dismissButtonTitle], ["Ann", "Hello", "reply", "Mark as Read"])
-        XCTAssertEqual(NotificationOpening(shown.userInfo), .message(offline.account.id, MessageId(peerId: ann.id, namespace: Namespaces.Message.Cloud, id: 1), source: nil, thread: nil))
+        XCTAssertEqual(NotificationOpening(shown.userInfo), .message(offline.account.id, EngineMessage.Id(peerId: ann.id, namespace: Namespaces.Message.Cloud, id: 1), source: nil, thread: nil))
         XCTAssertEqual(center.categories.map(\.identifier), ["reply"])
         XCTAssertEqual(center.categories.first?.reply?.placeholder, "Write a reply")
+    }
+
+    func testASavedSoundIsFetchedBeforeTheNotificationPlaysIt() {
+        let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: 7, accessHash: 0, size: 3, fileReference: nil, fileName: nil), key = ValueBoxKey(MemoryBuffer(data: Data(count: 8)))
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 7), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mp4", size: 3, attributes: [], alternativeRepresentations: [])
+        let saved = TelegramPeerNotificationSettings(muteState: .default, messageSound: .cloud(fileId: 7), displayPreviews: .default, storySettings: .default), ann = ann.id, mediaBox = offline.account.postbox.mediaBox
+        change {
+            $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.notificationSoundList, key: key), entry: CodableEntry(NotificationSoundList(hash: 1, sounds: [.init(file: file)]))!)
+            $0.updateCurrentPeerNotificationSettings([ann: saved])
+        }
+        var loading: Subscriber<MediaResourceDataFetchResult, MediaResourceDataFetchError>?
+        mediaBox.fetchResource = { asked, _, _ in
+            Signal { subscriber in
+                Queue.mainQueue().async { if asked.id == resource.id { loading = subscriber } }
+                return EmptyDisposable
+            }
+        }
+        server.send("Hello", from: ann, id: 1)
+        wait("the sound is asked for") { loading != nil }
+        XCTAssertEqual(center.posted.count, 0)
+        loading?.putNext(.dataPart(resourceOffset: 0, data: Data([1, 2, 3]), range: 0 ..< 3, complete: true))
+        XCTAssertEqual(shown().first?.soundName, "Played \(mediaBox.resourceStoragePath(resource))")
     }
 
     func testAMessageThatMustNotDisturbIsNotShown() {
@@ -204,7 +226,7 @@ final class AppNotificationsTests: XCTestCase {
             server.send("Private", from: chat.id, id: Int32(index + 1))
             wait("the message") { unread(chat) > 0 }
         }
-        change { [bob] in $0.applyIncomingReadMaxId(MessageId(peerId: bob.id, namespace: Namespaces.Message.Cloud, id: 2)) }
+        change { [bob] in $0.applyIncomingReadMaxId(EngineMessage.Id(peerId: bob.id, namespace: Namespaces.Message.Cloud, id: 2)) }
         server.delete([4])
         var isSaved = false
         _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.with(\.displayPreviews, false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
@@ -247,7 +269,7 @@ final class AppNotificationsTests: XCTestCase {
     func testAReplyToACommentGoesToItsGroupAndTheAppMayChangeIt() {
         let comment = store(2, in: family)
         rewrites = true
-        respond(.replied("Thanks"), to: MessageId(peerId: bob.id, namespace: Namespaces.Message.Cloud, id: 5), source: comment)
+        respond(.replied("Thanks"), to: EngineMessage.Id(peerId: bob.id, namespace: Namespaces.Message.Cloud, id: 5), source: comment)
         wait("the reply") { sent(to: family).map(\.text) == ["Thanks!"] }
         XCTAssertTrue(sent(to: bob).isEmpty)
         XCTAssertEqual(reported, ["Thanks!"])
@@ -319,7 +341,7 @@ final class AppNotificationsTests: XCTestCase {
                 transaction.setMessageHistoryThreadInfo(peerId: bot, threadId: threadId, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: unread, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
             }
         }
-        for (message, expected) in [(liked, [1, 5, 1]), (shown, [1, 4, 0]), (other, [0, 4, 0]), (newest, [0, 0, 0])] as [(MessageId, [Int])] {
+        for (message, expected) in [(liked, [1, 5, 1]), (shown, [1, 4, 0]), (other, [0, 4, 0]), (newest, [0, 0, 0])] as [(EngineMessage.Id, [Int])] {
             var left: [Int] = []
             respond(.dismissedWithButton, to: message)
             wait("\(message.id) leaves \(expected)") {
@@ -387,7 +409,7 @@ final class AppNotificationsTests: XCTestCase {
         server.send("Hello", from: ann.id, id: 1)
         server.send("Kept", from: bob.id, id: 2)
         let posted = shown(3), ann = ann.id
-        change { $0.applyIncomingReadMaxId(MessageId(peerId: ann, namespace: Namespaces.Message.Cloud, id: 1)) }
+        change { $0.applyIncomingReadMaxId(EngineMessage.Id(peerId: ann, namespace: Namespaces.Message.Cloud, id: 1)) }
         wait("removed") { !center.removed.isEmpty }
         change { _ in }
         XCTAssertEqual(center.removed, [posted[1].identifier])

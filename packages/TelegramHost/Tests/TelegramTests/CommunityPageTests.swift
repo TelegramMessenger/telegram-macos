@@ -51,7 +51,7 @@ class OfflineWindowTests: AccountPageTestCase {
 }
 
 class CommunityAccountTestCase: OfflineWindowTests {
-    fileprivate static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
+    fileprivate static let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002)), bob = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_003))
 
     override class var mainController: LoomScreenHost? { LoomScreenHost(frame: .zero) }
     override class func prepare(_ environment: LoomUIEnvironment) {
@@ -64,16 +64,16 @@ class CommunityAccountTestCase: OfflineWindowTests {
 }
 
 final class CommunityPageTests: CommunityAccountTestCase {
-    private static let topics = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_302))
+    private static let topics = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7_770_302))
 
-    private func key(_ id: PeerId) -> Value { .string(String(id.toInt64())) }
+    private func key(_ id: EnginePeer.Id) -> Value { .string(String(id.toInt64())) }
 
-    private func community(_ flags: TelegramCommunityFlags, chats: [PeerId], requests: Int32? = nil) throws -> LoomScreenController {
-        let context = try XCTUnwrap(Self.context, Self.problem), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_300))
+    private func community(_ flags: TelegramCommunityFlags, chats: [EnginePeer.Id], requests: Int32? = nil) throws -> LoomScreenController {
+        let context = try XCTUnwrap(Self.context, Self.problem), id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7_770_300))
         let forum = TelegramChannel(id: Self.topics, accessHash: nil, title: "Lab topics", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum], restrictionInfo: nil,
                                     adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
                                     emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-        let peers = try XCTUnwrap(value(context.account.postbox.transaction { transaction -> [PeerId: EnginePeer] in
+        let peers = try XCTUnwrap(value(context.account.postbox.transaction { transaction -> [EnginePeer.Id: EnginePeer] in
             transaction.updatePeersInternal([forum]) { $1 }
             return chats.reduce(into: [:]) { $0[$1] = transaction.getPeer($1).map(EnginePeer.init) }
         }))
@@ -141,7 +141,7 @@ final class CommunityPageTests: CommunityAccountTestCase {
         for id in [901, 902] { page.handle("searchResult", [.string("message-\(bob)-0-\(id)")]) }
         XCTAssertEqual(log, ["chat " + bob, "message 901 in " + bob, "topic 5 at 902"])
 
-        _ = value(context.account.postbox.transaction { [post = message(902, in: Self.topics, thread: PeerId(5), "", at: 1)] in _ = $0.addMessages([post], location: .UpperHistoryBlock) })
+        _ = value(context.account.postbox.transaction { [post = message(902, in: Self.topics, thread: EnginePeer.Id(5), "", at: 1)] in _ = $0.addMessages([post], location: .UpperHistoryBlock) })
         execute(inapp: .followResolvedName(link: "", username: "_private_7770302", postId: 902, forceProfile: false, context: context, action: .openMedia(75), callback: { _, _, _, _ in }), window: Self.window)
         XCTAssertTrue(Self.wait { log.last == "topic 5 at 902 openMedia(Optional(75))" })
 
@@ -160,9 +160,9 @@ final class CommunityPageTests: CommunityAccountTestCase {
 
     func testTheMenusOfTheChatsOfACommunityAct() throws {
         let page = try community([], chats: [Self.friend, Self.bob]), choice: Value = ["openInWindow"]
-        var windows: [PeerId] = []
+        var windows: [EnginePeer.Id] = []
         AppActions.register(.chatListOpenPeerInNewWindow) { _, id in windows.append(id) }
-        func opensAWindow(for chat: PeerId) -> Bool {
+        func opensAWindow(for chat: EnginePeer.Id) -> Bool {
             Self.wait {
                 guard windows.last != chat else { return true }
                 page.handle("rowMenuHover", [choice])
@@ -182,7 +182,7 @@ final class CommunityPageTests: CommunityAccountTestCase {
 
 final class CommunityMutedChatTests: CommunityAccountTestCase {
     func testAMutedChatOfACommunityIsShownMutedByTheListAndThePage() throws {
-        let context = try XCTUnwrap(Self.context, Self.problem), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_300))
+        let context = try XCTUnwrap(Self.context, Self.problem), id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7_770_300))
         let community = TelegramCommunity(id: id, accessHash: nil, title: "Lab town", photo: [], creationDate: 0, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
         let links = CachedCommunityData(about: nil, photo: nil, linkedPeers: [.init(peerId: Self.friend, visible: true, canViewHistory: true)], adminsCount: nil, pendingRequests: nil, peerStatusSettings: nil)
         _ = value(context.account.postbox.transaction { [post = message(901, in: Self.friend, thread: nil, "hello", at: 1)] transaction in

@@ -1,35 +1,59 @@
 title "News.Settings.Folders"
 
+import newsSettings
 import ui
 import "./news.settings.parts.loom"
 
 state folders = []
 state selected = []
+state picked = nil
+state revision = 0
+state accepted = nil
 
-func allChannels() = count(selected) == 0
+func chosen() = picked ?? selected
 
 func folderMatches(id) = filter(folders, f => "folder_\(f.id)" == id)
 
 on open(id) {
     if id == "all" {
-        selected = []
-    } else if id == "done" {
-        ui.done(selected)
+        emit("save", [])
     } else if count(folderMatches(id)) > 0 {
-        selected = newsSettingsToggle(selected, folderMatches(id)[0].id)
+        emit("save", newsSettingsToggle(chosen(), folderMatches(id)[0].id))
     }
+}
+
+on save(ids) {
+    revision = revision + 1
+    let request = revision
+    picked = ids
+    try {
+        await newsSettings.setFolders(ids)
+        emit("foldersAnswered", request, ids, nil)
+    } catch err {
+        emit("foldersAnswered", request, ids, err)
+    }
+}
+
+on foldersAnswered(request, ids, error) {
+    if error == nil && request > (accepted.revision ?? 0) {
+        accepted = ["revision": request, "ids": ids]
+    }
+    if request == revision {
+        picked = nil
+        if error != nil && error != "cancelled" { ui.info(l10n("UnknownError")) }
+    }
+    if picked == nil && accepted != nil { selected = accepted.ids }
 }
 
 FormPage(sections: [
     ["gap": sectionGap, "footer": l10n("News.Settings.AddedFooter"), "rows": [
-        ["kind": "check", "id": "all", "title": l10n("News.Settings.AllChannels"), "on": allChannels(), "multiple": true],
-        ["kind": "folders", "id": "folders", "hidden": count(folders) == 0]]],
-    ["rows": [["kind": "action", "id": "done", "title": l10n("News.Settings.Done")]]]
+        ["kind": "check", "id": "all", "title": l10n("News.Settings.AllChannels"), "on": count(chosen()) == 0, "multiple": true],
+        ["kind": "folders", "id": "folders", "hidden": count(folders) == 0]]]
 ]) {
     slot row(r) {
         for f, i in slice(folders, 0, 30) key f.id {
             if i > 0 { RowSeparator() }
-            ChoiceRow(id: "folder_\(f.id)", title: f.title, on: contains(selected, f.id), multiple: true)
+            ChoiceRow(id: "folder_\(f.id)", title: f.title, on: contains(chosen(), f.id), multiple: true)
         }
     }
 }

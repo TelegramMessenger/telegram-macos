@@ -11,6 +11,7 @@ requires account
 meta ready = "list"
 
 import ui
+import account
 import peers
 import chats
 import navigate
@@ -20,6 +21,7 @@ import usernames from "telegram:usernames"
 
 state mode = "quick"
 state query = ""
+state connection = nil from account.connection()
 state list = ["ready": false, "query": "", "complete": false, "recent": [], "peers": [], "me": nil, "accountsLimit": 0, "premiumBlocked": false] from peers.discovery(usernames.searched(query), mode == "accounts")
 state forum = ""
 state forumGeneration = 0
@@ -79,6 +81,7 @@ on change(name) {
         let items = filter(peerItems(), item => selectable(item))
         if list.query != highlightedQuery || !any(items, item => item.id == highlighted) {
             highlighted = firstId(items)
+            if highlightedQuery != nil && highlighted != "" && !inForum() { ui.scrollTop(false) }
         }
         highlightedQuery = list.query
         if returned == query && listed() { emit("activate", highlighted) }
@@ -284,6 +287,8 @@ Surface(role: .card) {
                                 ZStack {
                                     if query == "" { EmptyState() }
                                     else if answered() { SearchEmpty(query: query) }
+                                    else if listed() && connection?.state == "waitingForNetwork" { EmptyState(text: l10n("ConnectionStatus.WaitingForNetwork")) }
+                                    else if listed() && connection?.state == "connecting" { EmptyState(text: l10n(connection.proxy ? "ConnectionStatus.ConnectingToProxy" : "ConnectionStatus.Connecting")) }
                                     else { LoadingState() }
                                 }.frame(height: 260).fillWidth().id("row_empty")
                             }

@@ -1,6 +1,7 @@
 import errno
 import json
 import os
+import platform
 import plistlib
 import re
 import secrets
@@ -45,10 +46,18 @@ def application(given, *, sampling=False):
             return max(paths, key=lambda path: path.stat().st_mtime)
     name = "Telegram gpui.app" if MAC else "Telegram.exe" if os.name == "nt" else "Telegram"
     products = ROOT / "packages/TelegramHost/.build"
+    arches = ()
+    if os.name == "nt":
+        machine = platform.machine().lower()
+        arches = next((pair for pair in (("amd64", "x86_64"), ("arm64", "aarch64")) if machine in pair), ())
     for config in ("debug", "release"):
         paths.extend(products.glob(f"*/{config}/{name}"))
         paths.extend(products.glob(f"{config}/{name}"))
         paths.extend(products.glob(f"*/Products/{config.capitalize()}/{name}"))
+        for arch in arches:
+            path = products / f"out/Products/{config.capitalize()}-windows-{arch}/{name}"
+            if path.is_file():
+                paths.append(path)
     if not paths:
         raise ValueError("No app found. Build Telegram in Xcode (Debug) or run python3 packages/TelegramHost/build.py --engine FOLDER, then pass --app PATH")
     return max(paths, key=lambda path: path.stat().st_mtime)
@@ -61,10 +70,24 @@ def opened(root, peer):
 
 def process_command(pid):
     if os.name == "nt":
-        cmd = ["powershell", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"]
+        # A failed CIM query or an unreadable command line is not evidence that
+        # the process has exited. Keep the session state so stop can be retried.
+        script = ("$ErrorActionPreference = 'Stop'; "
+                  f"$process = Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}'; "
+                  "if ($null -ne $process) { "
+                  "if ([string]::IsNullOrWhiteSpace($process.CommandLine)) { "
+                  "throw 'Process command line is unavailable' }; $process.CommandLine }")
+        cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
     else:
         cmd = ["ps", "-ww", "-p", str(pid), "-o", "command="]
-    return subprocess.run(cmd, text=True, errors="replace", capture_output=True).stdout
+    result = subprocess.run(cmd, text=True, errors="replace", capture_output=True, timeout=15)
+    if result.returncode:
+        # ps exits 1 with no selected processes (on both Linux and macOS).
+        if os.name != "nt" and result.returncode == 1 and not (result.stdout.strip() or result.stderr.strip()):
+            return ""
+        detail = result.stderr.strip() or f"exit status {result.returncode}"
+        raise ValueError(f"Could not identify stress chat process {pid}: {detail}")
+    return result.stdout
 
 
 @contextmanager
@@ -151,6 +174,14 @@ def _inspector(owner):
     if not info["native"]:
         raise ValueError("Live inspection needs a Mac Xcode Debug app")
     return info
+
+
+def session_home():
+    owner = _owner.get()
+    if owner is None:
+        raise ValueError("No managed stress chat session")
+    _inspector(owner)
+    return CACHE / "sessions" / owner
 
 
 def dev(*args, timeout=130):

@@ -194,6 +194,14 @@ intptr_t posix_write(int32_t fd, const void *data, intptr_t count) {
     return moved;
 }
 
+static void leave_hole(HANDLE handle, int64_t position) {
+    LARGE_INTEGER size;
+    DWORD count;
+    if (GetFileSizeEx(handle, &size) && position > size.QuadPart) {
+        DeviceIoControl(handle, FSCTL_SET_SPARSE, NULL, 0, NULL, 0, &count, NULL);
+    }
+}
+
 static intptr_t at_offset(int32_t fd, void *data, intptr_t count, int64_t offset, bool writing) {
     if (count < 0 || offset < 0) {
         errno = EINVAL;
@@ -207,6 +215,9 @@ static intptr_t at_offset(int32_t fd, void *data, intptr_t count, int64_t offset
     LARGE_INTEGER position;
     if (!SetFilePointerEx(handle, zero, &position, FILE_CURRENT)) {
         return fail(GetLastError());
+    }
+    if (writing) {
+        leave_hole(handle, offset);
     }
     OVERLAPPED overlapped = {0};
     overlapped.Offset = (DWORD)offset;
@@ -236,11 +247,13 @@ int64_t posix_lseek(int32_t fd, int64_t offset, int32_t whence) {
     if (!SetFilePointerEx(handle_of(fd), distance, &position, (DWORD)whence)) {
         return fail(GetLastError());
     }
+    leave_hole(handle_of(fd), position.QuadPart);
     return position.QuadPart;
 }
 
 int32_t posix_ftruncate(int32_t fd, int64_t size) {
     FILE_END_OF_FILE_INFO info = {.EndOfFile = {.QuadPart = size}};
+    leave_hole(handle_of(fd), size);
     return SetFileInformationByHandle(handle_of(fd), FileEndOfFileInfo, &info, sizeof(info)) ? 0 : fail(GetLastError());
 }
 

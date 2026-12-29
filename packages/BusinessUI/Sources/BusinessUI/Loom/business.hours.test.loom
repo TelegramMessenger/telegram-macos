@@ -218,6 +218,28 @@ test "an empty time range is not uploaded and does not shorten the range around 
     expectCall("business.setHours", args: [["intervals": [[1980, 2520]], "timezone": "UTC"]], count: 1)
 }
 
+test "a save with no answer gives Done back and can be retried" {
+    scenario("saveTimeout")
+    expect(hours.ready)
+    handle("toggle", args: ["enabled"])
+    expect(changed)
+    handle("done")
+    advance(29999)
+    expect(saving.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving.loading && changed && !hours.enabled)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    advance(1)
+    expectCall("business.setHours", count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
 test "the page waits for the server and keeps a refused change" {
     scenario("refused")
     handle("daySwitch", args: [0])
@@ -239,4 +261,36 @@ test "a day switched off and on in the list is saved with its opening hours" {
     handle("daySwitch", args: [0])
     handle("done")
     expectCall("business.setHours", args: [["intervals": [[540, 1080]], "timezone": "UTC"]], count: 1)
+}
+
+test "new hours take a zone with the clock changes of the device, not the first one with its offset" {
+    expect(sameClockZone([["id": "Africa/Algiers", "offset": 3600], ["id": "Europe/Berlin", "offset": 3600]], 1798500000, yearOffsets(1798500000, "Europe/Berlin")) == "Europe/Berlin")
+    expect(sameClockZone([["id": "Europe/Berlin", "offset": 3600], ["id": "Africa/Algiers", "offset": 3600]], 1798500000, yearOffsets(1798500000, "Africa/Algiers")) == "Africa/Algiers")
+    expect(sameClockZone([["id": "Pacific/Noumea", "offset": 39600], ["id": "Australia/Sydney", "offset": 39600]], 1798500000, yearOffsets(1798500000, "Australia/Sydney")) == "Australia/Sydney")
+    expect(sameClockZone([["id": "Africa/Cairo", "offset": 7200], ["id": "Europe/Athens", "offset": 7200]], 1798500000, yearOffsets(1798500000, "Europe/Athens")) == "Europe/Athens")
+}
+
+test "a zone that the engine does not know is no match, so the first one with the offset stays" {
+    expect(sameClockZone([["id": "Europe/Nowhere", "offset": 3600], ["id": "", "offset": 3600]], 1798500000, yearOffsets(1798500000, "Europe/Berlin")) == nil)
+    expect(localZone([["id": "Europe/Nowhere", "offset": 3600], ["id": "", "offset": 3600]], 3600) == "Europe/Nowhere")
+}
+
+test "the loaded zones give the zone of this device" {
+    scenario("off")
+    set(zones: [["id": "Europe/Nowhere", "title": "Nowhere", "offset": yearOffsets(1798500000, nil)[0]], ["id": "Africa/Algiers", "title": "Algiers", "offset": 3600], ["id": "Europe/Berlin", "title": "Berlin", "offset": 3600], ["id": "UTC", "title": "UTC", "offset": 0]])
+    handle("zonesLoaded", args: [1798500000])
+    expect(ownZone == sameClockZone(zones, 1798500000, yearOffsets(1798500000, nil)))
+    expect(ownZone == nil || zoneId() == ownZone)
+}
+
+test "hours switched on are saved in the zone of the device, and a saved zone stays" {
+    scenario("off")
+    set(ownZone: "Asia/Tashkent")
+    expect(!changed)
+    handle("toggle", args: ["enabled"])
+    expect(changed)
+    handle("done")
+    expectCall("business.setHours", args: [["intervals": [], "timezone": "Asia/Tashkent"]], count: 1)
+    set(hours: editable(["timezone": "UTC", "intervals": []]))
+    expect(zoneId() == "UTC")
 }

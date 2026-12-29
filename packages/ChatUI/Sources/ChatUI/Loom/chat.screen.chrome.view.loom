@@ -1,4 +1,5 @@
 import text
+import markdown from "telegram:markdown"
 
 let navSize = 64
 let panelPressScale = 1.03
@@ -27,7 +28,7 @@ func toastPanel(t, area) {
 
 func starPanel(s, area) {
     let title = overlayText(l10n("ChatReaction.Undo.StarsSent"), 13, "medium", "#FFFFFFFF", 1, 100000)
-    let info = overlayText(l10nPlural("ChatReaction.Undo.Reacted", s.count), 13, "regular", "#FFFFFFB3", 1, 100000)
+    let info = overlayText(markdown.plain(l10nPlural("ChatReaction.Undo.Reacted", s.count)), 13, "regular", "#FFFFFFB3", 1, 100000)
     let undo = overlayText(l10n("ChatReaction.Undo"), 14, "medium", s.accent, 1, 100000)
     return placed(["title": title, "info": info, "undo": undo, "countdown": s.id, "accent": s.accent], 105 + max(title.tw, info.tw) + undo.tw, 44, area, 10)
 }

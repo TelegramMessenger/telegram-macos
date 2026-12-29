@@ -37,7 +37,7 @@ extension ChatController {
             let hidden = HiddenChatsContext.context(for: self.context.account)
             let range = self.context.engine.selectionIds(from: first, to: last, scheduled: self.mode == .scheduled) { message in
                 chatHistoryContains(message, threadId: thread, tag: tag) && chatHistoryCanSelect(message)
-                    && (floor.map { hidden.isVisibleWithoutHistory(message, floor: $0) } ?? true)
+                    && (floor.map { hidden.isVisibleWithoutHistory(message.id, timestamp: message.timestamp, floor: $0) } ?? true)
             }
             self.run(.selectRange, (range |> deliverOnMainQueue).start(next: { [weak self] ids in
                 guard let self, self.chatLocation.threadId == thread, self.loader?.tag == tag else { return }

@@ -9,7 +9,6 @@ import LockdownDialogs
 import LockdownMode
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -32,10 +31,13 @@ public struct AppLinks {
     public var isClosed: (any AppAccountContext) -> Bool = { _ in false }
     public var window: () -> PlatformWindow
     public var wallet: (any WalletLinks)?
-    public var plugin: (String, any AppAccountContext) -> Bool = { _, _ in false }
+    let handlesPluginLinks: Bool
     public var loginCode: (String) -> Void = { _ in }
 
-    public init(window: @escaping () -> PlatformWindow) { self.window = window }
+    public init(window: @escaping () -> PlatformWindow, handlesPluginLinks: Bool = false) {
+        self.window = window
+        self.handlesPluginLinks = handlesPluginLinks
+    }
 
     public fileprivate(set) static var shared: AppLinks! = nil
 
@@ -226,7 +228,7 @@ public extension AppLinks {
     }
 }
 
-private func openLinkedPeer(_ context: any AccountContextProtocol, _ peerId: PeerId, toChat: Bool, messageId: MessageId?, action: ChatInitialAction?, origin: AnalyticsContext? = nil, focuses: Bool = false, chat: (ChatFocusTarget?, ChatInitialAction?) -> Void) {
+private func openLinkedPeer(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, toChat: Bool, messageId: EngineMessage.Id?, action: ChatInitialAction?, origin: AnalyticsContext? = nil, focuses: Bool = false, chat: (ChatFocusTarget?, ChatInitialAction?) -> Void) {
     if case let .album(id, mode) = action {
         pushProfile(context, peerId, media: mode, album: id, origin: origin)
     } else if toChat {
@@ -238,7 +240,7 @@ private func openLinkedPeer(_ context: any AccountContextProtocol, _ peerId: Pee
 }
 
 private func entityLinkValue(_ entities: [MessageTextEntity], _ text: String, at location: Int, context: any AccountContextProtocol,
-                             openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Any? {
+                             openInfo: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void) -> Any? {
     let source = text.normalizedMarkOrder as NSString
     let covering = concatMessageAttributes(entities)
         .filter { $0.range.lowerBound <= location && location < min($0.range.upperBound, source.length) }

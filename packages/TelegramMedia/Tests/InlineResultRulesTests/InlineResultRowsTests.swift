@@ -1,12 +1,11 @@
 import Foundation
 import InlineResultRules
-import Postbox
 import TelegramCore
 import XCTest
 
 final class InlineResultRowsTests: XCTestCase {
     private func rows(_ page: ChatContextResultCollection?, width: CGFloat = 305, restriction: String? = nil) -> [String] {
-        inlineResultRows(page, bot: testBot, width: width, restriction: restriction).map { row in
+        inlineResultRows(page, bot: EnginePeer(testBot), width: width, restriction: restriction).map { row in
             switch row {
             case let .restricted(text): return "restricted \(text)"
             case let .switchPeer(_, action): return "switch \(action.text)"
@@ -42,7 +41,7 @@ final class InlineResultRowsTests: XCTestCase {
         let page = try testPage(pictures(4), presentation: .media, switchPeer: signIn())
         XCTAssertEqual(rows(page), ["switch Sign in", "media 0: 1 2 3", "media 1: 4"])
         XCTAssertEqual(rows(page, width: 0), ["switch Sign in"])
-        guard case let .media(_, row, _)? = inlineResultRows(page, bot: testBot, width: 305, restriction: nil).last else { return XCTFail("no tiles") }
+        guard case let .media(_, row, _)? = inlineResultRows(page, bot: EnginePeer(testBot), width: 305, restriction: nil).last else { return XCTFail("no tiles") }
         XCTAssertEqual(row.sizes, [NSSize(width: 101, height: inlineMediaRowHeight)])
     }
 }

@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -9,21 +8,19 @@ public final class InviteLinkStore {
 
         public var totalCount: Int32 { active.count }
         public var effectiveCount: Int32 { creators.reduce(totalCount) { $0 + $1.count } }
-        var links: [ExportedInvitation] { active.invitations.filter { $0.link != nil } }
-        var revokedLinks: [ExportedInvitation] { revoked.invitations.filter { $0.link != nil }.sorted { ($0.date ?? 0) > ($1.date ?? 0) } }
         func invitation(_ link: String) -> ExportedInvitation? { (active.invitations + revoked.invitations).first { $0.link == link } }
     }
-    private struct Key: Hashable { let account: PeerId, peer: PeerId, admin: PeerId? }
+    private struct Key: Hashable { let account: EnginePeer.Id, peer: EnginePeer.Id, admin: EnginePeer.Id? }
     private static var open: [Key: () -> InviteLinkStore?] = [:]
 
-    let adminId: PeerId?, peerId: PeerId
+    let adminId: EnginePeer.Id?, peerId: EnginePeer.Id
     private let key: Key, peers: TelegramEngine.Peers, active: PeerExportedInvitationsContext, revoked: PeerExportedInvitationsContext
     private let stateValue = ValuePromise(State(), ignoreRepeated: true), creators = Promise<[ExportedInvitationCreator]>([]), disposables = DisposableSet()
     private var importers: [String: (joined: PeerInvitationImportersContext, requested: PeerInvitationImportersContext)] = [:]
     private(set) var current = State()
     public var state: Signal<State, NoError> { stateValue.get() }
 
-    public static func shared(_ context: any AccountContextProtocol, _ peerId: PeerId, admin: PeerId? = nil) -> InviteLinkStore {
+    public static func shared(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, admin: EnginePeer.Id? = nil) -> InviteLinkStore {
         let key = Key(account: context.peerId, peer: peerId, admin: admin)
         if let store = open[key]?() { return store }
         let store = InviteLinkStore(context, key)
@@ -32,7 +29,7 @@ public final class InviteLinkStore {
         return store
     }
 
-    static func holding(_ link: String, _ context: any AccountContextProtocol, _ peerId: PeerId) -> (store: InviteLinkStore, invitation: ExportedInvitation)? {
+    static func holding(_ link: String, _ context: any AccountContextProtocol, _ peerId: EnginePeer.Id) -> (store: InviteLinkStore, invitation: ExportedInvitation)? {
         open.lazy.filter { $0.key.account == context.peerId && $0.key.peer == peerId }.compactMap { $0.value() }.compactMap { store in store.current.invitation(link).map { (store, $0) } }.first
     }
 

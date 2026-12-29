@@ -9,7 +9,7 @@ import InputDataUI
 import LoomCore
 import LoomTools
 import LoomUI
-import Postbox
+import TelegramEngineBackend
 import SettingsUI
 import SwiftSignalKit
 import TelegramCore
@@ -154,7 +154,7 @@ enum DevInspector {
     }
 
     private static func hiddenChatOnScreen() -> Bool {
-        guard let context, let peerId = context.globalLocationId?.peerId else { return false }
+        guard let context, let peerId = context.openChatLocation?.peerId else { return false }
         return !HiddenChatsContext.context(for: context.account).current.isVisible(peerId)
     }
 
@@ -186,7 +186,7 @@ enum DevInspector {
             LoomModals.controllers(in: window).map { ["class": NSStringFromClass(type(of: $0)), "window": window.windowNumber] }
         }
         out["hiddenChatOnScreen"] = hiddenChatOnScreen()
-        if let context, let peerId = context.globalLocationId?.peerId, HiddenChatsContext.context(for: context.account).current.isVisible(peerId) {
+        if let context, let peerId = context.openChatLocation?.peerId, HiddenChatsContext.context(for: context.account).current.isVisible(peerId) {
             out["chat"] = peerId.toInt64()
         }
         return out
@@ -261,26 +261,21 @@ enum DevInspector {
         return ["png": png.base64EncodedString(), "width": image.width, "height": image.height, "scale": scale]
     }
 
-    private static func parsePeer(_ text: String) -> PeerId? {
-        let parts = text.split(separator: ":").map(String.init)
-        if parts.count == 2, let value = Int64(parts[1]) {
-            let namespace: PeerId.Namespace
-            switch parts[0] {
-            case "user": namespace = Namespaces.Peer.CloudUser
-            case "group": namespace = Namespaces.Peer.CloudGroup
-            case "channel": namespace = Namespaces.Peer.CloudChannel
-            default: return nil
-            }
-            return PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(value))
+    private static let peerNamespaces = ["user": Namespaces.Peer.CloudUser, "group": Namespaces.Peer.CloudGroup, "channel": Namespaces.Peer.CloudChannel]
+
+    private static func parsePeer(_ text: String) -> EnginePeer.Id? {
+        let parts = text.split(separator: ":")
+        if parts.count == 2, let value = Int64(parts[1]), let namespace = peerNamespaces[String(parts[0])] {
+            return EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(value))
         }
-        return Int64(text).map { PeerId($0) }
+        return Int64(text).map { EnginePeer.Id($0) }
     }
 
     private static func open(_ request: DevInspectorRequest) throws {
         guard let route = request.string("route") else { throw DevInspectorError.badArgument("route") }
         guard let context else { throw DevInspectorError.notFound("A logged-in account") }
         let visibility = HiddenChatsContext.context(for: context.account).current
-        func peer(_ text: String) throws -> PeerId {
+        func peer(_ text: String) throws -> EnginePeer.Id {
             guard let peerId = parsePeer(text) else { throw DevInspectorError.badArgument("peer") }
             guard visibility.isVisible(peerId) else { throw DevInspectorError.notFound("Peer \(text)") }
             return peerId
@@ -298,7 +293,7 @@ enum DevInspector {
             let rest = String(route.dropFirst(8))
             guard let split = rest.lastIndex(of: ":"), let id = Int32(rest[rest.index(after: split)...]) else { throw DevInspectorError.badArgument("route") }
             let peerId = try peer(String(rest[..<split]))
-            let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
+            let messageId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
             context.openChat(.peer(peerId), focus: ChatFocusTarget(messageId: messageId))
         } else if lower == "stress-photo", stressEnabled, let seed = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED"],
                   let chat = ChatController.binding(context.bindings.rootNavigation().controller) {
@@ -308,8 +303,9 @@ enum DevInspector {
             chat.toggleSelection()
         } else if lower.hasPrefix("profile:") {
             let peerId = try peer(String(route.dropFirst(8)))
-            peerDisposable.set((context.account.postbox.loadedPeerWithId(peerId) |> take(1) |> deliverOnMainQueue).start(next: { peer in
-                context.bindings.rootNavigation().push(PeerInfoSession(context: context, peer: peer).makePage())
+            peerDisposable.set((context.engine.data.storedPeer(peerId) |> deliverOnMainQueue).start(next: { peer in
+                guard let peer else { return }
+                context.bindings.rootNavigation().push(PeerInfoSession(context: context, peer: peer._asPeer()).makePage())
             }))
         } else {
             throw DevInspectorError("unknown_route", "Use a tg:// or t.me link, @username, chat:<peer>, message:<peer>:<id>, profile:<peer>, select (toggles message selection in the open chat) or settings[/section].")

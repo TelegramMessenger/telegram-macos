@@ -1,7 +1,6 @@
 import Foundation
 import FoundationUtils
 import Strings
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -16,6 +15,7 @@ public let clown_space: String = "\(clown)\(TINY_SPACE)"
 
 public enum AppQuit {
     public static var asking: (@escaping () -> Void) -> Void = { $0() }
+    public static var isAgreed = false
     public static func quit() { asking { Platform.current.application.terminate() } }
 }
 
@@ -55,7 +55,7 @@ public enum ListViewScrollToItemDirectionHint {
     case Down
 }
 
-public protocol LoomPeerLookup: AnyObject { func peer(_ peerId: PeerId) -> Peer? }
+public protocol LoomPeerLookup: AnyObject { func peer(_ peerId: EnginePeer.Id) -> EngineRawPeer? }
 
 public struct ReportReasonValue: Equatable {
     public let reason: ReportReason, comment: String
@@ -68,10 +68,10 @@ public struct UIChatListBirthday: Equatable {
 }
 
 public struct ChatFocusTarget {
-    public var messageId: MessageId, string: String?, range: NSRange?, pollOptionId: Data?, cachedAnchor: Bool = false
-    public init?(messageId: MessageId?) { guard let messageId else { return nil }; self.messageId = messageId }
-    public init(messageId: MessageId, string: String?, range: NSRange? = nil, pollOptionId: Data? = nil) { self.messageId = messageId; self.string = string; self.range = range; self.pollOptionId = pollOptionId }
-    public init(messageId: MessageId, quote: EngineMessageReplyQuote?) {
+    public var messageId: EngineMessage.Id, string: String?, range: NSRange?, pollOptionId: Data?, cachedAnchor: Bool = false
+    public init?(messageId: EngineMessage.Id?) { guard let messageId else { return nil }; self.messageId = messageId }
+    public init(messageId: EngineMessage.Id, string: String?, range: NSRange? = nil, pollOptionId: Data? = nil) { self.messageId = messageId; self.string = string; self.range = range; self.pollOptionId = pollOptionId }
+    public init(messageId: EngineMessage.Id, quote: EngineMessageReplyQuote?) {
         self.messageId = messageId; self.string = quote?.text
         if let quote, let offset = quote.offset, offset >= 0, !quote.text.isEmpty { self.range = NSRange(location: offset, length: (quote.text as NSString).length) }
     }

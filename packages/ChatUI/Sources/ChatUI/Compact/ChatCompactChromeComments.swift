@@ -31,7 +31,7 @@ extension ChatCompactChrome {
         ChatHistoryStatus.shows("commentsVisible", [
             "log": .bool(interaction.isLogInteraction), "root": .bool(isThreadRoot(message, interaction: interaction)),
             "button": button.map(Value.bool) ?? .null, "scheduled": .bool(interaction.mode == .scheduled),
-            "eligible": .bool(ChatMessageEligibility.hasChannelCommentButton(for: message, discussionGroupId: interaction.presentation.discussionGroupId))
+            "eligible": .bool(ChatMessageEligibility.hasChannelCommentButton(for: EngineMessage(message), discussionGroupId: interaction.presentation.discussionGroupId))
         ])
     }
 

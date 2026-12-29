@@ -8,8 +8,8 @@ import InputDataUI
 import LoomCore
 import Colors
 import LoomUI
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -30,15 +30,15 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
     private var revision = 0
 
     public init(context: any AccountContextProtocol, layout: ChatPreviewLayout) {
-        interaction = ChatInteraction(chatLocation: .peer(layout == .settings ? context.peerId : PeerId(0)), context: context, isLogInteraction: layout == .settings, disableSelectAbility: true)
+        interaction = ChatInteraction(chatLocation: .peer(layout == .settings ? context.peerId : EnginePeer.Id(0)), context: context, isLogInteraction: layout == .settings, disableSelectAbility: true)
         self.layout = layout
     }
 
-    public static func entry(_ message: Message, bubbled: Bool) -> ChatHistoryEntry {
-        .MessageEntry(message, MessageIndex(message), true, bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), .defaultSettings))
+    public static func entry(_ message: EngineMessage, bubbled: Bool) -> ChatHistoryEntry {
+        .MessageEntry(message._asMessage(), message.index, true, bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), .defaultSettings))
     }
 
-    public func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme) {
+    public func update(messages: [EngineMessage], bubbled: Bool, presentation: TelegramPresentationTheme) {
         update(entries: messages.map { Self.entry($0, bubbled: bubbled) }, presentation: presentation)
     }
 
@@ -125,13 +125,11 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                     self.preview.interaction.focusInputField()
                     ChatHistoryRowActions.openReplyMessage(message, interaction: self.preview.interaction)
                 } else if action == "sampleMenu", let event = self.loom.menuInput {
-                    if let item = row as? ChatCompactTextItem, let message = item.message {
+                    if let item = row as? ChatCompactTextItem {
                         let text = self.sampleMenuText(item.body, index: index, event: event)
-                        self.showSampleMenu(for: message, entry: item.entry, text: text,
-                                            actions: item.historyRowActions, index: index, event: event)
-                    } else if let item = row as? ChatLoomHistoryServiceItem, let message = item.message {
-                        self.showSampleMenu(for: message, entry: item.entry, text: nil,
-                                            actions: item.historyRowActions, index: index, event: event)
+                        self.showSampleMenu(for: item, text: text, index: index, event: event)
+                    } else if let item = row as? ChatLoomHistoryServiceItem {
+                        self.showSampleMenu(for: item, text: nil, index: index, event: event)
                     }
                 }
             }
@@ -293,11 +291,10 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             return text
         }
 
-        private func showSampleMenu(for message: Message, entry: ChatHistoryEntry, text: ChatDrawnSelectableText?,
-                                    actions: ChatHistoryRowActions, index: Int, event: PlatformInputEvent) {
-            guard preview.offersSampleMenus, let window = loom.window else { return }
-            let revision = preview.revision
-            let items = chatMenuItems(for: message, entry: entry, textLayout: text.map { ($0, nil) },
+        private func showSampleMenu(for item: ChatHistoryMessageRow, text: ChatDrawnSelectableText?, index: Int, event: PlatformInputEvent) {
+            guard preview.offersSampleMenus, let window = loom.window, let message = item.message else { return }
+            let revision = preview.revision, actions = item.historyRowActions
+            let items = chatMenuItems(for: message, entry: item.entry, textLayout: text.map { ($0, nil) },
                                       chatInteraction: preview.interaction, source: .settingsPreview)
                 |> deliverOnMainQueue |> take(1)
             let sources = ChatLoomDrawnRowNative.rowMenuSources(items, addition: actions.menuAdditionView(), side: actions.menuSideView())

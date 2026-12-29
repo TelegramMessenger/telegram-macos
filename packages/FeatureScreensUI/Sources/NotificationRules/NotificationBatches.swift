@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -88,11 +87,11 @@ public final class NotificationSubscriptions<Instance: AnyObject> {
 }
 
 public final class StoryNotificationHistory {
-    private let knownTimestamps = Atomic<[(PeerId, Int32)]?>(value: nil)
+    private let knownTimestamps = Atomic<[(EnginePeer.Id, Int32)]?>(value: nil)
 
     public init() {}
 
-    public func update(_ items: [EngineStorySubscriptions.Item], accountId: PeerId, minTimestamp: Int32) -> [EnginePeer]? {
+    public func update(_ items: [EngineStorySubscriptions.Item], accountId: EnginePeer.Id, minTimestamp: Int32) -> [EnginePeer]? {
         guard !items.isEmpty else { return knownTimestamps.swap([]) == nil ? nil : [] }
         let current = items.map { ($0.peer.id, $0.lastTimestamp) }
         guard let previous = knownTimestamps.swap(current) else { return nil }
@@ -117,6 +116,6 @@ public struct StoryNotification {
 }
 
 public func storyNotificationPhotos<Photo>(_ notifications: [StoryNotification], screenLocked: Bool,
-                                           load: (Peer) -> Signal<(PeerId, Photo?), NoError>) -> Signal<[(PeerId, Photo?)], NoError> {
-    combineLatest(screenLocked ? [] : notifications.filter { !$0.hideSender }.map { load($0.peer._asPeer()) })
+                                           load: (EnginePeer) -> Signal<(EnginePeer.Id, Photo?), NoError>) -> Signal<[(EnginePeer.Id, Photo?)], NoError> {
+    combineLatest(screenLocked ? [] : notifications.filter { !$0.hideSender }.map { load($0.peer) })
 }

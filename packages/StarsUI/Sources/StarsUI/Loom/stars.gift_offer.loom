@@ -40,6 +40,10 @@ state button = ["enabled": false]
 state pending = nil
 state sending = false
 state canClose = true
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !sending && opened != nil && opened != [amountText, currency, duration]
 
 func minStars() = details.minOfferStars ?? minStarsConfig ?? 125
 func maxStars() = maxStarsConfig ?? 100000
@@ -59,7 +63,7 @@ func validAmount(value) = details != nil && value > 0 && (currency == "TON"
     : value >= minStars() && value <= maxStars())
 
 func buttonFor(value) = [
-    "title": value > 0 ? l10n("StarGift.Offer.SubmitOffer", currencyAmountLabel(currency, value)) : l10n("StarGift.Offer.EnterOffer"),
+    "title": value > 0 ? l10n("Edit.PostSuggestion.Action.Offer", currencyAmountLabel(currency, value)) : l10n("StarGift.Offer.EnterOffer"),
     "enabled": value > 0,
     "loading": sending
 ]
@@ -73,6 +77,7 @@ func giftLabel() = "\(details.giftTitle) #\(details.giftNumber)"
 func currencyLabel() = l10n(currency == "TON" ? "StarGift.Offer.CurrencyTon" : "StarGift.Offer.CurrencyStars")
 
 on appear() {
+    if opened == nil { opened = [amountText, currency, duration] }
     acceptedText = amountText
     button = buttonFor(amount(amountText, currency))
 }
@@ -80,7 +85,7 @@ on appear() {
 on input(id, raw) {
     if id == "amount" {
         let typed = amounts.latinDigits(raw)
-        if validInput(typed, currency) {
+        if !sending && validInput(typed, currency) {
             acceptedText = typed
         }
         amountText = acceptedText
@@ -89,7 +94,7 @@ on input(id, raw) {
 }
 
 on currencyPicked(code) {
-    if code != currency && (code == "XTR" || (code == "TON" && !restrictsTrading)) {
+    if !sending && code != currency && (code == "XTR" || (code == "TON" && !restrictsTrading)) {
         let typed = amountText
         if typed == exchanged.to {
             acceptedText = exchanged.from
@@ -111,7 +116,7 @@ on currencyPicked(code) {
 }
 
 on select(id) {
-    if id == "duration" {
+    if !sending && id == "duration" {
         ui.menu("durationPicked", map(durations(), value => ["id": value, "title": durationLabel(value), "checked": value == duration]))
     }
 }
@@ -121,7 +126,7 @@ on menu(id) {
 }
 
 on durationPicked(value) {
-    if contains(durations(), value) {
+    if !sending && contains(durations(), value) {
         duration = value
     }
 }
@@ -149,7 +154,7 @@ on primary() {
             let message = l10n("StarGift.Offer.ConfirmInfo", offer, details.peerTitle, giftLabel())
             let rows = [["label": l10n("StarGift.Offer.OfferLabel"), "value": currencyAmountValue(currency, value), "currency": currency]]
                 + (fee == nil ? [] : [["label": l10n("StarGift.Offer.MessageFee"), "value": format.number(fee.value), "currency": "XTR"]])
-                + [["label": l10n("StarGift.Offer.ConfirmationDuration"), "value": timerLabel(duration)]]
+                + [["label": l10n("GroupPermission.Duration"), "value": timerLabel(duration)]]
             pending = ["currency": currency, "amount": value, "duration": duration, "fee": fee]
             ui.confirmTable("offerConfirmed", l10n("StarGift.Offer.ConfirmTitle"), message, l10n("StarGift.Offer.PayButton", offer), l10n("Modal.Cancel"), rows)
         }
@@ -197,7 +202,7 @@ Screen {
                 background: currency == "TON" ? color(.listGray, opacity: 0.2) : "clear", radius: 13, height: 26, padH: 20)
                 .id("ton").accessibility(role: "radioButton", value: currency == "TON")
                 .onTap { emit("currencyPicked", "TON") }
-        }.justify(.center).pixelCenter("round").fillWidth()
+        }.justify(.center).pixelCenter("round").fillWidth().busy(sending)
     }
     Spacer().frame(height: 10)
     Header(text: currency == "TON" ? upper(l10n("StarGift.OnchainOffer.GramsToOffer")) : l10n("StarGift.Offer.StarsToOffer")).id("amountHeader")
@@ -207,7 +212,7 @@ Screen {
         Media(currency == "TON" ? "lottie:ton_logo:once" : "lottie:star_currency_new:once")
             .frame(width: 20, height: 20).offset(x: 1, y: 0).accessibility(role: "none")
         ValidatedAmountInput(text: $amountText, placeholder: l10n(currency == "TON" ? "VoiceOver.Common.TonAmount" : "Fragment.Star.AmountPlaceholder"), options: ["transforms": false], invalid: !validAmount(value)).id("amount").placeholderLines(1).fillWidth()
-            .onChange { emit("input", "amount", amountText) }
+            .disabled(sending).onChange { emit("input", "amount", amountText) }
             .onTap { emit("submit", "amount") }
         if estimate != "" {
             Label(text: estimate, role: .callout, tone: .secondary).lineLimit(1).priority(1).id("estimate")
@@ -216,7 +221,7 @@ Screen {
     Footer(text: currency == "TON" ? l10n("StarGift.OnchainOffer.OfferAmountExplanation") + "**" + giftLabel() + "**." : l10n("StarGift.Offer.AmountHelp", giftLabel())).id("amountHelp")
     SectionGap()
     Card {
-        SelectorRow(title: l10n("StarGift.Offer.Duration"), value: durationLabel(duration), id: "duration")
+        SelectorRow(title: l10n("StarGift.Offer.Duration"), value: durationLabel(duration), id: "duration").busy(sending)
     }
     Footer(text: l10n("StarGift.Offer.DurationDescription", details.compactPeerTitle, currencyLabel()))
 }

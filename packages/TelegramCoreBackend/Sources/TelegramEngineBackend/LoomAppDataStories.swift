@@ -5,6 +5,18 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
+extension TelegramEngine {
+    public func refreshedCloseFriends() -> Signal<[EnginePeer.Id], UpdatedRemotePeerError> {
+        let friends = TelegramEngine.EngineData.Item.Contacts.CloseFriends()
+        return data.get(friends) |> castError(UpdatedRemotePeerError.self) |> mapToSignal { [peers, data] current -> Signal<[EnginePeer.Id], UpdatedRemotePeerError> in
+            let references = current.compactMap { PeerReference($0._asPeer()) }
+            guard references.count == current.count else { return .fail(.generic) }
+            return combineLatest(references.map { peers.updatedRemotePeer(peer: $0) })
+            |> mapToSignal { _ in data.get(friends) |> castError(UpdatedRemotePeerError.self) |> map { $0.map(\.id) } }
+        }
+    }
+}
+
 extension LoomAppDataAccountBackend {
     struct StoryEditor { let state: (@escaping (Value) -> Void) -> () -> Void, peers: ([Peer]) -> Void }
     public func storyEditor(state: @escaping (@escaping (Value) -> Void) -> () -> Void, peers: @escaping ([Peer]) -> Void) -> (String, () -> Void) {

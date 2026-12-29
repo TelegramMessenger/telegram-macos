@@ -23,6 +23,7 @@ state community = nil from community.view(communityId)
 state heading = ""
 state canAddChats = false
 state removal = ""
+state collapsing = false
 
 func section(chat) {
     let bot = chat.botHasWebApp != nil
@@ -46,7 +47,9 @@ on change(name) {
 
 on toggle(id) {
     if id == "collapse" && community.title != nil {
+        collapsing = true
         try { await community.setCollapsed(communityId, !community.collapsed) } catch e { emit("communityViewFailed") }
+        collapsing = false
     }
 }
 
@@ -219,7 +222,7 @@ FillScreen(bottom: 0) {
         Spacer().frame(height: 10)
         if community.title != nil {
             Card {
-                SwitchRow(title: l10n("CommunityView.ShowAsOneChat"), on: community.collapsed == true, id: "collapse", controlled: true)
+                SwitchRow(title: l10n("CommunityView.ShowAsOneChat"), on: community.collapsed == true, id: "collapse", controlled: true, pending: collapsing)
             }
             Footer(text: l10n("CommunityView.ShowAsOneChatInfo"))
             if community.admin {

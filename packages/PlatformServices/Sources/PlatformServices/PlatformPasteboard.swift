@@ -83,6 +83,7 @@ public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
 }
 
 public extension PlatformPasteboard {
+    var hasRichText: Bool { availableType(from: [.rtf, .rtfd, .html]) != nil }
     var temporaryDropRoot: URL? { nil }
     func deferredPNG() -> (() -> Data?)? { nil }
     @discardableResult func clearContents() -> Int { declareTypes([]) }

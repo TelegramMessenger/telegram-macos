@@ -227,7 +227,7 @@ final class CanvasTableCommandTests: AppKitTestCase {
         }
 
         let vCell = canvas()
-        let umNoop = UndoManager(); umNoop.groupsByEvent = false; vCell.undoManagerOverride = umNoop
+        let umNoop = undoManager(vCell)
         caret(vCell, row: 0, col: 0); vCell.insertTable(rows: 2, columns: 2)
         XCTAssertEqual(tableCount(vCell), 1); XCTAssertFalse(umNoop.canUndo)
 

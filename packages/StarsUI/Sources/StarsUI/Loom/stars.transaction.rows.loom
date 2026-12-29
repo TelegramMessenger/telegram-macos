@@ -12,7 +12,7 @@ let tableBadgeSize = 11
 
 func plainRow(id, left, right) = ["id": id, "left": left, "right": right]
 func withBadge(row, title, action, payload) = [...row, "badgeText": title, "badgeAction": action, "badgePayload": payload]
-func valueRow(amount) = [...plainRow("value", l10n("Star.Transaction.Value"), groupedTransactionNumber(amount)),
+func valueRow(amount) = [...plainRow("value", l10n("Star.Transaction.Value"), amounts.stars(amount, 0)),
     "icon": "icon.starCurrency", "iconSize": 18, "iconFill": true]
 func peerIcon(m, peer) = peer.id == m.serviceId ? "theme:Icon_StarTransaction_Anonymous" : "peer:" + peer.id
 func peerLink(id) = "peer:" + id
@@ -52,7 +52,7 @@ func messageRow(m) {
 }
 
 func peerRows(m) {
-    let commission = str(m.commission / 10) + "%"
+    let commission = m.commission == nil ? "" : amounts.permille(m.commission)
     let affiliate = m.commission != nil && m.messageCount == nil
     let sale = m.resale && signedComponent(m) > 0
     let reason = m.resale ? [plainRow("reason", l10n("Star.Transaction.Reason"), l10n(sale ? "Star.Transaction.GiftSale" : "Star.Transaction.GiftPurchase"))]
@@ -92,7 +92,7 @@ func genericRows(m) {
     let item = g.generic
     let value = item.price + max(0, g.upgradeStars ?? 0)
     let convert = conversionAmount(m)
-    let sale = convert == nil ? "" : l10n("Star.Transaction.SaleFor_other", convert)
+    let sale = convert == nil ? "" : amounts.groupStars(l10n("Star.Transaction.SaleFor_other", convert), convert)
     return item == nil || g.upgraded ? [] : [withBadge(valueRow(value), sale, sale == "" ? "" : "convertStars", "")]
         + (item.total == nil ? [] : [plainRow("availability", l10n("Star.Transaction.Availability"),
             l10n("Star.Transaction.Availability.OfLeft", groupedTransactionNumber(item.remains), groupedTransactionNumber(item.total)))])

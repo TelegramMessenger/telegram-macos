@@ -1,3 +1,5 @@
+import markdown from "telegram:markdown"
+
 state items = []
 state selected = -1
 state hovered = -1
@@ -11,11 +13,21 @@ on subtitleTitle(m) {
 }
 
 on linkedTitle(m) {
-    items = map(m.parts, run => run.link ? ["text": run.text, "weight": "bold", "color": m.accent] : ["text": run.text, "color": m.ink])
+    items = markdown.bold(map(m.parts, run => run.link ? ["text": run.text, "weight": "bold", "color": m.accent] : ["text": run.text, "color": m.ink]), ["bold": ["weight": "bold"]])
 }
 
 on loadMore(id) {
     emit("menuLoadMore")
+}
+
+on menuPick(index) {
+    let item = items[index]
+    if count(item.items ?? []) > 0 && item.pick == -1 {
+        selected = index
+        after(0) { if items[index] == item { emit("menuOpen", index) } }
+    } else {
+        emit("menuPick", index)
+    }
 }
 
 on menuSlide(pick, value) {

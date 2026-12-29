@@ -13,6 +13,7 @@ import "./chatlist.shared.loom"
 import ui
 import folders
 import numbers from "telegram:counts"
+import markdown from "telegram:markdown"
 
 state folder = ["mode": "join", "name": "", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []]
 state selected = []
@@ -27,6 +28,7 @@ state creating = false
 state linkToDelete = nil
 
 func pendingSelection() = count(filter(folder.peers, p => !p.joined && contains(selected, p.id)))
+func newChats() = count(filter(folder.peers, p => folder.mode == "updates" || !p.joined))
 func folderExists() = folder.localFilterId != nil
 func folderName() = folder.name ?? l10n("ChatList.Filter.AllChats")
 func folderNameSpans() = folder.name == nil ? [["text": folderName()]] : textRuns(folder.name, folder.nameEmoji ?? [])
@@ -39,7 +41,7 @@ func peerStatus(p) = counts[p.id] != nil ? numbers.grouped(l10n(p.isChannel ? "P
 func addChatsText() = pendingSelection() == 0 ? l10n("SharedFolder.Status.AddChats_ZeroValueHolder") :
     l10n("SharedFolder.Status.AddChats_other", pendingSelection(), folderName())
 func description() =
-    folder.mode == "join" ? (folderExists() ? (pendingSelection() == 0 ? l10n("SharedFolder.Status.FullyAdded") : addChatsText()) : l10n("SharedFolder.Status.AddNew")) :
+    folder.mode == "join" ? (folderExists() ? (newChats() == 0 ? l10n("SharedFolder.Status.FullyAdded") : addChatsText()) : l10n("SharedFolder.Status.AddNew")) :
     folder.mode == "updates" ? addChatsText() :
     folder.mode == "remove" ? l10n("SharedFolder.Status.Remove", folderName()) : l10n("SharedFolder.Status.Links")
 
@@ -50,7 +52,7 @@ on appear() {
 
 on refreshButtons() {
     button = ["title": buttonTitle(), "enabled": joining || folder.mode != "join" || count(selected) > 0, "loading": joining]
-    modalTitle = folder.mode == "updates" ? l10n("SharedFolder.Title.AddChats_other", count(selected)) :
+    modalTitle = newChats() > 0 && (folder.mode == "updates" || folder.mode == "join" && folderExists()) ? l10n("SharedFolder.Title.AddChats_other", newChats()) :
         folder.mode == "remove" ? "SharedFolder.Title.RemoveFolder" :
         folder.mode == "links" ? "SharedFolder.Title.ShareFolder" : "SharedFolder.Title.AddFolder"
 }
@@ -119,7 +121,7 @@ on removeConfirmed() {
 on joined(result) {
     ui.done()
     if folder.mode == "join" {
-        let title = l10n("SharedFolder.Tooltip.Added.Title", result.name)
+        let title = replace(markdown.plain(l10n("SharedFolder.Tooltip.Added.Title", "{{name}}")), "{{name}}", result.name)
         if result.joinedCount > 0 {
             ui.toast(l10n("SharedFolder.Tooltip.Added.Text_other", result.joinedCount), title)
         } else {
@@ -197,7 +199,7 @@ component FolderHeading(badge) {
                     TintedRichLabel(spans: folderNameSpans(), font: 14, ink: "accent", weight: "medium").frame(maxWidth: 136)
                     if badge != "" {
                         FolderHeadingAccent(kind: "badge") {
-                            Label(text: badge, role: .calloutStrong, tone: .onAccent).textAlign(.center)
+                            Label(text: badge, role: .calloutStrong, tone: .onAccent).textAlign(.center).id("badge")
                         }
                     }
                 }.pixelCenter("round").frame(height: 36)
@@ -231,7 +233,7 @@ component FolderLinkIcon(name, height) {
 Screen {
     let pending = filter(folder.peers, p => !p.joined)
     let joined = filter(folder.peers, "joined")
-    let badge = count(selected) == 0 ? "" : folder.mode == "join" ? str(count(selected)) : folder.mode == "updates" ? "+" + str(count(selected)) : ""
+    let badge = count(selected) == 0 ? "" : folder.mode == "join" && !folderExists() ? str(count(selected)) : folder.mode == "updates" ? "+" + str(count(selected)) : folder.mode == "join" && pendingSelection() > 0 ? "+" + str(pendingSelection()) : ""
     FolderHeading(badge: badge)
     Label(text: description(), role: .primary, tone: .muted).markdown().textAlign(.center)
         .padding(h: 34, v: 15).fillWidth()

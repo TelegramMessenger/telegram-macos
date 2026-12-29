@@ -1,9 +1,9 @@
+import TelegramCore
 import PlatformServices
 import Foundation
 import FoundationUtils; import TelegramTheme
 import LoomUI
 import TelegramContext
-import Postbox
 import WalletContext
 import AppAnalytics
 import InputDataUI
@@ -130,7 +130,7 @@ private final class WalletPeerBalanceFlight {
 }
 
 @available(macOS 10.15, *)
-public func showWalletPeerBalance(context: any AccountContextProtocol, walletContext: WalletContext, peer: Peer, morphSource: (() -> LoomHost?)? = nil, analyticsContext: AnalyticsContext) {
+public func showWalletPeerBalance(context: any AccountContextProtocol, walletContext: WalletContext, peer: EnginePeer, morphSource: (() -> LoomHost?)? = nil, analyticsContext: AnalyticsContext) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
     guard let base = (context as? LoomUIContextProviding)?.loomUI else { return }
     let card = WalletCardSession(account: context.account)

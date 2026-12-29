@@ -67,6 +67,22 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertTrue(content.runs.contains { $0.embedded && $0.customEmoji })
     }
 
+    func testEqualObjectOccurrencesKeepFirstValueAcrossSpanAndFormatEdges() {
+        final class EqualMarker: NSObject {
+            override func isEqual(_ object: Any?) -> Bool { object is EqualMarker }
+            override var hash: Int { 7 }
+        }
+        let first = EqualMarker(), next = EqualMarker()
+        let spans = LoomCaptionSpans(spans: [Span("ab", font: font, color: ink), Span("cd", font: font, color: blue)], formats: [
+            (NSRange(location: 0, length: 2), .embedded(first)), (NSRange(location: 2, length: 2), .embedded(next)),
+            (NSRange(location: 1, length: 2), .underline),
+        ])
+        let content = LoomCaptionContent(spans)
+        XCTAssertEqual(content.marks.map(\.range), [NSRange(location: 0, length: 4)])
+        XCTAssertTrue(content.marks[0].value as AnyObject === first)
+        XCTAssertEqual(content.runs.map(\.underline), [false, true, true, false])
+    }
+
     func testEqualityComparesValues() {
         func content(_ link: String, _ emoji: Emoji) -> LoomCaptionContent {
             LoomCaptionContent(caption("link x", [("link", .link(link)), ("x", .embedded(emoji))]))
@@ -106,6 +122,20 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertEqual(result.spans.map(\.text), ["see ", "this", " link"])
         XCTAssertEqual(result.spans.map { $0.font == bold }, [false, true, false])
         XCTAssertEqual(result.formats.map(\.range), [NSRange(location: 9, length: 4)])
+    }
+
+    func testEmphasisCrossesSpanEdgesAndRetainsFormatting() {
+        let bold = LoomFont.boldSystemFont(ofSize: 15)
+        let spans = ["a*", "*b*", "*c**"].map { Span($0, font: font, color: ink) }
+        let value = LoomCaptionSpans(spans: spans, formats: [
+            (NSRange(location: 3, length: 1), .underline),
+            (NSRange(location: 1, length: 2), .strikethrough),
+            (NSRange(location: 6, length: 1), .underline),
+        ])
+        let result = LoomCaptionSpans.emphasized(value, font: bold)
+        XCTAssertEqual(result.spans.map(\.text), ["a", "b", "c"])
+        XCTAssertEqual(result.spans.map { $0.font == bold }, [false, true, false])
+        XCTAssertEqual(result.formats.map(\.range), [NSRange(location: 1, length: 1), NSRange(location: 2, length: 1)])
     }
 
     func testLongQuoteFoldsAndOpens() {

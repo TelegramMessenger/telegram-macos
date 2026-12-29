@@ -5,6 +5,18 @@ test "caption validation follows the current account limit" {
     expect(captionFits(captionLimit()))
 }
 
+test "A repost with a caption over the limit keeps the window and says how long a caption can be" {
+    scenario("choosing")
+    set(mode: "share", limits: ["current": ["storyCaptionLength": 5]], caption: "too long")
+    handle("send")
+    expectCall("ui.info", args: ["Story captions can be up to 5 characters."], count: 1)
+    expectCall("stories.post", count: 0)
+    expect(state("pending") == "" && state("caption") == "too long")
+    set(caption: "short")
+    handle("send")
+    expectCall("stories.post", count: 1)
+}
+
 test "A posting identity check blocks a second menu" {
     scenario("pending")
     handle("open", args: ["sender"])
@@ -39,12 +51,12 @@ test "Saving close friends waits in their row and keeps the audience" {
 test "the sender menu lists the current identity first with its ring, cut titles and member counts" {
     set(mode: "create", ready: true, privacy: ["selected": "everyone", "sendAs": "chan", "screenshots": true, "pin": true], account: ["self": "me", "senders": [
         ["id": "me", "title": "Personal account", "avatar": "me", "kind": "user"],
-        ["id": "chan", "title": "A channel with a very long title", "avatar": "chan", "kind": "channel", "subscribers": 3],
+        ["id": "chan", "title": "A channel with a very long title", "avatar": "chan", "kind": "channel", "subscribers": 12345],
         ["id": "grp", "title": "Group", "avatar": "grp", "kind": "group"]]])
     expect(count(senderMenu()) == 4 && senderMenu()[0].enabled == false)
     expect(senderMenu()[1].id == "chan" && senderMenu()[1].ring && senderMenu()[1].title == "A channel with a ...")
     expect(senderMenu()[2].id == "me" && !senderMenu()[2].ring && senderMenu()[3].id == "grp")
-    expect(senderMenu()[3].status == "group" && senderMenu()[2].status == "personal account" && senderMenu()[1].status == "3 subscribers")
+    expect(senderMenu()[3].status == "group" && senderMenu()[2].status == "personal account" && senderMenu()[1].status == "12,345 subscribers")
 }
 
 test "the sender row describes the channel or account that posts the story" {
@@ -147,4 +159,28 @@ test "An audience changed on another device is shown instead of the own one, and
     expect(state("button").enabled)
     expectCall("ui.info", args: ["The audience of this story was changed on another device, so your changes were not saved. Review it and try again."], count: 1)
     expectCall("ui.done", count: 0)
+}
+
+test "The picker applies only its changes to the latest Close Friends" {
+    scenario("audience")
+    handle("editAudience", args: ["friends"])
+    handle("peoplePicked", args: [["alice", "bob"]])
+    expectCall("stories.saveAudience", args: ["friends", ["chris", "bob"]], count: 1)
+}
+
+test "Unchanged selections need no replacement after a remote change" {
+    scenario("audience")
+    handle("editAudience", args: ["friends"])
+    set(account: ["friends": [["id": "chris"]], "hidden": [:]])
+    handle("peoplePicked", args: [["alice"]])
+    expectCall("stories.friendsAudience", count: 1)
+    expectCall("stories.saveAudience", count: 0)
+}
+
+test "A removal uses the membership shown when the picker opened" {
+    scenario("audience")
+    set(account: ["friends": [["id": "chris"]], "hidden": [:]])
+    handle("editAudience", args: ["friends"])
+    handle("peoplePicked", args: [["bob"]])
+    expectCall("stories.saveAudience", args: ["friends", ["bob"]], count: 1)
 }

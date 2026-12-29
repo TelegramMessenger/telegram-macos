@@ -13,6 +13,7 @@ import ui
 
 state focus = ""
 state busy = ""
+state pendingReveal = ""
 let groupedDevices = accountInfoLayout == 1
 state data = ["loading": true, "sessions": [], "deviceModel": nil, "ttlDays": 0, "monochrome": false] from sessions.list()
 state now = 0 from time.now(60000, hasOtherSessions())
@@ -37,7 +38,7 @@ func ttlText(days) =
     days >= 1 ? l10nPlural("Timer.Days", days) :
     l10nPlural("Timer.Seconds", days * 86400)
 
-on appear() { if focus != "" { ui.reveal(focus) } }
+on appeared() { if focus != "" { ui.reveal(focus); if !isLoaded() { pendingReveal = focus } } }
 
 func stopTitleTimer() { if titleTimer != nil { titleTimer.cancel(); titleTimer = nil } }
 
@@ -54,6 +55,7 @@ on change(name) {
     if name == "data" {
         let cur = currentSession()
         applyTitleTarget(cur == nil ? nil : currentTitle(cur))
+        if pendingReveal != "" && isLoaded() { ui.reveal(pendingReveal); pendingReveal = "" }
     }
 }
 

@@ -1,7 +1,6 @@
 import InAppSettings
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -16,24 +15,27 @@ final class NewsRowImages: LoomLayeredImageSource {
 
     struct Spec {
         let account: Account
-        let message: Message
-        let media: Media
+        let message: EngineMessage
+        let media: EngineMedia
         let square: CGSize
         var fits = false
 
         var isProtected: Bool {
-            message.isCopyProtected() || message.paidContent != nil
+            let source = message._asMessage()
+            return source.isCopyProtected() || source.paidContent != nil
         }
 
-        var dimensions: CGSize {
-            if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
-                return largest.dimensions.size
+        var reference: MessageReference { MessageReference(message._asMessage()) }
+
+        static func dimensions(of media: EngineMedia) -> CGSize? {
+            switch media {
+            case let .image(image): return largestImageRepresentation(image.representations)?.dimensions.size
+            case let .file(file): return file.dimensions?.size
+            default: return nil
             }
-            if let file = media as? TelegramMediaFile, let value = file.dimensions {
-                return value.size
-            }
-            return CGSize(width: 100, height: 100)
         }
+
+        var dimensions: CGSize { Self.dimensions(of: media) ?? CGSize(width: 100, height: 100) }
 
         private var wholePictureSize: CGSize? {
             guard let size = NewsPictureGeometry.drawingSize(dimensions: dimensions, square: square),
@@ -52,12 +54,12 @@ final class NewsRowImages: LoomLayeredImageSource {
         }
 
         var duration: String {
-            guard let file = media as? TelegramMediaFile, !file.isAnimated, let duration = file.duration, duration > 0 else { return "" }
+            guard case let .file(file) = media, !file.isAnimated, let duration = file.duration, duration > 0 else { return "" }
             return stringForDuration(Int32(duration.wholeSeconds))
         }
 
         var mediaKind: String {
-            if let file = media as? TelegramMediaFile, file.isVideo {
+            if case let .file(file) = media, file.isVideo {
                 return file.isAnimated ? "gif" : "video"
             }
             return "photo"
@@ -75,17 +77,17 @@ final class NewsRowImages: LoomLayeredImageSource {
     }
 
     private final class PrefixFetch {
-        let message: Message
+        let message: EngineMessage
         let start: () -> Signal<Never, NoError>
         var disposable: Disposable?
 
-        init(message: Message, start: @escaping () -> Signal<Never, NoError>) {
+        init(message: EngineMessage, start: @escaping () -> Signal<Never, NoError>) {
             self.message = message
             self.start = start
         }
     }
 
-    static func image(account: Account, message: Message, media: Media, size: CGSize, fits: Bool = false) -> (name: String, spec: Spec) {
+    static func image(account: Account, message: EngineMessage, media: EngineMedia, size: CGSize, fits: Bool = false) -> (name: String, spec: Spec) {
         let identity = "\(message.id.peerId.toInt64())_\(message.id.id)_\(media.id?.id ?? 0)"
         let name = "\(prefix)\(identity)/\(Double(size.width))x\(Double(size.height))"
         return (name, Spec(account: account, message: message, media: media, square: size, fits: fits))
@@ -248,7 +250,7 @@ final class NewsRowImages: LoomLayeredImageSource {
             update(nil, false)
             return nil
         }
-        let media = spec.media
+        let media = spec.media._asMedia()
         let (drawing, sharp, arguments) = Self.renderParameters(spec)
         var cached: TransformImageResult?
         _ = cachedMedia(media: media, arguments: arguments, scale: scale, positionFlags: nil).start(next: { cached = $0 })
@@ -275,18 +277,18 @@ final class NewsRowImages: LoomLayeredImageSource {
         }
         let signal: Signal<ImageDataTransformation, NoError>
         if let image = media as? TelegramMediaImage {
-            let reference = ImageMediaReference.message(message: MessageReference(spec.message), media: image)
+            let reference = ImageMediaReference.message(message: spec.reference, media: image)
             if sharp {
                 signal = photo(reference)
             } else {
                 signal = mediaGridMessagePhoto(account: spec.account, imageReference: reference, scale: scale, autoFetchFullSize: true)
             }
         } else if let file = media as? TelegramMediaFile {
-            let reference = FileMediaReference.message(message: MessageReference(spec.message), media: file)
+            let reference = FileMediaReference.message(message: spec.reference, media: file)
             route = file.videoCover != nil ? "cover" : "frame"
             if file.videoCover == nil, file.isVideo, !file.previewRepresentations.isEmpty {
                 route = "poster"
-                signal = photo(.message(message: MessageReference(spec.message), media: Self.poster(file)))
+                signal = photo(.message(message: spec.reference, media: Self.poster(file)))
             } else if sharp {
                 signal = chatMessageVideo(account: spec.account, fileReference: reference, scale: scale, autoFetchFullSize: true)
             } else {
@@ -349,7 +351,7 @@ final class NewsRowImages: LoomLayeredImageSource {
         if downloadSettingsAccount != account.id {
             downloadSettingsAccount = account.id
             downloadSettings = nil
-            downloadSettingsDisposable.set((automaticDownloadSettings(postbox: account.postbox) |> deliverOnMainQueue).startStrict(next: { [weak self] settings in
+            downloadSettingsDisposable.set((automaticDownloadSettings(engine: TelegramEngine(account: account)) |> deliverOnMainQueue).startStrict(next: { [weak self] settings in
                 self?.downloadSettings = settings
                 self?.pumpPrefixes()
             }))
@@ -372,7 +374,7 @@ final class NewsRowImages: LoomLayeredImageSource {
     private func pumpPrefixes() {
         guard let settings = downloadSettings else { return }
         while prefixActive.count < Self.prefixLimit, let next = prefixPending.popLast() {
-            guard settings.isDownloable(next.message) else {
+            guard settings.isDownloable(next.message._asMessage()) else {
                 NewsFeedTrace.log("video thumb prefix skipped by auto-download settings")
                 continue
             }
@@ -473,7 +475,7 @@ final class NewsRowImages: LoomLayeredImageSource {
             return LoomImageRequest(cancel: forget)
         }
         var sharp: TransformImageResult?
-        _ = cachedMedia(media: spec.media, arguments: Self.renderParameters(spec).arguments, scale: scale, positionFlags: nil).start(next: { sharp = $0 })
+        _ = cachedMedia(media: spec.media._asMedia(), arguments: Self.renderParameters(spec).arguments, scale: scale, positionFlags: nil).start(next: { sharp = $0 })
         if let image = sharp?.image {
             deriveBlur(base, image: image)
             return LoomImageRequest(cancel: forget)
@@ -485,10 +487,10 @@ final class NewsRowImages: LoomLayeredImageSource {
         }
         let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 0), imageSize: small, boundingSize: small, scale: 1, someObject: 2)
         let signal: Signal<ImageDataTransformation, NoError>
-        if let image = spec.media as? TelegramMediaImage {
-            signal = mediaGridMessagePhoto(account: spec.account, imageReference: .message(message: MessageReference(spec.message), media: image), scale: 1, autoFetchFullSize: false, drawsPlaceholder: false)
-        } else if let file = spec.media as? TelegramMediaFile {
-            signal = mediaGridMessageVideo(account: spec.account, fileReference: .message(message: MessageReference(spec.message), media: file), scale: 1, autoFetchFullSize: false)
+        if case let .image(image) = spec.media {
+            signal = mediaGridMessagePhoto(account: spec.account, imageReference: .message(message: spec.reference, media: image), scale: 1, autoFetchFullSize: false, drawsPlaceholder: false)
+        } else if case let .file(file) = spec.media {
+            signal = mediaGridMessageVideo(account: spec.account, fileReference: .message(message: spec.reference, media: file), scale: 1, autoFetchFullSize: false)
                 |> filter { $0.data.fullSizeData != nil || $0.data.thumbnailData != nil }
         } else {
             return LoomImageRequest(cancel: forget)

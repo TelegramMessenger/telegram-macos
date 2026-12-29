@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramContext
 
@@ -24,16 +23,16 @@ public struct ReadTimeSlice: Equatable {
 public final class MessageReadMetricsManager {
 
     public struct VisibleMessageInfo {
-        public let messageId: MessageId
+        public let messageId: EngineMessage.Id
         public let itemHeight: CGFloat
         public let visibleRect: NSRect
         public let viewportHeight: CGFloat
         let visibleRanges: [Range<CGFloat>]?
-        public init(messageId: MessageId, itemHeight: CGFloat, visibleRect: NSRect, viewportHeight: CGFloat) {
+        public init(messageId: EngineMessage.Id, itemHeight: CGFloat, visibleRect: NSRect, viewportHeight: CGFloat) {
             self.init(messageId: messageId, itemHeight: itemHeight, visibleRect: visibleRect, viewportHeight: viewportHeight, visibleRanges: nil)
         }
 
-        init(messageId: MessageId, itemHeight: CGFloat, visibleRect: NSRect, viewportHeight: CGFloat, visibleRanges: [Range<CGFloat>]?) {
+        init(messageId: EngineMessage.Id, itemHeight: CGFloat, visibleRect: NSRect, viewportHeight: CGFloat, visibleRanges: [Range<CGFloat>]?) {
             self.messageId = messageId
             self.itemHeight = itemHeight
             self.visibleRect = visibleRect
@@ -44,7 +43,7 @@ public final class MessageReadMetricsManager {
 
     private struct MessageTrackingState {
         public let viewId: Int64
-        public let messageId: MessageId
+        public let messageId: EngineMessage.Id
         public var startTime: TimeInterval
         public var accumulatedTimeMs: Int
         public var accumulatedActiveTimeMs: Int
@@ -61,11 +60,11 @@ public final class MessageReadMetricsManager {
     }
 
     private let context: any AccountContextProtocol
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
 
-    private var trackingStates: [MessageId: MessageTrackingState] = [:]
+    private var trackingStates: [EngineMessage.Id: MessageTrackingState] = [:]
     private var pendingMetrics: [TelegramMessageReadMetric] = []
-    public var attribution: (MessageId) -> EngineFeedAttribution? = { _ in nil }
+    public var attribution: (EngineMessage.Id) -> EngineFeedAttribution? = { _ in nil }
     public var surface: EngineFeedSurface?
 
     private var batchTimer: SwiftSignalKit.Timer?
@@ -76,7 +75,7 @@ public final class MessageReadMetricsManager {
     private let userActivityTimeout: TimeInterval = 15.0
     private var isGloballyPaused: Bool = false
 
-    public init(context: any AccountContextProtocol, peerId: PeerId) {
+    public init(context: any AccountContextProtocol, peerId: EnginePeer.Id) {
         self.context = context
         self.peerId = peerId
     }
@@ -209,7 +208,7 @@ public final class MessageReadMetricsManager {
         timer.start()
     }
 
-    private func confirmTracking(messageId: MessageId) {
+    private func confirmTracking(messageId: EngineMessage.Id) {
         guard var state = trackingStates[messageId], !state.confirmed else { return }
         let now = Date.timeIntervalSinceReferenceDate
         state.confirmed = true
@@ -220,7 +219,7 @@ public final class MessageReadMetricsManager {
         scheduleFinalizeTimer()
     }
 
-    private func startEndGrace(for messageId: MessageId) {
+    private func startEndGrace(for messageId: EngineMessage.Id) {
         guard var state = trackingStates[messageId] else { return }
         if !state.confirmed {
             state.startGraceTimer?.invalidate()
@@ -236,7 +235,7 @@ public final class MessageReadMetricsManager {
         timer.start()
     }
 
-    private func finalizeTracking(messageId: MessageId) {
+    private func finalizeTracking(messageId: EngineMessage.Id) {
         guard var state = trackingStates[messageId] else { return }
         state.startGraceTimer?.invalidate()
         state.endGraceTimer?.invalidate()

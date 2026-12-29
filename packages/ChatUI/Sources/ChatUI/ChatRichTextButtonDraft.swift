@@ -1,18 +1,17 @@
 import LoomCore
-import Postbox
 import TelegramCore
 import RichTextEditorCore
 
 struct ChatRichTextButtonDraft: Equatable {
     let action: ButtonAction
 
-    var profileId: PeerId? {
+    var profileId: EnginePeer.Id? {
         guard case let .userProfile(raw) = action, raw > 0 else { return nil }
         let bits = UInt64(raw)
         guard (bits >> 32) & 7 == 0 else { return nil }
         let userId = Int64(((bits >> 35) << 32) | (bits & 0xffffffff))
         guard userId > 0, userId < (1 << 52) else { return nil }
-        let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(userId))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(userId))
         return id.toInt64() == raw ? id : nil
     }
 

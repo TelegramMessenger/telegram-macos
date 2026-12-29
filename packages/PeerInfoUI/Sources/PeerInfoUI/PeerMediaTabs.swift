@@ -12,7 +12,8 @@ import TelegramLinks
 typealias PeerMediaTabAvailability = PeerMediaTabEntry<PeerMediaCollectionMode>
 
 func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: @autoclosure () -> StoryListContext, archiveStoryListContext: StoryListContext?, tagsList: [PeerMediaCollectionMode]) -> Signal<[PeerMediaTabAvailability], NoError> {
-    let engine = context.engine, peerView = engine.loomProfileView(peerId: peerId)
+    let engine = context.engine, cachedDataId: Signal<PeerId, NoError> = peerId.namespace == Namespaces.Peer.SecretChat ? engine.data.subscribe(EngineItem.Peer.MainPeer(id: peerId)) |> map { $0?.id ?? peerId } |> distinctUntilChanged : .single(peerId)
+    let peerView = cachedDataId |> map { engine.data.subscribe(EngineItem.Peer.MainPeer(id: peerId), EngineItem.Peer.CachedData(id: $0)) } |> switchToLatest
     let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
     let plan = owner.queryPlan(hasLoom: hasLoom, hasCommonGroupsPage: hasCommonGroupsPage, opensWithoutHistory: opensWithoutHistory)
     func absent(_ mode: PeerMediaCollectionMode) -> Signal<PeerMediaTabAvailability, NoError> {
@@ -29,22 +30,21 @@ func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId,
         engine.hasMediaHistory(location: location, tag: tag) |> map { exists, loading in (mode, exists, exists || !loading) }
     }
 
-    let gifts: Signal<(tab: PeerMediaTabAvailability, channel: Bool), NoError> = plan.needsGifts ? peerView |> map { view in
-        let user = view.cachedData as? CachedUserData
-        let channel = view.cachedData as? CachedChannelData
+    let gifts: Signal<(tab: PeerMediaTabAvailability, channel: Bool), NoError> = plan.needsGifts ? peerView |> map { peer, cachedData in
+        let user = cachedData as? CachedUserData
+        let channel = cachedData as? CachedChannelData
         let exists = (user?.starGiftsCount ?? channel?.starGiftsCount ?? 0) > 0 && channel?.isNotAccessible != true
-        return ((.gifts, exists, true), peerViewMainPeer(view)?.isChannel == true)
+        return ((.gifts, exists, true), peer?._asPeer().isChannel == true)
     } : .single(((.gifts, false, true), false))
-    let members = plan.needsMembers ? watch(.members, peerView) { view in
-        if view.cachedData is CachedGroupData { return true }
-        guard let data = view.cachedData as? CachedChannelData, let peer = peerViewMainPeer(view),
-              peer.isSupergroup || peer.isGigagroup, !peer.isMonoForum else { return false }
+    let members = plan.needsMembers ? watch(.members, peerView) { peer, cachedData in
+        if cachedData is CachedGroupData { return true }
+        guard let data = cachedData as? CachedChannelData, let peer = peer?._asPeer(), peer.isSupergroup || peer.isGigagroup, !peer.isMonoForum else { return false }
         return !data.isNotAccessible
     } : absent(.members)
     let commonGroups: Signal<PeerMediaTabAvailability, NoError>
     if plan.needsCommonGroups {
         commonGroups = combineLatest(peerView, visibleCommonGroupsCount(context: context, peerId: peerId)) |> map { view, visibleCount in
-            let data = view.cachedData as? CachedUserData
+            let data = view.1 as? CachedUserData
             return (.commonGroups, data.map { (visibleCount ?? $0.commonGroupCount) > 0 } ?? false, true)
         }
     } else {

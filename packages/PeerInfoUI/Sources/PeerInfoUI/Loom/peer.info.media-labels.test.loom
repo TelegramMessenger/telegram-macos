@@ -4,3 +4,8 @@ test "Profile rows count in the words the language already has" {
     expect(profileMediaLabel(1, 5, false) == "5 файлов" && profileMediaLabel(4, 5, false) == "5 голосовых сообщений")
     expect(profileMediaLabel(5, 5, false) == "5 GIF" && profileMediaLabel(6, 5, false) == "5 общих групп")
 }
+
+test "Profile rows count photos and videos without the bold marks of a translation" {
+    scenario("arabic")
+    expect(profileMediaLabel(10, 5, false) == "5 صورة" && profileMediaLabel(11, 5, false) == "5 مقطع مرئي")
+}

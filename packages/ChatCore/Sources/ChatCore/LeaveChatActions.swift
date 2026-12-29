@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices
 import TelegramScreenBackend
@@ -12,7 +11,7 @@ import InputDataUI
 import LockdownDialogs
 import LoomCore
 
-public func removeChatInteractively<Context: AccountContextProtocol>(context: Context, peerId:PeerId, threadId: Int64? = nil, deleteGroup: Bool = false, forceRemoveGlobally: Bool = false, offerDeleteForAll: Bool = false) -> Signal<Bool, NoError> {
+public func removeChatInteractively<Context: AccountContextProtocol>(context: Context, peerId:EnginePeer.Id, threadId: Int64? = nil, deleteGroup: Bool = false, forceRemoveGlobally: Bool = false, offerDeleteForAll: Bool = false) -> Signal<Bool, NoError> {
     return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId))
         |> deliverOnMainQueue
         |> mapToSignal { mainPeer -> Signal<Bool, NoError> in
@@ -31,7 +30,7 @@ public func removeChatInteractively<Context: AccountContextProtocol>(context: Co
     }
 }
 
-private func canDeletePeerGloballyAsCreator(_ peer: Peer) -> Bool {
+private func canDeletePeerGloballyAsCreator(_ peer: EngineRawPeer) -> Bool {
     if let channel = peer as? TelegramChannel {
         return !channel.isMonoForum && channel.flags.contains(.isCreator) && channel.addressName == nil
     }
@@ -52,15 +51,12 @@ private func leaveGroupAsOwner<Context: AccountContextProtocol>(context: Context
     return combineLatest(context.engine.peers.getFutureCreatorAfterLeave(peerId: peerId), adminsSignal |> take(1))
         |> deliverOnMainQueue
         |> mapToSignal { futureCreator, admins -> Signal<Bool, NoError> in
-            if let futureCreator = futureCreator, let myPeer = context.myPeer {
-                let hasOtherAdmins = admins.contains { participant in
-                    if case .creator = participant.participant { return false }
-                    return participant.peer.id != context.peerId
-                }
-                return showOwnerLeaveGroupModal(context: context, peer: channel, myPeer: myPeer, futureCreator: futureCreator._asPeer(), hasOtherAdmins: hasOtherAdmins)
-            } else {
-                return fallback()
+            guard let futureCreator, let myPeer = context.myPeer else { return fallback() }
+            let hasOtherAdmins = admins.contains { participant in
+                if case .creator = participant.participant { return false }
+                return participant.peer.id != context.peerId
             }
+            return showOwnerLeaveGroupModal(context: context, peer: channel, myPeer: EnginePeer(myPeer), futureCreator: futureCreator, hasOtherAdmins: hasOtherAdmins)
         }
 }
 
@@ -70,7 +66,7 @@ private func leaveSpec(_ handler: String, _ facts: [String: Value]) -> LoomRecor
     leaveDocument.record(handler, facts)
 }
 
-private func leavePeerKind(_ peer: Peer, peerId: PeerId) -> String {
+private func leavePeerKind(_ peer: EngineRawPeer, peerId: EnginePeer.Id) -> String {
     if let channel = peer as? TelegramChannel {
         if case .broadcast = channel.info { return "broadcast" }
         return "megagroup"
@@ -79,43 +75,30 @@ private func leavePeerKind(_ peer: Peer, peerId: PeerId) -> String {
     return peerId.namespace == Namespaces.Peer.SecretChat ? "secret" : "user"
 }
 
-private func showDeleteForAllDialog<Context: AccountContextProtocol>(context: Context, peer: Peer, peerId: PeerId) -> Signal<Bool, NoError> {
+private func showDeleteForAllDialog<Context: AccountContextProtocol>(context: Context, peer: EngineRawPeer, peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
     let spec = leaveSpec("deleteForAll", ["kind": .string(leavePeerKind(peer, peerId: peerId)), "title": .string(peer.displayTitle)])
     return chatAsk(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, option: spec?["option"]?.asString, destructive: true, in: context)
         |> mapToSignal { answer -> Signal<Bool, NoError> in
-            guard answer.ok else {
-                return .single(false)
+            guard answer.ok else { return .single(false) }
+            let remove = { removeConfirmedChat(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: answer.checked) }
+            if !answer.checked, let channel = peer as? TelegramChannel, case .group = channel.info {
+                return leaveGroupAsOwner(context: context, channel: channel, fallback: remove)
             }
-            if answer.checked {
-                return removeConfirmedChat(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: true)
-            }
-            if let channel = peer as? TelegramChannel, case .group = channel.info {
-                return leaveGroupAsOwner(context: context, channel: channel, fallback: {
-                    return removeConfirmedChat(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: false)
-                })
-            }
-            return removeConfirmedChat(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: false)
+            return remove()
         }
 }
 
-private func removeConfirmedChat(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, deleteGloballyIfPossible: Bool) -> Signal<Bool, NoError> {
-    return context.globalPeerHandler.get()
-        |> take(1)
-        |> deliverOnMainQueue
-        |> mapToSignal { location -> Signal<Bool, NoError> in
-            let spec = leaveSpec("confirmDelete", ["name": .string(peer.compactDisplayTitle)])
-            return confirmLockdownDestructiveActionSignal(for: context.window, title: spec?["title"]?.asString ?? "", information: spec?["info"]?.asString ?? "", action: spec?["action"]?.asString ?? "") |> map { confirmed in
-                guard confirmed else { return false }
-                scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
-                if location?.peerId == peerId {
-                    context.bindings.rootNavigation().close()
-                }
-                return true
-            }
-        }
+private func removeConfirmedChat(context: any AccountContextProtocol, peer: EngineRawPeer, peerId: EnginePeer.Id, deleteGloballyIfPossible: Bool) -> Signal<Bool, NoError> {
+    let spec = leaveSpec("confirmDelete", ["name": .string(peer.compactDisplayTitle)])
+    return confirmLockdownDestructiveActionSignal(for: context.window, title: spec?["title"]?.asString ?? "", information: spec?["info"]?.asString ?? "", action: spec?["action"]?.asString ?? "") |> map { confirmed in
+        guard confirmed else { return false }
+        scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
+        if context.openChatLocation?.peerId == peerId { context.bindings.rootNavigation().close() }
+        return true
+    }
 }
 
-private func scheduleChatRemoval(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, deleteGloballyIfPossible: Bool, blockBot: Bool = false) {
+private func scheduleChatRemoval(context: any AccountContextProtocol, peer: EngineRawPeer, peerId: EnginePeer.Id, deleteGloballyIfPossible: Bool, blockBot: Bool = false) {
     let text = pendingChatRemovalText(peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
     PendingChatRemovals.get(context).schedule(peerId: peerId, text: text, clear: peerId.namespace != Namespaces.Peer.CloudUser ? nil : {
         context.engine.messages.clearHistoryInteractively(peerId: peerId, threadId: nil, type: deleteGloballyIfPossible ? .forEveryone : .forLocalPeer)
@@ -125,7 +108,7 @@ private func scheduleChatRemoval(context: any AccountContextProtocol, peer: Peer
     })
 }
 
-private func pendingChatRemovalText(peer: Peer, peerId: PeerId, deleteGloballyIfPossible: Bool) -> String {
+private func pendingChatRemovalText(peer: EngineRawPeer, peerId: EnginePeer.Id, deleteGloballyIfPossible: Bool) -> String {
     leaveDocument.text("removed", [
         "kind": .string(leavePeerKind(peer, peerId: peerId)),
         "monoforum": .bool((peer as? TelegramChannel)?.isMonoForum == true),
@@ -134,55 +117,33 @@ private func pendingChatRemovalText(peer: Peer, peerId: PeerId, deleteGloballyIf
     ])
 }
 
-private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: Context, peer: TelegramChannel, myPeer: Peer, futureCreator: Peer, hasOtherAdmins: Bool) -> Signal<Bool, NoError> {
-    let spec = leaveSpec("ownerLeave", ["title": .string(peer.title), "heir": .string(futureCreator.displayTitle), "hasOtherAdmins": .bool(hasOtherAdmins)])
+private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: Context, peer: TelegramChannel, myPeer: EnginePeer, futureCreator: EnginePeer, hasOtherAdmins: Bool) -> Signal<Bool, NoError> {
+    let spec = leaveSpec("ownerLeave", ["title": .string(peer.title), "heir": .string(futureCreator._asPeer().displayTitle), "hasOtherAdmins": .bool(hasOtherAdmins)])
     let selectTitle = spec?["option"]?.asString ?? ""
 
     let transfer = ModalAlertData.Header.OwnershipTransferPeers(context: context, from: myPeer, to: futureCreator)
-    let question: Signal<ConfirmResult?, NoError> = Signal { subscriber in
-        LoomAppUI.ask(spec?["text"]?.asString ?? "", title: spec?["title"]?.asString, ok: spec?["ok"]?.asString, option: selectTitle, destructive: true, transfer: transfer, for: context.window) { answer in
-            if !answer.dismissed {
-                subscriber.putNext(answer.ok ? (answer.checked ? .thrid : .basic) : nil)
-            }
-            subscriber.putCompletion()
-        }
-        return EmptyDisposable
-    }
-
-    return question
-        |> mapToSignal { result -> Signal<Bool, NoError> in
-            switch result {
-            case .thrid:
-                let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
-                return LoomPeerPicker.present(window: context.window, context: context, title: selectTitle, status: peer.title, source: .channelOwner(peerId: peer.id, manager: context.peerChannelMemberCategoriesContextsManager, participants: participants), limit: 1)
-                    |> deliverOnMainQueue
-                    |> mapToSignal { selected -> Signal<Bool, NoError> in
-                        guard let selectedPeerId = selected.first else {
-                            return .single(false)
-                        }
-
-                        if hasOtherAdmins {
-                            return transferOwnership(context: context, peerId: peer.id, memberId: selectedPeerId, isGroup: true)
-                        } else {
-                            var native: [String: Any] = ["peerId": peer.id, "adminId": selectedPeerId]
-                            if let participant = participants.with({ $0[selectedPeerId]?.participant }) {
-                                native["initialParticipant"] = participant
-                            }
-                            if let controller = LoomScreens.modal("channel.admin", context: context, native: native) {
-                                LoomScreens.present(controller, for: context.window)
-                            }
-                            return .single(false)
-                        }
-                    }
-            case .basic:
-                return removeConfirmedChat(context: context, peer: peer, peerId: peer.id, deleteGloballyIfPossible: false)
-            case .none:
+    let question = chatAsk(spec?["text"]?.asString ?? "", title: spec?["title"]?.asString, ok: spec?["ok"]?.asString, option: selectTitle, destructive: true, transfer: transfer, in: context)
+    return question |> filter { !$0.dismissed } |> mapToSignal { answer -> Signal<Bool, NoError> in
+        guard answer.ok else { return .single(false) }
+        guard answer.checked else { return removeConfirmedChat(context: context, peer: peer, peerId: peer.id, deleteGloballyIfPossible: false) }
+        let participants = Atomic<[EnginePeer.Id: RenderedChannelParticipant]>(value: [:])
+        let source = PeerPickerSource.channelOwner(peerId: peer.id, manager: context.peerChannelMemberCategoriesContextsManager, participants: participants)
+        return LoomPeerPicker.present(window: context.window, context: context, title: selectTitle, status: peer.title, source: source, limit: 1)
+            |> deliverOnMainQueue
+            |> mapToSignal { selected -> Signal<Bool, NoError> in
+                guard let member = selected.first else { return .single(false) }
+                if hasOtherAdmins { return transferOwnership(context: context, peerId: peer.id, memberId: member, isGroup: true) }
+                var native: [String: Any] = ["peerId": peer.id, "adminId": member]
+                if let participant = participants.with({ $0[member]?.participant }) { native["initialParticipant"] = participant }
+                if let controller = LoomScreens.modal("channel.admin", context: context, native: native) {
+                    LoomScreens.present(controller, for: context.window)
+                }
                 return .single(false)
             }
-        }
+    }
 }
 
-private func transferOwnership<Context: AccountContextProtocol>(context: Context, peerId: PeerId, memberId: PeerId, isGroup: Bool) -> Signal<Bool, NoError> {
+private func transferOwnership<Context: AccountContextProtocol>(context: Context, peerId: EnginePeer.Id, memberId: EnginePeer.Id, isGroup: Bool) -> Signal<Bool, NoError> {
     return combineLatest(context.engine.loadedChatPeer(peerId), context.engine.loadedChatPeer(memberId))
         |> take(1)
         |> deliverOnMainQueue
@@ -236,7 +197,7 @@ private func ownershipTransferErrorSpec(_ error: ChatOwnershipTransferError, isG
     return leaveSpec("transferError", ["error": .string(String(name)), "group": .bool(isGroup)])
 }
 
-private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, threadId: Int64?, deleteGroup: Bool, forceRemoveGlobally: Bool) -> Signal<Bool, NoError> {
+private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: EngineRawPeer, peerId: EnginePeer.Id, threadId: Int64?, deleteGroup: Bool, forceRemoveGlobally: Bool) -> Signal<Bool, NoError> {
     let revokesForBoth = peerId.namespace == Namespaces.Peer.CloudUser && peerId != context.account.peerId && !peer.isBot
         && context.limitConfiguration.maxMessageRevokeIntervalInPrivateChats == LimitsConfiguration.timeIntervalForever
     let spec = leaveSpec("standardLeave", [
@@ -253,9 +214,7 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
     ])
 
     let verify = chatAsk(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, option: spec?["option"]?.asString, destructive: true, in: context) |> filter { $0.ok }
-
-
-    return combineLatest(verify, context.globalPeerHandler.get() |> take(1)) |> deliverOnMainQueue |> mapToSignal { result, location -> Signal<Bool, NoError> in
+    return verify |> deliverOnMainQueue |> mapToSignal { result -> Signal<Bool, NoError> in
         return confirmLockdownDestructiveActionSignal(for: context.window, title: spec?["lockTitle"]?.asString ?? "", information: spec?["lockInfo"]?.asString ?? "", action: spec?["lockTitle"]?.asString ?? "") |> map { confirmed in
             guard confirmed else { return false }
 
@@ -277,13 +236,8 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
                 return true
             }
 
-            switch location {
-            case let .peer(id) where threadId == nil && id == peerId:
+            if let location = context.openChatLocation, location.peerId == peerId, threadId == nil || threadId == location.threadId {
                 context.bindings.rootNavigation().close()
-            case let .thread(data) where threadId.map({ data.threadId == $0 }) ?? (data.peerId == peerId):
-                context.bindings.rootNavigation().close()
-            default:
-                break
             }
 
             return true

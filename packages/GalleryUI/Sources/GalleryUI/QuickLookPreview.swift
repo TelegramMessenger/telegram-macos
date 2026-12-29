@@ -57,7 +57,7 @@ public final class QuickLookPreview {
     private static func copy(_ file: TelegramMediaFile, of message: Message?, context: any AccountContextProtocol) -> Signal<(String?, MediaBoxPlaintextLease?), NoError> {
         let postbox = context.account.postbox
         return context.engine.markingCopyProtected(message.map { [$0] } ?? []) |> mapToSignal { messages in
-            guard messages.contains(where: { $0.containsSecretMedia || $0.isCopyProtected() }) else { return copyToDownloads(file, postbox: postbox) |> map { ($0, nil) } }
+            guard messages.contains(where: { $0.containsSecretMedia || $0.isCopyProtected() }) else { return copyToDownloads(file, engine: context.engine) |> map { ($0, nil) } }
             return postbox.mediaBox.resourceData(file.resource) |> take(1) |> deliverOn(Queue()) |> map { data in
                 let lease = data.complete ? downloadName(file).flatMap { data.lease(fileName: $0.fileName) } : nil
                 return (lease?.path, lease)

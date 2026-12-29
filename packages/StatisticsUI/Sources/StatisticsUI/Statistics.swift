@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -34,7 +33,7 @@ public final class StatisticsPage: LoomBoundLibrary, LoomPageBackend {
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard engine.account === backend.engine.account else { return nil }
-        func visible(_ key: String, _ source: (PeerId) -> AppDataSignal) -> AppDataSignal? {
+        func visible(_ key: String, _ source: (EnginePeer.Id) -> AppDataSignal) -> AppDataSignal? {
             guard key == peer, let id = backend.peerId(key) else { return nil }
             return backend.visible(id, source(id))
         }
@@ -97,7 +96,7 @@ public final class StatisticsPage: LoomBoundLibrary, LoomPageBackend {
 
 extension StatisticsPage {
     static func statsValue(_ value: StatsValue) -> Value { .record(["current": .double(value.current), "previous": .double(value.previous)]) }
-    func starsRevenue(_ id: PeerId) -> AppDataSignal {
+    func starsRevenue(_ id: EnginePeer.Id) -> AppDataSignal {
         let revenue = engine.payments.peerStarsRevenueContext(peerId: id, ton: false)
         return revenue.state |> map { state in
             withExtendedLifetime(revenue) {}
@@ -107,7 +106,7 @@ extension StatisticsPage {
                 "withdrawEnabled": .bool(balances.withdrawEnabled), "nextWithdrawalAt": .optionalInt(balances.nextWithdrawalTimestamp)]))
         } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
     }
-    func groupStats(_ id: PeerId) -> AppDataSignal {
+    func groupStats(_ id: EnginePeer.Id) -> AppDataSignal {
         deferred { [engine] in
             let context = engine.loomReadGroupStatsContext(id)
             let charts = LoomAppDataChartStore()
@@ -126,7 +125,7 @@ extension StatisticsPage {
                 for source in sources { records[source.id] = charts.loadGraph(source.id, stats[keyPath: source.graph], source.kind, source.load) }
                 let ids = Set(stats.topPosters.map(\.peerId) + stats.topAdmins.map(\.peerId) + stats.topInviters.map(\.peerId))
                 return engine.data.get(EngineDataMap(ids.map { EngineItem.Peer.Peer(id: $0) })) |> map { peers in
-                    func row(_ peerId: PeerId, _ counts: [String: Int32]) -> Value {
+                    func row(_ peerId: EnginePeer.Id, _ counts: [String: Int32]) -> Value {
                         var fields = counts.mapValues(Value.integer)
                         fields["id"] = .peerKey(peerId)
                         fields["hasTitle"] = .bool(peers[peerId].flatMap { $0 }?.debugDisplayTitle.isEmpty == false)
@@ -143,7 +142,7 @@ extension StatisticsPage {
             } |> afterDisposed { withExtendedLifetime(context) {} }
         }
     }
-    func channelBoosts(_ id: PeerId, _ backend: LoomAppDataAccountBackend) -> AppDataSignal {
+    func channelBoosts(_ id: EnginePeer.Id, _ backend: LoomAppDataAccountBackend) -> AppDataSignal {
         let account = engine.account, engine = engine
         return deferred { [weak self] in
             let boosters = ChannelBoostersContext(account: account, peerId: id, gift: false)
@@ -165,25 +164,20 @@ extension StatisticsPage {
         }
     }
     static func boosterRecord(_ booster: ChannelBoostersContext.State.Boost, _ backend: LoomAppDataAccountBackend) -> Value {
-        var fields: [String: Value] = ["id": .string(booster.id), "slug": .optionalString(booster.slug), "expires": .integer(booster.expires),
-                                       "multiplier": .integer(booster.multiplier), "giveaway": .bool(booster.flags.contains(.isGiveaway)),
-                                       "gift": .bool(booster.flags.contains(.isGift))]
-        if let peer = booster.peer { fields["peer"] = backend.peerRecord(peer) } else if let stars = booster.stars { fields["stars"] = .int(Int(stars)) } else {
-            fields["date"] = .integer(booster.date)
-            fields["expiresAt"] = .integer(booster.expires)
-            fields["unclaimed"] = .bool(booster.flags.contains(.isUnclaimed))
-        }
-        return .record(LoomRecord(fields))
+        ["id": .string(booster.id), "slug": .optionalString(booster.slug), "date": .integer(booster.date),
+         "expires": .integer(booster.expires), "expiresAt": .integer(booster.expires),
+         "multiplier": .integer(booster.multiplier), "giveaway": .bool(booster.flags.contains(.isGiveaway)),
+         "gift": .bool(booster.flags.contains(.isGift)), "unclaimed": .bool(booster.flags.contains(.isUnclaimed)),
+         "peer": booster.peer.map(backend.peerRecord) ?? .null, "stars": booster.stars.map { .int(Int($0)) } ?? .null]
     }
-    func channelStats(_ id: PeerId) -> AppDataSignal {
+    func channelStats(_ id: EnginePeer.Id) -> AppDataSignal {
         let account = engine.account, engine = engine
         return deferred { [weak self] in
             let context = engine.loomReadChannelStatsContext(id), charts = LoomAppDataChartStore()
             self?.charts = charts
             let storyList = PeerStoryListContext(account: account, peerId: id, isArchived: false, folderId: nil)
             storyList.loadMore()
-            let messages = account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: id, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 100, fixedCombinedReadStates: nil)
-                |> map { view, _, _ in view.entries.map(\.message) }
+            let messages = engine.loomReadRecentMessages(id, count: 100)
             let stories = storyList.state |> map { $0.items.map(\.storyItem) }
             let peer = engine.data.get(EngineItem.Peer.Peer(id: id))
             return combineLatest(queue: .mainQueue(), context.state, .single([]) |> then(messages), .single([]) |> then(stories), peer)
@@ -223,12 +217,12 @@ extension StatisticsPage {
                 for message in messages {
                     guard let counts = interactions[.message(id: message.id)] else { continue }
                     let views = message.attributes.lazy.compactMap { ($0 as? ViewCountMessageAttribute)?.count }.first ?? 0
-                    append("message:\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)", counts, message.timestamp, views, .string(pullText(from: message).string as String), Self.thumbnail(message))
+                    append("message:\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)", counts, message.timestamp, views, .string(pullText(from: message._asMessage()).string as String), Self.thumbnail(message))
                 }
                 if let peer {
                     for story in stories {
                         guard let counts = interactions[.story(peerId: peer.id, id: story.id)] else { continue }
-                        let image = Self.preview(story.media._asMedia()).flatMap { image in PeerReference(peer._asPeer()).map { ImageMediaReference.story(peer: $0, id: story.id, media: image) } }
+                        let image = Self.preview(story.media).flatMap { image in PeerReference(peer._asPeer()).map { ImageMediaReference.story(peer: $0, id: story.id, media: image) } }
                         append("story:\(peer.id.toInt64()):\(story.id)", counts, story.timestamp, story.views?.seenCount ?? 0, .null, image, live: story.isLiveStream)
                     }
                 }
@@ -236,30 +230,30 @@ extension StatisticsPage {
             } |> afterDisposed { withExtendedLifetime(storyList) {} }
         }
     }
-    private static func preview(_ media: Media) -> TelegramMediaImage? {
-        if let image = media as? TelegramMediaImage { return image }
-        guard let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, let representation = file.previewRepresentations.first else { return nil }
-        return TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    private static func preview(_ media: EngineMedia) -> TelegramMediaImage? {
+        if case let .image(image) = media { return image }
+        guard case let .file(file) = media, file.isVideo, !file.isInstantVideo, let representation = file.previewRepresentations.first else { return nil }
+        return TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
-    private static func thumbnail(_ message: Message) -> ImageMediaReference? {
-        for media in message.media {
+    private static func thumbnail(_ message: EngineMessage) -> ImageMediaReference? {
+        for media in message.engineMedia {
             var image = preview(media)
-            if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
-                image = content.image ?? content.file.flatMap(preview)
+            if case let .webpage(webpage) = media, case let .Loaded(content) = webpage.content {
+                image = content.image ?? content.file.flatMap { preview(.file($0)) }
             }
-            if let image { return .message(message: MessageReference(message), media: image) }
+            if let image { return .message(message: MessageReference(message._asMessage()), media: image) }
         }
         return nil
     }
     func postStats(_ id: String) -> AppDataSignal? {
         let parts = id.split(separator: ":").map(String.init)
-        guard parts.count >= 3, let peer = Int64(parts[1]).map(PeerId.init) else { return nil }
+        guard parts.count >= 3, let peer = Int64(parts[1]).map(EnginePeer.Id.init) else { return nil }
         let account = engine.account
         typealias Data = (interactions: StatsGraph, reactions: StatsGraph, delta: Int64, views: Int, shares: Int)
         let stats: Signal<Data?, NoError>, load: LoomAppDataChartStore.Load
         let subject: StoryStatsPublicForwardsContext.Subject
         if parts[0] == "message", parts.count == 4, let namespace = Int32(parts[2]), let message = Int32(parts[3]) {
-            let messageId = MessageId(peerId: peer, namespace: namespace, id: message), context = MessageStatsContext(account: account, messageId: messageId)
+            let messageId = EngineMessage.Id(peerId: peer, namespace: namespace, id: message), context = MessageStatsContext(account: account, messageId: messageId)
             stats = context.state |> map { $0.stats.map { ($0.interactionsGraph, $0.reactionsGraph, $0.interactionsGraphDelta, $0.views, $0.forwards) } }
             load = context.loadDetailedGraph
             subject = .message(messageId: messageId)
@@ -304,28 +298,28 @@ extension StatisticsPage {
             return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "totalShares": .int(totalShares),
                 "loadingMore": .bool(forwards.isLoadingMore), "canLoadMore": .bool(forwards.canLoadMore),
                 "charts": .list(chartRows), "forwards": .list(rows.map(\.value)),
-            ]), native: rows.compactMap(\.peer))
+            ]), native: rows.compactMap { $0.peer?._asPeer() })
         }
         return signal |> afterDisposed { withExtendedLifetime((load, forwardsContext)) {} }
     }
 
-    static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward) -> (peer: Peer?, value: Value) {
-        let id: String, peer: Peer?, timestamp: Int32, views, shares: Int, reactions: Int, kind: String
+    static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward) -> (peer: EnginePeer?, value: Value) {
+        let id: String, peer: EnginePeer?, timestamp: Int32, views, shares: Int, reactions: Int, kind: String
         var live = false
         switch forward {
         case let .message(message):
             let post = message._asMessage()
-            (id, peer) = ("message:\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)", post.effectiveAuthor)
+            (id, peer) = ("message:\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)", post.effectiveAuthor.map(EnginePeer.init))
             (timestamp, views, shares) = (message.timestamp, post.attributes.lazy.compactMap { ($0 as? ViewCountMessageAttribute)?.count }.first ?? 0, post.attributes.lazy.compactMap { ($0 as? ForwardCountMessageAttribute)?.count }.first ?? 0)
             reactions = post.attributes.lazy.compactMap { $0 as? ReactionsMessageAttribute }.first?.reactions.reduce(0) { $0 + Int($1.count) } ?? 0
             kind = "message"
         case let .story(author, story):
-            (id, peer, timestamp, views) = ("story:\(author.id.toInt64()):\(story.id)", author._asPeer(), story.timestamp, story.views?.seenCount ?? 0)
+            (id, peer, timestamp, views) = ("story:\(author.id.toInt64()):\(story.id)", author, story.timestamp, story.views?.seenCount ?? 0)
             (shares, reactions, kind) = (story.views?.forwardCount ?? 0, story.views?.reactedCount ?? 0, "story")
             live = story.isLiveStream
         }
         return (peer, .record(["id": .string(id), "peer": .string(peer.map { String($0.id.toInt64()) } ?? ""),
-                               "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "date": .int(Int(timestamp)),
+                               "title": .string(peer.map { PeerDisplayRule.named($0._asPeer()) } ?? ""), "date": .int(Int(timestamp)),
                                "avatar": .string(peer?.id.avatarName ?? ""), "kind": .string(kind), "live": .bool(live),
                                "views": .int(views), "shares": .int(shares), "reactions": .int(reactions)]))
     }

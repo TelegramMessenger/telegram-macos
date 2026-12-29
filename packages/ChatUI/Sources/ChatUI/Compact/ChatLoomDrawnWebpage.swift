@@ -1,5 +1,3 @@
-import ChatMessageContent
-import ChatCore
 import InlineStickerLayer
 import Foundation; import InputTextView
 import LoomCore
@@ -161,7 +159,7 @@ enum ChatLoomDrawnWebpage {
 
     static func imageOrigin(_ layout: WPLayout, size: NSSize) -> CGPoint {
         guard layout.textCutout == nil else {
-            return CGPoint(x: LoomView.interfaceRightToLeft ? 0 : layout.contentRect.width - size.width, y: layout.imageInsets.top)
+            return CGPoint(x: layout.contentRect.width - size.width, y: layout.imageInsets.top)
         }
         return CGPoint(x: 0, y: layout.textLayout.map { $0.layoutSize.height + layout.imageInsets.top } ?? 0)
     }

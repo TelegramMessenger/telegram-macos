@@ -2,7 +2,7 @@ import Foundation
 import Colors
 import ChatModeTypes
 import LoomUI
-import Postbox
+import TelegramCore
 import InputView
 
 struct ChatCompactRichBody {
@@ -24,7 +24,7 @@ struct ChatCompactRichBody {
         self.selectable = selectable
     }
 
-    func runs(origin: CGPoint, part: String = "t", messageId: MessageId? = nil) -> [ChatLoomDrawnTextRun] {
+    func runs(origin: CGPoint, part: String = "t", messageId: EngineMessage.Id? = nil) -> [ChatLoomDrawnTextRun] {
         ChatLoomDrawnHostText.runs(part: part, layout: selectable, origin: origin, fold: nil, messageId: messageId)
     }
 }

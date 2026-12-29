@@ -1,6 +1,5 @@
 import XCTest
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -162,14 +161,14 @@ private final class FakeServer {
 }
 
 private final class FakePendingStore {
-    private let states = Locked<[String: CodableEntry]>([:])
+    private let states = Locked<[String: Data]>([:])
 
     func state(_ productId: String) -> PendingInAppPurchaseState? {
-        return self.states.current[productId]?.get(PendingInAppPurchaseState.self)
+        return self.states.current[productId].flatMap { try? JSONDecoder().decode(PendingInAppPurchaseState.self, from: $0) }
     }
 
     func set(_ productId: String, _ state: PendingInAppPurchaseState?) {
-        self.states.with { $0[productId] = state.flatMap { CodableEntry($0) } }
+        self.states.with { $0[productId] = state.flatMap { try? JSONEncoder().encode($0) } }
     }
 
     func get(_ productId: String) -> Signal<PendingInAppPurchaseState?, NoError> {

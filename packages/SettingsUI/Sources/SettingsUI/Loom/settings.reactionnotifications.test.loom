@@ -24,18 +24,35 @@ test "turning reactions on picks contacts" {
 test "turning message reactions back on restores the last audience" {
     scenario("everyone")
     tap("messages")
+    expectCall("store.set", args: ["previousAudience", "everyone"], count: 1)
     expectCall("notifications.setReactions", args: ["nobody"], count: 1)
     set(settings: ["loaded": true, "messages": "nobody"])
     tap("messages")
     expectCall("notifications.setReactions", args: ["everyone"], count: 1)
     set(settings: ["loaded": true, "messages": "contacts"])
     tap("messages")
+    expectCall("store.set", args: ["previousAudience", "contacts"], count: 1)
     set(settings: ["loaded": true, "messages": "nobody"])
     tap("messages")
     expectCall("notifications.setReactions", args: ["contacts"], count: 1)
 }
 
+test "the audience menu checks only the selected option" {
+    scenario("everyone")
+    expect(first(fromMenu()).checked == true && last(fromMenu()).checked == false)
+    set(settings: [...settings, "messages": "contacts"])
+    expect(first(fromMenu()).checked == false && last(fromMenu()).checked == true)
+}
+
 test "the sound row names the saved tone inherited from this device" {
     set(appSounds: ["cloud": [["id": "cloud.7", "fileName": "Night.m4a", "voice": false]]], settings: ["loaded": true, "messages": "contacts", "hideSender": "show", "sound": "default", "appTone": "cloud.7", "defaultCloud": "", "file": nil])
     expect(element("sound").text == "Sound Default (Night)")
+}
+
+test "a saved reaction tone uses its own file even if the device tone differs" {
+    set(settings: ["sound": "cloud.4", "cloud": [["id": "cloud.8", "fileName": "Device.m4a"], ["id": "cloud.4", "fileName": "Reaction.m4a"]],
+        "appTone": "cloud.8", "defaultCloud": "cloud.0"])
+    expect(soundTitle() == "Reaction")
+    set(settings: [...settings, "sound": "default"])
+    expect(soundTitle() == "Default (Device)")
 }

@@ -52,9 +52,7 @@ extension ChatController {
            user.restrictionText(context.contentSettings) == nil {
             facts["botForum"] = .record(["managedByUser": .bool(botInfo.flags.contains(.forumManagedByUser))])
             actions["search"] = { [weak self] in
-                self?.chatInteraction.update { current in
-                    current.updatedSearchMode(.init(inSearch: true))
-                }
+                self?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
                 self?.genericView.header.applySearchResponder()
             }
             actions["createTopic"] = { [weak self] in
@@ -237,10 +235,10 @@ extension ChatController {
             self?.showChatThemeSelector()
         }
         actions["export"] = {
-            LoomScreens.open("chat.export", context: context, native: ["peer": mainPeer], presentation: .modal)
+            LoomScreens.open("chat.export", context: context, native: ["peer": EnginePeer(mainPeer)], presentation: .modal)
         }
         actions["clearHistory"] = {
-            clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
+            clearHistory(context: context, peer: EnginePeer(peer), mainPeer: EnginePeer(mainPeer), canDeleteForAll: canDeleteForAll)
         }
         actions["discussion"] = discussion.map { id in { [weak self] in self?.chatInteraction.openInfo(id, true, nil, nil) } }
         actions["report"] = { AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle))) }
@@ -327,15 +325,10 @@ extension ChatController {
     }
 
     func removeChatInteractively() {
-        let context = self.context
-        let signal = ChatCore.removeChatInteractively(context: context, peerId: chatInteraction.peerId, offerDeleteForAll: true) |> filter { $0 } |> mapToSignal { _ -> Signal<ChatLocation?, NoError> in
-            return context.globalPeerHandler.get() |> take(1)
-        } |> deliverOnMainQueue
-
-        run(.deleteChat, signal.start(next: { [weak self] location in
-            if location == self?.chatInteraction.chatLocation {
-                self?.context.bindings.rootNavigation().close()
-            }
+        let removal = ChatCore.removeChatInteractively(context: context, peerId: chatInteraction.peerId, offerDeleteForAll: true)
+        run(.deleteChat, (removal |> deliverOnMainQueue).start(next: { [weak self] removed in
+            guard let self, removed, context.openChatLocation == chatLocation else { return }
+            context.bindings.rootNavigation().close()
         }))
     }
 

@@ -50,8 +50,18 @@ test "the settings tab menu lists the other accounts with badges, then lock, dar
         ["separator": true],
         ["title": "Lock Telegram", "icon": "menu_lock", "id": "lock"],
         ["title": "Enable Dark Mode", "icon": "menu_moon", "id": "toggleDark"],
-        ["title": "Mute For 2 Hours", "icon": "menu_mute", "id": "toggleMute"]
+        ["title": "Mute For 2 Hours", "icon": "menu_mute", "id": "mute"]
     ], "menuHover"], count: 1)
+}
+
+test "a disabled notification switch takes precedence over the two hour timer" {
+    handle("tabMenu", args: ["settings", ["support": true, "passcode": false, "dark": false, "notificationsEnabled": false, "muted": false], "."])
+    handle("tabMenu", args: ["settings", ["support": true, "passcode": false, "dark": false, "notificationsEnabled": false, "muted": true], "."])
+    expectCall("ui.menu", args: ["menuPick", [
+        ["title": "Set a Passcode", "icon": "menu_lock", "id": "setPasscode"],
+        ["title": "Enable Dark Mode", "icon": "menu_moon", "id": "toggleDark"],
+        ["title": "Enable notifications", "icon": "menu_unmuted", "id": "unmute"]
+    ], "menuHover"], count: 2)
 }
 
 test "a hidden private space adds the current account first; support and muted dark sessions change the actions" {
@@ -61,13 +71,13 @@ test "a hidden private space adds the current account first; support and muted d
         ["separator": true],
         ["title": "Set a Passcode", "icon": "menu_lock", "id": "setPasscode"],
         ["title": "Disable Dark Mode", "icon": "menu_sun", "id": "toggleDark"],
-        ["title": "Unmute", "icon": "menu_unmuted", "id": "toggleMute"]
+        ["title": "Unmute", "icon": "menu_unmuted", "id": "unmute"]
     ], "menuHover"], count: 1)
     handle("tabMenu", args: ["settings", ["support": true, "current": "1", "privateSpace": false, "accounts": [["id": "2", "title": "B", "avatar": "mainMenuAccount:13:2", "unread": 0]], "passcode": false, "dark": false, "muted": false], "."])
     expectCall("ui.menu", args: ["menuPick", [
         ["title": "Set a Passcode", "icon": "menu_lock", "id": "setPasscode"],
         ["title": "Enable Dark Mode", "icon": "menu_moon", "id": "toggleDark"],
-        ["title": "Mute For 2 Hours", "icon": "menu_mute", "id": "toggleMute"]
+        ["title": "Mute For 2 Hours", "icon": "menu_mute", "id": "mute"]
     ], "menuHover"], count: 1)
 }
 
@@ -183,4 +193,14 @@ test "tab unread source prefers explicit zero global count over menu count, fall
     handle("select", args: [1, 4, 3, true, "menu"])
     expect(state("group").selected == 1)
     expectEvent("selectTab", args: [1])
+}
+
+test "the tabs of a folding column keep their places and fade" {
+    handle("layout", args: [240, 350, false, 2])
+    handle("tabs", args: [[["key": "chats", "title": "Chats"], ["key": "settings", "title": "Settings"]], 0, false, false, 2, ".", false])
+    expect(element("tabs").frame.width == 200 && fold() == 0)
+    handle("layout", args: [202.5, 350, false, 2])
+    expect(element("tabs").frame.width == 200 && fold() == 0.25)
+    handle("layout", args: [90, 350, false, 2])
+    expect(element("tabs").frame.width == 200 && fold() == 1)
 }

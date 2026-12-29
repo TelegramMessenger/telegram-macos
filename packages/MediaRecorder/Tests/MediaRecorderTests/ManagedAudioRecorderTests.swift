@@ -37,16 +37,6 @@ final class ManagedAudioRecorderTests: MediaRecorderTestCase {
         super.tearDown()
     }
 
-    private func samples(in path: String) -> Int? {
-        guard let reader = RecordedOpusReader(path: path) else { return nil }
-        var buffer = [Int16](repeating: 0, count: voiceFrameSamples * 8), total = 0
-        while true {
-            let count = reader.read(&buffer)
-            if count <= 0 { return total }
-            total += count
-        }
-    }
-
     private func source(seconds: Double) -> String {
         let path = temporaryPath("source")
         let file = VoiceFile(path: path)
@@ -64,7 +54,7 @@ final class ManagedAudioRecorderTests: MediaRecorderTestCase {
         let voice = first(recorder.takenRecordedData(notStored: { _, _ in XCTFail("stored") }))
         XCTAssertEqual(voice?.path, path)
         XCTAssertEqual(try XCTUnwrap(voice?.duration), 1, accuracy: 0.001)
-        XCTAssertEqual(samples(in: path), 48000)
+        XCTAssertEqual(samples(in: path).count, 48000)
         XCTAssertNotNil(voice?.waveform)
     }
 
@@ -77,8 +67,8 @@ final class ManagedAudioRecorderTests: MediaRecorderTestCase {
         devices.opened[1].playTone(seconds: 0.5, amplitude: 8000)
         let voice = first(two.takenRecordedData(notStored: { _, _ in }))
         XCTAssertEqual(try XCTUnwrap(voice?.duration), 0.5, accuracy: 0.001)
-        XCTAssertEqual(samples(in: firstPath), 48000)
-        XCTAssertEqual(samples(in: secondPath), 24000)
+        XCTAssertEqual(samples(in: firstPath).count, 48000)
+        XCTAssertEqual(samples(in: secondPath).count, 24000)
         XCTAssertEqual(devices.opened.map(\.isStopped), [true, true])
     }
 
@@ -86,15 +76,15 @@ final class ManagedAudioRecorderTests: MediaRecorderTestCase {
         let path = temporaryPath("voice")
         let recorder = started(path)
         devices.opened[0].playTone(seconds: 1, amplitude: 8000)
-        recorder.pause()
-        XCTAssertFalse(first(recorder.applyTrim(0 ..< 2)))
-        XCTAssertFalse(first(recorder.applyTrim(0.5 ..< 0.5)))
-        XCTAssertTrue(first(recorder.applyTrim(0.25 ..< 0.75)))
+        recorder.perform { $0.pause() }
+        XCTAssertFalse(first(recorder.query(false) { $0.applyTrim(0 ..< 2) }))
+        XCTAssertFalse(first(recorder.query(false) { $0.applyTrim(0.5 ..< 0.5) }))
+        XCTAssertTrue(first(recorder.query(false) { $0.applyTrim(0.25 ..< 0.75) }))
         let preview = first(recorder.previewData())
         XCTAssertEqual(try XCTUnwrap(preview?.duration), 0.5, accuracy: 0.001)
         let voice = first(recorder.takenRecordedData(notStored: { _, _ in }))
         XCTAssertEqual(try XCTUnwrap(voice?.duration), 0.5, accuracy: 0.001)
-        XCTAssertEqual(samples(in: path), 24000)
+        XCTAssertEqual(samples(in: path).count, 24000)
     }
 
     #if !canImport(OpusBinding)
@@ -115,7 +105,7 @@ final class ManagedAudioRecorderTests: MediaRecorderTestCase {
     func testTrimKeepsOnlyTheSelectedRange() {
         let output = temporaryPath("trim-output")
         XCTAssertTrue(trimOpusFile(source(seconds: 1), to: output, start: 0.2, end: 0.7))
-        XCTAssertEqual(samples(in: output), 24000)
+        XCTAssertEqual(samples(in: output).count, 24000)
     }
 
     func testTrimRejectsEmptyReversedAndOutOfFileRanges() {

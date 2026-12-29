@@ -151,3 +151,113 @@ fn the_working_memory_limit_holds() {
     let comment = svg(&format!("<!--{}-->", " ".repeat(1 << 26)));
     assert_eq!(prepare(&comment, None), Err(Error::MemoryLimit));
 }
+
+#[test]
+fn deep_document_fits_a_small_stack() {
+    const COUNT: usize = 200_000;
+    let body = "<g opacity=\".5\">".repeat(COUNT) + "<path d=\"M0 0h9v9\"/>";
+    let doc = format!("<svg viewBox=\"0 0 9 9\">{body}</svg>").into_bytes();
+    let thread = std::thread::Builder::new()
+        .stack_size(256 << 10)
+        .spawn(move || telegram_svg::Document::read(&doc, None).is_ok_and(|d| d.width == 9.0));
+    assert!(thread.expect("a thread").join().expect("no panic"));
+}
+
+#[test]
+fn monochrome_render_covers_colors_orientation_slots_and_work_limits() {
+    use telegram_svg::{MonochromeOptions, SlotImage, render_monochrome};
+
+    let rect = svg("<rect width=\"50\" height=\"100\" opacity=\"0.5\"/>");
+    let plain = render_monochrome(
+        &rect,
+        &MonochromeOptions { size: [4.0, 4.0], ..MonochromeOptions::default() },
+        &[],
+    )
+    .expect("plain");
+    assert_eq!(&plain.pixels[0..4], &[0, 0, 0, 128]);
+    assert_eq!(&plain.pixels[12..16], &[0, 0, 0, 0]);
+
+    let colored = render_monochrome(
+        &rect,
+        &MonochromeOptions {
+            size: [4.0, 4.0],
+            background: Some([1.0, 0.0, 0.0, 1.0]),
+            foreground: [0.0, 0.0, 1.0],
+            ..MonochromeOptions::default()
+        },
+        &[],
+    )
+    .expect("colored");
+    assert_eq!(&colored.pixels[0..4], &[128, 0, 128, 255]);
+    assert_eq!(&colored.pixels[12..16], &[0, 0, 255, 255]);
+
+    let bar = svg("<rect width=\"100\" height=\"25\"/>");
+    let upright = render_monochrome(
+        &bar,
+        &MonochromeOptions { size: [100.0, 100.0], hides_slots: true, is_upright: true, ..MonochromeOptions::default() },
+        &[],
+    )
+    .expect("upright");
+    assert_eq!(upright.pixels[3], 255);
+    assert_eq!(upright.pixels[(99 * 100) * 4 + 3], 0);
+
+    let flipped = render_monochrome(
+        &bar,
+        &MonochromeOptions { size: [100.0, 100.0], ..MonochromeOptions::default() },
+        &[],
+    )
+    .expect("flipped");
+    assert_eq!(flipped.pixels[3], 0);
+    assert_eq!(flipped.pixels[(99 * 100) * 4 + 3], 255);
+
+    let many_rects = svg(&"<rect width=\"100\" height=\"100\"/>".repeat(20));
+    let full = render_monochrome(
+        &many_rects,
+        &MonochromeOptions { size: [100.0, 100.0], ..MonochromeOptions::default() },
+        &[],
+    )
+    .expect("full");
+    assert!(full.work >= 20 * 625);
+    let exact = render_monochrome(
+        &many_rects,
+        &MonochromeOptions { size: [100.0, 100.0], most_work: full.work, ..MonochromeOptions::default() },
+        &[],
+    )
+    .expect("exact");
+    assert_eq!(exact.work, full.work);
+    assert_eq!(
+        render_monochrome(
+            &many_rects,
+            &MonochromeOptions { size: [100.0, 100.0], most_work: full.work - 1, ..MonochromeOptions::default() },
+            &[],
+        ),
+        Err(Error::Refused)
+    );
+
+    let slots: String = (0..9)
+        .map(|i| format!("<rect x=\"{}\" y=\"{}\" width=\"20\" height=\"20\" fill=\"#FF00FF\"/>", i % 3 * 30 + 10, i / 3 * 30 + 10))
+        .collect();
+    let doc = svg(&format!("<g id=\"GiftPatterns\">{slots}</g>"));
+    let red_px = [0u8, 0, 255, 255].repeat(64);
+    let slot_img = SlotImage { width: 8, height: 8, is_pattern: false, pixels: &red_px };
+    let stamped = render_monochrome(
+        &doc,
+        &MonochromeOptions {
+            size: [100.0, 100.0],
+            hides_slots: true,
+            is_upright: true,
+            use_picture_size_when_zero: false,
+            text_hash: 0,
+            seed: 42,
+            ..MonochromeOptions::default()
+        },
+        &[slot_img],
+    )
+    .expect("stamped");
+    let neat = neat_slot(9, 0);
+    for slot in 0..9 {
+        let mid = ((slot / 3 * 30 + 20) * 100 + slot % 3 * 30 + 20) * 4;
+        assert_eq!(stamped.pixels[mid + 3], if slot == neat { 0 } else { 255 });
+        assert_eq!(stamped.pixels[mid + 2], if slot == neat { 0 } else { 255 });
+    }
+}

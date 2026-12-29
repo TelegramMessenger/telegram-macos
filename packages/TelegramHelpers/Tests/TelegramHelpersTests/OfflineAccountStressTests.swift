@@ -1,6 +1,5 @@
 #if DEBUG || SAMPLE_ACCOUNT
 import Foundation
-import Postbox
 import TelegramCore
 @testable import TelegramHelpers
 import XCTest

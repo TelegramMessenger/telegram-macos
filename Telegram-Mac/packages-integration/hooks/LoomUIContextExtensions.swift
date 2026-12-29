@@ -1,3 +1,4 @@
+import ApiCredentials
 import TelegramUtils
 import TelegramTheme
 import TelegramContext
@@ -27,7 +28,6 @@ import UniqueGiftBackground
 import LoomUI
 import Foundation
 import OnDeviceSpeech
-import Postbox
 import SettingsUI
 import StarsUI
 import SwiftSignalKit
@@ -73,8 +73,7 @@ enum LoomAppDataInstall {
     private static var appBackend: LoomAppDataAppBackend?
 
     static func install(_ libraries: LoomLibraries) {
-        LoomAppData.installTokenizer(libraries, settingsSearchWordTokens)
-        AppData.install(libraries, transferAddress: normalizedWalletAddress, appendShortcut: LoomAppDataAIAssistant.appendShortcut, sidebarSymbol: AIAssistantLoomScreens.sidebarSymbol, backend: AppData.backend(app))
+        AppData.install(libraries, deviceModel: { ApiEnvironment.systemDeviceModel ?? "" }, transferAddress: normalizedWalletAddress, appendShortcut: LoomAppDataAIAssistant.appendShortcut, sidebarSymbol: AIAssistantLoomScreens.sidebarSymbol, backend: AppData.backend(app))
     }
 
     static func account(_ call: LoomCall) -> AccountContext? { AppCall.account(call) as? AccountContext }

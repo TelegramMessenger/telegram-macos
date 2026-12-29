@@ -116,7 +116,7 @@ final class AccountMediaTests: XCTestCase {
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
     private static let oldFrames = "old-" + UUID().uuidString, newFrames = "new-" + UUID().uuidString
     private static var framesBeforeTheStart = 0
-    static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
+    static let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
     static var account: Account!, shared: StartShared!
     private static var usual: PlatformServicing!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
@@ -196,19 +196,19 @@ final class AccountMediaTests: XCTestCase {
     }
 
     static func file(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                           mimeType: type, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
-    static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> Signal<[MessageId?], NoError> {
+    static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> Signal<[EngineMessage.Id?], NoError> {
         enqueueMessages(account: account, peerId: friend, messages: [.message(text: name, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file(name, resource, type)), threadId: nil, replyToMessageId: nil, replyToStoryId: nil,
                                                                               localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
 
-    func message(_ name: String) -> Message? {
+    func message(_ name: String, in chat: PeerId = AccountMediaTests.friend) -> Message? {
         Self.outcome(Self.account.postbox.transaction { transaction -> Message? in
             var found: Message?
-            transaction.withAllMessages(peerId: Self.friend, namespace: Namespaces.Message.Local) { message in
+            transaction.withAllMessages(peerId: chat, namespace: Namespaces.Message.Local) { message in
                 if message.text == name { found = message }
                 return found == nil
             }
@@ -269,7 +269,7 @@ final class AccountMediaTests: XCTestCase {
     func testAFolderThatHeldOtherFilesIsNeverErased() { XCTAssertFalse(StartFolder.isOwn(Self.root)) }
 
     func testAFixedFirstRunNeverSetsTheLineHeightOfALargerText() throws {
-        let context = started(), parent = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil), look = theme.chat.bubble(true, true), chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), large = theme.withUpdatedFontSize(18)
+        let context = started(), parent = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil), look = theme.chat.bubble(true, true), chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), large = theme.withUpdatedFontSize(18)
         let preview = WPLayout.previewSpans(site: "Site", title: "Title", separatesBody: false, body: nil, entities: [], parent: parent, context: context, chatInteraction: chat, fontSize: 18, presentation: WPLayoutPresentation(text: look.text, activity: .init(main: look.link), link: look.link, selectText: look.selectText, renderType: .bubble, pattern: nil), parsing: nil, dotInMention: false)
         for lines in try [preview, ChatCompactPollCard.explanationSpans(.init(text: "Why", entities: []), message: parent, context: context, interaction: chat, presentation: large, activity: .init(main: look.link), isIncoming: true, isBubbled: true).text, XCTUnwrap(ChatCompactAdCard.source(parent.withUpdatedText("Text").withUpdatedMedia([]).withUpdatedAttributes([AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)]), interaction: chat, presentation: large, isBubbled: true)).text].map({ $0.paragraph.layout(width: 300).lines }) { XCTAssertGreaterThan(lines[1].frame.minY - lines[0].frame.minY, 18) }
     }
@@ -282,9 +282,9 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testTheMessageGroupOfTheSampleHasEveryKindOfMessage() throws {
-        let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7_770_300))
+        let group = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(7_770_300))
         let lab = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { transaction in
-            (1 ... 22).compactMap { transaction.getMessage(MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: $0)) }
+            (1 ... 22).compactMap { transaction.getMessage(EngineMessage.Id(peerId: group, namespace: Namespaces.Message.Cloud, id: $0)) }
         }).value)
         XCTAssertEqual(lab.count, 21)
         let marked = lab.flatMap { message in (message.textEntitiesAttribute?.entities ?? []).map { (message.text as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)) } }
@@ -315,6 +315,56 @@ final class AccountMediaTests: XCTestCase {
         _ = Self.outcome(box.removeCachedResources([film.id]))
         XCTAssertNil(box.completedResourcePath(film))
         XCTAssertEqual(read(film).value, bytes)
+    }
+
+    func testAFilmOfTheAppGoesWhenAllItsMessagesHaveItAndEachCanBeSentAgain() throws {
+        let context = showAccount(), bytes = try Data(contentsOf: Self.film), chats = [Self.friend, Self.account.peerId]
+        for (name, isOwn, isShownBefore) in [("a trimmed film", true, true), ("a film that no window showed", true, false), ("a film of an earlier version", false, true)] {
+            let path = NSTemporaryDirectory() + UUID().uuidString + ".mp4", id = Int64.random(in: 1 ... .max), stored = PostboxEncoder()
+            LocalFileGifMediaResource(randomId: id, path: path).encode(stored)
+            let film = isOwn ? LocalFileVideoMediaResource(randomId: id, path: path, isUniquelyReferencedTemporaryFile: true) : LocalFileVideoMediaResource(decoder: PostboxDecoder(buffer: stored.makeReadBufferAndReset()))
+            try Self.files.copyItem(atPath: Self.film.path, toPath: path)
+            defer { try? Self.files.removeItem(atPath: path) }
+            if isShownBefore { XCTAssertEqual(read(film).value, bytes, name) }
+            XCTAssertTrue(Self.files.fileExists(atPath: path), "the send window can still need it")
+            _ = Self.outcome(combineLatest(chats.map { Sender.enqueue(media: [Self.file(name, film, "video/mp4")], caption: ChatTextInputState(inputText: name), context: context, peerId: $0, replyId: nil, threadId: nil) }))
+            XCTAssertEqual(Self.wait(isOwn ? 20 : 2) { !Self.files.fileExists(atPath: path) }, isOwn, name)
+            for chat in chats {
+                let first = try XCTUnwrap(message(name, in: chat))
+                _ = Self.outcome(resendMessages(account: Self.account, messageIds: [first.id]))
+                let second = try XCTUnwrap(message(name, in: chat)), resource = try XCTUnwrap((second.media.first as? TelegramMediaFile)?.resource as? LocalFileVideoMediaResource)
+                XCTAssertNotEqual(second.id, first.id)
+                XCTAssertEqual(read(resource).value, bytes, name)
+                XCTAssertEqual(resource.isUniquelyReferencedTemporaryFile, isOwn, name)
+                XCTAssertTrue(Self.wait { self.message(name, in: chat)?.attributes.contains { ($0 as? OutgoingMessageInfoAttribute)?.flags.contains(.transformedMedia) == true } == true }, "the upload read the whole film again: \(name)")
+                _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([second.id], forEachMedia: nil) })
+            }
+        }
+    }
+
+    func testAFilmStaysUntilItsMessageIsWrittenAndTheStoreHasAllOfIt() throws {
+        let context = showAccount(), refused = EngineMessageReplySubject(messageId: MessageId(peerId: Self.friend, namespace: Namespaces.Message.EphemeralLocal, id: 1), quote: nil, innerSubject: nil)
+        let info = PendingVideoRenderInfo(duration: 1, dimensions: CGSize(width: 128, height: 96), hasAudio: false, frame: { nil })
+        let cases: [(name: String, reply: EngineMessageReplySubject?, date: Date?, isMade: Bool)] = [
+            ("refused", refused, nil, true), ("scheduled", nil, Date(timeIntervalSinceNow: 86_400), true), ("still being made", nil, nil, false),
+        ]
+        for (name, reply, date, isMade) in cases {
+            let film = LocalFileVideoMediaResource(randomId: .random(in: 1 ... .max), path: NSTemporaryDirectory() + UUID().uuidString + ".mp4", isUniquelyReferencedTemporaryFile: true)
+            let rendering = Promise<PendingVideoRenderEvent>(), goes = { !Self.files.fileExists(atPath: film.path) }
+            try Self.files.copyItem(atPath: Self.film.path, toPath: film.path)
+            defer { try? Self.files.removeItem(atPath: film.path) }
+            PendingVideoRenders.shared.add(path: film.path, info: info, rendering: isMade ? .single(.completed(true)) : rendering.get())
+            if isMade { XCTAssertNotNil(read(film).value) }
+            let sending = Sender.enqueue(media: Self.file(name, film, "video/mp4"), context: context, peerId: Self.friend, replyId: reply, threadId: nil, atDate: date)
+            let written = try XCTUnwrap(Self.outcome(sending).value).compactMap { $0 }
+            XCTAssertEqual(written.count, reply == nil ? 1 : 0, name)
+            XCTAssertEqual(Self.wait(date == nil ? 2 : 20, until: goes), date != nil, name)
+            rendering.set(.single(.completed(true)))
+            if reply == nil { XCTAssertTrue(Self.wait(20, until: goes), name) }
+            XCTAssertEqual(read(film).value, try Data(contentsOf: Self.film), name)
+            PendingVideoRenders.shared.cancel(path: film.path)
+            _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages(written, forEachMedia: nil) })
+        }
     }
 
     func testASentFilmGetsItsPreviewAndSize() throws {
@@ -799,7 +849,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(panels.window === window)
 
         try Self.files.createDirectory(at: downloads, withIntermediateDirectories: true)
-        _ = Self.outcome(updateMediaDownloadSettingsInteractively(postbox: Self.account.postbox) { $0.with(\.downloadFolder, downloads.path) })
+        _ = Self.outcome(updateMediaDownloadSettingsInteractively(engine: TelegramEngine(account: Self.account)) { $0.with(\.downloadFolder, downloads.path) })
         showInFinder(program, account: Self.account)
         XCTAssertTrue(Self.wait { (try? Data(contentsOf: downloads.appendingPathComponent("setup.sh"))) == text })
     }
@@ -855,7 +905,7 @@ final class AccountMediaTests: XCTestCase {
         box.storeResourceData(small.id, data: icns("is32", side: 16), synchronous: true)
         box.storeResourceData(large.id, data: icns("il32", side: 32), synchronous: true)
         let peer = try XCTUnwrap(Self.outcome(Self.account.postbox.loadedPeerWithId(Self.friend)).value)
-        let reference = MessageReference(peer: peer, author: nil, id: MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, incoming: false, secret: false, threadId: nil)
+        let reference = MessageReference(peer: peer, author: nil, id: EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, incoming: false, secret: false, threadId: nil)
         let encoder = PostboxEncoder(), key = ValueBoxKey(length: 1)
         encoder.encodeObjectArray([("Small.icns", small), ("Large.icns", large)].map { StoredIcon(Self.file($0, $1, "image/icns"), reference) }, forKey: "i")
         key.setInt8(0, value: 0)
@@ -913,7 +963,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testTheSampleAccountOpensItsArchiveAndHiddenChats() {
         let hidden = HiddenChatsVisibility(hiddenPeerIds: [Self.friend], privatePeerIds: [Self.friend])
-        let lists: [(PeerGroupId, ChatListFilter?, [PeerId])] = [(.root, hidden.privateFolder, [Self.friend]), (Namespaces.PeerGroup.archive, nil, [])]
+        let lists: [(PeerGroupId, ChatListFilter?, [EnginePeer.Id])] = [(.root, hidden.privateFolder, [Self.friend]), (Namespaces.PeerGroup.archive, nil, [])]
         for (group, folder, peerIds) in lists {
             let view = chatListViewForLocation(chatListLocation: .chatList(groupId: group), location: .Initial(50, nil), filter: folder, account: Self.account)
             let shown = Self.outcome(view |> filter { !$0.list.isLoading }, 10).value
@@ -928,7 +978,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testTheNightHasItsTimesOfTheSunAndTheLastSettingsAreForgotten() throws {
         let context = showAccount(), backend = context.loomAppData, postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
-        _ = Self.outcome(updateAutoNightSettingsInteractively(accountManager: Self.shared.accountManager) { $0.withUpdatedSchedule(.sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) })
+        _ = Self.outcome(updateAutoNightSettingsInteractively(accountManager: Self.shared.accountManager) { $0.with(\.schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) })
         var night: Value?
         let stop = backend.start(try XCTUnwrap(LoomReadRequest(.nightSchedule, []))) { night = $0.value }
         defer { stop() }
@@ -956,22 +1006,20 @@ final class AccountMediaTests: XCTestCase {
         }
         XCTAssertNil(VideoRecorderModal.current)
 
-        let first = VideoRecorderModal.present(context, state, { _ in }, { _, _ in }, { resets += 1 })
+        let first = VideoRecorderModal.present(context, state, { _, _ in }, { resets += 1 })
         XCTAssertNotNil(first)
         XCTAssertTrue(VideoRecorderModal.current === first)
         XCTAssertTrue(values["recording"] as? ChatRecordingVideoState === state)
-        XCTAssertNotNil(values["send"])
-        XCTAssertNotNil(values["sendRecorded"])
+        XCTAssertNotNil(values["submit"])
 
         finish?("stopped")
         XCTAssertEqual(resets, 0)
         finish?("cancelled")
         XCTAssertEqual(resets, 1)
 
-        let second = VideoRecorderModal.present(context, state, { _ in }, nil, {})
+        let second = VideoRecorderModal.present(context, state, { _, _ in }, {})
         XCTAssertTrue(VideoRecorderModal.current === second)
         XCTAssertFalse(first === second)
-        XCTAssertNil(values["sendRecorded"])
     }
 
     func testAPublicShareInTheStatisticsOpensItsPostOrItsStory() throws {
@@ -983,7 +1031,7 @@ final class AccountMediaTests: XCTestCase {
         }
         let context = showAccount(libraries), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), context.window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
-        var posts: [MessageId?] = [], stories: [StoryId] = []
+        var posts: [EngineMessage.Id?] = [], stories: [StoryId] = []
         ChatUIHooks.showSingleStory = { _, story, _, _, _ in stories.append(story) }
         AppActions.register(.chatPush) { posts.append($1.0.focus?.messageId) }
         defer {
@@ -994,10 +1042,10 @@ final class AccountMediaTests: XCTestCase {
         _ = page.view
 
         page.handle("open", [.string(post)])
-        XCTAssertEqual(posts, [MessageId(peerId: PeerId(7), namespace: 0, id: 5)])
+        XCTAssertEqual(posts, [EngineMessage.Id(peerId: EnginePeer.Id(7), namespace: 0, id: 5)])
         XCTAssertTrue(stories.isEmpty)
         page.handle("open", [.string(story)])
-        XCTAssertEqual(stories, [StoryId(peerId: PeerId(7), id: 9)])
+        XCTAssertEqual(stories, [StoryId(peerId: EnginePeer.Id(7), id: 9)])
         XCTAssertEqual(posts.count, 1)
 
         let call = LoomCall(origin: page.loomView, send: { _, _ in })
@@ -1047,8 +1095,8 @@ final class AccountMediaTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { window })
         let resource = LocalFileMediaResource(fileId: .random(in: 1 ... .max), size: 64)
         let size = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 8, height: 8), resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
-        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [size], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let message = Self.outcome(Self.account.postbox.transaction { $0.getMessage(MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [size], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let message = Self.outcome(Self.account.postbox.transaction { $0.getMessage(EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil
         let photo = try ChatPhotoSaveAction.Item(message: XCTUnwrap(message), image: image, representation: size)
         let usual = box.fetchResource
         defer { box.fetchResource = usual }
@@ -1085,19 +1133,6 @@ final class AccountMediaTests: XCTestCase {
         return helpers
     }
 
-    private final class Click: LoomInputEvent {
-        let eventKind: LoomEventKind, eventWindow: LoomHostWindow?, locationInWindow: CGPoint
-        let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = [], eventModifiers: LoomModifierFlags = []
-        let rawScrollDelta: (x: Double, y: Double, count: Int) = (0, 0, 0)
-        let timestamp: TimeInterval = 0, eventNumber = 1, clickCount = 1
-        let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0
-        let hasPreciseScrollingDeltas = false, isDirectionInvertedFromDevice = false, isARepeat = false
-        let magnification: CGFloat = 0, rotation: Float = 0, keyCode: UInt16 = 0
-        let characters: String? = nil, charactersIgnoringModifiers: String? = nil
-
-        init(_ kind: LoomEventKind, in window: PortableWindow, at point: CGPoint) { (eventKind, eventWindow, locationInWindow) = (kind, window, point) }
-    }
-
     func testAModelStaysAFileWithoutTheHelperThatReadsIt() {
         let helpers = useHelpers()
         AppHooks.install { nil }
@@ -1128,7 +1163,7 @@ final class AccountMediaTests: XCTestCase {
         StartChat.install(StartChatWindows.make())
 
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
-        let id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox
+        let id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox
         box.storeResourceData(file.resource.id, data: model, synchronous: true)
         let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: Int32(Date().timeIntervalSince1970), flags: [.Incoming], tags: [.file], globalTags: [], localTags: [], forwardInfo: nil,
                                    authorId: Self.friend, text: "", attributes: [], media: [file])
@@ -1148,7 +1183,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(tile?.runtime.value(of: "loaded"), .bool(true))
 
         let middle = try XCTUnwrap(tile).convert(CGPoint(x: 160, y: 120), to: nil)
-        for kind in [LoomEventKind.primaryDown, .primaryUp] { _ = window.send(Click(kind, in: window, at: middle)) }
+        for kind in [PlatformEventKind.mouseDown, .mouseUp] { window.sendEvent(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, location: middle)) }
         XCTAssertTrue(Self.wait { LoomModals.controllers(in: window).count == 1 })
         LoomPopovers.closeAll(in: window)
         for modal in LoomModals.controllers(in: window) { modal.modal?.close() }
@@ -1208,7 +1243,7 @@ final class AccountMediaTests: XCTestCase {
         return try XCTUnwrap(TelegramLoomPlugins.existing(context))
     }
 
-    private func installPlugin() throws {
+    private func installPlugin(_ id: String = "test.clock") throws {
         let helpers = useHelpers()
         helpers.handle(IsolatedHelper.loomCompile.name) { request, answer in
             switch LoomCompileService.answer(request) {
@@ -1224,7 +1259,7 @@ final class AccountMediaTests: XCTestCase {
         }
         StartStore.install()
         LoomPluginArchive.installAssetService()
-        let manifest = #"{"format":1,"id":"test.clock","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"}]}"#
+        let manifest = #"{"format":1,"id":"\#(id)","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"},{"id":"panel","point":"floatingPanel","document":"main","title":"Clock"}]}"#
         let files = ["plugin.json": Data(manifest.utf8), "documents/main.loom": Data("import telegram\nstate messages = [] from telegram.chats.lastMessages(\"\(TelegramLoomPlugins.pluginPeer(Self.friend).id)\", 5)\nText(\"Clock\")".utf8)]
         let folder = Self.folder.appendingPathComponent("clock"), root = URL(fileURLWithPath: Self.account.basePath).appendingPathComponent("loom-plugins"), postbox = Self.account.postbox
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1241,7 +1276,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func photoMessage() throws -> Message {
-        let id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)
+        let id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)
         return try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(id) }).value ?? nil)
     }
 
@@ -1313,8 +1348,8 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertFalse(account.canDispatch(message.withUpdatedFlags([.Incoming, .CopyProtected])))
         XCTAssertFalse(account.canDispatch(message.withUpdatedPeers(SimpleDictionary([Self.friend: group]))))
         XCTAssertFalse(account.canDispatch(message.withUpdatedAttributes([AutoremoveTimeoutMessageAttribute(timeout: 5, countdownBeginTime: nil)])))
-        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: MessageId(peerId: Self.friend, namespace: Namespaces.Message.Local, id: 1))))
-        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: MessageId(peerId: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 1))))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Local, id: 1))))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 1))))
     }
 
     func testAPluginGetsThePhotoOfAMessageOnlyWhileItIsNotProtected() throws {
@@ -1374,10 +1409,30 @@ final class AccountMediaTests: XCTestCase {
         question.handlePrimary(directInput: true)
         XCTAssertEqual(names(), ["Clock"])
 
-        let click = Click(.primaryUp, in: try XCTUnwrap(context.window as? PortableWindow), at: .zero)
+        let click = try XCTUnwrap(DesktopInputEvent(typeMask: PlatformEventKind.mouseUp.mask, kind: .mouseUp, hostWindow: XCTUnwrap(context.window as? PortableWindow), clickCount: 1, location: .zero).loomEvent)
         LoomView.input.handling(click) { question.handlePrimary(directInput: true) }
         XCTAssertTrue(Self.wait { names() == [] && sheet("plugin.details") == nil })
         XCTAssertNil(account.runtime.registry.record("test.clock"))
+    }
+
+    func testTheHeaderOfAPluginPanelCarriesItsWindow() throws {
+        try needs("LoomCompileService")
+        try installPlugin("test.panel")
+        let presenter = ShownWindows(), former = LoomPresentedWindow.presenter, runtime = try plugins(pluginContext().context).runtime
+        LoomPresentedWindow.presenter = presenter
+        defer { LoomPresentedWindow.presenter = former }
+        defer { try? runtime.registry.remove("test.panel") }
+        XCTAssertTrue(Self.wait { !runtime.contributions(LoomPluginPoint.floatingPanel).isEmpty })
+        let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.floatingPanel).first), parent = PortableWindow(size: CGSize(width: 800, height: 600))
+        let panels = LoomPluginPanels(parent: parent, persistence: Self.folder.appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in false })
+        defer { panels.closeAll() }
+        _ = try panels.open(item, session: runtime.open(item, context: .floatingPanel(nil)))
+        let panel = try XCTUnwrap(presenter.shown.last as? PortableWindow)
+        func press(_ y: CGFloat) { DesktopInputEvent(typeMask: PlatformEventKind.mouseDown.mask, kind: .mouseDown, hostWindow: panel, clickCount: 1, location: CGPoint(x: 60, y: y)).loomEvent.map(panel.deliver) }
+        press(200)
+        XCTAssertTrue(presenter.carried.isEmpty)
+        press(25)
+        XCTAssertTrue(presenter.carried.last === panel)
     }
 
     func testAnInstalledPluginReadsAChatAndNothingOfItWhenItIsHidden() throws {
@@ -1442,7 +1497,7 @@ final class AccountMediaTests: XCTestCase {
         return try XCTUnwrap(Self.outcome(cards |> mapToSignal { card -> Signal<ChatListCrashReportCard, NoError> in card.map { .single($0) } ?? .complete() }).value)
     }
 
-    private func nameTheCrashBot(_ peer: PeerId?) throws {
+    private func nameTheCrashBot(_ peer: EnginePeer.Id?) throws {
         let entry = try XCTUnwrap(CodableEntry(CachedResolvedByNamePeer(peerId: peer, timestamp: Int32(Date().timeIntervalSince1970))))
         _ = Self.outcome(Self.account.postbox.transaction {
             $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: crashReportsBotUsername)), entry: entry)

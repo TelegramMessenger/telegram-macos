@@ -14,7 +14,7 @@ def original(path):
 
 src = original("InstantPageRendering/Sources/InstantPageRendering/InstantPageV2RevealCost.swift")
 host = original("ChatUI/Sources/ChatUI/ChatLoomRichDocumentHost.swift")
-compact = (root / "packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnRichText.swift").read_text()
+compact = original("ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnRichText.swift")
 frames = (root / "packages/ChatCompactRows/Sources/RichMessageLayout/RichMessageReveal.swift").read_text()
 
 

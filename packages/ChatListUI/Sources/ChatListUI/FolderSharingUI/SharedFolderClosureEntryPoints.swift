@@ -1,5 +1,4 @@
 import InputDataUI; import TelegramUtils
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -8,19 +7,19 @@ import Foundation; import LoomCore; import LoomUI; import PlatformServices
 public enum JoinCloudFolderMode {
     case join(slug: String, content: ChatFolderLinkContents)
     case joinChats(updates: ChatFolderUpdates,content: ChatFolderLinkContents, filter: ChatListFilter)
-    case remove(filter: ChatListFilter, peers: [Peer], default: [PeerId])
+    case remove(filter: ChatListFilter, peers: [EnginePeer], default: [EnginePeer.Id])
     case sharedLinks(filter: ChatListFilter, links:[ExportedChatFolderLink])
-    var initialSelection: [PeerId]? {
+    var initialSelection: [EnginePeer.Id]? {
         if case let .remove(_, _, defaults) = self {
             return defaults
         }
         return nil
     }
 
-    var peers: [Peer] {
+    var peers: [EnginePeer] {
         switch self {
         case let .join(_, content), let .joinChats(_, content, _):
-            return content.peers.map { $0._asPeer() }
+            return content.peers
         case let .remove(_, peers, _):
             return peers
         case .sharedLinks:
@@ -47,7 +46,7 @@ public enum JoinCloudFolderMode {
             return filter.entities
         }
     }
-    var alreadyMemberPeerIds: Set<PeerId> {
+    var alreadyMemberPeerIds: Set<EnginePeer.Id> {
         switch self {
         case let .join(_, content):
             return content.alreadyMemberPeerIds
@@ -88,42 +87,37 @@ public func loadAndShowSharedFolder(context: any AccountContextProtocol, environ
     progress?.bind(work)
 }
 
-public func shareSharedFolder(context: any AccountContextProtocol, environment: FolderSharingUIEnvironment, filter: ChatListFilter) -> Void {
+private func whenLoaded<T>(_ signal: Signal<T, NoError>, context: any AccountContextProtocol, _ show: @escaping (T) -> Void) {
     let progress = LoomSpinnerBinding.current
-    let links = context.engine.peers.getExportedChatFolderLinks(id: filter.folderId) |> take(1)
-    let signal = withLoomSpinner(links, progress: progress, window: context.window, delay: 0)
-    let request = signal.start(next: { links in
-        if let links { LoomScreens.present("folder.sharing", context: context, native: ["environment": environment, "content": JoinCloudFolderMode.sharedLinks(filter: filter, links: links)]) }
-    })
+    let request = withLoomSpinner(signal |> take(1), progress: progress, window: context.window, delay: 0).start(next: show)
     progress?.bind(request)
+}
+
+public func shareSharedFolder(context: any AccountContextProtocol, environment: FolderSharingUIEnvironment, filter: ChatListFilter) -> Void {
+    whenLoaded(context.engine.peers.getExportedChatFolderLinks(id: filter.folderId), context: context) { links in
+        guard let links else { return LoomAppUI.info(L.unscoped.unknownError, for: context.window) }
+        LoomScreens.present("folder.sharing", context: context, native: ["environment": environment, "content": JoinCloudFolderMode.sharedLinks(filter: filter, links: links)])
+    }
 }
 
 public func deleteSharedFolder(context: any AccountContextProtocol, environment: FolderSharingUIEnvironment, filter: ChatListFilter) -> Void {
 
-    let includePeers: Signal<[Peer], NoError> = context.engine.data.get(
+    let includePeers: Signal<[EnginePeer], NoError> = context.engine.data.get(
         EngineDataList(filter.data!.includePeers.peers.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map {
-            $0.compactMap { $0?._asPeer() }.filter { $0.isChannel || $0.isSupergroup || $0.isGroup }
+            $0.compactMap { $0 }.filter { if case .channel = $0 { true } else if case .legacyGroup = $0 { true } else { false } }
         }
 
-    let defaultPeers:Signal<[PeerId], NoError> = context.engine.peers.requestLeaveChatFolderSuggestions(folderId: filter.folderId)
+    let defaultPeers:Signal<[EnginePeer.Id], NoError> = context.engine.peers.requestLeaveChatFolderSuggestions(folderId: filter.folderId)
 
-    let progress = LoomSpinnerBinding.current
-    let peers = combineLatest(includePeers, defaultPeers) |> take(1)
-    let signal = withLoomSpinner(peers, progress: progress, window: context.window, delay: 0)
-    let request = signal.start(next: { includePeers, defaultPeers in
-
-        let invoke:()->Void = {
-            _ = context.engine.peers.leaveChatFolder(folderId: filter.folderId, removePeerIds: []).start()
-        }
+    whenLoaded(combineLatest(includePeers, defaultPeers), context: context) { includePeers, defaultPeers in
         if defaultPeers.isEmpty {
-            if filter.data?.hasSharedLinks == true {
-                LoomAppUI.ask(L.sharedFolder.confirmDeleteText, title: L.sharedFolder.confirmDelete, ok: L.alert.ok, for: context.window) { if $0.ok { invoke() } }
-            } else {
-                LoomAppUI.ask(L.chatList.filterConfirmRemoveText, title: L.chatList.filterConfirmRemoveHeader, ok: L.chatList.filterConfirmRemoveOK, for: context.window) { if $0.ok { invoke() } }
+            let shared = filter.data?.hasSharedLinks == true
+            LoomAppUI.ask(shared ? L.sharedFolder.confirmDeleteText : L.chatList.filterConfirmRemoveText, title: shared ? L.sharedFolder.confirmDelete : L.chatList.filterConfirmRemoveHeader,
+                          ok: shared ? L.alert.ok : L.chatList.filterConfirmRemoveOK, for: context.window) {
+                if $0.ok { _ = context.engine.peers.leaveChatFolder(folderId: filter.folderId, removePeerIds: []).start() }
             }
         } else {
             LoomScreens.present("folder.sharing", context: context, native: ["environment": environment, "content": JoinCloudFolderMode.remove(filter: filter, peers: includePeers, default: defaultPeers)])
         }
-    })
-    progress?.bind(request)
+    }
 }

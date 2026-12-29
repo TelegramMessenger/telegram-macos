@@ -13,6 +13,7 @@ mod pen;
 mod picture;
 mod playback;
 mod preflight;
+mod raster;
 mod scan;
 mod styles;
 
@@ -21,3 +22,4 @@ pub use memory::Error;
 pub use picture::{Layout, Path, Picture, Shape, Slot, layout_of_slots, neat_slot, prepare};
 pub use playback::{Command, Playback, prepared_size};
 pub use preflight::is_acceptable;
+pub use raster::{DEFAULT_MOST_WORK, MonochromeImage, MonochromeOptions, SlotImage, render_monochrome};

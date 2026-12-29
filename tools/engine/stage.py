@@ -1,16 +1,19 @@
 import argparse
+import errno
 import functools
+import hashlib
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import files
 from files import extended, read, write
-from generated import generated_sources, prepared_flat_inputs, source_stamp
+from generated import generated_sources, prepared_flat_inputs, prepared_lean, source_stamp
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -20,6 +23,7 @@ SERVICES = REPO / "packages/PlatformServices"
 WALLET_ENGINE = REPO / "packages/WalletEngine" / ("wallet_engineFFI.xcframework" if sys.platform == "darwin" else "Sources/wallet_engineFFI")
 PATCH = HERE / "Patches/engine.patch"
 GENERATOR_REVISION = "52a7bbfe55^"
+GENERATOR_COMPANION = "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
 TOOLS = {"git": "install Git", "swift": "install Swift 6.2 or newer from swift.org"}
 
 SWIFT_SOURCES = {
@@ -148,12 +152,38 @@ def reduced_lean_io(source):
     source.unlink()
 
 
+def generator_stamp(data):
+    return GENERATOR_REVISION.encode() + b"\n" + hashlib.sha256(data).hexdigest().encode()
+
+
+def generator_current(revision, companion):
+    saved = revision.read_bytes() if revision.is_file() else b""
+    if saved.partition(b"\n")[0] != GENERATOR_REVISION.encode():
+        return False
+    current = companion.read_bytes() if companion.is_file() and not companion.is_symlink() else None
+    if current is not None and saved == generator_stamp(current):
+        return True
+    try:
+        pinned = files.git(IOS, "cat-file", "blob", f"{GENERATOR_REVISION}:{GENERATOR_COMPANION}")
+    except subprocess.CalledProcessError:
+        sys.exit(f"cannot restore {GENERATOR_COMPANION} from {GENERATOR_REVISION}: the telegram-ios history is missing")
+    with tempfile.TemporaryDirectory(dir=revision.parent) as scratch:
+        for path, old, data in ((companion, current, pinned), (revision, saved, generator_stamp(pinned))):
+            if old == data:
+                continue
+            pending = Path(scratch) / path.name
+            pending.write_bytes(data)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            pending.replace(path)
+    return True
+
+
 def generated_api(cache, *, jobs=None):
     tree = cache / "generator"
     package = tree / "build-system/SwiftTL"
     revision = extended(tree / "revision.stamp")
-    companion = tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
-    changed = not revision.is_file() or revision.read_bytes() != GENERATOR_REVISION.encode() or not extended(companion).is_file()
+    companion = tree / GENERATOR_COMPANION
+    changed = not generator_current(revision, extended(companion))
     scheme = read(SUB / "TelegramApi/swift_scheme.tl")
     inputs = GENERATOR_REVISION + "\0" + scheme
     output = cache / "api"
@@ -167,7 +197,7 @@ def generated_api(cache, *, jobs=None):
         if os.path.lexists(extended(tree)):
             files.remove(extended(tree))
         try:
-            files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift")
+            files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", GENERATOR_COMPANION)
         except subprocess.CalledProcessError:
             sys.exit("the pure-Swift generator is missing from the telegram-ios history")
     build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
@@ -177,7 +207,7 @@ def generated_api(cache, *, jobs=None):
         run(*build, stdout=subprocess.DEVNULL)
         if not program.is_file():
             sys.exit("SwiftTL did not build its program")
-        write(revision, GENERATOR_REVISION)
+        revision.write_bytes(generator_stamp(extended(companion).read_bytes()))
     if saved is None or saved != (source_stamp(inputs, output) if changed else current):
         stamp.unlink(missing_ok=True)
         shutil.rmtree(output, ignore_errors=True)
@@ -198,7 +228,7 @@ def copy_generated(base, cache, *, jobs=None):
         "Sources/TelegramCore/State/Core/SwiftPMGenerated": (SUB / "TelegramCore/Sources/State/Core/SwiftPMGenerated", "TelegramCore"),
         "Sources/Postbox/SwiftPMGenerated": (SUB / "Postbox/Sources/SwiftPMGenerated", "Postbox"),
     }
-    if all(source.is_dir() and any(source.iterdir()) for source, _ in prepared.values()):
+    if prepared_lean(REPO, [source for source, _ in prepared.values()]):
         chosen = {target: source for target, (source, _) in prepared.items()}
         flat = SUB / "TelegramCore/FlatSerialization"
         stamp = REPO / ".build/flat-serialization.stamp"
@@ -273,12 +303,17 @@ def from_shims(name):
 
 
 def save(pristine, tree):
+    def listing_failed(error):
+        sys.exit(f"cannot save {PATCH.name}: {error}")
+
     target = PATCH.resolve(strict=True)
     with target.open("r+b") as previous:
         original = previous.read()
     recorded = files.sections(original)
     kept = []
-    for name in sorted(f"{part}/{name}" for part in EDITED for name in files.listed(pristine / part) | files.listed(tree / part)):
+    names = {f"{part}/{name}" for part in EDITED for root in (pristine, tree)
+             for name in files.listed(root / part, onerror=listing_failed)}
+    for name in sorted(names):
         old, new = (path.read_bytes() if path.exists() else None for path in (extended(pristine / name), extended(tree / name)))
         new = new and files.unix_newlines(new)
         if old == new or from_shims(name):
@@ -362,6 +397,33 @@ def stage(output, cache, *, jobs=None):
         (cache / "unfinished").unlink()
 
 
+@contextmanager
+def stage_lock(cache):
+    lock = extended(cache / "stage.lock")
+    if lock.is_symlink():
+        sys.exit(f"{lock} is a symbolic link: choose another folder")
+    with lock.open("a+b") as handle:
+        handle.seek(0)
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+            sys.exit(f"another stage.py process is using {cache.parent}: try again when it finishes")
+        try:
+            yield
+        finally:
+            if sys.platform == "win32":
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Stage Postbox, TelegramCore and the modules they need as a Swift package for Linux and Windows, for TELEGRAM_ENGINE")
     parser.add_argument("output", type=Path)
@@ -373,22 +435,28 @@ def main():
     output = options.output.resolve()
     cache = output / "cache"
     if options.save:
-        if not (cache / "base").is_dir() or not (output / "Sources").is_dir():
+        if not cache.is_dir():
             sys.exit(f"{output} has no staged engine: run stage.py without --save first")
-        if (cache / "unfinished").exists():
-            sys.exit(f"the last run of stage.py in {output} stopped before its end: run it again without --save first")
-        save(cache / "base", output)
-        return
-    check_tools()
-    check_paths(REPO, output, tempfile.gettempdir())
-    check_folder(output)
+    else:
+        check_tools()
+        check_paths(REPO, output, tempfile.gettempdir())
+        check_folder(output)
     try:
         for target in (cache, cache / "base", *(output / name for name in PARTS)):
             files.check_mirror_target(target)
     except ValueError as error:
         sys.exit(f"{error}: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
-    stage(output, cache, jobs=options.jobs)
+    with stage_lock(cache):
+        if options.save:
+            if not (cache / "base").is_dir() or not (output / "Sources").is_dir():
+                sys.exit(f"{output} has no staged engine: run stage.py without --save first")
+            if (cache / "unfinished").exists():
+                sys.exit(f"the last run of stage.py in {output} stopped before its end: run it again without --save first")
+            save(cache / "base", output)
+            return
+        check_folder(output)
+        stage(output, cache, jobs=options.jobs)
     print(output)
 
 

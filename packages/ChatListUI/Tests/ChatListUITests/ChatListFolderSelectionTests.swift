@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatListUI
 
@@ -42,7 +41,7 @@ final class ChatListFolderSelectionTests: XCTestCase {
     func testPinLimitNamesThePlaceOfTheChat() {
         XCTAssertEqual(chatListPinLimit(filter: .allChats, group: .root), .pin)
         XCTAssertEqual(chatListPinLimit(filter: .allChats, group: .archive), .pinInArchive)
-        XCTAssertEqual(chatListPinLimit(filter: folder(7), group: .root), .pinInFolders(.group(7)))
-        XCTAssertEqual(chatListPinLimit(filter: folder(8), group: .archive), .pinInFolders(.group(8)))
+        XCTAssertEqual(chatListPinLimit(filter: folder(7), group: .root), .pinInFolders(7))
+        XCTAssertEqual(chatListPinLimit(filter: folder(8), group: .archive), .pinInFolders(8))
     }
 }

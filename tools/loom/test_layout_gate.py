@@ -43,6 +43,22 @@ class GateTests(unittest.TestCase):
             git("mv", "packages/Example/Loom/before.mock.json", "packages/Example/Loom/after.mock.json")
             self.assertEqual(gate.changed_screens("HEAD"), [screens / "after.loom", screens / "before.loom"])
 
+    def test_budget_alone_makes_a_changed_screen_checkable(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(gate, "ROOT", Path(folder)):
+            screen = gate.ROOT / "packages/ChatUI/Loom/chat.header.back.loom"
+            screen.parent.mkdir(parents=True)
+            screen.write_text('Text("Back")\n', encoding="utf-8")
+            budget = screen.with_suffix(".budget.json")
+            budget.write_text('{"firstFrameMs": 35}', encoding="utf-8")
+            screen.with_name("plain.loom").write_text('Text("Plain")\n', encoding="utf-8")
+            changed = os.fsencode(screen.relative_to(gate.ROOT).as_posix()) + b"\0"
+            limit = os.fsencode(budget.relative_to(gate.ROOT).as_posix()) + b"\0"
+            for tracked, untracked in [(b"", limit), (limit, b""), (changed, b""), (changed, limit)]:
+                with self.subTest(tracked=tracked, untracked=untracked), patch.object(
+                    gate, "git", side_effect=[tracked + b"packages/ChatUI/Loom/plain.loom\0", untracked]
+                ):
+                    self.assertEqual(gate.changed_screens("HEAD"), [screen])
+
     def test_only_existing_counts_are_allowed(self):
         issue = {"element": "title", "rule": "contrast", "detail": "2.8"}
         self.assertEqual(gate.regressions([issue, issue], {"contrast/title": 1}), [issue])

@@ -13,18 +13,17 @@ import TelegramScreenBackend
 import TelegramUtils
 
 public func selectForumMembers<Context: AccountContextProtocol>(context: Context, peerId: PeerId) -> Disposable {
-    performForumAction(context: context, peerId: peerId, view: nil, action: "invite")
+    performForumAction(context: context, peerId: peerId, call: (nil, nil), action: "invite")
 }
 
-func performForumAction<Context: AccountContextProtocol>(context: Context, peerId: PeerId, view: PeerView?, action: String) -> Disposable {
+func performForumAction<Context: AccountContextProtocol>(context: Context, peerId: PeerId, call: (activeCall: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?), action: String) -> Disposable {
     let arguments = GroupInfoArguments(context: context, peerId: peerId, state: PeerInfoManagedState(), pushViewController: { LoomScreens.open($0, in: context.bindings.rootNavigation()) }, pullNavigation: { context.bindings.rootNavigation() }, mediaController: { nil })
     switch action {
     case "manage": PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId, initialState: .Edit)
     case "invite": arguments.addMember(true)
     case "boost": arguments.showBoostModal()
     case "video":
-        let cached = view?.cachedData as? CachedChannelData
-        arguments.makeVoiceChat(cached?.activeCall, callJoinPeerId: cached?.callJoinPeerId)
+        arguments.makeVoiceChat(call.activeCall, callJoinPeerId: call.callJoinPeerId)
     case "report": arguments.report()
     case "leave": arguments.delete()
     case "join": ChatCore.joinChannel(context: context, peerId: peerId)
@@ -33,8 +32,9 @@ func performForumAction<Context: AccountContextProtocol>(context: Context, peerI
     return ActionDisposable { withExtendedLifetime(arguments) {} }
 }
 
-func peerInfoInvitesToChannel(_ peer: Peer) -> Bool {
-    peer is TelegramChannel
+func peerInfoInvitesToChannel(_ peer: EnginePeer) -> Bool {
+    if case .channel = peer { return true }
+    return false
 }
 
 private func loadOptionalPeer(_ peerId: PeerId?, context: any AccountContextProtocol) -> Signal<Peer?, NoError> {
@@ -172,10 +172,10 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
 
         typealias Failures = [(PeerId, AddChannelMemberError)]
         func add(_ memberIds: [PeerId]) -> Signal<Failures, NoError> {
-            context.account.postbox.multiplePeersView(memberIds + [peerId]) |> take(1) |> deliverOnMainQueue |> mapToSignal { view -> Signal<Failures, NoError> in
+            context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue |> mapToSignal { peer -> Signal<Failures, NoError> in
                 refreshRows()
-                guard let peer = view.peers[peerId] else { return .complete() }
-                if peer.isGroup, let memberId = memberIds.first {
+                guard let peer else { return .complete() }
+                if case .legacyGroup = peer, let memberId = memberIds.first {
                     let result: Signal<Failures, AddGroupMemberError> = context.engine.peers.addGroupMember(peerId: peerId, memberId: memberId) |> deliverOnMainQueue |> map { _ in [] }
                     return result |> `catch` { .single([(memberId, $0.channelError)]) }
                 }
@@ -195,8 +195,8 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         addMemberDisposable.set((selectedMembers |> deliverOnMainQueue |> mapToSignal(add)).start(next: { errors in
             refreshRows()
             guard let memberId = context.openPrivacyLimited(peerId, errors) else { return }
-            _ = (context.account.postbox.transaction { $0.getPeer(peerId) } |> deliverOnMainQueue).start(next: { peer in
-                guard let peer = peer as? TelegramChannel else { notice("errorAlert", []); return }
+            _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { peer in
+                guard case let .channel(peer) = peer else { notice("errorAlert", []); return }
                 guard peer.hasPermission(.addAdmins) else { notice("addBotNoRights", []); return }
                 LoomAppUI.ask(L.channel.addBotErrorHaveRights, ok: L.channel.addBotAsAdmin, for: context.window) { answer in
                     guard answer.ok else { return }

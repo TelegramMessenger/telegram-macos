@@ -1,28 +1,20 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import TelegramContext
 
 final class AdminRankChangeTests: XCTestCase {
-    private func rendered(_ participant: ChannelParticipant) -> RenderedChannelParticipant {
-        let user = TelegramUser(id: participant.peerId, accessHash: nil, firstName: "Test", lastName: nil, username: nil,
-                                phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
-                                usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
-                                profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        return RenderedChannelParticipant(participant: participant, peer: .user(user))
-    }
+    private func rendered(_ participant: ChannelParticipant) -> RenderedChannelParticipant { makeTestParticipant(participant) }
 
     private func member(_ id: Int64, title: String? = nil, admin: Bool = false, invitedAt: Int32 = 0) -> RenderedChannelParticipant {
-        let info = admin ? ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: [.canDeleteMessages]), promotedBy: PeerId(1), canBeEditedByAccountPeer: true) : nil
-        return rendered(.member(id: PeerId(id), invitedAt: invitedAt, adminInfo: info, banInfo: nil, rank: title, subscriptionUntilDate: nil))
+        makeTestMember(id, title: title, admin: admin, invitedAt: invitedAt)
     }
 
     func testOnlyRankChangesRequireAWrite() {
-        let owner = rendered(.creator(id: PeerId(1), adminInfo: nil, rank: nil))
+        let owner = rendered(.creator(id: EnginePeer.Id(1), adminInfo: nil, rank: nil))
         let admin = member(2, title: "Editor", admin: true)
         let initial = [owner, admin, member(3)]
-        let expected: [PeerId: CachedChannelAdminRank] = [PeerId(1): .owner(nil), PeerId(2): .admin("Editor"), PeerId(3): .member(nil)]
+        let expected: [EnginePeer.Id: CachedChannelAdminRank] = [EnginePeer.Id(1): .owner(nil), EnginePeer.Id(2): .admin("Editor"), EnginePeer.Id(3): .member(nil)]
         XCTAssertEqual(CachedChannelAdminRank.changes(from: [], to: initial), expected)
         XCTAssertNil(CachedChannelAdminRank.changes(from: initial, to: initial))
         XCTAssertNil(CachedChannelAdminRank.changes(from: initial, to: [member(3), admin, owner]))
@@ -32,16 +24,16 @@ final class AdminRankChangeTests: XCTestCase {
 
     func testChangedRolesTitlesAndIdsProduceTheCompleteSnapshot() {
         let initial = [member(1), member(2, title: "Editor", admin: true)]
-        XCTAssertEqual(CachedChannelAdminRank.changes(from: initial, to: [member(1), member(2, title: "Editor")]), [PeerId(1): .member(nil), PeerId(2): .member("Editor")])
-        XCTAssertEqual(CachedChannelAdminRank.changes(from: initial, to: [member(1), member(2, title: "Mod", admin: true)]), [PeerId(1): .member(nil), PeerId(2): .admin("Mod")])
-        XCTAssertEqual(CachedChannelAdminRank.changes(from: initial, to: [member(3), initial[1]]), [PeerId(3): .member(nil), PeerId(2): .admin("Editor")])
+        XCTAssertEqual(CachedChannelAdminRank.changes(from: initial, to: [member(1), member(2, title: "Editor")]), [EnginePeer.Id(1): .member(nil), EnginePeer.Id(2): .member("Editor")])
+        XCTAssertEqual(CachedChannelAdminRank.changes(from: initial, to: [member(1), member(2, title: "Mod", admin: true)]), [EnginePeer.Id(1): .member(nil), EnginePeer.Id(2): .admin("Mod")])
+        XCTAssertEqual(CachedChannelAdminRank.changes(from: initial, to: [member(3), initial[1]]), [EnginePeer.Id(3): .member(nil), EnginePeer.Id(2): .admin("Editor")])
     }
 
     func testLastOccurrenceWinsAcrossOverlappingPages() {
         let first = member(1)
         let second = member(1, title: "Editor", admin: true)
         XCTAssertNil(CachedChannelAdminRank.changes(from: [first, second], to: [second]))
-        XCTAssertEqual(CachedChannelAdminRank.changes(from: [first, second], to: [second, first]), [PeerId(1): .member(nil)])
+        XCTAssertEqual(CachedChannelAdminRank.changes(from: [first, second], to: [second, first]), [EnginePeer.Id(1): .member(nil)])
     }
 
     func testRankChangesMatchLastWriteSnapshotsAcrossOverlappingPages() {
@@ -50,11 +42,11 @@ final class AdminRankChangeTests: XCTestCase {
             (member(1), .member(nil)),
             (member(1, invitedAt: 20), .member(nil)),
             (member(1, title: "Editor", admin: true), .admin("Editor")),
-            (rendered(.creator(id: PeerId(1), adminInfo: nil, rank: "Editor")), .owner("Editor")),
+            (rendered(.creator(id: EnginePeer.Id(1), adminInfo: nil, rank: "Editor")), .owner("Editor")),
             (member(2, title: "Helper"), .member("Helper")),
             (member(highId), .member(nil))
         ]
-        var snapshots: [([RenderedChannelParticipant], [PeerId: CachedChannelAdminRank])] = [([], [:])]
+        var snapshots: [([RenderedChannelParticipant], [EnginePeer.Id: CachedChannelAdminRank])] = [([], [:])]
         for (first, firstRank) in variants {
             let ranks = [first.participant.peerId: firstRank]
             snapshots.append(([first], ranks))
@@ -75,7 +67,7 @@ final class AdminRankChangeTests: XCTestCase {
 
     func testParticipantCacheKeepsBothNamespacesAndHighIdBits() {
         let state = PeerChannelMemberCategoriesContextsManagerImpl()
-        let ids = [PeerId(5), PeerId((1 << 32) | 5), PeerId((2 << 32) | 5), PeerId((1 << 35) | 5)]
+        let ids = [EnginePeer.Id(5), EnginePeer.Id((1 << 32) | 5), EnginePeer.Id((2 << 32) | 5), EnginePeer.Id((1 << 35) | 5)]
         for (row, channel) in ids.enumerated() {
             for (column, user) in ids.enumerated() {
                 state[channel, user] = member(user.toInt64(), invitedAt: Int32(row * ids.count + column))
@@ -96,31 +88,31 @@ final class AdminRankChangeTests: XCTestCase {
 
     func testReplayedRolesRefreshOnlyTheCachedChannel() {
         let state = PeerChannelMemberCategoriesContextsManagerImpl()
-        let first = PeerId(100)
-        let second = PeerId(101)
+        let first = EnginePeer.Id(100)
+        let second = EnginePeer.Id(101)
         let original = member(1, title: "Helper")
         let promoted = member(1, title: "Editor", admin: true)
-        let owner = rendered(.creator(id: PeerId(1), adminInfo: nil, rank: "Owner"))
-        state[first, PeerId(1)] = original
-        state[second, PeerId(1)] = original
+        let owner = rendered(.creator(id: EnginePeer.Id(1), adminInfo: nil, rank: "Owner"))
+        state[first, EnginePeer.Id(1)] = original
+        state[second, EnginePeer.Id(1)] = original
         state.replayUpdates(peerId: first, [(original.participant, promoted, nil), (nil, member(2), nil)])
-        XCTAssertEqual(state[first, PeerId(1)]?.participant, promoted.participant)
-        XCTAssertEqual(state[second, PeerId(1)]?.participant, original.participant)
-        XCTAssertNil(state[first, PeerId(2)])
+        XCTAssertEqual(state[first, EnginePeer.Id(1)]?.participant, promoted.participant)
+        XCTAssertEqual(state[second, EnginePeer.Id(1)]?.participant, original.participant)
+        XCTAssertNil(state[first, EnginePeer.Id(2)])
         state.replayUpdates(peerId: first, [(promoted.participant, owner, nil)])
-        XCTAssertEqual(state[first, PeerId(1)]?.participant, owner.participant)
+        XCTAssertEqual(state[first, EnginePeer.Id(1)]?.participant, owner.participant)
     }
 
     func testReplayDropsFormerMembersUntilFetchedAgain() {
         let state = PeerChannelMemberCategoriesContextsManagerImpl()
-        let channel = PeerId(100)
+        let channel = EnginePeer.Id(100)
         let original = member(1, title: "Editor", admin: true)
-        state[channel, PeerId(1)] = original
+        state[channel, EnginePeer.Id(1)] = original
         state.replayUpdates(peerId: channel, [(original.participant, nil, false)])
-        XCTAssertNil(state[channel, PeerId(1)])
-        state[channel, PeerId(1)] = original
+        XCTAssertNil(state[channel, EnginePeer.Id(1)])
+        state[channel, EnginePeer.Id(1)] = original
         state.replayUpdates(peerId: channel, [(original.participant, member(1), false)])
-        XCTAssertNil(state[channel, PeerId(1)])
+        XCTAssertNil(state[channel, EnginePeer.Id(1)])
     }
 
     private final class List: ChannelMemberCategoryListContext {
@@ -137,7 +129,7 @@ final class AdminRankChangeTests: XCTestCase {
 
     func testCallbackCanReadTheNewRoleAndOnlyItsChannelReceivesTheUpdate() {
         let state = PeerChannelMemberCategoriesContextsManagerImpl()
-        let channel = PeerId(100)
+        let channel = EnginePeer.Id(100)
         let previous = member(1)
         let promoted = member(1, title: "Editor", admin: true)
         Queue.mainQueue().sync {
@@ -146,18 +138,18 @@ final class AdminRankChangeTests: XCTestCase {
             var callbacks = 0
             list.replay = { [weak state] in
                 callbacks += 1
-                XCTAssertEqual(state?[channel, PeerId(1)]?.participant, promoted.participant)
+                XCTAssertEqual(state?[channel, EnginePeer.Id(1)]?.participant, promoted.participant)
             }
             other.replay = { XCTFail("Wrong channel") }
             let first = state.getContext(peerId: channel, key: .bots(nil), requestUpdate: false, updated: { _ in }) { list }
-            let second = state.getContext(peerId: PeerId(101), key: .bots(nil), requestUpdate: false, updated: { _ in }) { other }
-            state[channel, PeerId(1)] = previous
+            let second = state.getContext(peerId: EnginePeer.Id(101), key: .bots(nil), requestUpdate: false, updated: { _ in }) { other }
+            state[channel, EnginePeer.Id(1)] = previous
             state.replayUpdates(peerId: channel, [(previous.participant, promoted, nil)])
             XCTAssertEqual(callbacks, 1)
-            state[channel, PeerId(1)] = nil
-            state.replayRank(peerId: channel, memberId: PeerId(1), previous: previous.participant, updated: promoted)
+            state[channel, EnginePeer.Id(1)] = nil
+            state.replayRank(peerId: channel, memberId: EnginePeer.Id(1), previous: previous.participant, updated: promoted)
             XCTAssertEqual(callbacks, 2)
-            XCTAssertEqual(state[channel, PeerId(1)]?.participant, promoted.participant)
+            XCTAssertEqual(state[channel, EnginePeer.Id(1)]?.participant, promoted.participant)
             first.0.dispose()
             second.0.dispose()
         }

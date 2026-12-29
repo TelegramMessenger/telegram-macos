@@ -49,18 +49,6 @@ public struct DesktopShareRequest: Equatable {
     public let items: [DesktopSharePayloadItem]
     public let anchor: DesktopShareRect
     public let preferredEdge: DesktopShareAnchorEdge
-
-    public init(
-        token: UInt64,
-        items: [DesktopSharePayloadItem],
-        anchor: DesktopShareRect,
-        preferredEdge: DesktopShareAnchorEdge
-    ) {
-        self.token = token
-        self.items = items
-        self.anchor = anchor
-        self.preferredEdge = preferredEdge
-    }
 }
 
 public protocol DesktopShareTransport: AnyObject {

@@ -2,7 +2,6 @@ import BuildConfig
 import Foundation
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 #if !SHARE

@@ -6,6 +6,7 @@ import HiddenChats
 import InAppSettings
 import InputDataUI
 import LoomUI; import PlatformServices
+import MediaRecorder
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -60,7 +61,7 @@ extension ChatController {
         let context = self.context, engine = context.engine, peerId = chatInteraction.peerId, isOwnChat = peerId == context.peerId
         mutateState {
             $0.header.isOwnChat = isOwnChat
-            $0.header.savedTopicLayout = FastSettings.monoforumState(peerId)
+            $0.header.savedTopicLayout = FastSettings.monoforumState(peerId, account: context.peerId)
         }
         follow(\.header.peer, peerView.get() |> map(Optional.init))
         follow(\.header.titlePeer, titlePeer)
@@ -116,7 +117,7 @@ extension ChatController {
         genericView.updateCopyProtection(!mode.isSavedMessagesThread && header.isCopyProtected)
         chatInteraction.update(animated: animated) { header.presentation(from: $0, mode: mode, showsAsStranger: showsAsStranger, timestamp: timestamp) }
         genericView.bubblesView.update(header.titlePeer ?? header.peer, story: header.stories, counters: header.counters, animated: animated)
-        genericView.updateComposer(peerView: header.peer)
+        genericView.updateComposer(communityMember: (chatInteraction.peer as? TelegramChannel)?.linkedCommunityId.flatMap { header.peer?.peers[$0] as? TelegramCommunity }?.participationStatus == .member)
         advanceReadMark()
     }
 
@@ -135,6 +136,17 @@ extension ChatController {
             }))
             genericView.inputView.updateInterface(with: chatInteraction)
         }
+        restoreRecording()
+        genericView.header.applySearchResponder(animated: false)
+    }
+
+    private func restoreRecording() {
+        let chat = chatInteraction.presentation
+        guard chatInteraction.storesDraft, mode != .preview, mode != .scheduled, chat.state == .normal, chat.recordingState == nil,
+              let recording = ChatRecordingState.kept(in: chatLocation, context: context) else { return }
+        if let video = recording as? ChatRecordingVideoState, !presentVideoRecorder(video, analyticsContext: chatInteraction.captureAnalyticsContext()) { return }
+        recording.restore()
+        chatInteraction.update(animated: false) { $0.withRecordingState(recording) }
     }
 
     private func restoreInterface(_ data: ChatHistoryCombinedInitialData) {
@@ -307,6 +319,6 @@ extension ChatController {
             }
         }
         guard let floor = chatInteraction.hiddenChatsFloor else { return result |> distinctUntilChanged }
-        return result |> map { $0?.message.map { hiddenChats.isVisibleWithoutHistory($0, floor: floor) } == true ? $0 : nil } |> distinctUntilChanged
+        return result |> map { $0?.message.map { hiddenChats.isVisibleWithoutHistory($0.id, timestamp: $0.timestamp, floor: floor) } == true ? $0 : nil } |> distinctUntilChanged
     }
 }

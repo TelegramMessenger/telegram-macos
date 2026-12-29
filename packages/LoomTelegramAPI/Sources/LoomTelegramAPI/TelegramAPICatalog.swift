@@ -19,12 +19,6 @@ public struct TelegramRecordSchema: Equatable, Encodable {
     public let name: String
     public let summary: String
     public let fields: [TelegramFieldSchema]
-
-    public init(name: String, summary: String, fields: [TelegramFieldSchema]) {
-        self.name = name
-        self.summary = summary
-        self.fields = fields
-    }
 }
 
 public struct TelegramParameterMetadata: Equatable, Encodable {
@@ -33,14 +27,6 @@ public struct TelegramParameterMetadata: Equatable, Encodable {
     public let optional: Bool
     public let nullable: Bool
     public let summary: String
-
-    public init(name: String, type: String, optional: Bool, nullable: Bool, summary: String) {
-        self.name = name
-        self.type = type
-        self.optional = optional
-        self.nullable = nullable
-        self.summary = summary
-    }
 }
 
 public struct TelegramFunctionMetadata: Equatable, Encodable {

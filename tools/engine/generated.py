@@ -1,5 +1,6 @@
 import hashlib
 import http.client
+import json
 import os
 import platform
 import re
@@ -10,11 +11,13 @@ import tempfile
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from pathlib import Path
 
-from files import check_mirror_target, extended, listed, mirror, read, rename, unix_newlines, write
+from files import check_mirror_target, extended, git, listed, mirror, read, rename, unix_newlines, write
 
 LEAN = "4.36.0"
+RUNTIME_EXPORTS = "third-party/lean-runtime/runtime_lean_exports.txt"
 LEAN_ROOTS = "Init,Std.Data.HashMap,Std.Data.HashSet"
 FLATC = "24.12.23"
 LEAN_FILES = f"https://github.com/leanprover/lean4/releases/download/v{LEAN}/lean-{LEAN}-"
@@ -36,12 +39,16 @@ EXE = ".exe" if sys.platform == "win32" else ""
 LONGEST_PAUSE = 60
 
 
+def version_number(text):
+    return next(iter(re.findall(r"version ([^\s,)]+)", text)), None)
+
+
 def version(program):
     try:
         found = subprocess.run([program, "--version"], capture_output=True, encoding="utf-8", errors="replace").stdout
     except OSError:
         return None
-    return next(iter(re.findall(r"version ([^\s,)]+)", found)), None)
+    return version_number(found)
 
 
 def compiled_flatc(folder, *, jobs=None):
@@ -95,6 +102,9 @@ def tool(name, cache, *, jobs=None):
         candidates.append(Path(__file__).resolve().parents[2] / "scripts/flatc")
     if name == "lean":
         candidates = [Path(folder) / "bin" / f"lean{EXE}" for folder in (os.environ.get("LEAN_TOOLCHAIN"), Path.home() / f".elan/toolchains/leanprover--lean4---v{LEAN}") if folder] + candidates
+        if platform.system() == "Darwin":
+            release = "darwin_aarch64" if platform.machine() == "arm64" else "darwin"
+            candidates.append(Path.home() / f"Library/Caches/TelegramBuild/Lean/lean-{LEAN}-{release}/bin/lean")
     for program in candidates:
         if program and version(program) == VERSIONS[name]:
             return Path(program)
@@ -127,7 +137,7 @@ class SyncCore:
     def __init__(self, sources, cache, work, *, jobs=None):
         self.jobs = jobs
         self.package = sources / "submodules/TelegramCore/SyncCore"
-        self.exports = sources / "third-party/lean-runtime/runtime_lean_exports.txt"
+        self.exports = sources / RUNTIME_EXPORTS
         self.driver = sources / "build-system/lean/lean_build.py"
         self.lean = tool("lean", cache)
         self.work = work
@@ -197,8 +207,51 @@ def fingerprint(*folders):
     digest = hashlib.sha256(f"{LEAN} {FLATC}\n".encode() + Path(__file__).read_bytes())
     for folder in folders:
         for name in sorted(listed(folder)):
+            if folder.name == "SyncCore" and name.startswith((".swiftpm-work/", "SwiftPMGenerated/")):
+                continue
             digest.update(name.encode() + b"\0" + hashlib.sha256(unix_newlines((extended(folder) / name).read_bytes())).digest())
     return digest.hexdigest()
+
+
+def prepared_lean(repo, directories):
+    ios = repo / "submodules/telegram-ios"
+    package = ios / "submodules/TelegramCore/SyncCore"
+    driver = ios / "build-system/lean"
+
+    def digest(path):
+        path = extended(path)
+        if path.is_symlink():
+            raise ValueError(f"unexpected link in Lean sources: {path}")
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def tree(folder, base):
+        base = extended(base)
+        return {path.relative_to(base).as_posix(): digest(path) for path in extended(folder).rglob("*")
+                if (path.is_symlink() or path.is_file()) and "__pycache__" not in path.relative_to(base).parts}
+
+    try:
+        state = json.loads(extended(repo / ".build/lean-sync-core-generation/state.json").read_bytes())
+        inputs = state["inputs"]
+        if version_number(inputs["lean"]) != VERSIONS["lean"]:
+            return False
+        if not isinstance(inputs["toolchain"], str) or not inputs["toolchain"]:
+            return False
+        listing = git(package, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        names = [os.fsdecode(name) for name in listing.split(b"\0") if name]
+        if (inputs["package"] != {name: digest(package / name) for name in names}
+                or inputs["driver"] != tree(driver, driver)
+                or inputs["runtimeExports"] != digest(ios / RUNTIME_EXPORTS)
+                or inputs["preparation"] != digest(repo / "scripts/prepare-lean-sync-core.py")):
+            return False
+        outputs = {}
+        for folder in directories:
+            group = tree(folder, ios / "submodules")
+            if not group:
+                return False
+            outputs.update(group)
+        return outputs == state["outputs"]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        return False
 
 
 def prepared_flat_inputs(models, flatc):
@@ -228,10 +281,14 @@ def generated_sources(sources, cache, *, jobs=None, flat_only=False):
     flat_current = bool(flat_stamp) and flat_stamp == source_stamp(flat_inputs, flat).encode()
     lean_current = flat_only
     if not flat_only:
-        lean_inputs = fingerprint(core / "SyncCore", sources / "build-system/lean", sources / "third-party/lean-runtime")
+        lean_inputs = fingerprint(core / "SyncCore", sources / "build-system/lean")
+        with suppress(FileNotFoundError):
+            lean_inputs += hashlib.sha256(unix_newlines(extended(sources / RUNTIME_EXPORTS).read_bytes())).hexdigest()
         lean_current = bool(lean_stamp) and lean_stamp == source_stamp(lean_inputs, output, exclude="FlatSerialization/").encode()
     if flat_current and lean_current:
         return output
+    if not lean_current and platform.system() == "Windows" and shutil.which("link.exe") is None:
+        sys.exit("link.exe is not on PATH: generating the Lean sync core needs the MSVC linker. Install the Visual Studio C++ build tools and run from Developer PowerShell for VS")
     if not flat_only:
         stamp.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(dir=cache, ignore_cleanup_errors=True) as scratch:

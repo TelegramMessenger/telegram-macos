@@ -11,6 +11,7 @@ meta height = 300
 meta ready = "ready"
 meta analytics = mode == "settings" ? "stories.privacy" : "stories.post"
 
+import counts from "telegram:counts"
 import account
 import navigate
 import stories
@@ -40,6 +41,7 @@ state pickedAlbums = []
 state albumPeer = ""
 state expanded = false
 state pending = ""
+state openedAudience = []
 state hiddenFromPicker = []
 state header = ""
 state button = ["title": "Modal.Done", "enabled": false]
@@ -51,7 +53,7 @@ func captionChanged() = caption != openingCaption || entities != openingEntities
 func hasPreview() = mode == "share" || mode == "upload"
 func senderId() = any(account.senders, p => p.id == privacy.sendAs) ? privacy.sendAs : account.self
 func dotted(text, limit) = count(text) > limit ? substring(text, 0, limit - 3) + "..." : text
-func senderCount(p, key, fallback) = p.subscribers != nil ? l10nPlural(key, p.subscribers, p.subscribers) : l10n(fallback)
+func senderCount(p, key, fallback) = p.subscribers != nil ? counts.grouped(l10nPlural(key, p.subscribers), p.subscribers) : l10n(fallback)
 func senderStatus(p) = p.kind == "user" ? l10n("Chat.SendAs.PersonalAccount") : p.kind == "group" ? senderCount(p, "Chat.SendAs.Group", "Peer.Status.group") : senderCount(p, "Chat.SendAs.Channel", "Peer.Status.channel")
 func senderMenu() {
     let current = senderId()
@@ -168,6 +170,7 @@ on editAudience(id) {
 
 on pick(id, ids) {
     pending = id
+    openedAudience = ids
     hiddenFromPicker = filter(ids, peer => hidden(peer))
     ui.publish(["title": pickerTitle(id), "ids": visible(ids)])
 }
@@ -190,6 +193,8 @@ on peoplePicked(ids) {
     if pending != "" && !startsWith(pending, "save.") && pending != "loadBlocked" {
         let list = pending
         pending = ""
+        let opened = openedAudience
+        openedAudience = []
         let hiddenPeople = hiddenFromPicker
         hiddenFromPicker = []
         if ids != nil {
@@ -197,11 +202,18 @@ on peoplePicked(ids) {
             if list == "friends" || list == "blocked" {
                 pending = "save." + list
                 try {
-                    await stories.saveAudience(list, updated)
                     if list == "friends" {
-                        privacy.selected = list
-                        emit("preferences")
-                    }
+                        let current = await stories.friendsAudience()
+                        if current == nil { ui.info(l10n("UnknownError")) } else {
+                            let kept = filter(current, id => !contains(opened, id) || contains(updated, id))
+                            let added = filter(updated, id => !contains(opened, id) && !contains(current, id))
+                            if count(kept) != count(current) || count(added) > 0 {
+                                await stories.saveAudience(list, kept + added)
+                            }
+                            privacy.selected = list
+                            emit("preferences")
+                        }
+                    } else { await stories.saveAudience(list, updated) }
                 } catch err {
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }
                 }
@@ -232,7 +244,7 @@ on send() {
     if ready && pending == "" {
         if creating() && initialSender != "" && privacy.sendAs != senderId() {
             ui.info(l10n("UnknownError"))
-        } else if creating() && !captionFits(captionLimit()) {
+        } else if posting() && !captionFits(captionLimit()) {
             ui.info(l10n("Story.PrivacyModalController.CaptionLimit_other", captionLimit()))
         } else if posting() && personal() && contains(["friends", "selected"], privacy.selected) && count(members(privacy.selected)) == 0 {
             emit("editAudience", privacy.selected)
@@ -311,8 +323,8 @@ Screen {
                 ZStack(alignment: .topLeading) {
                     if previewImage != "" { Picture(name: previewImage).contentMode("fill").frame(width: 100, height: 100).accessibility(l10n("VoiceOver.Common.Story")) }
                     RichCaptionInput(text: $caption, placeholder: l10n("PreviewSender.CaptionPlaceholder"), entities: entities)
-                        .id("caption").fillWidth().frame(maxHeight: 90)
-                        .padding(leading: 109, top: 5, trailing: 20)
+                        .id("caption").fillWidth().frame(height: 90)
+                        .padding(leading: 109, top: 5, trailing: 38)
                         .onChange { entities = newValue.entities ?? entities }
                     ZStack(alignment: .bottomTrailing) {
                         ImageButton(image: "icon.chatEntertainment", width: 30, height: 30, scale: 1.03)

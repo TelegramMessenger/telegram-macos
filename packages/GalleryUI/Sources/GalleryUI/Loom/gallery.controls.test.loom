@@ -236,6 +236,35 @@ test "a partial update keeps the facts it does not name" {
     expect(!canShare() && canZoomIn())
 }
 
+test "the viewer heading counts the photos of the chat that are not loaded yet" {
+    set(data: [...data, "entry": ["kind": "message", "media": ["kind": "image"]]])
+    set(strip: ["items": [], "index": 25, "total": 26, "ends": [["skipped": 0, "index": 374, "count": 400, "newer": false], nil]])
+    expect(author().heading == "400 of 400")
+    set(strip: ["items": [], "index": 25, "total": 26, "ends": [nil, ["skipped": 0, "index": 25, "count": 400, "newer": true]]])
+    expect(author().heading == "26 of 400")
+    set(strip: ["items": [], "index": 0, "total": 10, "ends": [["skipped": 0, "index": 389, "count": 400, "newer": true], ["skipped": 0, "index": 380, "count": 400, "newer": false]]])
+    expect(author().heading == "11 of 400")
+    set(strip: ["items": [], "index": 26, "total": 27, "ends": [["skipped": 1, "index": 374, "count": 400, "newer": false], ["skipped": 1, "index": 399, "count": 400, "newer": true]]])
+    expect(author().heading == "400 of 400")
+}
+
+test "a history without known positions keeps counting what is loaded" {
+    set(data: [...data, "entry": ["kind": "message", "media": ["kind": "image"]]])
+    set(strip: ["items": [], "index": 1, "total": 4, "ends": [nil, nil]])
+    expect(author().heading == "2 of 4")
+    set(strip: ["items": [], "index": 1, "total": 4])
+    expect(author().heading == "2 of 4")
+    set(strip: ["items": [], "index": 4, "total": 4, "ends": [["skipped": 0, "index": 9, "count": 20, "newer": false], nil]])
+    expect(place() == ["index": 4, "total": 4])
+}
+
+test "the thumbnails of an album are named by the same count as the heading" {
+    set(strip: ["items": [["id": "a"], ["id": "b"], ["id": "c"]], "selectedKey": "b", "index": 24, "total": 26, "ends": [["skipped": 0, "index": 374, "count": 400, "newer": false], nil]])
+    expect(place().index == 398 && thumbPlace() == ["index": 397, "total": 400])
+    set(strip: ["items": [["id": "a"], ["id": "b"], ["id": "c"]], "selectedKey": nil, "index": 24, "total": 26])
+    expect(thumbPlace() == ["index": 0, "total": 3])
+}
+
 test "the viewer heading counts the entire gallery and preserves file names" {
     expect(mediaTitle(["kind": "message", "media": ["kind": "image"]], 1, 4) == "2 of 4")
     expect(mediaTitle(["kind": "media", "media": ["kind": "file", "fileName": "map.pdf"]], 2, 6) == "map.pdf · 3 of 6")
@@ -250,6 +279,33 @@ test "the author date is the relative medium date and short time of the server t
     expect(authorDate(["timestamp": 0]) == "")
     expect(authorDate(["timestamp": 1773312060, "timeDifference": 0]) != "")
     expect(authorDate(["timestamp": 1773312060, "timeDifference": 60]) == authorDate(["timestamp": 1773312000, "timeDifference": 0]))
+}
+
+test "the author date is written in the words of the app and the clock of the system" {
+    set(now: 1763380800, person: ["id": "42", "title": "Alice"], data: ["entry": ["kind": "message"], "author": ["id": "42", "timestamp": 1763380860, "timeDifference": 60]])
+    expect(element("date").text == "today at " + clock(1763380800))
+    set(now: 1763467200)
+    expect(element("date").text == "yesterday at " + clock(1763380800))
+    set(now: 1763294400)
+    expect(element("date").text == "tomorrow at " + clock(1763380800))
+    set(now: 1763640000)
+    expect(element("date").text == "Nov 17, 2025 at " + clock(1763380800))
+}
+
+test "the author date is German with Telegram in German" {
+    scenario("german")
+    set(now: 1763380800)
+    expect(authorDate(["timestamp": 1763380800]) == "heute um " + clock(1763380800))
+    set(now: 1763640000)
+    expect(authorDate(["timestamp": 1763380800]) == "17. Nov 2025 um " + clock(1763380800))
+}
+
+test "the author date is Russian with Telegram in Russian" {
+    scenario("russian")
+    set(now: 1763467200)
+    expect(authorDate(["timestamp": 1763380800]) == "вчера в " + clock(1763380800))
+    set(now: 1763640000)
+    expect(authorDate(["timestamp": 1763380800]) == "17 ноя. 2025 в " + clock(1763380800))
 }
 
 test "an older profile photo keeps its date without a message link" {

@@ -33,14 +33,17 @@ state starsCommission = nil from account.config("stars_stargift_resale_commissio
 state tonCommission = nil from account.config("ton_stargift_resale_commission_permille")
 state currency = "stars"
 state restrictsTrading = false
-state initialized = false
+state opened = nil
 state submitted = false
 state confirmsListing = false
 state notice = ""
 state canClose = true
+state unsaved = false from ui.unsaved(hasDraft())
 state floorPrice = nil from gifts.resaleFloor(sale.title)
 state button = ["title": "Star.Nft.Sell.Button.Sell", "enabled": true, "destructive": false]
 
+func hasDraft() = !submitted && opened != nil && opened != [amountText, currency]
+func listedAmount() = first(sale.prices ?? [], price => price.currency == currency).amount
 func needsTon(item, restricted) = !restricted && item.addressOwner == true
 func defaultCurrency(item, restricted) = !restricted && (needsTon(item, restricted) || item.tonOnly == true) ? "ton" : "stars"
 func onchainCommission(fee) = (10000 - min(10000, max(0, fee ?? 200))) / 10000.0
@@ -94,13 +97,13 @@ func quoteFor(raw, saleCurrency) {
 
 on appear() {
     button = buttonFor(sale.prices != nil)
-    if !initialized {
-        initialized = true
+    if opened == nil {
         currency = defaultCurrency(sale, restrictsTrading)
-        let initialAmount = first(filter(sale.prices ?? [], price => price.currency == currency)).amount
+        let initialAmount = listedAmount()
         if amountText == "" && initialAmount != nil {
             amountText = currency == "ton" ? tonInputText(initialAmount) : str(initialAmount)
         }
+        opened = [amountText, currency]
     }
 }
 
@@ -134,6 +137,8 @@ on primary() {
         let quote = quoteFor(amountText, currency)
         if quote.amount == nil {
             ui.shake("amount")
+        } else if currency == opened[1] && quote.amount == listedAmount() {
+            ui.done()
         } else if confirmsListing {
             ui.confirmGiftSale("save", quote.amount, currency)
         } else {

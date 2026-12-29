@@ -1,6 +1,5 @@
 import Foundation
 import FoundationUtils
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -19,13 +18,13 @@ public final class PeerStoryListContentContextImpl: StoryContentContext {
         private var index: Int?
         private var items: [StoryListContext.State.Item] = []
 
-        mutating func update(_ items: [StoryListContext.State.Item], initialId: StoryId?) -> Int? {
+        mutating func update(_ items: [StoryListContext.State.Item], initialId: EngineStoryId?) -> Int? {
             index = resolve(in: items, initialId: initialId)
             self.items = items
             return index
         }
 
-        private func resolve(in items: [StoryListContext.State.Item], initialId: StoryId?) -> Int? {
+        private func resolve(in items: [StoryListContext.State.Item], initialId: EngineStoryId?) -> Int? {
             guard !items.isEmpty else { return nil }
             guard let index else {
                 guard let initialId else { return 0 }
@@ -104,7 +103,7 @@ public final class PeerStoryListContentContextImpl: StoryContentContext {
     }
 
     public init(source: StoryContentSource, peerId: EnginePeer.Id, listContext: StoryListContext, initialId: Int32?, initialPeerId: EnginePeer.Id? = nil) {
-        let initialStoryId = initialId.map { StoryId(peerId: initialPeerId ?? peerId, id: $0) }
+        let initialStoryId = initialId.map { EngineStoryId(peerId: initialPeerId ?? peerId, id: $0) }
         self.source = source
         
         source.account.viewTracker.refreshCanSendMessagesForPeerIds(peerIds: [peerId])
@@ -218,7 +217,7 @@ public final class PeerStoryListContentContextImpl: StoryContentContext {
         }
     }
 
-    public func markAsSeen(id: StoryId) {
+    public func markAsSeen(id: EngineStoryId) {
         let _ = self.source.engine.messages.markStoryAsSeen(peerId: id.peerId, id: id.id, asPinned: true).startStandalone()
     }
 }

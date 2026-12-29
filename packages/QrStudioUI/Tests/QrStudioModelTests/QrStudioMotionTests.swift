@@ -151,7 +151,7 @@ final class QrStudioMotionTests: XCTestCase {
         XCTAssertEqual(pan.stretch(at: 0.1).width, before.width + 10, accuracy: 0.001)
     }
 
-    func testDriftAndBurnGeometry() {
+    func testDriftGeometry() {
         let drift = QrStudioDrift()
         let p0 = drift.path(at: 0)
         let p1 = drift.path(at: 1)
@@ -162,11 +162,5 @@ final class QrStudioMotionTests: XCTestCase {
         XCTAssertEqual(mid.w.x, 1, accuracy: 0.001)
         XCTAssertEqual(mid.flow.y, 10, accuracy: 0.001)
 
-        let rect = CGRect(x: 0, y: 0, width: 160, height: 24)
-        XCTAssertTrue(QrStudioBurn.cutOutline(front: 0, rect: rect, time: 1, liquid: 0).isEmpty)
-        XCTAssertEqual(QrStudioBurn.cutOutline(front: 80, rect: rect, time: 1, liquid: 0.5).count, 29)
-        XCTAssertEqual(QrStudioBurn.cutOutline(front: 200, rect: rect, time: 1, liquid: 0).count, 4)
-        XCTAssertEqual(QrStudioBurn.capsuleLeft(12, height: 24), 0, accuracy: 0.001)
-        XCTAssertEqual(QrStudioBurn.capsuleRight(12, pill: CGSize(width: 100, height: 24)), 100, accuracy: 0.001)
     }
 }

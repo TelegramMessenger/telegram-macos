@@ -1,6 +1,5 @@
 import ChatCore
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import LockdownDialogs
 import InputDataUI
@@ -58,7 +57,7 @@ extension ChatController {
                         if messages.allSatisfy({ canDeleteMessage($0, account: context.account, chatLocation: strongSelf.chatLocation, mode: mode) }) {
                             let deletion = MessageDeletion(messages, context: context)
                             if !deletion.members.isEmpty {
-                                _ = GroupMessageSelection.present(messages, context: context, for: context.window, analyticsContext: deliveredOrigin, source: morphRegion.map { .region($0) } ?? .automatic) { [weak strongSelf] in
+                                _ = GroupMessageSelection.present(messages.map(EngineMessage.init), context: context, for: context.window, analyticsContext: deliveredOrigin, source: morphRegion.map { .region($0) } ?? .automatic) { [weak strongSelf] in
                                     strongSelf?.chatInteraction.update({ $0.withoutSelectionState() })
                                 }
                             } else {

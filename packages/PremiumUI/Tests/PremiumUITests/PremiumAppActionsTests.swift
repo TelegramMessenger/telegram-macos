@@ -4,7 +4,6 @@ import ChatModeTypes
 import InAppSettings
 import FeatureNavigation
 import InputDataUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

@@ -8,7 +8,7 @@ func peerInfoMainPeer(_ view: PeerView, context: any AccountContextProtocol) -> 
         return nil
     }
     if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peer.id) {
-        return hiddenChatsStrangerPeer(peer)
+        return (peer as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? peer
     }
     return peer
 }

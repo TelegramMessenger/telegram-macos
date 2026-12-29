@@ -281,7 +281,7 @@ enum ChatCompactCaption {
         if entities.isEmpty, mediaDuration == nil {
             return Text(spans: ChatTextSpans(text, color: chat.bubble(incoming, bubbled).text, font: .normal(presentation.fontSize)))
         }
-        return Text(spans: ChatMessageEntities.bodySpans(text, entities: entities, message: message, context: context, fontSize: presentation.fontSize,
+        return Text(spans: ChatMessageEntities.bodySpans(text, entities: entities, message: EngineMessage(message), context: context, fontSize: presentation.fontSize,
                                                                  openInfo: interaction.openInfo, botCommand: interaction.sendPlainText, hashtag: interaction.hashtag,
                                                                  applyProxy: interaction.applyProxy, openBank: interaction.openBank,
                                                                  textColor: chat.bubble(incoming, bubbled).text, linkColor: chat.bubble(incoming, bubbled).link,

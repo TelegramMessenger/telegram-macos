@@ -9,7 +9,6 @@ let deps: [(String, String)] = [
     ("HiddenChats", "../HiddenChats"),
     ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("TelegramContext", "../TelegramContext"),
-    ("TelegramUtils", "../TelegramUtils"),
 
 ]
 

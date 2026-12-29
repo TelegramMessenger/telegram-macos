@@ -98,8 +98,8 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         let context = self.context, peerId = self.peerId
         if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
             _ = HiddenChatsContext.context(for: context.account).releaseFromMain(peerId).start()
-            _ = (context.account.postbox.transaction { $0.getPeer(peerId) } |> deliverOnMainQueue).start(next: { [weak self] peer in
-                if let channel = peer as? TelegramChannel, channel.participationStatus != .member {
+            _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { [weak self] peer in
+                if case let .channel(channel) = peer, channel.participationStatus != .member {
                     ChatCore.joinChannel(context: context, peerId: peerId)
                 }
                 self?.open_chat(peerId)

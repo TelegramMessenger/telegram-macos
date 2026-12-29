@@ -2,7 +2,6 @@ import ChatCore
 import LocalAnimations
 import LoomUI
 import Foundation; import LoomSignalBridge; import PlatformServices; import FoundationUtils; import Colors
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -23,17 +22,17 @@ extension ChatHistoryMediaModeTests {
         wait(for: [done], timeout: seconds + 2)
     }
 
-    private func withMessageWaitFixture(_ body: (ChatInteraction, MessageId, () -> [Bool]) throws -> Void) throws {
+    private func withMessageWaitFixture(_ body: (ChatInteraction, EngineMessage.Id, () -> [Bool]) throws -> Void) throws {
         let context = try sharedCardAccount()
         let prev = context.playbackWindow
         context.playbackWindow = UITestBootstrap.window(size: CGSize(width: 400, height: 300))
         defer { context.playbackWindow = prev }
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         let interaction = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history)
         var states: [Bool] = []
         let progress = LoomSpinnerBinding { states.append($0) }
         interaction.messageProgress = { _ in progress }
-        try body(interaction, MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7), { states })
+        try body(interaction, EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7), { states })
     }
 
     func testMessageWaitLifecycleFailureDisposalClosingAndDelay() throws {
@@ -42,7 +41,7 @@ extension ChatHistoryMediaModeTests {
             var received: [Int] = [], completed = false
             let work = try XCTUnwrap(interaction.messageWait(write.signal, on: messageId)).start(next: { received.append($0) }, completed: { completed = true })
             XCTAssertNil(interaction.messageWait(write.signal, on: messageId))
-            XCTAssertNotNil(interaction.messageWait(write.signal, on: MessageId(peerId: messageId.peerId, namespace: messageId.namespace, id: 8)))
+            XCTAssertNotNil(interaction.messageWait(write.signal, on: EngineMessage.Id(peerId: messageId.peerId, namespace: messageId.namespace, id: 8)))
             XCTAssertTrue(write.starts == 1 && states().isEmpty)
             spinMainQueue(LoomSpinnerBinding.control + 0.1)
             XCTAssertEqual(states(), [true])
@@ -105,7 +104,7 @@ extension ChatHistoryMediaModeTests {
             let url = "https://t.me/nft/pepe-1"
             let uniqueGift = StarGift.UniqueGift(id: 7_770_299, giftId: 1, title: "Desk Calendar", number: 42, slug: "DeskCalendar-42", owner: .name("Service Lab"), attributes: [.model(name: "Calendar", file: LocalAnimatedSticker.gift.file, rarity: .permille(5), crafted: false)], availability: .init(issued: 100, total: 1000), giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil, valueAmount: nil, valueCurrency: nil, valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil)
             let content = TelegramMediaWebpageLoadedContent(url: url, displayUrl: "t.me/nft/pepe-1", hash: 1, type: "telegram_nft", websiteName: "Telegram", title: "Plush Pepe", text: "A collectible gift.", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [.starGift(.init(gift: .unique(uniqueGift)))], instantPage: nil)
-            let message = cardMessage(chat: peer, media: [TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(content))]).withUpdatedText(url)
+            let message = cardMessage(chat: peer, media: [TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(content))]).withUpdatedText(url)
             let width: CGFloat = 460
             let item = try XCTUnwrap(prepareRows([bubbleTestEntry(message, isRead: false)], interaction: interaction, width: width).first as? ChatCompactTextItem)
             let layout = try XCTUnwrap(item.textRowLayout(width: width, textOffset: 0))

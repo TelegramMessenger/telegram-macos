@@ -1,7 +1,6 @@
 import Foundation
 import XCTest
 import AppAnalytics
-import Postbox
 import SwiftSignalKit
 import LoomCore
 import LoomUI
@@ -43,15 +42,15 @@ final class FeatureNavigationAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<Void, Void>.featureBringMiniAppsToFront.name, "feature.bringMiniAppsToFront")
         XCTAssertEqual(AppAction<EnginePeer, Void>.featureOpenMainMiniApp.name, "feature.openMainMiniApp")
         XCTAssertEqual(AppAction<Void, Signal<Bool, NoError>>.featureHasOpenMiniApps.name, "feature.hasOpenMiniApps")
-        XCTAssertEqual(AppAction<PeerId, Signal<Bool, NoError>>.featureConfirmLockdownChatExtendedSignal.name, "feature.confirmLockdownChatExtendedSignal")
-        XCTAssertEqual(AppAction<Peer, ContextMenuItem?>.featureMakeGroupCallAvatarMenuItem.name, "feature.makeGroupCallAvatarMenuItem")
+        XCTAssertEqual(AppAction<EnginePeer.Id, Signal<Bool, NoError>>.featureConfirmLockdownChatExtendedSignal.name, "feature.confirmLockdownChatExtendedSignal")
+        XCTAssertEqual(AppAction<EnginePeer, ContextMenuItem?>.featureMakeGroupCallAvatarMenuItem.name, "feature.makeGroupCallAvatarMenuItem")
         XCTAssertEqual(AppAction<Int64, Bool>.featureFileSizeLimitExceed.name, "feature.fileSizeLimitExceed")
         XCTAssertEqual(AppAction<Int64?, Void>.featureShowFileLimit.name, "feature.showFileLimit")
-        XCTAssertEqual(AppAction<PeerId, Void>.featureShowCommunityView.name, "feature.showCommunityView")
-        XCTAssertEqual(AppAction<(PeerId, Bool), Signal<CommunityViewSnapshot, NoError>>.featureCommunityViewSnapshot.name, "feature.communityViewSnapshot")
-        XCTAssertEqual(AppAction<([PeerId], (() -> PlatformHost?)?), Void>.featureShowMultigift.name, "feature.showMultigift")
+        XCTAssertEqual(AppAction<EnginePeer.Id, Void>.featureShowCommunityView.name, "feature.showCommunityView")
+        XCTAssertEqual(AppAction<(EnginePeer.Id, Bool), Signal<CommunityViewSnapshot, NoError>>.featureCommunityViewSnapshot.name, "feature.communityViewSnapshot")
+        XCTAssertEqual(AppAction<([EnginePeer.Id], (() -> PlatformHost?)?), Void>.featureShowMultigift.name, "feature.showMultigift")
         XCTAssertEqual(AppAction<StoryPreloadInfo, Signal<Never, NoError>>.featurePreloadStoryMedia.name, "feature.preloadStoryMedia")
-        XCTAssertEqual(AppAction<(PlatformWindow, PlatformHost?, PeerId?), Void>.featureShowStoryCreator.name, "feature.showStoryCreator")
+        XCTAssertEqual(AppAction<(PlatformWindow, PlatformHost?, EnginePeer.Id?), Void>.featureShowStoryCreator.name, "feature.showStoryCreator")
         XCTAssertEqual(AppAction<Void, Void>.featurePushMyStories.name, "feature.pushMyStories")
         XCTAssertEqual(AppAction<Void, Void>.featurePushArchivedStories.name, "feature.pushArchivedStories")
         AppActions.register(.featureShowPremiumLimit) { _, _ in }

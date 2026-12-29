@@ -53,7 +53,7 @@ extension ChatHistoryRowActions {
             resendFailed: resend(interaction),
             reply: { [weak interaction] in
                 guard let interaction, interaction.presentation.canReplyInRestrictedMode,
-                      !checksMessageRestrictions || ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: interaction.interactionContext.peerId) else { return false }
+                      !checksMessageRestrictions || ChatMessageEligibility.allowsPrivateReply(EngineMessage(message), accountPeerId: interaction.interactionContext.peerId) else { return false }
                 interaction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
                 return true
             },
@@ -68,7 +68,7 @@ extension ChatHistoryRowActions {
                 guard let interaction else { return false }
                 let selecting = checksMessageRestrictions ? interaction.presentation.isSelecting : interaction.presentation.state == .selecting
                 guard !selecting,
-                      !checksMessageRestrictions || !ChatMessageEligibility.hasPrivateNamespace(message) || (!sending && !isFailed),
+                      !checksMessageRestrictions || !ChatMessageEligibility.hasPrivateNamespace(message.id) || (!sending && !isFailed),
                       canForwardMessage(message, chatInteraction: interaction) else { return false }
                 interaction.forwardMessagesObserved([message], analyticsContext: interaction.captureAnalyticsContext(sourcePeerId: message.id.peerId), entry: .rowAction)
                 return true
@@ -91,7 +91,7 @@ extension ChatHistoryRowActions {
     }
 
     static func openReplyMessage(_ message: Message, interaction chatInteraction: ChatInteraction) {
-        ChatHistoryReply.open(message, interaction: chatInteraction)
+        ChatHistoryReply.open(EngineMessage(message), interaction: chatInteraction)
     }
 
     static func share(_ message: Message, interaction: ChatInteraction) {
@@ -146,7 +146,7 @@ extension ChatHistoryRowActions {
                       !current.flags.contains(.Unsent), !current.flags.contains(.Failed),
                       current.activeEphemeralReplacementMessage == nil,
                       current.adAttribute == nil, !current.containsSecretMedia,
-                      !ChatMessageEligibility.isUnsupported(current) else { return }
+                      !ChatMessageEligibility.isUnsupported(EngineMessage(current)) else { return }
                 if current.extendedMedia is TelegramMediaAction, !current.flags.contains(.ReactionsArePossible) {
                     return
                 }
@@ -207,7 +207,7 @@ extension ChatHistoryRowActions {
             if context.isFrozen {
                 context.freezeAlert()
             } else {
-                chatAnalyticsReact(reaction, message: message, isTags: context.peerId == message.id.peerId, via: .click)
+                chatAnalyticsReact(reaction, message: EngineMessage(message), isTags: context.peerId == message.id.peerId, via: .click)
                 context.reactions.react(messageId, reaction: reaction, values: message.newReactions(with: reaction.toUpdate(), isTags: context.peerId == message.id.peerId))
             }
         }
@@ -366,11 +366,11 @@ extension ChatHistoryRowActions {
                         context.showPremium(.premium_stickers)
                     })
                 case .stars:
-                    chatAnalyticsReact(reaction, message: message, isTags: isTags, via: .rightClick)
+                    chatAnalyticsReact(reaction, message: EngineMessage(message), isTags: isTags, via: .rightClick)
                     applyStarsReaction(request.sourceRect)
                 case .react, .reactWithoutAnalytics:
                     if action == .react {
-                        chatAnalyticsReact(reaction, message: message, isTags: isTags, via: .rightClick)
+                        chatAnalyticsReact(reaction, message: EngineMessage(message), isTags: isTags, via: .rightClick)
                     }
                     applyReaction(request.value, request.sourceRect, request.isLarge)
                 }
@@ -381,7 +381,7 @@ extension ChatHistoryRowActions {
                 submit(.init(gesture: .quick, value: value.toUpdate(), sourceRect: fromRect))
             }, addLarge: allowLarge ? { value, fromRect in
                 submit(.init(gesture: .large, value: value.toUpdate(), sourceRect: fromRect, isLarge: true))
-            } : nil, canSendReactions: reactionPermission, revealReactions: revealHandlers?.reveal, prepareReveal: revealHandlers?.prepare, aboveText: aboveText, message: message)
+            } : nil, canSendReactions: reactionPermission, revealReactions: revealHandlers?.reveal, prepareReveal: revealHandlers?.prepare, aboveText: aboveText, message: EngineMessage(message))
             view.autoresizingMask = [.width, .height]
             panel.contentHost?.attachSlot(view, below: nil)
             return panel
@@ -488,19 +488,19 @@ extension ChatHistoryRowActions {
 
     private static func resolveReactionList(builtin: AvailableReactions?, peerAllowed: PeerAllowedReactions?, reactions: [RecentReactionItem], maxLimit: Int32?, starsAllowed: Bool?, peer: Peer, message: Message, messageReactions: [MessageReaction]?, isTags: Bool, context: any AccountContextProtocol, selected: Set<MessageReaction.Reaction>) -> ([ContextReaction], Bool) {
         let enabled = builtin?.enabled ?? []
-        let allowedKind: Value
-        let allowed: [MessageReaction.Reaction]
-        switch peerAllowed {
-        case .all?: (allowedKind, allowed) = (.string("all"), [])
-        case let .limited(reactions)?: (allowedKind, allowed) = (.string("limited"), reactions)
-        case .empty?: (allowedKind, allowed) = (.string("empty"), [])
-        case nil: (allowedKind, allowed) = (.null, [])
+        let (allowedKind, allowed): (Value, [MessageReaction.Reaction]) = switch peerAllowed {
+        case .all?: (.string("all"), [])
+        case let .limited(reactions)?: (.string("limited"), reactions)
+        case .empty?: (.string("empty"), [])
+        case nil: (.null, [])
         }
         let uniqueLimit = maxLimit.map(Int.init) ?? (context.appConfiguration.data?["reactions_uniq_max"] as? Double).map(Int.init)
         let raw: Value = .record([
             "tags": .bool(isTags), "channel": .bool(peer.isChannel), "premium": .bool(context.isPremium), "catalog": .bool(builtin != nil),
             "stars": .bool(starsAllowed == true), "allowedKind": allowedKind, "limit": uniqueLimit.map(Value.int) ?? .null,
-            "enabled": reactionRecords(enabled.map(\.value), source: "enabled"), "recent": reactionRecords(reactions.map(recentReaction), source: "recent"),
+            "enabled": .list(enabled.enumerated().map { index, item in
+                .record(reactionRecord(item.value, source: "enabled", index: index).merging(["premium": .bool(item.isPremium)]))
+            }), "recent": reactionRecords(reactions.map(recentReaction), source: "recent"),
             "allowed": reactionRecords(allowed, source: "allowed"), "onMessage": messageReactions.map { reactionRecords($0.map(\.value), source: "message") } ?? .null,
         ])
         guard case let .record(plan)? = reactionPresentation("palette", [raw]) else { return ([], false) }

@@ -11,7 +11,7 @@ def relative_source(path, relative):
     return os.path.realpath(os.path.join(os.path.dirname(path), relative))
 
 
-def materialized_copies(index_root, pending, links, packages_root):
+def materialized_copies(index_root, pending, links, packages_root, edited_source=None):
     if not pending:
         return
     ids = list(dict.fromkeys(oid for _, oid, _ in pending))
@@ -35,6 +35,10 @@ def materialized_copies(index_root, pending, links, packages_root):
             stored = targets[oid]
             if stored == relative.encode("utf-8"):
                 continue
+            if (edited_source is not None and links[path] is None
+                    and os.path.realpath(path).startswith(packages_root + os.sep) and edited_source(relative)):
+                yield path
+                continue
             source = relative_source(path, stored.decode("utf-8"))
             if (source is not None and source.startswith(packages_root + os.sep)
                     and os.path.realpath(path).startswith(packages_root + os.sep)
@@ -45,7 +49,7 @@ def materialized_copies(index_root, pending, links, packages_root):
             continue
 
 
-def checkout_links(root, *, include_submodules=False, index_root=None, recognize_materialized=False):
+def checkout_links(root, *, include_submodules=False, index_root=None, recognize_materialized=False, edited_source=None):
     if index_root is None and not os.path.exists(os.path.join(root, ".git")):
         return {}
     try:
@@ -76,7 +80,7 @@ def checkout_links(root, *, include_submodules=False, index_root=None, recognize
         if recognize_materialized and path.endswith(".swift") and header.endswith(b" 0"):
             pending.append((path, header.split()[1], relative))
 
-    for path in materialized_copies(index_root or root, pending, links, packages_root):
+    for path in materialized_copies(index_root or root, pending, links, packages_root, edited_source):
         del links[path]
 
     def file_id(path):

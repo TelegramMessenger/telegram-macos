@@ -8,7 +8,6 @@ import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -86,7 +85,7 @@ extension GiftAlbumAssets {
 public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
     typealias Gift = ProfileGiftsContext.State.StarGift
     let context: any AccountContextProtocol
-    let peerId: PeerId
+    let peerId: EnginePeer.Id
     let profile: ProfileGiftsContext?
     let limit: Int32
     private let embedded: Bool
@@ -101,7 +100,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
     var album: Int32 = -1
     func creator(_ peer: EnginePeer?) -> Bool { peer?._asPeer().groupAccess.isCreator == true }
 
-    init(context: any AccountContextProtocol, peerId: PeerId, profile: ProfileGiftsContext?, embedded: Bool) {
+    init(context: any AccountContextProtocol, peerId: EnginePeer.Id, profile: ProfileGiftsContext?, embedded: Bool) {
         (self.context, self.peerId, self.profile, self.embedded) = (context, peerId, profile, embedded)
         limit = context.appConfiguration.getGeneralValue("stargifts_collections_limit", orElse: 10)
         chipImages = PeerMediaGiftsChipImages(context: context)
@@ -152,6 +151,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { session?.write(write, call) == true }
     public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { session?.perform(action, call) == true }
 
     private struct GiftCardInput: Equatable {
@@ -175,17 +175,13 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         LoomScreens.present(modal, for: context.hostWindow)
     }
 
-    private var hasPresentedGiftModal: Bool {
-        presentedGiftModal?.modal != nil
-    }
-
     private func presentGiftModal(_ controller: ModalPresentable, source: LoomModalSource) {
         presentedGiftModal = controller
         LoomScreens.present(controller, for: context.hostWindow, source: source)
     }
 
     func openGift(_ option: Gift, _ giftKey: String, _ toPeer: EnginePeer, _ folder: ProfileGiftsContext, _ call: LoomCall) {
-        guard !hasPresentedGiftModal else { return }
+        guard presentedGiftModal?.modal == nil else { return }
         let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
         let view = call.origin as? LoomView
@@ -235,7 +231,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         context.sayIfRefused(context.reactions.setStatus(file, peer: peer._asPeer(), timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: unique))
     }
 
-    func transfer(_ option: Gift, _ folder: ProfileGiftsContext, _ call: LoomCall, _ send: @escaping (Bool, PeerId) -> Signal<Never, TransferStarGiftError>?) {
+    func transfer(_ option: Gift, _ folder: ProfileGiftsContext, _ call: LoomCall, _ send: @escaping (Bool, EnginePeer.Id) -> Signal<Never, TransferStarGiftError>?) {
         guard let reference = option.reference, let unique = option.gift.unique else { return }
         presentGiftTransfer(context: context, window: call.window(in: context), analyticsPeerId: peerId, inherited: call.ownerScreen?.analyticsContext,
             gift: unique, reference: reference, giftsContext: folder, canExportDate: option.canExportDate, transferStars: option.transferStars,

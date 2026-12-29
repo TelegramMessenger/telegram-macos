@@ -1,6 +1,5 @@
 import Foundation
 import InAppSettings
-import Postbox
 import TelegramCore
 
 public struct NotificationPresentation {
@@ -39,12 +38,12 @@ public func reactionNotificationPresentation(settings: PeerReactionNotificationS
     return NotificationPresentation(muted: false, sound: effectiveCategorySound(settings.sound), showPreview: true, hideSender: settings.hideSender == .hide)
 }
 
-public func messageNotificationPresentation(peer: Peer?, globalSettings: GlobalNotificationSettingsSet, peerSettings: TelegramPeerNotificationSettings?, serverNow: Int32 = PeerMuteRules.serverNow()) -> NotificationPresentation {
+public func messageNotificationPresentation(peer: EnginePeer?, globalSettings: GlobalNotificationSettingsSet, peerSettings: TelegramPeerNotificationSettings?, serverNow: Int32 = PeerMuteRules.serverNow()) -> NotificationPresentation {
     let categorySettings: MessageNotificationSettings
     switch peer {
-    case let channel as TelegramChannel:
+    case let .channel(channel)?:
         if case .broadcast = channel.info { categorySettings = globalSettings.channels } else { categorySettings = globalSettings.groupChats }
-    case is TelegramUser, is TelegramSecretChat: categorySettings = globalSettings.privateChats
+    case .user?, .secretChat?: categorySettings = globalSettings.privateChats
     default: categorySettings = globalSettings.groupChats
     }
     let sound: PeerMessageSound
@@ -55,12 +54,12 @@ public func messageNotificationPresentation(peer: Peer?, globalSettings: GlobalN
     case .hide: showPreview = false
     case .default: showPreview = categorySettings.displayPreviews
     }
-    return NotificationPresentation(muted: PeerMuteRules.isMuted(peerSettings, peer: peer, defaults: PeerMuteRules.Defaults(globalSettings), serverNow: serverNow), sound: sound, showPreview: showPreview, hideSender: false, serverNow: serverNow)
+    return NotificationPresentation(muted: PeerMuteRules.isMuted(peerSettings, peer: peer?._asPeer(), defaults: PeerMuteRules.Defaults(globalSettings), serverNow: serverNow), sound: sound, showPreview: showPreview, hideSender: false, serverNow: serverNow)
 }
 
-public func messageNotificationSettings(_ message: Message, topic: TelegramPeerNotificationSettings?, settings: (PeerId) -> TelegramPeerNotificationSettings?) -> TelegramPeerNotificationSettings {
+public func messageNotificationSettings(_ message: EngineMessage, topic: TelegramPeerNotificationSettings?, settings: (EnginePeer.Id) -> TelegramPeerNotificationSettings?) -> TelegramPeerNotificationSettings {
     let chat = settings(message.peers[message.id.peerId]?.notificationSettingsPeerId ?? message.id.peerId) ?? TelegramPeerNotificationSettings(muteState: .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
-    let person = message.personal ? message.author : nil
+    let person = message._asMessage().personal ? message.author : nil
     let closestFirst = [topic, person.map { settings($0.id) } ?? chat].compactMap { $0 }
     return chat.withUpdatedMessageSound(closestFirst.map(\.messageSound).first { $0 != .default } ?? .default)
         .withUpdatedDisplayPreviews(closestFirst.map(\.displayPreviews).first { $0 != .default } ?? .default)

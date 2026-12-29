@@ -5,7 +5,6 @@ import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 
-import Postbox
 import InAppSettings
 import Strings
 import TelegramContext
@@ -45,13 +44,13 @@ public final class EntertainmentInteractions {
     public var sendEmoji: (String, CGRect?) -> Void = { _, _ in }
     public var sendAnimatedEmoji: (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, CGRect?) -> Void = { _, _, _, _, _ in }
     var sendLargeReaction: ((StickerPackItem, CGRect?) -> Void)?
-    public var sendSticker: (TelegramMediaFile, Bool, Bool, ItemCollectionId?) -> Void = { _, _, _, _ in }
+    public var sendSticker: (TelegramMediaFile, Bool, Bool, EngineItemCollectionId?) -> Void = { _, _, _, _ in }
     public var sendGIF: (TelegramMediaFile, Bool, Bool) -> Void = { _, _, _ in }
     public var dragItem: ((EntertainmentDragItem, LoomPixelImage?, EntertainmentStickerDrag) -> Void)?
     var close: () -> Void = {}
     public var showStickerPremium: (TelegramMediaFile, LoomHost) -> Void = { _, _ in }
 
-    public init(_ _: EntertainmentState, peerId _: PeerId) {}
+    public init(_ _: EntertainmentState, peerId _: EnginePeer.Id) {}
 }
 
 private let entertainmentTabsAreaHeight: CGFloat = EntertainmentPanel.geometry()?.tabsHeight ?? 0
@@ -180,7 +179,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         return false
     }
 
-    private func sendPickerFile(_ file: TelegramMediaFile, silent: Bool, scheduled: Bool, collectionId: ItemCollectionId?, tab: EntertainmentState) {
+    private func sendPickerFile(_ file: TelegramMediaFile, silent: Bool, scheduled: Bool, collectionId: EngineItemCollectionId?, tab: EntertainmentState) {
         if canSend(tab == .stickers ? .banSendStickers : .banSendGifs) {
             let carriesQuery = selectedTab.map { plan.queryTabs[tab]?.contains($0) == true } ?? false
             let query = carriesQuery ? selectedController.currentState["query"]?.asString : nil

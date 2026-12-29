@@ -1,7 +1,6 @@
 import Foundation
 import SwiftSignalKit
 import PlatformServices
-import Postbox
 import TelegramCore
 import InAppSettings
 import TelegramContext
@@ -485,7 +484,7 @@ final class PendingInAppPurchaseState: Codable {
         case gift(peerId: EnginePeer.Id)
         case giftCode(peerIds: [EnginePeer.Id], boostPeer: EnginePeer.Id?, text: String?, entities: [MessageTextEntity]?)
         case giveaway(boostPeer: EnginePeer.Id, additionalPeerIds: [EnginePeer.Id], countries: [String], onlyNewSubscribers: Bool, showWinners: Bool, prizeDescription: String?, randomId: Int64, untilDate: Int32)
-        case stars(count: Int64, peerId: PeerId?)
+        case stars(count: Int64, peerId: EnginePeer.Id?)
         case starsGift(peerId: EnginePeer.Id, count: Int64)
         case starsGiveaway(stars: Int64, boostPeer: EnginePeer.Id, additionalPeerIds: [EnginePeer.Id], countries: [String], onlyNewSubscribers: Bool, showWinners: Bool, prizeDescription: String?, randomId: Int64, untilDate: Int32, users: Int32)
         
@@ -525,7 +524,7 @@ final class PendingInAppPurchaseState: Codable {
             case .stars:
                 self = .stars(
                     count: try container.decode(Int64.self, forKey: .stars),
-                    peerId: try container.decodeIfPresent(PeerId.self, forKey: .peer)
+                    peerId: try container.decodeIfPresent(EnginePeer.Id.self, forKey: .peer)
                 )
             case .starsGift:
                 self = .starsGift(
@@ -714,9 +713,9 @@ struct InAppPurchaseEnvironment {
 #if DEBUG
                 let id = Int64.random(in: Int64.min ... Int64.max)
                 let fileResource = LocalFileMediaResource(fileId: id, size: Int64(receiptData.count), isSecretRelated: false)
-                engine.account.postbox.mediaBox.storeResourceData(fileResource.id, data: receiptData)
+                engine.resources.storeResourceData(id: EngineMediaResource.Id(fileResource.id), data: receiptData)
 
-                let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: fileResource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/text", size: Int64(receiptData.count), attributes: [.FileName(fileName: "Receipt.dat")], alternativeRepresentations: [])
+                let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: fileResource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/text", size: Int64(receiptData.count), attributes: [.FileName(fileName: "Receipt.dat")], alternativeRepresentations: [])
                 let message: EnqueueMessage = .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
 
                 let _ = enqueueMessages(account: engine.account, peerId: engine.account.peerId, messages: [message]).start()

@@ -19,6 +19,14 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         layout(canvas)
     }
 
+    private func refill(_ existing: TestHostView?, _ ids: [String], _ spoilers: [Bool], _ size: CGSize) -> Slider {
+        let view = (existing as? Slider) ?? Slider(frame: .zero)
+        view.mediaIDs = ids
+        view.spoilers = spoilers
+        view.frame.size = size
+        return view
+    }
+
     func test_updateProviderRebindsSameViewAcrossEditsAndUndoRedo() throws {
         let canvas = DocumentCanvasSession()
         var updates = 0
@@ -26,33 +34,15 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         canvas.mediaBlockViewWillRemove = { _ in removals += 1 }
         canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, existing in
             updates += 1
-            let view = (existing as? Slider) ?? Slider(frame: .zero)
-            view.mediaIDs = ids
-            view.spoilers = spoilers
-            view.frame.size = CGSize(width: width, height: 150)
-            return view
+            return self.refill(existing, ids, spoilers, CGSize(width: width, height: 150))
         }
         seed(canvas)
         let hosted = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"])
         let slider = try XCTUnwrap(hosted.view as? Slider)
         slider.currentPage = 1
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        canvas.undoManagerOverride = manager
-        manager.beginUndoGrouping()
-        canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"])
-        manager.endUndoGrouping()
-        layout(canvas)
-        XCTAssertEqual(slider.mediaIDs, ["a", "b", "c"])
-        manager.undo()
-        layout(canvas)
-        XCTAssertEqual(slider.mediaIDs, ["a", "b"])
-        manager.redo()
-        layout(canvas)
-        XCTAssertEqual(slider.mediaIDs, ["a", "b", "c"])
-        manager.beginUndoGrouping()
-        canvas.replaceGroupMedia(groupID: "group", index: 0, newMediaID: "d")
-        manager.endUndoGrouping()
+        let manager = withUndo(canvas, byEvent: false) { canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"]) }
+        assertUndo(manager, in: canvas, slider.mediaIDs, from: ["a", "b"], to: ["a", "b", "c"])
+        edit(manager) { canvas.replaceGroupMedia(groupID: "group", index: 0, newMediaID: "d") }
         layout(canvas)
         XCTAssertEqual(slider.mediaIDs, ["d", "b", "c"])
         XCTAssertEqual(slider.currentPage, 1)
@@ -69,28 +59,12 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         var updates = 0
         canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, existing in
             updates += 1
-            let view = (existing as? Slider) ?? Slider(frame: .zero)
-            view.mediaIDs = ids
-            view.spoilers = spoilers
-            view.frame.size = CGSize(width: width, height: 160)
-            return view
+            return self.refill(existing, ids, spoilers, CGSize(width: width, height: 160))
         }
         seed(canvas)
         let slider = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"]?.view as? Slider)
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        canvas.undoManagerOverride = manager
-        manager.beginUndoGrouping()
-        canvas.setMediaSpoiler(blockID: BlockID("group"), tileIndex: 1, spoiler: true)
-        manager.endUndoGrouping()
-        layout(canvas)
-        XCTAssertEqual(slider.spoilers, [false, true])
-        manager.undo()
-        layout(canvas)
-        XCTAssertEqual(slider.spoilers, [false, false])
-        manager.redo()
-        layout(canvas)
-        XCTAssertEqual(slider.spoilers, [false, true])
+        let manager = withUndo(canvas, byEvent: false) { canvas.setMediaSpoiler(blockID: BlockID("group"), tileIndex: 1, spoiler: true) }
+        assertUndo(manager, in: canvas, slider.spoilers, from: [false, false], to: [false, true])
         canvas.frame.size.width = 520
         canvas.needsLayout = true
         layout(canvas)

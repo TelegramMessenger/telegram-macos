@@ -1,4 +1,3 @@
-import bisect
 import difflib
 import json
 import os
@@ -11,6 +10,7 @@ from types import SimpleNamespace
 from checkout_links import checkout_links
 from lint_common import load_json
 from lint_deps_manifest import Call, ManifestError, SList, evaluate
+from swift_masking import mask_source
 from xcode_project import OpenStepPlistError, loads
 
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
@@ -50,14 +50,15 @@ RULES = {
 BASELINED = ("unused", "undeclared", "screen_to_screen", "ui_to_ui", "hub_feature", "foundation_ui", "xpc_ui", "share_product", "core_member",
              "duplicate", "cycle", "small_package")
 
-IMPORT_PREFIX = re.compile(r"(?:[^\n;\"/]*;)*[ \t]*((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)(?:(?:public|internal|private|fileprivate|package|open)[ \t]+)?")
-IMPORT_MODULE = re.compile(r"[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)")
+IMPORT_KINDS = ("typealias", "struct", "class", "enum", "protocol", "let", "var", "func")
+SWIFT_IMPORTS = re.compile(
+    r"(?:^|;)[ \t]*(?:(#(?:if|elseif|else|endif))\b([^\n]*)|"
+    r"((?:@\w+\([^)\n]*\)\s*|(?:@\w+|public|internal|private|fileprivate|package|open)\s+)*)"
+    rf"import\b\s*(?:(?:{'|'.join(IMPORT_KINDS)})\b\s*)?"
+    r"(`[^`\n]+`|[A-Za-z_\u0080-\U0010ffff][A-Za-z_0-9\u0080-\U0010ffff]*))", re.M)
 MANIFEST = re.compile(r"Package(?:@swift-[0-9.]+)?\.swift$")
-DIRECTIVE = re.compile(r"#(if|elseif|else|endif)\b([^\n]*)")
 MODULEMAP = re.compile(r"^\s*(?:explicit\s+|framework\s+)*module\s+([A-Za-z_][A-Za-z0-9_]*)", re.M)
 CONDITION_TOKEN = re.compile(r"\s*(&&|\|\||!|\(|\)|[A-Za-z_][A-Za-z0-9_]*\s*\([^)]*\)|[A-Za-z_][A-Za-z0-9_]*)")
-SWIFT_MARKER = re.compile(r"//|/\*|\"|#+\"")
-COMMENT_MARKER = re.compile(r"/\*|\*/")
 
 
 SUPPORTED_PLATFORMS = ("macOS", "Linux", "Windows")
@@ -300,19 +301,15 @@ class Graph:
             if target.kind == "system":
                 target.extra_modules |= self._modulemap_names(directory)
             return
-        sources = [s for s in _elems_values(call.arg("sources")) if isinstance(s, str)]
-        excluded = [os.path.normpath(os.path.join(directory, e)) for e in _elems_values(call.arg("exclude")) if isinstance(e, str)]
-        roots = [os.path.normpath(os.path.join(directory, s)) for s in sources] if sources else [directory]
         swift_files = []
-        for top in roots:
-            for path in _walk(top, excluded):
-                source = self.checkout_links.get(path, path)
-                if source is None or (os.path.islink(path) and not os.path.realpath(path).startswith(self.packages_root + os.sep)):
-                    target.partial = True
-                elif path.endswith(".swift") and not MANIFEST.match(os.path.basename(path)):
-                    swift_files.append((path, source))
-                elif path.endswith("module.modulemap"):
-                    target.extra_modules |= self._modulemap_names(source)
+        for path in target_files(directory, call):
+            source = self.checkout_links.get(path, path)
+            if source is None or (os.path.islink(path) and not os.path.realpath(path).startswith(self.packages_root + os.sep)):
+                target.partial = True
+            elif path.endswith(".swift") and not MANIFEST.match(os.path.basename(path)):
+                swift_files.append((path, source))
+            elif path.endswith("module.modulemap"):
+                target.extra_modules |= self._modulemap_names(source)
         target.swift = bool(swift_files)
         flags = self.flags - target.maybe_defines
         for path, source in swift_files:
@@ -332,7 +329,7 @@ class Graph:
 
     def _scan_swift(self, target, path, text, flags):
         stack = []
-        for directive, condition, module, attributes in swift_imports(text):
+        for directive, condition, module, attributes in swift_imports(text, through_last_import=True):
             if directive:
                 condition = condition.split("//", 1)[0].strip()
                 if directive == "#if":
@@ -449,143 +446,25 @@ class Graph:
         return result
 
 
-def _line_comment_end(text: str, start: int) -> int:
-    end = text.find("\n", start + 2)
-    return len(text) if end < 0 else end + 1
-
-
-def _block_comment_end(text: str, start: int) -> int:
-    depth = 1
-    for marker in COMMENT_MARKER.finditer(text, start + 2):
-        depth += 1 if marker[0] == "/*" else -1
-        if depth == 0:
-            return marker.end()
-    return len(text)
-
-
-def _multiline_string_end(text: str, start: int, closing: str) -> int:
-    position = text.find(closing, start)
-    while position >= 0:
-        line = text.rfind("\n", 0, position) + 1
-        if not text[line:position].strip():
-            return position + len(closing)
-        position = text.find(closing, position + 1)
-    return len(text)
-
-
-def _single_line_string_end(text: str, start: int, closing: str, hashes: int) -> int:
-    escape = "\\" + "#" * hashes
-    position = start
-    length = len(text)
-    while position < length:
-        if text[position] == "\n":
-            return position
-        if text.startswith(escape, position):
-            after = position + len(escape)
-            if text.startswith("(", after):
-                position = _interpolation_end(text, after + 1)
-            else:
-                position = after + 1
-            continue
-        if text.startswith(closing, position):
-            return position + len(closing)
-        position += 1
-    return length
-
-
-def _interpolation_end(text: str, start: int) -> int:
-    depth = 0
-    position = start
-    length = len(text)
-    while position < length:
-        char = text[position]
-        if char == "\n":
-            return position
-        if char == '"' or (char == "#" and text[position:].lstrip("#").startswith('"')):
-            position, _ = _string_end(text, position)
-            continue
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            if depth == 0:
-                return position + 1
-            depth -= 1
-        position += 1
-    return length
-
-
-def _string_end(text: str, start: int) -> tuple[int, bool]:
-    hashes = 0
-    position = start
-    while position < len(text) and text[position] == "#":
-        hashes += 1
-        position += 1
-    delimiter = '"""' if text.startswith('"""', position) else '"'
-    if delimiter == '"""':
-        after = position + 3
-        while after < len(text) and text[after] in " \t":
-            after += 1
-        if after >= len(text) or text[after] != "\n":
-            delimiter = '"'
-    closing = delimiter + "#" * hashes
-    if delimiter == '"""':
-        return _multiline_string_end(text, position + 3, closing), True
-    return _single_line_string_end(text, position + 1, closing, hashes), False
-
-
-def _hidden_ranges(text: str) -> list[tuple[int, int]]:
-    ranges: list[tuple[int, int]] = []
-    position = 0
-    while True:
-        marker = SWIFT_MARKER.search(text, position)
-        if marker is None:
-            return ranges
-        start = marker.start()
-        token = marker[0]
-        if token == "//":
-            position = _line_comment_end(text, start)
-        elif token == "/*":
-            position = _block_comment_end(text, start)
-            ranges.append((start, position))
-        else:
-            position, multiline = _string_end(text, start)
-            if multiline:
-                ranges.append((start, position))
-
-
-def swift_imports(text):
-    hidden = _hidden_ranges(text) if '"""' in text or "/*" in text else []
+def swift_imports(text, *, through_last_import=False):
+    text = text.removeprefix("\ufeff")
+    end = text.find("\n", text.rfind("import")) if through_last_import else -1
+    source = mask_source(text if end < 0 else text[:end])
+    if end >= 0 and source.rstrip().endswith(("import", *IMPORT_KINDS)):
+        source = mask_source(text)
     found = []
-    i = text.find("import")
-    while i >= 0:
-        line = text.rfind("\n", 0, i) + 1
-        prefix = IMPORT_PREFIX.fullmatch(text, text.rfind(";", line, i) + 1 or line, i)
-        if prefix and prefix.start() != line and not text.startswith("import", IMPORT_PREFIX.match(text, line).end()):
-            prefix = None
-        if prefix:
-            m = IMPORT_MODULE.match(text, i + 6)
-            if m:
-                found.append((i, None, None, m.group(1), prefix.group(1)))
-        i = text.find("import", i + 6)
-    i = text.find("#")
-    while i >= 0:
-        if text.startswith(("#if", "#el", "#en"), i):
-            line = text.rfind("\n", 0, i) + 1
-            if not text[line:i].strip():
-                m = DIRECTIVE.match(text, i)
-                if m:
-                    found.append((i, "#" + m.group(1), m.group(2), None, None))
-        i = text.find("#", i + 1)
-    found.sort()
-    if hidden:
-        starts = [start for start, _ in hidden]
-        visible = []
-        for entry in found:
-            index = bisect.bisect_right(starts, entry[0]) - 1
-            if index < 0 or entry[0] >= hidden[index][1]:
-                visible.append(entry)
-        found = visible
-    return [entry[1:] for entry in found]
+    for match in SWIFT_IMPORTS.finditer(source):
+        directive, condition, attributes, module = match.groups()
+        found.append((directive, condition, module.strip("`") if module else None, attributes))
+    return found
+
+
+def target_files(directory, call):
+    def paths(label):
+        return [os.path.normpath(os.path.join(directory, p)) for p in _elems_values(call.arg(label)) if isinstance(p, str)]
+    excluded = paths("exclude")
+    for top in paths("sources") or [directory]:
+        yield from _walk(top, excluded)
 
 
 def _walk(top, excluded):

@@ -78,7 +78,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         let context = self.context
         let data = AppActions.perform(.featureCommunityViewSnapshot, context, (id, true))
             ?? .single(CommunityViewSnapshot(community: nil, cachedData: nil, peers: [:], memberCounts: [:], previews: [:]))
-        let selection = context.globalPeerHandler.get() |> map { $0?.peerId } |> distinctUntilChanged
+        let selection = context.openChatLocations |> map { $0?.peerId } |> distinctUntilChanged
         let layout = (.single(context.layout) |> then(context.layoutValue)) |> distinctUntilChanged
         let folders = chatListFilterPreferences(engine: context.engine)
             |> map { Value.record(["sidebar": .bool($0.sidebar), "hasFilters": .bool(!$0.isEmpty)]) } |> distinctUntilChanged
@@ -97,7 +97,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
                 let preview = snapshot.previews[peer.id]
                 let space = PeerActivitySpace(peerId: peer.id, category: .global)
                 let activity = ChatListLoomRows.activityRecord(activities.activities[space] ?? [], peerId: peer.id)
-                let messages = preview?.messages ?? []
+                let messages = (preview?.messages ?? []).map { $0._asMessage() }
                 let rendered = peer._asPeer()
                 let sender = messages.first.flatMap { ChatListMessageSender.previewSender($0, in: rendered) }
                 let fields = ChatListRowItem.dialogFields(peer: rendered, peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: preview?.isMuted == true, context: context)
@@ -175,7 +175,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             })
         }
         return combineLatest(queue: .mainQueue(), peers, messages, visibility) |> map { [weak self] peers, page, visibility in
-            let contacts = peers.filter { visibility.isVisible($0.id) }, matches = page.result?.messages.filter { visibility.isVisible($0) } ?? []
+            let contacts = peers.filter { visibility.isVisible($0.id) }, matches = page.result?.messages.filter { visibility.isVisible($0.id.peerId) } ?? []
             let images = contacts.map { $0._asPeer() } + matches.compactMap { $0.peers[$0.id.peerId] }
             let names = contacts.map { peer -> Value in ["id": .peerKey(peer.id), "title": .string(peer._asPeer().displayTitle), "avatar": .string(peer.id.avatarName)] }
             return LoomAppDataUpdate(["peers": .list(names), "messages": .list(matches.compactMap { self?.message($0) }), "loading": .bool(page.loading),
@@ -225,7 +225,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
     public func open(_ peer: PeerId, message: MessageId?, thread: Int64?) {
         if let message, filter == "publicPosts" || filter == "myMessages",
            let match = searchMessages?.result.messages.first(where: { $0.id == message }),
-           AppActions.perform(.chatFocusHashtagSearchMessage, context, (hashtag, filter == "myMessages", match)) == true { return }
+           AppActions.perform(.chatFocusHashtagSearchMessage, context, (hashtag, filter == "myMessages", .message(match))) == true { return }
         if let thread {
             _ = (ForumUI.openTopic(thread, peerId: peer, context: context, messageId: message) |> take(1)).startStandalone()
             return
@@ -252,7 +252,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             call.send("rowMenu", [menu.record])
         }
         if search {
-            let menu = searchPeerMenu(peer: peer._asPeer(), context: context, target: .community(id), canPin: true, openInWindow: {
+            let menu = searchPeerMenu(peer: peer, context: context, target: .community(id), canPin: true, openInWindow: {
                 call.send("openPeerWindow", [.string(String(peerId.toInt64()))])
             })
             requests.add((menu |> deliverOnMainQueue).start(next: show))

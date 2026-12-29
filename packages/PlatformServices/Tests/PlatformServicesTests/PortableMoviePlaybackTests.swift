@@ -10,34 +10,42 @@ private final class FakeMovie: PlatformMediaDecoding {
     var transform = AffineTransform()
     var isDamaged = false
     var failsAfter: Int?
+    var draw: (Int) -> Void = { _ in }, leaveOut: (Int) -> Void = { _ in }
     let readers = Locked(0), reads = Locked(0)
 
     private final class Pictures: PlatformMediaPictureReader {
-        let frames: Int
-        let rate: Int
-        let failsAfter: Int?
-        let readers: Locked<Int>, reads: Locked<Int>
+        let movie: FakeMovie
         var index = 0
 
         init(_ movie: FakeMovie) {
-            (frames, rate, failsAfter, readers, reads) = (movie.frames, movie.rate, movie.failsAfter, movie.readers, movie.reads)
-            readers.change { $0 += 1 }
+            self.movie = movie
+            movie.readers.change { $0 += 1 }
         }
 
-        deinit { readers.change { $0 -= 1 } }
+        deinit { movie.readers.change { $0 -= 1 } }
+
+        func index(at time: PlatformVideoTime) -> Int { min(movie.frames - 1, Int(time.seconds * Double(movie.rate) + 0.001)) }
 
         func seek(to time: PlatformVideoTime) -> Bool {
-            index = min(frames - 1, Int(time.seconds * Double(rate) + 0.001))
+            index = index(at: time)
             return true
         }
 
         func read() -> PlatformMediaRead<PlatformMediaPicture> {
-            if let failsAfter, index >= failsAfter { return .failed }
-            guard index < frames, let frame = PlatformVideoFrame(width: 2, height: 2, planes: [UInt8(index), 0, 0, 0, 128, 128]),
-                  let time = PlatformVideoTime(ticks: Int64(index), timescale: Int32(rate)) else { return .ended }
+            if let failsAfter = movie.failsAfter, index >= failsAfter { return .failed }
+            guard index < movie.frames, let frame = PlatformVideoFrame(width: 2, height: 2, planes: [UInt8(index), 0, 0, 0, 128, 128]),
+                  let time = PlatformVideoTime(ticks: Int64(index), timescale: Int32(movie.rate)) else { return .ended }
             index += 1
-            reads.change { $0 += 1 }
+            movie.reads.change { $0 += 1 }
+            movie.draw(index)
             return .next(PlatformMediaPicture(frame: frame, time: time))
+        }
+
+        func read(notBefore time: PlatformVideoTime) -> PlatformMediaRead<PlatformMediaPicture> {
+            let next = max(index, index(at: time))
+            movie.leaveOut(next - index)
+            index = next
+            return read()
         }
     }
 
@@ -83,10 +91,11 @@ private final class Screen: PlatformVideoSurface {
     let times = Locked<[TimeInterval]>([])
     let turn = Locked(PlatformVideoFrame.Turn.none)
     let isSeen = Locked(true), clears = Locked(0)
+    var now = { PlatformClock.now }
     var isShown: Bool { isSeen.value }
 
     func show(_ frame: PlatformVideoFrame) {
-        times.change { $0.append(PlatformClock.now) }
+        times.change { $0.append(now()) }
         shown.change { $0.append(Int(frame.planes[0])) }
         turn.change { $0 = frame.look.turn }
     }
@@ -117,9 +126,18 @@ private final class Run {
     let events = Locked<[PlatformMoviePlaybackEvent]>([])
     let playback: PortableMoviePlayback
 
-    init(_ movie: FakeMovie, audio: PlatformAudio? = nil) {
+    init(_ movie: FakeMovie, audio: PlatformAudio? = nil, now: @escaping () -> Double = { PlatformClock.now }) {
+        screen.now = now
         playback = PortableMoviePlayback(movie, URL(fileURLWithPath: "/film"), screen, DispatchQueue(label: "test.events"),
-                                         sound: PortableSoundClock(audio: audio ?? speaker.audio)) { [events] event in events.change { $0.append(event) } }
+                                         sound: PortableSoundClock(audio: audio ?? speaker.audio, now: now)) { [events] event in events.change { $0.append(event) } }
+    }
+
+    @discardableResult func play() -> TimeInterval {
+        until { events.value.count == 1 }
+        let start = Date()
+        playback.play()
+        until { events.value.count == 2 }
+        return Date().timeIntervalSince(start)
     }
 }
 
@@ -189,11 +207,8 @@ final class PortableMoviePlaybackTests: XCTestCase {
         XCTAssertEqual(run.events.value, [.ready(duration: 0.5)])
         XCTAssertEqual(run.screen.shown.value, [0])
         XCTAssertEqual(run.playback.time, 0)
-        let start = Date()
-        run.playback.play()
-        until { run.events.value.count == 2 }
+        XCTAssertGreaterThanOrEqual(run.play(), 0.49)
         XCTAssertEqual(run.events.value.last, .ended)
-        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.49)
         XCTAssertEqual(run.screen.shown.value, Array(0 ..< 15))
         XCTAssertEqual(run.playback.time, 0.5)
     }
@@ -203,13 +218,54 @@ final class PortableMoviePlaybackTests: XCTestCase {
             let movie = FakeMovie()
             (movie.frames, movie.rate, movie.soundSeconds) = (90, 60, soundSeconds)
             let run = Run(movie)
-            until { run.events.value.count == 1 }
-            run.playback.play()
-            until { run.events.value.count == 2 }
+            run.play()
             XCTAssertEqual(run.screen.shown.value, Array(0 ..< 90))
             let late = zip(run.screen.shown.value, run.screen.times.value).dropFirst(30).map { $1 - Double($0) / 60 }.sorted()
             XCTAssertLessThan(late[late.count * 9 / 10] - late[late.count / 10], 0.01, "with \(soundSeconds) s of sound")
         }
+    }
+
+    func testAFilmThatIsDrawnTooSlowlyAnswersAtOnceAndStaysOnTimeToItsEnd() throws {
+        let movie = FakeMovie(), time = Locked(0.0), reached = DispatchSemaphore(value: 0), pressed = DispatchSemaphore(value: 0)
+        movie.frames = 60
+        movie.draw = { number in
+            time.change { $0 += 0.06 }
+            guard number == 2 else { return }
+            reached.signal()
+            pressed.wait()
+        }
+        let run = Run(movie) {
+            time.change { $0 += 0.001 }
+            return time.value
+        }
+        XCTAssertEqual(reached.wait(timeout: .now() + 5), .success)
+        run.playback.play()
+        run.playback.seek(to: 0.5, tolerance: 0) { _ in }
+        pressed.signal()
+        until { run.events.value.count == 2 }
+        let shown = run.screen.shown.value, start = try XCTUnwrap(shown.firstIndex(of: 15)), reads = movie.reads.value
+        XCTAssertLessThan(start, 5)
+        let late = zip(shown, run.screen.times.value).dropFirst(start).map { $1 - Double($0) / 30 }
+        XCTAssertLessThan(try XCTUnwrap(late.max()) - XCTUnwrap(late.min()), 0.2)
+        run.playback.pause()
+        until { run.screen.shown.value.last == 59 }
+        XCTAssertEqual(run.screen.shown.value.last, 59)
+        XCTAssertLessThan(movie.reads.value, reads + 5)
+    }
+
+    func testAFilmThatCannotCatchUpGoesOnPictureByPicture() {
+        let movie = FakeMovie(), time = Locked(0.0)
+        movie.frames = 250
+        movie.draw = { _ in time.change { $0 += 0.06 } }
+        movie.leaveOut = { count in time.change { $0 += 0.06 * Double(count) } }
+        let run = Run(movie) {
+            time.change { $0 += 0.001 }
+            return time.value
+        }
+        run.play()
+        XCTAssertEqual(run.events.value.last, .ended)
+        XCTAssertGreaterThan(run.screen.shown.value.count, 60)
+        XCTAssertLessThan(zip(run.screen.times.value.dropFirst(), run.screen.times.value).map { $0 - $1 }.max() ?? .infinity, 2)
     }
 
     func testPlaysSoundShorterThanThePicturesWithoutStoppingAtItsEnd() {
@@ -217,12 +273,8 @@ final class PortableMoviePlaybackTests: XCTestCase {
         (movie.frames, movie.soundSeconds) = (30, 0.4)
         let run = Run(movie)
         run.playback.setVolume(0.25)
-        until { run.events.value.count == 1 }
-        let start = Date()
-        run.playback.play()
-        until { run.events.value.count == 2 }
+        XCTAssertLessThan(run.play(), 1.25)
         XCTAssertEqual(run.events.value.last, .ended)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.25)
         XCTAssertEqual(run.screen.shown.value.last, 29)
         XCTAssertEqual(Double(run.speaker.heard.value), 19200, accuracy: 960)
         XCTAssertEqual(run.speaker.gain.value, 0.25)
@@ -232,13 +284,10 @@ final class PortableMoviePlaybackTests: XCTestCase {
         let movie = FakeMovie()
         movie.soundSeconds = 0.5
         let run = Run(movie, audio: UnavailableAudio())
-        until { run.events.value.count == 1 }
-        let start = Date()
-        run.playback.play()
-        until { run.events.value.count == 2 }
+        let seconds = run.play()
         XCTAssertEqual(run.events.value.last, .ended)
-        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.49)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.25)
+        XCTAssertGreaterThanOrEqual(seconds, 0.49)
+        XCTAssertLessThan(seconds, 1.25)
         XCTAssertEqual(run.screen.shown.value, Array(0 ..< 15))
     }
 
@@ -253,8 +302,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
         XCTAssertEqual(done.value, true)
         XCTAssertEqual(run.screen.shown.value, [0, 9])
         XCTAssertEqual(run.playback.time, 0.3, accuracy: 0.001)
-        run.playback.play()
-        until { run.events.value.count == 2 }
+        run.play()
         XCTAssertEqual(run.screen.shown.value, [0] + Array(9 ..< 15))
     }
 
@@ -282,9 +330,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
         let broken = FakeMovie()
         broken.failsAfter = 4
         let run = Run(broken)
-        until { run.events.value.count == 1 }
-        run.playback.play()
-        until { run.events.value.count == 2 }
+        run.play()
         until(0.2) { false }
         XCTAssertEqual(run.events.value, [.ready(duration: 0.5), .failed])
         XCTAssertEqual(run.screen.shown.value, Array(0 ..< run.screen.shown.value.count))

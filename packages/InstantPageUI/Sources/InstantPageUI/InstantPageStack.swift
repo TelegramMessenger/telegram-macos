@@ -5,18 +5,18 @@ import InstantPageState
 import PlatformServices
 import LoomCore
 import LoomUI
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 
 final class InstantPageStack {
     final class Page {
-        let webPageId: MediaId
+        let webPageId: EngineMedia.Id
         let values: [String: Value]
         let controller: LoomScreenController
         let article: InstantPageArticle?
         fileprivate(set) var key = ""
 
-        init(webPageId: MediaId, values: [String: Value], controller: LoomScreenController, article: InstantPageArticle? = nil) {
+        init(webPageId: EngineMedia.Id, values: [String: Value], controller: LoomScreenController, article: InstantPageArticle? = nil) {
             self.webPageId = webPageId
             self.values = values
             self.controller = controller

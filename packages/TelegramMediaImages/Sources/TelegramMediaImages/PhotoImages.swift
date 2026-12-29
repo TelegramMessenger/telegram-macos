@@ -221,17 +221,17 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
 }
 
 private func chatMessageWebFilePhotoDatas(account: Account, photo: TelegramMediaWebFile, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
-    let maybeFullSize = account.postbox.mediaBox.resourceData(photo.resource, attemptSynchronously: synchronousLoad)
+    let maybeFullSize = TelegramEngine(account: account).resources.data(resource: EngineMediaResource(photo.resource), attemptSynchronously: synchronousLoad)
     
     let signal = maybeFullSize |> take(1) |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
-        if maybeData.complete {
+        if maybeData.isComplete {
             let loadedData: Data? = maybeData.read()
             
             return .single(ImageRenderData(nil, loadedData, true))
         } else {
-            return account.postbox.mediaBox.resourceData(photo.resource, attemptSynchronously: synchronousLoad)
+            return TelegramEngine(account: account).resources.data(resource: EngineMediaResource(photo.resource), attemptSynchronously: synchronousLoad)
                 |> map { next -> ImageRenderData in
-                    return ImageRenderData(nil, next.size == 0 ? nil : next.read(), next.complete)
+                    return ImageRenderData(nil, next.availableSize == 0 ? nil : next.read(), next.isComplete)
             }
         }
     } |> filter({ $0.fullSizeData != nil })
@@ -364,8 +364,8 @@ func drawChatMessageWebFilePhoto(arguments: TransformImageArguments, data: Image
 
 public func chatWebpageSnippetPhotoData(account: Account, imageRefence: ImageMediaReference, small: Bool) -> Signal<Data?, NoError> {
     guard let picture = small ? imageRefence.media.representationForDisplayAtSize(PixelDimensions(120, 120)) : largestImageRepresentation(imageRefence.media.representations) else { return .never() }
-    let fetch = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: imageRefence.userLocation, userContentType: imageRefence.userContentType, reference: imageRefence.resourceReference(picture.resource), statsCategory: .file)
-    return account.postbox.mediaBox.resourceData(picture.resource) |> whileFetching(fetch) |> map { $0.complete ? $0.read() : nil }
+    let fetch = TelegramEngine(account: account).resources.fetch(reference: imageRefence.resourceReference(picture.resource), userLocation: imageRefence.userLocation, userContentType: imageRefence.userContentType, statsCategory: .file)
+    return TelegramEngine(account: account).resources.data(resource: EngineMediaResource(picture.resource)) |> whileFetching(fetch) |> map { $0.isComplete ? $0.read() : nil }
 }
 
 public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, small:Bool, synchronousLoad: Bool = false, autoFetchFullSize: Bool = true, applyOrientation: Bool = false) -> Signal<ImageDataTransformation, NoError> {

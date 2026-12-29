@@ -6,7 +6,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
     private static let longestWait = 0.05
     private static let heldWait = 0.005
     private static let ahead = 3
-    private static let tooLate = 0.1
+    private static let tooLate = 0.1, farTooLate = 1.0
 
     private let decoder: PlatformMediaDecoding
     private let sound: PortableSoundClock
@@ -31,6 +31,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
     private var ready: [PlatformMediaPicture] = []
     private var picturesEnded = false
     private var isBehind = false
+    private var isLate = false
     private var catchUpTime: DispatchTime?
     private var written = 0.0
     private var soundEnd: Double?
@@ -135,6 +136,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         showFirst()
         guard !hasFailed, isOpen else { return }
         addTrack()
+        guard !hasFailed, isOpen else { return }
         let playing = lock.withLock {
             duration = length
             return isPlaying
@@ -186,7 +188,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
             repeat {
                 fill()
                 present()
-            } while !isRunning && ready.isEmpty && pictures != nil && !picturesEnded && !hasFailed && isOpen
+            } while !lock.withLock({ isPlaying }) && ready.isEmpty && pictures != nil && !picturesEnded && !hasFailed && isOpen
         }
         guard isRunning, !hasFailed else { return timer.stop() }
         if let soundEnd, sound.seconds >= soundEnd - Self.slack { removeTrack() }
@@ -237,18 +239,20 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         while ready.count < Self.ahead, let picture = read() {
             ready.append(picture)
             let late = sound.seconds - picture.time.seconds
-            if late >= 0, late < Self.tooLate { break }
+            isLate = late >= Self.tooLate && (late < Self.farTooLate || !lock.withLock { isPlaying })
+            if late >= 0 { break }
         }
     }
 
     private func showFirst() {
-        (ready, picturesEnded) = ([], false)
+        (ready, picturesEnded, isLate) = ([], false, false)
         if let first = read() { show(first) }
     }
 
     private func read() -> PlatformMediaPicture? {
         guard let pictures, !picturesEnded, !hasFailed, isOpen else { return nil }
-        switch pictures.read() {
+        let now = isLate ? PlatformVideoTime(seconds: sound.seconds, timescale: Self.timescale) : nil
+        switch now.map(pictures.read(notBefore:)) ?? pictures.read() {
         case let .next(picture): return picture
         case .ended: picturesEnded = true
         case .failed: fail()
@@ -264,12 +268,13 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
 
     private func addTrack() {
         guard let format, lock.withLock({ track == nil && !isClosed }) else { return }
-        let added = sound.addSound(format, muted: false, volume: lock.withLock { level }) { [weak self] _ in self?.wake() }
+        guard let added = sound.addSound(format, muted: false, volume: lock.withLock({ level }),
+                                         onRoom: { [weak self] _ in self?.wake() }) else { return fail() }
         let volume = lock.withLock {
             track = added
             return level
         }
-        added?.volume = volume
+        added.volume = volume
     }
 
     private func removeTrack() {
@@ -282,6 +287,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
 
     private func feed() {
         guard let voice, let format, let track = lock.withLock({ track }) else { return }
+        if track.hasFailed { removeTrack(); return fail() }
         while soundEnd == nil, track.hasRoom, isOpen {
             switch voice.read() {
             case let .next(part):

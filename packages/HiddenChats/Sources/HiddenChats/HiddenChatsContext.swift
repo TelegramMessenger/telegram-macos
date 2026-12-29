@@ -4,6 +4,10 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 
+public enum HiddenChatsError: Error {
+    case notStored
+}
+
 public final class HiddenChatsContext {
     private static let lock = NSLock()
     private static var contexts: [AccountRecordId: HiddenChatsContext] = [:]
@@ -37,12 +41,12 @@ public final class HiddenChatsContext {
 
     private struct PrivateSpace {
         let slot: any HiddenChatsSpaceSlot
-        var peerIds: Set<PeerId>
+        var peerIds: Set<EnginePeer.Id>
         var addHintDismissed: Bool
     }
 
     private struct PrivateState: Equatable {
-        let peerIds: Set<PeerId>
+        let peerIds: Set<EnginePeer.Id>
         let addHintDismissed: Bool
     }
 
@@ -50,7 +54,7 @@ public final class HiddenChatsContext {
     private static let prefsLabel = "hidden chats prefs"
 
     public let accountId: AccountRecordId
-    public let userId: PeerId
+    public let userId: EnginePeer.Id
 
     private var chatsFileName: String {
         return HiddenChatsContext.chatsFilePrefix + "u" + String(self.userId.toInt64())
@@ -99,23 +103,23 @@ public final class HiddenChatsContext {
         }
     }
     private let postbox: Postbox
-    private let hiddenValue = Atomic<Set<PeerId>?>(value: nil)
-    private let mainSessionsValue = Atomic<[PeerId: [HiddenChatsMainSession]]>(value: [:])
-    private let releasedValue = Atomic<Set<PeerId>>(value: [])
-    private let mainMessageIdsValue = Atomic<[PeerId: Set<MessageId>]>(value: [:])
-    private let notedMainMessageIds = Atomic<Set<MessageId>>(value: [])
-    private let openMainSessions = Atomic<[PeerId: HiddenChatsMainSession]>(value: [:])
+    private let hiddenValue = Atomic<Set<EnginePeer.Id>?>(value: nil)
+    private let mainSessionsValue = Atomic<[EnginePeer.Id: [HiddenChatsMainSession]]>(value: [:])
+    private let releasedValue = Atomic<Set<EnginePeer.Id>>(value: [])
+    private let mainMessageIdsValue = Atomic<[EnginePeer.Id: Set<EngineMessage.Id>]>(value: [:])
+    private let notedMainMessageIds = Atomic<Set<EngineMessage.Id>>(value: [])
+    private let openMainSessions = Atomic<[EnginePeer.Id: HiddenChatsMainSession]>(value: [:])
     private let privateEnteredAt = Atomic<Int32?>(value: nil)
     private static let mainSessionGrace: Int32 = 10
     private let privateValue = Atomic<PrivateSpace?>(value: nil)
     private let privatePromise = ValuePromise<PrivateState?>(nil, ignoreRepeated: true)
     private let settingsDisposable = MetaDisposable()
     private let settingsPromise = Promise<HiddenChatsSettings>()
-    private let associatedPromise = Promise<[PeerId: Set<PeerId>]>([:])
-    private let associatedValue = Atomic<[PeerId: Set<PeerId>]>(value: [:])
+    private let associatedPromise = Promise<[EnginePeer.Id: Set<EnginePeer.Id>]>([:])
+    private let associatedValue = Atomic<[EnginePeer.Id: Set<EnginePeer.Id>]>(value: [:])
     private let associatedDisposable = MetaDisposable()
 
-    private static func linkedPeers(account: Account?, peerIds: Set<PeerId>) -> Signal<[PeerId: Set<PeerId>], NoError> {
+    private static func linkedPeers(account: Account?, peerIds: Set<EnginePeer.Id>) -> Signal<[EnginePeer.Id: Set<EnginePeer.Id>], NoError> {
         guard let account = account else {
             return .single([:])
         }
@@ -123,9 +127,9 @@ public final class HiddenChatsContext {
         if watched.isEmpty {
             return .single([:])
         }
-        return combineLatest(watched.map { peerId -> Signal<(PeerId, PeerId?), NoError> in
+        return combineLatest(watched.map { peerId -> Signal<(EnginePeer.Id, EnginePeer.Id?), NoError> in
             return account.viewTracker.peerView(peerId, updateData: peerId.namespace == Namespaces.Peer.CloudChannel)
-            |> map { view -> (PeerId, PeerId?) in
+            |> map { view -> (EnginePeer.Id, EnginePeer.Id?) in
                 if let group = view.peers[peerId] as? TelegramGroup {
                     return (peerId, group.migrationReference?.peerId)
                 }
@@ -136,8 +140,8 @@ public final class HiddenChatsContext {
             }
             |> distinctUntilChanged(isEqual: { $0.0 == $1.0 && $0.1 == $1.1 })
         })
-        |> map { pairs -> [PeerId: Set<PeerId>] in
-            var result: [PeerId: Set<PeerId>] = [:]
+        |> map { pairs -> [EnginePeer.Id: Set<EnginePeer.Id>] in
+            var result: [EnginePeer.Id: Set<EnginePeer.Id>] = [:]
             for (peerId, linked) in pairs {
                 if let linked = linked {
                     result[peerId, default: []].insert(linked)
@@ -147,7 +151,7 @@ public final class HiddenChatsContext {
         }
     }
 
-    private static func expand(_ peerIds: Set<PeerId>, _ associated: [PeerId: Set<PeerId>]) -> Set<PeerId> {
+    private static func expand(_ peerIds: Set<EnginePeer.Id>, _ associated: [EnginePeer.Id: Set<EnginePeer.Id>]) -> Set<EnginePeer.Id> {
         var result = peerIds
         for peerId in peerIds {
             if let secretChats = associated[peerId] {
@@ -159,7 +163,7 @@ public final class HiddenChatsContext {
 
     public let visibility: Signal<HiddenChatsVisibility, NoError>
 
-    init(accountId: AccountRecordId, userId: PeerId, postbox: Postbox, account: Account?) {
+    init(accountId: AccountRecordId, userId: EnginePeer.Id, postbox: Postbox, account: Account?) {
         self.accountId = accountId
         self.userId = userId
         self.postbox = postbox
@@ -173,22 +177,22 @@ public final class HiddenChatsContext {
         }
         HiddenChatsEntry.shared.registerSlotFiles([HiddenChatsContext.chatsFilePrefix + "u" + String(userId.toInt64()), HiddenChatsContext.prefsFilePrefix + "u" + String(userId.toInt64())])
         self.associatedPromise.set(combineLatest(settings, self.privatePromise.get())
-        |> map { settings, privateState -> Set<PeerId> in
+        |> map { settings, privateState -> Set<EnginePeer.Id> in
             return Set(settings.peerIds).union(privateState?.peerIds ?? [])
         }
         |> distinctUntilChanged
-        |> mapToSignal { [weak account] watched -> Signal<[PeerId: Set<PeerId>], NoError> in
+        |> mapToSignal { [weak account] watched -> Signal<[EnginePeer.Id: Set<EnginePeer.Id>], NoError> in
             if watched.isEmpty {
                 return .single([:])
             }
             let key: PostboxViewKey = .associatedPeerIds(peerIds: watched)
             let secretChats = postbox.combinedView(keys: [key])
-            |> map { views -> [PeerId: Set<PeerId>] in
+            |> map { views -> [EnginePeer.Id: Set<EnginePeer.Id>] in
                 return (views.views[key] as? AssociatedPeerIdsView)?.associatedPeerIds ?? [:]
             }
             let linked = HiddenChatsContext.linkedPeers(account: account, peerIds: watched)
             return combineLatest(secretChats, linked)
-            |> map { secretChats, linked -> [PeerId: Set<PeerId>] in
+            |> map { secretChats, linked -> [EnginePeer.Id: Set<EnginePeer.Id>] in
                 return secretChats.merging(linked, uniquingKeysWith: { $0.union($1) })
             }
         }
@@ -258,7 +262,7 @@ public final class HiddenChatsContext {
         |> distinctUntilChanged
     }
 
-    public func hasUnread(peerId: PeerId) -> Signal<Bool, NoError> {
+    public func hasUnread(peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
         let postbox = self.postbox
         return postbox.unreadMessageCountsView(items: [.peer(id: peerId, handleThreads: true)])
         |> take(1)
@@ -270,23 +274,23 @@ public final class HiddenChatsContext {
         }
     }
 
-    public func historyFloor(for peerId: PeerId, now: Int32) -> Int32? {
+    public func historyFloor(for peerId: EnginePeer.Id, now: Int32) -> Int32? {
         return self.current.opensWithoutHistory(peerId) ? now : nil
     }
 
-    public func isVisibleWithoutHistory(_ message: Message, floor: Int32) -> Bool {
-        if message.timestamp >= floor {
+    public func isVisibleWithoutHistory(_ id: EngineMessage.Id, timestamp: Int32, floor: Int32) -> Bool {
+        if timestamp >= floor {
             return true
         }
-        if self.mainMessageIdsValue.with({ $0[message.id.peerId]?.contains(message.id) ?? false }) {
+        if self.mainMessageIdsValue.with({ $0[id.peerId]?.contains(id) ?? false }) {
             return true
         }
         return self.mainSessionsValue.with { sessions in
-            return sessions[message.id.peerId]?.contains(where: { $0.contains(message.timestamp) }) ?? false
+            return sessions[id.peerId]?.contains(where: { $0.contains(timestamp) }) ?? false
         }
     }
 
-    public func mainMessages(peerId: PeerId) -> Signal<[Message], NoError> {
+    public func mainMessages(peerId: EnginePeer.Id) -> Signal<[Message], NoError> {
         let ids = self.mainMessageIdsValue.with { $0[peerId] } ?? []
         if ids.isEmpty {
             return .single([])
@@ -298,11 +302,11 @@ public final class HiddenChatsContext {
         }
     }
 
-    public func noteMainMessages(_ messageIds: [MessageId]) {
+    public func noteMainMessages(_ messageIds: [EngineMessage.Id]) {
         guard !self.isPrivate else {
             return
         }
-        var fresh: [MessageId] = []
+        var fresh: [EngineMessage.Id] = []
         let stored = self.mainMessageIdsValue.with { $0 }
         _ = self.notedMainMessageIds.modify { noted in
             var noted = noted
@@ -317,7 +321,7 @@ public final class HiddenChatsContext {
         }
     }
 
-    public func noteMainSession(peerId: PeerId, floor: Int32, latest: Int32) {
+    public func noteMainSession(peerId: EnginePeer.Id, floor: Int32, latest: Int32) {
         guard !self.isPrivate else {
             return
         }
@@ -340,17 +344,7 @@ public final class HiddenChatsContext {
         }
     }
 
-    public func endMainSession(peerId: PeerId, floor: Int32, now: Int32) {
-        guard !self.isPrivate else {
-            _ = self.openMainSessions.modify { sessions in
-                var sessions = sessions
-                if sessions[peerId]?.start == floor {
-                    sessions[peerId] = nil
-                }
-                return sessions
-            }
-            return
-        }
+    public func endMainSession(peerId: EnginePeer.Id, floor: Int32, now: Int32) {
         var wasOpen = false
         _ = self.openMainSessions.modify { sessions in
             var sessions = sessions
@@ -361,7 +355,7 @@ public final class HiddenChatsContext {
             return sessions
         }
         let wasStored = self.mainSessionsValue.with { $0[peerId]?.contains(where: { $0.start == floor }) ?? false }
-        guard wasOpen || wasStored else {
+        guard !self.isPrivate, wasOpen || wasStored else {
             return
         }
         let end = self.clampedMainSessionEnd(floor: floor, end: now + HiddenChatsContext.mainSessionGrace)
@@ -381,7 +375,7 @@ public final class HiddenChatsContext {
         _ = HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.recordingMainSession(session) }).start()
     }
 
-    public func releaseFromMain(_ peerId: PeerId) -> Signal<Never, NoError> {
+    public func releaseFromMain(_ peerId: EnginePeer.Id) -> Signal<Never, NoError> {
         _ = self.hiddenValue.modify { hidden in
             guard var hidden = hidden else {
                 return hidden
@@ -486,45 +480,40 @@ public final class HiddenChatsContext {
         return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.removing(Array(current.peerIds)) })
     }
 
-    public func hide(_ peerIds: [PeerId]) -> Signal<Never, NoError> {
-        guard !peerIds.isEmpty, let updated = self.updatePrivate({ $0.union(peerIds) }) else {
-            return .complete()
-        }
-        self.privatePromise.set(updated)
-        HiddenChatsEntry.shared.refreshSlotFiles()
-        return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.adding(peerIds) })
+    public func hide(_ peerIds: [EnginePeer.Id]) -> Signal<Never, HiddenChatsError> {
+        return self.updatePrivate({ $0.union(peerIds) }, settings: { $0.adding(peerIds) })
     }
 
-    public func unhide(_ peerIds: [PeerId]) -> Signal<Never, NoError> {
-        guard !peerIds.isEmpty, let updated = self.updatePrivate({ $0.subtracting(peerIds) }) else {
-            return .complete()
-        }
-        self.privatePromise.set(updated)
-        HiddenChatsEntry.shared.refreshSlotFiles()
-        return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, { $0.removing(peerIds) })
+    public func unhide(_ peerIds: [EnginePeer.Id]) -> Signal<Never, HiddenChatsError> {
+        return self.updatePrivate({ $0.subtracting(peerIds) }, settings: { $0.removing(peerIds) })
     }
 
-    private func updatePrivate(_ f: (Set<PeerId>) -> Set<PeerId>) -> PrivateState? {
-        var result: PrivateState?
+    private func updatePrivate(_ f: (Set<EnginePeer.Id>) -> Set<EnginePeer.Id>, settings: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) -> Signal<Never, HiddenChatsError> {
+        guard self.isPrivate else {
+            return .complete()
+        }
+        var stored: PrivateState?
         _ = self.privateValue.modify { current in
             guard var current = current else {
                 return nil
             }
             let updated = f(current.peerIds)
-            do {
-                try current.slot.writePaddedSealedFile(HiddenChatsContext.encode(updated), name: self.chatsFileName, label: HiddenChatsContext.chatsLabel)
-            } catch {
-                result = nil
+            guard (try? current.slot.writePaddedSealedFile(HiddenChatsContext.encode(updated), name: self.chatsFileName, label: HiddenChatsContext.chatsLabel)) != nil else {
                 return current
             }
             current.peerIds = updated
-            result = PrivateState(peerIds: updated, addHintDismissed: current.addHintDismissed)
+            stored = PrivateState(peerIds: updated, addHintDismissed: current.addHintDismissed)
             return current
         }
-        return result
+        guard let stored = stored else {
+            return .fail(.notStored)
+        }
+        self.privatePromise.set(stored)
+        HiddenChatsEntry.shared.refreshSlotFiles()
+        return HiddenChatsStorage.update(postbox: self.postbox, userId: self.userId, settings) |> castError(HiddenChatsError.self)
     }
 
-    private static func encode(_ peerIds: Set<PeerId>) -> Data {
+    private static func encode(_ peerIds: Set<EnginePeer.Id>) -> Data {
         var data = Data(capacity: peerIds.count * 8)
         for peerId in peerIds.sorted() {
             var value = peerId.toInt64().littleEndian
@@ -533,18 +522,18 @@ public final class HiddenChatsContext {
         return data
     }
 
-    private static func decode(_ data: Data?) -> Set<PeerId> {
+    private static func decode(_ data: Data?) -> Set<EnginePeer.Id> {
         guard let data = data, data.count % 8 == 0 else {
             return []
         }
-        var result = Set<PeerId>()
+        var result = Set<EnginePeer.Id>()
         var offset = data.startIndex
         while offset < data.endIndex {
             var value: UInt64 = 0
             for byte in 0 ..< 8 {
                 value |= UInt64(data[offset + byte]) << UInt64(8 * byte)
             }
-            result.insert(PeerId(Int64(bitPattern: value)))
+            result.insert(EnginePeer.Id(Int64(bitPattern: value)))
             offset += 8
         }
         return result

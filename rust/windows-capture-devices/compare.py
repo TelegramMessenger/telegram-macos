@@ -7,7 +7,15 @@ here = Path(__file__).resolve().parent
 package = here.parents[1] / "packages/PlatformServices"
 src = package / "Sources/PlatformWindows"
 types = (src / "WindowsCaptureDevices.swift").read_text()
-source = (src / "WindowsRegistryCaptureSource.swift").read_text()
+swift_reference_revision = "59170cffc1eee42ccfd388cbb81497b1f7707829"
+source = subprocess.check_output(
+    [
+        "git",
+        "show",
+        f"{swift_reference_revision}:packages/PlatformServices/Sources/PlatformWindows/WindowsRegistryCaptureSource.swift",
+    ],
+    cwd=here.parents[1], text=True,
+)
 tests = (package / "Tests/PlatformWindowsTests/WindowsRegistryCaptureSourceTests.swift").read_text()
 
 swift = "import Dispatch\nimport Foundation\n"

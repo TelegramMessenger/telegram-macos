@@ -11,6 +11,16 @@ void platform_windows_audio_interrupt(platform_windows_audio_stream *stream);
 void platform_windows_audio_close(platform_windows_audio_stream *stream);
 
 #ifdef _WIN32
+typedef struct {
+    uint32_t (*open)(void **handle, const void *format, void *done_event);
+    uint32_t (*prepare)(void *handle, void *header);
+    uint32_t (*write)(void *handle, void *header);
+    uint32_t (*reset)(void *handle);
+    uint32_t (*unprepare)(void *handle, void *header);
+    uint32_t (*close)(void *handle);
+} platform_windows_wave;
+
+platform_windows_audio_stream *platform_windows_audio_open_driver(platform_windows_wave wave, int32_t sample_rate, int32_t channels, int32_t buffer_frames);
 int32_t platform_windows_call_device_id(int32_t capture, uint16_t *output, int32_t capacity);
 #endif
 

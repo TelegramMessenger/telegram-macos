@@ -1,6 +1,5 @@
 import XCTest
 import TelegramCore
-import Postbox
 import Foundation
 import LoomCore
 import LoomUI
@@ -209,8 +208,8 @@ final class AnalyticsContextTests: XCTestCase {
         return hub
     }
 
-    private func peer(_ namespace: PeerId.Namespace) -> PeerId {
-        return PeerId(namespace: namespace, id: ._internalFromInt64Value(1))
+    private func peer(_ namespace: EnginePeer.Id.Namespace) -> EnginePeer.Id {
+        return EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(1))
     }
 
     func testSecretNamespaceExcludesBeforePeerDataAndDidAppear() {
@@ -565,7 +564,7 @@ final class AnalyticsContextTests: XCTestCase {
     func testWithPresentationExcludesOnlyDuringBodyAndRethrows() {
         struct SampleError: Error {}
         let analytics = hub()
-        let secret = analytics.privacyContext(peerId: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(1)))
+        let secret = analytics.privacyContext(peerId: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(1)))
         let returned = secret.withPresentation { () -> Int in
             XCTAssertTrue(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
             return 42
@@ -581,7 +580,7 @@ final class AnalyticsContextTests: XCTestCase {
 
     func testAnalyticsDecisionResolvesOnceAndReleasesExclusion() {
         let analytics = hub()
-        let secret = analytics.privacyContext(peerId: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(2)))
+        let secret = analytics.privacyContext(peerId: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(2)))
         var runs = 0, ended = 0, dismissedCalls = 0
         let decision = AnalyticsDecision(context: secret, onEnd: { ended += 1 })
         XCTAssertTrue(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
@@ -604,7 +603,7 @@ final class AnalyticsContextTests: XCTestCase {
 
     func testAnalyticsDecisionDismissedBeforeResolveAndEndOnResolveFalse() {
         let analytics = hub()
-        let secret = analytics.privacyContext(peerId: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(3)))
+        let secret = analytics.privacyContext(peerId: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(3)))
         var dismissedUnderExclusion = false, dismissedCount = 0, lateResolve = 0, ended = 0
         let first = AnalyticsDecision(context: secret, onEnd: { ended += 1 })
         let firstDone = expectation(description: "first")

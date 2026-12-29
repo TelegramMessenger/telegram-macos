@@ -10,3 +10,7 @@ scenario "default" {
         "SharedMedia.CommonGroupsCount_other": "%d общих групп"
     ])
 }
+
+scenario "arabic" {
+    strings(["Stars.Transfer.Photos_other": "**%d صورة**", "Stars.Transfer.Videos_other": "**%d مقطع مرئي**"])
+}

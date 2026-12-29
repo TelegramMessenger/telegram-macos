@@ -5,7 +5,6 @@ import InputView
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -62,7 +61,7 @@ final class BusinessPage: LoomAppDataHost, LoomBoundLibrary {
         case .searchBots(""): values = .single(.null)
         case let .searchBots(query):
             values = .single(.null) |> then(engine.contacts.searchRemotePeers(query: query) |> deliverOnMainQueue |> map { [weak self] result in
-                var seen: Set<PeerId> = []
+                var seen: Set<EnginePeer.Id> = []
                 let bots = (result.0 + result.1).prefix(5).map(\.peer).filter { $0._asPeer().isBot && seen.insert($0.id).inserted }
                 self?.avatars?.update(bots.map { $0._asPeer() })
                 return .list(bots.map(Self.bot))
@@ -82,7 +81,7 @@ extension BusinessPage {
 
     private func recipients(_ ids: [String]) -> Signal<Value, NoError> {
         if ids.isEmpty { return .single(.list([])) }
-        let categories = ids.compactMap { id in BusinessChatPicker.category(id).map { (id, $0.peer, $0.title) } }, peerIds = ids.compactMap(Int64.init).map(PeerId.init), engine = context.engine
+        let categories = ids.compactMap { id in BusinessChatPicker.category(id).map { (id, $0.peer, $0.title) } }, peerIds = ids.compactMap(Int64.init).map(EnginePeer.Id.init), engine = context.engine
         let peers = engine.data.get(EngineDataMap(peerIds.map { Item.Peer(id: $0) })), contacts = engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false))
         return combineLatest(queue: .mainQueue(), HiddenChatsContext.context(for: context.account).visibility, peers, contacts) |> map { [weak self] visibility, peers, contacts in
             let contactIds = Set(contacts.peers.map(\.id)), shown = peerIds.compactMap { id in visibility.isVisible(id) ? peers[id].flatMap { $0?._asPeer() } : nil }
@@ -102,11 +101,11 @@ extension BusinessPage {
         let saved: Signal<(Value, Int32?), NoError> = away
             ? opening(data.get(Item.BusinessAwayMessage(id: me))) |> map { ($0.map(Self.away) ?? .null, $0?.shortcutId) }
             : opening(data.get(Item.BusinessGreetingMessage(id: me))) |> map { ($0.map(Self.greeting) ?? .null, $0?.shortcutId) }
-        return combineLatest(queue: .mainQueue(), saved, context.engine.accountData.shortcutMessageList(onlyRemote: false), data.subscribe(Item.Peer(id: me))) |> map { [weak self] saved, list, peer in
-            self?.avatars?.update([peer?._asPeer()].compactMap { $0 })
+        return combineLatest(queue: .mainQueue(), saved, context.engine.accountData.shortcutMessageList(onlyRemote: false), data.subscribe(Item.Peer(id: me), Item.BusinessHours(id: me))) |> map { [weak self] saved, list, live in
+            self?.avatars?.update([live.0?._asPeer()].compactMap { $0 })
             let item = list.items.first { saved.1 != nil && $0.id == saved.1 } ?? list.items.first { names.contains($0.shortcut) }
-            return ["saved": saved.0, "shortcut": item.map { item in
-                let shown: LoomRecord = ["avatar": .string(LoomPeerAvatars.name(me)), "title": .string(peer?._asPeer().displayTitle ?? ""), "count": .int(item.totalCount)]
+            return ["saved": saved.0, "hasHours": .bool(live.1 != nil), "shortcut": item.map { item in
+                let shown: LoomRecord = ["avatar": .string(LoomPeerAvatars.name(me)), "title": .string(live.0?._asPeer().displayTitle ?? ""), "count": .int(item.totalCount)]
                 return .record(Self.shortcut(item, context).merging(shown))
             } ?? .null]
         }
@@ -157,8 +156,7 @@ extension BusinessPage {
 
     private var refresh: Signal<Never, NoError> { context.engine.peers.fetchAndUpdateCachedPeerData(peerId: context.peerId) |> ignoreValues }
     private func save<Setting: Equatable>(_ mine: Setting, _ merge: @escaping (Versions<Setting>) -> Setting, over saved: Signal<Setting, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
-        let seen = opened as? Setting
-        Self.save({ now in seen.map { merge(Versions(mine: mine, seen: $0, now: now)) } ?? mine }, over: refresh |> map { _ -> Setting in } |> then(saved), refresh: refresh, call, by: send)
+        Self.save({ [seen = opened as? Setting] now in seen.map { merge(Versions(mine: mine, seen: $0, now: now)) } ?? mine }, over: refresh |> map { _ -> Setting in } |> then(saved), refresh: refresh, call, by: send)
     }
     private func save<Setting: Equatable>(_ draft: Value, _ read: (LoomRecord) -> Setting?, _ merge: @escaping (Versions<Setting>) -> Setting?, over saved: Signal<Setting?, NoError>, _ call: LoomCall, by send: @escaping (Setting?) -> Signal<Never, NoError>) {
         let mine = Self.record(draft).flatMap(read), seen = opened as? Setting
@@ -175,7 +173,7 @@ extension BusinessPage {
             guard let value = value(old) else { return call.fail("changed") }
             let answer = send(value) |> then(refresh) |> map { _ -> Setting in } |> then(saved |> take(1)) |> deliverOnMainQueue
             let request = answer.start(next: { $0 == value || $0 != old ? call.reply() : call.fail("refused") })
-            call.onCancel { request.dispose(); _ = send(old).start() }
+            call.onCancel { request.dispose(); _ = refresh.startStandalone() }
         }).dispose)
     }
 }
@@ -259,8 +257,8 @@ extension BusinessPage {
 
     static func record(_ value: Value) -> LoomRecord? { if case let .record(record) = value { record } else { nil } }
     static func names(_ flags: Recipients.Categories) -> [Value] { categories.compactMap { flags.contains($0.flag) ? .string($0.name) : nil } }
-    static func ids<Ids: Sequence>(_ ids: Ids) -> [Value] where Ids.Element == PeerId { ids.sorted().map { .string("\($0.toInt64())") } }
-    static func peers(_ value: Value?) -> Set<PeerId> { Set((value?.asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }) }
+    static func ids<Ids: Sequence>(_ ids: Ids) -> [Value] where Ids.Element == EnginePeer.Id { ids.sorted().map { .string("\($0.toInt64())") } }
+    static func peers(_ value: Value?) -> Set<EnginePeer.Id> { Set((value?.asList ?? []).compactMap { Int64($0.text).map(EnginePeer.Id.init) }) }
     static func flags(_ value: Value?) -> Recipients.Categories { Recipients.Categories((value?.asList ?? []).compactMap { name in categories.first { $0.name == name.text }?.flag }) }
     static func recipients(_ draft: LoomRecord) -> Recipients {
         Recipients(categories: flags(draft["categories"] ?? draft["ids"]), additionalPeers: peers(draft["peers"] ?? draft["ids"]), excludePeers: peers(draft["excluded"]), exclude: draft["exclude"]?.isTruthy ?? true)
@@ -295,7 +293,7 @@ extension BusinessPage {
                 "excludePeers": .list(ids(recipients.excludePeers)), "rightsMask": .int(Int(bot.rights.rawValue))]
     }
     static func connectedBot(_ config: LoomRecord) -> TelegramAccountConnectedBot? {
-        config["bot"].flatMap { Int64($0.text) }.map { .init(id: PeerId($0), recipients: recipients(config), rights: TelegramBusinessBotRights(rawValue: Int32(clamping: config["rights"]?.asInt ?? 0))) }
+        config["bot"].flatMap { Int64($0.text) }.map { .init(id: EnginePeer.Id($0), recipients: recipients(config), rights: TelegramBusinessBotRights(rawValue: Int32(clamping: config["rights"]?.asInt ?? 0))) }
     }
     private static func saved(_ shortcutId: Int32, _ recipients: Recipients) -> LoomRecord {
         ["shortcutId": .int(Int(shortcutId)), "exclude": .bool(recipients.exclude), "ids": .list(names(recipients.categories) + ids(recipients.additionalPeers))]

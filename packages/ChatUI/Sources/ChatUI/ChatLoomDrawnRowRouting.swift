@@ -3,7 +3,6 @@ import InputDataUI
 import Foundation; import PlatformServices
 import ChatHistoryModel
 import LoomUI
-import Postbox
 import HostedRows
 import LoomCore; import FoundationUtils
 
@@ -94,15 +93,15 @@ enum ChatLoomDrawnRegionActions {
 
     static func showMenu(target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent, root: LoomView) -> Bool {
         guard target.region(at: local) == .avatar else { return false }
-        let avatar: (row: any ChatFloatingAvatarRow, peer: Peer)?
+        let menu: LoomMenuHost?
         if let compact = target.item as? ChatCompactStickerLocationRow, let peer = compact.peer {
-            avatar = (compact, peer)
+            menu = ChatAvatarContextMenu.photoContextMenu(compact, peer: .init(peer), setOpenProgress: { _ in })()
         } else if let row = target.item as? any ChatCompactListRow, let peer = row.peer {
-            avatar = (row, peer)
+            menu = ChatAvatarContextMenu.photoContextMenu(row, peer: .init(peer), setOpenProgress: { _ in })()
         } else {
-            avatar = nil
+            return false
         }
-        guard let avatar, let menu = ChatAvatarContextMenu.photoContextMenu(avatar.row, peer: avatar.peer, setOpenProgress: { _ in })() else { return false }
+        guard let menu else { return false }
         LoomMenuHost.present(menu, event: event, for: root)
         return true
     }

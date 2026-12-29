@@ -59,13 +59,8 @@ public struct ChatServiceContent {
     }
 
     mutating func build(_ action: TelegramMediaActionType) {
-        guard let recorder = recorder else {
-            dispatch(action)
-            return
-        }
-        LocalizedArguments.record(recorder) {
-            dispatch(action)
-        }
+        guard let recorder else { return dispatch(action) }
+        LocalizedArguments.record(recorder) { dispatch(action) }
     }
 
     private mutating func dispatch(_ action: TelegramMediaActionType) {
@@ -82,11 +77,15 @@ public struct ChatServiceContent {
             topicText(action)
         case .paymentSent, .paymentRefunded, .giftPremium, .giveawayLaunched, .giveawayResults, .boostsApplied, .giftStars, .giftTon, .paidMessagesRefunded, .paidMessagesPriceEdited, .suggestedPostSuccess, .suggestedPostRefund, .noPaidMessagesTokenUsed:
             paymentText(action)
-        case .starGift, .starGiftUnique, .starGiftPurchaseOfferDeclined, .starGiftOnchainOffer:
+        case .starGift, .starGiftUnique, .starGiftPurchaseOffer, .starGiftPurchaseOfferDeclined, .starGiftOnchainOffer:
             giftText(action)
         case .walletTonConnectRequest, .gramTransfer:
             walletText(action)
-        case .unknown, .historyCleared, .phoneNumberRequest, .phoneCall, .conferenceCall, .giftCode, .prizeStars, .suggestedPostApprovalStatus, .suggestedBirthday, .starGiftPurchaseOffer:
+        case .phoneNumberRequest, .suggestedPostApprovalStatus:
+            composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(theme.fontSize))
+        case .suggestedBirthday:
+            appendLinkingAuthor(serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(theme.fontSize))
+        case .unknown, .historyCleared, .phoneCall, .conferenceCall, .giftCode, .prizeStars:
             break
         }
     }

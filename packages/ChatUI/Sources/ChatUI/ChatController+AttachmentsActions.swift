@@ -1,6 +1,5 @@
 import PlatformServices
 import Foundation
-import Postbox
 import SwiftSignalKit
 import FeatureNavigation
 import InputDataUI

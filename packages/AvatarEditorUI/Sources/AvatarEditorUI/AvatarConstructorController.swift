@@ -1,12 +1,10 @@
 import PlatformServices
-import ColorPalette
 import Foundation
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -22,7 +20,6 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     private static let stickerPrefix = "avatarConstructor:sticker:"
     private let context: any AccountContextProtocol
     private let videoSignal: (MediaObjectToAvatar) -> Void
-    let gradientSwatches: Value
     private var files: [String: TelegramMediaFile] = [:]
     private var pickers: [String: LoomScreenHost] = [:]
     private var pickerChanged: [String: (Value) -> Void] = [:]
@@ -36,13 +33,6 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
         self.videoSignal = videoSignal
         self.premiumPreview = StickerPremiumPreview(account: context.account)
         self.images = AvatarPatternLoomImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        var swatches: [Value] = []
-        for index in 0 ..< 7 {
-            let pair = dayClassicPalette.peerColors(index)
-            let colors = [pair.top, pair.bottom].compactMap { Int(LoomColorHex.clampedSRGB($0, prefixed: false).prefix(6), radix: 16) }
-            swatches.append(.record(["id": .string("g\(index)"), "colors": .list(colors.map { .int($0) })]))
-        }
-        self.gradientSwatches = .list(swatches)
     }
 
     deinit {
@@ -50,7 +40,6 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.state["gradients"] = gradientSwatches
         screen.libraries = LoomTelegramLibraries.requests { command, args, call in
             if command == "set", case let .record(still)? = args.first { self.set(still) }
             call.reply(.null)

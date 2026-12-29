@@ -3,7 +3,6 @@ import PlatformServices
 import ChatCore
 import ChatModeTypes
 import InputDataUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -19,7 +18,7 @@ extension ChatHistoryMediaModeTests {
     func testFilesOfASlowFolderKeepTheChatUsable() throws {
         let context = try sharedCardAccount(), look = FileChecks.look, patience = ChatFilePicks.patience
         context.playbackWindow = UITestBootstrap.window()
-        let chat = ChatInteraction(chatLocation: .peer(PeerId(6)), context: context), answer = DispatchSemaphore(value: 0), looked = Atomic(value: 0)
+        let chat = ChatInteraction(chatLocation: .peer(EnginePeer.Id(6)), context: context), answer = DispatchSemaphore(value: 0), looked = Atomic(value: 0)
         var opened: [String] = []
         chat.presentPreviewSender = { urls, _, _, _ in opened.append(urls.map(\.lastPathComponent).joined(separator: " ")) }
         FileChecks.look = { url in
@@ -32,13 +31,10 @@ extension ChatHistoryMediaModeTests {
             for _ in 0 ..< 9 { answer.signal() }
             (FileChecks.look, ChatFilePicks.patience, context.playbackWindow) = (look, patience, nil)
         }
-        func paste(_ names: String...) {
-            chat.showPreviewSender(names.map { URL(fileURLWithPath: "/" + $0, isDirectory: false) }, false, nil)
-        }
+        func paste(_ names: String...) { chat.showPreviewSender(names.map { URL(fileURLWithPath: "/" + $0, isDirectory: false) }, false, nil) }
 
         ChatFilePicks.patience = 60
-        paste("slow", "a")
-        paste("b")
+        paste("slow", "a"); paste("b")
         runMain { looked.with { $0 } == 2 }
         XCTAssertEqual(opened, [])
         XCTAssertTrue(chat.holdsSending())
@@ -47,23 +43,28 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(opened, ["slow a", "b"])
         XCTAssertEqual(looked.with { $0 }, 3)
 
-        for _ in 0 ..< 5 {
+        for count in 4 ... 8 {
             paste("slow")
+            if count < 8 { runMain { looked.with { $0 } == count } }
+            else { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)) }
+            XCTAssertEqual(looked.with { $0 }, min(count, 7))
             XCTAssertTrue(chat.filePicks.cancel())
             XCTAssertFalse(chat.holdsSending())
         }
         XCTAssertFalse(chat.filePicks.cancel())
+        for _ in 0 ..< 4 { answer.signal() }
         paste("c")
         runMain { opened.count == 3 }
         paste("slow")
-        chat.update { _ in ChatPresentationInterfaceState(chatLocation: .peer(PeerId(7)), chatMode: .history) }
+        chat.update { _ in ChatPresentationInterfaceState(chatLocation: .peer(EnginePeer.Id(7)), chatMode: .history) }
         XCTAssertFalse(chat.filePicks.cancel())
 
         ChatFilePicks.patience = 0.05
-        paste("slow")
-        paste("d")
+        paste("slow"); paste("d")
         runMain { opened.count == 4 }
         XCTAssertEqual(opened.last, "d")
+        let reply = EngineMessage.Id(peerId: chat.peerId, namespace: Namespaces.Message.Cloud, id: 1)
+        chat.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(.init(messageId: reply, quote: nil, innerSubject: nil)) } }
         for _ in 0 ..< 7 { answer.signal() }
         runMain { opened.count == 5 }
         XCTAssertEqual(opened, ["slow a", "b", "c", "d", "slow"])
@@ -95,7 +96,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(pasteboard.writeFileURLs(urls))
         XCTAssertFalse(InputPasteboardParser.canProccessPasteboard(pasteboard, context: context))
         var received: [URL]?
-        let interaction = ChatInteraction(chatLocation: .peer(PeerId(4)), context: context)
+        let interaction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(4)), context: context)
         interaction.presentPreviewSender = { urls, _, _, _ in received = urls }
         XCTAssertFalse(InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: interaction, window: window))
         runMain { received != nil }
@@ -106,7 +107,7 @@ extension ChatHistoryMediaModeTests {
     func testPhotoPasteHoldsSendUntilThePictureArrives() throws {
         let context = try sharedCardAccount(), window = UITestBootstrap.window(); context.playbackWindow = window
         defer { context.playbackWindow = nil }
-        let interaction = ChatInteraction(chatLocation: .peer(PeerId(5)), context: context)
+        let interaction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(5)), context: context)
         let board: PlatformPasteboard = MemoryPasteboard()
         _ = board.declareTypes([.png])
         let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
@@ -146,7 +147,7 @@ extension ChatHistoryMediaModeTests {
             setMimeTypesFileURL(nil); applyMacEnglishStrings([:])
             try? FileManager.default.removeItem(at: picture)
         }
-        let id = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4))
         for (banned, isRefused) in [([], false), (.banSendPhotos, false), (.banSendFiles, false), ([.banSendPhotos, .banSendFiles], true)] as [(TelegramChatBannedRightsFlags, Bool)] {
             let group = TelegramGroup(id: id, title: "Group", photo: [], participantCount: 10, role: .member, membership: .Member, flags: [], defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: Int32.max), migrationReference: nil, creationDate: 0, version: 0)
             let interaction = ChatInteraction(chatLocation: .peer(id), context: context), pasteboard: PlatformPasteboard = MemoryPasteboard()
@@ -171,7 +172,7 @@ extension ChatHistoryMediaModeTests {
 
     func testATextThatComesWithAPictureOfItIsPastedAsText() throws {
         let context = try sharedCardAccount(), window = UITestBootstrap.window()
-        let interaction = ChatInteraction(chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))), context: context)
+        let interaction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))), context: context)
         var opened = 0
         let started = ProcessInfo.processInfo.systemUptime
         interaction.presentPreviewSender = { _, _, _, _ in opened += 1 }

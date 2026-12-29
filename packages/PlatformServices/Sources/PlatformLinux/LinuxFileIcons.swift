@@ -33,7 +33,7 @@ enum LinuxFileIcons {
                 if FileManager.default.fileExists(atPath: path, isDirectory: &directory), directory.boolValue {
                     return ["folder", "inode-directory"]
                 }
-                name = (path as NSString).lastPathComponent
+                name = path.pathWithSingleSlashes.lastPathComponent
                 query = { database.mimeType(forName: name) }
             case let .fileExtension(value):
                 let ext = value.hasPrefix(".") ? String(value.dropFirst()) : value
@@ -79,30 +79,20 @@ enum LinuxFileIcons {
             return question(id, input, input.count - 1).bytes.map { String(decoding: $0, as: UTF8.self) }
         }
 
-        func mimeType(forName name: String) -> String? {
-            ask(telegram_mime_of_name, name)
-        }
+        func mimeType(forName name: String) -> String? { ask(telegram_mime_of_name, name) }
 
         func names(for type: String) -> [String] {
             ask(telegram_mime_icon_names, type)?.components(separatedBy: "\n") ?? ["unknown"]
         }
 
-        func mimeType(forExtension ext: String) -> String? {
-            ask(telegram_mime_of_extension, ext)
-        }
+        func mimeType(forExtension ext: String) -> String? { ask(telegram_mime_of_extension, ext) }
 
-        func filenameExtension(forMIMEType type: String) -> String? {
-            ask(telegram_mime_extension, type)
-        }
+        func filenameExtension(forMIMEType type: String) -> String? { ask(telegram_mime_extension, type) }
     }
 
-    static func mimeType(forExtension ext: String) -> String? {
-        system.mimeType(forExtension: ext)
-    }
+    static func mimeType(forExtension ext: String) -> String? { system.mimeType(forExtension: ext) }
 
-    static func filenameExtension(forMIMEType type: String) -> String? {
-        system.filenameExtension(forMIMEType: type)
-    }
+    static func filenameExtension(forMIMEType type: String) -> String? { system.filenameExtension(forMIMEType: type) }
 
     static func image<Image>(for input: Input, size: CGSize, theme: LinuxIconTheme, database: Database = system,
                              load: (LinuxThemeIcon, Int) -> Image?) -> Image? {

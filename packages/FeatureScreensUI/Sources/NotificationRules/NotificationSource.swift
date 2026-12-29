@@ -1,10 +1,9 @@
-import Postbox
 import TelegramCore
 
 public enum NotificationSource {
-    case messages([Message], PeerGroupId, MessageHistoryThreadData?)
-    case reaction(Message, Peer, MessageReaction.Reaction, Int32, TelegramMediaFile?, MessageHistoryThreadData?)
-    public var messages: [Message] {
+    case messages([EngineMessage], EnginePeerGroupId, MessageHistoryThreadData?)
+    case reaction(EngineMessage, EnginePeer, MessageReaction.Reaction, Int32, TelegramMediaFile?, MessageHistoryThreadData?)
+    public var messages: [EngineMessage] {
         switch self {
         case let .messages(messages, _, _): return messages
         case let .reaction(message, _, _, _, _, _): return [message]
@@ -15,31 +14,26 @@ public enum NotificationSource {
         case let .messages(_, _, threadData), let .reaction(_, _, _, _, _, threadData): return threadData
         }
     }
-    public func sender(of message: Message) -> Peer? {
-        switch self {
-        case let .reaction(_, peer, _, _, _, _): return peer
-        case .messages: return message.author
-        }
+    public func sender(of message: EngineMessage) -> EnginePeer? {
+        if case let .reaction(_, peer, _, _, _, _) = self { return peer }
+        return message.author
     }
     public var isUnseenReaction: Bool {
         guard case let .reaction(message, _, _, _, _, _) = self else { return false }
-        return message.reactionsAttribute?.hasUnseen == true
+        return message._asMessage().reactionsAttribute?.hasUnseen == true
     }
-    func shouldNotify(_ message: Message, accountPeerId: PeerId) -> Bool {
-        return sender(of: message)?.id != accountPeerId || isScheduledDelivery(message)
-    }
-    public func shouldNotify(_ message: Message, presentation: NotificationPresentation, accountPeerId: PeerId) -> Bool {
+    public func shouldNotify(_ message: EngineMessage, presentation: NotificationPresentation, accountPeerId: EnginePeer.Id) -> Bool {
         if message.forwardInfo?.flags.contains(.isImported) == true { return false }
         if presentation.isMuted(topic: threadData?.notificationSettings.muteState) {
             guard message.attributes.contains(where: { $0 is ConsumablePersonalMentionMessageAttribute }) else { return false }
         }
-        return shouldNotify(message, accountPeerId: accountPeerId)
+        return sender(of: message)?.id != accountPeerId || isScheduledDelivery(message)
     }
-    public func isScheduledDelivery(_ message: Message) -> Bool {
+    public func isScheduledDelivery(_ message: EngineMessage) -> Bool {
         guard case .messages = self else { return false }
         return message.flags.contains(.WasScheduled) || message.attributes.contains { $0 is OutgoingScheduleInfoMessageAttribute }
     }
-    public func key(for message: Message) -> String {
+    public func key(for message: EngineMessage) -> String {
         switch self {
         case let .reaction(_, peer, value, timestamp, _, _):
             return NotificationKey.reaction(message.id, author: peer.id, value: value, timestamp: timestamp)

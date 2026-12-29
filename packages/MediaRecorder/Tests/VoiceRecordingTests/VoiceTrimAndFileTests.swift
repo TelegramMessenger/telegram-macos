@@ -1,5 +1,4 @@
 import Foundation
-import PlatformServices
 @testable import VoiceRecording
 import XCTest
 
@@ -12,11 +11,6 @@ private final class Upload: VoiceUpload {
 }
 
 final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
-    private func recorder(_ name: String, upload: VoiceUpload? = nil) -> VoiceRecorder {
-        VoiceRecorder(path: path(name), queue: .main, codec: codec, devices: HeadlessCaptureDevices(), upload: upload,
-                      reportLevel: { self.levels.append($0) }, reportState: { self.states.append($0) })
-    }
-
     private func ramp(_ count: Int) -> [Int16] { (0 ..< count).map { Int16(truncatingIfNeeded: $0) } }
     private func bytes(_ samples: [Int16]) -> [UInt8] { [UInt8](recorderPCM16Data(samples)) }
 
@@ -50,6 +44,20 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         XCTAssertEqual(states, [.paused(duration: 0.02)])
         voice.consumePCM(bytes([-5]))
         XCTAssertEqual(codec.samples(try XCTUnwrap(voice.takeData()).path), Array(ramp(4800)[480 ..< 1440]) + [-5])
+    }
+
+    func testAKeptRecordingGoesOnWhereItStopped() throws {
+        let voice = recorder("left"), next = recorder("next")
+        voice.consumePCM(bytes([Int16](repeating: 100, count: 4800) + [Int16](repeating: 9000, count: 4800)))
+        XCTAssertFalse(next.restore(Data()))
+        XCTAssertTrue(next.restore(try XCTUnwrap(voice.finished(nil))))
+        XCTAssertEqual(next.takePreviewData()?.displayWaveform, voice.takePreviewData()?.displayWaveform)
+        XCTAssertNil(voice.finished(0.05 ..< 1))
+        XCTAssertTrue(next.restore(try XCTUnwrap(voice.finished(0.05 ..< 0.2))))
+        XCTAssertEqual(states.last, .paused(duration: 0.15))
+        next.consumePCM(bytes([-5]))
+        XCTAssertEqual(codec.samples(try XCTUnwrap(next.takeData()).path), [Int16](repeating: 100, count: 2400) + [Int16](repeating: 9000, count: 4800) + [-5])
+        XCTAssertNil(recorder("empty").finished(nil))
     }
 
     func testARefusedTrimChangesNothing() throws {

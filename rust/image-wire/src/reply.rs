@@ -114,23 +114,76 @@ impl<'a> Reply<'a> {
         reader.0.is_empty().then_some(reply)
     }
 
-    fn read(reader: &mut Reader<'a>) -> Option<Self> {
-        let width = reader.long()?;
-        let height = reader.long()?;
-        let count = reader.long()?;
-        let orientation = reader.long()?;
-        let pixel_width = reader.long()?;
-        let pixel_height = reader.long()?;
-        let row_bytes = reader.long()?;
-        let opaque = reader.bool()?;
-        let type_name = reader.optional(|r| r.string(256))?;
-        let color_space = reader.optional(|r| r.bytes(MAXIMUM_COLOR_SPACE_BYTES))?;
+    pub fn read_prefix_header(head: &'a [u8]) -> Option<(usize, u32)> {
+        let mut reader = Reader(head);
+        let start = reader.0.len();
+        let _ = Self::read_fixed(&mut reader)?;
+        let color_space_length = reader.optional(|r| r.word32().filter(|&n| (n as usize) <= MAXIMUM_COLOR_SPACE_BYTES))?;
+        Some((start - reader.0.len(), color_space_length.unwrap_or(0)))
+    }
+
+    pub fn decode_stripped(stripped: &'a [u8]) -> Option<(Self, Option<(u64, u64)>)> {
+        let mut reader = Reader(stripped);
+        let total = stripped.len();
+        let (width, height, count, orientation, pixel_width, pixel_height, row_bytes, opaque, type_name) =
+            Self::read_fixed(&mut reader)?;
+        let color_space_span = if reader.bool()? {
+            let length = reader.word32().filter(|&n| (n as usize) <= MAXIMUM_COLOR_SPACE_BYTES)? as u64;
+            let pos = (total - reader.0.len()) as u64;
+            Some((if length == 0 { 0 } else { pos }, length))
+        } else {
+            None
+        };
+        let (named_color_space, source_bits_per_component, properties) = Self::read_tail(&mut reader)?;
+        reader.0.is_empty().then_some((
+            Self {
+                width,
+                height,
+                count,
+                orientation,
+                pixel_width,
+                pixel_height,
+                row_bytes,
+                opaque,
+                type_name,
+                color_space: None,
+                named_color_space,
+                source_bits_per_component,
+                properties,
+            },
+            color_space_span,
+        ))
+    }
+
+    fn read_fixed(reader: &mut Reader<'a>) -> Option<(i64, i64, i64, i64, i64, i64, i64, bool, Option<&'a str>)> {
+        Some((
+            reader.long()?,
+            reader.long()?,
+            reader.long()?,
+            reader.long()?,
+            reader.long()?,
+            reader.long()?,
+            reader.long()?,
+            reader.bool()?,
+            reader.optional(|r| r.string(256))?,
+        ))
+    }
+
+    fn read_tail(reader: &mut Reader<'a>) -> Option<(Option<i64>, Option<i64>, Vec<(&'a str, Property<'a>)>)> {
         let named_color_space = reader.optional(Reader::long)?;
         let source_bits_per_component = reader.optional(Reader::long)?;
         let mut nodes = MAXIMUM_PROPERTY_NODES + 1;
         let Property::Dictionary(properties) = Property::read(reader, 0, &mut nodes)? else {
             return None;
         };
+        Some((named_color_space, source_bits_per_component, properties))
+    }
+
+    fn read(reader: &mut Reader<'a>) -> Option<Self> {
+        let (width, height, count, orientation, pixel_width, pixel_height, row_bytes, opaque, type_name) =
+            Self::read_fixed(reader)?;
+        let color_space = reader.optional(|r| r.bytes(MAXIMUM_COLOR_SPACE_BYTES))?;
+        let (named_color_space, source_bits_per_component, properties) = Self::read_tail(reader)?;
         Some(Self {
             width,
             height,

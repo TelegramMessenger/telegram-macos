@@ -12,7 +12,12 @@ packages = here.parents[1] / "packages"
 core = packages / "LoomPlugins/Sources/LoomPluginsCore"
 
 def part(file, start, end=None):
-    text = (core / ("Plugin" + file + ".swift")).read_text()
+    path = core / ("Plugin" + file + ".swift")
+    if file == "UpdateSource":
+        reference = "0afd1f9b01:" + str(path.relative_to(packages.parent))
+        text = subprocess.check_output(["git", "show", reference], cwd=here, text=True)
+    else:
+        text = path.read_text()
     return text[text.index(start):text.index(end) if end else None].replace("package ", "") + "\n"
 
 effects = (packages / "LoomCompilerXPC/Sources/LoomCompilerXPC/LoomSandboxEffects.swift").read_text()

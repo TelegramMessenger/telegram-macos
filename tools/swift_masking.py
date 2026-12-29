@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+import re
+
+
+CODE_MARKER = re.compile(r'[/#"]')
+BARE_REGEX = re.compile(r"/(?![\s*/])(?:\\[^\n]|[^/\\\n])+(?<!\s)/")
 
 
 class Masker:
@@ -10,6 +15,11 @@ class Masker:
         chars = list(text)
         index = 0
         while index < len(text):
+            if not self.stack:
+                marker = CODE_MARKER.search(text, index)
+                if marker is None:
+                    break
+                index = marker.start()
             kind = self.stack[-1][0] if self.stack else "code"
             if kind == "string":
                 index = self._string(text, index, chars)
@@ -35,6 +45,15 @@ class Masker:
             self._comment(chars, index, index + 2, self.stack[-1][2])
             return index + 2
         char = text[index]
+        if char == "/":
+            before = index
+            while before and text[before - 1] in " \t":
+                before -= 1
+            if not before or text[before - 1] in "\n=(:,[{":
+                literal = BARE_REGEX.match(text, index)
+                if literal:
+                    self._blank(chars, index, literal.end())
+                    return literal.end()
         if char == '"':
             return self._open_string(text, index, chars, 0)
         if char == "#":

@@ -2,6 +2,7 @@ meta presentation = "modal"
 meta closeButton = true
 meta button = "JoinLink.Join"
 meta buttonState = "button"
+meta returnKey = "primary"
 meta width = 300
 meta analytics = "link.invite_preview"
 meta title = " "

@@ -114,7 +114,7 @@ func peerInfoEntries<Context: AccountContextProtocol>(view: PeerView, threadData
     } else {
         return []
     }
-    return PeerInfoEditBlock.replace(entries, arguments: arguments, view: view)
+    return PeerInfoEditBlock.replace(entries, arguments: arguments, mainPeer: peerViewMainPeer(view).map(EnginePeer.init), peerIsContact: view.peerIsContact)
 }
 
 func profileMayEdit(_ peer: Peer?, isContact: Bool = false, peerId: PeerId, accountId: PeerId,
@@ -166,7 +166,7 @@ extension PeerInfoEntry.Content {
         Self(facts) { entry, size in
             let role = update(entry.placement.role), key = entry.placement.key
             let amount = role["amount"]?.asString.map { [PeerInfoBalancePart(currency: key == "ton" ? .ton : .stars, text: $0)] }
-            return PeerInfoActionRowItem(size, stableId: entry.stableId.hashValue, role: role, avatarPeer: avatarPeer, balance: balance ?? amount, viewType: entry.viewType,
+            return PeerInfoActionRowItem(size, stableId: entry.stableId.hashValue, role: role, avatarPeer: avatarPeer.map(EnginePeer.init), balance: balance ?? amount, viewType: entry.viewType,
                                          action: run ?? { arguments.perform(key, role) }, menuItems: menuItems, inviteMember: inviteMember, identicon: identicon)
         }
     }

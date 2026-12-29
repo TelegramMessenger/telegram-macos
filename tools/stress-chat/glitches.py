@@ -127,7 +127,7 @@ class Detector:
                     flag("blank row", gap.row, gap)
                 del self.gaps[n]
 
-    def add(self, frame):
+    def add(self, frame, *, evidence_only=False):
         self.frames.append(frame)
         if len(self.frames) < 3:
             return
@@ -154,7 +154,8 @@ class Detector:
             return
         if b.paced and b.time - a.time > 0.025:
             flag("late frame")
-        self.check_gaps(a, b, c, flag)
+        if not evidence_only:
+            self.check_gaps(a, b, c, flag)
         common = sorted(a.rows.keys() & b.rows.keys())
         shifts = {}
         growth = 0
@@ -170,7 +171,8 @@ class Detector:
                 for n, dy in shifts.items():
                     if abs(dy - middle) > 6:
                         flag("row jump", b.rows[n])
-            if a.gesture != b.gesture or b.gesture != c.gesture:
+            intentional_turn = not evidence_only and b.gesture != c.gesture
+            if a.gesture != b.gesture or intentional_turn:
                 self.direction = 0
             elif abs(middle) > 2:
                 if self.direction * middle < -4:
@@ -193,7 +195,8 @@ class Detector:
                 nearest = min(b.rows.values(), key=lambda row: abs(row.y - anchor))
                 flag("avatar drift" if key.startswith("photo:") else "date drift", b.rows.get(n, nearest))
         self.empty.intersection_update(b.tiles)
-        old_items, items, next_items = (f.rows | f.tiles for f in (a, b, c))
+        old_items, items = a.rows | a.tiles, b.rows | b.tiles
+        next_items = {} if evidence_only else c.rows | c.tiles
         pairs = common + sorted(a.tiles.keys() & b.tiles.keys())
         self.motion = {n: state for n, state in self.motion.items() if n in pairs}
         for n in pairs:
@@ -250,8 +253,9 @@ def patch(pixels, bounds, row, tile=False):
 
 
 def decode(samples, folder, plan):
-    cmd = ["ffmpeg", "-loglevel", "error", "-threads", "2", "-filter_threads", "1", "-f", "image2pipe", "-vcodec", "mjpeg",
-           "-i", "pipe:0", "-vf", f"scale={WIDTH}:{HEIGHT}", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"]
+    cmd = ["ffmpeg", "-loglevel", "error", "-xerror", "-threads", "2", "-filter_threads", "1",
+           "-f", "image2pipe", "-vcodec", "mjpeg", "-err_detect", "explode", "-i", "pipe:0",
+           "-vf", f"scale={WIDTH}:{HEIGHT}", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         def feed():
             with proc.stdin:
@@ -348,22 +352,21 @@ def analyze(folder, trace):
     total = 0
     detector = Detector()
     for name, samples in trace["groups"]:
-        pending_blank = None
+        pending = None
         if detector.frames:
             previous = detector.frames[-1]
             if previous.gesture != "turn-up" or name != "turn-down":
-                if not previous.rows:
-                    pending_blank = detector
+                pending = detector
                 detector = Detector()
                 if not samples[0][8]["rows"]:
                     detector.add(previous)
         for frame in decode(samples, folder / "frames", trace["plan"]):
             total += 1
             frame.gesture = name
-            if pending_blank is not None:
-                pending_blank.add(frame)
-                findings.extend(pending_blank.findings)
-                pending_blank = None
+            if pending is not None:
+                pending.add(frame, evidence_only=True)
+                findings.extend(pending.findings)
+                pending = None
             detector.add(frame)
         findings.extend(detector.findings)
         detector.findings.clear()

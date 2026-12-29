@@ -9,7 +9,6 @@ import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -21,7 +20,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
     private static let paidReactionFile = LocalAnimatedSticker.premium_reaction_6.file
 
     private let context: any AccountContextProtocol
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let builtins: [Int64: MessageReaction.Reaction]
     private let paidId = ChannelReactionsSession.paidReactionFile.fileId.id
     private let paidPickerId: Int64?

@@ -26,6 +26,12 @@ public struct CrashedProgram {
         return Platform.current.application.icon?.bitmap(pixelSize: size)?.cgImage
     }
 
+    public static var dictator: CrashedProgram {
+        let bundleIdentifier = "org.telegram.agent-harness"
+        let reports = CrashReportStore(handledKey: "crashReports.teleharness.handledUntil." + ApiEnvironment.prefix, processName: "Dictator", formerNames: ["Teleharness"], bundleIdentifier: bundleIdentifier)
+        return CrashedProgram(reports: reports, bundleIdentifier: bundleIdentifier, title: L.chatListUI.hooksInstallDictatorQuitUnexpectedly, caption: { L.chatListUI.hooksInstallDictatorCrashReport($0.appVersion, $0.buildVersion) })
+    }
+
     static func app(channel: String) -> CrashedProgram {
         CrashedProgram(reports: CrashReportStore(handledKey: "crashReports.handledUntil." + ApiEnvironment.prefix, defaults: .settings),
                        title: { $0 == 1 ? L.crashReport.cardTitle : L.crashReport.cardTitleTimes($0) },

@@ -86,6 +86,7 @@ public class FastSettings {
 
 
     private static let kVolumeRate = "kVolumeRate"
+    private static let kUnmutedAudioVolume = "kUnmutedAudioVolume"
     private static let kStoryVolumeRate = "kStoryVolumeRate"
 
     private static let kLeftColumnWidth = "kLeftColumnWidth"
@@ -145,16 +146,25 @@ public class FastSettings {
     
     public static func checkSendingAbility(for event: PlatformInputEvent) -> Bool { event.isReturn(withCommand: sendingType == .cmdEnter) }
     
-    public static func isChannelMessagesMuted(_ peerId: PeerId) -> Bool { UserDefaults.settings.bool(forKey: "\(peerId)_m_muted") }
+    private static func chatKey(_ name: String, account: PeerId) -> String {
+        let defaults = UserDefaults.settings, key = "\(name)_\(account.toInt64())"
+        if let old = defaults.object(forKey: name) {
+            if defaults.object(forKey: key) == nil { defaults.set(old, forKey: key) }
+            defaults.removeObject(forKey: name)
+        }
+        return key
+    }
+
+    public static func isChannelMessagesMuted(_ peerId: PeerId, account: PeerId) -> Bool { UserDefaults.settings.bool(forKey: chatKey("\(peerId)_m_muted", account: account)) }
     
-    public static func toggleChannelMessagesMuted(_ peerId: PeerId) -> Void { UserDefaults.settings.set(!isChannelMessagesMuted(peerId), forKey: "\(peerId)_m_muted") }
+    public static func toggleChannelMessagesMuted(_ peerId: PeerId, account: PeerId) -> Void { UserDefaults.settings.set(!isChannelMessagesMuted(peerId, account: account), forKey: chatKey("\(peerId)_m_muted", account: account)) }
     
-    public static func monoforumState(_ peerId: PeerId) -> MonoforumUIState {
-        let int = UserDefaults.settings.integer(forKey: "\(peerId)_monoforum_state")
+    public static func monoforumState(_ peerId: PeerId, account: PeerId) -> MonoforumUIState {
+        let int = UserDefaults.settings.integer(forKey: chatKey("\(peerId)_monoforum_state", account: account))
         return MonoforumUIState(rawValue: int) ?? .vertical
     }
     
-    public static func setMonoforumState(_ peerId: PeerId, state: MonoforumUIState) -> Void { UserDefaults.settings.set(state.rawValue, forKey: "\(peerId)_monoforum_state") }
+    public static func setMonoforumState(_ peerId: PeerId, account: PeerId, state: MonoforumUIState) -> Void { UserDefaults.settings.set(state.rawValue, forKey: chatKey("\(peerId)_monoforum_state", account: account)) }
 
     
     public static var photoDimension: CGFloat { sendLargePhotos ? 2560 : 1280 }
@@ -205,7 +215,6 @@ public class FastSettings {
     private static var chosenScale: Int? { UserDefaults.settings.object(forKey: scaleKey) as? Int }
     private static let desktopScale = Atomic(value: 100)
 
-    /// The scale of a person who has chosen none: the desktop's "Large Text", in the steps of the app's own scale.
     public static func followDesktopTextScale(_ factor: Double) {
         let percent = factor.isFinite ? Int((min(max(factor, 0.5), 2) * 20).rounded()) * 5 : 100
         _ = desktopScale.swap(percent)
@@ -240,22 +249,24 @@ public class FastSettings {
     
     public static func setPlayingVideoRate(_ rate: Double) { UserDefaults.settings.set(rate, forKey: kPlayingVideoRate) }
     
-    private static func volume(_ key: String) -> Float {
-        guard UserDefaults.settings.object(forKey: key) != nil else { return 0.8 }
-        return min(max(UserDefaults.settings.float(forKey: key), 0), 1)
+    private static func volume(_ key: String, fallback: Float = 0.8, allowMute: Bool = false) -> Float {
+        let rate = (UserDefaults.settings.object(forKey: key) as? NSNumber)?.floatValue ?? fallback
+        return rate > 0 ? min(rate, 1) : (allowMute ? 0 : fallback)
     }
 
-    public static var volumeRate: Float { volume(kVolumeRate) }
-    public static var volumeStoryRate: Float {
-        let rate = volume(kStoryVolumeRate)
-        return rate > 0 ? rate : 0.8
+    public static var volumeRate: Float { volume(kVolumeRate, allowMute: true) }
+    public static var volumeStoryRate: Float { volume(kStoryVolumeRate) }
+    public static var unmutedAudioVolume: Float { volume(kUnmutedAudioVolume, fallback: 1) }
+
+    @discardableResult public static func setVolumeRate(_ rate: Float, fromAudio: Bool = false) -> Float {
+        if fromAudio, rate == 0, volumeRate > 0 { UserDefaults.settings.set(volumeRate, forKey: kUnmutedAudioVolume) }
+        UserDefaults.settings.set(rate, forKey: kVolumeRate)
+        return min(max(rate, 0), 1)
     }
 
     public static func setStoryVolumeRate(_ rate: Float) {
         if rate > 0 { UserDefaults.settings.set(rate, forKey: kStoryVolumeRate) }
     }
-    
-    public static func setVolumeRate(_ rate: Float) { UserDefaults.settings.set(rate, forKey: kVolumeRate) }
     
     public static var isMinimisize: Bool {
         get { UserDefaults.settings.bool(forKey: kIsMinimisizeType) }
@@ -439,9 +450,9 @@ public class FastSettings {
         return ids
     }
 
-    public static func dismissPendingRequests(_ peerIds: [PeerId], for peerId: PeerId) {
+    public static func dismissPendingRequests(_ peerIds: [PeerId], for peerId: PeerId, account: PeerId) {
         let defaults = UserDefaults.settings
-        let key = "pendingRequests2_\(peerId)"
+        let key = chatKey("pendingRequests2_\(peerId)", account: account)
         let stored = dismissedRequestIds(defaults, key: key)
         var seen = Set<Int64>(minimumCapacity: (stored?.count ?? 0) + peerIds.count)
         var peers = stored?.filter { seen.insert($0).inserted } ?? []
@@ -456,9 +467,9 @@ public class FastSettings {
         defaults.synchronize()
     }
 
-    public static func canBeShownPendingRequests(_ peerIds: [PeerId], for peerId: PeerId) -> Bool {
+    public static func canBeShownPendingRequests(_ peerIds: [PeerId], for peerId: PeerId, account: PeerId) -> Bool {
         guard !peerIds.isEmpty else { return false }
-        let key = "pendingRequests2_\(peerId)"
+        let key = chatKey("pendingRequests2_\(peerId)", account: account)
         guard let stored = dismissedRequestIds(.standard, key: key), !stored.isEmpty else { return true }
         if peerIds.count <= 3 || stored.count <= 3 {
             return peerIds.contains { !stored.contains($0.toInt64()) }

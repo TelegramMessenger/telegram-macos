@@ -6,10 +6,6 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasSpanTests: AppKitTestCase {
-    private func canvas(_ texts: [String]) -> DocumentCanvasSession {
-        makeCanvas(texts.enumerated().map { para("p\($0.offset)", $0.element) }, width: 300, height: 300)
-    }
-
     func test_spansMatchCorePositionModel() {
         let v = canvas(["One", "Two", "Three"])
         let doc = Document(blocks: v.currentParagraphs().map { .paragraph($0) })
@@ -23,9 +19,7 @@ final class CanvasSpanTests: AppKitTestCase {
 
     func testParagraphEditsKeepSpansAndDocumentEndInSync() throws {
         let view = canvas(["A", "👩‍💻", ""])
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        view.undoManagerOverride = manager
+        let manager = undoManager(view)
 
         func checkSpans() throws {
             let document = Document(blocks: view.currentParagraphs().map { .paragraph($0) })
@@ -40,16 +34,12 @@ final class CanvasSpanTests: AppKitTestCase {
         }
 
         view.moveCaretToEnd()
-        manager.beginUndoGrouping()
-        view.commitText("🚉 more")
-        manager.endUndoGrouping()
+        edit(manager) { view.commitText("🚉 more") }
         try checkSpans()
         XCTAssertEqual(view.head, view.documentSize - 1)
 
         view.selectedGlobalRange = (view.head - 5, view.head)
-        manager.beginUndoGrouping()
-        view.commitText("!")
-        manager.endUndoGrouping()
+        edit(manager) { view.commitText("!") }
         try checkSpans()
         manager.undo()
         try checkSpans()
@@ -57,9 +47,7 @@ final class CanvasSpanTests: AppKitTestCase {
         try checkSpans()
 
         view.setCaret(global: view.boxes[1].textStart)
-        manager.beginUndoGrouping()
-        view.commitText("earlier")
-        manager.endUndoGrouping()
+        edit(manager) { view.commitText("earlier") }
         try checkSpans()
     }
 

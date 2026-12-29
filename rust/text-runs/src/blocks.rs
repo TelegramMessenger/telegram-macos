@@ -31,7 +31,7 @@ fn clip(range: &Range<i64>, length: i64) -> Range<i64> {
     start..range.end.clamp(start, length)
 }
 
-fn separate(entities: &[Entity], length: i64) -> Vec<Mark> {
+pub fn separate(entities: &[Entity], length: i64) -> Vec<Mark> {
     let mut marks = Vec::with_capacity(entities.len());
     let mut blocks = Vec::new();
     for (i, entity) in entities.iter().enumerate() {
@@ -129,6 +129,13 @@ pub fn paragraphs(text: &str, entities: &[Entity], syntax: &[Range<i64>], separa
     };
     result.text = changed.unwrap_or_else(|| text.to_owned());
     result
+}
+
+pub fn prepared_paragraphs(units: &[u16], blocks: &[Range<usize>], marks: Vec<Mark>, colors: Vec<Mark>) -> Option<(Vec<u16>, Vec<Mark>, Vec<Mark>)> {
+    let mut result = Paragraphs { text: String::new(), marks, colors };
+    let blocks = blocks.iter().cloned().map(|r| (r, Kind::Quote)).collect::<Vec<_>>();
+    let output = place(units, blocks, &mut result)?;
+    Some((output, result.marks, result.colors))
 }
 
 fn place<T: Copy + From<u8> + Into<u16>>(

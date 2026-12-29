@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -26,7 +25,7 @@ final class SmallChannelSubscriptionTests: XCTestCase {
             counters.released += 1
         }
 
-        func observeRecentMembers(peerId: PeerId, updated: @escaping (ChannelMemberListState) -> Void) -> Disposable {
+        func observeRecentMembers(peerId: EnginePeer.Id, updated: @escaping (ChannelMemberListState) -> Void) -> Disposable {
             update = updated
             updated(ChannelMemberListState(list: [], peerStoryStats: [:], loadingState: .loading(initial: true)))
             return ActionDisposable { [weak self] in
@@ -34,7 +33,7 @@ final class SmallChannelSubscriptionTests: XCTestCase {
             }
         }
 
-        func memberPresenceCounts(for ids: Set<PeerId>) -> Signal<Int32, NoError> {
+        func memberPresenceCounts(for ids: Set<EnginePeer.Id>) -> Signal<Int32, NoError> {
             let counters = self.counters
             return Signal { [weak self] subscriber in
                 counters.subscriptions += 1
@@ -54,7 +53,7 @@ final class SmallChannelSubscriptionTests: XCTestCase {
                 autoreleasepool {
                     let source = Source(counters)
                     last = source
-                    subscriptions.append(source.observeSmallChannelCounts(peerId: PeerId(10)).start())
+                    subscriptions.append(source.observeSmallChannelCounts(peerId: EnginePeer.Id(10)).start())
                 }
             }
             XCTAssertNil(last)
@@ -70,7 +69,7 @@ final class SmallChannelSubscriptionTests: XCTestCase {
     func testActivePresenceViewAllocationAndDisposal() {
         Queue.mainQueue().sync {
             let counters = Counters()
-            let id = PeerId(10)
+            let id = EnginePeer.Id(10)
             let sources = (0..<128).map { _ in Source(counters) }
             func measure() -> Int {
                 let before = liveBlocks()
@@ -88,13 +87,7 @@ final class SmallChannelSubscriptionTests: XCTestCase {
     }
 
     private func singleMemberState() -> ChannelMemberListState {
-        let id = PeerId(1)
-        let user = TelegramUser(id: id, accessHash: nil, firstName: "Test", lastName: nil, username: nil,
-                                phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
-                                usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
-                                profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        let member = RenderedChannelParticipant(participant: .member(id: id, invitedAt: 0, adminInfo: nil, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .user(user))
-        return ChannelMemberListState(list: [member], peerStoryStats: [:], loadingState: .ready(hasMore: false))
+        ChannelMemberListState(list: [makeTestMember(1)], peerStoryStats: [:], loadingState: .ready(hasMore: false))
     }
 
     func testMemberChangeInsideFirstCountKeepsTheNewView() {
@@ -104,7 +97,7 @@ final class SmallChannelSubscriptionTests: XCTestCase {
             let state = singleMemberState()
             var values: [[Int32]] = []
             var stale: ((Int32) -> Void)?
-            let token = source.observeSmallChannelCounts(peerId: PeerId(10)).start(next: { total, recent in
+            let token = source.observeSmallChannelCounts(peerId: EnginePeer.Id(10)).start(next: { total, recent in
                 values.append([total, recent])
                 if values.count == 1 {
                     stale = source.send
@@ -130,7 +123,7 @@ final class SmallChannelSubscriptionTests: XCTestCase {
         var values: [[Int32]] = []
         var token: Disposable?
         Queue.mainQueue().sync {
-            token = source.observeSmallChannelCounts(peerId: PeerId(10)).start(next: { total, recent in
+            token = source.observeSmallChannelCounts(peerId: EnginePeer.Id(10)).start(next: { total, recent in
                 XCTAssertTrue(Thread.isMainThread)
                 values.append([total, recent])
                 if recent == 1 { delivered.fulfill() }
@@ -162,7 +155,7 @@ final class SmallChannelSubscriptionTests: XCTestCase {
             let counters = Counters()
             let source = Source(counters)
             var values: [[Int32]] = []
-            let token = source.observeSmallChannelCounts(peerId: PeerId(10)).start(next: { total, recent in
+            let token = source.observeSmallChannelCounts(peerId: EnginePeer.Id(10)).start(next: { total, recent in
                 XCTAssertTrue(Thread.isMainThread)
                 values.append([total, recent])
             })

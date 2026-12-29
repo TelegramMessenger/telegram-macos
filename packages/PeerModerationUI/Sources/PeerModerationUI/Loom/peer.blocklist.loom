@@ -42,9 +42,8 @@ func foundNobody() = searchingFor() != "" && !data.loading && count(data.peers) 
 func assembled() = ["ready": true, "channel": isChannel(), "loading": loadingMembers(), "canBan": isChannel() ? chat.canBan : false, "isGroup": isChannel() ? chat.isGroup : false,
     "isChannel": isChannel() ? !chat.isGroup : false, "isCommunity": main == nil ? false : main.kind == "community", "timeDifference": timeDifference, "peers": map(members(), m => memberRow(m))]
 
-func barHidden() = !data.channel || !data.canBan
-func canSearch() = !barHidden() && (count(data.peers) > 0 || searching)
-func barState() = moderationBarState(editing, !canSearch(), barHidden())
+func canSearch() = data.channel && data.canBan && (count(data.peers) > 0 || searching)
+func barState() = moderationBarState(editing, !canSearch(), !canSearch())
 func peer(id) = find(data.peers, p => p.id == id)
 func shownPeers(peers) = sortByInvite(peers)
 func waiting(id) = contains(busy, id)
@@ -58,6 +57,7 @@ func menuItems(p) = (data.isChannel ? [] : [["title": l10n("Channel.Blacklist.Co
 on change(name) {
     if name == "chat" || name == "main" || name == "banned" || name == "timeDifference" {
         data = assembled()
+        if !canSearch() && !data.loading { editing = false }
         bar = barState()
     }
     if name == "main" && main != nil && main.kind == "community" { app.analyticsScreen("community.removed_users") }
@@ -103,6 +103,7 @@ on remove(id) {
 }
 
 async func runBanAction(key, target, action) {
+    if !data.canBan { return }
     busy = busy + [key]
     try {
         if action == "addMember" { await peers.addMembers(peerId, [target]) }
@@ -122,7 +123,7 @@ on returnToGroup(id) {
 }
 
 on add() {
-    if !waiting("add") && !waiting("pick") {
+    if data.canBan && !waiting("add") && !waiting("pick") {
         busy = busy + ["pick"]
         ui.pickMember("picked_member", peerId, l10n("Channel.Blacklist.SelectNewUserTitle"))
     }
@@ -142,7 +143,7 @@ on open(id) {
 }
 
 on menu(id) {
-    if idle(id) { ui.menu("picked", menuItems(peer(id))) }
+    if data.canBan && idle(id) { ui.menu("picked", menuItems(peer(id))) }
 }
 
 on picked(choice) {

@@ -3,16 +3,12 @@ import SwiftSignalKit
 import TelegramCore
 
 extension TelegramEngine {
-    func profilePeerView(_ id: PeerId) -> Signal<PeerView, NoError> {
-        account.postbox.peerView(id: id)
-    }
-
     func profileMessages(_ ids: [MessageId]) -> Signal<[Message], NoError> {
         account.postbox.messagesAtIds(ids)
     }
 
     func profileLoadedPeer(_ id: PeerId) -> Signal<Peer, NoError> {
-        account.postbox.loadedPeerWithId(id)
+        data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { $0.map { .single($0._asPeer()) } ?? .never() }
     }
 
     func profileNotificationSettings() -> Signal<GlobalNotificationSettings, NoError> {

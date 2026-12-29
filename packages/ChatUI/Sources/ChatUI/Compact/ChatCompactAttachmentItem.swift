@@ -154,7 +154,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
             return .local(message, entry: entry, interaction: interaction, theme: presentation, grayText: grayText, incoming: incoming, bubbled: bubbled)
         }
         let context = interaction.interactionContext
-        guard interaction.mode.customChatContents?.kind.isAIAssistant != true, canTranscribeMessage(message, context: context) else { return nil }
+        guard interaction.mode.customChatContents?.kind.isAIAssistant != true, canTranscribeMessage(EngineMessage(message), context: context) else { return nil }
         let background = (incoming || !bubbled ? presentation.colors.accent : presentation.chat.bubble(false, true).grayText).withAlphaComponent(0.1)
         let result = message.audioTranscription, query = entry.additionalData.highlightFoundText?.query
         let finished = result.map { !$0.isPending && $0.error == nil && !$0.text.isEmpty } == true
@@ -254,7 +254,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
                                      transcribe: { [weak interaction] in interaction?.transcribeAudio(attachment, .button) }, transcription: transcription)
         }
         self.attachment = attachment
-        let compactReply = !bubbled ? listChrome?.reply : ChatCompactReply(attachment, entry: entry, interaction: interaction, presentation: presentation,
+        let compactReply = !bubbled ? listChrome?.reply : ChatCompactReply(EngineMessage(attachment), entry: entry, interaction: interaction, presentation: presentation,
                                              incoming: incoming, bubbled: true, hasBubble: true)
         self.file = file
         self.showsModel = kind == .file && ChatModelPreviewHooks.canPreview(file)

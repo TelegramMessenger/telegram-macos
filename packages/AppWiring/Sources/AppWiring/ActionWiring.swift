@@ -24,7 +24,6 @@ import LottiePlayer
 import NewsUI
 import PeerInfoUI
 import PlatformServices
-import Postbox
 import PreviewSenderUI
 import QrStudioUI
 import SceneEffects
@@ -101,12 +100,12 @@ public enum AppHooks {
         installNews()
         installSettings()
         register(.chatListFilterContextMenuItems, or: []) { filterContextMenuItems($1.0, unreadCount: $1.1, includeAllMuted: $1.2, context: $0, environment: $0) }
-        AppActions.register(.monetizationAdMenuItems) { chatMenuItems(for: $1.0, entry: nil, textLayout: nil, chatInteraction: $1.1 as! ChatInteraction, fromAdPromo: true) }
+        AppActions.register(.monetizationAdMenuItems) { chatMenuItems(for: $1.0._asMessage(), entry: nil, textLayout: nil, chatInteraction: $1.1 as! ChatInteraction, fromAdPromo: true) }
         register(.galleryCaptionLink, or: nil) { context, input in
             let (message, type, text) = input
-            if case let .FormattedDate(format, date) = type { return ChatMessageEntities.formattedDateData(format, date: date, message: message, context: context) }
+            if case let .FormattedDate(format, date) = type { return ChatMessageEntities.formattedDateData(format, date: date, messageId: message.id, context: context) }
             if case .BotCommand = type, message.peers[message.id.peerId]?.isMonoForum == true { return nil }
-            return ChatMessageEntities.linkValue(type, text: text, message: message, context: context, openInfo: { peerId, toChat, postId, action in
+            return ChatMessageEntities.linkValue(type, text: text, message: EngineMessage(message), context: context, openInfo: { peerId, toChat, postId, action in
                 toChat ? context.pushChat(peerId, focus: .init(messageId: postId), action: action, additional: true, reuse: .focus(.CenterEmpty)) : context.openProfile(peerId)
             }, botCommand: { commandText in
                 let input = ChatTextInputState(inputText: commandText)
@@ -143,6 +142,6 @@ public enum AppHooks {
     }
 }
 
-private func makeTopicRows<Context: AccountContextProtocol>(_ context: Context, select: @escaping (Int64?, MessageId?) -> Void) -> any ForumSidebarRowsContent {
+private func makeTopicRows<Context: AccountContextProtocol>(_ context: Context, select: @escaping (Int64?, EngineMessage.Id?) -> Void) -> any ForumSidebarRowsContent {
     ForumSidebarRows(context: context, onSelect: select, savedMedia: { savedMediaDirectory(context: context) })
 }

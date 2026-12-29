@@ -50,13 +50,12 @@ state searchAnimated = true
 state searchFade = true
 state hasResponder = false
 state searchEscapeHandled = false
-state folders = nil
 state backingScale = 0
 state settingsOffset = 0
 state bottomInset = 0
 state navigation = ["back": false, "focus": false]
 state hasAppeared = false
-state searchInput = nil from account.settingsCatalog(!searching ? "off" : query == "" ? "recent" : "all")
+state searchInput = nil from account.settingsCatalog(searchCatalogMode())
 state results = nil
 state resultRounds = 0
 state recentOrder = []
@@ -81,8 +80,10 @@ let sections = [
 let subpages = [
     "appearance": ["settings.autonight", "settings.accent_color", "settings.newtheme", "settings.selectcolor", "appearance.edittheme"],
     "data": ["settings.auto_download", "settings.network_usage", "settings.transcription", "storage.usage", "storage.exceptions"],
+    "filters": ["settings.folders.folder"],
+    "info": ["settings.username", "settings.selectcolor.parent"],
     "notifications": ["settings.notificationcategory", "settings.notificationsound", "settings.reactionnotifications", "notification.exceptions"],
-    "privacy": ["settings.blocked", "settings.autoremove", "settings.lockdown", "settings.privacy.selective", "settings.privacy.exceptions", "settings.privacy.messages", "settings.privacy.passkeys", "settings.passcode_settings", "settings.passcode", "settings.twostep", "settings.twostep.entry", "settings.twostep.reset"],
+    "privacy": ["settings.blocked", "settings.autoremove", "settings.lockdown", "settings.privacy.selective", "settings.privacy.exceptions", "settings.privacy.messages", "settings.privacy.passkeys", "settings.passcode_settings", "settings.passcode", "settings.twostep", "settings.twostep.entry", "settings.twostep.reset", "hiddenchats.phrase"],
     "proxy": ["proxy.edit"],
     "sessions": ["sessions.session", "sessions.websites"],
     "stickers": ["stickers.archived", "stickers.featured", "stickers.customEmoji"]
@@ -97,6 +98,11 @@ func parentSection() = first(keys(subpages), section => contains(subpages[sectio
 func selectedSection() = destination.ownProfile ? accountProfileRow() : destination.businessChat ? "business"
     : (sections[destination.screen] ?? (startsWith(destination.screen, "business.") ? "business" : parentSection()))
 
+
+func statusWidth(peer, big) {
+    let mark = nameMark.presentation(nameMark.mask([...peer, "emojiStatus": peer.emojiStatus ?? (peer.emojiStatusId != nil)], false))
+    return peer.markWidth ?? (mark.shown ? (big ? mark.bigWidth : mark.smallWidth) : 0)
+}
 
 func statusImage(peer, big) {
     let flags = "\(peer.premium == true ? 1 : 0)-\(peer.verified == true ? 1 : 0)-\(peer.scam == true ? 1 : 0)-\(peer.fake == true ? 1 : 0)"
@@ -192,6 +198,8 @@ func icon(name) = rowIcon(name) ?? (name == "money" ? toned("icon.settingsMoney"
     : name == "dictator" ? "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
     : "settingsRoot:\(data.g):\(name)")
 
+func searchCatalogMode() = !searching || features == nil ? "off" : query == "" ? "recent" : "all"
+
 func updateRecentOrder(previous, stored) {
     let ids = unique(stored)
     return filter(ids, id => !contains(previous, id)) + filter(previous, id => contains(ids, id))
@@ -212,6 +220,7 @@ func matchedSearchItems(items, faq) {
 }
 
 func searchRows() = searchItems(results) + (accountInfoLayout == 1 && results.recentIds != nil ? results.faq ?? [] : [])
+func searchFoundNothing() = results != nil && trim(query) != "" && count(searchRows()) == 0
 
 func searchItems(result) = result.recentIds == nil ? matchedSearchItems(result.items ?? [], result.faq) : recentSearchItems(result.items, recentOrder)
 
@@ -326,6 +335,19 @@ on scrollUp(clicks, support) {
     } else {
         if clicks == 5 && !support { settingsRoot.open("developer") }
         settingsRoot.open("scrollToTop")
+    }
+}
+on searchFocusChanged(focused, responder, animated) {
+    if hasResponder != responder {
+        hasResponder = responder
+        settingsRoot.searchResponder(responder)
+    }
+    if searching != focused {
+        searchFade = animated
+        searching = focused
+        marked = ""
+        ui.structuralAnimation(focused ? 0 : 0.2)
+        settingsRoot.search(focused, query, responder)
     }
 }
 on searchEscape(focused, hasQuery, editor, back) {
@@ -552,17 +574,20 @@ component SectionRow(id, title, image, active = "", value = "", trailing = "", a
     }
 }
 
+func accountLabel(title, trust, unread) = join(filter([title, trust, unread > 0 ? l10n("VoiceOver.Common.Unread") + ": " + str(unread) : ""], part => part != ""), ", ")
+
 component AccountRow(a, isCurrent = false) {
     let trust = nameMark.trust(a)
+    let markWidth = statusWidth(a, false)
     let name = a.user == nil ? a.title : people.shortName(a.user)
     let title = a.testing ? name + " [🤖]" : name
     RowSurface(variant: .account) {
         Avatar(image: a.avatar, size: 28)
         HStack(spacing: 0, alignment: .top) {
             ListRowTitle(text: title).lineLimit(1)
-            if a.markWidth > 0 {
-                Media(statusImage(a, false)).frame(width: a.markWidth, height: 16)
-                    .margin(leading: 2, trailing: 25 - 2 - a.markWidth).offsetY(1).id("account-status:\(a.id)")
+            if markWidth > 0 {
+                Media(statusImage(a, false)).frame(width: markWidth, height: 16)
+                    .margin(leading: 2, trailing: 25 - 2 - markWidth).offsetY(1).id("account-status:\(a.id)")
             }
         }.margin(leading: 10)
         Spacer()
@@ -576,7 +601,7 @@ component AccountRow(a, isCurrent = false) {
                 ["id": ["action": "delete", "id": a.id], "title": l10n("AccountSettings.DeleteAccount"), "destructive": true, "icon": "menu_delete"]
             ])
         }
-    }.accessibility(trust == "" ? title : title + ", " + trust, role: "button").id("account:\(a.id)")
+    }.accessibility(accountLabel(title, trust, a.unread), role: "button").id("account:\(a.id)")
 }
 
 component AccountHeader(header) {
@@ -585,22 +610,23 @@ component AccountHeader(header) {
     let active = selected == headerId
     let details = contactDetails(header)
     let title = people.longName(header.user)
-    let mark = header.markWidth > 0
+    let markWidth = statusWidth(header, true)
+    let mark = markWidth > 0
     AccountCover(active: active, rounded: roundedCards(), story: hasStory, next: "icon.headerNext") {
         slot title(role, aligned) {
             HStack(spacing: 0, alignment: .top) {
                 Label(text: title, role: role, tone: active ? "onAccent" : "primary").lineLimit(1).margin(top: mark && aligned != true ? 6 : 0).accessibility(role: "none").id("info-name")
                 if mark {
                     let image = statusImage(header, true) + (active ? ":selected" : "")
-                    let trailing = 45 - 3 - header.markWidth
+                    let trailing = 45 - 3 - markWidth
                     let bounce = statusBounce
                     let bounceScale = bounce > 0 ? [0.1, 0.183, 0.3636, 0.5662, 0.7467, 0.8854, 0.9785, 1.0318, 1.0549, 1.0581, 1.0501, 1.0375, 1.0245, 1.0135, 1.0053, 1.0001, 0.9973, 0.9962, 0.9963, 0.997, 0.9978, 0.9986, 0.9993, 0.9998, 1] : []
                     if header.premium {
-                        Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).pressOpacity(1)
+                        Media(image).frame(width: markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).pressOpacity(1)
                             .onTap { emit("open", "info-status") }.accessibility(statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), role: "button")
                             .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
                     } else {
-                        Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3)
+                        Media(image).frame(width: markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3)
                             .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
                     }
                 }
@@ -818,11 +844,11 @@ component AdditionalPreferences() {
 }
 
 component SettingsHeader() {
-    let sidebar = folders.sidebar && folders.count > 0 && !(folders.count == 1 && folders.firstIsAllChats)
+    let sidebar = data.folders.sidebar && data.folders.count > 0 && !(data.folders.count == 1 && data.folders.firstIsAllChats)
     SettingsRootHeader(title: l10n("AccountViewController.Title"), hasCover: data.header != nil, modal: data.modal, sidebar: sidebar, smooth: backingScale == 1, searching: searching || query != "", scrolled: settingsOffset > 0) {
         BorderedSearchInput(text: $query)
             .frame(height: 30).fillWidth().id("search")
-            .onChange { settingsRoot.search(searching, newValue, hasResponder) }
+            .onChange { emit("cancelSettingsSearch") }
             .onChange(of: query) {
                 marked = ""
                 if searching && query != "" && searchInput.items != nil && searchInput.recentIds == nil {
@@ -830,19 +856,7 @@ component SettingsHeader() {
                     resultRounds = resultRounds + 1
                 }
             }
-            .onFocus {
-                if hasResponder != responder {
-                    hasResponder = responder
-                    settingsRoot.searchResponder(responder)
-                }
-                if searching != focused {
-                    searchFade = animated
-                    searching = focused
-                    marked = ""
-                    ui.structuralAnimation(focused ? 0 : 0.2)
-                    settingsRoot.search(focused, query, responder)
-                }
-            }
+            .onFocus { emit("searchFocusChanged", focused, responder, animated) }
     }
 }
 
@@ -885,9 +899,7 @@ component SearchDirectory() {
         ScrollView {
             List(spacing: 0, alignment: .leading) {
                 if recent > 0 { Header(text: l10n("SettingsSearch.Recent")) }
-                if count(items) == 0 && trim(query) != "" && results != nil {
-                    SearchEmpty(query: query).id("search_empty")
-                }
+                if searchFoundNothing() { SearchEmpty(query: query).id("search_empty") }
                 for item, i in items key item.id {
                     let title = searchText(item.title)
                     let desc = join(searchPath(item), " > ")
@@ -917,8 +929,12 @@ component SearchResults() {
     ZStack(alignment: .top) {
         VStack(spacing: 0) {
             Spacer()
-            Label(text: l10n("SettingsSearch.EmptyItem"), role: .rowValue).textAlign(.center).padding(h: 30, top: 1).fillWidth()
-                .accessibility(role: !hasItems ? "staticText" : "none")
+            if searchFoundNothing() {
+                SearchEmpty(query: query).frame(height: 96).id("search_empty")
+            } else {
+                Label(text: l10n("SettingsSearch.EmptyItem"), role: .rowValue).textAlign(.center).padding(h: 30, top: 1).fillWidth()
+                    .accessibility(role: !hasItems ? "staticText" : "none").id("search_hint")
+            }
             Spacer()
         }.fillWidth().fillHeight().opacity(!hasItems ? 1 : 0).offset(y: !hasItems ? 0 : 25)
             .animation(duration: animated ? 0.2 : 0, curve: "easeOut")

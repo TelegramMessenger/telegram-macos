@@ -7,9 +7,8 @@ from pathlib import Path
 from statistics import median
 from struct import pack
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-EXE = ".exe" if sys.platform == "win32" else ""
+sys.dont_write_bytecode = True
+from compare import EXE, HERE, swift_packages
 
 
 def u(*values):
@@ -134,7 +133,8 @@ def run(*args):
 
 
 def reference(main, scratch):
-    source = ROOT / "packages" / "DocumentXPC" / "Sources" / "DocumentPDF"
+    packages = swift_packages(scratch)
+    source = packages / "DocumentXPC/Sources/DocumentPDF"
     reader = source / "PDFJBIG2.swift"
     text = reader.read_text(encoding="utf-8").replace("import PictureCompression", "")
     (scratch / reader.name).write_text(text.replace("= FaxReader(", "= TraceFaxReader("), encoding="utf-8")
@@ -143,7 +143,7 @@ def reference(main, scratch):
     if main.suffix == ".md":
         driver = driver.split("### JBIG2 reference", 1)[1].split("~~~swift\n", 1)[1].split("~~~", 1)[0]
     program.write_text(driver, encoding="utf-8")
-    fax = ROOT / "packages" / "BoundedInflate" / "Sources" / "PictureCompression" / "FaxReader.swift"
+    fax = packages / "BoundedInflate/Sources/PictureCompression/FaxReader.swift"
     binary = scratch / ("swift-jbig2" + EXE)
     sources = [source / "PDFBudget.swift", fax, scratch / reader.name, program]
     response = scratch / "inputs.rsp"

@@ -68,6 +68,14 @@ test "recording keeps the shortcut row height and restores its key" {
     expect(element("value:edit_media").text == keyLabel("⌘R"))
 }
 
+test "plain paste cannot replace Quick Search" {
+    tap("quick_search")
+    set(pressed: ["key": "shift+cmd+V"])
+    handle("change", args: ["pressed"])
+    expect(recording == "quick_search" && notice != "" && notice == refusal("shift+cmd+V"))
+    expectCall("app.setShortcuts", count: 0)
+}
+
 test "interface scale reserves both increase keys, decrease and reset" {
     tap("edit_media")
     set(pressed: ["key": "cmd+Equal"])
@@ -130,4 +138,12 @@ test "return outside the search for an action chooses nothing" {
     handle("key", args: ["return"])
     expect(picking && recordingCustom == "")
     expectCall("ui.pass", count: 1)
+}
+
+test "A shortcut that is not set, Reset and Remove use the words the language already has" {
+    scenario("german")
+    set(stored: ["overrides": [["id": "quick_search", "key": ""]], "custom": [["command": "show_settings", "key": "ctrl+G"]], "commands": stored.commands])
+    expect(element("value:quick_search").text == "Keine")
+    expect(element("reset:quick_search").text == "Zurücksetzen")
+    expect(element("remove:show_settings").text == "Entfernen")
 }

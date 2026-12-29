@@ -16,43 +16,36 @@ enum ChatCompactTextEntry {
         let chat = presentation.chat
         let context = interaction.interactionContext
         let messageIncoming = message.isIncoming(context.account, bubbled)
-        let textColor = chat.bubble(incoming, bubbled).text
-        let fontSize = presentation.fontSize
-        let isDark = presentation.colors.isDark
         let syntaxData = entry.additionalData.codeSyntaxData
         let load = interaction.interactionEnqueueCodeSyntax
         return ChatTextSpans.Blocks(quote: chat.blockColor(context.peerNameColors, message: message, isIncoming: incoming, bubbled: bubbled),
-                                    code: theme.chat.bubble(messageIncoming, bubbled).activity, pre: chat.bubble(incoming, bubbled).monospacedPre,
-                                    isDark: theme.colors.isDark, syntax: !syntax ? nil : { text, range, language in
-            codeSyntaxColors(text, range, language, message: message, isIncoming: messageIncoming, bubbled: bubbled, isDark: isDark, textColor: textColor, fontSize: fontSize, cached: syntaxData, load: load)
+                                    code: chat.bubble(messageIncoming, bubbled).activity, pre: chat.bubble(incoming, bubbled).monospacedPre,
+                                    isDark: presentation.colors.isDark, syntax: !syntax ? nil : { text, range, language in
+            codeSyntaxColors(text, range, language, messageId: message.id, isIncoming: messageIncoming, bubbled: bubbled, look: presentation, cached: syntaxData, load: load)
         })
     }
 
     static func eligible(_ entry: ChatHistoryEntry, interaction: ChatInteraction, context: any AccountContextProtocol) -> Bool {
         guard case let .MessageEntry(message, _, _, _, _, _, data) = entry else { return false }
-        let scheduled = interaction.mode == .scheduled
-        let business = businessInput(interaction.mode)
-        guard scheduled || business ? interaction.chatLocation.threadMsgId == nil : ChatCompactChrome.supportsHistory(message, interaction: interaction, threadRoot: true),
-              business || interaction.mode.customChatContents == nil || ChatCompactChrome.localConversation(interaction.mode),
+        let editor = businessInput(interaction.mode) || interaction.mode.customChatContents?.kind == .welcomeMessages
+        guard interaction.mode == .scheduled || editor ? interaction.chatLocation.threadMsgId == nil : ChatCompactChrome.supportsHistory(message, interaction: interaction, threadRoot: true),
               !interaction.isGlobalSearchMessage, !interaction.isMemberTagPreview,
               admitsMessageId(message, mode: interaction.mode), message.adAttribute == nil,
               ChatCompactChrome.chat(message, interaction: interaction, text: true) != nil else { return false }
         let restricted = message.restrictedText(context.contentSettings) != nil
         let richDocument = self.richDocument(message, entry: entry) != nil
-        guard message.media.isEmpty || editedOriginal(message, entry: entry, interaction: interaction) != nil || webpage(message, entry: entry, interaction: interaction) != nil || ChatHistoryReply.isExpiredStoryMessage(message) || isLoadingStory(message, context: context),
+        guard message.media.isEmpty || editedOriginal(message, entry: entry, interaction: interaction) != nil || webpage(message, entry: entry, interaction: interaction) != nil || ChatHistoryReply.isExpiredStoryMessage(EngineMessage(message)) || isLoadingStory(message, context: context),
               ChatCompactForward.supports(message, psa: true),
               !message.text.isEmpty || restricted || richDocument || hasNoBody(message, loading: isLoadingStory(message, context: context)),
               !richDocument || !restricted,
-              !message.flags.contains(.Sending) || message.flags.contains(.Unsent) || ChatCompactVisibilityBadge.hasPrivateNamespace(message) else { return false }
+              !message.flags.contains(.Sending) || message.flags.contains(.Unsent) || ChatMessageEligibility.hasPrivateNamespace(message.id) else { return false }
         return (data.additionData.eventLog == nil || interaction.isLogInteraction) && !data.isFakeMessage
     }
 
     static func admitsMessageId(_ message: Message, mode: ChatMode) -> Bool {
-        let scheduled = mode == .scheduled
-        let business = businessInput(mode)
-        if scheduled { return message.isScheduledMessage }
-        if business { return message.id.namespace == Namespaces.Message.QuickReplyCloud }
-        return message.id.namespace == Namespaces.Message.Cloud || ChatCompactVisibilityBadge.hasPrivateNamespace(message) || secret(message) || ChatCompactChrome.localMessage(message, mode: mode)
+        if mode == .scheduled { return message.isScheduledMessage }
+        if businessInput(mode) { return message.id.namespace == Namespaces.Message.QuickReplyCloud }
+        return message.id.namespace == Namespaces.Message.Cloud || ChatMessageEligibility.hasPrivateNamespace(message.id) || secret(message) || ChatCompactChrome.localMessage(message, mode: mode)
             || (message.id.namespace == Namespaces.Message.Local && (!message.flags.isDisjoint(with: [.Unsent, .Failed]) || typingDraft(message)))
             || AppUpdateMessage.text(of: message) != nil
     }
@@ -87,7 +80,7 @@ enum ChatCompactTextEntry {
         let draft = message.attributes.first(where: { $0 is TypingDraftMessageAttribute }) as? TypingDraftMessageAttribute
         let expanded = expandedMessages.with({ $0.contains(message.id) }) ? attribute.fullInstantPage : nil
         if case let .complete(language)? = entry.additionalData.translate {
-            let translated = message.translationAttribute(toLang: language)?.instantPage
+            let translated = message.attributes.translationAttribute(toLang: language)?.instantPage
             return .init(page: translated ?? expanded ?? attribute.instantPage, showsMore: false, streaming: draft != nil)
         }
         if let expanded {
@@ -120,7 +113,7 @@ enum ChatCompactTextEntry {
     }
 
     static func hasNoBody(_ message: Message, loading: Bool) -> Bool {
-        message.text.isEmpty && (game(message) != nil || ChatHistoryReply.isExpiredStoryMessage(message) || loading)
+        message.text.isEmpty && (game(message) != nil || ChatHistoryReply.isExpiredStoryMessage(EngineMessage(message)) || loading)
     }
 
     static func game(_ message: Message) -> TelegramMediaGame? {
@@ -144,10 +137,8 @@ enum ChatCompactTextEntry {
 
     static func businessInput(_ mode: ChatMode) -> Bool {
         switch mode.customChatContents?.kind {
-        case .quickReplyMessageInput, .greetingMessageInput, .awayMessageInput:
-            return true
-        default:
-            return false
+        case .quickReplyMessageInput, .greetingMessageInput, .awayMessageInput: return true
+        default: return false
         }
     }
 
@@ -157,11 +148,11 @@ enum ChatCompactTextEntry {
 
     static func replacementText(_ message: Message, entry: ChatHistoryEntry) -> (text: String, entities: [MessageTextEntity])? {
         if case let .complete(language)? = entry.additionalData.summarize,
-           let summary = message.summarizeAttribute?.summaryForLang(language), !summary.text.isEmpty {
+           let summary = message.attributes.summarizeAttribute?.summaryForLang(language), !summary.text.isEmpty {
             return (summary.text, summary.entities)
         }
         guard case let .complete(language)? = entry.additionalData.translate else { return nil }
-        return message.translatedText(toLang: language)
+        return message.attributes.translatedText(toLang: language)
     }
 
     static func hasBlocks(_ message: Message, replacement: (text: String, entities: [MessageTextEntity])?) -> Bool {

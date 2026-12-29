@@ -137,7 +137,7 @@ test "the purchase alert names the gift, the price and the recipient as the Swif
     expect(buyAsk(mergeRecord(offer, ["recipient": "Alice"]), "ton").text == "Are you sure you want to buy **Plush Pepe** for **1,234.56 TON** and gift it to **Alice**?")
     expect(buyAsk(offer, "ton").ok == "Buy for 1,234.56 TON")
     expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 2500000000]]]), "ton").ok == "Buy for 2.5 TON")
-    expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 1234567]]]), "ton").ok == "Buy for 0 TON")
+    expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 1234567]]]), "ton").ok == "Buy for 0.001234567 TON")
     expect(buyAsk(offer, "stars").header == ["screen": "stars.gift.transfer.header", "state": ["header": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true]], "height": 140, "event": "purchaseHeader"])
     expect(buyAsk(offer, "ton").header.state.header.starsSelected == false)
     expect(buyAsk(mergeRecord(offer, ["header": nil]), "stars").header == nil)
@@ -359,6 +359,7 @@ test "a preset clears only the gift of its own scope" {
     set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "collectible:9", "nameIcon": "8", "nameGift": "9", "profileColor": "255", "profileIcon": "7", "status": "gift:9", "statusGift": "9"]])
     handle("pick", args: ["5", "name"])
     expectCall("selectColor.select", args: [["nameColor": "5", "nameIcon": "8", "nameGift": "", "profileColor": "255", "profileIcon": "7", "status": "gift:9", "statusGift": "9"]], count: 1)
+    set(draft: nil)
     handle("pick", args: ["2", "profile"])
     expectCall("selectColor.select", args: [["nameColor": "collectible:9", "nameIcon": "8", "nameGift": "9", "profileColor": "2", "profileIcon": "7", "status": "", "statusGift": ""]], count: 1)
 }
@@ -367,8 +368,10 @@ test "a profile preset keeps an emoji status, and the resets keep what they kept
     set(data: ["ready": true, "source": "account", "destination": "all", "peerNameColor": "4", "selection": ["nameColor": "1", "nameIcon": "8", "nameGift": "", "profileColor": "2", "profileIcon": "7", "status": "emoji:6", "statusGift": ""]])
     handle("pick", args: ["3", "profile"])
     expectCall("selectColor.select", args: [["nameColor": "1", "nameIcon": "8", "nameGift": "", "profileColor": "3", "profileIcon": "7", "status": "emoji:6", "statusGift": ""]], count: 1)
+    set(draft: nil)
     handle("resetPick", args: ["name"])
     expectCall("selectColor.select", args: [["nameColor": "4", "nameIcon": "", "nameGift": "", "profileColor": "2", "profileIcon": "7", "status": "emoji:6", "statusGift": ""]], count: 1)
+    set(draft: nil)
     handle("resetPick", args: ["profile"])
     expectCall("selectColor.select", args: [["nameColor": "1", "nameIcon": "8", "nameGift": "", "profileColor": "", "profileIcon": "", "status": "emoji:6", "statusGift": ""]], count: 1)
 }
@@ -417,12 +420,18 @@ test "the reply icon and pattern names carry their tint, size and centre" {
 }
 
 test "the preview sample is an incoming 18:20 reply to an outgoing 18:18 message" {
-    expect(previewSample().firstTime == 65880 && previewSample().secondTime == 66000)
-    expect(!previewSample().firstIncoming && previewSample().secondIncoming && previewSample().secondRepliesToFirst)
+    expect(count(previewSample().messages) == 2 && previewSample().messages[0].hidden && !previewSample().messages[1].hidden)
+    expect(previewSample().messages[0].id == 0 && previewSample().messages[1].id == 1 && previewSample().messages[1].group == 0)
+    expect(previewSample().messages[0].author == previewSample().messages[1].author && previewSample().messages[1].webpage.type == "photo")
+    expect(previewSample().messages[0].text != "" && previewSample().messages[1].text != "" && previewSample().messages[1].webpage.title != "" && previewSample().messages[1].webpage.text != "")
+    expect(previewSample().messages[0].time == 65880 && previewSample().messages[1].time == 66000)
+    expect(!previewSample().messages[0].incoming && previewSample().messages[1].incoming && previewSample().messages[1].replyTo == 0)
 }
 
 test "the profile gift backdrop name carries the avatar centre, avatar size and gradient centre" {
-    expect(profileGiftName(3) == "selectColorProfileGift:3:0.5:90:120:0.5:0.5")
+    expect(profileGiftName(["center": 255, "edge": 16711680, "pattern": 65535, "patternId": "9007199254740993"], 333, 240) == "uniqueGiftBackdrop:ff,ff0000,ffff,9007199254740993,,p,166.5,90,120,240,0.5,0.5")
+    expect(profileGiftName(["center": 0, "edge": 0, "pattern": 0, "patternId": "0"], 400, 240) == "uniqueGiftBackdrop:0,0,0,0,,p,200,90,120,240,0.5,0.5")
+    expect(profileGiftName(nil, 400, 240) == "")
 }
 
 test "peer avatars ask for 18 point placeholder letters, as the Swift avatar source drew them" {
@@ -495,4 +504,130 @@ test "a picked color counts as unsaved until it is put back or applied" {
     expect(hasDraft())
     handle("done")
     expect(!hasDraft())
+}
+
+test "a short Stars balance opens the top-up for the full form price" {
+    scenario("paid")
+    set(stars: ["balance": 1234566])
+    handle("buy")
+    advance(25)
+    expectCall("ui.open", args: ["stars.list", ["amount": 1234567], "modal"], count: 1)
+    expectCall("selectColor.confirmBuy", count: 0)
+    expectCall("selectColor.pay", count: 0)
+}
+
+test "a TON-only offer asks for the missing nanotons" {
+    scenario("tonOnly")
+    set(ton: ["balance": 2499999999])
+    handle("buy")
+    advance(25)
+    expectCall("ui.open", args: ["ton.add_funds", ["tonAmount": 1], "modal"], count: 1)
+    expectCall("selectColor.confirmBuy", count: 0)
+    expectCall("selectColor.pay", count: 0)
+}
+
+test "exact TON funds confirm the chosen form" {
+    scenario("tonOnly")
+    set(ton: ["balance": 2500000000])
+    handle("buy")
+    advance(25)
+    expectCall("ui.open", count: 0)
+    expectCall("selectColor.confirmBuy", args: ["ton"], count: 1)
+    expectCall("selectColor.pay", count: 1)
+}
+
+test "unavailable collections cannot discard a draft or start a resale subscription" {
+    set(data: ["source": "account", "destination": "name", "selection": ["nameGift": "9"], "collections": [
+        ["tab": 1, "peerColorAvailable": true], ["tab": 2, "title": "Bear", "peerColorAvailable": false],
+        ["tab": 3, "title": "", "peerColorAvailable": true]]])
+    handle("openCollection", args: [1])
+    handle("openCollection", args: [2])
+    handle("openCollection", args: [4])
+    expectCall("selectColor.select", count: 0)
+    expectCall("selectColor.selectCollection", count: 0)
+    expect(count(filteredCollections()) == 2 && filteredCollections()[1].tab == 3)
+    handle("openCollection", args: [3])
+    expectCall("selectColor.selectCollection", args: [3], count: 1)
+}
+
+test "only listed resale gifts can be shown or picked, wearable gifts ignore listing status" {
+    set(data: ["source": "account", "destination": "profile", "selectedCollectionId": 4, "gifts": [
+        ["key": "a", "gift": "7", "listed": false, "cover": ["color": "1", "icon": "2"]],
+        ["key": "b", "gift": "8", "listed": true, "cover": ["color": "3", "icon": "4"]]]])
+    expect(count(visibleGifts()) == 1 && visibleGifts()[0].key == "b")
+    handle("gift", args: ["a"])
+    expectCall("selectColor.select", count: 0)
+    handle("gift", args: ["b"])
+    expectCall("selectColor.select", count: 1)
+    set(data: ["source": "account", "destination": "profile", "selectedCollectionId": -1, "gifts": [["key": "a", "listed": false]]])
+    expect(visibleGifts()[0].key == "a")
+}
+
+test "group and channel boost rules use exact configured Int32 levels and per-feature defaults" {
+    set(data: ["source": "channel", "colorLevels": ["channel": ["3": 2], "group": ["3": 1]]])
+    expect(minimumLevels() == ["colors": ["3": 2], "nameIcon": 4, "profileIcon": 7, "emojiPack": nil, "emojiStatus": 8, "wallpaper": 9, "customWallpaper": 10])
+    set(data: ["source": "group", "colorLevels": ["channel": ["3": 2], "group": ["3": 1]]])
+    expect(minimumLevels() == ["colors": ["3": 1], "nameIcon": nil, "profileIcon": 7, "emojiPack": 9, "emojiStatus": 8, "wallpaper": 9, "customWallpaper": 9])
+    set(packLevel: 0, profileIconLevel: 15, wallpaperLevel: 2, statusLevel: 3, customWallpaperLevel: 12)
+    expect(minimumLevels().emojiPack == 0 && minimumLevels().profileIcon == 15 && minimumLevels().wallpaper == 2 && minimumLevels().emojiStatus == 3 && minimumLevels().customWallpaper == 12)
+    expect(configuredLevel(0.5, 5) == 5 && configuredLevel("3", 5) == 5 && configuredLevel(nil, 5) == 5 && configuredLevel(true, 5) == 5)
+    expect(configuredLevel(-2147483649, 5) == 5 && configuredLevel(-2147483648, 5) == -2147483648 && configuredLevel(2147483647, 5) == 2147483647 && configuredLevel(2147483648, 5) == 5)
+    set(data: ["source": "account", "colorLevels": [:]])
+    expect(minimumLevels() == [:])
+}
+
+test "emoji panel results change only the requested slot and bundled files clear it" {
+    set(data: ["source": "account", "selection": ["nameIcon": "7", "profileIcon": "8", "status": "gift:9", "statusGift": "9"]])
+    handle("pickedEmoji", args: ["name", "9123456789012345678", "image/webp"])
+    expectCall("selectColor.select", args: [["nameIcon": "9123456789012345678", "profileIcon": "8", "status": "gift:9", "statusGift": "9"]], count: 1)
+    set(draft: nil)
+    handle("pickedEmoji", args: ["profile", "99", "bundle/none"])
+    expectCall("selectColor.select", args: [["nameIcon": "7", "profileIcon": "", "status": "gift:9", "statusGift": "9"]], count: 1)
+    set(draft: nil)
+    handle("pickedEmoji", args: ["status", "99", "video/webm"])
+    expectCall("selectColor.select", args: [["nameIcon": "7", "profileIcon": "8", "status": "emoji:99", "statusGift": ""]], count: 1)
+    set(draft: nil)
+    handle("pickedEmoji", args: ["status", "99", "bundle"])
+    expectCall("selectColor.select", args: [["nameIcon": "7", "profileIcon": "8", "status": "", "statusGift": ""]], count: 1)
+}
+
+test "the resale button uses the selected name gift first including when it has no price" {
+    set(data: ["selection": ["nameGift": "9"], "resalePrices": ["name": ["currency": "stars", "value": 34, "owned": false], "status": ["currency": "stars", "value": 12, "owned": false]]])
+    expect(buyPrice() == "34 Stars")
+    set(data: ["selection": ["nameGift": ""], "resalePrices": ["name": ["currency": "stars", "value": 34, "owned": false], "status": ["currency": "stars", "value": 12, "owned": false]]])
+    expect(buyPrice() == "12 Stars")
+    set(data: ["selection": ["nameGift": "9"], "resalePrices": ["status": ["currency": "stars", "value": 12, "owned": false]]])
+    expect(buyPrice() == "")
+    set(data: ["selection": ["nameGift": "9"], "resalePrices": ["name": ["currency": "stars", "value": 34, "owned": true], "status": ["currency": "stars", "value": 12, "owned": false]]])
+    expect(buyPrice() == "")
+}
+
+test "the document applies consecutive choices before its native selection arrives" {
+    set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "1", "profileColor": "2", "status": "", "statusGift": ""], "saved": ["nameColor": "1", "profileColor": "2", "status": ""]])
+    handle("pick", args: ["3", "name"])
+    handle("pickedEmoji", args: ["status", "9007199254740993", "image/webp"])
+    expect(picks().nameColor == "3" && picks().status == "emoji:9007199254740993" && picks().statusFile == "9007199254740993" && hasDraft() && bar.enabled)
+    handle("pick", args: ["4", "profile"])
+    expect(picks().nameColor == "3" && picks().profileColor == "4" && picks().status == "emoji:9007199254740993")
+    handle("pickedEmoji", args: ["status", "0", "bundle"])
+    expect(picks().status == "" && picks().statusFile == nil)
+    set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "3", "profileColor": "4"], "saved": ["nameColor": "3", "profileColor": "4"]])
+    expect(!hasDraft())
+    handle("change", args: ["data"])
+    expect(draft == nil && !bar.enabled)
+}
+
+test "wearing and removing a gift restores its previous status file before its native selection arrives" {
+    set(data: ["source": "account", "destination": "profile", "selectedCollectionId": 4, "selection": ["status": "emoji:5", "statusFile": "5", "profileColor": "2"], "gifts": [["key": "4_9", "gift": "9", "file": "70", "cover": ["color": "255", "icon": "71"]]]])
+    handle("gift", args: ["4_9"])
+    expect(picks().statusFile == "70" && selectedGift() == "9")
+    handle("openCollection", args: [-1])
+    expect(picks().statusFile == "5" && picks().status == "emoji:5" && picks().profileColor == "2" && beforeGift == nil)
+}
+
+test "the success text names what was changed" {
+    set(data: [...data, "source": "group"])
+    expect(successText() == "Your group appearance has been updated!")
+    set(data: [...data, "source": "channel"])
+    expect(successText() == "Your channel appearance has been updated!")
 }

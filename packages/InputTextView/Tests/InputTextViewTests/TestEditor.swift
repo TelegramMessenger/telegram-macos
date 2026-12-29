@@ -39,6 +39,7 @@ final class EditorWindow {
     var content: LoomHost? { window.contentView }
     func add(_ view: NSView) { window.contentView?.addSubview(view) }
     func focus(_ view: NSView?) { window.makeFirstResponder(view) }
+    func press(_ view: LoomView, at point: CGPoint) throws { view.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))) }
 
     func pressShiftReturn(in view: NSView) throws {
         let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)
@@ -87,6 +88,7 @@ final class EditorWindow {
     var content: LoomHost? { window.root }
     func add(_ view: LoomHostView) { window.root.addSubview(view) }
     func focus(_ view: LoomView?) { _ = window.makeFirstResponder(view) }
+    func press(_ view: LoomView, at point: CGPoint) throws { window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.leftMouseDown.mask, kind: .leftMouseDown, hostWindow: window, clickCount: 1, location: view.convert(point, to: nil))) }
 
     func pressShiftReturn(in view: LoomView) throws {
         XCTAssertTrue(window.makeFirstResponder(view))
@@ -98,6 +100,7 @@ final class EditorWindow {
 func clips(_ view: LoomView) -> Bool { view.masksToBounds }
 
 func paste(_ text: String, into view: LoomView) throws {
+    defer { Platform.current.pasteboard.declareTypes([]) }
     XCTAssertTrue(Platform.current.pasteboard.setString(text, forType: .string))
     XCTAssertEqual(view.documentTextInput?.performCommand("paste:"), true)
 }

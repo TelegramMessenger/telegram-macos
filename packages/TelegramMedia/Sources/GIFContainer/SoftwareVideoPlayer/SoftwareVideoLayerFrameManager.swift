@@ -1,7 +1,6 @@
 import LottiePlayer
 import Foundation
 import LoomUI
-import Postbox
 import TelegramCore
 
 import SwiftSignalKit
@@ -29,8 +28,8 @@ final class SoftwareVideoLayerFrameManager {
     private var loopState = IsolatedVideoLoopState()
     
     private let account: Account
-    private let resource: MediaResource
-    private let secondaryResource: MediaResource?
+    private let resource: EngineMediaResource
+    private let secondaryResource: EngineMediaResource?
     private let queue: ThreadPoolQueue
     private let layerHolder: SampleBufferLayer
     
@@ -40,14 +39,14 @@ final class SoftwareVideoLayerFrameManager {
     var onFailure:(()->Void)?
     
     init(account: Account, fileReference: FileMediaReference, layerHolder: SampleBufferLayer) {
-        var resource = fileReference.media.resource
-        var secondaryResource: MediaResource?
+        var resource = EngineMediaResource(fileReference.media.resource)
+        var secondaryResource: EngineMediaResource?
         self.hintVP9 = fileReference.media.mimeType == "video/webm"
         for attribute in fileReference.media.attributes {
             if case .Video = attribute {
                 if let thumbnail = fileReference.media.videoThumbnails.first {
-                    resource = thumbnail.resource
-                    secondaryResource = fileReference.media.resource
+                    resource = EngineMediaResource(thumbnail.resource)
+                    secondaryResource = EngineMediaResource(fileReference.media.resource)
                 }
             }
         }
@@ -67,9 +66,9 @@ final class SoftwareVideoLayerFrameManager {
     func start() {
         let secondarySignal: Signal<String?, NoError>
         if let secondaryResource = self.secondaryResource {
-            secondarySignal = self.account.postbox.mediaBox.resourceData(secondaryResource, option: .complete(waitUntilFetchStatus: false))
+            secondarySignal = TelegramEngine(account: self.account).resources.data(resource: secondaryResource)
                 |> map { data -> String? in
-                    if data.complete {
+                    if data.isComplete {
                         return data.storagePath
                     } else {
                         return nil
@@ -80,13 +79,13 @@ final class SoftwareVideoLayerFrameManager {
         }
         
         let firstReady: Signal<String, NoError> = combineLatest(
-            self.account.postbox.mediaBox.resourceData(self.resource, option: .complete(waitUntilFetchStatus: false)),
+            TelegramEngine(account: self.account).resources.data(resource: self.resource),
             secondarySignal
             )
             |> mapToSignal { first, second -> Signal<String, NoError> in
                 if let second = second {
                     return .single(second)
-                } else if first.complete {
+                } else if first.isComplete {
                     return .single(first.storagePath)
                 } else {
                     return .complete()

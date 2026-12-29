@@ -32,7 +32,7 @@ public final class AnalyticsFlow<Spec: AnalyticsFlowSpec>: AnalyticsRevocable {
     private var source: String?
 
     private init(scope: AnalyticsScope?, sink: @escaping Sink, clock: @escaping () -> TimeInterval, source: String?) {
-        let scope = AnalyticsValidationSpec.flowSteps[Spec.id] == nil ? nil : scope
+        let scope = AnalyticsValidationSpec.flows[Spec.id] == nil ? nil : scope
         self.scope = scope
         self.sink = scope == nil ? nil : sink
         self.clock = clock
@@ -109,7 +109,7 @@ public final class AnalyticsFlow<Spec: AnalyticsFlowSpec>: AnalyticsRevocable {
     public func step(_ step: Spec.Step) {
         scope?.perform {
             guard !isFinished, step.rawValue != lastStep else { return }
-            guard AnalyticsValidationSpec.flowSteps[Spec.id]?.contains(step.rawValue) == true, let elapsed = elapsedMs() else {
+            guard AnalyticsValidationSpec.flows[Spec.id]?.steps.contains(step.rawValue) == true, let elapsed = elapsedMs() else {
                 revokeAnalytics()
                 scope?.removeObserver(self)
                 return
@@ -186,7 +186,7 @@ public final class AnalyticsFlow<Spec: AnalyticsFlowSpec>: AnalyticsRevocable {
     private func elapsedMs() -> Int? {
         guard let elapsed = AnalyticsValidation.elapsedMilliseconds(since: startTime, now: clock()), scope?.isValid == true, sink != nil, elapsed >= lastElapsedMs else { return nil }
         lastElapsedMs = elapsed
-        let resolution = AnalyticsValidationSpec.flowTimingResolution[Spec.id] ?? 1
+        let resolution = AnalyticsValidationSpec.flows[Spec.id]?.resolution ?? 1
         return elapsed / resolution * resolution
     }
 

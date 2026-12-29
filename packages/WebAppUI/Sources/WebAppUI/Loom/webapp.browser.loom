@@ -26,7 +26,7 @@ func tabById(id) = id == "" ? selectedTab() : first(data.tabs, t => t.id == id)
 func canFind(tab) = tab != nil && tab.origin.kind != "instantView" && tab.origin.kind != "game"
     && tab.pageReady && tab.loadingState != "error" && !tab.pageError
 func findSummary() = findQuery == "" ? ""
-    : found.status == "notFound" ? l10n("PageFind.NoResults")
+    : found.status == "notFound" ? l10n("News.SearchController.NoResults")
     : found.status == "unavailable" ? l10n("PageFind.Unavailable")
     : ""
 

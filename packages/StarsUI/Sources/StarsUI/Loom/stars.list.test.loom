@@ -110,3 +110,8 @@ test "a tiny TON balance is not shown as whole dollars" {
     expect(element("balance-info").text == "~0$")
     expect(contains(element("overview-available").text, "≈$0 ") && contains(element("overview-total").text, "≈$0 "))
 }
+
+test "a commission in the history has the decimal mark of the region" {
+    expect(transactionDescription(["commissionPermille": 25], false) == formatNumber(2.5) + "% commission")
+    expect(transactionDescription(["commissionPermille": 200], false) == "20% commission")
+}

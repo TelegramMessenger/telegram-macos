@@ -3,16 +3,21 @@ meta host = "PeerMediaUI.PeerMediaTab"
 meta analytics = "peer_info.media.saved"
 meta ready = "data"
 meta background = "clear"
+meta heightState = "height"
 meta structuralAnimation = 0
 
 import format
 import peerMediaSavedMessages
+import scroll
 import ui
 import "./peermedia.drawn.rows.loom"
 
 state data = ["ready": false, "query": "", "hasHistory": false, "hasSearchResult": false, "isEmbeddedInProfile": false, "bubbled": false, "rows": []] from peerMediaSavedMessages.state()
 state search = ["active": false, "query": "", "responder": false]
 state rows = []
+state height = 400
+state scrollY = 0
+state firstRow = nil
 state chromeHover = -1
 state ix = [:]
 state live = [:]
@@ -42,11 +47,19 @@ on savedToggleSearch() {
 on savedEditSearch(active, query, responder) {
     let previous = search.query
     search = ["active": active, "query": active ? query : "", "responder": active && responder]
-    if search.query != previous { peerMediaSavedMessages.search(search.query) }
+    if search.query != previous {
+        peerMediaSavedMessages.search(search.query)
+        scroll.toOffset("saved_scroll", 0, false)
+    }
 }
 
 on scrollEnd() {
     if !historyLoading() { peerMediaSavedMessages.page("older") }
+}
+
+on listScrolled(y, previous) {
+    if y < previous && y <= height && firstRow == first(data.rows) { emit("savedScrollTop") }
+    firstRow = first(data.rows)
 }
 
 on savedScrollTop() {
@@ -70,13 +83,14 @@ on savedVoteFailed(restriction) {
 
 ZStack {
     if !data.isEmbeddedInProfile && data.bubbled { Wallpaper().fillWidth().fillHeight() }
-    ScrollView {
+    ScrollView(offset: $scrollY) {
         VStack(spacing: 0) {
             if count(rows) > 0 { SectionGap() }
             PeerMediaDrawnRows(rows: rows, ix: ix, live: live, hover: chromeHover, retracting: retracting)
             if count(rows) > 0 { SectionGap() }
         }.fillWidth()
-    }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight().id("saved_scroll")
+        .onChange(of: scrollY) { emit("listScrolled", scrollY, oldValue) }
     if historyLoading() {
         LoadingState().id("saved_loading").accessibility(l10n("VoiceOver.Common.Loading"))
     } else if count(data.rows) == 0 {

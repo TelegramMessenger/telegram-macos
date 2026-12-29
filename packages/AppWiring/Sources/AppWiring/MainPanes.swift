@@ -10,7 +10,6 @@ import LockdownMode
 import LoomUI
 import PeerInfoUI
 import PlatformServices
-import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramContext
@@ -33,6 +32,27 @@ public func folderWindow(_ frame: CGRect, screen: CGRect?, fixed: Bool, width: C
 
 private let emojiToggles = ValuePipe<Bool>()
 
+func installNumberKeys(in window: any HandlerWindow, for owner: AnyObject, openChat: ((Int, Bool) -> Void)?, switchAccount: @escaping (Int) -> Void) {
+    #if os(macOS)
+    let account: PlatformModifierFlags = .control
+    #else
+    let account: PlatformModifierFlags = [.command, .shift]
+    #endif
+    func on(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags, _ action: @escaping (PlatformInputEvent) -> Void) {
+        window.set(key, modifiers, with: owner, LoomModals.pageKey(in: window) { action($0); return .invoked })
+    }
+    for (index, key) in [KeyboardKey.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine, .Minus].enumerated() {
+        if let openChat { on(key, key == .Minus ? [.command, .option] : .command) { openChat(index, $0.modifiers.contains(.option)) } }
+        if key != .Minus { on(key, account) { _ in switchAccount(index) } }
+    }
+}
+
+func switchAccount(number index: Int, of context: any AppAccountContext) {
+    _ = (context.sharedContext.activeAccounts |> take(1) |> deliverOnMainQueue).start(next: { value in
+        if !value.accounts.isEmpty { context.sharedContext.switchToAccount(id: value.accounts[min(index, value.accounts.count - 1)].0, action: nil) }
+    })
+}
+
 public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     public let columns: WindowColumns
     public var layoutWillChange: ((SplitViewState) -> Void)?
@@ -42,14 +62,14 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     public var changed: (() -> Void)?
     public var hasDock: () -> Bool = { false }
     public var showsDock: ((Bool, Bool) -> Bool)?
-    public private(set) var hasSelectedChat = false
+    public var hasSelectedChat: Bool { pages.openChatLocation != nil }
 
     private unowned let context: Context
     private weak var window: (any HandlerWindow)?
     private let shell: AppShell<Context>
     private let pages: LoomNavigationHost
     private var split: LoomSplit { columns.split }
-    private enum Launch { case page(LoomScreenHost), chat(PeerId), settings, story(PeerId) }
+    private enum Launch { case page(LoomScreenHost), chat(EnginePeer.Id), settings, story(EnginePeer.Id) }
     private var launch: Launch?
     private let ready = Promise<Bool>()
     public var isReady: Signal<Bool, NoError> { ready.get() |> filter { $0 } |> take(1) }
@@ -86,7 +106,8 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         columns.holdsKeyboard = { [weak self] in self?.window?.hasFocus(in: $0) == true }
         columns.willChange = { [weak self] in
             self?.layoutWillChange?($0.legacy)
-            self?.updateChrome(for: $0.legacy)
+            if $0 == .minimisize { self?.shell.showChatList() }
+            if self?.split.isFolding == false || $0 != .minimisize { self?.updateChrome(for: $0.legacy) }
         }
         columns.didChange = { [weak self, weak context] in
             context?.layout = $0.legacy
@@ -184,22 +205,14 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
             shell?.focusSearch(animated: true)
         }
         on(.Slash, .command) { _ in LoomScreens.open("settings.shortcuts", context: context, presentation: .push) }
-        for (index, key) in [KeyboardKey.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine, .Minus].enumerated() {
-            on(key, key == .Minus ? [.command, .option] : .command) { [weak shell] in shell?.openChat(index, force: $0.modifiers.contains(.option)) }
-            guard key != .Minus else { continue }
-            on(key, .control) { _ in
-                _ = (context.sharedContext.activeAccounts |> take(1) |> deliverOnMainQueue).start(next: { value in
-                    if !value.accounts.isEmpty { context.sharedContext.switchToAccount(id: value.accounts[min(index, value.accounts.count - 1)].0, action: nil) }
-                })
-            }
-        }
+        installNumberKeys(in: window, for: self, openChat: { [weak shell] in shell?.openChat($0, force: $1) }) { switchAccount(number: $0, of: context) }
         weak var switcher: AltTabSwitcher?
         var recent: AltTabSwitcherData?
         subscriptions.add((preloadAltTabSwitcherData(context: context) |> deliverOnMainQueue).start(next: { recent = $0 }))
         window.set(.Tab, .control, with: self, priority: .supreme) { [weak window] _ in
             if let switcher, switcher.isLoaded() { switcher.selectNext(); return .invoked }
             guard let window, !LoomModals.blocksContent(in: window), let data = recent, !data.isEmpty else { return .rejected }
-            let modal = LoomScreens.open("chat.switcher", context: context, state: ["ids": .list(data.peers.map { .string(String($0.id.toInt64())) })], native: ["avatarPeers": data.peers]) as? LoomScreenModal
+            let modal = LoomScreens.open("chat.switcher", context: context, state: ["ids": .list(data.peers.map { .string(String($0.id.toInt64())) })], native: ["avatarPeers": data.peers.map { $0._asPeer() }]) as? LoomScreenModal
             switcher = modal?.screen.host()
             return .invoked
         }
@@ -226,11 +239,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     public func follow() {
         layoutObservation = MainSplitLoomLayout.observe { [weak self] in self?.apply($0) }
-        subscriptions.add((context.globalPeerHandler.get() |> deliverOnMainQueue).start(next: { [weak self] location in
-            guard let self else { return }
-            hasSelectedChat = location != nil
-            updateTrailing()
-        }))
+        subscriptions.add(pages.openChatLocations.start(next: { [weak self] _ in self?.updateTrailing() }))
         subscriptions.add(combineLatest(queue: .mainQueue(), chatListFilterPreferences(engine: context.engine), context.layoutValue).start(next: { [weak self] in self?.show($0, layout: $1) }))
     }
 

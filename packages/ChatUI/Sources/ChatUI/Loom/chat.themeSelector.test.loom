@@ -73,3 +73,20 @@ test "An unknown installed theme falls back to the default wallpaper" {
     expectCall("themes.removeChatWallpaper", args: [])
     expectCall("ui.done", args: [true])
 }
+
+test "a transfer needs confirmation for the chat that now owns the gift" {
+    scenario("one")
+    tap("gift:Long-Gift")
+    tap("apply")
+    expectCall("ui.confirm", count: 1)
+    set(catalog: [...catalog, "themes": [[...catalog.themes[0], "ownerId": "83", "avatar": "peer:83"]]])
+    handle("transferConfirmed")
+    expectCall("themes.applyChat", count: 0)
+    expectCall("ui.done", count: 0)
+    set(owner: ["id": "83", "title": "Studio"])
+    handle("change", args: ["owner"])
+    expectCall("ui.confirm", count: 2)
+    expectCall("themes.applyChat", count: 0)
+    handle("transferConfirmed")
+    expectCall("themes.applyChat", args: ["gift:Long-Gift", true], count: 1)
+}

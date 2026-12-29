@@ -1,4 +1,5 @@
 scenario "default" {
+    state(stars: ["balance": 500], ton: ["balance": 2500000000])
     library("selectColor.apply", ["value": nil])
     library("selectColor.prepareBuy", ["value": [
         "gift": "Plush Pepe", "onlyTon": false,
@@ -64,4 +65,10 @@ scenario "paid" {
 scenario "payFails" {
     library("selectColor.apply", ["value": "gift"])
     library("selectColor.pay", ["error": ["reason": "paymentFailed"]])
+}
+
+scenario "tonOnly" {
+    library("selectColor.apply", ["value": "gift"])
+    library("selectColor.prepareBuy", ["value": ["gift": "Plush Pepe", "onlyTon": true, "prices": ["ton": ["currency": "ton", "value": 2500000000]]]])
+    library("selectColor.pay", ["value": nil])
 }

@@ -519,7 +519,7 @@ final class PageWiringTests: WiringTestCase {
         let todo = try XCTUnwrap(sent.first as? TelegramMediaTodo)
         XCTAssertEqual([todo.text] + todo.items.map(\.text), ["Trip", "Pack"])
         XCTAssertEqual(todo.flags, .othersCanAppend)
-        XCTAssertNotNil(LoomScreens.modal("chat.export", context: context, native: ["peer": wiringUser(context.peerId, "Anna")]))
+        XCTAssertNotNil(LoomScreens.modal("chat.export", context: context, native: ["peer": EnginePeer(wiringUser(context.peerId, "Anna"))]))
         let invoice = TelegramMediaInvoice(title: "Shoes", description: "", photo: nil, receiptMessageId: nil, currency: "USD", totalAmount: 1, startParam: "", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: 0)
         let receipt = try XCTUnwrap(LoomScreens.modal("payments.receipt", context: context, native: ["peerId": context.peerId, "invoice": invoice]))
         XCTAssertEqual(receipt.screen.slotValue("invoiceTitle"), "Shoes")
@@ -696,6 +696,9 @@ final class PageWiringTests: WiringTestCase {
         for (kind, count) in [("pinned", 2), ("favedStickers", 0), ("none", .null)] as [(Value, Value)] {
             XCTAssertEqual(try answer("premium.limit", .limitUsage, [kind]).record, ["kind": kind, "count": count])
         }
+        XCTAssertEqual(LoomScreens.configuration("premium.boarding", account: context, state: ["sourceName": "businessStandalone", "focus": "toggle_ads"])?.state["focus"], "toggle_ads")
+        XCTAssertEqual(AppActions.perform(.featureFileSizeLimitExceed, context, Int64(context.limit(.uploadBytes))), true)
+        XCTAssertEqual(AppActions.perform(.featureFileSizeLimitExceed, context, Int64(context.limit(.uploadBytes)) + 1), false)
     }
 
     func testTheTextsOfTheEngineFollowTheLanguageOfTheApp() {

@@ -1,7 +1,6 @@
 import InputDataUI
 import Foundation
 import TelegramCore
-import Postbox
 import HostedRows
 import PlatformServices
 import TelegramMediaResources
@@ -65,7 +64,7 @@ final class PeerInfoLocationRowItem: PeerInfoButtonRowItem {
 
             let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(imageSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
 
-            self.media = TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id((resource.latitude * resource.longitude).hashValue)), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            self.media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id((resource.latitude * resource.longitude).hashValue)), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 
             self.arguments = TransformImageArguments(corners: LoomImageOptions(radius: 8), imageSize: imageSize, boundingSize: imageSize)
         } else {

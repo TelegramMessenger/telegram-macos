@@ -39,19 +39,11 @@ public extension Int64 {
 
         return self.prettyFormatter(self, iteration: 0).replacingOccurrences(of: ".", with: SystemLanguage.formats.decimalSeparator ?? ".")
     }
-    var separatedNumber: String {
-        guard self >= 1000 else { return "\(self)" }
-        return (self / 1000).separatedNumber + " " + String(self % 1000 + 1000).dropFirst()
-    }
 }
 
 public extension Int {
     var prettyNumber: String {
         Int64(self).prettyNumber
-    }
-
-    var separatedNumber: String {
-        Int64(self).separatedNumber
     }
 }
 

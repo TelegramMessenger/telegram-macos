@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 import argparse
+import io
 import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 sys.dont_write_bytecode = True
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checkout_links import relative_source
 
 BASELINE = "tools/lint-swift-size.baseline.json"
 ALLOWLIST = "tools/lint-swift-size.allow.json"
@@ -28,6 +33,57 @@ def unit_of(path):
     return parts[0]
 
 
+def materialized_targets(paths):
+    # Native checkouts can report a real link-to-file type change. Only treat exact copies as
+    # materialization where Git represents links as regular files.
+    config = subprocess.run(["git", "config", "--bool", "--get", "core.symlinks"], capture_output=True)
+    if config.returncode == 1 or (config.returncode == 0 and config.stdout.strip() != b"false"):
+        return {}
+    config.check_returncode()
+    root = Path.cwd().resolve()
+    index = subprocess.check_output(["git", "ls-files", "--stage", "-z", "--", "packages"])
+    tracked = {}
+    for entry in index.split(b"\0"):
+        if entry:
+            header, name = entry.split(b"\t", 1)
+            mode, oid, stage = header.split()
+            if stage == b"0":
+                tracked[os.fsdecode(name)] = (mode, oid)
+    aliases = {path: oid for path, (mode, oid) in tracked.items() if mode == b"120000"
+               and path in paths and path.endswith(".swift") and not path.startswith(EXCLUDED)
+               and os.path.isfile(path) and not os.path.islink(path)}
+    if not aliases:
+        return {}
+    ids = list(dict.fromkeys(aliases.values()))
+    blobs = io.BytesIO(subprocess.check_output(["git", "cat-file", "--batch"], input=b"".join(oid + b"\n" for oid in ids)))
+    contents = {}
+    for oid in ids:
+        header = blobs.readline().split()
+        if len(header) != 3 or header[:2] != [oid, b"blob"]:
+            raise ValueError("cannot read indexed Swift link")
+        size = int(header[2])
+        data = blobs.read(size)
+        if len(data) != size or blobs.read(1) != b"\n":
+            raise ValueError("incomplete indexed Swift link")
+        contents[oid] = data
+    targets = {}
+    for path, oid in aliases.items():
+        try:
+            source = relative_source(root / path, contents[oid].decode("utf-8"))
+        except UnicodeError:
+            continue
+        if source is None or not Path(source).is_relative_to(root / "packages"):
+            continue
+        target = Path(source).relative_to(root).as_posix()
+        # Never discount a copy unless its own canonical source is an ordinary Swift file
+        # that this measurement can also count. Linked, excluded and untracked targets stay counted.
+        if (target in paths and target.endswith(".swift") and not target.startswith(EXCLUDED)
+                and tracked.get(target, (None,))[0] in (b"100644", b"100755")
+                and os.path.isfile(target) and not os.path.islink(target)):
+            targets[path] = target
+    return targets
+
+
 def measure(revision=None):
     if revision:
         command = ["git", "ls-tree", "-rz", revision]
@@ -39,7 +95,9 @@ def measure(revision=None):
         print(f"error: cannot list repository files with git ({error})", file=sys.stderr)
         sys.exit(1)
     units = {}
-    for entry in os.fsdecode(listing).split("\0"):
+    entries = os.fsdecode(listing).split("\0")
+    materialized, targets, sources, copies = None, set(), {}, []
+    for entry in entries:
         if not entry:
             continue
         if revision:
@@ -59,14 +117,31 @@ def measure(revision=None):
         else:
             if not os.path.isfile(path) or os.path.islink(path):
                 continue
+            if materialized is None:
+                try:
+                    materialized = materialized_targets(set(entries))
+                except (subprocess.CalledProcessError, OSError, ValueError) as error:
+                    print(f"error: cannot inspect indexed Swift links ({error})", file=sys.stderr)
+                    sys.exit(1)
+                targets = set(materialized.values())
             try:
                 with open(path, "rb") as handle:
                     blob = handle.read()
             except OSError as error:
                 print(f"error: cannot read {path} ({error})", file=sys.stderr)
                 sys.exit(1)
+        if not revision:
+            if path in materialized:
+                copies.append((path, blob))
+                continue
+            if path in targets:
+                sources[path] = blob
         unit = unit_of(path)
         units[unit] = units.get(unit, 0) + blob.count(b"\n")
+    for path, blob in copies:
+        if sources.get(materialized[path]) != blob:
+            unit = unit_of(path)
+            units[unit] = units.get(unit, 0) + blob.count(b"\n")
     return units
 
 

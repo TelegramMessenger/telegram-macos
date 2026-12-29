@@ -143,11 +143,11 @@ final class ChatHistoryPhotos {
         case "photoHold", "photoMenu":
             guard let event = name == "photoHold" ? press : view.menuInput, event.hostWindow === view.hostWindow,
                   name == "photoHold" ? event.kind == .mouseDown : event.clickCount == 1 else { break }
-            let context = ChatAvatarContextMenu.menuContext(row, peer: peer)
-            let factory = ChatAvatarContextMenu.photoContextMenu(row, peer: peer, setOpenProgress: progress)
+            let context = ChatAvatarContextMenu.menuContext(row, peer: EnginePeer(peer))
+            let factory = ChatAvatarContextMenu.photoContextMenu(row, peer: EnginePeer(peer), setOpenProgress: progress)
             let menu = menuBinding.update(factory, context: context) { [weak self] in
                 guard let item = self?.list?.item(for: key) as? any ChatFloatingAvatarRow, let current = item.peer else { return false }
-                return ChatAvatarContextMenu.menuContext(item, peer: current) == context
+                return ChatAvatarContextMenu.menuContext(item, peer: EnginePeer(current)) == context
             }
             if let menu = menu?() { view.showMenu(menu, event: event) }
         default: break

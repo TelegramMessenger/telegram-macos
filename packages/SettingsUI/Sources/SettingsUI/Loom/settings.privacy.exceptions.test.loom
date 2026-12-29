@@ -31,3 +31,17 @@ test "picked categories lead the list, never open profiles and save by peer key"
     expectCall("ui.publish", args: [["1", "3"]])
     expect(!element("premiumUsers").exists && element("miniApps").exists)
 }
+
+test "removing the last exception leaves edit mode" {
+    set(data: ["ready": true, "items": [["id": "1", "title": "Ava"]]])
+    handle("appear")
+    handle("barButton", args: ["edit"])
+    expect(element("remove:1").exists)
+    handle("remove", args: ["1"])
+    expect(!editing && bar[0].hidden && bar[0].title == "Navigation.Edit")
+    handle("picked", args: [["items": [["id": "2", "title": "Ben"]]]])
+    expect(!editing && !bar[0].hidden && bar[0].title == "Navigation.Edit")
+    expect(!element("remove:2").exists)
+    handle("open", args: ["2"])
+    expectCall("navigate.peer", args: ["2"])
+}

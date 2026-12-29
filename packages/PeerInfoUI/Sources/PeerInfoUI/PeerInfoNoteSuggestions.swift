@@ -4,7 +4,7 @@ import InputView
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+import TelegramCore; import TelegramEngineBackend
 import TelegramTheme
 
 final class PeerInfoNoteSuggestions {
@@ -56,7 +56,7 @@ final class PeerInfoNoteSuggestions {
         begin(editor: editor, query: query, context: context, viewport: contextNow.viewport)
         let generation = self.generation
         let account = contextNow.account
-        let signal = InputSwapSuggestionsPanelItems(query.emoji, peerId: account.peerId, context: account, ignorePremium: true)
+        let signal = InputSwapSuggestionsPanelItems(query.emoji, peerId: account.peerId, context: account, installedEmoji: account.engine.loomReadInstalledEmoji(exactly:), ignorePremium: true)
             |> deliverOnMainQueue
         request.set(signal.start(next: { [weak self, weak editor] files in
             guard let self, let editor, self.generation == generation else { return }

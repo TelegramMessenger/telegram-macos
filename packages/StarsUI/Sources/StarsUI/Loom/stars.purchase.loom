@@ -8,7 +8,6 @@ meta closable = "canClose"
 requires account
 
 import starInvoice
-import format
 import navigate
 import payments
 import text
@@ -27,7 +26,7 @@ state canClose = true
 state paying = false
 
 func badgeSize(count) {
-    let measured = text.measure(str(count), ["size": 11, "weight": "bold", "design": "rounded"])
+    let measured = text.measure(amounts.stars(count, 0), ["size": 11, "weight": "bold", "design": "rounded"])
     let height = measured[1] + 7
     return ["width": max(measured[0] + 16, height), "height": height]
 }
@@ -55,11 +54,21 @@ func mediaTitle(photos, videos) =
     photos > 0 && videos > 0 ? l10n("Stars.Transfer.MediaAnd", "**" + l10n("Stars.Transfer.Photos_other", photos) + "**", "**" + l10n("Stars.Transfer.Videos_other", videos) + "**") :
     photos > 0 ? "**" + (photos == 1 ? l10n("Stars.Transfer.SinglePhoto") : l10n("Stars.Transfer.Photos_other", photos)) + "**" :
     videos > 0 ? "**" + (videos == 1 ? l10n("Stars.Transfer.SingleVideo") : l10n("Stars.Transfer.Videos_other", videos)) + "**" : ""
-func price(p) = l10n("Star.Purchase.Text.In_other", p.count)
+func price(p) = amounts.groupStars(l10nPlural("Star.Purchase.Text.In", p.count), p.count)
+func channelQuestion(p, merchant) {
+    let label = l10n("Stars.Purchase.Subscribe.Info_other", "{merchant}", p.count)
+    return replace(amounts.groupStars(label, p.count), "{merchant}", merchant)
+}
+func botQuestion(p, merchant) {
+    let label = l10n("Stars.Purchase.BotSubscribe.Info_other", "{item}", "{merchant}", p.count)
+    let parts = split(amounts.groupStars(label, p.count), "{item}")
+    let named = map(parts, part => replace(part, "{merchant}", merchant))
+    return join(named, p.item)
+}
 func titleFor(p) = p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe") : p.kind == "botSubscription" ? p.item : l10n("Star.Purchase.Confirm")
 func descriptionFor(p, merchant) =
-    p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Info_other", merchant, p.count) :
-    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Info_other", p.item, merchant, p.count) :
+    p.kind == "subscription" ? channelQuestion(p, merchant) :
+    p.kind == "botSubscription" ? botQuestion(p, merchant) :
     p.kind == "paidMedia" ? l10n("Star.Purchase.PaidMedia.Text", mediaTitle(p.photos, p.videos), merchant, price(p)) :
     l10n("Star.Purchase.Text", p.item, merchant, price(p))
 func mediaSuccess(countText) = l10n("Star.Purchase.PaidMedia.Success", countText, countText, countText)
@@ -70,8 +79,8 @@ func successFor(p) =
     l10n("Star.Purchase.Success", p.item, p.merchantTitle, price(p))
 func payTitle(p, icon) =
     p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Action") :
-    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Accept.Month", icon + "  " + format.number(p.count)) :
-    l10n("Star.Purchase.Pay", icon + "  " + str(p.count))
+    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Accept.Month", icon + "  " + amounts.stars(p.count, 0)) :
+    l10n("Star.Purchase.Pay", icon + "  " + amounts.stars(p.count, 0))
 
 on change(name) {
     if name == "checkout" {
@@ -166,7 +175,7 @@ component PurchaseArtwork(p) {
             if p.kind == "botSubscription" {
                 let badge = badgeSize(p.count)
                 StarsPurchaseBadge(count: p.count, width: badge.width, height: badge.height)
-                    .offset(x: badge.width % 2 == 1 ? 1 : 0, y: p.invoiceHasPhoto ? 40 - badge.height / 2 : 40)
+                    .offset(x: badge.width % 2 == 1 ? 1 : 0, y: p.invoiceHasPhoto ? 40 - badge.height / 2 : 40).id("badge")
             }
         }
     }.frame(width: 80, height: 80)

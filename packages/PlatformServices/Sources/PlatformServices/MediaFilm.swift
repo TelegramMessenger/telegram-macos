@@ -10,7 +10,6 @@ final class MediaFilm: PlatformMediaDecoding {
 
     static let composed = URL(fileURLWithPath: "/composition")
     let url: URL
-    private let source: PlatformMediaSource
     private let decoder: PlatformMediaDecoding
     private let output: PlatformPictures
     private let opening = NSLock()
@@ -25,7 +24,7 @@ final class MediaFilm: PlatformMediaDecoding {
             guard let composition = composition as? PortableMediaComposition else { return nil }
             (url, opened) = (Self.composed, composition)
         }
-        (self.source, self.decoder, self.output) = (source, decoder, output)
+        (self.decoder, self.output) = (decoder, output)
     }
 
     func show(_ rule: MediaPictureRule) {

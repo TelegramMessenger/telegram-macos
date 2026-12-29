@@ -18,13 +18,9 @@ final class ManagedAudioRecorder {
     private var context: VoiceRecorder?
     private let micLevelValue = ValuePromise<Float>(0.0)
     private let recordingStateValue = ValuePromise<AudioRecordingState>(.paused(duration: 0.0))
-    var micLevel: Signal<Float, NoError> {
-        return self.micLevelValue.get()
-    }
+    var micLevel: Signal<Float, NoError> { micLevelValue.get() }
     
-    var recordingState: Signal<AudioRecordingState, NoError> {
-        return self.recordingStateValue.get()
-    }
+    var recordingState: Signal<AudioRecordingState, NoError> { recordingStateValue.get() }
     
     init(liveUploading: PreUploadManager?, path: String) {
         let level = self.micLevelValue
@@ -35,21 +31,13 @@ final class ManagedAudioRecorder {
         }
     }
     
-    func start() {
-        self.perform { $0.start() }
-    }
-
-    func stop() {
-        self.perform { $0.stop() }
-    }
-
-    private func perform(_ f: @escaping (VoiceRecorder) -> Void) {
+    func perform(_ f: @escaping (VoiceRecorder) -> Void) {
         self.queue.async {
             _ = self.context.map(f)
         }
     }
 
-    private func query<T>(_ fallback: T, _ f: @escaping (VoiceRecorder) -> T) -> Signal<T, NoError> {
+    func query<T>(_ fallback: T, _ f: @escaping (VoiceRecorder) -> T) -> Signal<T, NoError> {
         return Signal { subscriber in
             self.queue.async {
                 subscriber.putNext(self.context.map(f) ?? fallback)
@@ -57,38 +45,6 @@ final class ManagedAudioRecorder {
             }
             return EmptyDisposable
         }
-    }
-
-    func pause() {
-        self.perform { $0.pause() }
-    }
-    
-    func resume() {
-        self.perform { $0.resume() }
-    }
-    
-    func discard() {
-        self.perform { $0.discard() }
-    }
-
-    func applyTrim(_ range: Range<Double>) -> Signal<Bool, NoError> {
-        return self.query(false) { $0.applyTrim(range) }
-    }
-    
-    func compressedSnapshot() -> Signal<Data?, NoError> {
-        return self.query(nil) { $0.compressedSnapshot() }
-    }
-
-    func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
-        return self.query(nil) { $0.beginPCMTap(id: id, tap) }
-    }
-
-    func finishPCMTap(id: UUID) -> Signal<Data, NoError> {
-        return self.query(Data()) { $0.endPCMTap(id: id) }
-    }
-
-    func endPCMTap(id: UUID) {
-        self.perform { _ = $0.endPCMTap(id: id) }
     }
 
     func previewData() -> Signal<RecordedAudioData?, NoError> {

@@ -328,7 +328,7 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         switch link.target {
         case let .channelId(channelId):
             let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(channelId))
-            resolvePeer = engine.data.get(EngineItem.Peer.Peer(id: peerId))
+            resolvePeer = engine.data.storedPeer(peerId)
         case let .username(username):
             resolvePeer = engine.peers.resolvePeerByName(name: username, referrer: nil) |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
                 if case let .result(peer) = result { return .single(peer) }

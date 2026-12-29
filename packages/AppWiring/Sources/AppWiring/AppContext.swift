@@ -15,7 +15,6 @@ import InlineStickers
 import InputDataUI
 import LoomStore
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -53,10 +52,10 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     public var emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] { emoticonThemesValue.with { $0 } }
 
     private var hiddenChats: HiddenChatsContext { HiddenChatsContext.context(for: account) }
-    override open var recentlyUserPeerIds: Signal<[PeerId], NoError> {
+    override open var recentlyUserPeerIds: Signal<[EnginePeer.Id], NoError> {
         combineLatest(super.recentlyUserPeerIds, hiddenChats.visibility) |> map { peerIds, visibility in peerIds.filter { visibility.isVisible($0) } }
     }
-    public var visibleRecentlyPeerUsed: [PeerId] { recentlyPeerUsed.filter(hiddenChats.current.isVisible) }
+    public var visibleRecentlyPeerUsed: [EnginePeer.Id] { recentlyPeerUsed.filter(hiddenChats.current.isVisible) }
 
     override public init(engine: TelegramEngine, sharedContext: Shared, window: PlatformWindow, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil,
                          walletAvailability: ValuePromise<Bool>? = nil, configurationChanged: @escaping (AppConfiguration) -> Void = { _ in }) {
@@ -64,7 +63,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         diceCache = DiceCache(postbox: postbox, engine: engine)
         dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
         inlinePacksContext = InlineStickersContext(engine: engine)
-        fetchManager = FetchManagerImpl(postbox: postbox, storeManager: DownloadedMediaStoreManagerImpl(postbox: postbox))
+        fetchManager = FetchManagerImpl(postbox: postbox, storeManager: DownloadedMediaStoreManagerImpl(engine: engine))
         reactions = Reactions(engine)
         repliesPeerId = engine.account.testingEnvironment ? test_repliesPeerId : prod_repliesPeerId
         super.init(engine: engine, sharedContext: sharedContext, window: window, isSupport: isSupport, isExternal: isExternal, initialData: initialData, walletAvailability: walletAvailability, configurationChanged: configurationChanged)
@@ -145,7 +144,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         subscriptions.add((contentSettingsConfiguration(network: account.network) |> deliverOnMainQueue).startStandalone(next: { [weak self] in self?.contentConfig = $0 }))
     }
 
-    override open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
+    override open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) {
         DeliveredNotifications.clear(location.peerId, maxId: messageIndex.id, accountId: account.id)
         super.applyMaxReadIndex(for: location, contextHolder: contextHolder, messageIndex: messageIndex)
     }

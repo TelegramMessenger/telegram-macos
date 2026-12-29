@@ -1,12 +1,12 @@
 import PlatformServices
 import Foundation
 import InputDataUI
-import Postbox
 import TelegramContext
+import TelegramCore
 import TelegramTheme
 import LoomUI
 
-func showStoryCreator(context: any AccountContextProtocol, window: PlatformWindow, source: PlatformHost? = nil, sender: PeerId? = nil) {
+func showStoryCreator(context: any AccountContextProtocol, window: PlatformWindow, source: PlatformHost? = nil, sender: EnginePeer.Id? = nil) {
     let existing = LoomModals.controllers(in: window).contains {
         ($0 as? LoomScreenModal)?.screen.screenId == "stories.creation"
     }

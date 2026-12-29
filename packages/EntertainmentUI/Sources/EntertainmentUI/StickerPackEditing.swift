@@ -2,7 +2,6 @@ import InAppSettings
 import LoomUI
 import AppAnalytics
 import Foundation; import PlatformServices
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import Localization
@@ -63,11 +62,11 @@ func importSticker(existing file: TelegramMediaFile) -> ImportSticker {
 }
 
 private func stickerFile(_ resource: TelegramMediaResource, image: EntertainmentStickerImage) -> TelegramMediaFile {
-    let fileId: MediaId
+    let fileId: EngineMedia.Id
     if let resource = resource as? CloudDocumentMediaResource {
-        fileId = MediaId(namespace: Namespaces.Media.CloudFile, id: resource.fileId)
+        fileId = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: resource.fileId)
     } else {
-        fileId = MediaId(namespace: Namespaces.Media.LocalFile, id: Int64.random(in: Int64.min ... Int64.max))
+        fileId = EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: Int64.random(in: Int64.min ... Int64.max))
     }
     return TelegramMediaFile(fileId: fileId, partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [.FileName(fileName: "sticker.webp"), .Sticker(displayText: stickerPackDefaultEmoji, packReference: nil, maskData: nil), .ImageSize(size: image.dimensions)], alternativeRepresentations: [])
 }
@@ -280,7 +279,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     private let context: any AccountContextProtocol
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let origin: AnalyticsContext
     private let references: [StickerPackReference]
     let emoji: Bool
@@ -406,8 +405,8 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
             }
         case .renameSet(let inputEvent, _, let inputTitle):
             rename(call, inputTitle) { title in
-                call.send(inputEvent, [.string(title)])
-                return stickers.renameStickerSetWithResult(packReference: reference, title: title) |> mapError { _ in () }
+                return stickers.renameStickerSetWithResult(packReference: reference, title: title) |> deliverOnMainQueue
+                    |> beforeNext { applied in call.send(inputEvent, [applied ? .string(title) : .null]) } |> mapError { _ in call.send(inputEvent, [.null]) }
             }
         case .editSticker(let inputEvent, _, let inputOperation, let inputFile):
             let previous = pack.files[inputFile]

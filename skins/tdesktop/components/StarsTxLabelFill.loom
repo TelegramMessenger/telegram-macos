@@ -1,0 +1,3 @@
+component StarsTxLabelFill(row, tx) {
+    Rect().background("#F1F1F1|#232E3C").border("#E0E0E0|#313C49", trailing: 1).frame(width: tx.tableLeftWidth, height: row.height)
+}

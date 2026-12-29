@@ -14,6 +14,7 @@ meta host = "InviteLinksUI.InvitePage"
 
 import account
 import app
+import format
 import navigate
 import peers
 import text
@@ -30,6 +31,7 @@ state isEditing = false
 state expires = 2147483647
 state uses = 2147483647
 state tempDate = nil
+state pickedDate = false
 state fixedExpiry = nil
 state tempCount = nil
 state approval = false
@@ -50,14 +52,15 @@ state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
 state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
 
-func choices() = [name, approval, expires, uses, feeOn ? fee : nil]
+func isFixedExpiry() = pickedDate ? expires == "custom" : expires == tempDate
+func choices() = [name, approval, isFixedExpiry() ? "custom" : expires, isFixedExpiry() ? fixedExpiry : nil, uses, feeOn ? fee : nil]
 func hasDraft() = !saved && opened != nil && choices() != opened
 func never() = 2147483647
 func week() = 604800
 func maxFee() = maxFeeConfig ?? 2500
 func isPublic() = chat != nil && chat.username != ""
 func approved() = approval && !feeOn && !isPublic()
-func expiresAt() = expires == never() ? nil : expires == tempDate ? fixedExpiry : floor(clock) + expires
+func expiresAt() = expires == never() ? nil : isFixedExpiry() ? fixedExpiry : floor(clock) + expires
 func editedRequest(appr, cnt) = appr == initial.approval ? nil : isPublic() && cnt == initial.count ? nil : appr
 func editedUsage(appr, cnt) = appr ? (editedRequest(appr, cnt) == true ? 0 : nil) : cnt == initial.count ? nil : cnt == never() ? 0 : cnt + (invite.joined ?? 0)
 func edits(appr, cnt) = [
@@ -69,10 +72,14 @@ func hasEdits(spec) = spec.title != nil || spec.expireDate != nil || spec.usageL
 func creation(appr, cnt) = ["title": name == "" ? nil : name, "expireDate": expiresAt(), "usageLimit": cnt == never() ? nil : cnt,
     "requestNeeded": appr, "stars": feeOn ? feeAmount() : nil]
 func feeAmount() = text.digits(fee) == "" ? 0 : text.digits(fee) - 0
-func periodSteps() = timer.offered(timer.offered([3600, 86400, week(), never()], tempDate), expires)
+func periodSteps() {
+    let presets = [3600, 86400, week()]
+    return pickedDate ? filter(presets, v => v <= tempDate) + ["custom"] + filter(presets, v => v > tempDate) + [never()] : timer.offered(timer.offered(presets + [never()], tempDate), expires)
+}
 func countSteps() = sort(unique([1, 10, 50, 100, never(), tempCount ?? uses, uses]))
-func periodTitle(v) = v == never() ? "∞" : timer.periodTitle(v)
+func periodTitle(v) = v == never() ? "∞" : v == "custom" ? l10n("NewPoll.Custom") : timer.periodTitle(v)
 func countTitle(v) = v == never() ? "∞" : formatCompactNumber(v)
+func countText(v) = v == never() ? l10n("EditInvitation.Unlimited") : format.number(v)
 func usdText(amount) = l10n("Premium.Period.Price", "~$" + amounts.dollars(amount * 0.013))
 func expiryText() = formatDate(expiresAt(), "dateTime", appLocale.language) ?? ""
 func buttonState() = ["title": isEditing ? "EditInvitation.OK.Save" : "EditInvitation.OK.Create", "loading": saving]
@@ -172,9 +179,9 @@ on open(id) {
 on datePicked(at) {
     if saving || !visible { return }
     clock = app.now()
-    let seconds = floor(at - clock)
-    expires = seconds
-    tempDate = seconds
+    tempDate = floor(at - clock)
+    expires = "custom"
+    pickedDate = true
     fixedExpiry = at
 }
 
@@ -232,13 +239,11 @@ FormPage(sections: [
         } else if r.kind == "period" {
             let periods = periodSteps()
             StepSliderRow(value: findIndex(periods, v => v == expires), steps: map(periods, v => periodTitle(v)), id: "period").id("period").accessibility(l10n("EditInvitation.LimitedByPeriod"))
-            if !approved() {
-                Row(id: "expiry") { RowTitle(text: l10n("EditInvitation.ExpiryDate")); Spacer(); ContextValue(text: expires == never() ? l10n("EditInvitation.Never") : expiryText()) }
-            }
+            Row(id: "expiry") { RowTitle(text: l10n("EditInvitation.ExpiryDate")); Spacer(); ContextValue(text: expires == never() ? l10n("EditInvitation.Never") : expiryText()) }
         } else {
             let counts = countSteps()
             StepSliderRow(value: findIndex(counts, v => v == uses), steps: map(counts, v => countTitle(v)), id: "uses").id("uses").accessibility(l10n("EditInvitation.LimitedByCount"))
-            Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: uses == never() ? l10n("EditInvitation.Unlimited") : formatCompactNumber(uses)) }
+            Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: countText(uses)) }
         }
     }
 }.busy(saving)

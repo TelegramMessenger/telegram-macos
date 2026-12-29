@@ -9,7 +9,7 @@
       "state": {"name": "Pirate", "instructions": "Arr", "displayAuthor": true, "fileId": "5", "isEditing": true, "styleId": "11", "accessHash": "22"},
       "libraries": {"aiStyles.edit": {"sequence": [{"delayMs": 100, "error": "generic"}, {"delayMs": 100, "value": null}]}}
     },
-    "deleteFails": {"libraries": {"aiStyles.delete": {"error": "generic"}}},
+    "deleteFails": {"libraries": {"aiStyles.delete": {"delayMs": 100, "error": "generic"}}},
     "savedLimit": {"libraries": {"aiStyles.create": {"error": "savedLimit"}}},
     "editing": {"state": {"name": "Pirate", "instructions": "Talk like a pirate.\nKeep it short.", "displayAuthor": true, "fileId": "5", "isEditing": true, "styleId": "11", "accessHash": "22"}}
   }

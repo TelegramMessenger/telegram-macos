@@ -454,7 +454,7 @@ test "a link without people shows the usage limit" {
 }
 
 test "a link that reached its usage limit can only be copied, edited or revoked" {
-    set(details: [...details, "usageLimit": 3, "usedCount": 3])
+    set(details: [...details, "invite": [...details.invite, "limit": 3, "joined": 3]])
     handle("linkMenu")
     expectCall("ui.menu", args: ["linkAction", [
         ["id": "copy", "title": "Copy", "icon": "menu_copy"],
@@ -464,12 +464,12 @@ test "a link that reached its usage limit can only be copied, edited or revoked"
     ]], count: 1)
     handle("linkAction", args: ["share"])
     expectCall("ui.share", count: 0)
-    set(details: [...details, "usageLimit": 4])
+    set(details: [...details, "invite": [...details.invite, "limit": 4]])
     expect(canShare())
 }
 
 test "one link waits for the answer" {
-    set(peerId: "10", link: "https://t.me/+A", details: [...details, "revoked": false, "admin": [...details.admin, "bot": false]], revoking: false)
+    set(peerId: "10", link: "https://t.me/+A", details: [...details, "invite": [...details.invite, "revoked": false], "admin": [...details.admin, "bot": false]], revoking: false)
     handle("linkAction", args: ["revoke"])
     expectCall("ui.ask", count: 1)
     expectCall("peers.revokeInviteLink", count: 0)
@@ -477,13 +477,13 @@ test "one link waits for the answer" {
 
 test "one link goes after a yes" {
     scenario("confirmed")
-    set(peerId: "10", link: "https://t.me/+A", details: [...details, "revoked": false, "admin": [...details.admin, "bot": false]], revoking: false)
+    set(peerId: "10", link: "https://t.me/+A", details: [...details, "invite": [...details.invite, "revoked": false], "admin": [...details.admin, "bot": false]], revoking: false)
     handle("linkAction", args: ["revoke"])
     expectCall("peers.revokeInviteLink", args: ["10", "https://t.me/+A"], count: 1)
 }
 
 test "revoking one link of a channel speaks of the channel" {
-    set(peerId: "10", link: "https://t.me/+A", isChannel: true, details: [...details, "revoked": false, "admin": [...details.admin, "bot": false]], revoking: false)
+    set(peerId: "10", link: "https://t.me/+A", isChannel: true, details: [...details, "invite": [...details.invite, "revoked": false], "admin": [...details.admin, "bot": false]], revoking: false)
     handle("linkAction", args: ["revoke"])
     expectCall("ui.ask", args: [["title": "Revoke Link", "text": "Are you sure you want to revoke this link? Once this is done, nobody will be able to use it to join the channel.", "ok": "Revoke", "cancel": "Cancel", "destructive": true]])
 }
@@ -493,4 +493,32 @@ test "a paid link shows the whole line about the income" {
     expect(element("pricing").frame.height > 50)
     set(details: [...details, "joinedCount": 0])
     expect(element("pricing").frame.height == 50)
+}
+
+test "details reads unified invite fields and forwards invite to the editor" {
+    set(peerId: "10")
+    set(details: [...details, "invite": [...details.invite, "url": "https://t.me/+Edit", "title": "Campaign", "revoked": false, "permanent": false, "approval": true, "limit": 10, "joined": 2]])
+    handle("change", args: ["details"])
+    expect(heading == ["text": "Campaign"])
+    handle("linkAction", args: ["edit"])
+    expectCall("ui.forward", args: ["invite.edit", ["peerId": "10", "invite": details.invite], "edited"], count: 1)
+    expect(count(details.joined) == 3)
+    expect(details.invite.joined == 2)
+}
+
+test "usage limit hint uses invite.limit and invite.joined separately from importer list" {
+    scenario("limit")
+    expect(element("usageLimit").exists)
+    expect(count(details.joined) == 0)
+    expect(details.invite.joined == nil)
+    expect(details.invite.limit == 10)
+}
+
+test "large numbers of people are grouped" {
+    scenario("limit")
+    expect(peopleText("ExportedInvitation.PeopleJoined_other", 12345) == "12,345 PEOPLE JOINED")
+    expect(peopleText("ExportedInvitation.PeopleRequested_other", 950) == "950 JOIN REQUESTS")
+    set(details: [...details, "invite": [...details.invite, "limit": 99999]])
+    expect(subscribersText("12345 $", 12345) == "12345 $ / month x 12,345")
+    expect(contains(element("usageLimit").text, "99,999 people can join via this link"))
 }

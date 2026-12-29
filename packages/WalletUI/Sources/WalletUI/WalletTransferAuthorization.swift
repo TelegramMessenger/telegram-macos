@@ -7,7 +7,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import PasscodeCore
-import Postbox
 import SwiftSignalKit
 import PlatformServices
 import TelegramContext
@@ -713,15 +712,12 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         let context = self.context
         let walletContext = self.walletContext
         let transferAnimation = self.transferAnimation
-        let openSend: (Peer?) -> Void = { [weak self] peer in
-            self?.closeModal()
-            if let peer {
-                LoomScreens.present("wallet.send", context: context, state: ["initialAddress": .string(normalized ?? "")], native: ["wallet": walletContext, "peer": peer, "animation": transferAnimation as Any], window: targetWindow)
-            } else if let normalized {
-                LoomScreens.present(WalletLoomScreens.transferScreen(normalized), context: context, state: ["initialAddress": .string(normalized)], native: ["wallet": walletContext, "animation": transferAnimation as Any], window: targetWindow)
-            }
+        closeModal()
+        if let peer = target {
+            LoomScreens.present("wallet.send", context: context, state: ["initialAddress": .string(normalized ?? "")], native: ["wallet": walletContext, "peer": peer, "animation": transferAnimation as Any], window: targetWindow)
+        } else if let normalized {
+            LoomScreens.present(WalletLoomScreens.transferScreen(normalized), context: context, state: ["initialAddress": .string(normalized)], native: ["wallet": walletContext, "animation": transferAnimation as Any], window: targetWindow)
         }
-        openSend(target?._asPeer())
     }
 
     func showWhatsGram(fromRow: Bool, call: LoomCall) {

@@ -50,6 +50,8 @@ open class HostedTextEditor {
         text.onTextCheckingSettingsChange = save
     }
 
+    func readCaretSpeed() { text.caretBlinkInterval = Platform.current.accessibility.caretBlinkInterval ?? 0.5 }
+
     private func installSharedHooks() {
         text.shouldChangeText = { [weak self] in self?.host?.allowsEditorChange(in: $0, replacement: $1.string) ?? true }
         text.selectionFilter = { [weak self] in self?.host?.filterEditorSelection($0, from: $1) ?? $0 }
@@ -61,6 +63,7 @@ open class HostedTextEditor {
         text.onFocusChange = { [weak self] focused in
             guard let self else { return }
             host?.editorWillChangeResponder()
+            if focused { readCaretSpeed() }
             if focused, text.onTextCheckingSettingsChange != nil { readCheckingOptions() }
             if !focused, hasBegunEditing {
                 hasBegunEditing = false

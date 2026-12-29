@@ -5,11 +5,14 @@ test "a sender avatar on a profile card gives way to the pinned marker" {
     expect(displayGift([...data.item, "sender": nil], false, false).avatar == "")
 }
 
-test "profile gift ribbons group serial numbers in thousands" {
-    expect(call("groupedGiftNumber", [731]) == "731")
-    expect(call("groupedGiftNumber", [4731]) == "4 731")
-    expect(call("groupedGiftNumber", [178579]) == "178 579")
-    expect(call("groupedGiftNumber", [1012003]) == "1 012 003")
+test "gift ribbons and prices write numbers as the region does" {
+    set(data: ["item": ["asset": "gift", "title": "Pepe", "profile": true, "auction": false, "payment": false, "market": false, "bare": false, "transfer": false, "decimal": ".", "palette": ["dark": false, "accent": "#3390ecff", "background": "#ffffffff", "text": "#000000ff", "gold": "#d2720bff", "star": "#ffbe27ff", "starFill": "#ffc83d33", "starTint": [1, 0.78, 0.24, 0.2], "purple": ["#747bf6ff", "#e367d8ff"], "green": ["#4bb121ff", "#53d654ff"], "orange": ["#ea8b01ff", "#fab625ff"], "blue": ["#34a4fcff", "#6fd3ffff"], "red": ["#ed1c26ff", "#ff5c55ff"]]]])
+    expect(directoryGiftTile([...data.item, "number": 178579]).ribbon.text == "#" + formatNumber(178579))
+    expect(directoryGiftTile([...data.item, "number": 4731]).ribbon.text == "#" + formatNumber(4731))
+    expect(directoryGiftTile([...data.item, "number": 1012003]).ribbon.text == "#" + formatNumber(1012003))
+    expect(directoryGiftTile([...data.item, "number": 731]).ribbon.text == "#731")
+    expect(directoryGiftTile([...data.item, "total": 4731]).ribbon.text == l10n("Star.Transaction.Availability.Of", 1, formatNumber(4731)))
+    expect(contains(displayGift([...data.item, "profile": false, "stars": 25000], true, false).price.spans[1].text, formatNumber(25000)))
 }
 
 test "a filter that matches no gift says so and can be cleared" {
@@ -36,4 +39,54 @@ test "the Desktop skin shows three gifts in a row in a window as narrow as a pro
     expect(call("perRow", [392]) == (call("giftDirectory", []) ? 3 : 2))
     expect(call("perRow", [411]) == 3)
     expect(call("perRow", [0]) == 3)
+}
+
+test "a refused collection change never says the gift was added" {
+    scenario("refused")
+    set(menuGiftKey: "card", data: [...data, "collections": [["id": 7, "title": "Favourites"]], "gifts": [["key": "card", "collectionIds": []]]])
+    handle("giftMenuPicked", args: ["c:7"])
+    expectCall("gifts.toggleMembership", args: [7, "card"], count: 1)
+    expectCall("ui.toast", count: 0)
+}
+
+test "an accepted collection change confirms the removal" {
+    scenario("accepted")
+    set(menuGiftKey: "card", data: [...data, "collections": [["id": 7, "title": "Favourites"]], "gifts": [["key": "card", "collectionIds": [7]]]])
+    handle("giftMenuPicked", args: ["c:7"])
+    expectCall("ui.toast", count: 0)
+    advance(500)
+    expectCall("ui.toast", args: ["Gift removed from **Favourites**"], count: 1)
+}
+
+test "a gift pinned at the limit says so and replaces no other pin" {
+    set(menuGiftKey: "new", data: [...data, "pinnedCount": 6, "gifts": [["key": "new", "pinned": false], ["key": "old", "pinned": true]]])
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", count: 0)
+    expectCall("ui.toast", args: ["You can pin up to 6 gifts. Unpin one first."], count: 1)
+    set(menuGiftKey: "old")
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", args: ["old"], count: 1)
+}
+
+test "a gift is pinned while there is room under the limit of the account" {
+    set(pinnedLimit: 8, menuGiftKey: "new", data: [...data, "pinnedCount": 7, "gifts": [["key": "new", "pinned": false]]])
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", args: ["new"], count: 1)
+    set(data: [...data, "pinnedCount": 8])
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", count: 1)
+}
+
+test "a new collection at the limit says so before it asks for a name" {
+    set(menuGiftKey: "card", data: [...data, "collectionsLimit": 2, "collections": [["id": 1, "title": "One"], ["id": 2, "title": "Two"]], "gifts": [["key": "card", "collectionIds": []]]])
+    handle("inventoryMenu", args: [["action": "addCollection"]])
+    handle("giftMenuPicked", args: ["newCollection"])
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.toast", args: ["You can have up to 2 collections. Delete one first."], count: 2)
+}
+
+test "a new collection asks for a name while there is room" {
+    set(data: [...data, "collectionsLimit": 2, "collections": [["id": 1, "title": "One"]]])
+    handle("inventoryMenu", args: [["action": "addCollection"]])
+    expectCall("ui.ask", count: 1)
 }

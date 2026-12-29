@@ -4,7 +4,6 @@ import LoomCompiler
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatListUI
@@ -23,7 +22,7 @@ struct KeyboardList {
         view.hostedViewsFollowScroll = true; view.updateNow()
         scroll = try XCTUnwrap(view.firstScroll()); XCTAssertEqual(scroll.contentSize.height, 30 * 70 + topInset)
     }
-    func show(_ input: PeerInputActivity?, of peer: Peer) {
+    func show(_ input: PeerInputActivity?, of peer: EnginePeer) {
         let activity = ChatListLoomRows.activityRecord(input.map { [PeerListState.InputActivities.Activity(peer, $0)] } ?? [], peerId: peer.id)
         let row = Value.record(["id": .string("chat-1"), "kind": .string("chat"), "title": .string("Upload"), "activity": activity.record, "typing": .string(activity.key), "next": .string("")])
         view.runtime.set("rows", .record(["head": .list([]), "pinned": .list([]), "rest": .list([row])]))

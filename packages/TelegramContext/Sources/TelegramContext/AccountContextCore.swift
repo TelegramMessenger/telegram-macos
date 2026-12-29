@@ -52,7 +52,8 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         set { mainQueueContexts.bindings = newValue }
     }
 
-    public private(set) var timeDifference: TimeInterval = 0
+    private let timeDifferenceCache = ServerTimeDifferenceCache()
+    public var timeDifference: TimeInterval { timeDifferenceCache.value(read: { account.network.globalTime }) }
     public private(set) var isPremium = false
     public private(set) var myPeer: Peer?
     public private(set) var autologinToken: String?
@@ -71,10 +72,6 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     public var stickerSettings: StickerSettings { stickerSettingsValue.with { $0 } }
 
     public let cancelGlobalSearch: ValuePromise<Bool> = ValuePromise(ignoreRepeated: false)
-    public let globalPeerHandler: Promise<ChatLocation?> = Promise()
-    public let globalForumId: ValuePromise<PeerId?> = ValuePromise(nil, ignoreRepeated: true)
-    private let globalLocation = Atomic<ChatLocation?>(value: nil)
-    public var globalLocationId: ChatLocation? { globalLocation.with { $0 } }
     public var isInGlobalSearch = false
 
     public var layout: SplitViewState = .none {
@@ -85,7 +82,7 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
 
     private let isKeyWindowValue: ValuePromise<Bool> = ValuePromise(ignoreRepeated: true)
     public var isKeyWindow: Signal<Bool, NoError> { isKeyWindowValue.get() |> deliverOnMainQueue }
-    private var keyWindowObservers: [NSObjectProtocol] = []
+    private var keyWindowObservation: PlatformObservation?
 
     public private(set) var recentlyPeerUsed: [PeerId] = [] {
         didSet { recentPeers.set(recentlyPeerUsed) }
@@ -176,11 +173,7 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         observeConfiguration(initialData?.appConfiguration, walletAvailability, configurationChanged)
         observePeer()
         observePreferences()
-        observeTime()
         observeWindow()
-
-        globalPeerHandler.set(.single(nil))
-        subscriptions.add(globalPeerHandler.get().start(next: { [globalLocation] in _ = globalLocation.swap($0) }))
     }
 
     deinit {
@@ -192,16 +185,16 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
 
     private func cleanupCore() {
         subscriptions.dispose()
-        keyWindowObservers.forEach(NotificationCenter.default.removeObserver)
-        keyWindowObservers = []
+        keyWindowObservation?.cancel()
+        keyWindowObservation = nil
         #if !SHARE
         cloudThemes.clear()
         #endif
     }
 
     private func observeConfiguration(_ initial: LaunchAppConfiguration?, _ walletAvailability: ValuePromise<Bool>?, _ changed: @escaping (AppConfiguration) -> Void) {
-        subscriptions.add(account.postbox.preferencesView(keys: [PreferencesKeys.limitsConfiguration]).start(next: { [limitConfigurationValue] view in
-            _ = limitConfigurationValue.swap(view.values[PreferencesKeys.limitsConfiguration]?.get(LimitsConfiguration.self) ?? .defaultValue)
+        subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.Limits()).start(next: { [limitConfigurationValue] limits in
+            _ = limitConfigurationValue.swap(limits._asLimits())
         }))
         let entries = account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration]) |> map { $0.values[PreferencesKeys.appConfiguration] }
         subscriptions.add(LaunchAppConfiguration.observe(entries, initial: initial, walletAvailability: walletAvailability, updateConfiguration: { [appConfigurationValue] configuration in
@@ -236,8 +229,8 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
             self?.reactionSettings = view.values[PreferencesKeys.reactionSettings]?.get(ReactionSettings.self) ?? .default
         }))
         #endif
-        subscriptions.add(postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.autoplayMedia]).start(next: { [autoplayMediaValue] view in
-            _ = autoplayMediaValue.swap(view.values[ApplicationSpecificPreferencesKeys.autoplayMedia]?.get(AutoplayMediaPreferences.self) ?? .defaultSettings)
+        subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.autoplayMedia)).start(next: { [autoplayMediaValue] entry in
+            _ = autoplayMediaValue.swap(entry?.get(AutoplayMediaPreferences.self) ?? .defaultSettings)
         }))
         subscriptions.add(InAppSettings.stickerSettings(postbox: postbox).start(next: { [stickerSettingsValue] in _ = stickerSettingsValue.swap($0) }))
 
@@ -249,20 +242,10 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         }))
     }
 
-    private func observeTime() {
-        let ticks = Signal<Void, NoError>.single(()) |> delay(5, queue: .mainQueue()) |> restart
-        subscriptions.add((Signal<Void, NoError>.single(()) |> then(ticks)).start(next: { [weak self, weak account] in
-            guard let time = account?.network.globalTime, time > 0 else { return }
-            self?.timeDifference = floor(time - Date().timeIntervalSince1970)
-        }))
-    }
-
     private func observeWindow() {
-        keyWindowObservers = [PlatformApplicationEvent.windowDidBecomeKey, .windowDidResignKey].map { event in
-            NotificationCenter.default.addObserver(forName: Platform.current.application.notification(event), object: hostWindow, queue: nil) { [weak self] _ in
-                guard let self else { return }
-                isKeyWindowValue.set(hostWindow.isKeyWindow)
-            }
+        let names = [PlatformApplicationEvent.windowDidBecomeKey, .windowDidResignKey].map(Platform.current.application.notification)
+        keyWindowObservation = NotificationCenter.default.observe(names, object: hostWindow) { [weak self] in
+            if let self { isKeyWindowValue.set(hostWindow.isKeyWindow) }
         }
     }
 
@@ -340,3 +323,20 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
 }
 
 extension ReplyThreadHistoryContext: ChatLocationContextHolder {}
+
+final class ServerTimeDifferenceCache {
+    private let lock = NSLock(), ttl: TimeInterval
+    private var cached: (value: TimeInterval, updatedAt: TimeInterval) = (0, -.infinity)
+
+    init(ttl: TimeInterval = 5) { self.ttl = ttl }
+
+    func value(now: TimeInterval = PlatformClock.now, read: () -> TimeInterval, local: () -> TimeInterval = { Date().timeIntervalSince1970 }) -> TimeInterval {
+        if let value = lock.withLock({ now - cached.updatedAt < ttl ? cached.value : nil }) { return value }
+        let time = read()
+        let next = time > 0 ? floor(time - local()) : nil
+        return lock.withLock {
+            cached = (next ?? cached.value, now)
+            return cached.value
+        }
+    }
+}

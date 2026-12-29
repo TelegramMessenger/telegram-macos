@@ -4,6 +4,7 @@ pub mod blocks;
 pub mod bold;
 pub mod caption;
 pub mod entities;
+pub mod entity_order;
 pub mod links;
 pub mod replacements;
 pub mod segments;

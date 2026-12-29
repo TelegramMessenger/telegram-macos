@@ -1,6 +1,5 @@
-import Foundation; import LoomCore; import PlatformServices
+import AppWiring; import Foundation; import LoomCore; import PlatformServices
 import ChatCore; import TelegramMedia
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramCoreBackend
@@ -76,6 +75,22 @@ private enum AppActionHandlers {
     }
 }
 
+private var crashReportSource: String {
+    #if APP_STORE
+    return "appstore"
+    #elseif STABLE
+    return "stable"
+    #elseif BETA
+    return "beta"
+    #elseif ALPHA
+    return "alpha"
+    #elseif GITHUB
+    return "github"
+    #else
+    return "debug"
+    #endif
+}
+
 func installAppActions() {
     AppHooks.install(account: { appDelegate?.currentApplicationContext?.context })
     FeatureNavigationHooks.isEmptyChatController = isEmptyChatPane
@@ -84,15 +99,18 @@ func installAppActions() {
     installPeerInfoAppActions()
     installSettingsAppActions()
     installStarsAppActions()
-    installChatListAppActions()
-}
-
-private func installChatListAppActions() {
-    AppHooks.installCrashReportCard(channel: crashReportSource, others: [crashedDictator()])
+    AppHooks.installCrashReportCard(channel: crashReportSource, others: [.dictator])
 }
 
 private func installStarsAppActions() {
-    registerForAccount(.starsGiftTransferBlockchainOption, whenUnavailable: nil) { makeGiftTransferBlockchainOption(context: $0, window: $1.0, gift: $1.1, reference: $1.2, profileGiftsContext: $1.3, analyticsContext: $1.4) }
+    registerForAccount(.starsGiftTransferBlockchainOption, whenUnavailable: nil) { context, input in
+        giftTransferBlockchainOption(context: context, window: input.0, gift: input.1, reference: input.2, profileGiftsContext: input.3, analyticsContext: input.4, walletAddress: {
+            if #available(macOS 10.15, *) { return giftWalletAddress(context) }
+            return nil
+        }, openWallet: {
+            if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, walletContext: context.walletContext, for: input.0, analyticsContext: input.4, opensCollectibles: true) }
+        }, openLink: { execute(inapp: .external(link: $0, false)) })
+    }
     if #available(macOS 10.15, *) {
         registerForAccount(.starsCanManageOnchainGift, whenUnavailable: false) { WalletUI.canManageOnchainGift(peerId: $0.peerId, gift: $1, walletAddress: giftWalletAddress($0)) }
         registerForAccount(.starsCanMakeOnchainGiftOffer, whenUnavailable: false) { WalletUI.canMakeStarGiftOnchainOffer(context: $0, gift: $1) }
@@ -138,9 +156,9 @@ private func installSettingsAppActions() {
 
 private func installPeerInfoAppActions() {
     if #available(macOS 10.15, *) {
-        registerWalletAction(.peerInfoSendMoney) { showWalletSendMoney(context: $0, walletContext: $1, peer: $2.0, analyticsContext: $2.1) }
+        registerWalletAction(.peerInfoSendMoney) { showWalletSendMoney(context: $0, walletContext: $1, peer: EnginePeer($2.0), analyticsContext: $2.1) }
         registerForAccount(.peerInfoPreloadPeerCard) { preloadWalletPeerCard(context: $0, card: $1) }
-        registerWalletAction(.peerInfoShowPeerBalance) { showWalletPeerBalance(context: $0, walletContext: $1, peer: $2.0, morphSource: $2.1, analyticsContext: $2.2) }
+        registerWalletAction(.peerInfoShowPeerBalance) { showWalletPeerBalance(context: $0, walletContext: $1, peer: EnginePeer($2.0), morphSource: $2.1, analyticsContext: $2.2) }
     } else {
         AppActions.register(.peerInfoSendMoney) { _, _ in }
         AppActions.register(.peerInfoPreloadPeerCard) { _, _ in }

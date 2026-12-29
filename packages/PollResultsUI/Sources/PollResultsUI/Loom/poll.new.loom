@@ -4,7 +4,6 @@ meta host = "PollResultsUI.PollScreen"
 meta button = "Modal.Send"
 meta closeButton = true
 meta returnKey = "returnPressed"
-meta width = 340
 meta height = 300
 meta titleState = "titleKey"
 meta buttonState = "button"
@@ -22,6 +21,7 @@ state preset = ["isChannel": false, "isQuiz": nil]
 state existingOptions = nil
 state configuredLimit = nil from account.config("poll_answers_max")
 func optionsLimit() = configuredLimit ?? 10
+state countriesLimit = nil from account.config("poll_countries_max")
 state limits = nil from account.limits()
 state isPremium = false from account.isPremium()
 state attachments = [:] from messages.pollAttachments()
@@ -83,8 +83,11 @@ func canSubmit() = count(longFields()) == 0 && (isAddOption()
 func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
 func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit() && !adding, "loading": adding]
 
+func clockPattern() = datePattern("jm")
+func closingTime(seconds, pattern, clock, language, zone) = formatDate(seconds, ["pattern": replace(pattern, "HH:mm", clock)], language, zone)
+
 func deadlineText() = deadlineDate != nil
-    ? formatDate(deadlineDate, ["pattern": l10n("NewPoll.DateFormat")], appLocale.language)
+    ? closingTime(deadlineDate, l10n("NewPoll.DateFormat"), clockPattern(), appLocale.language, nil)
     : (deadlineTimeout == 3600 ? l10n("NewPoll.Duration.1Hour")
     : (deadlineTimeout == 10800 ? l10n("NewPoll.Duration.3Hours")
     : (deadlineTimeout == 28800 ? l10n("NewPoll.Duration.8Hours")
@@ -96,12 +99,14 @@ func countrySummary() = count(countries) == 0
     ? l10n("NewPoll.CountriesNone")
     : (count(countries) == 1 ? countries[0].name : l10n("NewPoll.CountriesCount_other", count(countries)))
 
+func rewriteMedia() = [attachments.description.image, mode == "quiz" ? attachments.solution.image : nil] + map(options, o => attachments[o.id].image)
+
 func pollDraft() = [
     "question": question,
     "questionEntities": questionEntities,
     "description": description,
     "descriptionEntities": descriptionEntities,
-    "options": options,
+    "options": mode == "quiz" ? options : map(options, o => mergeRecord(o, ["selected": false])),
     "mode": mode,
     "isAnonymous": isAnonymous,
     "explanation": mode == "quiz" ? explanation : "",
@@ -110,12 +115,12 @@ func pollDraft() = [
     "allowRevoting": allowRevoting,
     "shuffleOptions": shuffleOptions,
     "limitDuration": limitDuration,
-    "deadlineTimeout": deadlineTimeout,
-    "deadlineDate": deadlineDate,
-    "hideResults": hideResults,
+    "deadlineTimeout": limitDuration && deadlineDate == nil ? deadlineTimeout : nil,
+    "deadlineDate": limitDuration ? deadlineDate : nil,
+    "hideResults": limitDuration && hideResults,
     "restrictToSubscribers": restrictToSubscribers,
     "limitByCountry": limitByCountry,
-    "countries": map(countries, c => c.id)
+    "countries": limitByCountry ? map(countries, c => c.id) : []
 ]
 
 func rewriteOptions(list, rewritten) = reduce(list, ["idx": 0, "items": []], (acc, o) =>
@@ -143,6 +148,8 @@ func previewLabel(type) = l10n([
     "video": "VoiceOver.Common.Video",
     "file": "VoiceOver.Common.File"
 ][type] ?? "VoiceOver.Common.Photo")
+func attachLabel(type, name) = (type == "icon" ? l10n("TouchBar.Attach") : previewLabel(type)) + ", " + name
+func spokenName(value, a11y, placeholder) = a11y == "" ? placeholder : (trim(value) != "" ? value : a11y)
 
 on change(name) {
     if name == "attachments" || name == "limits" { button = buttonFor() }
@@ -387,8 +394,9 @@ on primary() {
             pendingRewrite = nil
             messages.sendPoll(pollDraft())
         } else {
-            pendingRewrite = pollDraft()
-            messages.rewritePoll(pendingRewrite)
+            let draft = pollDraft()
+            pendingRewrite = ["draft": draft, "media": rewriteMedia()]
+            messages.rewritePoll(draft)
         }
     } else if mode == "quiz" && !hasSelectedQuizOption() {
         ui.reveal(options[0].id, false, false)
@@ -404,8 +412,8 @@ on optionRefused() {
 on rewriteFinished(replacement) {
     let requested = pendingRewrite
     pendingRewrite = nil
-    if requested != nil && requested == pollDraft() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
-        messages.sendPoll(applyRewrite(requested, replacement))
+    if requested != nil && requested.draft == pollDraft() && requested.media == rewriteMedia() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
+        messages.sendPoll(applyRewrite(requested.draft, replacement))
     }
 }
 
@@ -438,20 +446,21 @@ on close() {
     ui.done()
 }
 
-component PollAttachButton(slotKey, att, type) {
-    PollAttachTile(slotKey: slotKey, att: att, type: type, previewLabel: previewLabel(type))
+component PollAttachButton(slotKey, att, type, name) {
+    PollAttachTile(slotKey: slotKey, att: att, type: type, previewLabel: attachLabel(type, name))
 }
 
 component PollInputRow(id, value, entities, placeholder, limit, counter = true, a11y = "", leftIcon = "", leftWidth = 0, leftSelectable = false, leftId = "", leftSelected = false, attachKey = "", att = nil) {
     let type = att == nil ? "icon" : previewType(att)
     let hasAttach = attachKey != ""
-    let leadingPad = 14 + (leftWidth > 0 ? leftWidth + 14 : 0)
+    let name = spokenName(value, a11y, placeholder)
+    let leadingPad = rowInset + (leftWidth > 0 ? leftWidth + 14 : 0)
     let rightTextInset = !hasAttach ? 0 : (type == "icon" ? 35 : (type == "thumb" ? 29 : 26))
     let trailingPad = 18 + (isPremium ? 24 : 0) + rightTextInset
     ZStack(alignment: .topTrailing) {
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
-                TextFieldFrame(focused: focusedField == id, placeholder: placeholder, filled: value != "", inline: true) {
+                TextFieldFrame(focused: focusedField == id, placeholder: placeholder, filled: value != "", inline: true, rich: true) {
                     slot input(fill, hint) {
                         RichFieldInput(placeholder: hint, value: value, options: ["entities": entities, "transforms": false, "linkHosts": [], "counter": counter], limit: limit, id: id, fill: fill)
                             .accessibility(a11y != "" ? a11y : placeholder)
@@ -476,11 +485,11 @@ component PollInputRow(id, value, entities, placeholder, limit, counter = true, 
                             .spacing(0).pressOpacity(1)
                             .onTap { emit("selectQuiz", id) }
                             .id(leftId)
-                            .accessibility(l10n("VoiceOver.Common.Select"), role: "radioButton", value: leftSelected)
+                            .accessibility(l10n("VoiceOver.Common.Select") + ", " + name, role: "radioButton", value: leftSelected)
                     } else {
                         Icon(name: leftIcon)
                     }
-                }.padding(leading: 14).pixelCenter("round").fillHeight()
+                }.padding(leading: rowInset).pixelCenter("round").fillHeight()
             }
         }.fillWidth()
 
@@ -493,7 +502,7 @@ component PollInputRow(id, value, entities, placeholder, limit, counter = true, 
         }
 
         if hasAttach {
-            PollAttachButton(slotKey: attachKey, att: att, type: type)
+            PollAttachButton(slotKey: attachKey, att: att, type: type, name: name)
                 .margin(top: 7, trailing: 14)
         }
     }.fillWidth().id("inputRow." + id)
@@ -521,7 +530,7 @@ on open(id) {
     } else if id == "limitByCountry" {
         emit("toggleLimitByCountry")
     } else if id == "allowedCountries" {
-        ui.modal("app.country_picker", ["selected": countries, "limit": 10], "countriesPicked")
+        ui.modal("app.country_picker", ["selected": countries, "limit": countriesLimit ?? 12], "countriesPicked")
     } else if id == "hideResults" {
         hideResults.toggle()
     }

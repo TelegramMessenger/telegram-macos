@@ -144,25 +144,17 @@ private final class MultiTargetContextCache {
         return token
     }
 
-    static func exists(_ key: Key) -> Bool {
-        return cache[key] != nil
-    }
     static func find(_ key: Key) -> MultiTargetAnimationContext? {
         return cache[key]
     }
 
     static func remove(_ token: Int, for key: Key) {
         assert(Thread.isMainThread)
-        let context = self.cache[key]
-        if let context = context {
-            let isEmpty = context.remove(token)
-            if isEmpty {
-                #if DEBUG
-                InlineStickerPlayerCounters.destroyed &+= 1
-                #endif
-                self.cache.removeValue(forKey: key)
-            }
-        }
+        guard let context = self.cache[key], context.remove(token) else { return }
+        #if DEBUG
+        InlineStickerPlayerCounters.destroyed &+= 1
+        #endif
+        self.cache.removeValue(forKey: key)
     }
 }
 
@@ -271,30 +263,21 @@ public final class InlineStickerItemLayer : SimpleLayer {
         let shimmeringColor = shimmerColor.color.withAlphaComponent(0.35)
 
         let origin = size.bounds.focus(shimmerSize).origin
+        func reuse<T: StickerPlaceholder>(_ make: () -> T) -> T {
+            if let current = self.shimmer as? T { return current }
+            self.shimmer?.remove()
+            let current = make()
+            self.shimmer = current
+            return current
+        }
         if shimmerSize.width <= StickerSilhouetteShimmer.maxWidth {
-            let current: StickerSilhouetteShimmer
-            if let placeholder = self.shimmer as? StickerSilhouetteShimmer {
-                current = placeholder
-            } else {
-                self.shimmer?.remove()
-                current = StickerSilhouetteShimmer()
-                self.shimmer = current
-            }
-            current.update(foregroundColor: foregroundColor, shimmeringColor: shimmeringColor, data: data, size: shimmerSize, imageSize: dimensionSize, blankCornerRadius: blankCornerRadius)
-            current.place(in: self, at: origin)
+            reuse(StickerSilhouetteShimmer.init).update(foregroundColor: foregroundColor, shimmeringColor: shimmeringColor, data: data, size: shimmerSize, imageSize: dimensionSize, blankCornerRadius: blankCornerRadius)
         } else {
-            let current: StickerShimmer
-            if let placeholder = self.shimmer as? StickerShimmer {
-                current = placeholder
-            } else {
-                self.shimmer?.remove()
-                current = StickerShimmer()
-                self.shimmer = current
-            }
+            let current = reuse(StickerShimmer.init)
             current.update(backgroundColor: nil, foregroundColor: foregroundColor, shimmeringColor: shimmeringColor, data: data, size: shimmerSize, imageSize: dimensionSize, cornerRadius: blankCornerRadius)
             current.updateAbsoluteRect(size.bounds, within: shimmerSize)
-            current.place(in: self, at: origin)
         }
+        self.shimmer?.place(in: self, at: origin)
     }
 
     private var shimmer: StickerPlaceholder?
@@ -338,7 +321,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
     public let isSelected: Bool
     public let uniqueStarAnimation: PlatformColor?
 
-    public init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: CGSize, playPolicy: LottiePlayPolicy = .loop, checkStatus: Bool = false, aspectFilled: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, fitContents: Bool = false, contentDidUpdate:((LoomPixelImage)->Void)? = nil) {
+    private init(account: Account?, fileId: Int64, file: TelegramMediaFile?, color: PlatformColor?, size: CGSize, playPolicy: LottiePlayPolicy, aspectFilled: Bool, fitContents: Bool, getColors: ((TelegramMediaFile)->[LottieColor])?, shimmerColor: Shimmer, textColor: PlatformColor, ignorePreview: Bool, synchronyous: Bool, isSelected: Bool, uniqueStarAnimation: PlatformColor?, contentDidUpdate: ((LoomPixelImage)->Void)?, fetchMode: FetchMode) {
         self.aspectFilled = aspectFilled
         self.fitContents = fitContents
         self.account = account
@@ -347,60 +330,38 @@ public final class InlineStickerItemLayer : SimpleLayer {
         self.textColor = textColor
         self.uniqueStarAnimation = uniqueStarAnimation
         self.shimmerColor = shimmerColor
-        self.fileId = emoji.fileId
+        self.fileId = fileId
         self.size = size
-        self.color = emoji.color
+        self.color = color
         self.ignorePreview = ignorePreview
         self.isSelected = isSelected
         self.synchronyous = synchronyous
         self.contentDidUpdate = contentDidUpdate
         super.init()
+        self.fetchMode = fetchMode
         self.frame = size.bounds
-        self.initialize()
-
-        let signal: Signal<TelegramMediaFile?, NoError>
-        if let file = emoji.file {
-            signal = .single(file)
-        } else {
-            if let inlinePacksContext = inlinePacksContext {
-                signal = inlinePacksContext.load(fileId: emoji.fileId)
-                |> deliverOnMainQueue
-            } else {
-                signal = TelegramEngine(account: account).stickers.resolveInlineStickers(fileIds: [emoji.fileId])
-                |> map { $0.values.first }
-                |> deliverOnMainQueue
+        if account != nil {
+            self.initialize()
+            if let file {
+                self.file = file
+                self.updateSize(size: size, sync: synchronyous)
             }
         }
+    }
 
-        self.infoDisposable = signal.start(next: { [weak self] file in
+    public convenience init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: CGSize, playPolicy: LottiePlayPolicy = .loop, checkStatus: Bool = false, aspectFilled: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, fitContents: Bool = false, contentDidUpdate:((LoomPixelImage)->Void)? = nil) {
+        self.init(account: account, fileId: emoji.fileId, file: emoji.file, color: emoji.color, size: size, playPolicy: playPolicy, aspectFilled: aspectFilled, fitContents: fitContents, getColors: getColors, shimmerColor: shimmerColor, textColor: textColor, ignorePreview: ignorePreview, synchronyous: synchronyous, isSelected: isSelected, uniqueStarAnimation: uniqueStarAnimation, contentDidUpdate: contentDidUpdate, fetchMode: .always)
+        guard emoji.file == nil else { return }
+        let signal = inlinePacksContext?.load(fileId: emoji.fileId)
+            ?? (TelegramEngine(account: account).stickers.resolveInlineStickers(fileIds: [emoji.fileId]) |> map { $0.values.first })
+        self.infoDisposable = (signal |> deliverOnMainQueue).start(next: { [weak self] file in
             self?.file = file
             self?.updateSize(size: size, sync: self?.synchronyous == true)
         })
     }
 
-    public init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy = .loop, aspectFilled: Bool = false, fitContents: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, contentDidUpdate:((LoomPixelImage)->Void)? = nil, fetchMode: FetchMode = .always) {
-        self.aspectFilled = aspectFilled
-        self.fitContents = fitContents
-        self.account = account
-        self.playPolicy = playPolicy
-        self.getColors = getColors
-        self.textColor = textColor
-        self.shimmerColor = shimmerColor
-        self.fileId = file.fileId.id
-        self.size = size
-        self.ignorePreview = ignorePreview
-        self.synchronyous = synchronyous
-        self.color = nil
-        self.isSelected = isSelected
-        self.uniqueStarAnimation = uniqueStarAnimation
-        self.contentDidUpdate = contentDidUpdate
-        super.init()
-        self.fetchMode = fetchMode
-        self.frame = size.bounds
-        self.initialize()
-        self.file = file
-        self.updateSize(size: size, sync: synchronyous)
-
+    public convenience init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy = .loop, aspectFilled: Bool = false, fitContents: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, contentDidUpdate:((LoomPixelImage)->Void)? = nil, fetchMode: FetchMode = .always) {
+        self.init(account: account, fileId: file.fileId.id, file: file, color: nil, size: size, playPolicy: playPolicy, aspectFilled: aspectFilled, fitContents: fitContents, getColors: getColors, shimmerColor: shimmerColor, textColor: textColor, ignorePreview: ignorePreview, synchronyous: synchronyous, isSelected: isSelected, uniqueStarAnimation: uniqueStarAnimation, contentDidUpdate: contentDidUpdate, fetchMode: fetchMode)
     }
 
     public convenience init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: CGSize, playPolicy: LottiePlayPolicy = .loop, tint: LoomColor) {
@@ -416,24 +377,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
         self.init(account: account, file: file, size: size, playPolicy: playPolicy, textColor: PlatformColor(tint), uniqueStarAnimation: uniqueStarTint.map { PlatformColor($0) }, fetchMode: fetchMode)
     }
 
-    init(testPlayPolicy: LottiePlayPolicy, size: CGSize, ignorePreview: Bool = false) {
-        self.aspectFilled = false
-        self.fitContents = false
-        self.account = nil
-        self.playPolicy = testPlayPolicy
-        self.getColors = nil
-        self.textColor = .black
-        self.shimmerColor = Shimmer()
-        self.fileId = 1
-        self.size = size
-        self.ignorePreview = ignorePreview
-        self.synchronyous = false
-        self.color = nil
-        self.isSelected = false
-        self.uniqueStarAnimation = nil
-        self.contentDidUpdate = nil
-        super.init()
-        self.frame = size.bounds
+    convenience init(testPlayPolicy: LottiePlayPolicy, size: CGSize, ignorePreview: Bool = false) {
+        self.init(account: nil, fileId: 1, file: nil, color: nil, size: size, playPolicy: testPlayPolicy, aspectFilled: false, fitContents: false, getColors: nil, shimmerColor: Shimmer(), textColor: .black, ignorePreview: ignorePreview, synchronyous: false, isSelected: false, uniqueStarAnimation: nil, contentDidUpdate: nil, fetchMode: .always)
         self.contentsGravity = .center
         self.masksToBounds = false
         self.contentsScale = System.backingScale
@@ -578,7 +523,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
             weak let layer: InlineStickerItemLayer? = self
             let key: MultiTargetContextCache.Key = .init(key: animation.key, unique: unique)
 
-            delayDisposable.set((Signal<NoValue, NoError>.complete() |> delay(MultiTargetContextCache.exists(key) || force || noDelayBeforeplay ? 0 : 0.1, queue: .mainQueue())).start(completed: { [weak self] in
+            delayDisposable.set((Signal<NoValue, NoError>.complete() |> delay(MultiTargetContextCache.find(key) != nil || force || noDelayBeforeplay ? 0 : 0.1, queue: .mainQueue())).start(completed: { [weak self] in
                 guard let self else {
                     return
                 }
@@ -658,14 +603,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
             }
             if file.isAnimatedSticker || file.isVideoSticker || (file.isCustomEmoji && (file.isSticker || file.isVideo)), playPolicy != .framesCount(1) {
                 self.resourceDisposable.set((data |> map { resourceData -> Data? in
-                    if resourceData.complete {
-                        if file.isWebm {
-                            return resourceData.storagePath.data(using: .utf8)!
-                        } else if let data = resourceData.read() {
-                            return data
-                        }
-                    }
-                    return nil
+                    guard resourceData.complete else { return nil }
+                    return file.isWebm ? resourceData.storagePath.data(using: .utf8)! : resourceData.read()
                 } |> deliverOnMainQueue).start(next: { [weak self] data in
                     if let data = data {
                         let backing = Int(exactly: scale) ?? 1

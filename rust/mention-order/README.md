@@ -1,6 +1,6 @@
 # Mention order
 
-This crate follows `ComposerSuggestions` and `PairedInlineBotMention` in ChatCore and the title rules in `PeerDisplayRule`. The app still uses Swift.
+This crate follows `ComposerSuggestions` and `PairedInlineBotMention` in ChatCore and the title rules in `PeerDisplayRule`. The app calls Rust for member ordering when all titles needed for sorting are ASCII. It falls back to Swift for other titles or if the bridge declines the input or returns an invalid index.
 
 Pass the members in their original order and author IDs from newest to oldest. The first occurrence of an author sets the rank. Only members without a rank need a display title. The last sort key is the input position, including when IDs repeat. After sorting, the first matching account moves to the front.
 
@@ -12,4 +12,6 @@ A nonempty prefix comparison with non-ASCII text returns `NonAsciiPrefix`. On ei
 
 ## Comparison
 
-Run `cargo test` for the recorded lists. From this directory run `python3 compare.py` with Swift and Rust installed to compare 200,000 cases against the checkout. The driver supplies peers and token match results. Use `--record tests/swift.txt` to replace the first 400 answers. Use `--speed` for seven Release timings of member ordering with 100 recent authors, including repeats. Inputs are in memory. The timings exclude any future bridge.
+Run `cargo test` for the recorded lists. From this directory run `python3 compare.py` with Swift and Rust installed to compare 200,000 cases against the Swift implementation before member ordering switched to Rust. The comparison, recording and timing modes all need the three Swift sources at `9941a72872546e01c96b4ba5c62f005a00a4506c` in local Git history.
+
+The driver supplies peers and token match results. Use `--record tests/swift.txt` to replace the first 400 answers. Use `--speed` for seven Release timings of member ordering with 100 recent authors, including repeats. Inputs are in memory. The timings exclude the app bridge.

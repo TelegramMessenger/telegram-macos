@@ -6,6 +6,7 @@ import ui
 
 state prompt = ""
 state value = ""
+state unsaved = false from ui.unsaved(trim(value) != "")
 
 on submit(id) { emit("primary") }
 on primary() { if trim(value) == "" || utf16(value) > 1000 { ui.shake("value") } else { ui.done(trim(value)) } }

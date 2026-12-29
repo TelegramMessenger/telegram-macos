@@ -6,7 +6,6 @@ import LoomCompiler
 @testable import ChatInputPanel
 @testable import InlineStickerLayer
 import LoomUI
-import Postbox
 import TelegramCore
 import LoomSignalBridge; import Colors; import FoundationUtils; import TelegramTheme
 @testable import ChatUI
@@ -14,8 +13,8 @@ import LoomSignalBridge; import Colors; import FoundationUtils; import TelegramT
 
 final class InputContextLoomSessionTests: XCTestCase {
     func testEntryEqualityRecordKeysAndMediaNaming() throws {
-        let bot = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
-        let otherBot = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6))
+        let bot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
+        let otherBot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6))
         let switchPeer = try JSONDecoder().decode(ChatContextResultSwitchPeer.self, from: Data(#"{"text":"Open","startParam":"start"}"#.utf8))
         XCTAssertEqual(InputContextEntry.switchPeer(bot, switchPeer), .switchPeer(bot, switchPeer))
         XCTAssertNotEqual(InputContextEntry.switchPeer(bot, switchPeer), .switchPeer(otherBot, switchPeer))
@@ -37,7 +36,7 @@ final class InputContextLoomSessionTests: XCTestCase {
         XCTAssertEqual(InputContextEntry.contextMediaResult(1, nil, row), .contextMediaResult(2, nil, row))
         XCTAssertNotEqual(InputContextEntry.contextMediaResult(1, nil, row), .contextMediaResult(1, nil, .init(entries: [], results: [], sizes: [])))
 
-        let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: bot, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, text: "Hello")
+        let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: bot, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, text: "Hello")
         XCTAssertEqual(InputContextEntry.shortcut(.init(id: nil, shortcut: "hello", topMessage: EngineMessage(message), totalCount: 1)).identity, String("hello".hashValue))
         XCTAssertEqual(InputContextEntry.shortcut(.init(id: 42, shortcut: "hello", topMessage: EngineMessage(message), totalCount: 1)).identity, "42")
         XCTAssertEqual(InputContextEntry.message(message), .message(message))
@@ -125,7 +124,7 @@ final class InputContextLoomSessionTests: XCTestCase {
         XCTAssertEqual(cache.rows([.sticker(stickers)], kind: "stickers", build: build).value, st1.value)
         XCTAssertEqual(built.count, 1)
 
-        let bot = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
+        let bot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
         let w1 = widgetResult(id: "first"), w2 = widgetResult(id: "second")
         let col = ChatContextResultCollection(botId: bot, peerId: bot, query: "q", geoPoint: nil, queryId: 1, nextOffset: nil, presentation: .list, switchPeer: nil, webView: nil, results: [w1, w2], cacheTimeout: 0)
         built.removeAll()
@@ -173,7 +172,7 @@ final class InputContextLoomSessionTests: XCTestCase {
     }
 
     private func clueFile(_ id: Int64) -> TelegramMediaFile {
-        makeChatTestMediaFile(fileId: MediaId(namespace: 0, id: id), resource: LocalFileMediaResource(fileId: id), mimeType: "application/x-tgsticker", size: nil, attributes: [])
+        makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), resource: LocalFileMediaResource(fileId: id), mimeType: "application/x-tgsticker", size: nil, attributes: [])
     }
 
     private var renderedViews: [LoomView] = []

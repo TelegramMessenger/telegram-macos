@@ -1,10 +1,10 @@
+import TelegramCore
 import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import WalletContext
@@ -43,7 +43,7 @@ public final class WalletApproval {
         return nextIcon
     }
 
-    public init(context: any AccountContextProtocol, wallet: WalletContext, subject: WalletTonConnectSubject, showSuccess: Bool = true, bot: Peer? = nil, delay: TimeInterval = 0, authorize: @escaping (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void, cancelled: @escaping () -> Void, closed: @escaping () -> Void) {
+    public init(context: any AccountContextProtocol, wallet: WalletContext, subject: WalletTonConnectSubject, showSuccess: Bool = true, bot: TelegramUser? = nil, delay: TimeInterval = 0, authorize: @escaping (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void, cancelled: @escaping () -> Void, closed: @escaping () -> Void) {
         self.context = context
         self.wallet = wallet
         self.showSuccess = showSuccess

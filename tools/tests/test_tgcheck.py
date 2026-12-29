@@ -20,16 +20,28 @@ def git(root, *args):
     ], text=True).strip()
 
 
+def copy_tgcheck(root):
+    tools = Path(__file__).resolve().parents[1]
+    (root / "tools/loom").mkdir(parents=True)
+    for path in ("tgcheck", "native_bash.py", "loom/layout_gate.py"):
+        shutil.copyfile(tools / path, root / "tools" / path)
+
+
 class OptionTests(unittest.TestCase):
     def test_equals_options_reach_layout_and_target_checks(self):
         main = tgcheck["main"]
         target = {"path": "packages/Demo"}
-        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
-                patch.dict(main.__globals__, changed_files=lambda base: ["Demo.swift"],
+        changes = Mock(return_value=["Demo.swift"])
+        no_common_ancestor = subprocess.CompletedProcess([], 1, b"")
+        layout = subprocess.CompletedProcess([], 0)
+        with patch.object(subprocess, "run", side_effect=[no_common_ancestor, layout]) as run, \
+                patch.dict(main.__globals__, changed_files=changes,
                            resolve=lambda arg, get_targets: ([target], None) if arg == "Demo.swift" else ([], "missing"),
                            typecheck=lambda target, dd, *args: (0 if dd == "build=a" else 2, [])):
             self.assertEqual(main(["--changed", "--base=origin/loom", "--dd=build=a"]), 0)
+            self.assertEqual(run.call_args_list[0].args[0][-3:], ["merge-base", "origin/loom", "HEAD"])
             self.assertEqual(run.call_args.args[0][-2:], ["--base", "origin/loom"])
+            changes.assert_called_once_with("origin/loom")
 
     def test_other_drive_reports_the_argument_and_continues(self):
         main = tgcheck["main"]
@@ -128,15 +140,78 @@ class SourceTests(unittest.TestCase):
                     with self.subTest(argument=argument):
                         targets, problem = resolve(argument)
                         self.assertIsNone(problem)
-                        self.assertEqual([(t["path"], t["exclude"], t["defines"]) for t in targets],
-                                         [("packages/Gallery/Sources/Full", ["Docs"], ["MAC_HOST"])])
+                        self.assertEqual([(t["path"], t["exclude"], tgcheck["swift_arguments"](t, "debug")) for t in targets],
+                                         [("packages/Gallery/Sources/Full", ["Docs"], ["-D", "MAC_HOST"])])
+
+    def test_typecheck_applies_mac_swift_settings_for_each_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory, "packages/Video")
+            sources = package / "Sources/Video"
+            sources.mkdir(parents=True)
+            (sources / "Video.swift").touch()
+            (package / "Package.swift").write_text(
+                'let portable = Context.environment["LOOM_PORTABLE"] == "1"\n'
+                'let native: [SwiftSetting] = [.define("NATIVE", .when(platforms: [.macOS])), '
+                '.unsafeFlags(["-Xcc", "-DCODEC=1"], .when(platforms: [.macOS], configuration: .release))]\n'
+                'let package = Package(name: "Video", targets: [.target(name: "Video", '
+                'cSettings: [.define("C_ONLY")], swiftSettings: portable ? [.define("PORTABLE")] : native + ['
+                '.define("DEVELOPMENT", .when(configuration: .debug)), '
+                '.unsafeFlags(["-module-alias", "CoreGraphics=LoomGeometry"], .when(platforms: [.linux, .windows]))])])\n'
+            )
+            check = tgcheck["typecheck"]
+            with patch.dict(check.__globals__, ROOT=directory, known_modules=set), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"/sdk")) as run:
+                target, = tgcheck["targets_of"](str(package))
+                for flavour in ("debug", "stable", "debug"):
+                    self.assertEqual(check(target, directory, False, False, directory, flavour)[0], 0)
+                    command = run.call_args.args[0]
+                    expected = ["-D", "NATIVE"] + (["-D", "DEVELOPMENT"] if flavour == "debug" else ["-Xcc", "-DCODEC=1"])
+                    self.assertEqual(command[command.index("-parse-as-library") + 1:command.index(str(sources / "Video.swift"))], expected)
+
+    def test_exclude_uses_only_the_active_paths_inside_the_list(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory, "packages/Video")
+            for name in ("Mac", "Portable", "Common"):
+                folder = package / "Sources" / name
+                folder.mkdir(parents=True)
+                (folder / (name + ".swift")).touch()
+            (package / "Package.swift").write_text(
+                'let portable = Context.environment["LOOM_PORTABLE"] == "1"\n'
+                'let package = Package(name: "Video", targets: [\n'
+                '  .target(name: "Video", path: "Sources", exclude: [portable ? "Mac" : "Portable"])])\n'
+            )
+            resolve = tgcheck["resolve"]
+            with patch.dict(resolve.__globals__, ROOT=directory):
+                targets, problem = resolve("Video")
+                self.assertIsNone(problem)
+                self.assertEqual([Path(p).name for p in tgcheck["sources"](targets[0])],
+                                 ["Common.swift", "Mac.swift"])
+
+    def test_named_exclusions_apply_with_explicit_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory, "packages/Player")
+            folder = package / "Sources/Player"
+            folder.mkdir(parents=True)
+            for name in ("Shared", "Native", "Other"):
+                (folder / (name + ".swift")).touch()
+            (package / "Package.swift").write_text(
+                'let excluded = ["Other.swift"]\n'
+                'let package = Package(name: "Player", targets: [\n'
+                '  .target(name: "Player", exclude: excluded, sources: ["Native.swift", "Other.swift"])])\n'
+            )
+            resolve = tgcheck["resolve"]
+            with patch.dict(resolve.__globals__, ROOT=directory):
+                targets, problem = resolve("Player")
+                self.assertIsNone(problem)
+                self.assertEqual(tgcheck["sources"](targets[0]), [str(folder / "Native.swift")])
 
     def test_unhandled_compiler_condition_keeps_best_effort_discovery(self):
         with tempfile.TemporaryDirectory() as directory:
             package = Path(directory, "packages/Demo")
             package.mkdir(parents=True)
             (package / "Package.swift").write_text(
-                'let package = Package(name: "Demo", targets: [.target(name: "Demo")])\n'
+                'let package = Package(name: "Demo", targets: [.target(name: "Demo", exclude: ["Docs"], '
+                'swiftSettings: [.define("LOCAL"), .unsafeFlags(["-Xcc", "-DFLAG"])])])\n'
                 '#if swift(>=6.0)\nlet extra = true\n#endif\n'
             )
             resolve = tgcheck["resolve"]
@@ -144,6 +219,8 @@ class SourceTests(unittest.TestCase):
                 targets, problem = resolve("Demo")
                 self.assertIsNone(problem)
                 self.assertEqual([t["name"] for t in targets], ["Demo"])
+                self.assertEqual(targets[0]["exclude"], ["Docs"])
+                self.assertEqual(tgcheck["swift_arguments"](targets[0], "debug"), ["-D", "LOCAL", "-Xcc", "-DFLAG"])
 
     def test_package_lookup_stops_at_the_checkout_boundary(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -193,6 +270,75 @@ class SourceTests(unittest.TestCase):
 
 
 class ChangedFilesTests(unittest.TestCase):
+    def test_upstream_only_changes_do_not_trigger_layout_or_swift_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-q")
+            screen = root / "packages/Demo/Loom/demo.loom"
+            screen.parent.mkdir(parents=True)
+            screen.write_text('Text("Demo")\n')
+            budget = screen.with_suffix(".budget.json")
+            budget.write_text('{"firstFrameMs": 50}\n')
+            git(root, "add", "packages")
+            git(root, "commit", "-qm", "Base")
+            budget.write_text('{"firstFrameMs": 40}\n')
+            (root / "Upstream.swift").touch()
+            git(root, "add", ".")
+            git(root, "commit", "-qm", "Upstream")
+            upstream = git(root, "rev-parse", "HEAD")
+            git(root, "checkout", "-q", "--detach", "HEAD~")
+            copy_tgcheck(root)
+            git(root, "add", "tools")
+            git(root, "commit", "-qm", "Topic")
+            command = [sys.executable, "-B", "tools/tgcheck", "--changed", "--base"]
+            result = subprocess.run(command + [upstream], cwd=root, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(b"no changed Swift files", result.stdout)
+            invalid = subprocess.run(command + ["missing-revision"], cwd=root, capture_output=True)
+            self.assertNotEqual(invalid.returncode, 0)
+            self.assertIn(b"missing-revision", invalid.stderr)
+            self.assertNotIn(b"no changed Swift files", invalid.stdout)
+
+    def test_changed_sources_select_linked_targets_once_per_package(self):
+        main = tgcheck["main"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            package = root / "packages/Demo"
+            for name in ("Demo", "Share", "Excluded", "Partial"):
+                (package / "Sources" / name).mkdir(parents=True)
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Demo", targets: ['
+                '.target(name: "Demo"), .target(name: "Share", swiftSettings: [.define("SHARE")]), '
+                '.target(name: "Excluded", exclude: ["Link.swift"]), '
+                '.target(name: "Partial", sources: ["Other.swift"])])'
+            )
+            nested = package / "Sources/Demo/Nested"
+            nested.mkdir()
+            files = [nested / name for name in ("Value.swift", "Second.swift")]
+            for file in files:
+                file.touch()
+            try:
+                for name in ("Share", "Excluded", "Partial"):
+                    (package / "Sources" / name / "Link.swift").symlink_to("../Demo/Nested/Value.swift")
+            except OSError as error:
+                self.skipTest(str(error))
+            (package / "Sources/Share/Second.swift").symlink_to("../Demo/Nested/Second.swift")
+            (package / "Sources/Partial/Other.swift").touch()
+            targets = Mock(wraps=tgcheck["targets_of"])
+            check = Mock(return_value=(0, []))
+            changes = [file.relative_to(root).as_posix() for file in files]
+            with patch.dict(main.__globals__, ROOT=str(root), targets_of=targets, typecheck=check, changed_files=lambda base: changes), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+                for deleted in (False, True):
+                    if deleted:
+                        for file in files:
+                            file.unlink()
+                    targets.reset_mock()
+                    check.reset_mock()
+                    self.assertEqual(main(["--changed"]), 0)
+                    targets.assert_called_once_with(str(package))
+                    self.assertCountEqual([c.args[0]["name"] for c in check.call_args_list], ["Demo", "Share"])
+
     def test_moves_keep_the_source_target_even_when_the_destination_is_not_swift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -230,10 +376,7 @@ class ChangedFilesTests(unittest.TestCase):
             pin = git(root, "rev-parse", "HEAD")
             git(root, "update-index", "--add", "--cacheinfo", "160000", pin, "tools/agent-harness")
             git(root, "commit", "-qm", "Pin unavailable commit")
-            tools = Path(__file__).resolve().parents[1]
-            (root / "tools/loom").mkdir()
-            for path in ("tgcheck", "native_bash.py", "loom/layout_gate.py"):
-                shutil.copyfile(tools / path, root / "tools" / path)
+            copy_tgcheck(root)
             command = [sys.executable, "-B", "tools/tgcheck", "--changed", "--base"]
             before = subprocess.run(command + ["HEAD~"], cwd=root, capture_output=True)
             self.assertEqual(before.returncode, 0, before.stderr)

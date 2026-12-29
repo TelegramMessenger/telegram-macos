@@ -196,7 +196,6 @@ final class GalleryVideoPlayback {
     var isPipMode: Bool { snapshot["isPipMode"]?.isTruthy == true }
 
     func insideControls(in container: SVideoView, at point: NSPoint) -> Bool {
-        if isScrubbing { return true }
         let controlsHidden = loomView?.value(of: "controlsHidden") != false
         if isPipMode { return !controlsHidden && NSPointInRect(point, container.bounds) }
         guard let loomView else { return false }
@@ -223,7 +222,7 @@ final class GalleryVideoPlayback {
     }
 
     func setPipMode(_ isPipMode: Bool) {
-        set(["isPipMode": .bool(isPipMode)])
+        set(["isPipMode": .bool(isPipMode), "isCarriedBySystem": .bool((windowProvider?() as? PlatformAuxiliaryWindow)?.isManagedBySystem == true)])
         if isPipMode { stopCaptions() } else { restoreCaptions() }
     }
 

@@ -56,6 +56,24 @@ class LintPlatformGatesTests(unittest.TestCase):
             self.assertEqual(code, 1, text)
             self.assertIn(MAC + " stands whole", output)
 
+    def test_imports_can_span_lines_outside_a_gate(self):
+        for header in ("import // module\n Foundation", "@preconcurrency\nimport Foundation", "import struct\nFoundation.Date",
+                       "import Foundation; import /* note\n*/ class Foundation.NSObject", "import`Foundation`",
+                       "import Foundation\n; import Foundation", "import Foundation; // comment; let shared = 1"):
+            with self.subTest(header=header):
+                self.write(MAC, header + "\n#if os(macOS)\nstruct MacOnly {}\n#endif\n")
+                code, output = self.run_lint("--ci")
+                self.assertEqual(code, 1)
+                self.assertIn(MAC + " stands whole", output)
+
+    def test_a_shared_declaration_after_an_import_still_counts(self):
+        self.write(MAC, "import Foundation; import struct Foundation.Date; struct Shared {}\n#if os(Linux)\nfunc work() {}\n#endif\n")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        self.write(OTHER, "let other = 1\n#if os(Windows)\nstruct Shared {}\n#endif\n")
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("Feature/Shared is defined twice", output)
+
     def test_a_type_defined_twice_with_a_gate_fails(self):
         self.write(MAC, "let shared = 1\n#if canImport(Metal)\npublic final class Picture {}\n#endif\n")
         self.write(OTHER, "struct Picture {}\nlet text = \"\"\"\n#if os(Linux)\nstruct Text {}\n#endif\n\"\"\"\nstruct Text {}\n")

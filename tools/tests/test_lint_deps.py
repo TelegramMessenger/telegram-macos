@@ -836,6 +836,22 @@ class FixUnusedTests(unittest.TestCase):
         for name in ("Lib", "Other", "Third"):
             repo.package(name, simple(name), repo.swift(name))
 
+    def test_keeps_escaped_and_conditional_multiline_imports(self):
+        repo = self.repo
+        source = """import `Lib`
+#if os(Windows) || os(Linux)
+@_exported
+import /* shared */
+    Other
+#endif
+// import Third
+"""
+        directory = repo.package("Feature", simple("Feature", ["Lib", "Other", "Third"]), repo.swift("Feature", extra=source))
+        for _ in range(2):
+            code, out = repo.run("--fix-unused")
+            self.assertEqual(code, 0, out)
+            self.assertEqual((directory / "Package.swift").read_text(), simple("Feature", ["Lib", "Other"]))
+
     def test_removes_deps_tuple(self):
         repo = self.repo
         directory = repo.package("Feature", simple("Feature", ["Lib", "Other"]), repo.swift("Feature", "Lib"))
@@ -951,6 +967,23 @@ let package = Package(
 
 
 class SourceScanTests(unittest.TestCase):
+    def test_comments_and_line_breaks_between_import_tokens(self):
+        text = '\ufeff@_exported\nimport /* note */ struct\n    `Kit`.Thing\n'
+        (entry,) = lint_deps.swift_imports(text, through_last_import=True)
+        self.assertEqual(entry[2], "Kit")
+        self.assertIn("@_exported", entry[3])
+
+    def test_imports_after_literals_and_in_extended_regex(self):
+        text = '''let value = "x; import Hidden"; import First
+let pattern = #/
+#if os(Linux)
+import Hidden
+#endif
+/#; @_spi(Test)import Second
+import Cafe\u0301
+'''
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["First", "Second", "Cafe\u0301"])
+
     def test_strings_and_block_comments_hide_imports(self):
         text = 'import A\nlet s = """\nimport B\n#if X\n"""\n/* import C\n*/\nlet x = "a/*b"\nimport D\n'
         self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "D"])

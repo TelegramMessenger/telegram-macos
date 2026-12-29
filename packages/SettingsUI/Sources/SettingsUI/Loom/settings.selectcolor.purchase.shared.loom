@@ -50,3 +50,11 @@ func buyAsk(offer, currency) {
 }
 
 func headerCurrency(offer, current, name, args) = offer != nil && name == "buy" && (args[0] == "stars" || args[0] == "ton") && args[0] != current ? args[0] : nil
+
+func topUp(offer, currency, stars, ton) {
+    let amount = offer.prices[currency].value
+    let balance = (currency == "ton" ? ton?.balance : stars?.balance) ?? 0
+    return amount <= balance ? nil
+        : currency == "ton" ? ["screen": "ton.add_funds", "args": ["tonAmount": amount - balance]]
+        : ["screen": "stars.list", "args": ["amount": amount]]
+}

@@ -10,11 +10,11 @@ import TelegramUtils
 import TelegramTheme
 
 public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMediaResource, representations: [TelegramMediaImageRepresentation]) -> Signal<[Int: Data], NoError> {
-    return engine.account.postbox.mediaBox.resourceData(resource._asResource())
+    return engine.resources.data(resource: resource)
         |> take(1)
         |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
         |> map { data -> [Int: Data] in
-            guard data.complete, let image = data.read().flatMap({ isolatedCGImage(data: $0) }) else {
+            guard data.isComplete, let image = data.read().flatMap({ isolatedCGImage(data: $0) }) else {
                 return [:]
             }
             

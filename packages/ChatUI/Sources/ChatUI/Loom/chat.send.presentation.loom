@@ -1,10 +1,12 @@
 import amounts from "telegram:amounts"
+import counts from "telegram:counts"
 state output = nil
 
 func alert(text) = ["title": nil, "text": text, "ok": l10n("Modal.OK"), "single": true]
 
 func captionLimit(input) {
-    let message = l10nPlural("Chat.Input.Error.MessageTooLong", input.length - input.limit)
+    let extra = input.length - input.limit
+    let message = counts.grouped(l10nPlural("Chat.Input.Error.MessageTooLong", extra), extra)
     return input.premium || input.premiumBlocked ? alert(message) : [
         "title": nil, "text": message, "ok": l10n("Alert.OK"), "third": l10n("Premium.GetPremium.Double")
     ]
@@ -28,7 +30,21 @@ func priceChangedSpec() = [
 ]
 
 on format(input) {
-    if input.kind == "editorSeed" {
+    if input.kind == "scheduledSend" {
+        let wait = (input.until ?? 0) - (input.now ?? 0)
+        let groups = input.groups
+        let album = groups[0] != nil && all(groups, g => g == groups[0])
+        let active = input.restricted && !input.boosted
+        if active && wait > 0 {
+            output = ["text": l10n("Channel.SlowMode.ToolTip", padStart(str(floor(wait / 60)), 2, "0"), padStart(str(wait % 60), 2, "0"))]
+        } else if active && (input.pending || (count(groups) > 1 && !album)) {
+            output = ["text": l10n("SlowMode.Multiple.Error")]
+        } else if input.processing {
+            output = ["title": l10n("Chat.VideoProccessing.SendNow.Header"), "ask": l10n("Chat.VideoProccessing.SendNow.Info"), "ok": l10n("Chat.VideoProccessing.SendNow.OK")]
+        } else if input.confirm {
+            output = ["ask": count(groups) == 1 ? l10n("Chat.Scheduled.ConfirmNow") : l10n("Chat.Scheduled.ConfirmManyNow", count(groups)), "ok": l10n("Modal.Send")]
+        } else { output = ["send": true] }
+    } else if input.kind == "editorSeed" {
         let merge = input.paste && (input.editing || !input.draft)
         let source = input.paste ? "paste" : input.editing ? "edit" : input.draft ? "draft" : "text"
         output = ["source": source, "merge": merge, "clear": source == "text" || (merge && !input.editing), "restore": source == "text" || (merge && !input.editing)]

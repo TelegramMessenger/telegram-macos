@@ -3,7 +3,6 @@ import ImageDecodeXPC
 import Foundation
 import AppAnalytics
 import TelegramCore
-import CurrencyFormat
 import SwiftSignalKit
 import Postbox
 import HostedRows
@@ -89,7 +88,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func configureAgent(peer: Peer) {
         guard !configuredAgent else { return }
         configuredAgent = true
-        guard let service = AgentSettingsContext.forProfile(context, peer) else { return }
+        guard let service = AgentSettingsContext.forProfile(context, EnginePeer(peer)) else { return }
         agentSettings = service
         agentStateDisposable.set((service.state |> deliverOnMainQueue).start(next: { [weak self] state in
             self?.updateState {
@@ -264,7 +263,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     let limit = context.appConfiguration.getGeneralValue("bot_verification_description_length_limit", orElse: 70)
                     let removing = currentVerification?.botId == botId
                     var draft = ("", Value.list([]))
-                    let labels = peerInfoVerificationLabels(peer._asPeer(), removing: removing)
+                    let labels = peerInfoVerificationLabels(peer, removing: removing)
                     var data = ModalAlertData(title: labels.title, info: labels.info, description: nil, ok: labels.ok,
                                               options: [], mode: .confirm(text: L.modal.cancel, isThird: false),
                                               footer: PeerInfoVerifyLoom.footer(context: context, peer: peer, fileId: verification.iconFileId))
@@ -312,13 +311,13 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         let journey = AnalyticsShareJourney(context: origin, entry: .profileContact, source: .peerInfo)
-        let peer = getPeerView(peerId: effectivePeerId, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue
+        let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: effectivePeerId)) |> deliverOnMainQueue
         shareDisposable.set(origin.preservingPresentation(peer).start(next: { [weak self] peer in
             guard let context = self?.context else {
                 journey.discard()
                 return
             }
-            if let peer = peer as? TelegramUser {
+            if case let .user(peer) = peer {
                 let origin = origin.restricting(peerId: peer.id)
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
@@ -385,7 +384,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func addContact() {
         let context = self.context
         let morphSource = rowMorphSource(139)
-        let peerView = getPeerView(peerId: peerId, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue
+        let peerView = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
         _ = peerView.start(next: { peer in
             if let peer = peer, let modal = LoomScreens.modal("chat.newcontact", context: context, state: ["peerId": .string(String(peer.id.toInt64()))]) {
                 _ = LoomModalMorphContext.withSource(morphSource) { LoomScreens.present(modal, for: context.window) }
@@ -395,8 +394,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 
     private var editsBot: Bool { (peer as? TelegramUser)?.botInfo?.flags.contains(.canEdit) == true }
 
-    private func changes(_ view: PeerView) -> LoomRecord {
-        let draft = (state as? UserInfoState)?.editingState, user = peerViewMainPeer(view) as? TelegramUser, cached = view.cachedData as? CachedUserData
+    private func changes(_ mainPeer: Peer?, _ cachedData: CachedPeerData?) -> LoomRecord {
+        let draft = (state as? UserInfoState)?.editingState, user = mainPeer as? TelegramUser, cached = cachedData as? CachedUserData
         return PeerInfoStructure.record("userChanges", [
             "bot": .bool(editsBot), "originalFirst": (user?.firstName ?? (editsBot ? nil : "")).map(Value.string) ?? .null,
             "contactFirst": user?.firstName.map(Value.string) ?? .null, "originalLast": (editsBot ? cached?.about : user?.lastName).map(Value.string) ?? .null,
@@ -405,20 +404,20 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         ])
     }
 
-    override func hasEdits(_ view: PeerView) -> Bool { changes(view)["changed"] == .bool(true) }
+    override func hasEdits(mainPeer: Peer?, cachedData: CachedPeerData?) -> Bool { changes(mainPeer, cachedData)["changed"] == .bool(true) }
 
-    override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool {
-        guard let current = peerViewMainPeer(peerView) as? TelegramUser else { dismissEdition(); return true }
+    override func updateEditable(_ editable: Bool, mainPeer: Peer?, cachedData: CachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
+        guard let current = mainPeer as? TelegramUser else { dismissEdition(); return true }
         let bot = editsBot
         if editable {
-            let cached = peerView.cachedData as? CachedUserData, lastName = bot ? cached?.about : current.lastName
+            let cached = cachedData as? CachedUserData, lastName = bot ? cached?.about : current.lastName
             let draft = UserInfoEditingState(editingFirstName: userInfoEditingFirstName(current, bot: bot), editingLastName: lastName, editingNotes: cached?.note)
             opened = draft.texts
             updateState { ($0.savingData, $0.editingState) = (false, draft) }
             return true
         }
         guard let draft = (state as? UserInfoState)?.editingState else { return true }
-        let changes = changes(peerView)
+        let changes = changes(mainPeer, cachedData)
         guard changes["invalid"] == .bool(false) else { return false }
         guard changes["changed"] == .bool(true) else { dismissEdition(); return true }
         let first = changes["first"]?.asString
@@ -487,7 +486,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func openLocation(_ peer: Peer, _ location: TelegramBusinessLocation) {
         guard let venue = locationVenue(peer, location) else { return }
         _ = LoomModalMorphContext.withSource(rowMorphSource(129)) {
-            LoomScreens.open("location.preview", context: context, state: ["venue": venue], native: ["peer": peer])
+            LoomScreens.open("location.preview", context: context, state: ["venue": venue], native: ["peer": EnginePeer(peer)])
         }
     }
     func openHours() { updateState { $0.businessHoursRevealed.toggle() } }
@@ -509,7 +508,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     
     func call(_ isVideo: Bool) {
         let context = self.context
-        let peer = getPeerView(peerId: effectivePeerId, postbox: context.account.postbox) |> take(1) |> map {
+        let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: effectivePeerId)) |> map {
             return $0?.id
         } |> filter { $0 != nil } |> map { $0! }
         let call = peer |> deliverOnMainQueue |> mapToSignal { id in Signal<Never, NoError> { _ in ChatNavigationHooks.startPhoneCall(context, id, isVideo) } }
@@ -542,7 +541,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             let addSimple:()->Void = {
                 LoomAppUI.ask(L.confirm.addBotToGroup(values.source.displayTitle), for: context.window) { [weak self] answer in
                     guard answer.ok else { return }
-                    PeerInfoUIHooks.addBotAsMember(context, values.dest, values.source, { [weak self] peerId in
+                    PeerInfoUIHooks.addBotAsMember(context, EnginePeer(values.dest), EnginePeer(values.source), { [weak self] peerId in
                         self?.peerChat(peerId, postId: nil)
                     }, { error in
                         LoomAppUI.info(error, for: context.window)
@@ -638,7 +637,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let premiumRequired = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.IsPremiumRequiredForMessaging(id: peerId))
         let signal = combineLatest(peer, premiumRequired) |> castError(CreateSecretChatError.self) |> deliverOnMainQueue |> mapToSignal { peer, premiumRequired -> Signal<PeerId?, CreateSecretChatError> in
             if !context.isPremium && premiumRequired {
-                return .single(nil)
+                return .fail(.premiumRequired(EnginePeer(peer)))
             }
             let confirm = LoomAppUI.confirmed(L.peerInfo.confirmStartSecretChat(peer.displayTitle), title: L.peerInfo.confirmSecretChatHeader, ok: L.peerInfo.confirmSecretChatOK, for: context.window) |> castError(CreateSecretChatError.self)
             return confirm |> filter { $0 } |> mapToSignal { _ in
@@ -932,7 +931,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 private extension UserInfoArguments {
     func widgetRow(_ widget: BotProfileWidget, _ entry: PeerInfoEntry, _ size: NSSize) -> HostedRowItem {
         let row = (peer as? TelegramUser).flatMap { user in
-            PeerInfoUIHooks.makeBotProfileWidgetRow(size, entry.stableId.hashValue, context, user, widget) { peerId, toChat, postId, action in
+            PeerInfoBotProfileWidgetRowItem(size, stableId: entry.stableId.hashValue, context: context, peer: user, widget: widget) { peerId, toChat, postId, action in
                 guard toChat else { return self.peerInfo(peerId) }
                 confirmLockdownChatNavigation(context: self.context, peerId: peerId) {
                     if let chat = (LoomScreens.controller("chat.screen", context: self.context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": action as Any]) as? LoomScreenController) {
@@ -1075,7 +1074,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
         "personalPhoto": .bool(user?.photo.contains(where: \.isPersonal) == true), "photo": .bool(cached?.photo != nil),
         "community": .bool(user?.linkedCommunityId != nil), "linked": .bool(community != nil),
         "stars": .bool((stars?.overallRevenue.amount.value ?? 0) > 0), "ton": .bool((ton?.overallRevenue.amount.value ?? 0) > 0),
-        "starsBalance": .int(Int(stars?.currentBalance.amount.value ?? 0)), "tonBalance": ton.map { .string(formatCurrencyAmount($0.currentBalance.amount.value, currency: TON).prettyCurrencyNumberUsd) } ?? .null,
+        "starsBalance": .int(Int(stars?.currentBalance.amount.value ?? 0)), "tonBalance": ton.map { .string($0.currentBalance.amount.string(.ton)) } ?? .null,
         "emoji": .bool(cached?.flags.contains(.botCanManageEmojiStatus) == true), "geo": webAppLocationAllowed.map(Value.bool) ?? .null,
         "mediaList": .bool(LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1), "showId": .bool(FastSettings.canViewPeerId)
     ], environment: LoomStrings.shared)

@@ -7,7 +7,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -146,9 +145,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         case "attach": attach()
         case "resize": if attached { resize() }
         case "prepare": tabController.current?.viewWillAppear(page.appearanceAnimated)
-        case "activate":
-            tabController.current?.viewDidAppear(page.appearanceAnimated)
-            chatList.leaveChat(page.appearanceAnimated)
+        case "activate": tabController.current?.viewDidAppear(page.appearanceAnimated)
         case "hide": tabController.current?.viewWillDisappear(page.appearanceAnimated)
         case "suspend": tabController.current?.viewDidDisappear(page.appearanceAnimated)
         case "navigate": navigationWillChangeController()
@@ -235,7 +232,6 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
             guard let self else { return }
             if state == .dual, let width = self.skinSidebarWidth { self.applySidebarWidth(width) }
             self.tabController.hideTabView(self.tabBarHidden(state))
-            if state == .minimisize { self.tabController.select(index: self.chatIndex) }
             self.layoutChanged()
             self.resize()
         }))
@@ -396,7 +392,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         shell?.handle("routeSearch", [.bool(context.layout == .minimisize), .bool(context.layout == .single), .int(context.bindings.rootNavigation().stack.count), .bool(animated), text.map(Value.string) ?? .null])
     }
 
-    public func globalSearch(_ query: String, peerId: PeerId?, cached: CachedSearchMessages?) {
+    public func globalSearch(_ query: String, peerId: EnginePeer.Id?, cached: CachedSearchMessages?) {
         cachedSearch = cached
         shell?.handle("globalSearch", [.string(query), peerId.map { .string(String($0.toInt64())) } ?? .null])
     }

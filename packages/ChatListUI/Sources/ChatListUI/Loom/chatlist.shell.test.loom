@@ -790,3 +790,25 @@ test "a mention or transfer replaces a single unread count but not a larger one"
     handle("unreadBadge", args: [2147483647, true, false, false])
     expect(state("decision") == "2147483647")
 }
+
+test "a folding column gives up the header's height in its second half and keeps the width of the narrowest open column" {
+    handle("configure", args: [["mode": "plain", "folders": true, "single": true]])
+    handle("measureViewport", args: [240, 700, 0, 0])
+    expect(state("viewport").navigation == 120)
+    handle("measureViewport", args: [165, 700, 0, 0])
+    expect(state("viewport").navigation == 120)
+    handle("measureViewport", args: [127.5, 700, 0, 0])
+    expect(state("viewport").navigation == 78)
+    handle("measureViewport", args: [90, 700, 0, 0])
+    expect(state("viewport").navigation == 36)
+    handle("arrange", args: [165, 70, 0, 0, 0, 2])
+    expect(state("frames").width == 240)
+    handle("configure", args: [["mode": "plain", "folders": true, "single": true, "mini": true]])
+    handle("measureViewport", args: [90, 700, 0, 0])
+    expect(state("viewport").navigation == 36)
+}
+
+test "the reminder about missing Stars writes their number with a thousands separator" {
+    expect(contains(balanceCaption(1500, ["Design Club"]).title, "1,500 Stars"))
+    expect(contains(balanceCaption(12500, ["Design Club", "News"]).title, "12,500 Stars"))
+}

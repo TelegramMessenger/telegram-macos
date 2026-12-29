@@ -122,7 +122,11 @@ func askSmsAppError() {
 
 on escape() {
     if data.hasOtherAccounts {
-        auth.removeAuth()
+        if isInitialStep() {
+            auth.removeAuth()
+        } else {
+            ui.confirm("cancelConfirmed", nil, l10n("Login.New.Cancel.Confirm"), l10n("Alert.Yes"), false, l10n("Alert.NO"))
+        }
     }
 }
 

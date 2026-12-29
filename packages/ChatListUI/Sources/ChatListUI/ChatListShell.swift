@@ -121,7 +121,7 @@ final class ChatListShell {
             "skin": .bool(LoomSkinHost.slots.contains("chatList.leading")), "titleActionWidth": .int(LoomSkinHost.chat?.titleActionWidth ?? 0),
             "tokens": LoomSkinHost.chat?.tokens ?? .record(LoomRecord()),
             "ownStories": .bool((state.stories?.accountItem?.storyCount ?? 0) > 0), "otherStories": .bool(state.stories?.items.isEmpty == false),
-            "premium": .bool(state.peer?.peer.isPremium == true), "multiple": .bool(state.filterData.tabs.count > 1),
+            "premium": .bool(state.peer?.isPremium == true), "multiple": .bool(state.filterData.tabs.count > 1),
             "forumPeer": .bool(state.forumPeer != nil), "parentArchive": .bool(parentArchive)
         ])
         guard input != configuration || isStale else { return }

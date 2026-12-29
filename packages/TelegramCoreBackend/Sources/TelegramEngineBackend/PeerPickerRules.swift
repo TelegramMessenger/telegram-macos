@@ -75,7 +75,7 @@ private struct PickerPeerKind {
         if let group = peer as? TelegramGroup, case .creator = group.role { return true }
         return channel?.flags.contains(.isCreator) == true
     }
-    var canInviteUsers: Bool { AdminRight.inviteUsers.isAllowed(in: peer) }
+    var canInviteUsers: Bool { AdminRight.inviteUsers.isAllowed(in: EnginePeer(peer)) }
     var worksWithGroups: Bool { (peer as? TelegramUser)?.botInfo.map { $0.flags.contains(.worksWithGroups) } ?? true }
 }
 
@@ -122,7 +122,7 @@ package enum PeerPickerRules {
         }
         let local = local.filter { ok($0) && visibility.allowsActivity(from: $0.id) }
         let localIds = Set(local.map(\.id))
-        return (local, remote.filter { ok($0) && (visibility.allowsActivity(from: $0.id) || visibility.showsAsStranger($0, query: query)) && !localIds.contains($0.id) })
+        return (local, remote.filter { ok($0) && (visibility.allowsActivity(from: $0.id) || visibility.showsAsStranger($0.id, addressName: $0.addressName, query: query)) && !localIds.contains($0.id) })
     }
 
     package static func contactMatchRows(_ matches: (local: [Peer], global: [Peer]), excluded: Set<PeerId>, presences: [PeerId: PeerPresence]) -> [PeerPickerRow] {
@@ -154,7 +154,7 @@ package enum PeerPickerRules {
     package static func memberMatches(local: [Peer], remote: [Peer], query: String, visibility: HiddenChatsVisibility, presences: [PeerId: PeerPresence]) -> (contacts: [(Peer, PeerPresence?)], global: [(Peer, PeerPresence?)]) {
         let ok: (Peer) -> Bool = { PickerPeerKind($0).isUser }
         let contacts = local.filter { ok($0) && visibility.allowsActivity(from: $0.id) }.map { ($0, presences[$0.id]) }
-        let global = (local.filter { visibility.showsAsStranger($0, query: query) } + remote).filter(ok).map { ($0, visibility.allowsActivity(from: $0.id) ? presences[$0.id] : nil) }
+        let global = (local.filter { visibility.showsAsStranger($0.id, addressName: $0.addressName, query: query) } + remote).filter(ok).map { ($0, visibility.allowsActivity(from: $0.id) ? presences[$0.id] : nil) }
         return (contacts, global)
     }
 
@@ -186,7 +186,7 @@ package enum PeerPickerRules {
         }
         func matchesRights(_ required: TelegramChatAdminRights?) -> Bool {
             guard let required else { return true }
-            return required.rights.isSubset(of: AdminRight.held(by: peer))
+            return required.rights.isSubset(of: AdminRight.held(by: EnginePeer(peer)))
         }
         switch request {
         case .createBot: return false
