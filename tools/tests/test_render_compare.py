@@ -1,6 +1,7 @@
 import ctypes
 import runpy
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -39,6 +40,11 @@ def sample(**changes):
     return values
 
 
+def cost(app, *args, **kwargs):
+    return dict.fromkeys(("app_cpu", "app_instructions", "total_instructions", "app_cycles", "total_cycles"),
+                         100 if app.side == "ca" else 10)
+
+
 class RenderCompareTests(unittest.TestCase):
     def test_even_samples_use_the_median(self):
         self.assertEqual(quantile([10, 30], 0.5), 20)
@@ -46,6 +52,37 @@ class RenderCompareTests(unittest.TestCase):
         self.assertEqual(quantile([10, 20, 30], 0.5), 20)
         self.assertIsNone(quantile([], 0.5))
         self.assertEqual(quantile(list(range(100)), 0.95), 95)
+
+    def test_compare_ratios_only_for_matching_windows_in_each_group(self):
+        main = MODULE["main"]
+        state = dict(visible=True, width=1100, height=720, scale=2, hz=60, space="sRGB")
+        scenes = ["chat-list-fling", "idle", "chat-fling", "connecting"]
+
+        def app(side, bundle, *args, **kwargs):
+            return types.SimpleNamespace(side=side, bundle=bundle, ask=Mock(return_value=next(states)), wait=Mock(), stop=Mock())
+
+        def watch(app, *args):
+            return {"frames": 2 if app.side == "ca" else 4}
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(main.__globals__, App=app, run=cost, watch=watch, window_server=Mock(),
+                output=Mock(return_value="test"), time=Mock(), apps=Mock()), patch("os.getloadavg", return_value=(0, 0, 0), create=True):
+            args = ["render-compare", "--ca", "ca", "--gpui", "gpui", "--out", folder, "--runs", "1", "--scenes", ",".join(scenes)]
+            for group, change, headings in ((None, {}, 1), (0, {"width": 1000}, 2), (0, {"height": 700}, 2),
+                                            (1, {"hz": 120}, 3), (2, {"scale": 1}, 2)):
+                with self.subTest(change=change), patch("builtins.print") as printed:
+                    states = (state | (change if i == group and side == "gpui" else {})
+                              for i in range(3) for side in ("ca", "gpui"))
+                    with patch.object(sys, "argv", args):
+                        main()
+                    for text in ((Path(folder) / "result.md").read_text(), "\n".join(call.args[0] for call in printed.call_args_list)):
+                        self.assertEqual(text.count("can't be compared"), int(bool(change)))
+                        self.assertEqual(text.count("Core Animation:"), headings)
+                        for scene, pair in zip(scenes, (0, 0, 1, 2)):
+                            section = text.split(f"### {scene}:")[1].split("### ")[0]
+                            self.assertIn("10.0 (10.0 to 10.0)", section)
+                            self.assertEqual("0.10x" in section, pair != group)
+                            if scene != "idle":
+                                self.assertEqual("2.00x" in section, pair != group)
 
     def test_only_compare_costs_when_both_watched_scenes_change(self):
         compare = MODULE["compare"]
@@ -62,15 +99,11 @@ class RenderCompareTests(unittest.TestCase):
                             "times": [step["at"] * 1000 for step in request["steps"]]}
             return types.SimpleNamespace(side=side, ask=ask, wait=Mock(), stop=Mock())
 
-        def cost(app, *args, **kwargs):
-            return dict.fromkeys(("app_cpu", "app_instructions", "total_instructions", "app_cycles", "total_cycles"),
-                                 100 if app.side == "ca" else 10)
-
-        with patch.dict(compare.__globals__, App=app, run=cost, window_server=Mock(), conditions=Mock(return_value=""),
+        with patch.dict(compare.__globals__, App=app, run=cost, window_server=Mock(), conditions=Mock(return_value=("", "", True)),
                         time=Mock(), apps=Mock()), patch("os.getloadavg", return_value=(0, 0, 0), create=True), patch("builtins.print"):
             for candidate in ([], still, moving):
                 with self.subTest(candidate=candidate):
-                    report, data = compare(["chat-list-fling", "idle"], {"ca": None, "gpui": None}, None, Path("."), options)
+                    report, data, _ = compare(["chat-list-fling", "idle"], {"ca": None, "gpui": None}, None, Path("."), options)
                     self.assertIn("0.10x", report[2])
                     if candidate == moving:
                         self.assertIn("0.10x", report[1])
