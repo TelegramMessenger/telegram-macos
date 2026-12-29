@@ -13,7 +13,6 @@ enum StartChatWindows {
             window.orderOut(nil)
             window.minSize = TelegramStart.minimumSize(for: size, minimum: minimum)
             window.backingScaleFactor = System.backingScale
-            StartMenuKeys.install(in: window)
             return StartContext(parent.account, shared: parent.sharedContext, window: window, environment: parent.loomUI, isExternal: true,
                                 initialData: AccountContextInitialData(isPremium: parent.isPremium, appConfiguration: .init(value: parent.appConfiguration)))
         }, show: { chat in

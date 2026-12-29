@@ -74,12 +74,12 @@ public final class TelegramStart {
         if let mapTiles {
             if let server = Self.tileServer(mapTiles) { Platform.mapTiles = server.tiles } else { warn("The map stays empty, because \(mapTiles) isn't the address of a tile server") }
         }
+        PortableWindow.menuKeys = { StartMenuKeys.install(in: $0) }
         window = PortableWindow(size: size)
         window.minSize = Self.minimumSize(for: size)
         window.backingScaleFactor = System.backingScale
         window.root.addSubview(screenScale)
         _ = AppInterfaceDirection.follow()
-        StartMenuKeys.install(in: window)
         let open = { [unowned self] (encryption: EngineValueBoxEncryptionParameters) in
             armCrashMarker(folder: folder.crashFolder)
             let app = StartApp(folder, encryption: encryption, window: window, scale: screenScale.scale, isDark: isDark, usesTestServers: usesTestServers, language: language, updates: updates, warn: warn)
