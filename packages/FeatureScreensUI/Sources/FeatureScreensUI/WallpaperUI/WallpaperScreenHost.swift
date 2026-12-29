@@ -16,16 +16,16 @@ import ThemeSettings
 private let wallpaperPreviewImageBoundingSize = NSMakeSize(max(WallpaperDimensions.width, WallpaperDimensions.height), max(WallpaperDimensions.width, WallpaperDimensions.height))
 
 private extension Wallpaper {
-    var apiGalleryKind: String {
+    var previewMetadata: (galleryKind: String, initialKind: String, fileId: Int64?) {
         switch self {
-        case .none: "default"
-        case .builtin: "builtin"
-        case .color: "color"
-        case .gradient: "gradient"
-        case let .file(_, _, _, pattern, _): pattern ? "pattern" : "photo"
-        case .image: "photo"
-        case .custom: "custom"
-        case .emoticon: "emoticon"
+        case .none: ("default", "builtin", nil)
+        case .builtin: ("builtin", "builtin", nil)
+        case .color: ("color", "color", nil)
+        case .gradient: ("gradient", "gradient", nil)
+        case let .file(_, file, _, pattern, _): (pattern ? "pattern" : "photo", "file", file.fileId.id)
+        case .image: ("photo", "image", nil)
+        case .custom: ("custom", "builtin", nil)
+        case .emoticon: ("emoticon", "builtin", nil)
         }
     }
 }
@@ -89,7 +89,8 @@ final class ChannelWallpapersHost: LoomAppDataHost, LoomImageSource, LoomBoundLi
                 self.wallpapers[tile.id] = tile.wallpaper
                 return Self.tileValue(tile, revision: self.themeGeneration, phase: phase, images: &assets, stickerFiles: stickerFiles)
             }
-            let customValue = custom.map(value) ?? .null, tileValues = tiles.map(value)
+            let customValue = custom.map(value) ?? .null
+            let tileValues = tiles.map(value)
             self.images = assets
             update(self.record(loaded: true, custom: customValue, installedTheme: installedTheme, tiles: tileValues))
         }).dispose
@@ -152,7 +153,7 @@ final class ChannelWallpapersHost: LoomAppDataHost, LoomImageSource, LoomBoundLi
 
 private struct WallpaperChoice {
     let id: String, wallpaper: Wallpaper, cloud: TelegramWallpaper?, selected, isDark: Bool
-    var kind: String { wallpaper.apiGalleryKind }
+    var kind: String { wallpaper.previewMetadata.galleryKind }
     var canPreview: Bool { ["photo", "pattern", "color", "gradient"].contains(kind) }
     var colors: [Int] { kind == "color" || kind == "gradient" ? wallpaper.settings.colors.map(Int.init) : [] }
     var rotation: Int { kind == "gradient" ? Int(wallpaper.settings.rotation ?? 0) : 0 }
@@ -300,7 +301,8 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     private lazy var chatPreview = AppActions.perform(.chatPreview, context, .wallpaper)
     private var previewRevision: Int?, previewSample: Value = .null
     private var loadedImage: LoomPixelImage?, loadedKey = "", imageSize: NSSize = .zero
-    private var patterns: [Wallpaper] = []
+    private var patternIds: [String] = []
+    private var patternById: [String: Wallpaper] = [:]
     private var state: State, isDark = false
     private let states: ValuePromise<State>, statusDisposable = MetaDisposable()
     private let imageDisposable = MetaDisposable()
@@ -350,21 +352,19 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         if case .image = wallpaper { return WallpaperSettings() }
         return wallpaper.settings
     }
-    private func patternWallpaper(_ id: String) -> Wallpaper? { patterns.first { Self.patternId($0) == id } }
-    private static func patternId(_ wallpaper: Wallpaper) -> String? {
-        if case let .file(_, file, _, _, _) = wallpaper, let id = file.id?.id { return String(id) }
-        return nil
-    }
 
     func observe(_: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         refreshMedia(synchronous: true)
         let disposables = DisposableSet()
         disposables.add((context.engine.themes.wallpapers() |> deliverOnMainQueue).start(next: { [weak self] wallpapers in
             guard let self else { return }
-            var seen = Set<EngineMedia.Id>()
-            patterns = wallpapers.compactMap { cloud in
-                guard case let .file(file) = cloud, file.isPattern, seen.insert(file.file.fileId).inserted else { return nil }
-                return Wallpaper(cloud)
+            patternById.removeAll(keepingCapacity: true)
+            patternIds = wallpapers.compactMap { cloud in
+                guard case let .file(file) = cloud, file.isPattern else { return nil }
+                let id = String(file.file.fileId.id)
+                guard patternById[id] == nil else { return nil }
+                patternById[id] = Wallpaper(cloud)
+                return id
             }
             mutate { $0.patternRevision += 1 }
         }))
@@ -410,7 +410,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         if id.isEmpty || id == "none" {
             guard case .file = state.wallpaper, let first = settings.colors.first else { return }
             updated = settings.colors.count == 1 ? .color(first) : .gradient(nil, settings.colors, nil)
-        } else if let pattern = patternWallpaper(id) {
+        } else if let pattern = patternById[id] {
             let colors: [UInt32]
             switch state.wallpaper {
             case .gradient: colors = settings.colors.map { $0 | 0xff000000 }
@@ -452,7 +452,9 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     }
 
     private func apply(forBoth: Bool) {
-        let current = state.wallpaper, pattern = Self.patternId(current), isSame = pattern == Self.patternId(initialWallpaper) && (pattern != nil || current.settings.colors == initialWallpaper.settings.colors), context = context, engine = context.engine, accountManager = context.sharedContext.accountManager, source = source, onComplete = onComplete
+        let current = state.wallpaper, context = context, engine = context.engine, accountManager = context.sharedContext.accountManager, source = source, onComplete = onComplete
+        let fileId = current.previewMetadata.fileId
+        let isSame = fileId == initialWallpaper.previewMetadata.fileId && (fileId != nil || current.settings.colors == initialWallpaper.settings.colors)
         let message: (id: EngineMessage.Id, settings: WallpaperSettings)? = if case let .message(id) = source { (id, current.settings) } else { nil }
         if case .custom = source {
             _ = cropAndCache(current).start(next: { onComplete?($0.cloudWallpaper) })
@@ -477,15 +479,10 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     }
 
     private func record(_ s: State) -> Value {
-        let kind = s.wallpaper.apiGalleryKind, hasPattern = kind == "pattern", colors = Self.colorSettings(s.wallpaper), chat = chat?._asPeer()
+        let kind = s.wallpaper.previewMetadata.galleryKind, hasPattern = kind == "pattern", colors = Self.colorSettings(s.wallpaper), chat = chat?._asPeer()
         let slug: String = if case let .file(value, _, _, _, _) = s.wallpaper { value } else { "" }
         let isCustom: Bool = if case .custom = source { true } else { false }
-        let initialKind: String = switch initialWallpaper {
-        case .file: "file"
-        case .image: "image"
-        case .color, .gradient: initialWallpaper.apiGalleryKind
-        default: "builtin"
-        }
+        let initial = initialWallpaper.previewMetadata
         let tints = WallpaperUploadRendering.serviceTints(s.wallpaper, loadedImage: loadedImage, presentation: theme)
         return [
             "ready": true, "wallpaperKind": .string(["color", "gradient", "photo", "pattern"].contains(kind) ? kind : "builtin"),
@@ -493,15 +490,15 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             "wallpaperIntensity": s.wallpaper.settings.intensity.map { .int(Int($0)) } ?? .null, "slug": .string(slug),
             "linkPrefix": .string(context.meUrlPrefix), "patternImage": .string(s.hasLoadedImage ? "wpLoaded:\(s.imageRevision)" : ""),
             "invert": .bool(isDark), "previewKey": .string("\(s.themeRevision)"),
-            "isBlurred": .bool(s.wallpaper.isBlurred), "hasPattern": .bool(hasPattern), "initialKind": .string(initialKind),
-            "initialPattern": .bool(initialWallpaper.apiGalleryKind == "pattern"),
+            "isBlurred": .bool(s.wallpaper.isBlurred), "hasPattern": .bool(hasPattern), "initialKind": .string(initial.initialKind),
+            "initialPattern": .bool(initial.galleryKind == "pattern"),
             "chatPeerName": (chat?.compactDisplayTitle).map(Value.string) ?? .null, "chatPeerIsUser": .bool(chat?.isUser == true),
             "premium": .bool(context.isPremium), "custom": .bool(isCustom), "fetching": .bool(s.fetching),
             "fetchProgress": .double(s.fetchProgress), "pillTint": .string(tints.tint), "pillTintAlpha": .double(tints.tintAlpha),
             "pillTintSelected": .string(tints.selected), "pillTintSelectedAlpha": .double(tints.selectedAlpha),
             "forBothTintSelected": .string(tints.forBothSelected), "forBothTintSelectedAlpha": .double(tints.forBothSelectedAlpha),
-            "patterns": .list(patterns.enumerated().compactMap { index, pattern in
-                Self.patternId(pattern).map { ["id": .string($0), "selected": .bool(hasPattern && pattern.isSemanticallyEqual(to: s.wallpaper)), "index": .int(index)] }
+            "patterns": .list(patternIds.enumerated().map { index, id in
+                ["id": .string(id), "selected": .bool(hasPattern && patternById[id]?.isSemanticallyEqual(to: s.wallpaper) == true), "index": .int(index)]
             }), "intensity": .int(Int(s.intensity)),
         ]
     }
@@ -517,7 +514,8 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         let isDark = theme.colors.isDark
         let key: String, reps: [TelegramMediaImageRepresentation], file: TelegramMediaFile?, pattern: Bool
         switch wallpaper {
-        case let .image(images, s): (key, reps, file, pattern) = ("img|\(largestImageRepresentation(images)?.resource.id.stringRepresentation ?? "")|\(s.blur ? 1 : 0)", images, nil, false)
+        case let .image(images, s):
+            (key, reps, file, pattern) = ("img|\(largestImageRepresentation(images)?.resource.id.stringRepresentation ?? "")|\(s.blur ? 1 : 0)", images, nil, false)
         case let .file(slug, media, s, p, _):
             let full = WallpaperUploadRendering.representation(media, fallback: PixelDimensions(WallpaperDimensions))
             key = "file|\(slug)|\(media.fileId.id)|\(p ? 1 : 0)|\(s.blur ? 1 : 0)|\(isDark ? 1 : 0)|\(p && isDark ? (s.intensity ?? 0) : 0)"
@@ -542,7 +540,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix("wpLoaded:") { update(loadedImage, false); return nil }
         let parts = name.split(separator: ":")
-        guard name.hasPrefix("wpPat:"), parts.count > 1, let pattern = patternWallpaper(String(parts[1])), case let .file(_, file, _, _, _) = pattern else {
+        guard name.hasPrefix("wpPat:"), parts.count > 1, let pattern = patternById[String(parts[1])], case let .file(_, file, _, _, _) = pattern else {
             update(nil, false); return nil
         }
         let s = max(1, scale), bounding = size.width > 0 && size.height > 0 ? size : NSMakeSize(80, 80)

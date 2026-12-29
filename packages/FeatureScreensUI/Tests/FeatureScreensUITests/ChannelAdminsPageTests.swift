@@ -12,7 +12,8 @@ private func title(_ text: String) -> Data { Data([3]) + Data(text.utf8) }
 
 final class ChannelAdminsPageTests: OfflinePageTestCase {
     final class RequestServer: OfflineServer {
-        let sent = Atomic<[(flags: Int32, request: Data)]>(value: []), method: Int32
+        let sent = Atomic<[(flags: Int32, request: Data)]>(value: [])
+        let method: Int32
         init(_ method: Int32) { self.method = method }
 
         override func add(_ request: NetworkEngineRequest) -> Disposable {

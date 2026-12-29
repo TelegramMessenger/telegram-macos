@@ -9,7 +9,8 @@ import UITestSupport
 import XCTest
 
 final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
-    var offline: Account!, manager: AccountManager<TelegramAccountManagerTypes>!, premium = false, audio: APController?, endedAudio = 0
+    var manager: OfflineAccount.Manager!
+    var offline: Account!, premium = false, audio: APController?, endedAudio = 0
     private lazy var testEngine = TelegramEngine(account: offline)
     private lazy var stars = testEngine.payments.peerStarsContext()
     private lazy var testWindow = FeatureTestWindow(CGSize(width: 400, height: 300))
@@ -17,7 +18,7 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
     override var sharedContext: FeatureTestAccountContext { self }
     override var hostWindow: PlatformWindow { testWindow }
     override var account: Account { offline }
-    override var accountManager: AccountManager<TelegramAccountManagerTypes> { manager }
+    override var accountManager: OfflineAccount.Manager { manager }
     override var engine: TelegramEngine { testEngine }
     override var bindings: AccountContextBindings { AccountContextBindings(rootNavigation: { [navigation] in navigation }) }
     override var starsContext: StarsContext { stars }
