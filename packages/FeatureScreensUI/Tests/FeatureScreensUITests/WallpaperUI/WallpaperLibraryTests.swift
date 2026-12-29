@@ -1,11 +1,28 @@
+import InputDataUI
+import LoomTelegramAPI
+import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import ThemeSettings
 import XCTest
 @testable import FeatureScreensUI
 
-final class WallpaperLibraryTests: XCTestCase {
-    override func setUp() { super.setUp(); FeatureScreensTestTheme.install() }
+final class WallpaperLibraryTests: OfflinePageTestCase {
+    func testOnlyAWallpaperFromAMessageIsSentAsThatMessage() throws {
+        let server = ChannelAdminsPageTests.RequestServer(-1879389471), user = testUser(7, accessHash: .personal(1)), id = EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 67)
+        try open(server) {
+            $0.updatePeersInternal([user]) { $1 }
+            _ = $0.addMessages([.init(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: user.id, text: "", attributes: [], media: [])], location: .UpperHistoryBlock)
+        }
+        context.navigation._frameRect = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let settings = words(925826256, 1, 2), peer = words(-571955892, 7, 0, 1, 0), noFile = words(-1770371538, 0, 0)
+        for (source, request) in [(WallpaperSource.message(id), words(14) + peer + settings + words(67)), (.chat(EnginePeer(user)), words(13) + peer + noFile + settings)] {
+            let page = try XCTUnwrap(WallpaperPreviewHost(LoomScreenArguments(account: context, native: ["wallpaper": Wallpaper.color(2), "source": source])))
+            page.perform(try XCTUnwrap(LoomActionRequest(.wallpaperPreviewApply, [true])), call: .init { _, _ in })
+            try wait { !server.sent.with { $0 }.isEmpty }
+            XCTAssertEqual(server.sent.swap([]).map(\.request), [request])
+        }
+    }
 
     func testWallpaperSourceBehavior() {
         let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 505), partialReference: nil, resource: LocalFileMediaResource(fileId: 505), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: 1024, attributes: [.ImageSize(size: PixelDimensions(width: 600, height: 600))], alternativeRepresentations: [])

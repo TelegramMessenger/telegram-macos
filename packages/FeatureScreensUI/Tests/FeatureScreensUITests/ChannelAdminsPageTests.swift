@@ -11,11 +11,12 @@ import XCTest
 private func title(_ text: String) -> Data { Data([3]) + Data(text.utf8) }
 
 final class ChannelAdminsPageTests: OfflinePageTestCase {
-    private final class JoinServer: OfflineServer {
-        let sent = Atomic<[(flags: Int32, request: Data)]>(value: [])
+    final class RequestServer: OfflineServer {
+        let sent = Atomic<[(flags: Int32, request: Data)]>(value: []), method: Int32
+        init(_ method: Int32) { self.method = method }
 
         override func add(_ request: NetworkEngineRequest) -> Disposable {
-            if let found = request.payload.range(of: words(248260120)) {
+            if let found = request.payload.range(of: words(method)) {
                 let flags = request.payload[found.upperBound...].prefix(4).reversed().reduce(Int32(0)) { $0 << 8 | Int32($1) }
                 _ = sent.modify { $0 + [(flags, request.payload[found.upperBound...])] }
             }
@@ -68,7 +69,7 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
     }
 
     func testTurningJoinRequestsOffTakesThemFromTheBot() throws {
-        let server = JoinServer(), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), bot = testUser(2, accessHash: .personal(1))
+        let server = RequestServer(248260120), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), bot = testUser(2, accessHash: .personal(1))
         try open(server) { $0.updatePeersInternal([chat, bot]) { $1 } }
         let page = try XCTUnwrap(ChannelAdminPage(LoomScreenArguments(account: context, native: ["peerId": chat.id, "adminId": bot.id])))
         for on in [true, false] {
