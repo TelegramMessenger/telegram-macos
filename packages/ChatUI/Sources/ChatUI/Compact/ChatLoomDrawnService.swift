@@ -357,7 +357,7 @@ final class ChatLoomDrawnServiceAssets: LoomLayeredImageSource {
         case .topicAvatar:
             if let (peer, _, _) = avatar(item) {
                 let photo = peer.smallProfileImage?.resource.id.stringRepresentation ?? ""
-                identity = "\(peer.id.toInt64()):\(photo):\(String(describing: peer.namePeerColor)):\(peerDisplayLetters(peer))"
+                identity = "\(peer.id.toInt64()):\(photo):\(String(describing: EnginePeer(peer).namePeerColor)):\(peerDisplayLetters(peer))"
             } else {
                 identity = ""
             }

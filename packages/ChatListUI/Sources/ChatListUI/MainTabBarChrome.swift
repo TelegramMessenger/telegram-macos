@@ -425,7 +425,7 @@ final class MainTabBarImages: LoomLayeredImageSource {
                 (account, peer) = (info.account, EnginePeer(info.peer))
             }
             let raw = peer._asPeer()
-            let signal = peerAvatarImage(account: account, photo: .peer(raw, raw.smallProfileImage, raw.namePeerColor, peerDisplayLetters(raw), nil, nil), displayDimensions: NSMakeSize(size.width * scale, size.height * scale), font: .avatar(CGFloat(points)), genCap: true, synchronousLoad: false) |> deliverOnMainQueue
+            let signal = peerAvatarImage(account: account, photo: .peer(raw, raw.smallProfileImage, EnginePeer(raw).namePeerColor, peerDisplayLetters(raw), nil, nil), displayDimensions: NSMakeSize(size.width * scale, size.height * scale), font: .avatar(CGFloat(points)), genCap: true, synchronousLoad: false) |> deliverOnMainQueue
             let disposable = signal.start(next: { image, _ in
                 if let image { update(image, false) }
             })

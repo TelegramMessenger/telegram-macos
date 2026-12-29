@@ -153,7 +153,7 @@ final class LoginWidgetPage: LoomScreenLibrary, LoomAppDataHost {
     private static func menuItem(_ account: AccountWithInfo) -> ContextMenuItem {
         let size = NSMakeSize(18, 18)
         let item = ContextMenuItem(account.peer.displayTitle.prefixWithDots(20), image: LoomImage(size: size))
-        let photo = PeerPhoto.peer(account.peer, account.peer.smallProfileImage, account.peer.namePeerColor, peerDisplayLetters(account.peer), nil, nil)
+        let photo = PeerPhoto.peer(account.peer, account.peer.smallProfileImage, EnginePeer(account.peer).namePeerColor, peerDisplayLetters(account.peer), nil, nil)
         let avatar = peerAvatarImage(account: account.account, photo: photo, displayDimensions: NSMakeSize(size.width * System.backingScale, size.height * System.backingScale), font: .avatar(13), genCap: true, synchronousLoad: false)
         item.contextObject = (avatar |> deliverOnMainQueue).start(next: { [weak item] image, _ in
             if let image { item?.image = LoomImage(image, size: size) }

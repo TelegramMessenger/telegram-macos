@@ -661,7 +661,7 @@ private final class PreviewSenderSession {
     }
 
     private func configureTextView() {
-        let colors = context.myPeer?.namePeerColor.map { context.peerNameColors.get($0) } ?? .init(main: resolvedTheme.colors.accent)
+        let colors = context.myPeer.flatMap { EnginePeer($0).namePeerColor }.map { context.peerNameColors.get($0) } ?? .init(main: resolvedTheme.colors.accent)
         textView.inputTheme = resolvedTheme.inputTheme.withUpdatedQuote(colors).withUpdatedPlaceholderColor(resolvedTheme.colors.darkGrayText)
         textView.interactions.max_height = 180
         textView.interactions.min_height = 40

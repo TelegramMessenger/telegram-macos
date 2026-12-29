@@ -87,7 +87,7 @@ public final class NotificationListener {
                         if let main = coreMessageMainPeer(raw), main is TelegramChannel || main is TelegramGroup || source.isScheduledDelivery(message) { peer = main }
                         if message.id.peerId == repliesPeerId { peer = raw.chatPeer(account.peerId) }
                         guard let peer else { return nil }
-                        let photo: PeerPhoto = source.threadData.map { .topic($0.info, message.threadId == 1) } ?? .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), raw, nil)
+                        let photo: PeerPhoto = source.threadData.map { .topic($0.info, message.threadId == 1) } ?? .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), raw, nil)
                         return (message.id, peerAvatarImage(account: account, photo: photo, genCap: false) |> map { $0.0 } |> inTime(or: .single(nil)))
                     } }
                 } |> map { photos, isLocked in (sources, notificationPhotosByKey(photos), inAppSettings, isLocked) }
@@ -189,7 +189,7 @@ public final class NotificationListener {
                     if notifications.isEmpty { return .complete() }
                     let photos = storyNotificationPhotos(notifications, screenLocked: isLocked) { sender in
                         let peer = sender._asPeer()
-                        return peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil), genCap: false) |> map { (peer.id, $0.0) } |> inTime(or: .single((peer.id, nil)))
+                        return peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil), genCap: false) |> map { (peer.id, $0.0) } |> inTime(or: .single((peer.id, nil)))
                     }
                     let paths = notificationSoundPaths(notifications.lazy.map(\.sound), screenLocked: isLocked,
                                                        deviceTone: inAppSettings.tone) { sound in getNotificationToneFile(account: account, sound: sound) }

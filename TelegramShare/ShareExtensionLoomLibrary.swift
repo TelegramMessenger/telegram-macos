@@ -278,7 +278,7 @@ final class ShareExtensionImages: LoomImageSource {
         let isForum = peer.isForumOrMonoForum || peer is TelegramCommunity
         let look = main ?? peer
         let representation = look.smallProfileImage
-        let photo: PeerPhoto = .peer(peer, representation, look.namePeerColor, peerDisplayLetters(look), nil, nil)
+        let photo: PeerPhoto = .peer(peer, representation, EnginePeer(look).namePeerColor, peerDisplayLetters(look), nil, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: font, synchronousLoad: false, disableForum: !isForum)
     }
 }
