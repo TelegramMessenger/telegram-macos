@@ -32,9 +32,6 @@ public final class PremiumPrivacy: LoomBoundLibrary {
             }
             call.onCancel(saved.start(next: { call.reply($0) }).dispose)
         }
-        libraries.bindAction("premiumPrivacy.subscribe") { _ in
-            context.showPremium(.last_seen, features: true)
-        }
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) { screen.libraries = libraries }

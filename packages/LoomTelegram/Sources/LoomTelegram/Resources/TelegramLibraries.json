@@ -1222,8 +1222,7 @@
     "binding": "PremiumUI.PremiumPrivacy",
     "summary": "Last Seen and read time privacy changes from the Premium privacy upsell.",
     "functions": [
-      {"name": "update","parameters": ["readTime","peerId"],"parameterTypes": ["bool","string"],"kind": "async","access": "app","returnType": "bool?","summary": "Shares the user's read time when readTime is true. Otherwise shows Last Seen to everybody but the people under Never Share With, from which peerId is removed. Resolves once the server has it: true if peerId was on that list, nil if the change was not saved."},
-      {"name": "subscribe","kind": "action","access": "app","summary": "Opens the Premium boarding screen from the Last Seen upsell with features expanded."}
+      {"name": "update","parameters": ["readTime","peerId"],"parameterTypes": ["bool","string"],"kind": "async","access": "app","returnType": "bool?","summary": "Shares the user's read time when readTime is true. Otherwise shows Last Seen to everybody but the people under Never Share With, from which peerId is removed. Resolves once the server has it: true if peerId was on that list, nil if the change was not saved."}
     ]
   },
   {
