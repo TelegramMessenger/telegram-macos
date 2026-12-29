@@ -19,7 +19,7 @@ state night = ["ready": false, "schedule": nil, "system": false, "sun": nil] fro
 state themes = ["local": [], "cloud": [], "localParent": "", "cloudSelection": nil] from account.nightThemes()
 state locating = false
 
-func hour(h) = padStart(str(h), 2, "0") + ":00"
+func hour(h) = shortTime(h, 0)
 func hours() = map(range(24), h => ["title": hour(h), "id": h])
 func risesAndSets(sun) = sun != nil && (sun.sunset - sun.sunrise) % 86400 != 0
 func hasLocation(schedule) = schedule.latitude != 0 || schedule.longitude != 0
