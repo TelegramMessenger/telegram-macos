@@ -63,18 +63,23 @@ impl Output for Effects<'_> {
 }
 
 fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let Some(kept) = find::<Mutex<Port>>(id) else { return false };
+    let Ok(mut port) = kept.lock() else { return false };
+    plan(&mut port, input, output)
+}
+
+fn plan(port: &mut Port, input: &[u8], output: &mut [u8]) -> bool {
     let (request, []) = input.as_chunks::<WORD>() else { return false };
     let Ok([op, a, b, c, d]) = <&[[u8; WORD]; 5]>::try_from(request).map(|p| p.map(u64::from_le_bytes)) else {
         return false;
     };
     let Some((header, tail)) = output.split_first_chunk_mut::<HEADER>() else { return false };
     let (tail, []) = tail.as_chunks_mut::<SPAN>() else { return false };
-    let Some(kept) = find::<Mutex<Port>>(id) else { return false };
-    let Ok(mut port) = kept.lock() else { return false };
-    let Port { queue, next, pending } = &mut *port;
+    let Port { queue, next, pending } = port;
     let mut effects = Effects { tail, spans: 0, retired: 0 };
     let mut flags = 0;
     let mut result = 0;
+    let mut filled = 0u32;
     match (op, &*pending, a, b, c, d) {
         (0, None, frames, at, 0, 0) => {
             let (Ok(frames), Some(after)) = (usize::try_from(frames), next.checked_add(1)) else { return false };
@@ -96,7 +101,7 @@ fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
                     result = follow.until.to_bits();
                     flags |= FOLLOW;
                     if follow.starting { flags |= NOTIFY; }
-                    header[24..28].copy_from_slice(&(frames as u32).to_le_bytes());
+                    filled = frames as u32;
                     *pending = Some(Pending::Follow(follow));
                 }
             }
@@ -139,6 +144,7 @@ fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     header[0..8].copy_from_slice(&flags.to_le_bytes());
     header[8..16].copy_from_slice(&result.to_le_bytes());
     header[16..24].copy_from_slice(&(effects.retired as u64).to_le_bytes());
+    header[24..28].copy_from_slice(&filled.to_le_bytes());
     header[28..32].copy_from_slice(&(effects.spans as u32).to_le_bytes());
     true
 }
@@ -148,4 +154,42 @@ loom_bridge::border! {
 }
 loom_bridge::border! {
     fill telegram_sound_queue_step = step;
+}
+
+#[test]
+fn swift_play_pause_seek_device_change_and_stall() {
+    let mut port = Port { queue: Queue::new(1000).unwrap(), next: 0, pending: None };
+    let mut output = [0xff; HEADER + SPAN];
+    let mut send = |op: u64, a: u64, b: f64, c: f64, d: f64| {
+        let input = [op, a, b.to_bits(), c.to_bits(), d.to_bits()].map(u64::to_le_bytes);
+        assert!(plan(&mut port, input.as_flattened(), &mut output));
+        std::array::from_fn(|i| u64::from_le_bytes(output[i * WORD..][..WORD].try_into().unwrap()))
+    };
+    let one = 1f64.to_bits();
+    let held = OPEN | ROOM | ALIGNS;
+    let playing = OPEN | ROOM | DRIVING;
+    let start = held | FOLLOW | NOTIFY;
+    let four = (1u64 << 32) | 4;
+    assert_eq!(send(6, 0, 0., 0., 0.)[0], held);
+    assert_eq!(send(0, 8, 0., 0., 0.)[0], held | ACCEPTED);
+    assert_eq!(send(1, 4, 0., 1., 0.), [start, 0.004f64.to_bits(), 0, four, 0, 0, 0, 4]);
+    assert_eq!(send(2, 0, 0., 0., 0.)[1], 0);
+    assert_eq!(send(7, 0, 0., 0., 0.)[0], held);
+    assert_eq!(send(1, 4, 0.004, 0., 0.004)[3], 0);
+    send(6, 0.004f64.to_bits(), 0., 0., 0.);
+    assert_eq!(send(1, 4, 0.004, 1., 0.004), [start, 0.008f64.to_bits(), 1, four, 0, 4, 0, 4]);
+    assert_eq!(send(2, 0.004f64.to_bits(), 0., 0., 0.)[1], 0.004f64.to_bits());
+    assert_eq!(send(5, one, 0.004, 0., 0.)[0], held | HOLD_CLOCK);
+    send(8, 0, 0., 0., 0.);
+    send(6, 0.004f64.to_bits(), 0., 0., 0.);
+    send(0, 8, 2., 0., 0.);
+    assert_eq!(send(1, 4, 0.004, 1., 2.), [start, 2.004f64.to_bits(), 0, four, 1, 0, 0, 4]);
+    assert_eq!(send(2, 2f64.to_bits(), 0., 0., 0.)[1], 2f64.to_bits());
+    send(8, 0, 0., 0., 0.);
+    send(6, 0.008f64.to_bits(), 0., 0., 0.);
+    assert_eq!(send(1, 4, 0.008, 1., 2.004), [start, 2.008f64.to_bits(), 1, four, 1, 4, 0, 4]);
+    assert_eq!(send(2, 2.004f64.to_bits(), 0., 0., 0.)[1], 2.004f64.to_bits());
+    assert_eq!(&send(1, 4, 0.012, 1., 0.)[..4], &[playing | ALIGNS | NOTIFY, 0, 0, 0]);
+    assert_eq!(send(3, 0.4f64.to_bits(), 1., 0., 0.)[0], held | RELEASE_CLOCK | NOTIFY | DROP_AT_CLOCK);
+    assert_eq!(send(4, 2.008f64.to_bits(), 0., 0., 0.)[0], held);
 }
