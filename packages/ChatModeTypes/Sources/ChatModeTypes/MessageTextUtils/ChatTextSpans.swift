@@ -574,18 +574,15 @@ public struct ChatTextSpans {
     }
 }
 
-
 struct ChatBoldPlan {
-    struct Piece {
-        let source: Range<Int>, range: Range<Int>, bold: Bool
-    }
+    typealias Piece = (source: Range<Int>, range: Range<Int>, bold: Bool)
     let plain: String, pieces: [Piece], targets: [(Int, Range<Int>)]
 
     init(_ text: String, targets: [NSRange] = []) {
         let length = text.utf16.count
         if !text.utf8.contains(42) {
             plain = text
-            pieces = [Piece(source: 0 ..< length, range: 0 ..< length, bold: false)]
+            pieces = [(source: 0 ..< length, range: 0 ..< length, bold: false)]
             self.targets = targets.enumerated().compactMap { $0.element.length > 0 ? ($0.offset, $0.element.location ..< NSMaxRange($0.element)) : nil }
             return
         }
@@ -598,7 +595,7 @@ struct ChatBoldPlan {
         let source = text as NSString
         pieces = (0 ..< Int(output[0])).map { i in
             let at = 2 + 4 * i, start = Int(output[at]), range = Int(output[at + 1]) ..< Int(output[at + 2])
-            return Piece(source: start ..< (start + range.count), range: range, bold: output[at + 3] != 0)
+            return (source: start ..< (start + range.count), range: range, bold: output[at + 3] != 0)
         }
         plain = pieces.map { source.substring(with: NSRange($0.source)) }.joined()
         let offset = 2 + 4 * pieces.count

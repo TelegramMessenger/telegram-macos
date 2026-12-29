@@ -111,9 +111,8 @@ public final class ChatTextComposer {
         var kept: [Cell] = []
         kept.reserveCapacity(plan.plain.utf16.count)
         for piece in plan.pieces {
-            if piece.bold {
-                kept.append(contentsOf: cells[piece.source].map { var cell = $0; cell.font = font; return cell })
-            } else { kept.append(contentsOf: cells[piece.source]) }
+            kept.append(contentsOf: cells[piece.source])
+            if piece.bold { for index in piece.range { kept[index].font = font } }
         }
         storage.setString(plan.plain)
         cells = kept
@@ -134,10 +133,7 @@ public final class ChatTextComposer {
             let file = associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
             let item = InlineStickerItem(source: .attribute(.init(fileId: fileId, file: file, emoji: storage.substring(with: range))))
             let replacement = ChatTextComposer.sticker(item, color: cell.color, font: cell.font)
-            if let link = cell.link {
-                replacement.linkValues = [linkValues[link]]
-                for index in replacement.cells.indices { replacement.cells[index].link = 0 }
-            }
+            if let link = cell.link { replacement.add(link: linkValues[link], for: replacement.range, color: nil) }
             replaceCharacters(in: range, with: replacement)
         }
     }
@@ -152,13 +148,9 @@ public final class ChatTextComposer {
             var start = index
             while start > 0, cells[start - 1].sticker == sticker { start -= 1 }
             if let text = replacement(stickers[sticker]) {
-                var cell = cells[start]
-                cell.sticker = nil
+                let cell = cells[start]
                 let piece = ChatTextComposer(text, color: cell.color, font: cell.font)
-                if let link = cell.link {
-                    piece.linkValues = [linkValues[link]]
-                    for position in piece.cells.indices { piece.cells[position].link = 0 }
-                }
+                if let link = cell.link { piece.add(link: linkValues[link], for: piece.range, color: nil) }
                 replaceCharacters(in: NSRange(location: start, length: index - start + 1), with: piece)
             }
             index = start - 1
@@ -168,13 +160,9 @@ public final class ChatTextComposer {
     public func appendMarkdown(_ template: String, values: LoomMarkdownTemplate, body: (font: LoomFont, color: PlatformColor),
                                link: (font: LoomFont, color: PlatformColor), linkValue: () -> Any) {
         LoomMarkdown.forEachLinkRun(template, keepUnmatchedBrackets: false) { text, target in
-            let piece = values.substituted(text)
-            if target == nil {
-                append(string: piece, color: body.color, font: body.font)
-            } else {
-                let range = append(string: piece, color: link.color, font: link.font)
-                add(link: linkValue(), for: range, color: link.color)
-            }
+            let style = target == nil ? body : link
+            let range = append(string: values.substituted(text), color: style.color, font: style.font)
+            if target != nil { add(link: linkValue(), for: range, color: nil) }
         }
     }
 
@@ -189,10 +177,7 @@ public final class ChatTextComposer {
             let replaced = values.substituted(text)
             if cell.sticker == nil, replaced != text {
                 let piece = ChatTextComposer(replaced, color: cell.color, font: cell.font)
-                if let link = cell.link {
-                    piece.linkValues = [linkValues[link]]
-                    for position in piece.cells.indices { piece.cells[position].link = 0 }
-                }
+                if let link = cell.link { piece.add(link: linkValues[link], for: piece.range, color: nil) }
                 replaceCharacters(in: range, with: piece)
             }
             end = start
