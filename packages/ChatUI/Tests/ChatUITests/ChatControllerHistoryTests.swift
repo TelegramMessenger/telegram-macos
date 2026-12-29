@@ -705,6 +705,23 @@ extension ChatHistoryMediaModeTests {
         XCTAssertFalse(chat.isPinned)
     }
 
+    #if !os(macOS)
+    func testTheHomeKeyGoesToTheFirstMessageOnlyWhileTheFieldIsEmpty() throws {
+        let chat = try openAnna()
+        XCTAssertFalse(chat.shown.contains(1))
+        chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "draft")) }
+        chat.window.sendEvent(UITestBootstrap.key(115, [], characters: "", in: chat.window))
+        chat.settle()
+        XCTAssertTrue(chat.isPinned)
+        chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState()) }
+        chat.window.sendEvent(UITestBootstrap.key(115, [], characters: "", in: chat.window))
+        XCTAssertTrue(chat.reach { chat.shown.contains(1) })
+        chat.settle()
+        XCTAssertEqual(chat.shown.min(), 1)
+        XCTAssertEqual(chat.scroll.scrollOffset.y, 0, accuracy: 0.5)
+    }
+    #endif
+
     func testTheReaderScrollsAwayFromAMovingChat() throws {
         let chat = try openAnna(45)
         let turns: [(OpenChat) -> Void] = [
