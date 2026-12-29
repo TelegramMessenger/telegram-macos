@@ -1,6 +1,5 @@
 import XCTest
 import Foundation
-import Postbox
 import TelegramCore
 @testable import ChatUI
 
@@ -12,7 +11,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
     }
 
     private func poll(openAnswers: Bool = true, revotingDisabled: Bool = false, isClosed: Bool = false, hideResults: Bool = false, kind: TelegramMediaPollKind = .poll(multipleAnswers: false), selected: [Int] = [], optionCount: Int = 2) -> TelegramMediaPoll {
-        TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .public, kind: kind, text: "Q", textEntities: [],
+        TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .public, kind: kind, text: "Q", textEntities: [],
                           options: (0 ..< optionCount).map { i in TelegramMediaPollOption(text: "O\(i)", entities: [], opaqueIdentifier: Data([UInt8(i)]), date: nil, addedBy: nil) },
                           correctAnswers: nil, results: results(selected: selected, optionCount: optionCount), isClosed: isClosed, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0, openAnswers: openAnswers, revotingDisabled: revotingDisabled, hideResultsUntilClose: hideResults)
     }

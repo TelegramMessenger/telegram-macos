@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 @testable import ChatCore
@@ -7,7 +6,7 @@ import SwiftSignalKit
 
 final class ChatPresentationPublisherTests: XCTestCase {
     private func initial() -> ChatPresentationInterfaceState {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
         return ChatPresentationInterfaceState(chatLocation: .peer(peerId), chatMode: .history)
     }
 

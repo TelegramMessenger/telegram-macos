@@ -1,14 +1,13 @@
 import XCTest
-import Postbox
 import TelegramCore
 import ChatHistoryModel
 
 final class ChatForwardOptionsResetTests: XCTestCase {
-    private let source = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3))
+    private let source = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3))
 
     private func forwarding(hideNames: Bool, hideCaptions: Bool) -> ChatInterfaceState {
         return ChatInterfaceState()
-            .withUpdatedForwardMessageIds([MessageId(peerId: source, namespace: Namespaces.Message.Cloud, id: 1)])
+            .withUpdatedForwardMessageIds([EngineMessage.Id(peerId: source, namespace: Namespaces.Message.Cloud, id: 1)])
             .withUpdatedHideSendersName(hideNames, saveTempValue: false)
             .withUpdatedHideCaption(hideCaptions)
     }

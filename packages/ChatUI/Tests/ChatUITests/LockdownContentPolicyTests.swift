@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import TelegramMedia
 
@@ -35,11 +34,11 @@ final class LockdownContentPolicyTests: XCTestCase {
     }
 
     func testRevealAndContactUpdatesBumpTheGeneration() {
-        let account = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(900001))
+        let account = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(900001))
         let before = LockdownContentPolicy.generation
-        LockdownContentPolicy.update(account: account, contacts: [PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(900002))])
+        LockdownContentPolicy.update(account: account, contacts: [EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(900002))])
         XCTAssertNotEqual(LockdownContentPolicy.generation, before)
-        let message = MessageId(peerId: account, namespace: Namespaces.Message.Cloud, id: Int32.random(in: 1 ..< Int32.max))
+        let message = EngineMessage.Id(peerId: account, namespace: Namespaces.Message.Cloud, id: Int32.random(in: 1 ..< Int32.max))
         XCTAssertFalse(LockdownContentPolicy.isRevealed(message))
         let afterUpdate = LockdownContentPolicy.generation
         LockdownContentPolicy.reveal(message)
