@@ -522,3 +522,6 @@ component DragPreview(image, width, height, inset, ink) {
             .shadow(color: ink, radius: 5, x: 0, y: 2, opacity: 0.25, path: false)
     }.padding(inset)
 }
+component BoxPage(sections: [PageSection], ready = true) {
+    FormPage(sections: sections, ready: ready) { slot row(r) { slot row(r) { } } }
+}
