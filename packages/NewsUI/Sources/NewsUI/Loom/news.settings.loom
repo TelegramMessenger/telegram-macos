@@ -17,10 +17,14 @@ state interests = nil from newsSettings.interests()
 state startedInterests = false
 state interestAttemptsExhausted = false
 state picked = nil
+state saving = nil
 state mode = -1 from newsSettings.view()
 state hiddenRequest = ["query": "", "offset": "", "attempt": 0]
 state hiddenPage = nil from newsSettings.hiddenChannels(hiddenRequest)
 
+func archiveExcluded() = saving.key == "archive" ? saving.value : settings.excludeArchive
+func folderIds() = saving.key == "folders" ? saving.value : settings.filterIds
+func translation() = saving.key == "translation" ? saving.value : settings
 func languages() = newsSettings.languages()
 func interestsFailed() = interests == nil ? interestAttemptsExhausted : interests.failed == true
 func chosenInterests() = interestsFailed() ? [] : newsSettingsChosenItems(interests, picked)
@@ -51,10 +55,10 @@ on primary() {
 
 on toggle(id) {
     if id == "archive" {
-        try { await newsSettings.setArchive(settings.excludeArchive) } catch err { emit("refused", err) }
+        emit("save", "archive", !archiveExcluded())
     } else if id == "translate" {
-        if newsSettingsTranslating(settings) {
-            try { await newsSettings.setTranslation(nil, newsSettingsExceptions(settings)) } catch err { emit("refused", err) }
+        if newsSettingsTranslating(translation()) {
+            emit("save", "translation", ["translateTo": nil, "doNotTranslate": newsSettingsExceptions(translation())])
         } else {
             emit("translateTo", [newsSettings.defaultLanguage()])
         }
@@ -62,12 +66,13 @@ on toggle(id) {
 }
 
 on select(id) {
+    if saving != nil { return }
     if id == "folders" {
-        ui.push("news.settings.folders", ["folders": folders, "selected": settings.filterIds], "folders")
+        ui.push("news.settings.folders", ["folders": folders, "selected": folderIds()], "folders")
     } else if id == "translateTo" {
-        ui.push("news.settings.language", ["selected": [newsSettingsLanguage(settings)], "multiple": false, "excluded": []], "translateTo")
+        ui.push("news.settings.language", ["selected": [newsSettingsLanguage(translation())], "multiple": false, "excluded": []], "translateTo")
     } else if id == "doNotTranslate" {
-        ui.push("news.settings.language", ["selected": newsSettingsExceptions(settings), "multiple": true, "excluded": [newsSettingsLanguage(settings)]], "doNotTranslate")
+        ui.push("news.settings.language", ["selected": newsSettingsExceptions(translation()), "multiple": true, "excluded": [newsSettingsLanguage(translation())]], "doNotTranslate")
     }
 }
 
@@ -86,17 +91,28 @@ on open(id) {
 }
 
 on folders(ids) {
-    try { await newsSettings.setFolders(ids) } catch err { emit("refused", err) }
+    emit("save", "folders", ids)
 }
 
 on translateTo(codes) {
     if count(codes) > 0 {
-        try { await newsSettings.setTranslation(codes[0], filter(newsSettingsExceptions(settings), c => c != codes[0])) } catch err { emit("refused", err) }
+        emit("save", "translation", ["translateTo": codes[0], "doNotTranslate": filter(newsSettingsExceptions(translation()), c => c != codes[0])])
     }
 }
 
 on doNotTranslate(codes) {
-    try { await newsSettings.setTranslation(newsSettingsLanguage(settings), codes) } catch err { emit("refused", err) }
+    emit("save", "translation", ["translateTo": newsSettingsLanguage(translation()), "doNotTranslate": codes])
+}
+
+on save(key, value) {
+    if saving != nil { return }
+    saving = ["key": key, "value": value]
+    try {
+        if key == "archive" { await newsSettings.setArchive(!value) }
+        else if key == "folders" { await newsSettings.setFolders(value) }
+        else { await newsSettings.setTranslation(value.translateTo, value.doNotTranslate) }
+    } catch err { emit("refused", err) }
+    saving = nil
 }
 
 on refused(err) {
@@ -105,12 +121,12 @@ on refused(err) {
 
 FormPage(sections: [
     ["gap": sectionGap, "header": l10n("News.Settings.AddedHeader"), "footer": l10n("News.Settings.AddedFooter"), "rows": [
-        ["kind": "switch", "id": "archive", "title": l10n("News.Settings.IncludeArchived"), "on": !settings.excludeArchive, "controlled": true],
-        ["kind": "selector", "id": "folders", "title": l10n("News.Settings.Folders"), "value": newsSettingsFoldersValue(settings, folders)]]],
+        ["kind": "switch", "id": "archive", "title": l10n("News.Settings.IncludeArchived"), "on": !archiveExcluded(), "controlled": true, "pending": saving.key == "archive"],
+        ["kind": "selector", "id": "folders", "title": l10n("News.Settings.Folders"), "value": newsSettingsFoldersValue(["filterIds": folderIds()], folders), "pending": saving.key == "folders"]]],
     ["header": l10n("News.Settings.TranslationHeader"), "footer": l10n("News.Settings.TranslationFooter"), "rows": [
-        ["kind": "switch", "id": "translate", "title": l10n("News.Settings.Translate"), "on": newsSettingsTranslating(settings), "controlled": true],
-        ["kind": "selector", "id": "translateTo", "title": l10n("News.Settings.TranslateTo"), "value": newsSettingsLanguageTitle(languages(), newsSettingsLanguage(settings)), "hidden": !newsSettingsTranslating(settings)],
-        ["kind": "selector", "id": "doNotTranslate", "title": l10n("News.Settings.DoNotTranslate"), "value": newsSettingsExceptionsValue(settings, languages()), "hidden": !newsSettingsTranslating(settings)]]],
+        ["kind": "switch", "id": "translate", "title": l10n("News.Settings.Translate"), "on": newsSettingsTranslating(translation()), "controlled": true, "pending": saving.key == "translation"],
+        ["kind": "selector", "id": "translateTo", "title": l10n("News.Settings.TranslateTo"), "value": newsSettingsLanguageTitle(languages(), newsSettingsLanguage(translation())), "hidden": !newsSettingsTranslating(translation())],
+        ["kind": "selector", "id": "doNotTranslate", "title": l10n("News.Settings.DoNotTranslate"), "value": newsSettingsExceptionsValue(translation(), languages()), "hidden": !newsSettingsTranslating(translation())]]],
     ["footer": l10n("News.Settings.HiddenFooter"), "rows": [
         ["kind": "link", "id": "hidden", "title": l10n("News.Settings.HiddenChannels"), "value": hiddenPage == nil || hiddenPage.count == 0 ? "" : "\(hiddenPage.count)"]]],
     ["header": l10n("News.Settings.InterestsHeader"), "footer": l10n("News.Settings.InterestsFooter"), "rows": [

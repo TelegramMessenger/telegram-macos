@@ -102,3 +102,40 @@ test "a refused choice is said" {
     handle("doNotTranslate", args: [["it"]])
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 3)
 }
+
+test "one choice is saved at a time" {
+    scenario("slow")
+    set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "translateTo": nil, "doNotTranslate": []])
+    tap("archive")
+    advance(400)
+    tap("archive")
+    tap("translate")
+    tap("folders")
+    expectCall("newsSettings.setArchive", args: [false], count: 1)
+    expectCall("newsSettings.setTranslation", count: 0)
+    expectCall("ui.push", count: 0)
+    advance(700)
+    tap("translate")
+    expectCall("newsSettings.setTranslation", args: ["en", []], count: 1)
+}
+
+test "translation is shown as on at once and goes back when it is refused" {
+    scenario("slowRefused")
+    set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "translateTo": nil, "doNotTranslate": []])
+    tap("translate")
+    expect(element("translateTo").exists)
+    advance(1100)
+    expect(!element("translateTo").exists)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "a picked language is shown while it is being saved" {
+    scenario("slow")
+    set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "translateTo": "en", "doNotTranslate": []])
+    handle("translateTo", args: [["de"]])
+    advance(400)
+    expect(contains(element("translateTo").text, "German"))
+    tap("doNotTranslate")
+    expectCall("ui.push", count: 0)
+    expectCall("newsSettings.setTranslation", args: ["de", []], count: 1)
+}

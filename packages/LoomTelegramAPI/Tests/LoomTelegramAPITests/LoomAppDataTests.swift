@@ -1331,8 +1331,8 @@ final class LoomAppDataTests: XCTestCase {
             for op in operations {
                 let signature = op.signature
                 if signature.parameters.isEmpty { XCTAssertNotNil(decode(op, []), op.rawValue) }
-                let samples: [Value] = ["1", 1, true, .list([]), .record([:])]
-                let valid = signature.parameters.map { samples.first(where: $0.accepts) ?? .null }
+                let valid = signature.parameters.map { ["1", 1, true, .list([]), .record([:])].first(where: $0.accepts) ?? .null }
+                XCTAssertLessThanOrEqual(signature.minimum + signature.defaults.count, signature.parameters.count, op.rawValue)
                 XCTAssertTrue(signature.accepts(valid), op.rawValue)
                 for count in 0..<signature.minimum { XCTAssertNil(decode(op, Array(valid.prefix(count))), op.rawValue) }
                 for (i, type) in signature.parameters.enumerated() where !type.accepts(.spans(.init(plain: "bad"))) {

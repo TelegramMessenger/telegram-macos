@@ -24,3 +24,15 @@ test "A muted chat has a gray badge, also when it is only marked as unread" {
     expect(unreadBadge(["unread": 1234, "markedUnread": false, "muted": true]) == ["text": "1234", "state": "muted"])
     expect(unreadBadge(["unread": 0, "markedUnread": true, "muted": false]) == ["text": " ", "state": "unread"])
 }
+
+test "Show as One Chat asks once while the answer is awaited" {
+    scenario("slow")
+    set(communityId: "9", community: ["title": "Community", "admin": true, "collapsed": false, "chats": []])
+    tap("collapse")
+    advance(400)
+    tap("collapse")
+    expectCall("community.setCollapsed", args: ["9", true], count: 1)
+    advance(700)
+    tap("collapse")
+    expectCall("community.setCollapsed", args: ["9", true], count: 2)
+}
