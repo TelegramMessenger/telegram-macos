@@ -1,5 +1,6 @@
 import AppKit
 @testable import LoomUI
+import TelegramCore
 import XCTest
 @testable import ChatListUI
 
