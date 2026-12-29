@@ -17,10 +17,7 @@ final class DesktopAudioTests: XCTestCase {
             return true
         }
 
-        func run(_ source: PlatformPCMSource) -> Bool {
-            calls.append("run")
-            return runs && isLive
-        }
+        func run(_ source: PlatformPCMSource) -> Bool { calls.append("run"); return runs && isLive }
 
         func fill(from source: PlatformPCMSource) {
             var bytes = [UInt8](repeating: 0, count: 4)
@@ -31,10 +28,7 @@ final class DesktopAudioTests: XCTestCase {
         func interrupt() { calls.append("interrupt") }
         func pause() { calls.append("pause") }
 
-        func reset(_ reposition: () -> Void) {
-            calls.append("flush")
-            reposition()
-        }
+        func reset(_ reposition: () -> Void) { calls.append("flush"); reposition() }
 
         func setSpeed(_ speed: Double) { calls.append("speed \(speed)") }
         func setVolume(_ gain: Float) { calls.append("gain \(gain)") }
@@ -48,10 +42,7 @@ final class DesktopAudioTests: XCTestCase {
 
     private final class Source: PlatformPCMSource {
         var inside: (() -> Void)?
-        func render(into bytes: inout [UInt8], count: Int) -> Int {
-            inside?()
-            return count
-        }
+        func render(into bytes: inout [UInt8], count: Int) -> Int { inside?(); return count }
     }
 
     private let device = Device()
@@ -222,110 +213,25 @@ final class DesktopAudioTests: XCTestCase {
     }
 
     func testConcurrentStartsOpenTheDeviceOnceAndNotifyOnce() throws {
-        final class BlockingDevice: DesktopSoundDevice {
-            private let lock = NSLock()
-            private let entered = DispatchSemaphore(value: 0)
-            private let release = DispatchSemaphore(value: 0)
-            private(set) var openCount = 0
-            private(set) var openStreams = 0
-
-            var isLive: Bool { true }
-
-            func waitUntilEntered() -> Bool {
-                entered.wait(timeout: .now() + 5) == .success
-            }
-
-            func allowReturn() {
-                release.signal()
-            }
-
-            func open(_ wants: @escaping () -> Bool) -> Bool {
-                let isFirst: Bool = lock.withLock {
-                    openCount += 1
-                    openStreams += 1
-                    return openCount == 1
-                }
-                if isFirst {
-                    entered.signal()
-                    _ = release.wait(timeout: .now() + 5)
-                }
-                return true
-            }
-
-            func run(_ source: PlatformPCMSource) -> Bool { true }
-            func fill(from source: PlatformPCMSource) {}
-            func interrupt() {}
-            func pause() {}
-            func reset(_ reposition: () -> Void) { reposition() }
-            func setSpeed(_ speed: Double) {}
-            func setVolume(_ gain: Float) {}
-
-            func close() {
-                lock.withLock {
-                    if openStreams > 0 { openStreams -= 1 }
-                }
-            }
-        }
-
-        final class StartResults {
-            private let lock = NSLock()
-            private var values: [Bool] = []
-
-            func append(_ value: Bool) {
-                lock.withLock { values.append(value) }
-            }
-
-            func all() -> [Bool] {
-                lock.withLock { values }
-            }
-        }
-
-        let watchLock = NSLock()
-        var allowWatch = false
-        var watchCalls = 0
-        let audio = Audio(watch: { _ in
-            watchLock.withLock {
-                guard allowWatch else { return nil }
-                watchCalls += 1
-                return PlatformBlockObservation {}
-            }
-        })
-        let blocking = BlockingDevice()
-        audio.next = blocking
+        let audio = audio()
         let watching = audio.observeDefaultOutput {}
-        watchLock.withLock { allowWatch = true }
         let output = try output(audio)
-
-        let group = DispatchGroup()
-        let secondStarting = DispatchSemaphore(value: 0)
-        let results = StartResults()
-
-        group.enter()
-        DispatchQueue.global(qos: .userInitiated).async {
-            results.append(output.start())
-            group.leave()
+        let started = DispatchSemaphore(value: 0), finished = DispatchGroup()
+        device.duringOpen = { [device] in
+            device.duringOpen = nil
+            DispatchQueue.global().async(group: finished) {
+                started.signal()
+                XCTAssertTrue(output.start())
+            }
+            XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
+            XCTAssertEqual(finished.wait(timeout: .now() + 0.05), .timedOut)
         }
-
-        XCTAssertTrue(blocking.waitUntilEntered())
-
-        group.enter()
-        DispatchQueue.global(qos: .userInitiated).async {
-            secondStarting.signal()
-            results.append(output.start())
-            group.leave()
-        }
-
-        XCTAssertEqual(secondStarting.wait(timeout: .now() + 5), .success)
-        Thread.sleep(forTimeInterval: 0.05)
-        blocking.allowReturn()
-
-        XCTAssertEqual(group.wait(timeout: .now() + 5), .success)
-        XCTAssertEqual(results.all(), [true, true])
-        XCTAssertEqual(blocking.openCount, 1)
-        XCTAssertEqual(watchLock.withLock { watchCalls }, 1)
-
+        XCTAssertTrue(output.start())
+        XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(connections.count, 2)
+        XCTAssertEqual(ended, 1)
         output.close()
-        XCTAssertEqual(blocking.openStreams, 0)
+        XCTAssertEqual(device.calls, ["open", "speed 1.5", "gain 0.5", "run", "interrupt", "close"])
         watching?.cancel()
     }
 }
