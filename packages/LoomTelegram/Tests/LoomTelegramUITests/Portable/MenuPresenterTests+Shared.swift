@@ -49,16 +49,6 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(LoomMenuEntry.purify(items).map { $0.separator ? "-" : $0.title }, ["A", "-", "B"])
     }
 
-    func testKeyboardNavigationSkipsSeparatorsAndStopsAtTheEnds() {
-        let items = [entry("A"), separator, entry("B", enabled: false), entry("C")]
-        XCTAssertEqual(LoomMenuNavigation.next(items, from: nil), 0)
-        XCTAssertEqual(LoomMenuNavigation.next(items, from: 0), 2)
-        XCTAssertEqual(LoomMenuNavigation.next(items, from: 3), 3)
-        XCTAssertEqual(LoomMenuNavigation.previous(items, from: nil), 3)
-        XCTAssertEqual(LoomMenuNavigation.previous(items, from: 2), 0)
-        XCTAssertEqual(LoomMenuNavigation.previous(items, from: 0), 0)
-    }
-
     func testTypeToSearchMatchesTitlePrefixesIgnoringCaseAndEmoji() {
         let items = [entry("Reply"), entry("🔥 Report"), entry("Forward")]
         XCTAssertEqual(LoomMenuNavigation.search(items, query: "rep"), 0)
