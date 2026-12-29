@@ -238,7 +238,7 @@ public final class Reactions {
                 _ = _interactiveStatus.swap(.init(fileId: file.fileId.id, rect: fromRect))
             }
         }
-        _ = updateSomeSettingsInteractively(postbox: self.engine.account.postbox, { current in
+        _ = updateSomeSettingsInteractively(engine: self.engine, { current in
             var current = current
             current.focusIntentStatusFallback = nil
             current.focusIntentStatusEnabled = false

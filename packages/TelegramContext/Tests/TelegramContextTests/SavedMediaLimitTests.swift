@@ -35,6 +35,40 @@ final class SavedMediaLimitTests: XCTestCase {
         for (key, entry) in other { XCTAssertEqual(try read(key), try XCTUnwrap(entry)) }
     }
 
+    func testASettingOfAnAccountStartsWithItsDefaultAndKeepsEveryOther() throws {
+        let keys = ApplicationSpecificPreferencesKeys.self
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
+        let read = { (key: ValueBoxKey) in try self.value(engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key))) }
+        func check<Setting: Codable>(_ key: ValueBoxKey, _ initial: Setting, _ first: @escaping (Setting) -> Setting, _ second: @escaping (Setting) -> Setting, _ update: (@escaping (Setting) -> Setting) -> Signal<Void, NoError>) throws -> () throws -> Void {
+            XCTAssertNil(try read(key))
+            for (change, expected) in [({ $0 }, initial), (first, first(initial)), (second, second(first(initial)))] as [((Setting) -> Setting, Setting)] {
+                XCTAssertEqual(try value(update(change) |> map { 1 } |> reduceLeft(value: 0, f: +)), 1)
+                XCTAssertEqual(try read(key), EnginePreferencesEntry(expected))
+            }
+            XCTAssertNotEqual(try read(key), EnginePreferencesEntry(second(initial)))
+            return { XCTAssertEqual(try read(key), EnginePreferencesEntry(second(first(initial)))) }
+        }
+        let kept = [
+            try check(keys.instantViewAppearance, InstantViewAppearance.defaultSettings, { $0.with(\.fontSerif, true) }, { $0 }) { updateInstantViewAppearanceSettingsInteractively(engine: engine, $0) },
+            try check(keys.someSettings, SomeAccountSettings.defaultSettings, { var settings = $0; settings.appVersion = "12"; return settings }, { var settings = $0; settings.focusIntentStatusEnabled = true; return settings }) { updateSomeSettingsInteractively(engine: engine, $0) },
+        ]
+        try kept.forEach { try $0() }
+        XCTAssertTrue(try value(ivAppearance(engine: engine)).fontSerif)
+    }
+
+    func testARecentEmojiKeepsTheOtherPartsOfTheEntry() throws {
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
+        let files = [EngineMedia.Id(namespace: 0, id: 1), EngineMedia.Id(namespace: 0, id: 2)]
+        let first = RecentUsedEmoji.defaultSettings.removingEmoji("👍").removingEmoji("😂").emojies
+        let skin = EmojiSkinModifier(emoji: "👋", modifier: "🏽")
+        for update in [saveAnimatedUsedEmoji(files, engine: engine), modifySkinEmoji(skin.emoji, modifier: skin.modifier, recentEmoji: nil, engine: engine), saveUsedEmoji(["👍"], engine: engine),
+                       removeUsedEmoji("😂", engine: engine), removeAnimatedUsedEmoji(files[0], engine: engine)] { try value(update) }
+        let stored = try value(recentUsedEmoji(engine: engine))
+        XCTAssertEqual(stored.animated, [files[1]])
+        XCTAssertEqual(stored.skinModifiers, [skin])
+        XCTAssertEqual(stored.emojies.prefix(9), EnginePreferencesEntry(RecentUsedEmoji(emojies: ["👍"] + first, animated: [], skinModifiers: []))?.get(RecentUsedEmoji.self)?.emojies.prefix(9))
+    }
+
     func testAGifIsSavedAtTheLimitAndTheOldestLeaves() throws {
         let postbox = try OfflineAccount.database(at: root.path)
         let open = PremiumLimitConfig(appConfiguration: AppConfiguration(data: .dictionary(["premium_purchase_blocked": .bool(false)]), hash: 0))
