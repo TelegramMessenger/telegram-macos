@@ -88,7 +88,6 @@
  "packages/TelegramCoreBackend": 17,
  "packages/TelegramCoreBackend:tests": 7,
  "packages/TelegramHelpers": 3,
- "packages/TelegramHelpers:tests": 1,
  "packages/TelegramHost": 11,
  "packages/TelegramHost:tests": 22,
  "packages/TelegramMedia": 27,
