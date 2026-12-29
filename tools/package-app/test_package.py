@@ -1797,6 +1797,27 @@ int main(int argc, char **argv) {
             package.list_files(self.output)
         self.assertFalse((self.output / package.FILES).exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
+    def test_interrupted_manifest_write_keeps_the_previous_file_and_can_retry(self):
+        entry = self.installed()
+        manifest = self.output / package.FILES
+        original = manifest.read_bytes()
+
+        def interrupted(path, text, *args, **kwargs):
+            with path.open("w", encoding=kwargs.get("encoding")) as file:
+                file.write(text[:8])
+            raise OSError("disk full")
+
+        with patch.object(Path, "write_text", interrupted), self.assertRaisesRegex(OSError, "disk full"):
+            package.list_files(self.output)
+
+        self.assertEqual(manifest.read_bytes(), original)
+        self.assertEqual(list(self.output.glob(f".{package.FILES}.*")), [])
+        package.list_files(self.output)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists() or entry.exists())
+
     def script(self, name, *arguments):
         return subprocess.run(["sh", str(self.output / name), *arguments], env=os.environ | {"XDG_DATA_HOME": str(self.root / "data"), "XDG_CONFIG_HOME": str(self.root / "config")}, capture_output=True, text=True)
 

@@ -567,7 +567,16 @@ def list_files(output):
     names = [path.relative_to(output).as_posix() + ("/" if path.is_dir() else "") for path in sorted(output.rglob("*"), reverse=True)]
     if any("\n" in name for name in names):
         sys.exit("a package file name contains a line break, which uninstall cannot represent")
-    (output / FILES).write_text("\n".join([*names, FILES, ""]))
+    manifest = output / FILES
+    fd, temporary = tempfile.mkstemp(prefix=f".{FILES}.", dir=output)
+    os.close(fd)
+    temporary = Path(temporary)
+    try:
+        temporary.write_text("\n".join([*names, FILES, ""]))
+        temporary.chmod(0o644)
+        temporary.replace(manifest)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def load(script):
