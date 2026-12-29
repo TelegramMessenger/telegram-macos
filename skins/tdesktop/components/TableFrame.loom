@@ -1,0 +1,3 @@
+component TableFrame(hairline = 1) {
+    ZStack(alignment: .topLeading) { content }.background(.card).cornerRadius(6).border("#E0E0E0|#313C49", hairline).clip()
+}
