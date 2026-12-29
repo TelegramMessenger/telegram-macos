@@ -36,6 +36,7 @@ public struct EditImageCanvasStickerAnimation: Equatable, Codable {
 
     public let kind: Kind
     public let path: String
+    var contents: Data? { MediaBoxContent.read(path: path) }
     private let restoredFile: RestoredFile?
 
     public init(kind: Kind, path: String) {
@@ -59,7 +60,7 @@ public struct EditImageCanvasStickerAnimation: Equatable, Codable {
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(kind, forKey: .kind)
-        guard let data = MediaBoxContent.read(path: path) else { throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: path]) }
+        guard let data = contents else { throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: path]) }
         try values.encode(data, forKey: .data)
     }
 
@@ -75,7 +76,7 @@ final class EditImageCanvasStickerFrameSource {
     init?(animation: EditImageCanvasStickerAnimation, size: CGSize) {
         switch animation.kind {
         case .lottie:
-            guard let data = MediaBoxContent.read(path: animation.path) else { return nil }
+            guard let data = animation.contents else { return nil }
             let lottie = LottieAnimation(compressed: data, key: .init(key: .bundle("edit_canvas_\(animation.path)"), size: size, backingScale: 1), type: .lottie, cachePurpose: .none)
             guard let container = lottie.initialize(), container.endFrame > container.startFrame, container.mainFps > 0 else { return nil }
             let startFrame = container.startFrame, endFrame = container.endFrame, fps = Double(container.mainFps)

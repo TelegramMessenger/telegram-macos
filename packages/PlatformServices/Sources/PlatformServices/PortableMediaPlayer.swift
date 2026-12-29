@@ -83,8 +83,8 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     private var item: Item?
     private var stop: PlatformObservation?
     private var tickers: [Ticker] = []
-    private var endHandlers: [(id: UUID, handler: () -> Void)] = []
-    private var playbackHandlers: [(id: UUID, handler: (PlatformPlaybackStatus) -> Void)] = []
+    private let ends = PlatformObserverRegistry<() -> Void>()
+    private let playbacks = PlatformObserverRegistry<(PlatformPlaybackStatus) -> Void>()
     private var reportedPlayback = PlatformPlaybackStatus.paused
     public private(set) var isPlaying = false
 
@@ -218,17 +218,8 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         }
     }
 
-    public func observeDidPlayToEnd(_ handler: @escaping () -> Void) -> PlatformObservation {
-        let id = UUID()
-        endHandlers.append((id, handler))
-        return PlatformBlockObservation { [weak self] in self?.endHandlers.removeAll { $0.id == id } }
-    }
-
-    public func observePlayback(_ handler: @escaping (PlatformPlaybackStatus) -> Void) -> PlatformObservation {
-        let id = UUID()
-        playbackHandlers.append((id, handler))
-        return PlatformBlockObservation { [weak self] in self?.playbackHandlers.removeAll { $0.id == id } }
-    }
+    public func observeDidPlayToEnd(_ handler: @escaping () -> Void) -> PlatformObservation { ends.register(handler) }
+    public func observePlayback(_ handler: @escaping (PlatformPlaybackStatus) -> Void) -> PlatformObservation { playbacks.register(handler) }
 
     private var isRunning: Bool { isPlaying && item?.duration != nil && item?.isSeeking == false }
 
@@ -289,11 +280,8 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         let status: PlatformPlaybackStatus = !isPlaying ? .paused : isRunning ? .playing : .waitingToPlayAtSpecifiedRate
         guard status != reportedPlayback else { return }
         reportedPlayback = status
-        guard !playbackHandlers.isEmpty else { return }
-        queue.async { [weak self, playbackHandlers] in
-            guard let self else { return }
-            for (id, handler) in playbackHandlers where self.playbackHandlers.contains(where: { $0.id == id }) { handler(status) }
-        }
+        let listeners = playbacks.all
+        if !listeners.isEmpty { queue.async { [weak self] in self?.playbacks.deliver(listeners) { $0(status) } } }
     }
 
     private func watchTheEnd() {
@@ -308,7 +296,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     private func finish(_ item: Item, at end: Double) {
         item.rest = end
         pause()
-        for (id, handler) in endHandlers where self.item === item && endHandlers.contains(where: { $0.id == id }) { handler() }
+        ends.deliver(ends.all) { if self.item === item { $0() } }
     }
 
     private func wait(_ ticker: Ticker) {

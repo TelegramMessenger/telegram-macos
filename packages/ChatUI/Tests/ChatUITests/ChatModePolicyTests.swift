@@ -1,4 +1,4 @@
-import Foundation; import Postbox; import TelegramCore; import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors; import Localization; import XCTest; import InputDataUI; import ChatModeTypes
+import Foundation; import TelegramCore; import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors; import Localization; import XCTest; import InputDataUI; import ChatModeTypes
 import TelegramContext
 @testable import ChatUI
 
@@ -29,7 +29,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testScheduledAndSwitchInlineChatsLeaveTheStackAndOnlySwitchInlineBacksOutWithCancel() throws {
-        let context = try sharedCardAccount(), peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), fallbackId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3))
+        let context = try sharedCardAccount(), peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), fallbackId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3))
         let plain = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as! LoomScreenController
         XCTAssertFalse(plain.showsNavigationBack); XCTAssertFalse(plain.removeAfterDisapper); XCTAssertNotEqual(plain.navigationBackTitle, translate(key: "Navigation.Cancel", []))
         let scheduled = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["mode": ChatMode.scheduled]) as! LoomScreenController
@@ -41,7 +41,7 @@ extension ChatHistoryMediaModeTests {
     }
     func testChatListReplacesRootInstantlyWhileInChatLinkPushesAndPopsWithTransition() throws {
         let context = try sharedCardAccount(), window = UITestBootstrap.window(size: CGSize(width: 800, height: 600), deferred: false)
-        let first = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(10)).toInt64()))]) as! LoomScreenController, second = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(11)).toInt64()))]) as! LoomScreenController, linked = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(12)).toInt64())), "additional": .bool(true)]) as! LoomScreenController
+        let first = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(10)).toInt64()))]) as! LoomScreenController, second = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(11)).toInt64()))]) as! LoomScreenController, linked = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(12)).toInt64())), "additional": .bool(true)]) as! LoomScreenController
         let h1 = LoomScreenHost(), h2 = LoomScreenHost(), hLink = LoomScreenHost()
         var styles: [ViewControllerStyle] = []
         [h2, hLink].forEach { $0.hostedTransition = { _, style, out in if !out { styles.append(style) } } }
@@ -62,7 +62,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(ChatModePolicy.output(["kind": .string("scheduledButton")])?.asString, ChatUI.L.chat.scheduledInlineButtonError)
     }
     func testChatModePairsAndThreadFlags() {
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)); func mid(_ id: Int32) -> MessageId { MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: id) }; func thread(_ mode: ReplyThreadMode) -> ChatMode { .thread(mode: mode) }
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)); func mid(_ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: id) }; func thread(_ mode: ReplyThreadMode) -> ChatMode { .thread(mode: mode) }
         let saved = thread(.saved(origin: mid(1))), savedMessages = thread(.savedMessages(origin: mid(1))), topic = thread(.topic(origin: mid(1))), replies = thread(.replies(origin: mid(1))), comments = thread(.comments(origin: mid(2))), linkA = ChatCustomLinkContent(link: "https://a", name: "A", text: .init(inputText: "a")), linkB = ChatCustomLinkContent(link: "https://b", name: "B", text: .init(inputText: "b"))
         let modes: [ChatMode] = [.history, .scheduled, .pinned, .preview, .customLink(contents: linkA), saved, savedMessages, topic, replies, comments]
         for (i, left) in modes.enumerated() { for (j, right) in modes.enumerated() { XCTAssertEqual(left.isValueEqual(to: right), i == j) } }; XCTAssertTrue(ChatMode.customLink(contents: linkA).isValueEqual(to: .customLink(contents: linkB)) && ChatMode.customLink(contents: linkB).isValueEqual(to: .customLink(contents: linkA)))

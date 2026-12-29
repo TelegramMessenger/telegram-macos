@@ -11,6 +11,7 @@ import navigate
 import peers
 import stats
 import theme
+import numbers from "telegram:counts"
 import dates from "telegram:dates"
 
 state peerId = ""
@@ -37,7 +38,7 @@ func rankedIds(stats) {
 
 func rankingPeerIds(stats) = stats == nil || (count(stats.posters) == 0 && count(stats.admins) == 0 && count(stats.inviters) == 0) ? [] : rankedIds(stats)
 func known(ranking, peers) = filter(ranking, member => peers[member.id] != nil)
-func metricText(key, value) = value > 0 ? l10n(key, value) : nil
+func metricText(key, value) = value > 0 ? numbers.grouped(l10n(key, value), value) : nil
 
 func status(id, member) {
     let metrics = id == "posters" ? [

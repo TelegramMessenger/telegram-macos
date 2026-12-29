@@ -68,6 +68,8 @@ final class ArticleContentTests: XCTestCase {
 
     func testTheContentOfACollapsibleSectionStays() {
         let map = InstantPageBlock.map(latitude: 1, longitude: 2, zoom: 15, dimensions: PixelDimensions(width: 640, height: 320), caption: InstantPageCaption(text: .plain("here"), credit: .empty))
+        let missing = InstantPageBlock.image(id: EngineMedia.Id(namespace: 0, id: 1), caption: .init(text: .empty, credit: .empty), url: nil, webpageId: nil, spoiler: true)
+        XCTAssertEqual(reopened([.collage(items: [missing], caption: .init(text: .empty, credit: .empty)), map]), [map])
         let details = InstantPageBlock.details(title: .plain("Q1"), blocks: [
             .paragraph(.plain("Answer")), map, .details(title: .empty, blocks: [.formula(latex: "x")], expanded: true),
         ], expanded: false)

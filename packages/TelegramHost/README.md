@@ -160,7 +160,7 @@ On Windows run the same command with `python` and the folder `Telegram-windows-x
 
 ## On macOS
 
-The same program builds on macOS too, to compare gpui with Core Animation. It isn't the Mac app and ships nowhere: the Mac app stays on Core Animation and links none of this. `LOOM_PORTABLE=1`, which `build.py` sets, picks the portable part of each package, and `PlatformMac` serves the system.
+The same program builds on macOS too, to compare gpui with Core Animation. It isn't the Mac app and ships nowhere: the Mac app stays on Core Animation and links none of this. `LOOM_PORTABLE=1`, which `build.py` sets, picks the portable part of each package, and `PlatformMac` serves the system. It needs the submodules and the native libraries of steps 1 to 3 in [INSTALL.md](../../INSTALL.md) first.
 
 ```sh
 python3 -B tools/engine/stage.py <folder>

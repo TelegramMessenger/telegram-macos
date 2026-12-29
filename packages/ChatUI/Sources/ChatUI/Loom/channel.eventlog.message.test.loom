@@ -69,3 +69,15 @@ test "admin rights list story and welcome message rights" {
     expect(rightsDiff(["prevFlags": 0, "flags": 1163264], false) == "\n+ Post Stories\n+ Edit Stories of Others\n+ Delete Stories of Others\n+ Manage Welcome Messages")
     expect(rightsDiff(["prevFlags": 16386, "flags": 2], false) == "\n- Post Stories")
 }
+
+test "every change of a topic has a line of its own" {
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevClosed": false, "closed": true]], true, false, "99", "1")) == "Ana closed the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevClosed": true, "closed": false]], true, false, "99", "1")) == "Ana reopened the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevClosed": false, "closed": true, "prevHidden": false, "hidden": true]], true, false, "99", "1")) == "Ana hid the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevHidden": true, "hidden": false]], true, false, "99", "1")) == "Ana unhid the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevIcon": 7, "icon": 8]], true, false, "99", "1")) == "Ana changed the icon of the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Ideas", "prevIcon": 7, "icon": 8]], true, false, "99", "1")) == "Ana changed the topic name to \"Ideas\"")
+    expect(plainText(summarySpans([["kind": "topicDeleted", "actor": ["id": "5", "title": "Ana"], "value": "Plans"]], true, false, "99", "1")) == "Ana deleted the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Ideas", "value": "Plans"]], true, false, "99", "1")) == "Ana pinned the topic \"Plans\"")
+    expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Plans"]], true, false, "99", "1")) == "Ana unpinned the topic \"Plans\"")
+}

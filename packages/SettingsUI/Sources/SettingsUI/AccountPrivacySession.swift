@@ -8,6 +8,7 @@ import Postbox
 import InAppSettings
 import TelegramTheme
 import TelegramContext
+import TelegramUtils
 import InputDataUI
 import LockdownDialogs
 import LoomCore
@@ -288,5 +289,5 @@ private final class AutoremoveChats: ShareChatPicker, ShareAutoDeletionPicker {
             return EmptyDisposable
         }
     }
-    override func possibilityPerformTo(_ peer: Peer) -> Bool { !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo) }
+    override func possibilityPerformTo(_ peer: Peer) -> Bool { peer.id != context.peerId && peer.id != repliesPeerId && !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo) }
 }

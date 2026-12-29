@@ -117,10 +117,12 @@ FillScreen(bottom: 0) {
                             .onChange { emit("input", "packLink", newValue) }
                             .onTap { emit("submit", "packLink") }
                     }.padding(leading: 14, top: 12, bottom: 12, trailing: 40).fillWidth()
-                    ImageButton(image: "icon.recentDismiss", width: 24, height: 24).id("clearLink")
-                        .margin(trailing: 14)
-                        .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
-                        .onTap { if input != "" { emit("editLink", "") } }
+                    if input != "" {
+                        ImageButton(image: "icon.recentDismiss", width: 24, height: 24).id("clearLink")
+                            .margin(trailing: 14)
+                            .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
+                            .onTap { emit("editLink", "") }
+                    }
                 }.fillWidth()
                 if resolving() || failed() || currentPack != nil { RowSeparator(inset: 2) }
             }.fillWidth()
@@ -136,20 +138,22 @@ FillScreen(bottom: 0) {
         }
         Footer(text: mentionLinks(l10n("GroupStickers.CreateDescription")), bold: false)
     }
-    SectionGap()
-    groupPack.PackSection {
-        Header(text: l10n("GroupStickers.ChooseHeader")).id("installedHeader")
-        let total = count(installed)
-        let selection = selectedId()
-        List(spacing: 0) {
-            for pack, i in installed key pack.id {
-                let roundTop = total <= 1 || i == 0
-                let roundBottom = total <= 1 || i == total - 1
-                GroupStickerPackRowFrame(grouped: true, roundTop: roundTop, roundBottom: roundBottom) {
-                    groupPack.PackRow(pack: pack, id: pack.id, checked: pack.id == selection, separator: !roundBottom)
+    if count(installed) > 0 {
+        SectionGap()
+        groupPack.PackSection {
+            Header(text: l10n("GroupStickers.ChooseHeader")).id("installedHeader")
+            let total = count(installed)
+            let selection = selectedId()
+            List(spacing: 0) {
+                for pack, i in installed key pack.id {
+                    let roundTop = total <= 1 || i == 0
+                    let roundBottom = total <= 1 || i == total - 1
+                    GroupStickerPackRowFrame(grouped: true, roundTop: roundTop, roundBottom: roundBottom) {
+                        groupPack.PackRow(pack: pack, id: pack.id, checked: pack.id == selection, separator: !roundBottom)
+                    }
                 }
-            }
-        }.frame(height: total * 50).padding(h: pageInset).fillWidth()
+            }.frame(height: total * 50).padding(h: pageInset).fillWidth()
+        }
     }
     Spacer().frame(height: sectionGap)
 }.busy(saving)

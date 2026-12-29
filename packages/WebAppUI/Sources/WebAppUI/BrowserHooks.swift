@@ -6,7 +6,6 @@ import InputDataUI
 import LoomSignalBridge
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -33,12 +32,12 @@ public extension AppAction {
     static var browserOpenLink: AppAction<(String, PlatformWindow?, Bool, () -> Void), Void> { .init("browser.openLink") }
     static var browserOpenTelegramLink: AppAction<(String, PlatformWindow, () -> Void), Void> { .init("browser.openTelegramLink") }
     static var browserOpenInvoice: AppAction<(TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Void> { .init("browser.openInvoice") }
-    static var browserUploadStory: AppAction<(String, Peer, String?, PlatformWindow), Void> { .init("browser.uploadStory") }
+    static var browserUploadStory: AppAction<(String, EnginePeer, String?, PlatformWindow), Void> { .init("browser.uploadStory") }
 }
 
 
 enum BrowserAppActions {
-    static func openChatObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
+    static func openChatObserved(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, analyticsContext: AnalyticsContext) {
         let origin = analyticsContext.restricting(peerId: peerId)
         origin.withPresentation { context.openChat(.peer(peerId), analyticsContext: origin) }
     }
@@ -110,24 +109,24 @@ public protocol BrowserSharePreviewHost: AnyObject {
 
 public typealias BrowserPageData = (
     key: String, close: () -> Void,
-    biometry: (PeerId) -> Signal<TelegramBotBiometricsState?, NoError>,
-    setBiometry: (PeerId, TelegramBotBiometricsState) -> Void,
-    attached: (PeerId?) -> Signal<Bool, NoError>,
-    button: (PeerId, String) -> Signal<ReplyMarkupButton, GetRequestedWebViewButtonError>,
-    read: (PeerId, String) -> Signal<String?, NoError>,
-    write: (PeerId, String, String?) -> Signal<Never, BotStorageError>,
-    clear: (PeerId) -> Signal<Never, BotStorageError>,
-    canSend: (PeerId) -> Signal<Bool, NoError>,
-    allow: (PeerId) -> Signal<Never, NoError>,
-    blocked: (PeerId) -> Signal<Bool, NoError>,
-    share: (PeerId, Bool) -> Signal<Bool, NoError>,
-    invoke: (PeerId, String, String) -> Signal<String, InvokeBotCustomMethodError>,
-    send: (PeerId, String, String) -> Void, enableSensitive: () -> Void
+    biometry: (EnginePeer.Id) -> Signal<TelegramBotBiometricsState?, NoError>,
+    setBiometry: (EnginePeer.Id, TelegramBotBiometricsState) -> Void,
+    attached: (EnginePeer.Id?) -> Signal<Bool, NoError>,
+    button: (EnginePeer.Id, String) -> Signal<ReplyMarkupButton, GetRequestedWebViewButtonError>,
+    read: (EnginePeer.Id, String) -> Signal<String?, NoError>,
+    write: (EnginePeer.Id, String, String?) -> Signal<Never, BotStorageError>,
+    clear: (EnginePeer.Id) -> Signal<Never, BotStorageError>,
+    canSend: (EnginePeer.Id) -> Signal<Bool, NoError>,
+    allow: (EnginePeer.Id) -> Signal<Never, NoError>,
+    blocked: (EnginePeer.Id) -> Signal<Bool, NoError>,
+    share: (EnginePeer.Id, Bool) -> Signal<Bool, NoError>,
+    invoke: (EnginePeer.Id, String, String) -> Signal<String, InvokeBotCustomMethodError>,
+    send: (EnginePeer.Id, String, String) -> Void, enableSensitive: () -> Void
 )
 
 public enum BrowserHooks {
     public static var webPage: ((any AccountContextProtocol, @escaping (@escaping (Value) -> Void) -> () -> Void, @escaping (String, String) -> Void) -> BrowserPageData?)?
-    public static var makeSharePreviewMessage: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage = { _, _, _, _ in preconditionFailure("BrowserHooks not installed") }
+    public static var makeSharePreviewMessage: (NSSize, any AccountContextProtocol, EngineMessage, @escaping () -> Void) -> any BrowserSharePreviewMessage = { _, _, _, _ in preconditionFailure("BrowserHooks not installed") }
     public static var makeInstantViewSession: (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)? = { _, _, _, _ in nil }
     public static var browser: ((any AccountContextProtocol, Signal<Value, NoError>, Signal<Value, NoError>, @escaping () -> Void) -> (String, () -> Void)?)?
     public static var prepareWebApp: ((any AccountContextProtocol, BrowserTabData.Data, Bool, [String: Any]) -> (String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>)?)?

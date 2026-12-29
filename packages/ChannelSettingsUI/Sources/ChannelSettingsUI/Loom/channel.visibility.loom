@@ -425,8 +425,10 @@ component PermanentLink(link, short, pending) {
             Label(text: display, role: link == nil ? "secondary" : "primary").lineLimit(1).lineBreak(.head).textAlign(.center)
             Spacer()
             RowTrailing(pending: pending) {
-                MoreActionsButton().accessibility(l10n("VoiceOver.Common.More"))
-                    .id("linkMore").tapOnPress().onTap { emit("linkMenu") }
+                if link != nil {
+                    MoreActionsButton().accessibility(l10n("VoiceOver.Common.More"))
+                        .id("linkMore").tapOnPress().onTap { emit("linkMenu") }
+                }
             }
         }.id("link").accessibility(l10n("VoiceOver.Common.Link"), value: display)
             .onTap { if link != nil { emit("copyLink", url) } }.onMenu { emit("linkMenu") }

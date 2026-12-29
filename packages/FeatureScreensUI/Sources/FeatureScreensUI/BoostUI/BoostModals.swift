@@ -18,7 +18,7 @@ final class BoostsOverview: LoomBoundLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         let myStatus: MyBoostStatus? = arguments.native("myStatus"), source: BoostChannelSource = arguments.native("source") ?? .basic
         (screen.images as? LoomPeerAvatarSource)?.update([peer]); screen.environment = InputDataUIHooks.loomEnvironment(arguments.native("theme") ?? theme)
-        let location: String? = if case let .peer(id)? = context.globalLocationId { String(id.toInt64()) } else { nil }
+        let location: String? = if case let .peer(id)? = context.openChatLocation { String(id.toInt64()) } else { nil }
         let status = BoostStatusFacts(level: boosts.level, count: boosts.boosts, floor: boosts.currentLevelBoosts, next: boosts.nextLevelBoosts, boosted: boosts.boostedByMe,
                                       slots: (myStatus?.boosts ?? []).map { .init(id: $0.slot, peerId: $0.peer.map { String($0.id.toInt64()) }) })
         let facts = BoostOverviewFacts(

@@ -100,7 +100,7 @@ func pollDraft() = [
     "questionEntities": questionEntities,
     "description": description,
     "descriptionEntities": descriptionEntities,
-    "options": options,
+    "options": mode == "quiz" ? options : map(options, o => mergeRecord(o, ["selected": false])),
     "mode": mode,
     "isAnonymous": isAnonymous,
     "explanation": mode == "quiz" ? explanation : "",
@@ -109,12 +109,12 @@ func pollDraft() = [
     "allowRevoting": allowRevoting,
     "shuffleOptions": shuffleOptions,
     "limitDuration": limitDuration,
-    "deadlineTimeout": deadlineTimeout,
-    "deadlineDate": deadlineDate,
-    "hideResults": hideResults,
+    "deadlineTimeout": limitDuration && deadlineDate == nil ? deadlineTimeout : nil,
+    "deadlineDate": limitDuration ? deadlineDate : nil,
+    "hideResults": limitDuration && hideResults,
     "restrictToSubscribers": restrictToSubscribers,
     "limitByCountry": limitByCountry,
-    "countries": map(countries, c => c.id)
+    "countries": limitByCountry ? map(countries, c => c.id) : []
 ]
 
 func rewriteOptions(list, rewritten) = reduce(list, ["idx": 0, "items": []], (acc, o) =>

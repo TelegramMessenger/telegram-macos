@@ -8,8 +8,8 @@ import FeatureScreensUI
 import InputDataUI
 import InputTextView
 import LoomUI
-import Postbox
 import TelegramContext
+import TelegramCore
 import TelegramTheme
 
 func connectSharing() {
@@ -40,11 +40,11 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
         self.context = context
         self.emojiController = LoomScreens.controller("entertainment.emojies", context: context, native: ["panel": emojiPanel, "presentation": presentation as Any]) as? LoomScreenController
         self.emojiController?.analyticsContext = origin
-        self.contextChatInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
+        self.contextChatInteraction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(0)), context: context)
         self.contextChatInteraction.inheritedAnalyticsContext = origin
         self.inputContextHelper = InputContextHelper(chatInteraction: contextChatInteraction)
 
-        let interactions = EntertainmentInteractions(.emoji, peerId: PeerId(0))
+        let interactions = EntertainmentInteractions(.emoji, peerId: EnginePeer.Id(0))
         interactions.sendEmoji = { [weak self] text, _ in self?.commentField?.insert(.init(string: text)) }
         interactions.sendAnimatedEmoji = { [weak self] sticker, _, _, _, _ in
             let file = sticker.file._parse()
@@ -66,7 +66,7 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
         LoomPopovers.show(emojiController, in: view, element: anchor)
     }
 
-    func updateMentions(state: ChatTextInputState, groupPeers: [Peer], in view: LoomView, anchor: LoomPresentationHost) {
+    func updateMentions(state: ChatTextInputState, groupPeerIds: [EnginePeer.Id], in view: LoomView, anchor: LoomPresentationHost) {
         currentCommentState = state
         contextChatInteraction.update { $0.withUpdatedEffectiveInputState(state) }
 
@@ -77,7 +77,7 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
         }
 
         guard let (range, types, _) = textInputStateContextQueryRangeAndType(state, includeContext: false), types.contains(.mention),
-              let query = chatContextQueryForSearchMention(chatLocations: groupPeers.map { .peer($0.id) }, .mention(query: String(state.inputText[range]), includeRecent: false), currentQuery: contextQuery.current, context: context) else {
+              let query = chatContextQueryForSearchMention(chatLocations: groupPeerIds.map { .peer($0) }, .mention(query: String(state.inputText[range]), includeRecent: false), currentQuery: contextQuery.current, context: context) else {
             contextQuery.cancel()
             applyResult(nil)
             return

@@ -1,11 +1,10 @@
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 import LoomCore
 
 struct NewsPostFile {
-    let message: Message
+    let message: EngineMessage
     let file: TelegramMediaFile
     let isVoice: Bool
     let isMusic: Bool
@@ -32,7 +31,7 @@ struct NewsPostFile {
         return Array(files.prefix(limit))
     }
 
-    init(message: Message, file: TelegramMediaFile) {
+    init(message: EngineMessage, file: TelegramMediaFile) {
         self.message = message
         self.file = file
         sizeText = file.size.map { SystemLanguage.fileSize($0) } ?? ""
@@ -55,7 +54,7 @@ struct NewsPostFile {
     func thumbnail(account: Account) -> (name: String, spec: NewsRowImages.Spec)? {
         guard !isVoice, !isMusic, !file.previewRepresentations.isEmpty else { return nil }
         let size = CGSize(width: NewsPostFile.thumbSide, height: NewsPostFile.thumbSide)
-        return NewsRowImages.image(account: account, message: message, media: NewsRowImages.poster(file), size: size)
+        return NewsRowImages.image(account: account, message: message, media: .image(NewsRowImages.poster(file)), size: size)
     }
 
     func value(id: Int, thumb: String = "") -> Value {

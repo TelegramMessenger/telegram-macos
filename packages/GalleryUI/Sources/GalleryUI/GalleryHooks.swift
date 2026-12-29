@@ -24,6 +24,7 @@ enum GalleryAppActions {
 }
 
 public enum GalleryHooks {
+    public static var savedGifs: (TelegramEngine) -> Signal<[RecentMediaItem], NoError> = { _ in .single([]) }
     public static var previewLoomFile: (any AccountContextProtocol, TelegramMediaFile) -> Bool = { _, _ in false }
 
     public static func install() {

@@ -2,40 +2,12 @@ import Foundation
 import TelegramCore
 import TextDetection
 
-private let identifierDelimiterSet: CharacterSet = {
-    var set = CharacterSet.punctuationCharacters
-    set.formUnion(CharacterSet.whitespacesAndNewlines)
-    return set
-}()
+import TelegramRust
 
-private let timecodeDelimiterSet: CharacterSet = {
-    var set = identifierDelimiterSet
-    set.remove(":")
-    return set
-}()
-
-private let validTimecodePreviousSet: CharacterSet = {
-    var set = CharacterSet.whitespacesAndNewlines
-    set.insert("(")
-    set.insert("[")
-    return set
-}()
+private let punctuationVersion: UInt64 = CharacterSet.punctuationCharacters.contains(UnicodeScalar(0x1B4E)!) ? 1 : 0
 
 public struct ApplicationSpecificEntityType {
     package static let Timecode: Int32 = 1
-}
-
-@inline(__always)
-private func isAsciiDigit(_ codeUnit: UInt16) -> Bool {
-    codeUnit >= 0x30 && codeUnit <= 0x39
-}
-
-@inline(__always)
-private func isValidIdentifierCodeUnit(_ codeUnit: UInt16) -> Bool {
-    (codeUnit >= 0x61 && codeUnit <= 0x7A)
-        || (codeUnit >= 0x41 && codeUnit <= 0x5A)
-        || isAsciiDigit(codeUnit)
-        || codeUnit == 0x5F
 }
 
 private func parseTimecodeCodeUnits<S: Sequence>(_ codeUnits: S) -> Double? where S.Element: FixedWidthInteger {
@@ -76,79 +48,28 @@ public func linkEntities(in text: String) -> [MessageTextEntity] {
 }
 
 public func mentionEntities(in text: String) -> [MessageTextEntity] {
-    var entities: [MessageTextEntity] = []
-    var mention: Range<Int>?
-    var isInCommand = false
-    var previousScalar: UnicodeScalar?
-
-    func endMention() {
-        if let range = mention { entities.append(MessageTextEntity(range: range, type: .Mention)) }
-        mention = nil
+    guard text.utf8.contains(64) else { return [] }
+    let input = Array(text.utf16)
+    var output = [UInt32](repeating: 0, count: 1 + input.count * 2)
+    guard telegram_message_mentions(punctuationVersion, input, input.count * 2, &output, output.count * 4) == TELEGRAM_RUST_DONE else { return [] }
+    return (0 ..< Int(output[0])).map { i in
+        let at = 1 + i * 2
+        return MessageTextEntity(range: Int(output[at]) ..< Int(output[at + 1]), type: .Mention)
     }
-
-    for (offset, codeUnit) in text.utf16.enumerated() {
-        let scalar = UnicodeScalar(codeUnit)
-        defer { previousScalar = scalar }
-        guard let scalar else { continue }
-        switch scalar {
-        case "/":
-            isInCommand = previousScalar.map(identifierDelimiterSet.contains) ?? true
-            if isInCommand { endMention() }
-            mention = nil
-        case "@":
-            guard !isInCommand else { continue }
-            endMention()
-            mention = offset ..< offset
-        case "#":
-            endMention()
-            isInCommand = false
-        default:
-            if isValidIdentifierCodeUnit(codeUnit) {
-                mention = mention.map { $0.lowerBound ..< offset + 1 }
-            } else if identifierDelimiterSet.contains(scalar) {
-                endMention()
-                isInCommand = false
-            }
-        }
-    }
-    endMention()
-    return entities
 }
 
 public func addTimecodeEntities(_ text: String, entities: [MessageTextEntity], mediaDuration: Double?) -> [MessageTextEntity]? {
-    let utf16 = text.utf16
-    guard let mediaDuration, utf16.contains(0x3A), utf16.contains(where: isAsciiDigit) else { return nil }
-
-    var resultEntities = entities
-    var active: (indices: Range<String.Index>, range: Range<Int>)?
-    var previousScalar: UnicodeScalar?
-
-    func endTimecode() {
-        if let active, let timecode = parseTimecodeCodeUnits(utf16[active.indices]), timecode <= mediaDuration,
-           !resultEntities.contains(where: { $0.range.overlaps(active.range) }) {
-            resultEntities.append(MessageTextEntity(range: active.range, type: .Custom(type: ApplicationSpecificEntityType.Timecode)))
-        }
-        active = nil
+    guard let mediaDuration, text.utf8.contains(58) else { return nil }
+    let bits = mediaDuration.bitPattern
+    var input = [UInt32(truncatingIfNeeded: bits), UInt32(bits >> 32), UInt32(entities.count)]
+    input += entities.flatMap { [UInt32(clamping: $0.range.lowerBound), UInt32(clamping: $0.range.upperBound)] }
+    input += text.utf16.map(UInt32.init)
+    var output = [UInt32](repeating: 0, count: 1 + text.utf16.count * 2)
+    guard telegram_message_timecodes(punctuationVersion, input, input.count * 4, &output, output.count * 4) == TELEGRAM_RUST_DONE, output[0] > 0 else { return nil }
+    return entities + (0 ..< Int(output[0])).map { i in
+        let at = 1 + i * 2
+        return MessageTextEntity(range: Int(output[at]) ..< Int(output[at + 1]), type: .Custom(type: ApplicationSpecificEntityType.Timecode))
     }
-
-    for (offset, index) in utf16.indices.enumerated() {
-        let codeUnit = utf16[index]
-        let scalar = UnicodeScalar(codeUnit)
-        defer { previousScalar = scalar }
-        guard let scalar else { continue }
-        if isAsciiDigit(codeUnit) || codeUnit == 0x3A {
-            let nextIndex = utf16.index(after: index)
-            if let started = active {
-                active = (started.indices.lowerBound ..< nextIndex, started.range.lowerBound ..< offset + 1)
-            } else if previousScalar.map(validTimecodePreviousSet.contains) ?? true {
-                active = (index ..< index, offset ..< offset)
-            }
-        } else if timecodeDelimiterSet.contains(scalar) {
-            endTimecode()
-        }
-    }
-    endTimecode()
-    return resultEntities.count != entities.count ? resultEntities : nil
 }
 
 public func parseTimecodeString(_ string: String?) -> Double? {

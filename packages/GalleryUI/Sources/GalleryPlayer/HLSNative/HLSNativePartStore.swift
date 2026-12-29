@@ -58,18 +58,16 @@ final class HLSNativePartStore: HLSNativePartMaker {
 
         let part: Signal<ChunkMediaPlayerPart?, NoError> = Signal { subscriber in
             let isCancelled = Atomic<Bool>(value: false)
+            func finish(_ part: ChunkMediaPlayerPart?) {
+                subscriber.putNext(part)
+                subscriber.putCompletion()
+            }
             let disposable = (bytes |> deliverOn(queue)).start(next: { value in
-                guard let (initData, segmentData) = value else {
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                    return
-                }
+                guard let (initData, segmentData) = value else { return finish(nil) }
                 let tempFile = TempBox.shared.tempFile(fileName: "data.mp4")
                 guard (try? writeHLSNativePart(initialization: initData, segment: segmentData, to: URL(fileURLWithPath: tempFile.path))) != nil else {
                     TempBox.shared.dispose(tempFile)
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                    return
+                    return finish(nil)
                 }
                 readTiming(tempFile.path) { trackTiming in
                     guard !isCancelled.with({ $0 }) else {
@@ -78,18 +76,15 @@ final class HLSNativePartStore: HLSNativePartMaker {
                     }
                     guard let trackTiming, let timing = HLSPartTiming.range(audio: trackTiming.audio, video: trackTiming.video) else {
                         TempBox.shared.dispose(tempFile)
-                        subscriber.putNext(nil)
-                        subscriber.putCompletion()
-                        return
+                        return finish(nil)
                     }
-                    subscriber.putNext(ChunkMediaPlayerPart(
+                    finish(ChunkMediaPlayerPart(
                         startTime: timing.start,
                         endTime: timing.end,
                         content: ChunkMediaPlayerPart.TempFile(file: tempFile, ignoreAudioEditList: true),
                         codecName: trackTiming.videoCodecName,
                         offsetTime: 0.0
                     ))
-                    subscriber.putCompletion()
                 }
             })
             return ActionDisposable {
@@ -138,10 +133,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
     }
 
     func removeAll() {
-        self.makeDisposables.values.forEach { $0.dispose() }
-        self.makeDisposables.removeAll()
-        self.parts.values.forEach { TempBox.shared.dispose($0.content.file) }
-        self.parts.removeAll()
+        self.remove(keys: Array(self.makeDisposables.keys) + self.parts.keys)
         self.pendingDisposal.forEach { TempBox.shared.dispose($0) }
         self.pendingDisposal.removeAll()
     }

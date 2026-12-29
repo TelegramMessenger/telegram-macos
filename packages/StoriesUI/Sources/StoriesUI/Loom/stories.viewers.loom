@@ -22,6 +22,7 @@ state mode = 0
 state sort = ""
 state query = ""
 state page = nil from stories.viewers(mode == 1 ? "contacts" : "everyone", sort, viewerQuery())
+state baseTotal = nil
 state opening = ""
 state mark = nil
 
@@ -53,10 +54,15 @@ func viewerMenu(row) = [
             menuItem(row.peerId, "block", l10n("StoryView.ContextMenu.Block"), "menu_delete", true))
 ]
 
-func filtersLocally() = story.channel && (page != nil ? page.total > 100 : total() > 100)
+func filtersLocally() = story.channel && (baseTotal ?? (page != nil ? page.total : total())) > 100
 func viewerQuery() = filtersLocally() ? "" : query
 func shownRows() = page == nil || (expired() && story.views != nil && reacted() == 0) ? [] : filtersLocally() && query != "" ? names.matching(page.rows, "name", query) : page.rows
 func searchPending() = page.pending == true || (filtersLocally() && page.loaded < page.total)
+func isBaseList() = page != nil && mode == 0 && (sort == "" || sort == "reposts") && viewerQuery() == ""
+
+on change(name) {
+    if name == "page" && isBaseList() { baseTotal = page.total }
+}
 
 on key(name, modifiers, repeated) {
     if name == "escape" && query != "" {
@@ -76,7 +82,10 @@ on key(name, modifiers, repeated) {
 on closeButton() { ui.done() }
 on loadMore(id) { stories.loadViewers() }
 on select(id, index) { if id == "mode" { mode = index } }
-on sorted(value) { sort = value }
+on sorted(value) {
+    if baseTotal == nil && isBaseList() { baseTotal = page.total }
+    sort = value
+}
 on premium() { ui.publish(["openPremium"]) }
 on storyOpened(id) { if opening == id { opening = "" } }
 on openStory(id) {

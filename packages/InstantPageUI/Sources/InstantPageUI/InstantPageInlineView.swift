@@ -4,7 +4,6 @@ import InstantPageDocument
 import InstantPageRendering
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 
 final class InstantPageInlineView: InstantPageInlineSurface {
@@ -35,7 +34,7 @@ final class InstantPageInlineView: InstantPageInlineSurface {
         if let applied, applied.page == page, applied.theme == ObjectIdentifier(theme), applied.width == width {
             return applied.height
         }
-        let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
+        let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil)))
         let view = screen.view, host = view as PlatformHost
         host.frame.size = CGSize(width: width, height: max(1, host.frame.height))
         view.set("width", .int(Int(width)))

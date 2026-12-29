@@ -588,8 +588,8 @@ final class RichTextEditorCoordinator {
         guard let tileIndex = editor.mediaTileIndex(forBlock: ctx.blockID, controlIndex: tileIndex) else { return }
         let tileArg: Int? = isGroup ? tileIndex : nil
         guard let mediaID = editor.mediaID(forBlock: ctx.blockID, tileIndex: tileArg) else { return }
-        let isImage = cache.media[mediaID] is TelegramMediaImage
-        let isVideo = (cache.media[mediaID] as? TelegramMediaFile)?.isVideo == true
+        let isImage = if case .image? = cache.media[mediaID] { true } else { false }
+        let isVideo = if case let .file(file)? = cache.media[mediaID] { file.isVideo } else { false }
         let on = editor.isMediaSpoiler(blockID: ctx.blockID, tileIndex: tileArg)
         let items = documentMenuItems("tileMenu", facts: ["image": .bool(isImage), "video": .bool(isVideo), "spoiler": .bool(on)], actions: [
             "edit": {
@@ -656,7 +656,7 @@ final class RichTextEditorCoordinator {
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
         guard editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID,
-              let image = cache.media[mediaID] as? TelegramMediaImage,
+              case let .image(image)? = cache.media[mediaID],
               let resource = image.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource else { return }
         let operation = DisposableSet()
         disposable.set(operation)
@@ -706,11 +706,11 @@ final class EmojiFileCache {
 
 @available(macOS 12, *)
 final class MediaFileCache {
-    var media: [String: Media] = [:]
+    var media: [String: EngineMedia] = [:]
 
     func store(_ value: Media) -> String {
         let id = "media-\(UInt32.random(in: .min ... .max))"
-        media[id] = value
+        media[id] = EngineMedia(value)
         return id
     }
 }

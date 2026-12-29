@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -12,10 +11,10 @@ import XCTest
 private final class NoAvatars: LoomPeerAvatarSource {
     var loadsPlaceholdersSynchronously = false
     var inlineEmoji: ((_ id: String, _ size: CGSize, _ tint: LoomColor) -> LoomInlineMedia?)?
-    func peer(_ peerId: PeerId) -> Peer? { nil }
-    func update(_ peers: [Peer]) {}
-    func replacePeers(_ peers: [Peer]) {}
-    func updateAccount(_ account: Account, peer: Peer) {}
+    func peer(_ peerId: EnginePeer.Id) -> EngineRawPeer? { nil }
+    func update(_ peers: [EngineRawPeer]) {}
+    func replacePeers(_ peers: [EngineRawPeer]) {}
+    func updateAccount(_ account: Account, peer: EngineRawPeer) {}
     func handles(_ name: String) -> Bool { false }
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? { nil }
 }
@@ -241,7 +240,7 @@ final class WebappBrowserTests: WebPageTestCase {
         let app = BrowserTabData.Data.mainapp(bot: EnginePeer(bot), source: .generic)
         try show("one")
         browser.addConfirmed(app, analyticsContext: nil)
-        XCTAssertEqual(tabs.map(\.loadingState), [.none, .loading])
+        XCTAssertEqual(tabs.map(\.loadingState), [.none, .loading]); try press("cmdR")
         XCTAssertEqual(webViews.views.count, 1)
         let page = autoreleasepool { () -> HeadlessWebView in
             answer?.putNext((RequestWebViewResult(flags: [], queryId: nil, url: "https://shop.example/app", keepAliveSignal: nil), nil, nil))
@@ -256,9 +255,9 @@ final class WebappBrowserTests: WebPageTestCase {
         wait { page.isClosed }
         browser.addConfirmed(app, analyticsContext: nil)
         answer?.putError(.generic)
-        wait { tabs.last?.loadingState == .error(.generic) }
+        wait { tabs.last?.loadingState == .error(.generic) }; answer = nil; try press("cmdR"); wait(2) { answer != nil }
         browser.closeTab()
-        wait { cancelled == 2 }
+        wait { cancelled == 3 }
         XCTAssertEqual(shown, "one.ton*")
         XCTAssertEqual(webViews.views.count, 2)
     }

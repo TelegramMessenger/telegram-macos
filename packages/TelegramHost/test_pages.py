@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pages
@@ -485,7 +485,7 @@ final class Host {
             output = Path(folder) / "pages.md"
             arguments = ["pages.py", "--program", "Telegram", "--jobs", "1", "--output", str(output), *flags]
             with patch.object(sys, "argv", arguments), patch.object(pages, "Code", Code), \
-                    patch.object(pages, "registry", return_value={name: {"id": name} for name in names}), \
+                    patch.object(pages, "registry", return_value=({name: {"id": name} for name in names}, {})), \
                     patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
                 if status:
                     with self.assertRaises(SystemExit) as stopped:
@@ -979,6 +979,37 @@ final class Host {
         self.assertEqual(pages.clean(r"C:\work\Telegram\Source.swift:42 /tmp/A+B.swift"), "Source.swift:42 A+B.swift")
         self.assertEqual(pages.clean("/tmp/" + "a" * 32000 + "/B.swift failed"), "B.swift failed")
 
+    def test_source_locations_under_a_checkout_with_spaces_keep_the_source_name(self):
+        for root, path in (
+                (PurePosixPath("/Users/Lab User/source tree"), "/Users/Lab User/source tree/packages/Code.swift"),
+                (PureWindowsPath(r"C:\Users\Lab User\source tree"), r"C:\Users\Lab User\source tree\packages\Code.swift"),
+                (PureWindowsPath(r"C:\Users\Lab User\source tree"), "C:/Users/Lab User/source tree/packages/Code.swift"),
+                (PureWindowsPath(r"\\Server\Shared Folder\source tree"), r"\\Server\Shared Folder\source tree\packages\Code.swift")):
+            with self.subTest(path=path), patch.object(pages, "ROOT", root):
+                self.assertEqual(pages.clean(f"{path}:42:7: error: cannot load settings"),
+                                 "Code.swift:42:7: error: cannot load settings")
+        with patch.object(pages, "ROOT", PureWindowsPath(r"C:\Program Files (x86)\source tree")):
+            self.assertEqual(pages.clean("C:/Program Files (x86)/source tree/packages/Report.swift:42: warning: test"),
+                             "Report.swift:42: warning: test")
+
+    def test_checkout_location_cleanup_preserves_prose_and_other_paths(self):
+        for line, expected in (
+                ("/bin/sh cannot open /tmp/B.swift:14:2: error", "/bin/sh cannot open B.swift:14:2: error"),
+                ("/tmp/A.swift error opening /tmp/B.swift:14: error", "A.swift error opening B.swift:14: error"),
+                ("/usr/bin/swiftc -frontend -primary-file /tmp/Foo.swift:42:7: error: abc",
+                 "/usr/bin/swiftc -frontend -primary-file Foo.swift:42:7: error: abc"),
+                ("/usr/bin/swiftc --foo=/tmp/Foo.swift:42:7: error: abc",
+                 "/usr/bin/swiftc --foo=Foo.swift:42:7: error: abc"),
+                ("/bin/sh cannot open src/B.swift:14:2: error", "/bin/sh cannot open B.swift:14:2: error"),
+                ("/tmp/Lab User/swiftc -primary-file src/Code.swift:42:7: error",
+                 "/tmp/Lab User/swiftc -primary-file Code.swift:42:7: error"),
+                ("/tmp/Lab UserOther/packages/Code.swift:42:7: error", "/tmp/Lab Code.swift:42:7: error"),
+                ("/tmp/Lab User/../external/A.swift:42:7: error", "/tmp/Lab A.swift:42:7: error"),
+                ("/tmp/Lab User/./packages/A.swift:42:7: error", "/tmp/Lab A.swift:42:7: error"),
+                ("See https://example.com/Code.swift:42: error", "See https://example.com/Code.swift:42: error")):
+            with self.subTest(line=line), patch.object(pages, "ROOT", PurePosixPath("/tmp/Lab User")):
+                self.assertEqual(pages.clean(line), expected)
+
     def test_a_link_in_the_log_keeps_its_scheme_and_its_slashes(self):
         self.assertEqual(pages.clean("retry https://api.telegram.org/bot1/getMe failed"), "retry https://api.telegram.org/bot1/getMe failed")
         self.assertEqual(pages.clean("open file:///tmp/x/y.plist failed"), "open file:///tmp/x/y.plist failed")
@@ -1000,6 +1031,93 @@ final class Host {
         warnings = [f"warning {n}" for n in range(25)]
         program, _ = self.follow(*warnings, *warnings, 'page-ready {}', 'page-opens sample', 'page-closed sample', 'page-end')
         self.assertEqual(program.facts["start"], sorted(warnings))
+
+
+class RegistrySelectionTests(unittest.TestCase):
+    def survey(self, first, second, *, only=(), click=False, output=False):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for suffix, headers in (("bundle", first), ("resources", second)):
+                if headers is not None:
+                    file = root / f"SettingsUI_SettingsUI.{suffix}/Loom/screens.json"
+                    file.parent.mkdir(parents=True)
+                    file.write_text(json.dumps(headers), encoding="utf-8")
+            visited, requests, errors = [], io.StringIO(), io.StringIO()
+
+            def start(program, batch):
+                lines = ["page-ready {}"]
+                for page in batch:
+                    name = page["id"]
+                    visited.append(name)
+                    lines += ["page-opens " + name, 'page-shown {"answer":"no controls","controls":[]}' if click else shown(name), "page-closed " + name]
+                return program.follow(None, Pipe(*lines, "page-end"), batch)
+
+            args = ["pages.py", "--program", str(root / "Telegram"), "--jobs", "1"]
+            if only:
+                args += ["--only", *only]
+            if click:
+                args += ["--click"]
+            report = root / "report.txt"
+            if output:
+                args += ["--output", str(report)]
+            with patch.object(sys, "argv", args), patch.object(pages, "documents", return_value={}), \
+                    patch.object(pages, "Code", Code), patch.object(pages.Program, "start", start), \
+                    patch.object(requests, "reconfigure", create=True), contextlib.redirect_stdout(requests), contextlib.redirect_stderr(errors):
+                try:
+                    pages.main()
+                    status = 0
+                except SystemExit as stopped:
+                    status = stopped.code
+            text = report.read_text(encoding="utf-8") if report.exists() else requests.getvalue()
+            return status, visited, text, errors.getvalue()
+
+    def test_conflicting_registries_do_not_block_other_selected_pages(self):
+        fresh = [{"id": "settings.root", "requires": ["account"]}, {"id": "settings.language"}]
+        stale = [{"id": "settings.root", "requires": ["account", "peer"]}]
+        for click in (False, True):
+            with self.subTest(click=click, selection="clean"):
+                status, visited, report, errors = self.survey(fresh, stale, only=["settings.language"], click=click)
+                self.assertEqual((status, visited, errors), (0, ["settings.language"] * 2, ""))
+                self.assertIn("settings.language", report)
+                self.assertNotIn("settings.root", report)
+            with self.subTest(click=click, selection="mixed"):
+                for only in ((), ["settings.language", "settings.root"]):
+                    status, visited, report, errors = self.survey(fresh, stale, only=only, click=click, output=True)
+                    self.assertEqual((status, visited), (1, ["settings.language"] * 2))
+                    self.assertIn("settings.language", report)
+                    self.assertIn("settings.root", report)
+                    self.assertIn("conflicting page registries in SettingsUI_SettingsUI.bundle and SettingsUI_SettingsUI.resources", report)
+                    self.assertIn("settings.root: conflicting page registries", errors)
+            with self.subTest(click=click, selection="conflict"):
+                status, visited, report, errors = self.survey(fresh, stale, only=["settings.root"], click=click)
+                self.assertEqual((status, visited, report), (1, [], ""))
+                self.assertIn("settings.root: conflicting page registries", errors)
+
+    def test_requires_are_a_set_but_library_order_is_preserved(self):
+        fresh = [{"id": "settings.root", "requires": ["account", "peer"], "libraries": ["first", "second"]}]
+        reordered = [{"id": "settings.root", "requires": ["peer", "account", "peer"], "libraries": ["first", "second"]}]
+        binding_order = [{"id": "settings.root", "requires": ["peer", "account"], "libraries": ["second", "first"]}]
+        binding_count = [{"id": "settings.root", "requires": ["peer", "account"], "libraries": ["first", "first", "second"]}]
+        for click in (False, True):
+            with self.subTest(click=click, variant="requires"):
+                status, visited, report, errors = self.survey(fresh, reordered, click=click)
+                self.assertEqual((status, visited, errors), (0, ["settings.root"] * 2, ""))
+                self.assertIn("settings.root", report)
+            for changed in (binding_order, binding_count):
+                with self.subTest(click=click, variant=changed):
+                    status, visited, report, errors = self.survey(fresh, changed, click=click)
+                    self.assertEqual((status, visited, report), (1, [], ""))
+                    self.assertIn("settings.root: conflicting page registries", errors)
+
+    def test_disjoint_or_equivalent_headers_keep_all_pages(self):
+        fresh = [{"id": "settings.root", "requires": ["account"]}]
+        for older in (None, [{"id": "settings.language"}],
+                      [{"id": "settings.root", "requires": ["account"], "libraries": []}, {"id": "settings.language"}],
+                      [{"id": "settings.root", "requires": ["peer"]}, {"id": "settings.root", "requires": ["account"]}]):
+            with self.subTest(older=older):
+                status, visited, report, errors = self.survey(fresh, older)
+                expected = sorted(page for page in {entry["id"] for entry in fresh + (older or [])} for _ in range(2))
+                self.assertEqual((status, sorted(visited), errors), (0, expected, ""))
 
 
 class PageSelectionTests(unittest.TestCase):
@@ -1025,7 +1143,7 @@ class PageSelectionTests(unittest.TestCase):
             arguments += ["--click"]
         if ids:
             arguments += ["--only", *ids]
-        with patch.object(sys, "argv", arguments), patch.object(pages, "registry", return_value=registry), \
+        with patch.object(sys, "argv", arguments), patch.object(pages, "registry", return_value=(registry, {})), \
                 patch.object(pages, "documents", return_value=documents or {}), patch.object(pages, "Code", Code), \
                 patch.object(pages.Program, "start", start), patch.object(output, "reconfigure", create=True), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):

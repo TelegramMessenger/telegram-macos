@@ -172,23 +172,13 @@ public struct EditImageCanvasEntity: CanvasElement, Codable {
         case vector(Vector)
     }
 
-    public let id: Int64
+    public internal(set) var id = Int64.random(in: Int64.min ... Int64.max)
     public var content: Content
     public var position: CGPoint
-    public var scale: CGFloat
-    public var rotation: CGFloat
-    public var mirrored: Bool
+    public var scale: CGFloat = 1.0
+    public var rotation: CGFloat = 0.0
+    public var mirrored = false
     public var referenceSize: CGSize
-
-    public init(id: Int64 = Int64.random(in: Int64.min ... Int64.max), content: Content, position: CGPoint, scale: CGFloat = 1.0, rotation: CGFloat = 0.0, mirrored: Bool = false, referenceSize: CGSize) {
-        self.id = id
-        self.content = content
-        self.position = position
-        self.scale = scale
-        self.rotation = rotation
-        self.mirrored = mirrored
-        self.referenceSize = referenceSize
-    }
 
     public static func cameraInset(_ photo: LoomPixelImage, frame: CGRect, referenceSize: CGSize) -> EditImageCanvasEntity? {
         let side = min(1080, photo.width, photo.height)

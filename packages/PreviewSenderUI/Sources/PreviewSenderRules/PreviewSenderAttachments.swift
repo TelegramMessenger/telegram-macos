@@ -13,8 +13,10 @@ public struct PreviewSenderAttachments {
     public private(set) var names: [String: String] = [:]
     public var state: PreviewSenderSendingState
     private var requested: Request?
+    private let opened: Set<URL>
 
-    public init(_ urls: [URL], state: PreviewSenderSendingState) { (self.urls, self.state) = (Self.unique(urls), state) }
+    public init(_ urls: [URL], state: PreviewSenderSendingState) { (self.urls, self.state, opened) = (Self.unique(urls), state, Set(urls)) }
+    public var hasNewFiles: Bool { !opened.isSuperset(of: urls) }
 
     private static func unique(_ urls: [URL]) -> [URL] {
         var seen = Set<URL>()
@@ -30,13 +32,7 @@ public struct PreviewSenderAttachments {
         return urls != list
     }
 
-    public private(set) var gathered = false
-
-    public mutating func add(_ list: [URL]) -> Bool {
-        let added = set(urls + list)
-        gathered = gathered || added
-        return added
-    }
+    public mutating func add(_ list: [URL]) -> Bool { set(urls + list) }
 
     public mutating func remove(_ url: URL) -> Bool { set(urls.filter { $0 != url }) }
 

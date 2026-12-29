@@ -6,7 +6,6 @@ import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI
-import Postbox
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
@@ -230,13 +229,11 @@ enum ModalAlertHostBackend {
             guard case let .ownershipTransfer(peers)? = header else { account = nil; avatars = nil; return .null }
             let id = ObjectIdentifier(peers.context.account)
             if id != account { account = id; avatars = LoomPeerAvatars.make(account: peers.context.account, placeholderFont: { _ in .avatar(15) }) }
-            avatars?.replacePeers([peers.from, peers.to])
+            avatars?.replacePeers([peers.from, peers.to].map { $0._asPeer() })
             return .record(["from": peerRecord(peers.from), "to": peerRecord(peers.to)])
         }
-        private func peerRecord(_ peer: Peer) -> Value {
-            var fields = LoomPeerRecord.name(peer) ?? LoomRecord(); fields["image"] = .string(LoomPeerAvatars.name(peer.id))
-            if let f = peer as? TelegramFilterCategory { fields["title"] = f.displayTitle.map(Value.string) }
-            else if let r = peer as? TelegramStoryRepostPeerObject { fields["title"] = r.displayTitle.map(Value.string); fields["repost"] = .bool(true) }
+        private func peerRecord(_ peer: EnginePeer) -> Value {
+            var fields = LoomPeerRecord.name(peer); fields["image"] = .string(LoomPeerAvatars.name(peer.id))
             return .record(fields)
         }
         func handles(_ name: String) -> Bool { avatars?.handles(name) ?? false }

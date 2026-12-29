@@ -3,7 +3,6 @@ import InAppSettings
 import TelegramMedia
 import LoomCore
 import LoomTelegram
-import Postbox
 import RangeSet
 import SwiftSignalKit
 import TelegramContext
@@ -33,7 +32,7 @@ final class InstantPageAudioPlayback: APDelegate {
 
     static func wrapper(for media: InstantPageMedia) -> APSingleWrapper? {
         guard let file = media.media as? TelegramMediaFile else { return nil }
-        return APSingleWrapper(resource: file.resource, name: nil, performer: nil, duration: file.duration, id: file.id ?? MediaId(namespace: 0, id: 0), file: file)
+        return APSingleWrapper(resource: file.resource, name: nil, performer: nil, duration: file.duration, id: file.id ?? EngineMedia.Id(namespace: 0, id: 0), file: file)
     }
 
     func attach(_ update: @escaping (Value) -> Void) {

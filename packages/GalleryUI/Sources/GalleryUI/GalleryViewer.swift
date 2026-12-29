@@ -320,6 +320,7 @@ public class GalleryViewer {
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
+        (controller?.view as? LoomHostView)?.isEventLess = true
 
         chrome.install(in: pager.view)
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)
@@ -339,7 +340,7 @@ public class GalleryViewer {
     private var keyObservers: [NSObjectProtocol] = []
 
     public func windowDidResignKey() {
-        if Platform.current.application.isActive, Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
+        if Platform.current.application.isActive, !window.isPutAway, Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
     }
 
     func observeKeyWindow() {
@@ -347,7 +348,7 @@ public class GalleryViewer {
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResize), object: window, queue: nil) { [weak self] _ in self?.layoutForWindow() },
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: nil) { [weak self] _ in self?.windowDidResignKey() },
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: nil) { [weak self] _ in
-                if let self { Self.keyOwner(for: self.window).makeKeyAndOrderFront(self) }
+                if let self, !self.window.isPutAway { Self.keyOwner(for: self.window).makeKeyAndOrderFront(self) }
             }]
     }
 
@@ -780,13 +781,7 @@ public class GalleryViewer {
         guard let window = control.hostWindow else { return }
         let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
         guard let event = Platform.current.input.pointerEvent(.mouseUp, at: point, in: window) else { return }
-        let _savedGifsCount: Signal<[RecentMediaItem], NoError> = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentGifs], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: nil, count: 100) |> take(1) |> map {
-            $0.orderedItemListsViews[0].items.compactMap {
-                $0.contents.get(RecentMediaItem.self)
-            }
-        } |> deliverOnMainQueue
-
-        _ = _savedGifsCount.start(next: { [weak control, weak self] savedGifs in
+        _ = (GalleryHooks.savedGifs(context.engine) |> take(1) |> deliverOnMainQueue).start(next: { [weak control, weak self] savedGifs in
             if let self, let control, control.window === self.window, self.window.isVisible {
                 self.showControlsPopoverReady(control, event: event, savedGifs: savedGifs)
             }
@@ -1116,6 +1111,7 @@ func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening,
     if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
         return QuickLookPreview.current.show(context: context, with: file, of: parent, source)
     }
+    if viewer?.window.isPutAway == true { closeGalleryViewer(false) }
     guard viewer == nil else { return }
     _ = (galleryCachedData(for: opening, of: parent?.id.peerId, postbox: context.account.postbox) |> deliverOnMainQueue).start(next: {
         if viewer == nil { showGallery(context: context, opening, cachedData: $0, from: source, interactions) }

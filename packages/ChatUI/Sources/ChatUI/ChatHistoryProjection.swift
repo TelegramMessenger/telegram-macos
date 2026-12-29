@@ -215,7 +215,7 @@ final class ChatHistoryProjector {
             customChannelDiscussionReadState: inputs.discussionRead, customThreadOutgoingReadState: inputs.threadRead,
             addRepliesHeader: slice.atStart && peerId == repliesPeerId && view.earlierId == nil,
             addWelcomeMessagesHeader: slice.atStart && contents?.kind == .welcomeMessages, updatingMedia: inputs.updatingMedia,
-            adMessage: showsAds ? inputs.ads.fixed : nil, dynamicAdMessages: showsAds ? inputs.ads.inserted : [], chatTheme: style.presentation,
+            adMessage: showsAds ? inputs.ads.fixed?._asMessage() : nil, dynamicAdMessages: showsAds ? inputs.ads.inserted.map { $0._asMessage() } : [], chatTheme: style.presentation,
             reactions: inputs.reactions, transribeState: overlay.transribe, useLocalVoiceTranscription: style.useLocalVoiceTranscription,
             prefersLocalVoiceTranscription: style.prefersLocalVoiceTranscription, localVoiceTranscriptions: style.localVoiceTranscriptions,
             topicCreatorId: style.topicCreatorId, mediaRevealed: overlay.mediaRevealed, translate: style.translate, storyReadId: style.storyReadId,

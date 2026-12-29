@@ -24,6 +24,15 @@ test "loading links show the loading row" {
     expect(!element("delete_all").exists)
 }
 
+test "a main link that is still loading offers nothing to copy, share or open" {
+    expect(element("primaryMore").exists)
+    expect(!element("primaryCopy").disabled && !element("primaryShare").disabled)
+    set(data: [...data, "primary": nil, "joined": [], "active": nil])
+    expect(contains(element("primary").text, "Loading"))
+    expect(!element("primaryMore").exists)
+    expect(element("primaryCopy").disabled && element("primaryShare").disabled)
+}
+
 test "counts and expiry units are derived in the document" {
     expect(timeLeft(90000) == "2 days")
     expect(timeLeft(1209600) == "2 weeks")

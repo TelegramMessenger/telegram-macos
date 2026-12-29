@@ -41,6 +41,14 @@ test "overflow text is limited to three digits" {
     expect(element("limitCounter").text == "-999")
 }
 
+test "the field has room above and below its text for the inset of the editor" {
+    set(draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 3, "limit": 200, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    expect(element("input").frame.height == 28)
+    set(draft: ["input": ["textHeight": 120, "lineHeight": 18, "length": 250, "limit": 200, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    expect(element("input").frame.height == 130)
+    expect(element("inputBar").frame.height == 132)
+}
+
 test "message artwork follows the caption bounds" {
     set(draft: [...draft, "messageText": "Hello there"])
     expect(element("messageBubble").frame.width == messageBody(state("draft")).bubbleWidth)

@@ -141,7 +141,7 @@ state recipientOpening = recipientOpeningTrack()
 state rateTrack = makeRateTrack()
 state appliedRevision = -1
 state button = ["title": "Wallet.SendController.Continue", "enabled": false]
-state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
+state more = ["image": "theme:Icon_ChatActions:text", "label": "VoiceOver.Common.More"]
 
 func amountColors() = ["text": sendInk[0] ?? [0, 0, 0, 1], "gram": sendInk[1] ?? [0, 0.5, 1, 1], "fiat": sendInk[2] ?? [0.13, 0.6, 0.29, 1], "rate": sendInk[3] ?? [0.55, 0.55, 0.58, 1], "button": [1, 1, 1, 1], "buttonSub": [1, 1, 1, 0.8]]
 func form() = [...data, "decimalSeparator": locale.decimalSeparator, "groupingSeparator": locale.groupingSeparator, "mode": mode, "gramSuffix": l10n("Wallet.AmountRowItem.Gram")]
@@ -244,7 +244,7 @@ on stakingResult(code, required) {
 on appear() {
     if isStaking() {
         headerTitle = isUnstaking() ? "Wallet.Staking.UnstakeGrams" : "Wallet.Staking.StakeGrams"
-        more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": true]
+        more = ["image": "theme:Icon_ChatActions:text", "label": "VoiceOver.Common.More", "hidden": true]
     }
 }
 

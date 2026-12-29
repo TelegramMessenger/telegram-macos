@@ -277,6 +277,18 @@ test "file action icons switch on download state without changing row hit target
     expectCall("media.cancel", count: 1)
 }
 
+test "a click on the name of a downloaded file opens it like a click on its picture" {
+    set(data: ["selecting": false, "rows": [["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "local", "complete": true, "fileProtected": false, "bytes": 2048, "postedAt": 1704067200]]])
+    tap("doc")
+    expectCall("ui.publish", args: [["action": "preview", "id": "doc"]], count: 1)
+    tap("thumb_doc")
+    expectCall("ui.publish", args: [["action": "preview", "id": "doc"]], count: 2)
+    set(data: [...data, "selecting": true])
+    tap("doc")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "doc", "choice": "select"]], count: 1)
+    expectCall("ui.publish", count: 3)
+}
+
 test "a downloaded file that may not be saved has no download icon" {
     set(data: [...data, "rows": [
         ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "local", "complete": true, "fileProtected": true, "bytes": 2048, "postedAt": 1704067200]

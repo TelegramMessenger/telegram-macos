@@ -15,10 +15,4 @@ package struct CaptionsPhrase: Equatable {
     package let words: Range<Int>
     package let start: Double
     package let end: Double
-
-    package init(words: Range<Int>, start: Double, end: Double) {
-        self.words = words
-        self.start = start
-        self.end = end
-    }
 }

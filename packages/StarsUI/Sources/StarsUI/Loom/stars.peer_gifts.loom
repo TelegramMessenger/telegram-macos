@@ -16,6 +16,7 @@ import "telegram:giftcard"
 
 state peerId = ""
 state collectionGiftsLimit = nil from account.config("stargifts_collection_gifts_limit")
+state pinnedLimit = nil from account.config("stargifts_pinned_to_top_limit")
 state data = [
     "ready": false,
     "loading": false,
@@ -26,6 +27,7 @@ state data = [
     "count": 0,
     "collectionsLimit": 0,
     "allGiftCount": 0,
+    "pinnedCount": 0,
     "inProfile": false,
     "liquidGlass": false,
     "profileCardColor": nil,
@@ -48,7 +50,7 @@ func visibleChips() {
     let all = access || data.allGiftCount > 0 ? [["kind": "all", "id": -1]] : []
     let loaded = filter(data.collections, c => c.giftCount != nil && (access || c.giftCount > 0))
     let albums = map(loaded, c => ["kind": "collection", "id": c.id, "title": c.title, "hasIcon": c.hasIcon])
-    let add = access && count(data.collections) < data.collectionsLimit ? [["kind": "add", "id": 2147483647]] : []
+    let add = access && hasCollectionRoom() ? [["kind": "add", "id": 2147483647]] : []
     return count(data.collections) == 0 ? [] : all + albums + add
 }
 func hexByte(channel) = padStart(hex(clamp(round(channel * 255), 0, 255)), 2, "0")
@@ -139,7 +141,14 @@ func collectionPrompt(kind, text) = [
     "field": ["placeholder": l10n("PeerMedia.Gifts.Collection." + kind + ".Placeholder"), "text": text, "limit": 16]
 ]
 
+func hasCollectionRoom() = count(data.collections) < data.collectionsLimit
+func tellCollectionLimit() { ui.toast(l10n("PeerMedia.Gifts.Collection.New.Limit", data.collectionsLimit)) }
+
 on addCollection() {
+    if !hasCollectionRoom() {
+        tellCollectionLimit()
+        return
+    }
     let answer = await ui.ask(collectionPrompt("New", ""))
     if answer.ok {
         gifts.createCollection(answer.text ?? "")
@@ -158,12 +167,21 @@ on giftMenuPicked(action) {
     let gift = findGift(menuGiftKey)
     if gift != nil {
         if action == "newCollection" {
+            if !hasCollectionRoom() {
+                tellCollectionLimit()
+                return
+            }
             let answer = await ui.ask(collectionPrompt("New", ""))
             if answer.ok {
                 gifts.createCollection(answer.text ?? "", gift.key)
             }
         } else if action == "pin" {
-            gifts.togglePin(gift.key)
+            let limit = pinnedLimit ?? 6
+            if gift.pinned || data.pinnedCount < limit {
+                gifts.togglePin(gift.key)
+            } else {
+                ui.toast(l10n("PeerInfo.Gifts.PinLimit", limit))
+            }
         } else if action == "wear" {
             gifts.toggleWear(gift.key)
         } else if action == "copy" {

@@ -146,7 +146,8 @@ final class NewsDrawnPostRegistration {
 final class NewsPostContentCache {
     static let slowContent: CFTimeInterval = 0.004
 
-    static func translated(_ message: Message, to language: String?) -> Message {
+    static func translated(_ source: EngineMessage, to language: String?) -> Message {
+        let message = source._asMessage()
         guard let language, let translation = message.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == language }) as? TranslationMessageAttribute, !translation.text.isEmpty else {
             return message
         }
@@ -171,9 +172,9 @@ final class NewsPostContentCache {
         }
 
         func matches(_ other: NewsPost, column: CGFloat, fontSize: CGFloat) -> Bool {
-            post.message === other.message && self.column == column && self.fontSize == fontSize && appearance == appAppearance
+            post.message._asMessage() === other.message._asMessage() && self.column == column && self.fontSize == fontSize && appearance == appAppearance
                 && post.recommendations == other.recommendations && post.surface == other.surface && post.translateTo == other.translateTo
-                && post.albumMessages.elementsEqual(other.albumMessages, by: ===)
+                && post.albumMessages.elementsEqual(other.albumMessages, by: { $0._asMessage() === $1._asMessage() })
         }
     }
 
@@ -221,7 +222,7 @@ final class NewsPostContentCache {
         let bodyStarted = ProcessInfo.processInfo.systemUptime
         let body = NewsFeedTrace.section("content") { registered(AppActions.perform(.newsMakePostContent, context, (message, column, fontSize, report, openPeer)) ?? nil) }
         let previewStarted = ProcessInfo.processInfo.systemUptime
-        let preview = pages.isEmpty ? nil : registered(AppActions.perform(.newsMakePostContent, context, (post.message.withUpdatedText("").withUpdatedMedia(pages).withUpdatedAttributes(Self.bodyAttributes(post.message.attributes)), column, fontSize, report, openPeer)) ?? nil)
+        let preview = pages.isEmpty ? nil : registered(AppActions.perform(.newsMakePostContent, context, (post.message._asMessage().withUpdatedText("").withUpdatedMedia(pages).withUpdatedAttributes(Self.bodyAttributes(post.message.attributes)), column, fontSize, report, openPeer)) ?? nil)
         let previewEnded = ProcessInfo.processInfo.systemUptime
         if NewsFeedTrace.enabled {
             NewsFeedTrace.log("content \(post.identity) main \(Thread.isMainThread) drawn \(body?.drawn != nil) total \(NewsFeedTrace.ms(from: bodyStarted, to: previewEnded, digits: 2)) ms body \(NewsFeedTrace.ms(from: bodyStarted, to: previewStarted, digits: 2)) ms [\(body?.timings ?? "")] preview \(NewsFeedTrace.ms(from: previewStarted, to: previewEnded, digits: 2)) ms previewDrawn \(preview?.drawnPreview != nil) {\(preview?.timings ?? "")}\(previewEnded - bodyStarted > NewsPostContentCache.slowContent ? " slow" : "") text \(message.text.count) entities \(message.textEntitiesAttribute?.entities.count ?? 0) media \(post.message.media.map { String(describing: type(of: $0)) }.joined(separator: ","))")
@@ -323,10 +324,7 @@ struct NewsExpandedPostLayout {
         let bodyHeight = hasMore ? collapsedHeight ?? 0 : body?.size.height ?? 0
 
         moreInline = reader && hasMore ? body?.shortCollapsedLineEnd.flatMap { $0.x + 4 + NewsExpandedPostLayout.moreInlineWidth <= column ? $0 : nil } : nil
-        let dimensions = gallery.map { _, media -> CGSize in
-            if let image = media as? TelegramMediaImage { return largestImageRepresentation(image.representations)?.dimensions.size ?? CGSize(width: 1, height: 1) }
-            return (media as? TelegramMediaFile)?.dimensions?.size ?? CGSize(width: 1, height: 1)
-        }
+        let dimensions = gallery.map { NewsRowImages.Spec.dimensions(of: $0.1) ?? CGSize(width: 1, height: 1) }
         files = NewsPostFile.items(post)
         reactions = reader ? NewsPostReactionsLayout(message: post.message, width: column) : nil
         let measured = NewsRowMeasurement.expandedGeometry(header: Self.nameHeight, body: bodyHeight, fullBody: body?.size.height,

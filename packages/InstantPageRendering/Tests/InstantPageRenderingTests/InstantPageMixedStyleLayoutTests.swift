@@ -2,7 +2,6 @@ import Foundation
 import LoomCore
 import LoomUI
 import XCTest
-import Postbox
 import TelegramCore
 import InAppSettings
 @testable import InstantPageRendering

@@ -325,15 +325,10 @@ extension ChatController {
     }
 
     func removeChatInteractively() {
-        let context = self.context
-        let signal = ChatCore.removeChatInteractively(context: context, peerId: chatInteraction.peerId, offerDeleteForAll: true) |> filter { $0 } |> mapToSignal { _ -> Signal<ChatLocation?, NoError> in
-            return context.globalPeerHandler.get() |> take(1)
-        } |> deliverOnMainQueue
-
-        run(.deleteChat, signal.start(next: { [weak self] location in
-            if location == self?.chatInteraction.chatLocation {
-                self?.context.bindings.rootNavigation().close()
-            }
+        let removal = ChatCore.removeChatInteractively(context: context, peerId: chatInteraction.peerId, offerDeleteForAll: true)
+        run(.deleteChat, (removal |> deliverOnMainQueue).start(next: { [weak self] removed in
+            guard let self, removed, context.openChatLocation == chatLocation else { return }
+            context.bindings.rootNavigation().close()
         }))
     }
 

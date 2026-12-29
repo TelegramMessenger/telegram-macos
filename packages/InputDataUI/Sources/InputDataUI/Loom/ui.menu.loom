@@ -18,6 +18,16 @@ on loadMore(id) {
     emit("menuLoadMore")
 }
 
+on menuPick(index) {
+    let item = items[index]
+    if count(item.items ?? []) > 0 && item.pick == -1 {
+        selected = index
+        after(0) { if items[index] == item { emit("menuOpen", index) } }
+    } else {
+        emit("menuPick", index)
+    }
+}
+
 on menuSlide(pick, value) {
     slide = ["pick": pick, "value": value]
     emit("menuRow", pick, "slider", value)

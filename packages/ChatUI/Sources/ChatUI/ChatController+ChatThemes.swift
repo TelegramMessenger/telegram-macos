@@ -16,7 +16,7 @@ extension ChatController {
         }
         guard let peer = chatInteraction.peer else { return }
         let previewID = UUID()
-        let assets = ChatThemeAssets(context, peer, uiState.emoticon, chatThemeValue.get()) { [weak self] preview in
+        let assets = ChatThemeAssets(context, EnginePeer(peer), uiState.emoticon, chatThemeValue.get()) { [weak self] preview in
             guard let self, self.themeSelectorPreviewID == previewID else { return }
             self.chatThemeTempValue.set(.single(preview))
         }

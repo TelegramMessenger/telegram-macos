@@ -4,10 +4,12 @@ import PlatformTestSupport
 import XCTest
 
 final class PortableMediaPlayerTests: XCTestCase {
-    private final class Movie: PlatformMoviePlayback {
+    final class Movie: PlatformMoviePlayback {
+        let film: PlatformMediaDecoding?
         let url: URL
         let screen: PlatformVideoSurface
         let send: (PlatformMoviePlaybackEvent) -> Void
+        let pictures: PlatformMediaPictureReader?, sound: PlatformMediaSoundReader?
         private let clock: StandInClock
         private var position = 0.0, startedAt: Double?, end: PlatformObservation?
         private(set) var duration = 0.0
@@ -17,7 +19,10 @@ final class PortableMediaPlayerTests: XCTestCase {
         var completions: [(Bool) -> Void] = []
         var seeksAtOnce = true
 
-        init(_ url: URL, _ screen: PlatformVideoSurface, _ clock: StandInClock, _ send: @escaping (PlatformMoviePlaybackEvent) -> Void) { (self.url, self.screen, self.clock, self.send) = (url, screen, clock, send) }
+        init(_ film: PlatformMediaDecoding?, _ url: URL, _ screen: PlatformVideoSurface, _ clock: StandInClock, _ send: @escaping (PlatformMoviePlaybackEvent) -> Void) {
+            (self.film, self.url, self.screen, self.clock, self.send) = (film, url, screen, clock, send)
+            (pictures, sound) = (film?.openPictures(of: url), film?.openSound(of: url, index: 0))
+        }
 
         var isRunning: Bool { startedAt != nil }
         var time: Double { min(duration, position + (startedAt.map { clock.now - $0 } ?? 0)) }
@@ -45,6 +50,10 @@ final class PortableMediaPlayerTests: XCTestCase {
             XCTAssertFalse(isRunning)
             seeks.append(seconds)
             position = seconds
+            if let pictures, let time = PlatformVideoTime(seconds: seconds, timescale: 600) {
+                XCTAssertTrue(pictures.seek(to: time) && sound?.seek(to: time) != false)
+                if case let .next(picture) = pictures.read() { screen.show(picture.frame) }
+            }
             if seeksAtOnce { completion(true) } else { completions.append(completion) }
         }
 
@@ -63,7 +72,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         func make() -> PortableMediaPlayer {
             PortableMediaPlayer(surface: surface, queue: queue, open: { [unowned self] url, screen, _, send in
                 guard !refuses else { return nil }
-                movies.append(Movie(url, screen, clock, send))
+                movies.append(Movie(nil, url, screen, clock, send))
                 return movies[movies.count - 1]
             }, schedule: { [clock] in clock.schedule($0, $1) })
         }

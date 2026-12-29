@@ -3,7 +3,6 @@ import Foundation; import PlatformServices
 import HiddenChats
 import LockdownDialogs
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
@@ -14,7 +13,7 @@ import LoomUI
 enum SettingsRootAction {
     case editAccount
     case setStatus
-    case setProfileColor(Peer)
+    case setProfileColor(EnginePeer)
     case set2Fa(TwoStepVeriticationAccessConfiguration?)
     case account(AccountWithInfo)
     case accountWindow(AccountWithInfo)
@@ -38,7 +37,7 @@ enum SettingsRootAction {
         switch id {
         case "info": return source.user != nil ? .editAccount : nil
         case "setStatus": return source.showsStatus ? .setStatus : nil
-        case "setProfileColor": return source.peer.map(Self.setProfileColor)
+        case "setProfileColor": return source.peer.map { .setProfileColor(EnginePeer($0)) }
         case "set2Fa": return source.passwordSetupRequested && source.passwordNotConfigured ? .set2Fa(source.twoStep) : nil
         case "addAccount":
             let picker = source.accountPicker

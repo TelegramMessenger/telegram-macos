@@ -5,7 +5,6 @@ import InputDataUI
 import Strings
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -809,7 +808,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             stickerDragPlayer = nil
             guard let animation = pick.animation else { return }
             if animation.kind != .video {
-                let data = animation.kind == .webm ? animation.path.data(using: .utf8) : MediaBoxContent.read(path: animation.path)
+                let data = animation.kind == .webm ? animation.path.data(using: .utf8) : animation.contents
                 guard let data else { return }
                 let side = EditImageCanvasReaction.size(in: self.image.size).width * canvas.viewScale / canvas.zoom
                 let size = pick.image.size.aspectFitted(CGSize(width: side, height: side))

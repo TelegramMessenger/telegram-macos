@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomSignalBridge
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import FoundationUtils; import Colors
@@ -37,8 +36,8 @@ final class ChatInputMessageEffectTests: XCTestCase {
         XCTAssertTrue(overlay.superview === flyWin.contentView); overlay.removeFromSuperview(); XCTAssertNil(overlay.superview)
 
         let otherWin = UITestBootstrap.window(size: flyWin.frame.size); defer { otherWin.close() }
-        let loc = ChatLocation.peer(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
-        let otherChat = ChatLocation.peer(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)))
+        let loc = ChatLocation.peer(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
+        let otherChat = ChatLocation.peer(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)))
         let otherThread = ChatLocation.makeSaved(loc.peerId, threadId: 2), gen = UUID(), key = "effect:original"
         let req = ChatInputView.MessageEffectPreviewRequest(generation: gen, badgeKey: key, window: flyWin, chatLocation: loc)
         let cases: [(UUID, String?, TestWindow?, ChatLocation, Bool)] = [

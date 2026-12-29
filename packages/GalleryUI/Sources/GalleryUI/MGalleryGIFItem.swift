@@ -118,18 +118,16 @@ class MGalleryGIFItem: MGalleryItem {
 
     override func releaseResources() {
         releasePlayerIfDistant()
-        releaseRequestedImage()
+        super.releaseResources()
     }
 
-    override func request(immediately: Bool) {
-        guard lockdownAllowsRequest else { return }
-        playbackRetention.cancelPendingRelease()
-        guard !hasRequested else { return }
-        hasRequested = true
+    override func keepPlayer() { playbackRetention.cancelPendingRelease() }
+
+    override func load() {
         let size = media.dimensions?.size.fitted(pagerSize) ?? sizeValue
         let signal = chatMessageVideo(account: context.account, fileReference: entry.reference(for: media), scale: System.backingScale)
         bindResourcePath(media.resource, extension: kMediaGifExt)
-        publishBackingPreview(renderVideoPreview(signal, size: size))
+        publishVideoPreview(signal, size: size)
         fetch()
     }
 

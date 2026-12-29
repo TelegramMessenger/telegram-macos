@@ -1,7 +1,6 @@
 import Foundation; import ChatModeTypes
 import LockdownMode
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import InputDataUI
 import TelegramContext
@@ -14,7 +13,7 @@ import MiniAppSecurity
 import TelegramMediaImages
 import PlatformServices
 
-func WebGamePage(context: any AccountContextProtocol, messageId: MessageId, gameUrl: String, browser: BrowserLinkManager) -> WebpageModalPage? {
+func WebGamePage(context: any AccountContextProtocol, messageId: EngineMessage.Id, gameUrl: String, browser: BrowserLinkManager) -> WebpageModalPage? {
     guard let webViews = Platform.current.webViews else { return nil }
     let page = WebGameSession(context: context, messageId: messageId, gameUrl: gameUrl, browser: browser, webViews: webViews)
     guard let controller = LoomScreens.controller("webapp.game", context: context,
@@ -33,7 +32,7 @@ final class WebGameSession: BrowserPage {
 
     private let statePromise = ValuePromise<WebpageModalState>(ignoreRepeated: true)
     private var state = WebpageModalState() { didSet { statePromise.set(state) } }
-    private let messageId: MessageId
+    private let messageId: EngineMessage.Id
     private var shared: (threadId: Int64?, update: LoomAppDataUpdate)?
     private var pendingLoad = false
 
@@ -43,7 +42,7 @@ final class WebGameSession: BrowserPage {
     private weak var controller: LoomScreenHost?
     private weak var window: HandlerWindow?
 
-    init(context: any AccountContextProtocol, messageId: MessageId, gameUrl: String, browser: BrowserLinkManager, webViews: PlatformWebViews) {
+    init(context: any AccountContextProtocol, messageId: EngineMessage.Id, gameUrl: String, browser: BrowserLinkManager, webViews: PlatformWebViews) {
         self.context = context
         self.messageId = messageId
         self.gameUrl = gameUrl
@@ -85,8 +84,8 @@ final class WebGameSession: BrowserPage {
         }
     }
 
-    func start(with game: TelegramMediaGame, peer: Peer?) {
-        state = WebpageModalState(title: peer?.displayTitle ?? game.title, subtitle: game.name, peer: peer.map { EnginePeer($0) })
+    func start(with game: TelegramMediaGame, peer: EnginePeer?) {
+        state = WebpageModalState(title: peer?.displayTitle ?? game.title, subtitle: game.name, peer: peer)
         pendingLoad = true
         loadIfReady()
     }
@@ -140,7 +139,7 @@ final class WebGameSession: BrowserPage {
         }
     }
 
-    func chooseRecipients(_ callback: @escaping ([PeerId]) -> Void) {
+    func chooseRecipients(_ callback: @escaping ([EnginePeer.Id]) -> Void) {
         guard let window else { return }
         LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.recipients(callback)], window: window)
     }
@@ -156,7 +155,7 @@ extension WebGameSession: LoomPageBackend {
         emit(LoomAppDataUpdate(["ready": false, "shareUser": "", "gameName": "", "linkPrefix": prefix]))
         let loading = (context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self, let message = value?._asMessage(), let game = message.anyMedia as? TelegramMediaGame else { return }
-            let peer = message.inlinePeer
+            let peer = message.inlinePeer.map { EnginePeer($0) }
             let update = LoomAppDataUpdate(["ready": true, "shareUser": .string(peer?.addressName ?? ""), "gameName": .string(game.name), "linkPrefix": prefix])
             self.shared = (message.threadId, update)
             self.start(with: game, peer: peer)

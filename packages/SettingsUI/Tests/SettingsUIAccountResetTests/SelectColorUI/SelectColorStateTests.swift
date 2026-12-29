@@ -22,7 +22,7 @@ final class SelectColorStateTests: XCTestCase {
     func testTheEchoedSelectionSelectsWhatItDescribes() {
         let start = state(status: PeerEmojiStatus(content: .emoji(fileId: 5), expirationDate: 9))
         XCTAssertEqual(selecting([:], in: start), start)
-        guard case let .record(saved) = SelectColorState.saved(of: start.peer._asPeer()), case let .record(selection) = start.selection else { return XCTFail("no records") }
+        guard case let .record(saved) = SelectColorState.saved(of: start.peer), case let .record(selection) = start.selection else { return XCTFail("no records") }
         for key in ["nameColor", "nameIcon", "profileColor", "profileIcon", "status"] { XCTAssertEqual(saved[key], selection[key], key) }
         XCTAssertEqual(selection["status"], "emoji:5:9")
     }

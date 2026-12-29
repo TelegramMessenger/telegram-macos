@@ -673,6 +673,13 @@ name = "telegram-html-widgets"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-ico-pixels"
+version = "0.1.0"
+dependencies = [
+ "telegram-png-pixels",
+]
+
+[[package]]
 name = "telegram-image-blur"
 version = "0.1.0"
 
@@ -1082,9 +1089,11 @@ dependencies = [
  "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
+ "telegram-ico-pixels",
  "telegram-image-blur",
  "telegram-image-wire",
  "telegram-images",
+ "telegram-input-context",
  "telegram-installed-fonts",
  "telegram-jpeg-writer",
  "telegram-language-model",
@@ -1093,13 +1102,14 @@ dependencies = [
  "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
- "telegram-menu-icons",
  "telegram-mention-order",
+ "telegram-menu-icons",
  "telegram-message-parts",
  "telegram-message-preview",
  "telegram-message-search",
  "telegram-model-wireframe",
  "telegram-models",
+ "telegram-morph-plan",
  "telegram-music-beats",
  "telegram-neural-motion",
  "telegram-news-avatars",
@@ -1118,6 +1128,7 @@ dependencies = [
  "telegram-pixel-buffer",
  "telegram-plain-pictures",
  "telegram-plugin-composer",
+ "telegram-plugin-rules",
  "telegram-png-pixels",
  "telegram-png-writer",
  "telegram-poll-rules",
@@ -1157,9 +1168,11 @@ dependencies = [
  "telegram-update-feed",
  "telegram-video-thumbnail",
  "telegram-video-trim",
+ "telegram-voice-pcm",
  "telegram-wav-pcm",
  "telegram-webp-writer",
  "telegram-widget-render-wire",
+ "telegram-windows-capture-devices",
  "telegram-windows-clipboard",
  "telegram-zip-archive",
  "update-delta",

@@ -2,7 +2,6 @@ import Foundation
 import LoomCore
 import ChatCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import PlatformServices
 import TelegramContext
@@ -15,6 +14,6 @@ public protocol ChatSearchInputContextHelper: AnyObject {
 }
 
 public struct ChatHeaderPanelsHooks {
-    public static var chatMenuItems: (Message, ChatInteraction) -> Signal<[ContextMenuItem], NoError> = { _, _ in .single([]) }
+    public static var chatMenuItems: (EngineMessage, ChatInteraction) -> Signal<[ContextMenuItem], NoError> = { _, _ in .single([]) }
     public static var makeSearchInputContextHelper: (ChatInteraction) -> (any ChatSearchInputContextHelper)? = { _ in nil }
 }

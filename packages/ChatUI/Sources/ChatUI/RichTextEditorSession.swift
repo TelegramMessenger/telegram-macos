@@ -102,7 +102,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     private let mediaDisposable = MetaDisposable()
     private let autosaveDisposable = MetaDisposable()
 
-    private var initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: Media])?
+    private var initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia])?
     private var didFocusInitial = false
     private var lastAutosavedPage: InstantPage?
     private var isConfirmingSend = false
@@ -116,7 +116,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     init(
         context: any AccountContextProtocol,
         initialDocument: Document?,
-        initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: Media])?,
+        initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia])?,
         chat: ChatInteraction? = nil,
         editing: Message? = nil,
         priorInput: ChatTextInputState? = nil,
@@ -158,14 +158,14 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         RichTextEditorCoordinator.installSyntaxHighlighter(on: editor, theme: { theme })
 
         RichTextEditorCoordinator.installMediaTiles(on: editor, context: context, allowsBlank: true, media: {
-            mediaCache.media[$0]
+            mediaCache.media[$0]?._asMedia()
         }, teardownOtherMedia: {
             ArticleSlides.of($0)?.clean()
         })
         editor.registerMediaGroupSliderProvider { [weak context] mediaIDs, spoilers, width, view in
             guard let context else { return nil }
             return RichTextEditorCoordinator.makeSliderView(mediaIDs: mediaIDs, width: width,
-                                                            media: { mediaCache.media[$0] }, context: context,
+                                                            media: { mediaCache.media[$0]?._asMedia() }, context: context,
                                                             spoilers: spoilers, view: view as? LoomView)
         }
         let mediaControlImages = RichMediaControls.images(tint: presentation.colors.text)
@@ -572,10 +572,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         let media = mediaFileCache.media
         let action = ChatDeferredSendAction { [weak self] in
             guard let self, !self.isClosed, self.editor.canvas.outgoingBlocks() == outgoing else { return false }
-            let currentMedia = self.mediaFileCache.media
-            return currentMedia.count == media.count && media.allSatisfy { key, value in
-                currentMedia[key]?.isEqual(to: value) == true
-            }
+            return self.mediaFileCache.media == media
         }
         guard let menu = sendMessageMenuFacts(chatInteraction: chat, analyticsContext: chat.captureAnalyticsContext(inherited: origin), send: { [weak self, weak chat] silent, schedule in
             guard let self, let chat, action.takeIfCurrent() else { return }
@@ -831,7 +828,7 @@ func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: Message?
             "paste": .bool(paste), "editing": .bool(target != nil), "draft": .bool(chat.richTextDraft != nil)
         ]) else { return }
         var document = fragment
-        var draft: (blocks: [RichTextOutgoingBlock], media: [String: Media])?
+        var draft: (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia])?
         switch plan["source"]?.asString {
         case "paste":
             if let page {
@@ -849,7 +846,7 @@ func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: Message?
         case "edit":
             guard let target else { return }
             if let rich = target.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first { draft = richTextOutgoing(from: rich.instantPage) }
-            else { document = richTextDocument(from: target) }
+            else { document = richTextDocument(from: EngineMessage(target)) }
         case "draft": if let page = chat.richTextDraft { draft = richTextOutgoing(from: page) }
         case "text":
             if !input.inputText.isEmpty {

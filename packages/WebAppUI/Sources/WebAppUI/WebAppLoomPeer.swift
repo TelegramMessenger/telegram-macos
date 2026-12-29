@@ -1,10 +1,10 @@
 import InputDataUI
 import LoomCore
-import Postbox
+import TelegramCore
 import TelegramUtils
 
 enum WebAppLoomPeer {
-    static func model(_ peer: Peer) -> Value {
-        .record(LoomPeerRecord.name(peer) ?? ["fallbackTitle": .string(peer.displayTitle)])
+    static func model(_ peer: EnginePeer) -> Value {
+        .record(LoomPeerRecord.name(peer._asPeer()) ?? ["fallbackTitle": .string(peer.displayTitle)])
     }
 }

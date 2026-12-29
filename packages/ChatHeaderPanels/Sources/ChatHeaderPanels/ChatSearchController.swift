@@ -5,7 +5,6 @@ import LoomUI
 import LoomCore
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import ChatHistoryModel
 import InputDataUI
 import TelegramContext
@@ -82,11 +81,11 @@ final class ChatSearchController {
             query.set(SearchStateQuery(initialString, nil))
         }
 
-        self.chatInteraction.movePeerToInput = { [weak self] in self?.selectSender($0) }
+        self.chatInteraction.movePeerToInput = { [weak self] in self?.selectSender(EnginePeer($0)) }
         self.chatInteraction.focusMessageId = { [weak self] fromId, messageId, state in
             guard let self else { return }
             let results = self.inputInteraction.state.messages.0, index = results.firstIndex { $0.id == messageId.messageId }
-            if let index { self.interactions.jump(results[index], state) } else { self.parentInteractions.focusMessageId(fromId, messageId, state) }
+            if let index { self.interactions.jump(EngineMessage(results[index]), state) } else { self.parentInteractions.focusMessageId(fromId, messageId, state) }
             self.inputInteraction.update { $0.selectedIndex = index ?? -1 }
             _ = self.searchView.field.window?.makeFirstResponder(nil)
         }
@@ -161,7 +160,7 @@ final class ChatSearchController {
             self?.inputInteraction.update { $0.searchState = state }
         })
 
-        let apply = query.get() |> mapToSignal { [weak self] state -> Signal<([Message], SearchMessagesState?, String, Int), NoError> in
+        let apply = query.get() |> mapToSignal { [weak self] state -> Signal<([EngineRawMessage], SearchMessagesState?, String, Int), NoError> in
             guard let self, let query = state.query else { return .single(([], nil, "", 0)) }
             let page = Signal<SearchMessagesState?, NoError>.single(state.state)
             return (state.state == nil ? page |> delay(0.3, queue: Queue.mainQueue()) : page) |> mapToSignal { [weak self] state in
@@ -187,7 +186,7 @@ final class ChatSearchController {
                 if let index = page?["index"]?.asInt { state.selectedIndex = index }
             }
             if page?["jump"]?.isTruthy == true, let first = messages.0.first {
-                self.interactions.jump(first, nil)
+                self.interactions.jump(EngineMessage(first), nil)
             }
             self.parentInteractions.loadingMessage.set(.single(false))
         }))
@@ -292,9 +291,9 @@ final class ChatSearchController {
         resetResults()
     }
 
-    func selectSender(_ peer: Peer) {
+    func selectSender(_ peer: EnginePeer) {
         inputInteraction.update { $0.peerId = peer.id }
-        searchView.completeToken(peer.compactDisplayTitle)
+        searchView.completeToken(peer._asPeer().compactDisplayTitle)
     }
 
     func applySearchResponder(_ animated: Bool) {
@@ -401,7 +400,7 @@ final class ChatSearchController {
         return savedTags?.first { $0.file.fileId.id == id }
     }
 
-    private func publishResults(animated: Bool, suggestions: (CSearchContextState) -> [Peer] = { _ in [] }) {
+    private func publishResults(animated: Bool, suggestions: (CSearchContextState) -> [EngineRawPeer] = { _ in [] }) {
         let query = self.query
         inputInteraction.update(animated: animated) { state in
             let messages = state.searchState.responder ? state.messages : ([], nil)

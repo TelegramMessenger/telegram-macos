@@ -152,3 +152,12 @@ test "A fraction or a broken group is no number of Stars" {
     expect(isFraction(typedStars("125。5")))
     expect(typedStars("abc") == "" && !isFraction("") && wholeStars("") == nil && wholeStars("12345678901234567890") == 123456789012345678)
 }
+
+test "A percent sign is added only where the translation has none" {
+    expect(percentArgument("Your battery is below %1$@.", 30) == "30%")
+    expect(percentArgument("You get %@ of the fee (~%2$@$).", 85.5) == "85.5%")
+    expect(percentArgument("weniger als %1$@% hat (~%2$@$)", 30) == "30")
+    expect(percentArgument("debajo del %1$@ %.", 30) == "30" && percentArgument("% %1$@ değerinin altına", 30) == "30")
+    expect(percentArgument("inférieure à %1$@%", 30) == "30" && percentArgument("على %1$@٪ من", 85) == "85")
+    expect(percentArgument("below %1$@%%.", 30) == "30" && percentArgument("%%%1$@", 30) == "30")
+}

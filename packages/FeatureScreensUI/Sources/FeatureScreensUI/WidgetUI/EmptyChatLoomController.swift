@@ -22,10 +22,8 @@ final class EmptyChatPage: LoomBoundLibrary {
     func attach(_ screen: LoomScreenController) {
         screen.isEmbeddedPage = true
         work.add((carousel.ready.get() |> deliverOnMainQueue).start(next: { [weak screen] in screen?.set("carouselReady", .bool($0)) }))
-        work.add(screen.viewOnStage.start(next: { [weak screen] in _ = screen?.handle("stage", [.bool($0)]) }))
         screen.onPublish = { [weak context, carousel] command in
             switch command {
-            case "clearSelection": context?.globalPeerHandler.set(.single(nil))
             case "search": context?.bindings.globalSearch("", nil, nil)
             case "left", "right": _ = carousel.handle("key", [command])
             default: break

@@ -267,8 +267,7 @@ on key(name) {
     else if !showHeader && (name == "home" || name == "end") { emit("edge", name == "end") }
     else if !showHeader && (name == "up" || name == "pageUp") { emit("step", false) }
     else if !showHeader && (name == "down" || name == "pageDown") { emit("step", true) }
-    else if name == "left" { emit("step", false) }
-    else if name == "right" { emit("step", true) }
+    else if name == "left" || name == "right" { emit("step", dates.keyStepsForward(name, env.rtl)) }
     else { ui.pass() }
 }
 

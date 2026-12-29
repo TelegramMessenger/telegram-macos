@@ -235,7 +235,7 @@ private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRang
 
 private func copyRichTextMessage(_ message: Message, text: String, page: InstantPage, isTranslated: Bool) {
     var contents = [(PlatformPasteboardType.string, Data(text.utf8))]
-    if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: message)) {
+    if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: EngineMessage(message))) {
         contents.append((PlatformPasteboardType("TelegramRichTextMessagePboardType"), data))
     }
     if !isTranslated, !page.media.isEmpty {
@@ -515,8 +515,8 @@ func buildChatMenuItems(
         }
         let canForwardReplacement = canForwardMessage(replacementMessage, chatInteraction: data.chatInteraction)
         if canForwardReplacement {
-            let forwardingAction = ChatForwardMenuAction(chatInteraction: data.chatInteraction, sources: [data.message, replacementMessage])
-            actions["replacementForward"] = { forwardingAction.openPicker(messages: [replacementMessage], entry: .replacementMenu) }
+            let forwardingAction = ChatForwardMenuAction(chatInteraction: data.chatInteraction, sources: [data.message, replacementMessage].map(EngineMessage.init))
+            actions["replacementForward"] = { forwardingAction.openPicker(messages: [EngineMessage(replacementMessage)], entry: .replacementMenu) }
         }
         actions["revert"] = {
             let _ = context.engine.messages.revertAnchoredEphemeralMessage(messageId: data.message.id).startStandalone()
@@ -669,7 +669,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
                 let mediaUpdated = TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId })
                 LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
                     guard answer.ok else { return }
-                    context.editChecklist(message, to: mediaUpdated)
+                    context.editChecklist(EngineMessage(message), to: mediaUpdated)
                 }
             }
         }
@@ -1181,9 +1181,9 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
 private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: Message, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource) {
     let context = data.chatInteraction.interactionContext
     let msgs = useGroupIfNeeded ? (data.groupedMessages ?? [data.message]) : [data.message]
-    let forwardingAction = ChatForwardMenuAction(chatInteraction: chatInteraction, sources: [data.message] + msgs)
-    actions["forward"] = { forwardingAction.openPicker(messages: msgs, entry: .messageMenu) }
-    actions["forwardMore"] = { forwardingAction.openPicker(messages: msgs, entry: .moreMenu) }
+    let forwardingAction = ChatForwardMenuAction(chatInteraction: chatInteraction, sources: ([data.message] + msgs).map(EngineMessage.init))
+    actions["forward"] = { forwardingAction.openPicker(messages: msgs.map(EngineMessage.init), entry: .messageMenu) }
+    actions["forwardMore"] = { forwardingAction.openPicker(messages: msgs.map(EngineMessage.init), entry: .moreMenu) }
     let lookup = source.forwardMessageLookup(chatInteraction.getMessages)
     let forwardObject = ChatHistoryUIHooks.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: forwardingAction.analyticsContext)
     guard let forwardObject, data.chatInteraction.mode.customChatContents?.canForwardMessages != true else {

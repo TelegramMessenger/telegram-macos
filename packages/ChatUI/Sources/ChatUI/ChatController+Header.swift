@@ -117,7 +117,7 @@ extension ChatController {
         genericView.updateCopyProtection(!mode.isSavedMessagesThread && header.isCopyProtected)
         chatInteraction.update(animated: animated) { header.presentation(from: $0, mode: mode, showsAsStranger: showsAsStranger, timestamp: timestamp) }
         genericView.bubblesView.update(header.titlePeer ?? header.peer, story: header.stories, counters: header.counters, animated: animated)
-        genericView.updateComposer(peerView: header.peer)
+        genericView.updateComposer(communityMember: (chatInteraction.peer as? TelegramChannel)?.linkedCommunityId.flatMap { header.peer?.peers[$0] as? TelegramCommunity }?.participationStatus == .member)
         advanceReadMark()
     }
 

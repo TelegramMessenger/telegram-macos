@@ -20,10 +20,22 @@ state facts = ["connecting": false, "proxy": false, "retina": false, "forum": fa
 state bottom = [:]
 state dockMove = ""
 state move = ""
+state menuMotion = nil
+state menuButton = nil
 
 on configure(s) { panels = headerPanels(s) }
 
-on composeMenu(m) { ui.menu("composeMenuPick", composeItems(m)) }
+on headerMenu(kind, id) {
+    menuButton = id
+    emit("menu", kind)
+}
+
+on composeMenu(m) {
+    let anchor = menuButton
+    menuButton = nil
+    if anchor != nil { ui.menu("composeMenuPick", composeItems(m), "", ["glassAnchor": anchor]) }
+    else { ui.menu("composeMenuPick", composeItems(m)) }
+}
 
 on composeMenuPick(id) { emit("composeMenuSelection", id) }
 
@@ -41,10 +53,8 @@ component Slot(name, r, alpha = 1, value = 0) {
 component HeaderButton(kind, r, alpha, menu = false, minimised = false, appear = "none") {
     let p = ["kind": kind, "connecting": facts.connecting, "enabled": facts.proxy, "minimised": minimised]
     if menu {
-        ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
-                             spinning: headerSpinning(p), retina: facts.retina)
-            .margin(leading: r[0], top: r[1]).opacity(alpha).animation(duration: moveSeconds(move), curve: moveCurve(move)).transition(appear + "|fade")
-            .onTap { emit("menu", kind) }.onMenu { emit("menu", kind) }.onLongPress { emit("menu", kind) }
+        ChatListMenuButton(p: p, id: "header-" + kind, menuMotion: menuMotion, alpha: alpha, retina: facts.retina)
+            .margin(leading: r[0], top: r[1]).animation(duration: moveSeconds(move), curve: moveCurve(move)).transition(appear + "|fade")
     } else {
         ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
                              spinning: headerSpinning(p), retina: facts.retina)

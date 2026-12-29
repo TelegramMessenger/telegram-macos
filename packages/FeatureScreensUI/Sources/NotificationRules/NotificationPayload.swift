@@ -36,9 +36,9 @@ public func notificationPeerId(_ userInfo: [AnyHashable: Any]) -> EnginePeer.Id?
 
 public enum NotificationRead: Equatable { case chat, topic(Int64), wholeTopic(Int64), mention, reaction }
 
-public func notificationReads(_ message: Message, isNewestInTopic: Bool) -> [NotificationRead] {
+public func notificationReads(_ message: EngineMessage, isNewestInTopic: Bool) -> [NotificationRead] {
     if message.id.peerId.namespace == Namespaces.Peer.SecretChat { return [] }
-    var reads: [NotificationRead] = message.reactionsAttribute?.hasUnseen == true ? [.reaction] : []
+    var reads: [NotificationRead] = message._asMessage().reactionsAttribute?.hasUnseen == true ? [.reaction] : []
     let isUnheard = message.attributes.contains { ($0 as? ConsumableContentMessageAttribute)?.consumed == false }
     if !isUnheard, message.attributes.contains(where: { $0 is ConsumablePersonalMentionMessageAttribute }) { reads.append(.mention) }
     if message.flags.isDisjoint(with: .IsIncomingMask) { return reads }
@@ -72,12 +72,12 @@ public func isReadOrDeleted(_ id: EngineMessage.Id, isUnseenReaction: Bool, tran
     return transaction.getCombinedPeerReadState(id.peerId)?.isIncomingMessageIndexRead(message.index) ?? false
 }
 
-public func notificationReplyDestination(for target: EngineMessage.Id, peer: Peer?, threadId: Int64?) -> (threadId: Int64?, replyTo: EngineMessageReplySubject?) {
+public func notificationReplyDestination(for target: EngineMessage.Id, peer: EnginePeer?, threadId: Int64?) -> (threadId: Int64?, replyTo: EngineMessageReplySubject?) {
     guard target.peerId.namespace == Namespaces.Peer.CloudUser else {
         return (nil, EngineMessageReplySubject(messageId: target, quote: nil, innerSubject: nil))
     }
-    guard let peer, peer.isForum else { return (nil, nil) }
-    guard let threadId, threadId != Message.newTopicThreadId else { return (threadId, nil) }
+    guard let peer, peer._asPeer().isForum else { return (nil, nil) }
+    guard let threadId, threadId != EngineMessage.newTopicThreadId else { return (threadId, nil) }
     let topic = EngineMessage.Id(peerId: target.peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: threadId))
     return (threadId, EngineMessageReplySubject(messageId: topic, quote: nil, innerSubject: nil))
 }

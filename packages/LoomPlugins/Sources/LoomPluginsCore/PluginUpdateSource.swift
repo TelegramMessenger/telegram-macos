@@ -1,50 +1,51 @@
 import Foundation
+import TelegramRust
 
 public struct LoomPluginUpdateSource: Codable, Equatable {
     public let repository: String
     public let path: String?
 
-    static let repositoryPrefix = "https://github.com/"
     static let hosts: Set<String> = ["github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]
 
-    var owner: String? { parts?.owner }
+    private var repositoryName: Substring { repository.dropFirst("https://github.com/".count) }
 
-    private var parts: (owner: String, name: String)? {
-        guard repository.utf8.count <= 160, repository.hasPrefix(Self.repositoryPrefix) else { return nil }
-        let names = repository.dropFirst(Self.repositoryPrefix.count).split(separator: "/", omittingEmptySubsequences: false)
-        guard names.count == 2, Self.owner(names[0]), Self.repositoryName(names[1]) else { return nil }
-        return (String(names[0]), String(names[1]))
+    var owner: String? {
+        guard validRepository(path: nil) else { return nil }
+        return repositoryName.split(separator: "/").first.map(String.init)
     }
 
-    public var isValid: Bool {
-        guard parts != nil else { return false }
-        return path.map(Self.folder) ?? true
+    private func validRepository(path: String?) -> Bool {
+        guard !repository.isEmpty, repository.utf8.count <= 160, (path?.utf8.count ?? 0) <= 200 else { return false }
+        var input = Array(repository.utf8)
+        if let path { input.append(contentsOf: path.utf8) }
+        var empty: UInt8 = 0
+        return telegram_plugin_update_source(path == nil ? 0 : UInt64(repository.utf8.count), input, input.count, &empty, 0) == TELEGRAM_RUST_DONE
     }
+
+    public var isValid: Bool { validRepository(path: path) }
 
     public var displayName: String {
-        guard let parts else { return "" }
-        return "github.com/\(parts.owner)/\(parts.name)" + (path.map { "/" + $0 } ?? "")
+        guard validRepository(path: nil) else { return "" }
+        return "github.com/\(repositoryName)" + (path.map { "/" + $0 } ?? "")
     }
 
     package var feedURL: URL? {
-        guard isValid, let parts else { return nil }
+        guard isValid else { return nil }
         let folder = path.map { $0 + "/" } ?? ""
-        return URL(string: "https://raw.githubusercontent.com/\(parts.owner)/\(parts.name)/HEAD/\(folder)index.json")
+        return URL(string: "https://raw.githubusercontent.com/\(repositoryName)/HEAD/\(folder)index.json")
     }
 
     package func releaseAsset(_ text: String) -> URL? {
-        guard let parts else { return nil }
-        return Self.releaseAsset(text, owner: parts.owner, name: parts.name)
+        Self.releaseAsset(text, repository: repository)
     }
 
-    package static func releaseAsset(_ text: String, owner: String?, name: String?) -> URL? {
-        guard text.utf8.count <= 512, text.hasPrefix(repositoryPrefix) else { return nil }
-        let items = text.dropFirst(repositoryPrefix.count).split(separator: "/", omittingEmptySubsequences: false)
-        guard items.count == 6, Self.owner(items[0]), repositoryName(items[1]),
-              owner.map({ $0.lowercased() == items[0].lowercased() }) ?? true,
-              name.map({ $0.lowercased() == items[1].lowercased() }) ?? true,
-              items[2] == "releases", items[3] == "download",
-              segment(items[4], limit: 128), segment(items[5], limit: 128), items[5].hasSuffix(".loomplugin"),
+    package static func releaseAsset(_ text: String, repository: String?) -> URL? {
+        guard repository != "", (repository?.utf8.count ?? 0) <= 160, text.utf8.count <= 512 else { return nil }
+        var input = Array((repository ?? "").utf8)
+        let length = input.count
+        input.append(contentsOf: text.utf8)
+        var empty: UInt8 = 0
+        guard telegram_plugin_release_asset(UInt64(length), input, input.count, &empty, 0) == TELEGRAM_RUST_DONE,
               let url = URL(string: text), allowedHost(url) else { return nil }
         return url
     }
@@ -54,30 +55,5 @@ public struct LoomPluginUpdateSource: Codable, Equatable {
               let host = parts.host, hosts.contains(host), parts.percentEncodedHost == host,
               parts.user == nil, parts.password == nil, parts.port == nil || parts.port == 443, parts.fragment == nil else { return false }
         return true
-    }
-
-    private static func letterOrDigit(_ byte: UInt8) -> Bool {
-        (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
-    }
-
-    private static func owner(_ value: Substring) -> Bool {
-        let bytes = Array(value.utf8)
-        guard (1...39).contains(bytes.count), bytes.first != 45, bytes.last != 45 else { return false }
-        return bytes.allSatisfy { letterOrDigit($0) || $0 == 45 }
-    }
-
-    private static func repositoryName(_ value: Substring) -> Bool {
-        segment(value, limit: 100) && !value.lowercased().hasSuffix(".git")
-    }
-
-    private static func segment(_ value: Substring, limit: Int) -> Bool {
-        let bytes = Array(value.utf8)
-        guard (1...limit).contains(bytes.count), value != ".", value != ".." else { return false }
-        return bytes.allSatisfy { letterOrDigit($0) || $0 == 45 || $0 == 46 || $0 == 95 }
-    }
-
-    private static func folder(_ value: String) -> Bool {
-        let names = value.split(separator: "/", omittingEmptySubsequences: false)
-        return value.utf8.count <= 200 && (1...8).contains(names.count) && names.allSatisfy { segment($0, limit: 100) }
     }
 }

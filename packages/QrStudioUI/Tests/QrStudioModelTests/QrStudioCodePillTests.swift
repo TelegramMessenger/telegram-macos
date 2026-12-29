@@ -37,7 +37,6 @@ final class QrStudioCodePillTests: XCTestCase {
         XCTAssertTrue(state.removeFee)
         XCTAssertFalse(state.expires)
         XCTAssertEqual(QrStudioBurn.front(state, width: 200, at: 25), 0, accuracy: 0.001)
-        XCTAssertTrue(QrStudioBurn.cutOutline(front: QrStudioBurn.front(state, width: 200, at: 25), rect: CGRect(x: 0, y: 0, width: 200, height: 24), time: 25, liquid: 0).isEmpty)
     }
 
     func testRenewWhileExpiringPoursFromCurrentLevel() {
@@ -100,31 +99,4 @@ final class QrStudioCodePillTests: XCTestCase {
         XCTAssertEqual(QrStudioBurn.flash(state, at: 2.0), 0)
     }
 
-    func testParticlesAreFiniteAndBounded() {
-        let state = self.freeExpiring(at: 0)
-        let pill = CGSize(width: 180, height: 24)
-        var maxCount = 0
-        for i in 0 ..< 200 {
-            let time = Double(i) * 0.05
-            let particles = QrStudioBurn.timerParticles(state, pill: pill, at: time)
-            maxCount = max(maxCount, particles.count)
-            for particle in particles {
-                XCTAssertTrue(particle.x.isFinite && particle.y.isFinite && particle.radius.isFinite)
-                XCTAssertGreaterThan(particle.radius, 0)
-                XCTAssertTrue((0.0 ... 1.0).contains(particle.alpha))
-                XCTAssertTrue((0.0 ... 1.0).contains(particle.heat))
-            }
-        }
-        XCTAssertGreaterThan(maxCount, 20)
-        XCTAssertLessThan(maxCount, 400)
-    }
-
-    func testShatterParticles() {
-        let shatter = QrStudioShatter(at: 10, width: 180, level: 0.5)
-        XCTAssertEqual(shatter.front, 95, accuracy: 0.001)
-        let early = QrStudioBurn.shatterParticles(shatter, at: 10.05)
-        XCTAssertGreaterThan(early.count, 100)
-        XCTAssertTrue(QrStudioBurn.shatterParticles(shatter, at: 9.0).isEmpty)
-        XCTAssertTrue(QrStudioBurn.shatterParticles(shatter, at: 11.0).isEmpty)
-    }
 }

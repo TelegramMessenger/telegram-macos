@@ -5,7 +5,6 @@ import InAppSettings
 import InputDataUI
 import InputView
 import LoomCore; import LoomTelegram; import LoomTelegramAPI; import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -17,7 +16,10 @@ import TelegramUtils
 
 extension EventPeer: LoomEncodableRecord {}
 extension EventAdmins: LoomEncodableRecord {}
-extension AdminLogPage: LoomEncodableRecord {}
+
+private struct AdminLogPage: LoomEncodableRecord {
+    let events: [AdminLogFact], more: Bool, complete: Bool
+}
 
 final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol, peer: EnginePeer
@@ -36,7 +38,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.adopt(history.configuration)
-        screen.state.merge(["chat": EventPeer(peer._asPeer()).loomValue, "accountId": .string(String(context.peerId.toInt64())), "dateSettings": LoomDateSettings.value,
+        screen.state.merge(["chat": EventPeer(peer).loomValue, "accountId": .string(String(context.peerId.toInt64())), "dateSettings": LoomDateSettings.value,
                             "prefix": .string(context.meUrlPrefix), "canBan": .bool((peer._asPeer() as? TelegramChannel)?.hasPermission(.banMembers) == true)]) { $1 }
     }
 
@@ -120,7 +122,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
     private func page(_ events: [ChannelAdminEventLogEntry], more: Bool, complete: Bool) -> Value {
         entries = Dictionary(events.map { (String($0.event.id), $0) }, uniquingKeysWith: { first, _ in first })
         avatars?.replacePeers(events.compactMap { $0.peers[$0.event.peerId] })
-        return AdminLogPage(events: events.map { AdminLogFact(AdminLogItem($0), media: \.anyMedia) }, more: more, complete: complete).loomValue
+        return AdminLogPage(events: events.map { AdminLogFact(AdminLogItem($0), media: { $0.anyMedia.map(EngineMedia.init) }) }, more: more, complete: complete).loomValue
     }
 
     private func messages(_ ids: [String], revealed: Set<String>, query: String, original: String) {
@@ -136,7 +138,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
             if let text = fields["translate"]?.asString {
                 return (LinkHooks.executor as? TextViewInteractions)?.translate?(text, context.window).map { [$0] } ?? []
             }
-            guard let channel = peer._asPeer() as? TelegramChannel, channel.hasPermission(.banMembers), !channel.isChannel,
+            guard case let .channel(channel) = peer, channel.hasPermission(.banMembers), !channel.isChannel,
                   let event = fields["event"]?.asString.flatMap({ entries[$0] }), let id = fields["peer"]?.asString else { return [] }
             let member: EnginePeer?, participant: ChannelParticipant?
             switch event.event.action {

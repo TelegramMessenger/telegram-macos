@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import TelegramUtils
 
@@ -22,7 +21,7 @@ final class ChatSlowModeExpiryTests: XCTestCase {
     }
 
     func testPendingMessagesRemainLockedAfterDeadline() {
-        let id = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42)), namespace: Namespaces.Message.Local, id: 7)
+        let id = EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42)), namespace: Namespaces.Message.Local, id: 7)
         let state = SlowMode(validUntil: 1000, timeout: 1, sendingIds: [id]).withUpdatedTimeout(0)
         XCTAssertNil(state.timeout)
         XCTAssertTrue(state.hasLocked)

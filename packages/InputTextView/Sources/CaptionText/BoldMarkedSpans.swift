@@ -1,25 +1,9 @@
 import Foundation
 import LoomCore
 import LoomUI
+import TelegramRust
 
 public extension LoomCaptionSpans {
-    static func emphasized(_ caption: LoomCaptionSpans, font: LoomFont) -> LoomCaptionSpans {
-        let markers = boldMarkers(caption.spans)
-        func shifted(_ position: Int) -> Int {
-            position - markers.reduce(0) { $0 + max(0, min(NSMaxRange($1), position) - $1.location) }
-        }
-        let formats = caption.formats.compactMap { item -> (range: NSRange, format: LoomCaptionSpans.Format)? in
-            let lower = shifted(item.range.location)
-            let upper = shifted(NSMaxRange(item.range))
-            return lower < upper ? (NSRange(location: lower, length: upper - lower), item.format) : nil
-        }
-        return LoomCaptionSpans(spans: emphasized(caption.spans, font: font), formats: formats)
-    }
-
-    private static func boldMarkers(_ spans: [LoomCoreTextBackend.Label.Span]) -> [NSRange] {
-        boldMarkers(spans.map(\.text).joined() as NSString)
-    }
-
     static func boldMarkers(_ string: NSString) -> [NSRange] {
         var markers: [NSRange] = []
         var cursor = 0
@@ -33,33 +17,34 @@ public extension LoomCaptionSpans {
     }
 
     static func emphasized(_ spans: [LoomCoreTextBackend.Label.Span], font: LoomFont) -> [LoomCoreTextBackend.Label.Span] {
+        emphasized(LoomCaptionSpans(spans: spans, formats: []), font: font).spans
+    }
+
+    static func emphasized(_ caption: LoomCaptionSpans, font: LoomFont) -> LoomCaptionSpans {
+        let spans = caption.spans, formats = caption.formats
         let string = spans.map(\.text).joined() as NSString
-        let markers = boldMarkers(spans)
-        guard !markers.isEmpty else { return spans }
-        let bold = stride(from: 0, to: markers.count - 1, by: 2).map {
-            NSRange(location: NSMaxRange(markers[$0]), length: markers[$0 + 1].location - NSMaxRange(markers[$0]))
+        let markers = boldMarkers(string)
+        guard !markers.isEmpty else { return .init(spans: spans, formats: formats.filter { $0.range.length > 0 }) }
+        var input: [Int64] = [Int64(spans.count), Int64(markers.count), Int64(formats.count)]
+        input += spans.map { Int64(($0.text as NSString).length) }
+        for marker in markers { input += [Int64(marker.location), Int64(NSMaxRange(marker))] }
+        for format in formats { input += [Int64(format.range.location), Int64(NSMaxRange(format.range))] }
+        var output = [Int64](repeating: 0, count: 2 + 4 * (spans.count + markers.count + 1) + 3 * formats.count)
+        let status = telegram_caption_bold_plan(0, input, input.count * 8, &output, output.count * 8)
+        guard status == TELEGRAM_RUST_DONE else { return caption }
+        var at = 2
+        let pieces = (0..<Int(output[0])).map { _ -> LoomCoreTextBackend.Label.Span in
+            defer { at += 4 }
+            let source = Int(output[at]), lower = Int(output[at + 1]), upper = Int(output[at + 2])
+            var part = spans[source].replacingText(string.substring(with: NSRange(location: lower, length: upper - lower)))
+            if output[at + 3] != 0 { part.font = font }
+            return part
         }
-        func covers(_ ranges: [NSRange], _ piece: NSRange) -> Bool {
-            ranges.contains { $0.location <= piece.location && NSMaxRange(piece) <= NSMaxRange($0) }
+        let mapped = (0..<Int(output[1])).map { _ -> (range: NSRange, format: LoomCaptionSpans.Format) in
+            defer { at += 3 }
+            let lower = Int(output[at + 1]), upper = Int(output[at + 2])
+            return (NSRange(location: lower, length: upper - lower), formats[Int(output[at])].format)
         }
-        var result: [LoomCoreTextBackend.Label.Span] = []
-        var location = 0
-        for span in spans {
-            let end = location + (span.text as NSString).length
-            var cuts: Set<Int> = [location, end]
-            for range in markers + bold {
-                for bound in [range.location, NSMaxRange(range)] where bound > location && bound < end { cuts.insert(bound) }
-            }
-            let points = cuts.sorted()
-            for (lower, upper) in zip(points, points.dropFirst()) {
-                let piece = NSRange(location: lower, length: upper - lower)
-                guard !covers(markers, piece) else { continue }
-                var part = span.replacingText(string.substring(with: piece))
-                if covers(bold, piece) { part.font = font }
-                result.append(part)
-            }
-            location = end
-        }
-        return result
+        return .init(spans: pieces, formats: mapped)
     }
 }

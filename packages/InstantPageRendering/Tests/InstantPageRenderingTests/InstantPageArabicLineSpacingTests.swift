@@ -2,7 +2,6 @@ import Colors
 import Foundation
 import LoomCore
 import XCTest
-import Postbox
 import TelegramCore
 import InAppSettings
 #if canImport(CoreText)
