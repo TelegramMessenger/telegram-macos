@@ -46,6 +46,8 @@ for edit in body public; do
 done
 ```
 
+Custom `--site` probes must resolve to a file inside the measurement checkout. A link within the checkout is resolved before the first edit so a later link change does not switch the probe to a different file.
+
 The scenarios:
 
 | | Edit | What it shows |
