@@ -101,3 +101,35 @@ test "applying for both people has its own row, so the name can be read" {
     expect(element("toggle-for-both").frame.y > element("toggle-color").frame.y + element("toggle-color").frame.height)
     expect(element("toggle-for-both").frame.width > 250)
 }
+
+test "the cross asks before changed colours of a wallpaper are dropped" {
+    set(opened: nil, data: ["ready": false, "argb": []])
+    set(data: [...data, "ready": true, "wallpaperKind": "color", "argb": [4280391411], "rotation": nil])
+    handle("change", args: ["data"])
+    expect(!hasDraft())
+    set(data: [...data, "patterns": [], "previewKey": "2", "fetching": true, "patternImage": "wpLoaded:1"])
+    handle("change", args: ["data"])
+    expect(!hasDraft())
+    set(data: [...data, "argb": [4294901760]])
+    handle("change", args: ["data"])
+    expect(hasDraft())
+    handle("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("discarded")
+    expectCall("ui.done", count: 1)
+}
+
+test "a wallpaper that is as it was opened closes at once" {
+    handle("appear")
+    handle("toggleForBoth")
+    expect(hasDraft())
+    handle("toggleForBoth")
+    set(data: [...data, "wallpaperIntensity": 20])
+    expect(hasDraft())
+    set(data: [...data, "wallpaperIntensity": opened[4]])
+    expect(!hasDraft())
+    tap("dismiss")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}
