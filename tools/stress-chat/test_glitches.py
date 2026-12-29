@@ -340,6 +340,20 @@ class ReplayTests(unittest.TestCase):
         frames[2].rows[2].y -= 17
         frames[2].rows[2].patch = bytes([195, 18, 227, 212] * 16)
         self.assertEqual(replay(frames, ("drag", "fling-up")), [])
+        for fault in ("blank picture", "black picture"):
+            with self.subTest(fault=fault):
+                frames = [sample(i, fault if i == 2 else "") for i in range(6)]
+                hit, = replay(frames, ("drag", "fling-up"))
+                self.assertEqual((hit["gesture"], hit["fault"], hit["id"]), ("drag", fault, 2))
+                self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
+        frames = [sample(i) for i in range(6)]
+        for i in (1, 2, 3):
+            frames[i].tiles[2, 0] = Row(2, "albums", 130, 60, bytes(64))
+        self.assertEqual(replay(frames, ("drag", "fling-up")), [])
+        frames[1].tiles[2, 0].patch = frames[1].rows[2].patch
+        hit, = replay(frames, ("drag", "fling-up"))
+        self.assertEqual((hit["gesture"], hit["fault"], hit["id"]), ("drag", "black picture", 2))
+        self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
         for start, expected in ((2, [("avatar drift", 2), ("date drift", 1)]), (3, [])):
             with self.subTest(pins_move_at=start):
                 frames = [sample(j, moving=True) for j in range(6)]
