@@ -11,17 +11,25 @@ func sendKeyPress(_ key: KeyboardKey, _ modifiers: DesktopKeyModifiers = [], isA
 
 final class StartMenuKeysTests: XCTestCase {
     private lazy var window = PortableWindow(size: CGSize(width: 400, height: 300))
-    override func setUp() { super.setUp(); window.makeKeyAndOrderFront(nil) }
+    override func setUp() {
+        super.setUp()
+        window.makeKeyAndOrderFront(nil)
+    }
 
     func testTheKeysOfTheMacMenuBarWorkWithControl() {
         var done: [String] = []
         StartMenuKeys.install([.Q: { done.append("quit") }, .M: { done.append("minimize") }, .W: { done.append("close") }], in: window)
-        let commands: [(KeyboardKey, DesktopKeyModifiers)] = [(.Q, .meta), (.M, .meta), (.W, .meta), (.Q, []), (.W, []), (.Q, [.meta, .shift])]
-        for (key, modifiers) in commands { sendKeyPress(key, modifiers, in: window) }
+        for (key, modifiers) in [(KeyboardKey.Q, DesktopKeyModifiers.meta), (.M, .meta), (.W, .meta), (.Q, []), (.W, []), (.Q, [.meta, .shift])] {
+            sendKeyPress(key, modifiers, in: window)
+        }
         XCTAssertEqual(done, ["quit", "minimize", "close"])
         let key = "interfaceScale" + (ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"].map { "." + $0 } ?? "")
-        let saved = UserDefaults.settings.object(forKey: key) as? Int, desktop = FastSettings.steppedScale(100, displayed: 100, step: 0)
-        defer { FastSettings.interfaceScale = saved ?? desktop; if saved == nil { UserDefaults.settings.removeObject(forKey: key) } }
+        let saved = UserDefaults.settings.object(forKey: key) as? Int
+        let desktop = FastSettings.steppedScale(100, displayed: 100, step: 0)
+        defer {
+            FastSettings.interfaceScale = saved ?? desktop
+            if saved == nil { UserDefaults.settings.removeObject(forKey: key) }
+        }
         StartMenuKeys.install(in: window) { [weak window] in $0 === window ? 1.5 : 1 }
         let steps: [(Int, KeyboardKey, DesktopKeyModifiers, Int)] = [
             (100, .Equal, .meta, 110), (110, .Equal, [.meta, .shift], 125), (125, .Minus, .meta, 110), (110, .Zero, .meta, desktop),

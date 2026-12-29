@@ -15,17 +15,12 @@ final class StartScaleTests: XCTestCase {
 
     func testTheAppTakesTheScaleOfItsScreenAndFollowsItsWindow() throws {
         guard ProcessInfo.processInfo.environment["TELEGRAM_TEST_ALONE"] != nil else { return try runAlone("testTheAppTakesTheScaleOfItsScreenAndFollowsItsWindow") }
-        let usual = Platform.current, usualScale = System.backingScale, folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
-        defer {
-            Platform.install(usual)
-            System.updateScaleFactor(usualScale)
-            try? FileManager.default.removeItem(at: folder)
-        }
+        addTeardownBlock { [usualScale = System.backingScale] in System.updateScaleFactor(usualScale) }
         let area = CGRect(x: 0, y: 0, width: 1920, height: 1080), screens = [PlatformScreen(displayID: 1, frame: area, visibleFrame: area, backingScaleFactor: 1)]
-        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
         System.updateScaleFactor(2)
 
-        let start = try TelegramStart(folder: folder, size: TelegramStart.size, warn: { _ in })
+        let start = try TelegramStart(folder: newFolder(), size: TelegramStart.size, warn: { _ in })
         Self.started = start
 
         XCTAssertEqual(System.backingScale, 1)
