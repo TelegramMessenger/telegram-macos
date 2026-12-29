@@ -224,11 +224,8 @@ final class ChatListFolderLoomTargets {
                 continue
             }
             guard let row = ChatListFolderLoomSurface(view: view, id: id), row.refresh() else { continue }
-            let contents: [ChatListFolderLoomSurface] = visibleIds.compactMap { id in
-                guard let surface = ChatListFolderLoomSurface(view: view, id: id), surface.refresh() else { return nil }
-                return surface
-            }
-            guard contents.count == visibleIds.count else { continue }
+            let contents: [ChatListFolderLoomSurface] = visibleIds.compactMap { ChatListFolderLoomSurface(view: view, id: $0) }
+            guard contents.count == visibleIds.count, contents.allSatisfy({ $0.refresh() }) else { continue }
             updated[id] = Entry(row: row, contents: contents, contentIds: ids)
         }
         entries = updated

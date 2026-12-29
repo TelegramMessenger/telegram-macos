@@ -6,6 +6,15 @@ import PlatformServices
 import XCTest
 @testable import ChatListUI
 
+func makeFolderDragView(_ source: String, size: CGSize = CGSize(width: 240, height: 180), host: (LoomView) -> Void = { _ in }) throws -> LoomView {
+    let document = try LoomCompiler.compile(source)
+    let view = LoomView(document: document, frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
+    view.preferLayerBackedListRendering()
+    host(view)
+    view.updateNow()
+    return view
+}
+
 final class DragSurfaceTests: XCTestCase {
     private var window: TestWindow?
 
@@ -16,12 +25,10 @@ final class DragSurfaceTests: XCTestCase {
     }
 
     private func view(_ source: String, size: CGSize = CGSize(width: 240, height: 180)) throws -> LoomView {
-        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
-        view.preferLayerBackedListRendering()
-        window?.close()
-        window = TestWindow.hosting(view)
-        view.updateNow()
-        return view
+        try makeFolderDragView(source, size: size) { view in
+            window?.close()
+            window = TestWindow.hosting(view)
+        }
     }
 
     private func press(at point: CGPoint, _ modifiers: PlatformModifierFlags = []) throws -> LoomInputEvent {
@@ -104,7 +111,8 @@ final class DragSurfaceTests: XCTestCase {
             }
         }.id("list")
         """, size: CGSize(width: 200, height: 150))
-        let rowElement = try XCTUnwrap(view.element(id: "b")), iconElement = try XCTUnwrap(view.element(id: "icon-b"))
+        let rowElement = try XCTUnwrap(view.element(id: "b"))
+        let iconElement = try XCTUnwrap(view.element(id: "icon-b"))
         let originalSubviews = view.subviews
         let targets = ChatListFolderLoomTargets(view: view)
         targets.update([("b", ["icon-b", "", "title-b"])])
@@ -130,7 +138,8 @@ final class DragSurfaceTests: XCTestCase {
         let scroll = try XCTUnwrap(view.element(id: "list"))
         let feedback = ChatListFolderDropFeedback(filterId: 1, row: first, contents: contents, appearance: appearance)
         feedback.update(scale: 1, selected: true)
-        let originalHighlight = feedback.highlightFrame, y = first.targetFrame.minY
+        let originalHighlight = feedback.highlightFrame
+        let y = first.targetFrame.minY
         view.scroll(scroll, by: 10)
         view.updateNow()
         targets.update([("b", ["icon-b", "", "title-b"])])
@@ -177,7 +186,8 @@ final class DragSurfaceTests: XCTestCase {
             .onLongPress { previews = previews + 1 }
         """)
         let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: "avatar"))
-        let frame = try XCTUnwrap(surface.frame), point = CGPoint(x: frame.midX, y: frame.midY)
+        let frame = try XCTUnwrap(surface.frame)
+        let point = CGPoint(x: frame.midX, y: frame.midY)
         let plugin = ChatListFolderLoomPointer()
         var hold: DispatchWorkItem?
         plugin.scheduleHold = { hold = $1 }
