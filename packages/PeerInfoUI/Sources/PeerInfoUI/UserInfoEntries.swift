@@ -395,8 +395,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 
     private var editsBot: Bool { (peer as? TelegramUser)?.botInfo?.flags.contains(.canEdit) == true }
 
-    private func changes(_ view: PeerView) -> LoomRecord {
-        let draft = (state as? UserInfoState)?.editingState, user = peerViewMainPeer(view) as? TelegramUser, cached = view.cachedData as? CachedUserData
+    private func changes(_ mainPeer: Peer?, _ cachedData: CachedPeerData?) -> LoomRecord {
+        let draft = (state as? UserInfoState)?.editingState, user = mainPeer as? TelegramUser, cached = cachedData as? CachedUserData
         return PeerInfoStructure.record("userChanges", [
             "bot": .bool(editsBot), "originalFirst": (user?.firstName ?? (editsBot ? nil : "")).map(Value.string) ?? .null,
             "contactFirst": user?.firstName.map(Value.string) ?? .null, "originalLast": (editsBot ? cached?.about : user?.lastName).map(Value.string) ?? .null,
@@ -405,20 +405,20 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         ])
     }
 
-    override func hasEdits(_ view: PeerView) -> Bool { changes(view)["changed"] == .bool(true) }
+    override func hasEdits(mainPeer: Peer?, cachedData: CachedPeerData?) -> Bool { changes(mainPeer, cachedData)["changed"] == .bool(true) }
 
-    override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool {
-        guard let current = peerViewMainPeer(peerView) as? TelegramUser else { dismissEdition(); return true }
+    override func updateEditable(_ editable: Bool, mainPeer: Peer?, cachedData: CachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
+        guard let current = mainPeer as? TelegramUser else { dismissEdition(); return true }
         let bot = editsBot
         if editable {
-            let cached = peerView.cachedData as? CachedUserData, lastName = bot ? cached?.about : current.lastName
+            let cached = cachedData as? CachedUserData, lastName = bot ? cached?.about : current.lastName
             let draft = UserInfoEditingState(editingFirstName: userInfoEditingFirstName(current, bot: bot), editingLastName: lastName, editingNotes: cached?.note)
             opened = draft.texts
             updateState { ($0.savingData, $0.editingState) = (false, draft) }
             return true
         }
         guard let draft = (state as? UserInfoState)?.editingState else { return true }
-        let changes = changes(peerView)
+        let changes = changes(mainPeer, cachedData)
         guard changes["invalid"] == .bool(false) else { return false }
         guard changes["changed"] == .bool(true) else { dismissEdition(); return true }
         let first = changes["first"]?.asString

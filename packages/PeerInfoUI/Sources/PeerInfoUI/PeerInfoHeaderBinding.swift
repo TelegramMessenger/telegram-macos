@@ -121,7 +121,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
     var isAvatarExpanded: Bool { get { canExpandAvatar && arguments.isAvatarExpanded } set { arguments.isAvatarExpanded = newValue } }
 
     static func colorful(_ peer: Peer?) -> Bool { PeerInfoStructure.record("palette", PeerInfoHeaderInk.facts(peer, nameColors: nil, dark: theme.colors.isDark))["colorful"]?.isTruthy == true }
-    static func usesContactEditor(for view: PeerView) -> Bool { PeerInfoStructure.resolve("contactEditor", .record(["contact": .bool(view.peerIsContact), "mainUserBot": (peerViewMainPeer(view) as? TelegramUser).map { .bool($0.isBot) } ?? .null])).isTruthy }
+    static func usesContactEditor(isContact: Bool, mainPeer: Peer?) -> Bool { PeerInfoStructure.resolve("contactEditor", .record(["contact": .bool(isContact), "mainUserBot": (mainPeer as? TelegramUser).map { .bool($0.isBot) } ?? .null])).isTruthy }
 
     var layout: LoomRecord {
         let outer = inset, expanded = isAvatarExpanded

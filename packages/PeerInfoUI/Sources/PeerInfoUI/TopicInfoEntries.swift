@@ -15,7 +15,7 @@ func topicShareLink(prefix: String, publicAddress: String?, groupId: Int64, thre
 final class TopicInfoArguments<Context: AccountContextProtocol>: PeerInfoArguments<Context> {
     fileprivate(set) var threadData: MessageHistoryThreadData?
 
-    override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool {
+    override func updateEditable(_ editable: Bool, mainPeer: Peer?, cachedData: CachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
         if let data = threadData, let state = state as? TopicInfoState, let navigation = pullNavigation() {
             context.openEditForumTopic(peerId, data: data, threadId: state.threadId, navigation: navigation)
         }

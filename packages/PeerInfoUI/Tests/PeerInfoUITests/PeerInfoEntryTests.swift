@@ -111,7 +111,7 @@ final class PeerInfoEntryTests: XCTestCase {
             try read(postbox.transaction { $0.updatePeersInternal([group, channel]) { _, u in u } })
             for peerId in [groupId, channel.id] {
                 for includesBasic in [true, false] where !(peerId == groupId && !includesBasic) {
-                    let change = peerInfoManagedChanges(.init(editingName: "", editingDescriptionText: "New"), view: try peerView(postbox, peerId), includesBasicGroups: includesBasic)
+                    let change = peerInfoManagedChanges(.init(editingName: "", editingDescriptionText: "New"), peer: peerViewMainPeer(try peerView(postbox, peerId)), cachedData: try peerView(postbox, peerId).cachedData, includesBasicGroups: includesBasic)
                     XCTAssertEqual(change.title, "")
                     XCTAssertNil(change.description)
                 }
@@ -120,18 +120,18 @@ final class PeerInfoEntryTests: XCTestCase {
                 for (name, about, edited) in [(nil, "", false), ("Title ", "Previous\n", false), ("Title", "", true), ("New", "Previous", true)] as [(String?, String, Bool)] {
                     let state = PeerInfoManagedState(editingState: name.map { .init(editingName: $0, editingDescriptionText: about) })
                     let arguments: PeerInfoArguments = peerId == groupId ? testGroupArgs(peerId: peerId, state: state) : testChannelArgs(peerId: peerId, state: state)
-                    XCTAssertEqual(arguments.hasEdits(view), edited, "\(name ?? "nil") \(about)")
+                    XCTAssertEqual(arguments.hasEdits(mainPeer: peerViewMainPeer(view), cachedData: view.cachedData), edited, "\(name ?? "nil") \(about)")
                     arguments.opened = state.editingState?.texts ?? [:]
-                    XCTAssertFalse(arguments.hasEdits(view))
+                    XCTAssertFalse(arguments.hasEdits(mainPeer: peerViewMainPeer(view), cachedData: view.cachedData))
                 }
                 for includesBasic in [true, false] {
-                    let clear = peerInfoManagedChanges(.init(editingName: "Title", editingDescriptionText: ""), view: view, includesBasicGroups: includesBasic)
+                    let clear = peerInfoManagedChanges(.init(editingName: "Title", editingDescriptionText: ""), peer: peerViewMainPeer(view), cachedData: view.cachedData, includesBasicGroups: includesBasic)
                     XCTAssertNil(clear.title)
                     if peerId == groupId && !includesBasic {
                         XCTAssertNil(clear.description)
                     } else {
                         XCTAssertEqual(clear.description, "")
-                        let rename = peerInfoManagedChanges(.init(editingName: "New", editingDescriptionText: "Previous"), view: view, includesBasicGroups: includesBasic)
+                        let rename = peerInfoManagedChanges(.init(editingName: "New", editingDescriptionText: "Previous"), peer: peerViewMainPeer(view), cachedData: view.cachedData, includesBasicGroups: includesBasic)
                         XCTAssertEqual(rename.title, "New")
                         XCTAssertNil(rename.description)
                     }
@@ -161,21 +161,21 @@ final class PeerInfoEntryTests: XCTestCase {
                 let uView = try peerView(postbox, user.id)
                 let uRows = userInfoEntries(view: uView, arguments: uArgs, mediaTabsData: media, source: .none, stories: nil, personalChannel: nil,
                                             revenueState: nil, tonRevenueState: nil, webAppLocationAllowed: false, savedMuicProfileState: nil, mutedByDefault: false, accountPeerId: accountId)
-                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(uRows, arguments: uArgs, view: uView)), [], "user \(editing)")
-                XCTAssertEqual(uArgs.hasEdits(uView), editing)
+                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(uRows, arguments: uArgs, mainPeer: peerViewMainPeer(uView), peerIsContact: uView.peerIsContact)), [], "user \(editing)")
+                XCTAssertEqual(uArgs.hasEdits(mainPeer: peerViewMainPeer(uView), cachedData: uView.cachedData), editing)
 
                 let gArgs = testGroupArgs(context: context, peerId: supergroup.id, state: PeerInfoManagedState(editingState: editing ? .init(editingName: nil, editingDescriptionText: "Draft") : nil))
                 let gView = try peerView(postbox, supergroup.id)
                 let gRows = groupInfoEntries(view: gView, arguments: gArgs, mediaTabsData: media, inviteLinksCount: 2, joinRequestsCount: 1,
                                              availableReactions: nil, revenueState: nil, mutedByDefault: false, resolveMainPeer: { v, _ in peerViewMainPeer(v) })
-                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(gRows, arguments: gArgs, view: gView)), [], "group \(editing)")
+                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(gRows, arguments: gArgs, mainPeer: peerViewMainPeer(gView), peerIsContact: gView.peerIsContact)), [], "group \(editing)")
 
                 let cArgs = testChannelArgs(context: context, peerId: broadcast.id, state: PeerInfoManagedState(editingState: editing ? .init(editingName: nil, editingDescriptionText: "") : nil))
                 let cView = try peerView(postbox, broadcast.id)
                 let cRows = channelInfoEntries(view: cView, arguments: cArgs, mediaTabsData: media, inviteLinksCount: 2, joinRequestsCount: 3,
                                                availableReactions: .init(hash: 0, reactions: []), stories: nil, revenueState: nil, tonRevenueState: nil, mutedByDefault: false,
                                                resolveMainPeer: { v, _ in peerViewMainPeer(v) })
-                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(cRows, arguments: cArgs, view: cView)), [], "channel \(editing)")
+                XCTAssertEqual(rowsWithoutAPageSlot(PeerInfoEditBlock.replace(cRows, arguments: cArgs, mainPeer: peerViewMainPeer(cView), peerIsContact: cView.peerIsContact)), [], "channel \(editing)")
             }
             let broadcastView = try peerView(postbox, broadcast.id)
             let channelArgs = testChannelArgs(context: context, peerId: broadcast.id)

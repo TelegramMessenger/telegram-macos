@@ -110,8 +110,8 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
 
     func updateAvatarPreview(_ update: (PeerInfoUpdatingPhotoState?) -> PeerInfoUpdatingPhotoState?) { updateState { $0.updatingPhotoState = update($0.updatingPhotoState) } }
 
-    override func hasEdits(_ view: PeerView) -> Bool {
-        peerInfoManagedChanges((state as? PeerInfoManagedState)?.editingState, opened: opened, view: view, includesBasicGroups: !isBroadcastInfo).changed
+    override func hasEdits(mainPeer: Peer?, cachedData: CachedPeerData?) -> Bool {
+        peerInfoManagedChanges((state as? PeerInfoManagedState)?.editingState, opened: opened, peer: mainPeer, cachedData: cachedData, includesBasicGroups: !isBroadcastInfo).changed
     }
 
     override func dismissEdition() {
@@ -137,11 +137,11 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         }
     }
 
-    override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool {
+    override func updateEditable(_ editable: Bool, mainPeer: Peer?, cachedData: CachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
         if editable {
-            guard let peer = peerViewMainPeer(peerView) else { return true }
-            let channel = isBroadcastInfo || peer.isSupergroup ? peerView.cachedData as? CachedChannelData : nil
-            let group = isBroadcastInfo ? nil : peerView.cachedData as? CachedGroupData
+            guard let peer = mainPeer else { return true }
+            let channel = isBroadcastInfo || peer.isSupergroup ? cachedData as? CachedChannelData : nil
+            let group = isBroadcastInfo ? nil : cachedData as? CachedGroupData
             guard channel != nil || group != nil else { return false }
             let draft = PeerInfoManagedEditingState(editingName: peer.displayTitle, editingDescriptionText: channel?.about ?? group?.about ?? "")
             opened = draft.texts
@@ -157,7 +157,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
             return true
         }
         let draft = (state as? PeerInfoManagedState)?.editingState
-        let changes = peerInfoManagedChanges(draft, opened: opened, view: peerView, includesBasicGroups: !isBroadcastInfo)
+        let changes = peerInfoManagedChanges(draft, opened: opened, peer: mainPeer, cachedData: cachedData, includesBasicGroups: !isBroadcastInfo)
         guard !changes.invalid else { return false }
         guard changes.changed else { dismissEdition(); return true }
         let engine = context.engine.peers
@@ -179,15 +179,15 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
     }
 }
 
-func peerInfoManagedChanges(_ draft: PeerInfoManagedEditingState?, opened: LoomRecord = [:], view: PeerView, includesBasicGroups: Bool) -> (title: String?, description: String?, invalid: Bool, changed: Bool) {
-    guard let draft, let peer = view.peers[view.peerId], peer is TelegramChannel || (includesBasicGroups && peer is TelegramGroup) else { return (nil, nil, false, false) }
-    let currentDescription = (view.cachedData as? CachedChannelData)?.about ?? (view.cachedData as? CachedGroupData)?.about
+func peerInfoManagedChanges(_ draft: PeerInfoManagedEditingState?, opened: LoomRecord = [:], peer: Peer?, cachedData: CachedPeerData?, includesBasicGroups: Bool) -> (title: String?, description: String?, invalid: Bool, changed: Bool) {
+    guard let draft, let peer, peer is TelegramChannel || (includesBasicGroups && peer is TelegramGroup) else { return (nil, nil, false, false) }
+    let currentDescription = (cachedData as? CachedChannelData)?.about ?? (cachedData as? CachedGroupData)?.about
     let changes = PeerInfoStructure.record("managedChanges", [
         "title": draft.editingName.map(Value.string) ?? .null,
         "description": .string(draft.editingDescriptionText),
         "originalTitle": .string(peer.displayTitle), "opened": .record(opened),
         "originalDescription": currentDescription.map(Value.string) ?? .null,
-        "cached": .bool(view.cachedData is CachedChannelData || view.cachedData is CachedGroupData),
+        "cached": .bool(cachedData is CachedChannelData || cachedData is CachedGroupData),
     ])
     return (changes["title"]?.asString, changes["description"]?.asString, changes["invalid"] != .bool(false), changes["changed"] == .bool(true) || draft.signatureFlags != nil || draft.autoTranslate != nil)
 }
