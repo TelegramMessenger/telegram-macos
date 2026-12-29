@@ -331,12 +331,12 @@ final class InstantPageSession {
 
     private func publishDocument() {
         guard let source, appearance != nil else { return }
-        documentPromise.set(.record(LoomRecord(source.document(theme: currentPageTheme(), ring: currentTheme.colors.blackTransparent).merging([
+        documentPromise.set(.record(source.document(theme: currentPageTheme(), ring: currentTheme.colors.blackTransparent).merging([
             "ready": true,
-            "storedDetails": .record(LoomRecord(Dictionary(stored?.details.map { ("\($0.index)", .bool($0.expanded)) } ?? []) { $1 })),
+            "storedDetails": .record(Dictionary(stored?.details.map { ("\($0.index)", .bool($0.expanded)) } ?? []) { $1 }),
             "anchor": .string(anchor ?? ""),
             "read": stored?.position ?? .null,
-        ]) { $1 })))
+        ]) { $1 }))
         publishTables()
     }
 }
