@@ -85,6 +85,7 @@ test "dismissing an admin goes after a yes" {
 }
 
 test "changed admin rights count as unsaved until they are saved" {
+    set(updating: true)
     set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "deleteMessages"], "mask": ["changeInfo", "deleteMessages"], "admin": ["id": "77", "guardBot": false, "bot": false]], participant: ["kind": "member", "admin": true, "rights": ["changeInfo", "deleteMessages"], "editable": true], rank: "boss", initialRank: "boss", updating: false, busy: "")
     expect(!hasDraft())
     handle("right", args: ["changeInfo"])
