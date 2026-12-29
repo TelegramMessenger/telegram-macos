@@ -132,9 +132,8 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
         func staged<T>(_ small: Signal<T, NoError>, _ full: Signal<T, NoError>) -> Signal<T, NoError> {
             small |> take(1) |> then(Signal<T, NoError>.complete() |> delay(loading.upgradeDelay, queue: prepareQueue)) |> then(full)
         }
-        let lists = context.reactions, collections = status ? lists.statusCollections : lists.emojiCollections
-        let small = collections(status ? 2000 : loading.previewLimit ?? 0), full = collections(status ? 8000 : loading.fullLimit)
-        let views = staged(small, full)
+        let views = staged(context.reactions.emojiCollections(count: status ? 2000 : loading.previewLimit ?? 0, status: status),
+                           context.reactions.emojiCollections(count: status ? 8000 : loading.fullLimit, status: status))
         let reactions = status ? .single(nil) : context.reactions.stateValue
         let defaults: Signal<[TelegramMediaFile], NoError> = status ? engine.stickers.loadedStickerPack(reference: .iconStatusEmoji, forceActualized: false)
             |> map { result -> [TelegramMediaFile] in
@@ -149,14 +148,11 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
         |> map { view, defaults, reactions, featured, categories, me -> (Index, Value) in
             var catalog = Index()
             let premium = me?.isPremium ?? context.isPremium
-            var items: [EngineItemCollectionId: [StickerPackItem]] = [:]
-            for entry in view.entries { if let item = entry.item as? StickerPackItem { items[entry.index.collectionId, default: []].append(item) } }
-            let packs = catalog.sets(items, view.collectionInfos.compactMap { $0.1 as? StickerPackCollectionInfo }, featured)
-            let ordered = PickerEmojiData.lists(view.orderedItemListsViews.map { ($0.collectionId, $0.items.map(\.contents)) })
+            let packs = catalog.sets(view.items(), view.packs, featured)
             var value = catalog.fill(
                 status: status,
                 defaults: defaults,
-                lists: ordered,
+                lists: PickerEmojiData.lists(view.lists),
                 reactions: reactions,
                 clear: { PanelStatusClear.file(icon: "Icon_Premium_StickerPack", tint: nil) },
                 isDefault: { isDefaultStatusesPackId($0.emojiReference) }
