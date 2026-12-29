@@ -13,6 +13,7 @@ meta host = "InviteLinksUI.InvitePage"
 import amounts from "telegram:amounts"
 import app
 import invite from "./invite.shared.loom"
+import numbers from "telegram:counts"
 import navigate
 import peers
 import time
@@ -28,6 +29,8 @@ state now = 0 from time.now(1000, details.invite.expires != nil && !details.invi
 state revoking = false
 state heading = nil
 
+func peopleText(key, n) = numbers.grouped(l10n(key, n), n)
+func subscribersText(price, n) = replace(numbers.grouped(l10n("InviteLink.SubFee.Monthly", "{price}", n), n), "{price}", price)
 func expired() = details.invite.expires != nil && details.invite.expires <= now
 func exhausted() = invite.exhausted(details.invite.joined, details.invite.limit)
 func canShare() = !details.invite.revoked && !expired() && !exhausted()
@@ -151,7 +154,7 @@ Screen {
                         VStack(spacing: 0, alignment: .leading) {
                             HStack(spacing: 2) {
                                 Media("lottie:star_currency_new").frame(width: 16, height: 16).accessibility(role: "none")
-                                Label(text: l10n("InviteLink.SubFee.Monthly", monthlyPrice(details.invite.price), details.joinedCount), role: .headline).lineLimit(1)
+                                Label(text: subscribersText(monthlyPrice(details.invite.price), details.joinedCount), role: .headline).lineLimit(1)
                             }
                             Spacer()
                             Label(text: details.joinedCount == 0 ? l10n("InviteLink.JoinedNew_other", 0) : l10n("InviteLink.SubFee.Revenue", monthlyRevenue(details.joinedCount, details.invite.price)), role: .secondary)
@@ -166,15 +169,15 @@ Screen {
             }
         }
 
-        Importers(title: l10n("ExportedInvitation.PeopleRequested_other", details.requestedCount), people: details.requested, section: "requested")
-        Importers(title: l10n("ExportedInvitation.PeopleJoined_other", details.joinedCount), people: details.joined, section: "joined")
+        Importers(title: peopleText("ExportedInvitation.PeopleRequested_other", details.requestedCount), people: details.requested, section: "requested")
+        Importers(title: peopleText("ExportedInvitation.PeopleJoined_other", details.joinedCount), people: details.joined, section: "joined")
         Spacer().frame(height: 0)
             .loadMore(hasMore: details.moreRequested || details.moreJoined, token: [details.moreRequested, count(details.requested), count(details.joined)])
 
         if details.joinedCount == 0 && canShare() && details.invite.limit != nil && details.invite.joined == nil {
             SectionGap()
             Card(trailing: 0) {
-                Label(text: l10n("InviteLink.EmptyJoinDesc_other", details.invite.limit)).padding(h: rowInset, v: 12)
+                Label(text: peopleText("InviteLink.EmptyJoinDesc_other", details.invite.limit)).padding(h: rowInset, v: 12)
                     .fillWidth().id("usageLimit")
             }
         }
