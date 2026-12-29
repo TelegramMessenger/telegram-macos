@@ -1,6 +1,5 @@
 import AccountTestSupport
 @testable import AppWiring
-import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 @testable import ChatUI
@@ -13,7 +12,6 @@ import LoomTelegram
 import LoomUI
 import PlatformServices
 import Postbox
-import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
 import TelegramUtils
@@ -87,8 +85,7 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(own.minSize, CGSize(width: 400, height: 550))
         request(friend)
         XCTAssertEqual(made.count, 1)
-        XCTAssertEqual(own.fronts, fronts + 1)
-        XCTAssertTrue(own.isVisible)
+        XCTAssertTrue(own.isVisible && own.fronts == fronts + 1)
         let owner = try XCTUnwrap(AppActions.perform(.featureExternalContext, parents[0], friend) ?? nil)
         XCTAssertTrue(owner.isExternal && owner.hostWindow === made[0])
         XCTAssertEqual([owner, parents[0]].map { AppActions.perform(.groupCallIsExternalChatOpen, $0) }, [true, false])
@@ -130,7 +127,6 @@ final class ChatWindowsTests: WiringTestCase {
     func testAWindowWithAnUnsentSheetStaysUntilTheRemovalIsFinal() throws {
         try open(accounts: 1)
         let removals = PendingChatRemovals.get(parents[0])
-        defer { removals.undo() }
         for source in ["meta holdsInput = true\non close() {}\nRect()", "Rect()"] {
             request(friend)
             let own = try XCTUnwrap(made.last), sheet = try LoomScreenController(.source(source), environment: environment)
@@ -147,6 +143,9 @@ final class ChatWindowsTests: WiringTestCase {
             removals.schedule(peerId: friend, text: "") { .complete() }
             PendingChatRemovals.commitAll()
             XCTAssertFalse(own.isVisible)
+            #if os(Windows)
+            XCTAssertFalse(LoomModals.has(in: own), "A removed chat does not keep its sheet attached")
+            #endif
         }
     }
 
