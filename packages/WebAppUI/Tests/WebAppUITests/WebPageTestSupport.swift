@@ -56,7 +56,7 @@ class WebPageTestCase: XCTestCase {
     private(set) var connect: ((@escaping (Value) -> Void) -> () -> Void)!
     private(set) var sent: [String] = []
     let bot = webPageTestBot()
-    let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
+    let libraries = LoomTelegramLibraries.registry()
     private var previous: PlatformServicing!
     private let suite = "WebPageTests-\(UUID().uuidString)"
     var linkKinds: [String: BrowserLinkKind] = [:]
