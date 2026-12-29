@@ -78,6 +78,16 @@ test "the modal fits the wallpaper or a wide custom image inside the available w
     expect(modalSize == [260, 395])
 }
 
+test "Reselecting the wallpaper swatch keeps the partial hex field" {
+    set(selectedColor: 0, data: [...data, "argb": [4278190080, 4294967295]])
+    handle("toggleColor")
+    set(hexText: "#12AB")
+    handle("select", args: ["colors", 0])
+    expect(hexText == "#12AB")
+    handle("select", args: ["colors", 1])
+    expect(hexText == "#FFFFFF")
+}
+
 test "a single-color pattern hides the rotate control and ignores rotate" {
     set(data: [...data, "ready": true, "wallpaperKind": "pattern", "hasPattern": true, "argb": [4278190080]])
     expect(element("toggle-color").exists && element("toggle-pattern").exists && !element("rotate-colors").exists)
