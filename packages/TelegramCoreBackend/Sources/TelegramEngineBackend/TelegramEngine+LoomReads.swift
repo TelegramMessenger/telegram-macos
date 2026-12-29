@@ -366,6 +366,25 @@ extension TelegramEngine {
     func storedView<View: PostboxView, T>(_ key: PostboxViewKey, _ field: KeyPath<View, T>, default fallback: T) -> Signal<T, NoError> {
         account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? View)?[keyPath: field] ?? fallback }
     }
+    public func loomReadNotificationSettings<T>(_ read: @escaping (GlobalNotificationSettingsSet, (EnginePeer.Id) -> TelegramPeerNotificationSettings?, (EnginePeer.Id) -> Bool, (EnginePeer.Id) -> EngineRawPeer?, (EnginePeer.Id, Int64) -> MessageHistoryThreadData?) -> T) -> Signal<T, NoError> {
+        account.postbox.transaction { transaction in
+            let global = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
+            return read(global, { transaction.getPeerNotificationSettings(id: $0) as? TelegramPeerNotificationSettings }, { transaction.isPeerContact(peerId: $0) }, { transaction.getPeer($0) }) {
+                transaction.getMessageHistoryThreadInfo(peerId: $0, threadId: $1)?.data.get(MessageHistoryThreadData.self)
+            }
+        }
+    }
+    public func loomReadNotificationStatus(_ isRead: @escaping (EngineMessage.Id, Bool, Transaction) -> Bool, _ read: @escaping ((EngineMessage.Id, Bool) -> Bool) -> Set<String>) -> Signal<Set<String>, NoError> {
+        account.postbox.transaction { transaction in read { isRead($0, $1, transaction) } }
+    }
+    public func loomReadNotificationMessage(_ id: EngineMessage.Id) -> Signal<(EngineMessage, Bool)?, NoError> {
+        account.postbox.transaction { transaction in
+            guard let message = transaction.getMessage(id) else { return nil }
+            let newest = message.threadId.flatMap { transaction.getMessageHistoryThreadTopMessage(peerId: id.peerId, threadId: $0, namespaces: [id.namespace]) }
+            return (EngineMessage(message), newest == message.index)
+        }
+    }
+    public func loomReadNotificationCounts() -> Signal<Void, NoError> { account.postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]) |> map { _ in () } }
     public func storedPeerNotificationSettings(_ ids: Set<EnginePeer.Id>) -> Signal<[EnginePeer.Id: TelegramPeerNotificationSettings], NoError> {
         storedView(.peerNotificationSettings(peerIds: ids), \PeerNotificationSettingsView.notificationSettings, default: [:]) |> map { $0.compactMapValues { $0 as? TelegramPeerNotificationSettings } }
     }
