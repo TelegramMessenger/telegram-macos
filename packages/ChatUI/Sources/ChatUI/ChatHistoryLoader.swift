@@ -51,8 +51,6 @@ protocol ChatHistoryHost: AnyObject {
 }
 
 final class ChatHistoryLoader {
-    typealias OpeningView = Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
-
     private(set) var machine: ChatHistoryMachine
     private let context: any AccountContextProtocol
     private let mode: ChatMode
@@ -67,14 +65,14 @@ final class ChatHistoryLoader {
     private let edge = MetaDisposable()
     private var request: Disposable?
     private var preload: Disposable?
-    private var openingView: OpeningView?
+    private var openingView: ChatHistoryViewSignal?
     private var landing: Subscriber<Void, NoError>?
     private var isProjecting = false
     private var appliedAt: Double?
     private let isClosed = Atomic(value: false)
 
     init(context: any AccountContextProtocol, interaction: ChatInteraction, holder: Atomic<ChatLocationContextHolder?>, queue: Queue, size: Atomic<CGSize>,
-         plainLayout: Bool, openingView: OpeningView?, host: ChatHistoryHost) {
+         plainLayout: Bool, openingView: ChatHistoryViewSignal?, host: ChatHistoryHost) {
         self.context = context
         self.holder = holder
         self.queue = queue

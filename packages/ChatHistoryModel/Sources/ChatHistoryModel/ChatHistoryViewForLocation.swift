@@ -86,7 +86,8 @@ public enum ChatHistoryViewUpdate {
     case HistoryView(view: EngineRawMessageHistoryView, type: ChatHistoryViewUpdateType, scrollPosition: ChatHistoryViewScrollPosition?, initialData: ChatHistoryCombinedInitialData)
 }
 
-public typealias ChatHistoryViewSignal = Signal<(EngineRawMessageHistoryView, EngineViewUpdateType, EngineInitialMessageHistoryData?), NoError>
+public typealias ChatHistoryViewResult = (EngineRawMessageHistoryView, EngineViewUpdateType, EngineInitialMessageHistoryData?)
+public typealias ChatHistoryViewSignal = Signal<ChatHistoryViewResult, NoError>
 public typealias ChatHistoryReads = (
     interest: (EngineChatLocationInput) -> ChatHistoryViewSignal,
     message: (EngineChatLocationInput, EngineMessage.Id, Bool, Bool) -> ChatHistoryViewSignal,
@@ -125,8 +126,11 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         }, customLink: emptyCustomLink)
 
         let isPeerHiddenByCollapsedCommunity: Signal<Bool, NoError>
-        if case let .peer(peerId) = _chatLocation { isPeerHiddenByCollapsedCommunity = context.engine.peers.isHiddenByCollapsedCommunity(peerId: peerId) |> distinctUntilChanged }
-        else { isPeerHiddenByCollapsedCommunity = .single(false) }
+        if case let .peer(peerId) = _chatLocation {
+            isPeerHiddenByCollapsedCommunity = context.engine.peers.isHiddenByCollapsedCommunity(peerId: peerId) |> distinctUntilChanged
+        } else {
+            isPeerHiddenByCollapsedCommunity = .single(false)
+        }
 
         return combineLatest(signal, isPeerHiddenByCollapsedCommunity) |> map { viewData, isHiddenByCollapsed -> ChatHistoryViewUpdate in
             let (view, updateType, initialData) = viewData
@@ -158,7 +162,9 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
                     if case let .peer(peerId) = _chatLocation, case let .peer(readStates)? = view.fixedReadStates {
                         let incoming = view.entries.lazy.filter { !$0.message.flags.intersection(.IsIncomingMask).isEmpty }
                         waitsForHistory = readStates[peerId]?.count != Int32(incoming.count)
-                    } else { waitsForHistory = true }
+                    } else {
+                        waitsForHistory = true
+                    }
                 }
             } else if isInChatList, tag == nil, let opaqueState = (initialData?.storedInterfaceState).flatMap(_internal_decodeStoredChatInterfaceState) {
                 if let historyScrollState = ChatInterfaceState.parse(opaqueState)?.historyScrollState {
@@ -265,8 +271,10 @@ private func extractAdditionalData(view: EngineRawMessageHistoryView, initialDat
     var result = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first)
     for data in view.additionalData {
         switch data {
-        case let .cachedPeerData(id, value) where chatLocation == .peer(id): result.cachedData = value
-        case let .cachedPeerDataMessages(id, value) where chatLocation == .peer(id): result.cachedDataMessages = value?.mapValues { [$0] }
+        case let .cachedPeerData(id, value) where chatLocation == .peer(id):
+            result.cachedData = value
+        case let .cachedPeerDataMessages(id, value) where chatLocation == .peer(id):
+            result.cachedDataMessages = value?.mapValues { [$0] }
         case let .message(messageId, messages): result.cachedDataMessages = [messageId: messages]
         case let .preferencesEntry(key, value):
             if key == PreferencesKeys.limitsConfiguration { result.limitsConfiguration = value?.get(LimitsConfiguration.self) ?? .defaultValue }
