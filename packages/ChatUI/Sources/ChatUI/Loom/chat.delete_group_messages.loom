@@ -56,6 +56,8 @@ func flip(values, id) = contains(values, id) ? filter(values, item => item != id
 func scopePick(values) = count(values) == 0 ? options.peerIds : []
 func chevron(open) = open ? "theme:Icon_Small_Chevron_Up:text" : "theme:Icon_Small_Chevron_Down:text"
 func deletes() = deleteSelected || count(history) > 0 || count(reactions) > 0
+func historyCovers() = options.reactionAuthor == nil && count(history) > 0 && count(filter(options.peerIds, id => !contains(history, id))) == 0
+func deleteTicked() = deleteSelected || historyCovers()
 func hasSelection() = deletes() || spam || count(banned) > 0 || communityBan
 func buttonKey() = spam && count(banned) == 0 && !deletes() ? "Supergroup.DeleteRestriction.Report" : (count(banned) > 0 && !spam && !deletes() ? (banFully ? "Supergroup.DeleteRestriction.Ban" : "Supergroup.DeleteRestriction.Restrict") : (deletes() && !spam && count(banned) == 0 ? "Supergroup.DeleteRestriction.Delete" : "Supergroup.DeleteRestriction.Proceed"))
 func deleteLabel() = options.reactionAuthor != nil ? l10n("DeleteGroupMessages.DeleteReaction") : (options.messageCount == 1 ? l10n("Supergroup.DeleteRestriction.DeleteMessage") : l10n("Supergroup.DeleteRestriction.DeleteMessage.Multi"))
@@ -83,7 +85,7 @@ on edited() {
 }
 
 on pickOption(id) {
-    if id == "delete" { deleteSelected.toggle() }
+    if id == "delete" && !historyCovers() { deleteSelected.toggle() }
     if id == "spam" { spam.toggle() }
     if id == "ban" { banned = count(banned) > 0 ? [] : options.bannable }
     if id == "history" {
@@ -263,7 +265,7 @@ ModerationPage(layout: pageLayout) {
                     let banPeerRows = expanded.ban && !singlePeer() && count(authors) > 0
                     let showsRights = options.defaultBanMask != nil && count(banned) > 0
                     Spacer().frame(height: 4)
-                    BoxOption(id: "delete", title: deleteLabel(), selected: deleteSelected || (options.reactionAuthor == nil && count(history) > 0))
+                    BoxOption(id: "delete", title: deleteLabel(), selected: deleteTicked())
                     BoxOption(id: "spam", title: l10n("Supergroup.DeleteRestriction.ReportSpam"), selected: spam)
                     BoxOption(id: "history", title: historyLabel(), selected: count(history) + count(reactions) > 0,
                         detail: subOptions() ? "\((count(history) > 0 ? 1 : 0) + (count(reactions) > 0 ? 1 : 0))/2" : (!singlePeer() ? " \(peerCount)" : ""),
@@ -308,7 +310,7 @@ ModerationPage(layout: pageLayout) {
                     let historyPeerRows = expanded.history && !subOptions() && count(authors) > 0
                     let banPeerRows = expanded.ban && !singlePeer() && count(authors) > 0
                     Card(trailing: historySubRows && !options.canBan ? 1 : 0) {
-                        ModerationOption(id: "delete", title: deleteLabel(), selected: deleteSelected || (options.reactionAuthor == nil && count(history) > 0))
+                        ModerationOption(id: "delete", title: deleteLabel(), selected: deleteTicked())
                         ModerationOption(id: "spam", title: l10n("Supergroup.DeleteRestriction.ReportSpam"), selected: spam)
                         ModerationOption(id: "history", title: historyLabel(), selected: count(history) + count(reactions) > 0,
                             divider: options.canBan || historySubRows,
