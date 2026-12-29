@@ -267,8 +267,10 @@ component StarPackage(option, separator) {
     }.pressScale(1.03).pressOpacity(1).id("star-\(option.id)")
         .accessibility(label, role: "radioButton", help: "\(price), \(detail)", value: chosen)
         .onTap {
-            selectedStars = option.id
-            selectedWinners = defaultWinner(option).users ?? 0
+            if !chosen {
+                selectedStars = option.id
+                selectedWinners = defaultWinner(option).users ?? 0
+            }
         }
 }
 

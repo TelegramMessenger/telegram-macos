@@ -31,6 +31,14 @@ test "additional prizes footer trims whitespace-only custom prize" {
     expect(contains(element("").text, "All prizes: **5** Telegram Premium subscriptions for **6** months."))
 }
 
+test "tapping the current Stars package keeps the chosen winners" {
+    set(mode: "stars", stars: [["id": "500", "stars": 500, "amount": 999, "currency": "USD", "boosts": 5, "default": true, "extended": false, "winners": [["users": 5, "perUser": 100, "default": true], ["users": 10, "perUser": 50, "default": false]]]], selectedStars: "500", selectedWinners: 5)
+    handle("select", args: ["star-winners", 1])
+    expect(selectedWinners == 10)
+    tap("star-500")
+    expect(selectedWinners == 10)
+}
+
 test "additional prizes footer includes custom prize with subscriptions" {
     set(setup: [
         "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
