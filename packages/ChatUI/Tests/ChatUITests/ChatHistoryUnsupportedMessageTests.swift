@@ -53,7 +53,7 @@ final class ChatHistoryUnsupportedMessageTests: ChatUITestCase {
         XCTAssertTrue(!plainSpoiler.contains("hide") && plainSpoiler.hasSuffix(" this"))
 
         for call in [message(media: [TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: false))]), message(media: [TelegramMediaAction(action: .conferenceCall(.init(callId: 2, duration: nil, flags: [], otherParticipants: [])))])] {
-            XCTAssertTrue(ChatCompactCallCard.handles(call) && ChatMessageEligibility.unsupportedMessage(in: entry(call)) == nil)
+            XCTAssertTrue(ChatCompactCallCard.handles(EngineMessage(call)) && ChatMessageEligibility.unsupportedMessage(in: entry(call)) == nil)
         }
     }
 }

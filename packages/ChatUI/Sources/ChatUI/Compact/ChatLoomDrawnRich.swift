@@ -362,7 +362,7 @@ final class ChatLoomDrawnRichImages: LoomLayeredImageSource {
 
     static func token(_ prefix: String, _ message: Message, _ peer: Peer) -> String {
         let photo = peer.smallProfileImage?.resource.id.stringRepresentation ?? ""
-        return "\(prefix)_\(ChatLoomDrawnWebpage.messageToken(message))_\(peer.id.toInt64())_\(photo)"
+        return "\(prefix)_\(ChatLoomDrawnWebpage.messageToken(message.id))_\(peer.id.toInt64())_\(photo)"
     }
 
     func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {

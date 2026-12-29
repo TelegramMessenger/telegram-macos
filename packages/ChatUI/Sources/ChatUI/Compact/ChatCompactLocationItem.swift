@@ -82,7 +82,7 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
 
     private(set) lazy var reactionsLayout: ChatReactionsLayout? = {
         guard live == nil else { return nil }
-        return ChatCompactReactions.layout(parent, entry: entry, interaction: chatInteraction, presentation: presentation, isIncoming: isIncoming, isList: !isBubbled,
+        return ChatCompactReactions.layout(EngineMessage(parent), entry: entry, interaction: chatInteraction, presentation: presentation, isIncoming: isIncoming, isList: !isBubbled,
                                            isOutOfBounds: fullFilled, canApply: { [weak self] in self != nil })
     }()
 
