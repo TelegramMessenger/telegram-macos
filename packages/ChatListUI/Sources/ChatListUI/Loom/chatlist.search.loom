@@ -10,6 +10,7 @@ import marks from "./chatlist.row-marks.loom"
 import rowMenus from "./chatlist.row-menu.loom"
 import logic from "./chatlist.search-logic.loom"
 import "./chatlist.handwriting.loom"
+import casing from "telegram:casing"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -42,6 +43,7 @@ state hovered = ""
 state countdown = ""
 state storyLoading = ""
 state tokens = [:]
+state appLocale = nil from app.locale()
 
 func isAllLoading(list) = count(list) > 0 && all(list, r => r.kind == "loading")
 func hasLocalRows(list) = any(list, r => r.rowSource == "local" || r.rowSource == "saved" || r.kind == "topic")
@@ -544,7 +546,7 @@ component SearchContent(row, active, lit) {
     else if row.kind == "popular" { Popular(row) }
     else if row.kind == "separator" {
         let button = separatorButton(row)
-        ChatListSearchSectionBar(height: row.height, title: sectionTitle(row.section ?? ""), smooth: smoothText) {
+        ChatListSearchSectionBar(height: row.height, title: casing.capitals(sectionTitle(row.section ?? ""), appLocale.language), smooth: smoothText) {
             Spacer()
             if button != "" {
                 HStack(spacing: 0) {

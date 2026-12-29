@@ -4,3 +4,13 @@ test "a label is in small letters, and German keeps the capitals of its nouns" {
     expect(small("3 Monate", "de") == "3 Monate")
     expect(small("Anruf", "de-raw") == "Anruf")
 }
+
+test "Turkish and Azerbaijani keep the dot of the letter i" {
+    expect(capitals("kişiler ve ilişkiler", "tr") == "KİŞİLER VE İLİŞKİLER")
+    expect(capitals("ışık", "tr") == "IŞIK")
+    expect(capitals("bildirişlər", "az-raw") == "BİLDİRİŞLƏR")
+    expect(small("İstatistikler", "tr") == "istatistikler")
+    expect(small("Işık", "tr") == "ışık")
+    expect(capitals("chats and contacts", "en") == "CHATS AND CONTACTS")
+    expect(capitals("mini", nil) == "MINI")
+}

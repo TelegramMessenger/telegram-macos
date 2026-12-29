@@ -14,6 +14,7 @@ import account
 import app
 import ui
 import sizes from "telegram:sizes"
+import casing from "telegram:casing"
 
 state width = 600
 state height = 400
@@ -367,7 +368,7 @@ ZStack {
                 if months { Spacer().frame(height: mediaTop).id("media.top") }
                 for row in monthRows(gridRows(), months) key row.id {
                     if row.timestamp != nil {
-                        MediaMonthHeader(text: months ? monthTitle(row.timestamp, floor(app.now())) : formatDate(row.timestamp, "yMMMM", appLocale.language), ink: mediaSection(data),
+                        MediaMonthHeader(text: casing.capitals(months ? monthTitle(row.timestamp, floor(app.now())) : formatDate(row.timestamp, "yMMMM", appLocale.language), appLocale.language), ink: mediaSection(data),
                                          fill: "clear", tinted: data.section != nil, grid: true).margin(bottom: months ? 2 : 0).id(row.id)
                     } else {
                         HStack(spacing: 0) {
