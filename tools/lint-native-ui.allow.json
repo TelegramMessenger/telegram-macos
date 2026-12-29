@@ -19,7 +19,6 @@
     {"path": "packages/PlatformMac/Sources/PlatformMac/MacLoomAppHostSurface.swift", "patterns": ["menu-alert-popover"], "reason": "a standalone Loom app's main menu bar"},
     {"extends": "NSTextView", "patterns": ["view-subclass"], "reason": "text input stays NSTextView; documents place it as a slot"},
     {"path": "packages/PlatformMac/Sources/PlatformFormulaMac/", "patterns": ["cg-drawing"], "reason": "math formula renderer: draws the PlatformFormulaMark values that SwiftMath lays out"},
-    {"path": "packages/PlatformMac/Sources/PlatformGiftMac/", "patterns": ["cg-drawing"], "reason": "gift background renderer: draws the UniqueGiftBackgroundLayers values that UniqueGiftRenderer lays out"},
     {"path": "packages/PlatformMac/Sources/PlatformRasterMac/", "patterns": ["cg-drawing"], "reason": "bitmap contexts of the isolated services and the media code: scales, converts and copies decoded pictures into bounded memory"},
     {"path": "packages/LottiePlayer/", "reason": "Lottie and animated sticker player"},
     {"path": "packages/TelegramMedia/Sources/GIFPlayer/", "reason": "GIF and video sample-buffer player"},
