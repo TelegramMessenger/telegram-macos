@@ -22,7 +22,7 @@ import TelegramUtils
 final class PeerMediaListPresentation {
     let images: LoomMediaImages
     private let context: any AccountContextProtocol
-    private let tags: MessageTags
+    private let tags: EngineMessage.Tags
     private var artwork = ArtworkChanges<LoomMediaImages.Item>()
     private var chromeCache = PeerMediaListChromeCache()
     private var lastPeer: Peer?
@@ -80,7 +80,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    init(context: any AccountContextProtocol, tags: MessageTags) {
+    init(context: any AccountContextProtocol, tags: EngineMessage.Tags) {
         self.context = context
         self.tags = tags
         images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
@@ -227,17 +227,13 @@ final class PeerMediaListPresentation {
         return fields
     }
 
-    func hasInstantPage(_ message: Message) -> Bool {
-        SharedMediaRow.hasInstantPage(message.anyMedia)
-    }
-
     private func linkRow(_ message: Message, id: String, interface: ChatInteraction) -> [String: Value] {
         var fields = SharedMediaRow.link.fields(message, message.anyMedia, webURL: { url in
             guard case let .external(address, _) = self.chatLink(url, interface: interface),
                   let web = URL(string: address), ["http", "https"].contains(web.scheme?.lowercased() ?? ""), web.host != nil else { return nil }
             return address
         })
-        fields["instant"] = .bool(hasInstantPage(message))
+        fields["instant"] = .bool(SharedMediaRow.hasInstantPage(message.anyMedia))
         fields["copyProtected"] = .bool(message.isCopyProtected(cachedData: interface.presentation.cachedData))
         fields["thumb"] = ""
         fields["entities"] = LoomInputRichText.displayRecords([])
@@ -284,7 +280,7 @@ final class PeerMediaListPresentation {
     }
 
     static func staticImageItem(_ image: LoomPixelImage) -> LoomMediaImages.Item {
-        let marker = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let marker = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         return .init(media: marker, dimensions: nil, placeholder: image, signal: { _ in .complete() })
     }
 
@@ -308,7 +304,7 @@ struct PeerMediaListChromeCache {
     mutating func prepare(
         theme: TelegramPresentationTheme,
         profile: ProfileColors?,
-        tags: MessageTags,
+        tags: EngineMessage.Tags,
         scale: CGFloat = System.backingScale,
         artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>
     ) -> (changed: Bool, revision: Int, baseRecord: [String: Value]) {
@@ -325,14 +321,14 @@ struct PeerMediaListChromeCache {
         return (changed, revision, snapshot?.baseRecord ?? [:])
     }
 
-    func dateRow(id: MessageId, timestamp: Int32) -> Value {
+    func dateRow(id: EngineMessage.Id, timestamp: Int32) -> Value {
         .record(["id": .string("date_" + LoomMediaImages.key(id)), "kind": .string("date"), "timestamp": .int(Int(timestamp))])
     }
 
     private func buildSnapshot(
         theme: TelegramPresentationTheme,
         profile: ProfileColors?,
-        tags: MessageTags,
+        tags: EngineMessage.Tags,
         revision: Int,
         artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>
     ) -> Snapshot {
@@ -379,7 +375,7 @@ struct PeerMediaListChromeCache {
             "instantBackground": hex(.blackTransparent),
             "hairline": .double(Double(CGFloat.borderSize)),
             "kind": .string(kind),
-            "unsentFlag": .int(Int(MessageFlags.Unsent.rawValue)),
+            "unsentFlag": .int(Int(EngineMessage.Flags.Unsent.rawValue)),
             "emptyIcon": .string(storeIcon("empty", emptyImage)),
             "emptyWidth": .double(Double(icon.backingSize.width)),
             "emptyHeight": .double(Double(icon.backingSize.height)),

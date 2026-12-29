@@ -18,7 +18,7 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 
-func photosTab(_ context: any AccountContextProtocol, _ interaction: ChatInteraction, _ threadInfo: ThreadInfo?, _ peerId: PeerId, _ tags: MessageTags, _ isEmbeddedInProfile: Bool, _ profileTheme: Signal<ProfileColors?, NoError>) -> LoomScreenConfiguration? {
+func photosTab(_ context: any AccountContextProtocol, _ interaction: ChatInteraction, _ threadInfo: ThreadInfo?, _ peerId: EnginePeer.Id, _ tags: EngineMessage.Tags, _ isEmbeddedInProfile: Bool, _ profileTheme: Signal<ProfileColors?, NoError>) -> LoomScreenConfiguration? {
     let images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages), page = PeerMediaSearch()
     let history = PeerMediaPhotosHistory(context: context, chatInteraction: interaction, threadInfo: threadInfo, peerId: peerId, tags: tags, isEmbeddedInProfile: isEmbeddedInProfile, page: page, profileTheme: profileTheme, images: images)
     let layers: LoomHostedLayerFactory = { element in
@@ -95,7 +95,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         let images: [String]
     }
 
-    static func selected(_ selection: Set<MessageId>, indexed: [String: Message]) -> [String: Bool] {
+    static func selected(_ selection: Set<EngineMessage.Id>, indexed: [String: Message]) -> [String: Bool] {
         var ids: [String: Bool] = [:]
         for id in selection {
             let key = LoomMediaImages.key(id)
@@ -107,8 +107,8 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     private let context: any AccountContextProtocol
     private let chatInteraction: ChatInteraction
     private let threadInfo: ThreadInfo?
-    private let peerId: PeerId
-    private let tags: MessageTags
+    private let peerId: EnginePeer.Id
+    private let tags: EngineMessage.Tags
     private let isEmbeddedInProfile: Bool
     private let page: PeerMediaSearch
     private let profileTheme: Signal<ProfileColors?, NoError>
@@ -124,7 +124,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     private var isLoading = false
     private var searchState = SearchState(state: .None, request: nil)
     private var items: [Photo] = []
-    private var cache: [MessageId: Cached] = [:]
+    private var cache: [EngineMessage.Id: Cached] = [:]
     private var indexed: [String: Message] = [:]
     private var theme: ProfileColors?
     private var cachedData: CachedPeerData?
@@ -133,7 +133,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     private weak var view: LoomView?
     private var galleryContent: InteractionContentViewProtocol?
 
-    init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, threadInfo: ThreadInfo?, peerId: PeerId, tags: MessageTags, isEmbeddedInProfile: Bool, page: PeerMediaSearch, profileTheme: Signal<ProfileColors?, NoError>, images: LoomMediaImages) {
+    init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, threadInfo: ThreadInfo?, peerId: EnginePeer.Id, tags: EngineMessage.Tags, isEmbeddedInProfile: Bool, page: PeerMediaSearch, profileTheme: Signal<ProfileColors?, NoError>, images: LoomMediaImages) {
         self.context = context
         self.chatInteraction = chatInteraction
         self.threadInfo = threadInfo
@@ -359,7 +359,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
             count: batch,
             side: direction == .older ? .upper : .lower,
             anchorMessageIndex: {
-                (direction == .newer ? view.entries.last?.message : view.entries.first?.message).map(MessageIndex.init)
+                (direction == .newer ? view.entries.last?.message : view.entries.first?.message).map(EngineMessage.Index.init)
             }
         )
     }
@@ -383,7 +383,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
         guard chatInteraction.presentation.isSelecting, let event = Platform.current.input.currentEvent, event.kind == .mouseDragged, event.hostWindow === view.hostWindow else { return }
         let point = view.point(event.locationInWindow, fromHost: nil)
         guard view.bounds.contains(point) else { return }
-        var hit: MessageId?
+        var hit: EngineMessage.Id?
         view.firstScroll()?.forEachDescendant { element in
             if hit == nil, let message = self.indexed[element.style.id], view.rect(of: element).contains(point) { hit = message.id }
         }
@@ -411,7 +411,7 @@ final class PeerMediaPhotosHistory: LoomPageBackend {
     }
 
     private func refresh(force: Bool) {
-        var next: [MessageId: Cached] = [:]
+        var next: [EngineMessage.Id: Cached] = [:]
         var changed: [String: LoomMediaImages.Item] = [:]
         indexed.removeAll(keepingCapacity: true)
         items = messages.map { message in

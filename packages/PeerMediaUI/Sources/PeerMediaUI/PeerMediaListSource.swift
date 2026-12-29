@@ -29,7 +29,7 @@ func sharedMediaSensitivity(_ context: any AccountContextProtocol, _ emit: @esca
 }
 
 
-func listTab(_ context: any AccountContextProtocol, _ peerId: PeerId, _ threadInfo: ThreadInfo?, _ tags: MessageTags, _ chatInteraction: ChatInteraction, _ profileTheme: Signal<ProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
+func listTab(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, _ threadInfo: ThreadInfo?, _ tags: EngineMessage.Tags, _ chatInteraction: ChatInteraction, _ profileTheme: Signal<ProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
     let search = PeerMediaSearch()
     let list = PeerMediaListSource(context: context, peerId: peerId, threadInfo: threadInfo, tags: tags, interaction: chatInteraction, search: search, profileTheme: profileTheme, analyticsContext: analyticsContext)
     return LoomScreenConfiguration(state: ["session": .string("shared")], layers: list.videoLayer, images: list.presentation.images, configure: {
@@ -77,9 +77,9 @@ final class PeerMediaListSource: LoomPageBackend {
     }
 
     let context: any AccountContextProtocol
-    let peerId: PeerId
+    let peerId: EnginePeer.Id
     let threadInfo: ThreadInfo?
-    let tags: MessageTags
+    let tags: EngineMessage.Tags
     let interaction: ChatInteraction
     let search: PeerMediaSearch
     let presentation: PeerMediaListPresentation
@@ -106,13 +106,13 @@ final class PeerMediaListSource: LoomPageBackend {
     private var publishScheduled = false
 
     private final class RowResource {
-        let resourceId: MediaResourceId
+        let resourceId: String
         let observation = MetaDisposable()
         let fetch = MetaDisposable()
         var state = PeerMediaRowResourceState()
         var autoRequested = false
 
-        init(_ resourceId: MediaResourceId) { self.resourceId = resourceId }
+        init(_ resourceId: String) { self.resourceId = resourceId }
 
         deinit {
             observation.dispose()
@@ -120,7 +120,7 @@ final class PeerMediaListSource: LoomPageBackend {
         }
     }
 
-    init(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, tags: MessageTags, interaction: ChatInteraction, search: PeerMediaSearch, profileTheme: Signal<ProfileColors?, NoError>, analyticsContext: AnalyticsContext) {
+    init(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadInfo: ThreadInfo?, tags: EngineMessage.Tags, interaction: ChatInteraction, search: PeerMediaSearch, profileTheme: Signal<ProfileColors?, NoError>, analyticsContext: AnalyticsContext) {
         self.context = context
         self.peerId = peerId
         self.threadInfo = threadInfo
@@ -298,13 +298,13 @@ final class PeerMediaListSource: LoomPageBackend {
     }
 
     private func observeResources() {
-        resources = resources.filter { key, resource in rows[key]?.file?.resource.id == resource.resourceId }
+        resources = resources.filter { key, resource in rows[key]?.file?.resource.id.stringRepresentation == resource.resourceId }
         for (key, message) in rows {
             guard let file = message.file, tags != .webPage, resources[key] == nil else { continue }
-            let resource = RowResource(file.resource.id)
+            let resource = RowResource(file.resource.id.stringRepresentation)
             resources[key] = resource
             let status = chatMessageFileStatus(context: context, message: message, file: file)
-            let data = context.engine.observeSharedMedia(message.id, file.resource.id, tags == .voiceOrInstantVideo && isUnsent(message), status)
+            let data = context.engine.observeSharedMedia(message.id, file.resource.id, tags == .voiceOrInstantVideo && isUnsent(message.flags), status)
             resource.observation.set((data |> deliverOnMainQueue).start(next: { [weak self, weak resource] status, complete, path in
                 guard let self, let resource else { return }
                 let videoPath = file.isInstantVideo && complete && !message.containsSecretMedia ? path : nil
@@ -372,8 +372,8 @@ final class PeerMediaListSource: LoomPageBackend {
         ))
     }
 
-    private func isUnsent(_ message: Message) -> Bool {
-        message.flags.contains(.Unsent) && !message.flags.contains(.Failed)
+    private func isUnsent(_ flags: EngineMessage.Flags) -> Bool {
+        flags.contains(.Unsent) && !flags.contains(.Failed)
     }
 
     func fetch(_ key: String, automatic: Bool) {
@@ -390,7 +390,7 @@ final class PeerMediaListSource: LoomPageBackend {
               let resource = resources[key], let status = resource.state.status else { return }
         switch status {
         case .Fetching, .Paused:
-            if deleteUnsent, isUnsent(message) {
+            if deleteUnsent, isUnsent(message.flags) {
                 context.engine.discardUnsentMedia(message.id)
             }
             resource.fetch.set(nil)
@@ -427,8 +427,8 @@ final class PeerMediaListSource: LoomPageBackend {
         guard !interaction.presentation.isSelecting, let message = rows[key], let file = message.file else { return }
         if message.containsSecretMedia, !message.id.peerId.isSecretChat { return focus(message.id, gallery: false) }
         let controller: APController = file.isMusic
-            ? APChatMusicController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate, messages: [])
-            : APChatController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate, voice: true)
+            ? APChatMusicController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate, messages: [])
+            : APChatController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate, voice: true)
         interaction.inlineAudioPlayer(controller)
         controller.start()
     }
@@ -445,8 +445,8 @@ final class PeerMediaListSource: LoomPageBackend {
     }
 
     func instant(_ key: String) {
-        guard !interaction.presentation.isSelecting, let message = rows[key], presentation.hasInstantPage(message),
-              let webpage = message.anyMedia as? TelegramMediaWebpage, let url = webpage.content.url else { return }
+        guard !interaction.presentation.isSelecting, let message = rows[key],
+              let webpage = message.anyMedia as? TelegramMediaWebpage, SharedMediaRow.hasInstantPage(webpage), let url = webpage.content.url else { return }
         AppActions.perform(.featureOpenInstantView, context, (url, webpage, nil))
     }
 
@@ -472,7 +472,7 @@ final class PeerMediaListSource: LoomPageBackend {
         }
     }
 
-    private func focus(_ id: MessageId, gallery: Bool, scroll: Bool = true) {
+    private func focus(_ id: EngineMessage.Id, gallery: Bool, scroll: Bool = true) {
         let state: TableScrollState = scroll ? .center(id: 0, innerId: nil, animated: false, focus: .init(focus: gallery), inset: 0) : .none(liveUpdate: false)
         interaction.focusMessageId(nil, .init(messageId: id, string: nil), state)
     }

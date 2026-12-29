@@ -6,7 +6,7 @@ import XCTest
 @testable import PeerMediaPaging
 
 final class PeerMediaPaginationTests: XCTestCase {
-    private let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
+    private let botId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
 
     private func makeResult(_ id: String) -> ChatContextResult {
         .externalReference(.init(
