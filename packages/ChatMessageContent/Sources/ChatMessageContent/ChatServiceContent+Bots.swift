@@ -14,8 +14,6 @@ extension ChatServiceContent {
             appendBotNotice("domain", value: domain)
         case let .botAppAccessGranted(appName, _):
             appendBotNotice("app", value: appName)
-        case .phoneNumberRequest:
-            composer.append(string: L.chatService.phoneNumberRequest, color: grayTextColor, font: font)
         case let .gameScore(_, score):
             let message = self.message
             let game = message.attributes.reversed().lazy.compactMap { attribute -> TelegramMediaGame? in
