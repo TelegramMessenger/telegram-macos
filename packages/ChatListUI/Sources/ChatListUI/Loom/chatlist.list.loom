@@ -815,6 +815,7 @@ func cardSpan() = fold > 0 ? foldedSpan(viewportWidth, fold) : viewportWidth
 func bidNotice() = auctionNotice(activeBids.items, activeBids.timestamp, max(41, cardSpan()))
 
 func bannerViewport() = viewportWidth > 0 ? cardSpan() : (rows.width ?? 320)
+func isEmptyRow(row) = row.kind == "empty" || row.kind == "emptyArchive"
 func leavesWithFold(row) = contains(["birthday", "graceBanner", "session"], row.kind) || row.kind == "banner" && !contains(["hidden", "frozen"], row.data.kind ?? "")
 
 func precedingHeight(r) {
@@ -857,7 +858,7 @@ component AnyRow(row, selected, highlighted, next = "", fill = -1) {
         let displayed = openedRow(row, chosen)
         ChatRow(chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill)
     }
-    else if row.kind == "empty" { ChatListEmpty(row: row, height: stateRowHeight(row)) }
+    else if isEmptyRow(row) { ChatListEmpty(row: row, height: stateRowHeight(row)) }
     else if row.kind == "loading" { ChatListLoading(row: row, height: stateRowHeight(row)) }
     else if leavesWithFold(row) {
         ZStack(alignment: .topLeading) {
@@ -931,7 +932,9 @@ component ChatListEmptyForumButton(title, color, kind, padH, padV, exposed) {
 
 component ChatListEmpty(row, height) {
     let hidden = row.hideContent || minimised
-    let text = row.isFolder ? l10n("ChatList.Filter.Empty") : (row.isForum ? l10n("ChatList.EmptyForum") : l10n("ChatList.EmptyText"))
+    let text = row.kind == "emptyArchive" ? l10n("Folders.List.Empty")
+        : row.isFolder ? l10n("ChatList.Filter.Empty")
+        : row.isForum ? l10n("ChatList.EmptyForum") : l10n("ChatList.EmptyText")
     let caption = !hidden && viewportWidth > 40 ? stateCaption(text, 14) : nil
     let label = hidden ? "" : caption.spoken ?? markdown.plain(text)
     ZStack {
@@ -1327,7 +1330,7 @@ func archiveBarHeight(row) = tokens.chatArchiveBarHeight ?? row.height ?? 35
 func archiveRowHeight(row) = row.collapsed && !narrowForm ? archiveBarHeight(row) * (1 - fold) + (tokens.chatRowHeight ?? 70) * fold : railRow(row) ? (tokens.chatTopicRowHeight ?? row.height ?? 70) : row.hidden ? (row.height ?? 70) : (tokens.chatRowHeight ?? row.height ?? 70)
 
 func headRowHeight(row) = row.kind == "archive" ? archiveRowHeight(row)
-    : row.folderUpdate || contains(["space", "empty", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) || row.kind == "session" && narrowness() > 0 ? nil : row.height
+    : row.folderUpdate || isEmptyRow(row) || contains(["space", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) || row.kind == "session" && narrowness() > 0 ? nil : row.height
 
 component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fade, folded = false) {
     let plate = highlighted || menuHighlighted(row) ? rowPlateFill(false, highlighted) : "card"
