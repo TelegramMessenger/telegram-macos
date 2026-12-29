@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore; import TelegramRust
 
 package enum ComposerSuggestions {
@@ -12,11 +11,11 @@ package enum ComposerSuggestions {
         return commands.filter { text($0).hasPrefix(query) }
     }
 
-    package static func matches(_ peer: Peer, query: String) -> Bool {
+    package static func matches(_ peer: EngineRawPeer, query: String) -> Bool {
         peer.indexName.matchesByTokens(query) || peer.addressName?.lowercased().hasPrefix(query) == true
     }
 
-    package static func ordered(_ members: [Peer], latestAuthors: [PeerId], first: PeerId?, title: (Peer) -> String) -> [Peer] {
+    package static func ordered(_ members: [EngineRawPeer], latestAuthors: [EnginePeer.Id], first: EnginePeer.Id?, title: (EngineRawPeer) -> String) -> [EngineRawPeer] {
         guard !members.isEmpty else { return members }; let recent = Set(latestAuthors), titles = members.map { recent.contains($0.id) ? "" : title($0) }
         if titles.allSatisfy({ $0.utf8.allSatisfy { $0 < 128 } }) {
             var input = [UInt8](), result = [Int64](repeating: 0, count: members.count)
@@ -32,7 +31,7 @@ package enum ComposerSuggestions {
         return indices.map { members[$0] }
     }
 
-    package static func mentions(members: [Peer], recentBots: [(Peer, Double)], pairedBot: Peer?, query: String, account: PeerId, isChannel: Bool, title: (Peer) -> String) -> [Peer] {
+    package static func mentions(members: [EngineRawPeer], recentBots: [(EngineRawPeer, Double)], pairedBot: EngineRawPeer?, query: String, account: EnginePeer.Id, isChannel: Bool, title: (EngineRawPeer) -> String) -> [EngineRawPeer] {
         let query = query.lowercased()
         let bots = recentBots.filter { $0.1 >= 0.14 && matches($0.0, query: query) }.map(\.0)
         let people = members.filter { peer in
@@ -43,7 +42,7 @@ package enum ComposerSuggestions {
         return PairedInlineBotMention.merge(paired: pairedBot, recent: bots, participants: people, query: query, id: { $0.id }, username: { $0.addressName }, nameMatches: { $0.indexName.matchesByTokens(query) })
     }
 
-    package static func searchedMentions(members: [Peer], chats: [Peer], account: Peer?, query: String, includesNameless: Bool, includesInlineBots: Bool, excluded: PeerId?, isDeleted: (Peer) -> Bool) -> [Peer] {
+    package static func searchedMentions(members: [EngineRawPeer], chats: [EngineRawPeer], account: EngineRawPeer?, query: String, includesNameless: Bool, includesInlineBots: Bool, excluded: EnginePeer.Id?, isDeleted: (EngineRawPeer) -> Bool) -> [EngineRawPeer] {
         let query = query.lowercased()
         var peers = members
         if let account, !peers.contains(where: { $0.id == account.id }) { peers.insert(account, at: 0) }
@@ -55,7 +54,7 @@ package enum ComposerSuggestions {
         }
     }
 
-    private static func offers(_ peer: Peer, query: String) -> Bool {
+    private static func offers(_ peer: EngineRawPeer, query: String) -> Bool {
         matches(peer, query: query) || (peer.addressName == nil && query.isEmpty)
     }
 }

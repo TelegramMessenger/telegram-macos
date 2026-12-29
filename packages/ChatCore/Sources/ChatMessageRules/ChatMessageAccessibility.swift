@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import LoomCore
 import MessageTypes
@@ -172,7 +171,7 @@ public struct ChatMessageAccessibility {
 }
 
 public extension ChatMessageAccessibility {
-    static func kind(for message: Message, revealed: Bool = false) -> Kind {
+    static func kind(for message: EngineRawMessage, revealed: Bool = false) -> Kind {
         for media in message.media {
             if media is TelegramMediaImage {
                 return .photo
@@ -227,7 +226,7 @@ public extension ChatMessageAccessibility {
         return .text(spokenText(message.shownText, revealed: revealed))
     }
 
-    static func caption(for message: Message, kind: Kind, revealed: Bool = false) -> String? {
+    static func caption(for message: EngineRawMessage, kind: Kind, revealed: Bool = false) -> String? {
         switch kind {
         case .text, .linkPreview, .poll, .contact:
             return nil
