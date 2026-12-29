@@ -224,3 +224,19 @@ test "Clearing and retyping the same name cancels a pending Return" {
     handle("key", args: ["return"])
     expectCall("navigate.pushChat", args: ["1", "al"], count: 1)
 }
+
+test "a pending search with no local matches explains the wait until the connection returns" {
+    set(query: "harbour", list: ["ready": true, "query": "harbour", "complete": false, "recent": [], "me": nil, "peers": []], connection: ["state": "waitingForNetwork"])
+    expect(element("row_empty").text == "Waiting For Network...")
+    set(query: "port")
+    expect(element("row_empty").text == "")
+    set(query: "harbour")
+    set(connection: ["state": "connecting", "proxy": true])
+    expect(element("row_empty").text == "Connecting To Proxy...")
+    set(connection: ["state": "connecting", "proxy": false])
+    expect(element("row_empty").text == "Connecting...")
+    set(connection: nil)
+    expect(element("row_empty").text == "")
+    set(list: mergeRecord(state("list"), ["complete": true]))
+    expect(contains(element("row_empty").text, "No Results Found"))
+}

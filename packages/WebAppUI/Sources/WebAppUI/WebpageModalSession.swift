@@ -208,6 +208,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private let emojiPermissionAction = BrowserEmojiPermissionAction()
     private let emojiStatusAction = BrowserEmojiStatusAction()
     private var acceptsLocationRequests = true
+    private var isSendingAnswer = false
 
     private let statePromise = ValuePromise<WebpageModalState>(WebpageModalState(), ignoreRepeated: true)
     private let stateValue = Atomic(value: WebpageModalState())
@@ -675,7 +676,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         switch eventName {
         case "web_app_data_send":
             if case .simple? = requestData, let requestData, let body = MiniAppBridgeRules.sendData(parsed: payload, isSimple: true) {
-                updateState { $0.needConfirmation = false }; services.send(requestData.bot.id, requestData.buttonText, body); close()
+                sendAnswer(body, of: requestData)
             }
         case "web_app_read_text_from_clipboard":
             if let requestId = payload?.string("req_id") {
@@ -1021,7 +1022,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private func setEmojiStatus(_ data: MiniAppPayload?) {
         guard acceptsLocationRequests, !emojiStatusAction.isPending, hasRecentUserTouch else { return }
         let parameters: BrowserEmojiStatusAction.Parameters
-        switch BrowserEmojiStatusAction.parse(parsed: data, timestamp: context.timestamp) {
+        switch MiniAppBridgeRules.parseEmojiStatus(parsed: data, timestamp: context.timestamp) {
         case let .success(value): parameters = value
         case let .failure(error): sendEvent(MiniAppEventReply.emojiStatusFailed(error: error)); return
         }
@@ -1254,6 +1255,24 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             self?.sendEvent(MiniAppEventReply.customMethodInvoked(requestId: call.requestId, resultJSON: result))
         }, error: { [weak self] _ in
             self?.sendEvent(MiniAppEventReply.customMethodFailed(requestId: call.requestId))
+        })
+    }
+
+    private func sendAnswer(_ body: String, of request: WebpageModalRequestData) {
+        guard !isSendingAnswer else { return }
+        isSendingAnswer = true
+        _ = (services.send(request.bot.id, request.buttonText, body) |> deliverOnMainQueue).start(error: { [weak self, weak context] _ in
+            self?.isSendingAnswer = false
+            if let window = self?.window {
+                LoomAppUI.info(L.unscoped.unknownError, title: request.bot.displayTitle, plain: true, for: window)
+            } else if let context {
+                LoomAppUI.toast(L.unscoped.unknownError, for: context.hostWindow)
+            }
+        }, completed: { [weak self] in
+            guard let self else { return }
+            self.isSendingAnswer = false
+            self.updateState { $0.needConfirmation = false }
+            self.close()
         })
     }
 

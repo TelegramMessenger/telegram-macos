@@ -657,8 +657,8 @@ component PanelSearchField(placeholder, text, id) {
 component RichTextField(placeholder, text, options, id, ink) {
     TextField(placeholder, text: text).rich(options).id(id).fillWidth().color(ink)
 }
-component RichFieldInput(placeholder, value, options, limit, id, fill = "clear") {
-    TextField(placeholder).text(value).rich(options).limit(limit).lineLimit(limit > 32 ? 28 : 0).id(id).background(fill)
+component RichFieldInput(placeholder, value, options, limit, id, fill = "clear", ink = nil) {
+    TextField(placeholder).text(value).rich(options).limit(limit).lineLimit(limit > 32 ? 28 : 0).id(id).background(fill).color(ink)
 }
 component AllowedInputField(placeholder, text, allow, id) {
     TextField(placeholder, text: text).allow(allow).id(id)

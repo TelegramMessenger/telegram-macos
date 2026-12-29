@@ -20,7 +20,7 @@ pub(super) fn read(mut input: &str, reader: &mut RulesReader) -> Result<(), Erro
         }
         let name = &name[..end];
         if closing.is_some() {
-            if path.pop() != Some(name) {
+            if !path.pop().is_some_and(|open| telegram_characters::is_same(open, name)) {
                 return Err(InvalidXml);
             }
             if matches!(name, "name" | "iso639Id" | "configItem") {

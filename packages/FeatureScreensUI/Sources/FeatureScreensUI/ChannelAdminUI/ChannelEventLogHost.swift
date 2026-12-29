@@ -15,7 +15,11 @@ import TelegramTheme
 import TelegramUtils
 
 extension EventPeer: LoomEncodableRecord {}
-extension EventAdmins: LoomEncodableRecord {}
+
+private struct EventAdmins: LoomEncodableRecord {
+    var ready = true
+    let channel: Bool, admins: [EventPeer]
+}
 
 private struct AdminLogPage: LoomEncodableRecord {
     let events: [AdminLogFact], more: Bool, complete: Bool
@@ -57,10 +61,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
             guard let self, self.log === log else { return }
             update(page(result.0, more: result.1, complete: result.3))
         })
-        return {
-            disposable.dispose()
-            unbind()
-        }
+        return { disposable.dispose(); unbind() }
     }
 
     func perform(_ request: LoomActionRequest, call: LoomCall) {
@@ -70,10 +71,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
         case .recentActionsMenu(let items): menu(.list(items), call)
         case .recentActionsOpenPeer(let id): if let id = Int64(id), let navigation = call.ownerScreen?.navigationController { context.openProfile(EnginePeer.Id(id), in: navigation) }
         case .recentActionsFocusMessage(let id): focusMessage(id, call)
-        case .recentActionsPlayAudio:
-            let shown = audio
-            audio = nil
-            shown?.show()
+        case .recentActionsPlayAudio: audio.take()?.show()
         case .recentActionsRestoreAudio:
             guard let audio = APController.current(context), let navigation = call.ownerScreen?.navigationController, navigation.hasHeader(.audio) else { return }
             InlineAudioPlayer(controller: audio, context: context).show(in: navigation)
@@ -86,7 +84,10 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
         let admins = context.peerChannelMemberCategoriesContextsManager.members(peer.id, .admins, 5000) |> filter { !$0.loading || !$0.participants.isEmpty } |> take(1) |> deliverOnMainQueue
         call.onCancel(admins.start(next: { [context, peer] page in
             call.reply(.null)
-            LoomScreens.present("channel.eventfilter", context: context, state: ["model": EventAdmins(channel: peer._asPeer().isChannel, page.participants).loomValue, "selection": selection.map(Value.record) ?? .null],
+            let admins = page.participants.map { item in
+                if case .creator = item.participant { EventPeer(item.peer, creator: true) } else { EventPeer(item.peer) }
+            }
+            LoomScreens.present("channel.eventfilter", context: context, state: ["model": EventAdmins(channel: peer._asPeer().isChannel, admins: admins).loomValue, "selection": selection.map(Value.record) ?? .null],
                                 native: ["avatarPeers": page.participants.map { $0.peer._asPeer() }], onResult: { call.send("filtersApplied", [$0]) })
         }).dispose)
     }
@@ -140,11 +141,10 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
             }
             guard case let .channel(channel) = peer, channel.hasPermission(.banMembers), !channel.isChannel,
                   let event = fields["event"]?.asString.flatMap({ entries[$0] }), let id = fields["peer"]?.asString else { return [] }
-            let member: EnginePeer?, participant: ChannelParticipant?
-            switch event.event.action {
-            case let .deleteMessage(m), let .sendMessage(m), let .editMessage(_, m): member = m.author.map(EnginePeer.init); participant = nil
-            case let .participantToggleAdmin(_, p), let .participantToggleBan(_, p), let .participantInvite(p): member = p.peer; participant = p.participant
-            default: member = event.peers[event.event.peerId].map(EnginePeer.init); participant = nil
+            let (member, participant): (EnginePeer?, ChannelParticipant?) = switch event.event.action {
+            case let .deleteMessage(m), let .sendMessage(m), let .editMessage(_, m): (m.author.map(EnginePeer.init), nil)
+            case let .participantToggleAdmin(_, p), let .participantToggleBan(_, p), let .participantInvite(p): (p.peer, p.participant)
+            default: (event.peers[event.event.peerId].map(EnginePeer.init), nil)
             }
             guard let member, String(member.id.toInt64()) == id else { return [] }
             return AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, member, participant)) ?? []

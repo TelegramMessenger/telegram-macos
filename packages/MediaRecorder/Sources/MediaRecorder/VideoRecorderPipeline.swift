@@ -62,7 +62,8 @@ public final class VideoRecorderPipeline {
     private var capture: PlatformVideoMessageCapture?
     public private(set) var thumbnail: LoomPixelImage?
     private(set) var liveUploading: PreUploadManager?
-    private var trimmed: ((Bool) -> Void)?
+    private var trimmed: ((Bool) -> Void)?, taken: (([VideoMessageMachine.Take]) -> Void)?
+    private var restored: (() -> Void)?
     var notStored: (_ seconds: Double?, _ isSent: Bool) -> Void = { _, _ in }
     private let joining = MetaDisposable()
 
@@ -88,6 +89,29 @@ public final class VideoRecorderPipeline {
 
     public func start() { send(.start) }
     public func pause() { send(.pause) }
+
+    func restore(_ movies: [Data], seconds: [Double], then done: @escaping () -> Void) {
+        Self.queue.async {
+            guard self.machine.phase == .idle else { return }
+            let paths = self.machine.files + movies.dropFirst().map { _ in temporaryMediaPath("video_message_part", "mp4") }
+            guard !movies.isEmpty, movies.count == seconds.count, seconds.allSatisfy({ $0 > 0 && $0 < Double(Int.max) }),
+                  zip(movies, paths).allSatisfy({ !$0.isEmpty && (try? $0.write(to: URL(fileURLWithPath: $1))) != nil }) else {
+                paths.forEach(removeFile(at:))
+                return self.handle(.failure)
+            }
+            self.restored = done
+            self.handle(.restore(zip(paths, seconds).map { .init(path: $0, seconds: $1) }))
+        }
+    }
+
+    func take(_ reply: @escaping ([VideoMessageMachine.Take]) -> Void) {
+        Self.queue.async {
+            guard self.restored == nil, ![.stopping, .finished, .stopped, .failed].contains(self.machine.phase) else { return reply([]) }
+            self.taken = reply
+            self.handle(.pause)
+        }
+    }
+
     public func resume() { send(.resume(path: temporaryMediaPath("video_message_part", "mp4"))) }
     public func stop() { send(.stop) }
     public func dispose() { send(.cancel) }
@@ -97,10 +121,7 @@ public final class VideoRecorderPipeline {
         Signal { subscriber in
             Self.queue.async {
                 self.finishTrim(false)
-                self.trimmed = {
-                    subscriber.putNext($0)
-                    subscriber.putCompletion()
-                }
+                self.trimmed = { subscriber.putNext($0); subscriber.putCompletion() }
                 self.handle(.trim(range, path: temporaryMediaPath("video_message_part", "mp4")))
                 if !self.machine.isTrimming { self.finishTrim(false) }
             }
@@ -145,6 +166,7 @@ public final class VideoRecorderPipeline {
             case let .begin(path): capture?.begin(path)
             case .end: capture?.end()
             case let .join(id, paths, range, path):
+                if taken != nil { continue }
                 joining.set((joinedVideo(paths, range: range, to: path) |> deliverOn(Self.queue)).start(next: { [weak self] take in
                     self?.handle(.joined(id, take))
                     if range != nil { self?.finishTrim(take != nil) }
@@ -158,6 +180,11 @@ public final class VideoRecorderPipeline {
             }
         }
         if !machine.isOriginalTake { liveUploading = nil }
+        guard !machine.isEnding, let taken else { return }
+        self.taken = nil
+        taken(machine.completed < VideoMessageMachine.shortest ? [] : machine.result.map { [$0] } ?? machine.segments)
+        handle(.cancel)
+        machine.files.forEach(removeFile(at:))
     }
 
     private func publish(_ phase: VideoMessageMachine.Phase) {
@@ -167,6 +194,7 @@ public final class VideoRecorderPipeline {
         case .recording: statePromise.set(.recording)
         case .paused:
             guard let take = machine.result else { return }
+            powerAndDuration.set(.single((0, take.seconds)))
             statePromise.set(.paused(info: ChatRecordingPreviewData(path: take.path, duration: take.seconds, waveform: nil, thumb: thumbnail)))
         case .stopping: statePromise.set(.stoppingRecording)
         case .finished:
@@ -176,5 +204,6 @@ public final class VideoRecorderPipeline {
         case .stopped: statePromise.set(.stopped(thumb: thumbnail))
         case .failed: statePromise.set(.failed)
         }
+        if phase == .paused || phase == .finished || phase == .stopped { restored?(); restored = nil }
     }
 }

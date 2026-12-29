@@ -3,7 +3,6 @@ import FeatureScreensUI
 import Foundation
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

@@ -24,6 +24,7 @@ import gifts
 import format
 import text
 import amounts from "telegram:amounts"
+import counts from "telegram:counts"
 import "./stars.tail-badge.loom"
 import "telegram:timer"
 import "./stars.gift.message.loom"
@@ -362,15 +363,15 @@ Screen {
             SectionGap()
             SplitProgressBar(
                 percent: total > 0 ? live.auction.giftsLeft * 1.0 / total : 0,
-                leftText: l10n("Star.Auction.SendPreview.Left_other", live.auction.giftsLeft),
-                rightText: sold > 0 ? l10n("Star.Auction.SendPreview.Sold_other", sold) : "",
+                leftText: counts.grouped(l10n("Star.Auction.SendPreview.Left_other", live.auction.giftsLeft), live.auction.giftsLeft),
+                rightText: sold > 0 ? counts.grouped(l10n("Star.Auction.SendPreview.Sold_other", sold), sold) : "",
                 width: width,
                 trackColor: live.barTrackColor,
-                label: l10n("Star.Auction.SendPreview.Left_other", live.auction.giftsLeft),
-                value: sold > 0 ? l10n("Star.Auction.SendPreview.Sold_other", sold) : ""
+                label: counts.grouped(l10n("Star.Auction.SendPreview.Left_other", live.auction.giftsLeft), live.auction.giftsLeft),
+                value: sold > 0 ? counts.grouped(l10n("Star.Auction.SendPreview.Sold_other", sold), sold) : ""
             ).id("auctionLimit")
-            let bidders = l10n("Star.Auction.Preview.TopBidders_other", live.auctionDropSize)
-            let dropped = l10n("Star.Auction.Preview.GiftsDroppedInfo_other", live.auction.giftsLeft, bidders)
+            let bidders = counts.grouped(l10n("Star.Auction.Preview.TopBidders_other", live.auctionDropSize), live.auctionDropSize)
+            let dropped = counts.grouped(l10n("Star.Auction.Preview.GiftsDroppedInfo_other", live.auction.giftsLeft, bidders), live.auction.giftsLeft)
             TintedRichLabel(spans: auctionInfoSpans(dropped, l10n("Star.Auction.PreviewSend.LearnMore")), font: 11.5, ink: "listGray")
                 .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
                 .onLink { emit("link", url) }
@@ -486,8 +487,11 @@ on primary() {
         if canComment(live) && utf16(messageText) > messageLimit(live) {
             ui.shake("message")
         } else if live.kind == "starGift" {
+            let withMessage = canComment(live)
+            let wishText = withMessage ? messageText : ""
+            let wishEntities = withMessage ? messageEntities : []
             if live.isAuction {
-                navigate.giftAuctionBid(hideName(), messageText, messageEntities)
+                navigate.giftAuctionBid(hideName(), wishText, wishEntities)
             } else {
                 let unit = unitStars(live, includeUpgrade)
                 let needed = unit * count
@@ -498,7 +502,7 @@ on primary() {
                     canClose = false
                     button = shownButton()
                     try {
-                        await gifts.send(hideName(), includeUpgrade, count, messageText, messageEntities)
+                        await gifts.send(hideName(), includeUpgrade, count, wishText, wishEntities)
                         ui.confetti(true)
                         canClose = true
                         ui.closeModals(true)

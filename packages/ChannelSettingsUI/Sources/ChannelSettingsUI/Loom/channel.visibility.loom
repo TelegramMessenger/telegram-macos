@@ -445,7 +445,7 @@ component PermanentLink(link, short, pending) {
                         for id in data.joined key id { Avatar(image: "peer:" + id, size: 30) }
                     }
                 }
-                LinkJoinedCount(text: l10n("InviteLink.JoinedNew_other", people), active: people > 0)
+                if link != nil { LinkJoinedCount(text: l10n("InviteLink.JoinedNew_other", people), active: people > 0).id("linkJoined") }
             }.justify(.center).pixelCenter().padding(top: 12).frame(height: 42).fillWidth()
                 .id("linkUsage").onTap { emit("openLinkUsage") }
         }

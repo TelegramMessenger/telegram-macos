@@ -319,3 +319,12 @@ test "a market link waits for its collection before applying the matching model"
 test "craft price placeholder preserves literal translation text on both sides" {
     expect(split("u{1} " + craftPriceMarker + " u{1}", craftPriceMarker) == ["u{1} ", " u{1}"])
 }
+
+test "the gifts for resale and the gifts that are not for sale are written with a separator" {
+    fixture("header")
+    set(data: [...data, "listingCount": 12456, "unlistedCount": 1171, "listings": [["id": "one", "key": "one"]]])
+    expect(startsWith(unlistedSpans()[0].text, formatNumber(1171) + " more"))
+    expect(element("marketSubtitle").text == formatNumber(12456) + " for resale")
+    set(offMarket: true)
+    expect(element("marketSubtitle").text == formatNumber(1171) + " gifts")
+}

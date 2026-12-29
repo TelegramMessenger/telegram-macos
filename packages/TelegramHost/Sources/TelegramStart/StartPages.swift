@@ -4,7 +4,6 @@ import InputDataUI
 import LoomCore
 @_spi(LoomTools) import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -65,7 +64,7 @@ final class StartPages {
         var steps = 0, calm = 0
     }
 
-    private var waiting: [(id: String, state: [String: Value], peer: PeerId?, path: [String]?)]
+    private var waiting: [(id: String, state: [String: Value], peer: EnginePeer.Id?, path: [String]?)]
     private var shown: Shown?
     private var isReady = false, isLoading = false
     private unowned let start: StartApp
@@ -76,7 +75,7 @@ final class StartPages {
             guard case let .record(page)? = LoomJSON.decodeUTF8(Data(line.utf8), maxBytes: 1 << 16, maxNodes: 4096), let id = page["id"]?.asString else { return nil }
             var state: [String: Value] = [:]
             if case let .record(fields)? = page["state"] { for (name, value) in fields { state[name] = value } }
-            return (id, state, page["peer"].flatMap(PeerId.init(loomArgument:)), page["click"]?.asList?.compactMap(\.asString))
+            return (id, state, page["peer"].flatMap(EnginePeer.Id.init(loomArgument:)), page["click"]?.asList?.compactMap(\.asString))
         }
         if TelegramStart.press != nil {
             let libraries = start.libraries.context().libraries

@@ -10,7 +10,6 @@ import LoomNavigation
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramHelpers
@@ -202,7 +201,7 @@ final class LoomAppsTests: XCTestCase {
 
     func testHiddenAndSecretChatsStayOut() throws {
         let hidden = HiddenChatsContext.context(for: context.account), isVisible = manager.hooks.isPeerVisible
-        let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Self.friend.id))
+        let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Self.friend.id))
         let pages = context.bindings.rootNavigation(), empty = pages.controller
         XCTAssertTrue(Self.wait { hidden.isLoaded })
         XCTAssertTrue(isVisible(Self.friend))
@@ -228,7 +227,7 @@ final class LoomAppsTests: XCTestCase {
     func testNoChatIsVisibleBeforeTheHiddenOnesAreRead() {
         let account = context.account, gate = DispatchSemaphore(value: 0)
         let work = account.postbox.transaction { _ in gate.wait() }.start()
-        let unread = HiddenChatsContext(accountId: account.id, userId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), postbox: account.postbox, account: nil)
+        let unread = HiddenChatsContext(accountId: account.id, userId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), postbox: account.postbox, account: nil)
         XCTAssertFalse(TelegramLoomApps.isVisible(Self.friend, unread))
         gate.signal()
         XCTAssertTrue(Self.wait { TelegramLoomApps.isVisible(Self.friend, unread) })

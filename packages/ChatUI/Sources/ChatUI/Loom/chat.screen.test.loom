@@ -702,6 +702,15 @@ test "Search counter reserves the widest result and preserves a 160 point field"
     expect(searchRowPlan(["width": 315, "buttons": [30, 30], "current": 3, "total": 12, "animated": true]).counter.fadeIn)
 }
 
+test "Search counter gives its place to the words of a search that finds nothing" {
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": -1, "animated": true]).counter.text == "No Results")
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": -1, "animated": true]).counter.shown)
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": -1]).counter.width == ceil(searchResultMetrics("No Results").width))
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": -1, "bar": true]).counter.shown)
+    expect(!searchRowPlan(["width": 500, "buttons": [30, 30], "current": 0, "total": 0, "previous": ["current": 0, "total": -1, "text": "No Results"]]).counter.shown)
+    expect(searchRowPlan(["width": 500, "buttons": [30, 30], "current": 1, "total": 12, "previous": ["current": 0, "total": -1, "text": "No Results"]]).counter.text == "1 of 12")
+}
+
 test "Search counter distinguishes first appearance, changed text and repeated layout passes" {
     expect(searchResultMotion(nil, "1 of 12", 55, true, 0, 12) == ["text": "1 of 12", "fadeIn": true, "fadeText": false])
     expect(searchResultMotion(["text": "1 of 12", "fadeIn": true, "fadeText": false], "2 of 12", 55, true, 12, 12) ==

@@ -123,7 +123,7 @@ final class ChatSearchController {
         let peer = chatInteraction.presentation.peer
         let mode = chatInteraction.mode
         let facts: LoomRecord = [
-            "loaded": .int(state.messages.0.count), "index": .int(state.selectedIndex), "total": .int(state.totalCount),
+            "loaded": .int(state.messages.0.count), "index": .int(state.selectedIndex), "total": .int(state.totalCount), "answered": .bool(state.messages.1 != nil),
             "group": .bool(peer?.isGroup == true), "supergroup": .bool(peer?.isSupergroup == true), "monoforum": .bool(peer?.isMonoForum == true),
             "history": .bool(mode == .history), "thread": .bool(mode.isThreadMode), "topic": .bool(mode.isTopicMode),
             "scheduled": .bool(mode == .scheduled), "pinned": .bool(mode == .pinned), "token": .bool(token != .none)
@@ -344,12 +344,6 @@ final class ChatSearchController {
         }
     }
 
-    private func updateCount(current: Int, total: Int, animated: Bool) {
-        guard countState.current != current || countState.total != total else { return }
-        countState = (current, total)
-        placeRow(animated: animated, counts: animated)
-    }
-
     private func planRow(animated: Bool = false, refresh: Bool = false) -> LoomRecord? {
         let buttons = [prev, next, from, calendar, cancel].compactMap { $0.hidden ? nil : Value.double(Double($0.width)) }
         let facts: LoomRecord = ["width": .double(Double(width)), "buttons": .list(buttons),
@@ -415,8 +409,9 @@ final class ChatSearchController {
     private func applySearchInput(_ value: CSearchContextState, previous oldValue: CSearchContextState, animated: Bool) {
         guard !isRemoved else { return }
         let controls = searchControls(value, token: value.tokenState)
-        if let current = controls?["current"]?.asInt, let total = controls?["total"]?.asInt {
-            updateCount(current: current, total: total, animated: animated)
+        if let current = controls?["current"]?.asInt, let total = controls?["total"]?.asInt, countState != (current, total) {
+            countState = (current, total)
+            placeRow(animated: animated, counts: animated)
         }
         updateSearchState(controls: controls)
         guard let peer = chatInteraction.presentation.peer else { return }

@@ -14,7 +14,6 @@ import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramScreenBackend
 import TelegramUtils
-import WebAppUI
 
 public extension HiddenChatsVisibility {
     var readVisibility: LoomTelegramReadVisibility { LoomTelegramReadVisibility(hiddenPeerIds: hiddenPeerIds, isPrivate: isPrivate, isVisible: isVisible) }
@@ -40,7 +39,6 @@ public extension LoomAppDataAccountHooks {
             guard let context, let avatars = LoomPeerRecords.avatars(call, context) else { return }
             for (other, peer, _) in accounts { avatars.updateAccount(other, peer: peer) }
         }, icon: { TopicIcon.file(title: $0, iconColor: $1, isGeneral: $2) })
-        openMiniApp = { [weak context] peer in guard let context else { return false }; BrowserStateContext.get(context).open(tab: .mainapp(bot: peer, source: .generic)); return true }
         createSupergroup = { [weak context] title, call, created in
             guard let context, let screen = call.ownerScreen else { return }
             ChatListUI.createSupergroup(with: context, defaultText: title) { [weak screen, weak nav = context.bindings.rootNavigation()] id in if let screen, nav?.previousController === screen { created(id) } }

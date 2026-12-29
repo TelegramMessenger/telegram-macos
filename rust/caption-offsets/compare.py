@@ -40,7 +40,8 @@ def main():
         original=subprocess.check_output(['git','show','bdb9d26c8f532383c58adf0b0291f6a775892044'],cwd=root).decode()
     expected='bdb9d26c8f532383c58adf0b0291f6a775892044'
     raw=original.encode()
-    assert hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()==expected
+    if hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest() != expected:
+        raise SystemExit('Swift reference does not match the recorded blob')
     start=original.index('        var replacements: [NSRange] = []')
     finish=original.index('        for item in items {',start)
     body=original[start:finish].replace('guard case .CustomEmoji = item.type,','guard item.emoji,')
@@ -78,6 +79,7 @@ while let line=readLine() {
             with (d/'cases.txt').open('rb') as input,(d/name).open('wb') as output: run([exe],stdin=input,stdout=output)
         old=(d/'old').read_bytes().replace(b'\r\n',b'\n')
         new=(d/'new').read_bytes().replace(b'\r\n',b'\n')
-        assert len(old.splitlines())==5000 and old==new
+        if len(old.splitlines()) != 5000 or old != new:
+            raise SystemExit('Swift/Rust comparison differs or is incomplete')
         print('5000 cases, zero mismatches; cases',sha((d/'cases.txt').read_bytes()),'answers',sha(old))
 if __name__=='__main__': main()

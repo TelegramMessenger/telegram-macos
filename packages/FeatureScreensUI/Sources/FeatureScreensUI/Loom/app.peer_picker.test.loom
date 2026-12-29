@@ -286,11 +286,12 @@ test "call picker drops an already invited peer but keeps selections outside a s
     expect(query == "Ann")
 }
 
-test "people pickers name what was not found, and say nothing before the answer" {
+test "people pickers show that they are looking, then name what was not found" {
     set(query: "harbour", list: ["ready": true, "query": "harbour", "items": []])
-    expect(!element("searchEmpty").exists)
+    expect(element("search-loading").exists && !element("searchEmpty").exists)
     set(list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
     expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+    expect(!element("search-loading").exists)
     set(list: ["ready": true, "query": "", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
     expect(element("searchEmpty").exists && element("searchEmpty").text == "")
 }

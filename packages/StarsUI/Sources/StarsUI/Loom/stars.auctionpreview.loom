@@ -174,7 +174,7 @@ func roundDetail(rounds, total, index) {
     let duration = roundDuration(round.duration)
     return [
         "id": "round-" + str(index),
-        "label": from == to ? l10n("Star.Auction.Preview.RoundSingle", str(from)) : l10n("Star.Auction.Preview.RoundsRange", str(from), str(to)),
+        "label": from == to ? l10n("Star.Auction.Preview.RoundSingle", format.number(from)) : l10n("Star.Auction.Preview.RoundsRange", format.number(from), format.number(to)),
         "value": round.extendTop != nil ? l10n("Star.Auction.Preview.DurationExtendable", duration, roundDuration(round.extendWindow), str(round.extendTop))
             : from == to ? duration : l10n("Star.Auction.Preview.DurationEach", duration)
     ]
@@ -187,11 +187,11 @@ func details(data) = [
     detail("quantity", "Star.Auction.Preview.Quantity", format.number(data.totalRounds * data.dropSize)),
     detail("rounds", "Star.Auction.Preview.Rounds", format.number(data.totalRounds))
 ] + map(range(count(data.rounds)), i => roundDetail(data.rounds, data.totalRounds, i)) : !data.finished ? [
-    detail("current", "Star.Auction.Preview.CurrentRound", l10n("Star.Auction.Preview.Of", str(data.currentRound), str(data.totalRounds))),
-    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.giftsLeft), str(data.dropSize * data.totalRounds)))
+    detail("current", "Star.Auction.Preview.CurrentRound", l10n("Star.Auction.Preview.Of", format.number(data.currentRound), format.number(data.totalRounds))),
+    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", format.number(data.giftsLeft), format.number(data.dropSize * data.totalRounds)))
 ] : data.availability != nil ? [
     detail("price", "Star.Auction.Preview.AveragePrice", format.number(data.averagePrice)),
-    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.availability.remains), str(data.availability.total)))
+    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", format.number(data.availability.remains), format.number(data.availability.total)))
 ] : [])
 
 func tableLayout(width, rows) {

@@ -9,7 +9,6 @@ import Localization
 @testable import LockdownMode
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
@@ -33,11 +32,10 @@ final class GallerySavingTests: XCTestCase {
     private var panels = StandInPanels()
     private var pasteboard = StandInPasteboard()
     private var chats: PrivateChats!
-    private var box: MediaBox { chats.engine.account.postbox.mediaBox }
     private var notices: [String] = []
     private var noticeWindow: PlatformWindow?
     private var press: ((String) -> Void)?
-    private var download: Subscriber<MediaResourceDataFetchResult, MediaResourceDataFetchError>?
+    private var download: Subscriber<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError>?
     private var running = 0
     private var saved: Data? { try? Data(contentsOf: place) }
     private var copy: URL? { pasteboard.filePaths?.first.map(URL.init(fileURLWithPath:)) }
@@ -69,8 +67,8 @@ final class GallerySavingTests: XCTestCase {
             try? FileManager.default.removeItem(at: place)
         }
         chats = context.chats
-        if isLoaded { box.storeResourceData(resource.id, data: picture, synchronous: true) }
-        box.fetchResource = { [unowned self] _, _, _ in
+        if isLoaded { chats.engine.account.postbox.mediaBox.storeResourceData(resource.id, data: picture, synchronous: true) }
+        chats.engine.account.postbox.mediaBox.fetchResource = { [unowned self] _, _, _ in
             Signal { subscriber in
                 DispatchQueue.main.async {
                     self.download = subscriber
@@ -88,7 +86,7 @@ final class GallerySavingTests: XCTestCase {
     }
 
     private func file(_ name: String, _ type: String, _ attributes: [TelegramMediaFileAttribute] = [], _ other: LocalFileMediaResource? = nil) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: other ?? resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: type, size: resource.size, attributes: attributes + [.FileName(fileName: name)], alternativeRepresentations: [])
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: other ?? resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: type, size: resource.size, attributes: attributes + [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
     private func finishDownload() {
@@ -105,7 +103,7 @@ final class GallerySavingTests: XCTestCase {
         for _ in 0 ..< 5 {
             var isDone = false
             let base = chats.engine.account.postbox
-            let queues = box.resourceData(resource) |> take(1) |> mapToSignal { _ in base.transaction { _ in } } |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue
+            let queues = base.mediaBox.resourceData(resource) |> take(1) |> mapToSignal { _ in base.transaction { _ in } } |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue
             _ = queues.start(completed: { isDone = true })
             XCTAssertTrue(waits { isDone })
         }
@@ -152,15 +150,15 @@ final class GallerySavingTests: XCTestCase {
         #endif
         let viewer = try open("plan.png", isLoaded: true), context = viewer.pager.selectedItem!.context, size = CGSize(width: 90, height: 60)
         let resources = (0 ..< 5).map { LocalFileMediaResource(fileId: 10 + $0, size: 75) }, bytes = resources.map { picture + [UInt8($0.fileId)] }
-        for (resource, data) in zip(resources, bytes) { box.storeResourceData(resource.id, data: data, synchronous: true) }
+        for (resource, data) in zip(resources, bytes) { chats.engine.account.postbox.mediaBox.storeResourceData(resource.id, data: data, synchronous: true) }
         func photo(_ resource: LocalFileMediaResource) -> TelegramMediaImage {
-            TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: resource.fileId), representations: [
+            TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: resource.fileId), representations: [
                 TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 8, height: 8), resource: resource, progressiveSizes: [], immediateThumbnailData: nil),
             ], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
         let film = TelegramMediaFileAttribute.Video(duration: 1, size: PixelDimensions(width: 8, height: 8), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)
         let clip = file("clip.mp4", "video/mp4", [film], resources[2]), moon = file("moon.mp4", "video/mp4", [film, .Animated], resources[3])
-        func entry(_ media: Media) -> GalleryEntry { .media(media, 0, chats.open.withUpdatedMedia([media])) }
+        func entry(_ media: EngineRawMedia) -> GalleryEntry { .media(media, 0, chats.open.withUpdatedMedia([media])) }
         let face = GalleryEntry.photo(index: 0, stableId: 1, photo: photo(resources[4]), reference: nil, peer: chats.open.author!, message: nil, date: 0, caption: nil, publicPhoto: nil)
         let pages: [(MGalleryItem, String, Int)] = [
             (MGalleryPhotoItem(context, entry(photo(resources[0])), size), ".jpg", pictures),

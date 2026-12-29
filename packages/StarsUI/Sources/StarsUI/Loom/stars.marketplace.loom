@@ -31,6 +31,7 @@ import app
 import store
 import "telegram:giftcard"
 import amounts from "telegram:amounts"
+import counts from "telegram:counts"
 import "./stars.gift.craft.time.loom"
 import "./stars.shared.loom"
 
@@ -297,7 +298,7 @@ on scrollEnd() {
 }
 
 func canViewUnlisted() = !craft && !awaitingListings && !data.loading && !data.canLoadMore && (data.unlistedCount ?? 0) > 0
-func unlistedCaption() = l10nPlural(count(data.listings) == 0 ? "Gift.Store.Unlisted.Empty" : "Gift.Store.Unlisted.More", data.unlistedCount)
+func unlistedCaption() = counts.grouped(l10nPlural(count(data.listings) == 0 ? "Gift.Store.Unlisted.Empty" : "Gift.Store.Unlisted.More", data.unlistedCount), data.unlistedCount)
 func unlistedSpans() = map(markdown.spans(unlistedCaption(), ["linkPrefix": "viewUnlisted"]), run => run.link == nil
     ? ["text": run.text, "tone": "secondary"]
     : ["text": replace(replace(run.text, ">", "❯"), " ", " "), "tone": "accent"])
@@ -644,7 +645,7 @@ component MarketSearch() {
 component MarketplaceHeader() {
     let countText = data.loading ? marketCountText : listingCountText()
     let marketSubtitle = countText == "" ? "" : l10n("Gift.Market.OnSale", countText)
-    let subtitle = offMarket ? l10nPlural("Gift.Store.Unlisted.Gifts", data.unlistedCount) : data.market ? marketSubtitle : l10n("Star.Marketplace.ResaleAvailable_other", listingCount())
+    let subtitle = offMarket ? counts.grouped(l10nPlural("Gift.Store.Unlisted.Gifts", data.unlistedCount), data.unlistedCount) : data.market ? marketSubtitle : counts.grouped(l10n("Star.Marketplace.ResaleAvailable_other", listingCount()), listingCount())
     let title = offMarket ? l10n("Gift.Store.Unlisted.Title") : data.market ? l10n("Gift.Market.Title") : data.title ?? "-"
     let textLimit = max(0, width / 3 - 24)
     let amountLimit = max(0, textLimit - 16)
@@ -661,7 +662,7 @@ component MarketplaceHeader() {
                 Label(text: title, role: .row).textAlign(.center).lineLimit(1).frame(width: titleWidth)
                     .id("marketTitle").onTap { if data.market && !offMarket { ui.copy(marketUrl(), l10n("Context.Alert.Copied")) } }
                 Spacer()
-                Label(text: subtitle, role: .small, tone: .secondary).textAlign(.center).lineLimit(1).frame(width: titleWidth)
+                Label(text: subtitle, role: .small, tone: .secondary).textAlign(.center).lineLimit(1).frame(width: titleWidth).id("marketSubtitle")
             }.padding(top: 9, bottom: 9).frame(height: 50).fillWidth()
             HStack(spacing: 0) {
                 Spacer()
@@ -834,7 +835,7 @@ component MarketList() {
                 let emptyOwned = owned && count(data.owned) == 0 && !loading
                 if item.header {
                     VStack(spacing: 0) {
-                        CraftSection(title: owned ? l10n("StarGift.Marketplace.YourGifts") : l10n("StarGift.Marketplace.SuitableGiftsOnSale", listingCount()))
+                        CraftSection(title: owned ? l10n("StarGift.Marketplace.YourGifts") : counts.grouped(l10n("StarGift.Marketplace.SuitableGiftsOnSale", listingCount()), listingCount()))
                         if data.ready && !emptyOwned { Filters(owned: owned) }
                     }.padding(top: 6, bottom: emptyOwned ? 0 : 6).fillWidth()
                 } else if !item.empty {

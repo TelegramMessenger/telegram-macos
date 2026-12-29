@@ -15,8 +15,10 @@ state heading = "Business.QuickReply.Add.Info"
 state names = []
 state error = ""
 state submitted = false
+state unsaved = false from ui.unsaved(hasDraft())
 
 func cleanName(text) = regexExtract(text, "[\\p{L}\\p{M}\\p{N}_]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_])?") ?? ""
+func hasDraft() = name != initial
 
 on appear() { heading = initial == "" ? "Business.QuickReply.Add.Info" : "Business.QuickReply.Edit.Info" }
 on input(id, raw) {

@@ -48,7 +48,7 @@ public final class FolderLinkBinding: LoomBoundLibrary, LoomAppDataHost {
         return (combineLatest(list, visibility) |> deliverOnMainQueue).start(next: { [avatars] items, visibility in
             let peers = items.compactMap { $0 }.filter { visibility.isVisible($0.id) && ($0._asPeer() as? TelegramGroup)?.migrationReference == nil }
             avatars.update(peers.map { $0._asPeer() })
-            let rows = peers.map { peer in records.peer(peer, presence: nil) { $0["eligible"] = .bool(peerCanBeSharedInFolder(peer._asPeer())) } }
+            let rows = peers.map { peer in records.peer(peer, presence: nil) { $0["eligible"] = .bool(peerCanBeSharedInFolder(peer)) } }
             update(["ready": true, "peers": .list(rows)])
         }).dispose
     }
@@ -80,7 +80,7 @@ public final class FolderLinkBinding: LoomBoundLibrary, LoomAppDataHost {
             combineLatest(engine.data.get(EngineDataMap((changed ?? []).map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))), visibility) |> take(1) |> castError(String.self) |> mapToSignal { peers, visibility in
                 for peerId in changed ?? [] {
                     guard let peer = peers[peerId] ?? nil, PeerReference(peer._asPeer()) != nil else { return .fail("unresolved") }
-                    if additions.contains(peerId) && (!visibility.isVisible(peerId) || !peerCanBeSharedInFolder(peer._asPeer())) { return .fail("failed") }
+                    if additions.contains(peerId) && (!visibility.isVisible(peerId) || !peerCanBeSharedInFolder(peer)) { return .fail("failed") }
                 }
                 return engine.peers.editChatFolderLink(filterId: id, link: link, title: title == link.title ? nil : title, peerIds: changed, revoke: false) |> mapError { _ in "failed" }
             }

@@ -1,5 +1,4 @@
 import Foundation; import LoomCore
-import FoundationUtils
 import LocalAnimations
 import LoomUI
 import TelegramCore
@@ -39,20 +38,6 @@ public struct ChatReplyThumbnail {
         cacheMedia(result, media: media, arguments: arguments, scale: scale)
     }
 
-    static func dimensions(_ media: Media, size: CGSize) -> CGSize? {
-        if let image = media as? TelegramMediaImage {
-            return largestRepresentationForPhoto(image)?.dimensions.size
-        }
-        guard let file = media as? TelegramMediaFile else { return nil }
-        return file.dimensions?.size ?? largestImageRepresentation(file.previewRepresentations)?.dimensions.size ?? (file.isAnimatedSticker ? size : nil)
-    }
-
-    static func preview(_ file: TelegramMediaFile) -> TelegramMediaImage? {
-        guard let representation = firstImageRepresentation(file.previewRepresentations) else { return nil }
-        return TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [representation], immediateThumbnailData: nil,
-                                  reference: nil, partialReference: nil, flags: [])
-    }
-
     static func make(
         media: Media,
         account: Account,
@@ -66,16 +51,20 @@ public struct ChatReplyThumbnail {
         fileRef: (TelegramMediaFile) -> FileMediaReference
     ) -> ChatReplyThumbnail? {
         let size = plate.thumbnail
-        guard let dimensions = dimensions(media, size: size) else { return nil }
+        let dimensions: CGSize
         let signal: Signal<ImageDataTransformation, NoError>
         var fetch: (() -> Disposable)?
         if let image = media as? TelegramMediaImage {
+            guard let imageSize = largestRepresentationForPhoto(image)?.dimensions.size else { return nil }
+            dimensions = imageSize
             let ref = imageRef(image)
             signal = isSpoilered
                 ? chatSecretPhoto(account: account, imageReference: ref, scale: scale)
                 : chatMessagePhotoThumbnail(account: account, imageReference: ref, scale: scale)
             fetch = { chatMessagePhotoInteractiveFetched(account: account, imageReference: ref).start() }
         } else if let file = media as? TelegramMediaFile {
+            guard let fileSize = file.dimensions?.size ?? largestImageRepresentation(file.previewRepresentations)?.dimensions.size ?? (file.isAnimatedSticker ? size : nil) else { return nil }
+            dimensions = fileSize
             let ref = fileRef(file)
             if file.isVideo {
                 signal = isSpoilered
@@ -85,8 +74,8 @@ public struct ChatReplyThumbnail {
                 signal = chatMessageAnimatedSticker(postbox: account.postbox, file: ref, small: true, scale: scale, size: dimensions.aspectFitted(size), fetched: true, isVideo: file.isVideoSticker)
             } else if supportsStickers && file.isSticker {
                 signal = chatMessageSticker(postbox: account.postbox, file: ref, small: true, scale: scale, fetched: true)
-            } else if let preview = preview(file) {
-                let ref = imageRef(preview)
+            } else if let representation = firstImageRepresentation(file.previewRepresentations) {
+                let ref = imageRef(TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []))
                 signal = isSpoilered
                     ? chatSecretPhoto(account: account, imageReference: ref, scale: scale)
                     : chatWebpageSnippetPhoto(account: account, imageReference: ref, scale: scale, small: true, synchronousLoad: true)
@@ -216,7 +205,7 @@ public class ReplyModel: ChatAccessoryModel {
             if isPinned { title = L.chat.headerPinnedMessage }
 
             let enabled = presentation.enabledText
-            var text: ChatTextSpans?
+            let text: ChatTextSpans
             let isRestricted = message.restrictedText(context.contentSettings) != nil
             if let translate, !isRestricted, let translation = message.attributes.translatedText(toLang: translate.toLang) {
                 text = ChatTextSpans(translation.entities.reduce(translation.text) { $1.type == .Spoiler ? $0.spoiler(NSRange($1.range)) : $0 }, color: enabled, font: .normal(.text))
@@ -266,9 +255,7 @@ public class ReplyModel: ChatAccessoryModel {
             }
 
             let maxLines: Int32 = quote != nil && message.replyAttribute == nil && modelType == .modern ? 8 : 1
-            if let text {
-                setReplyText(header: header, message: text.previewPrefix(lines: Int(maxLines)), messageLineLimit: maxLines, messageCutout: cutout)
-            }
+            setReplyText(header: header, message: text.previewPrefix(lines: Int(maxLines)), messageLineLimit: maxLines, messageCutout: cutout)
         } else {
             setReplyText(header: nil, message: ChatTextSpans(isLoading ? L.messages.replyLoadingLoading : L.messages.deletedMessage, color: presentation.enabledText, font: .normal(.text)), messageCutout: cutout)
         }
@@ -287,7 +274,12 @@ public class StoryReplyModel: ChatAccessoryModel {
         self.storyId = storyId
         self.story = story
         super.init(context: context, presentation: presentation, drawLine: true)
-        make(message: message)
+        if let peer = message.peers[storyId.peerId] {
+            setReplyText(header: ChatTextSpans(peer.displayTitle, color: self.presentation.colors.main, font: .medium(.text)),
+                         message: ChatTextSpans(isUnsupported ? L.chatList.storyUnsupported : L.chatList.story, color: self.presentation.disabledText, font: .normal(.text)),
+                         messageCutout: cutout)
+            measureReply()
+        }
     }
 
     public var isUnsupported: Bool {
@@ -312,14 +304,6 @@ public class StoryReplyModel: ChatAccessoryModel {
             fileRef: { .story(peer: peerReference, id: item.id, media: $0) }
         )
     }
-
-    private func make(message: Message) {
-        guard let peer = message.peers[storyId.peerId] else { return }
-        setReplyText(header: ChatTextSpans(peer.displayTitle, color: presentation.colors.main, font: .medium(.text)),
-                     message: ChatTextSpans(isUnsupported ? L.chatList.storyUnsupported : L.chatList.story, color: presentation.disabledText, font: .normal(.text)),
-                     messageCutout: cutout)
-        measureReply()
-    }
 }
 
 public class SummarizeReplyModel: ChatAccessoryModel {
@@ -336,20 +320,13 @@ public class SummarizeReplyModel: ChatAccessoryModel {
 }
 
 public class ExpiredStoryReplyModel: ChatAccessoryModel {
-    private let storyId: StoryId
-
     public init(message: Message, storyId: StoryId, context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil) {
-        self.storyId = storyId
         super.init(context: context, presentation: presentation, drawLine: true)
-        make(message: message)
-    }
-
-    private func make(message: Message) {
         guard let peer = message.peers[storyId.peerId] else { return }
-        let disabled = presentation.disabledText
+        let disabled = self.presentation.disabledText
         let label = ChatTextSpans(TINY_SPACE + L.chat.replyExpiredStory, color: disabled, font: .normal(.text))
         let icon = ChatTextSpans.embedded(LocalAnimatedSticker.expired_story.monochromeFile, color: disabled, font: .normal(.text))
-        setReplyText(header: ChatTextSpans(peer.displayTitle, color: presentation.colors.main, font: .medium(.text)), message: icon.appending(label))
+        setReplyText(header: ChatTextSpans(peer.displayTitle, color: self.presentation.colors.main, font: .medium(.text)), message: icon.appending(label))
         measureReply()
     }
 }

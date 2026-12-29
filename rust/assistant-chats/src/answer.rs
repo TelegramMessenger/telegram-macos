@@ -1,4 +1,4 @@
-use telegram_characters::{cluster_end, is_same, joins_the_next};
+use telegram_characters::{cluster_end, is_same, joins_the_last};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Speaker {
@@ -63,13 +63,14 @@ fn after<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
     if prefix.is_empty() {
         return None;
     }
-    if let Some(rest) = text.strip_prefix(prefix)
-        && (rest.is_empty()
-            || rest.as_bytes()[0].is_ascii()
-                && !prefix.ends_with(joins_the_next)
-                && !(prefix.ends_with('\r') && rest.starts_with('\n')))
-    {
-        return Some(rest);
+    if let Some(rest) = text.strip_prefix(prefix) {
+        let Some(next) = rest.chars().next() else { return Some(rest) };
+        let (start, last) = prefix.char_indices().next_back()?;
+        if (next.is_ascii() || !joins_the_last(last))
+            && cluster_end(&text[..prefix.len() + next.len_utf8()], start) == prefix.len()
+        {
+            return Some(rest);
+        }
     }
     let (mut at, mut from) = (0, 0);
     while from < prefix.len() {

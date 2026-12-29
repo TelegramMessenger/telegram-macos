@@ -24,6 +24,7 @@ state peer = nil from peers.peer(peerId)
 state chat = nil from peers.chat(peerId)
 state pickedTimeout = nil
 state pendingTimeout = nil
+state unsaved = false from ui.unsaved(pendingTimeout != nil)
 state clearing = false
 state button = ["loading": false]
 

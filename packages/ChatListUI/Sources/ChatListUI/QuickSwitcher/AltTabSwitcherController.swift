@@ -1,5 +1,4 @@
 import PlatformServices
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -62,10 +61,10 @@ public final class AltTabSwitcher: LoomBoundLibrary {
 }
 
 public struct AltTabSwitcherData {
-    public let peers: [Peer]
+    public let peers: [EnginePeer]
     public let isEmpty: Bool
 
-    public init(peers: [Peer]) {
+    public init(peers: [EnginePeer]) {
         self.peers = peers
         self.isEmpty = peers.isEmpty
     }
@@ -83,7 +82,7 @@ public func preloadAltTabSwitcherData(context: any AccountContextProtocol) -> Si
             let data = context.engine.data
             return data.get(EngineDataList(recentPeerIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))))
                 |> mapToSignal { peers -> Signal<AltTabSwitcherData, NoError> in
-                    let shownIds = peers.compactMap { peer -> PeerId? in
+                    let shownIds = peers.compactMap { peer -> EnginePeer.Id? in
                         guard let peer else { return nil }
                         if case let .secretChat(chat) = peer {
                             return chat.regularPeerId
@@ -91,7 +90,7 @@ public func preloadAltTabSwitcherData(context: any AccountContextProtocol) -> Si
                         return peer.id
                     }
                     return data.get(EngineDataList(shownIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))))
-                        |> map { AltTabSwitcherData(peers: $0.compactMap { $0?._asPeer() }) }
+                        |> map { AltTabSwitcherData(peers: $0.compactMap { $0 }) }
                 }
         }
 }

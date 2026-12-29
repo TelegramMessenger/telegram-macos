@@ -289,3 +289,25 @@ test "the current skin decides whether the fields need section titles" {
     expect((element("text").frame.y < 44) == labeledFields())
     expect((element("url").frame.y - element("text").frame.y < 95) == labeledFields())
 }
+
+test "a typed text or address counts as unsaved until it is put back" {
+    set(text: "Label")
+    handle("appear")
+    advance(0)
+    expect(!hasDraft())
+    type("url", "example.com")
+    expect(hasDraft())
+    set(url: "")
+    expect(!hasDraft())
+    type("text", "s")
+    expect(text == "Labels" && hasDraft())
+    set(text: "Label")
+    expect(!hasDraft())
+}
+
+test "an address from the clipboard is not unsaved text" {
+    scenario("clipboard")
+    handle("appear")
+    advance(0)
+    expect(url != "" && !hasDraft())
+}

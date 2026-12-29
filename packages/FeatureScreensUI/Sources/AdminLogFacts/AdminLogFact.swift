@@ -2,9 +2,7 @@ import Postbox
 import TelegramCore
 
 package struct EventPeer: Encodable {
-    struct User: Encodable {
-        let firstName: String?, lastName: String?, phone: String?, anonymous: Bool
-    }
+    struct User: Encodable { let firstName: String?, lastName: String?, phone: String?, anonymous: Bool }
     let id: String, rawId: Int64, title: String?, username: String?, user: User?, group: Bool, creator: Bool
 
     package init(_ peer: EnginePeer, creator: Bool = false) {
@@ -26,18 +24,6 @@ package struct EventPeer: Encodable {
     }
 }
 
-package struct EventAdmins: Encodable {
-    let ready = true
-    let channel: Bool, admins: [EventPeer]
-
-    package init(channel: Bool, _ participants: [RenderedChannelParticipant]) {
-        self.channel = channel
-        admins = participants.map { item in
-            if case .creator = item.participant { EventPeer(item.peer, creator: true) } else { EventPeer(item.peer) }
-        }
-    }
-}
-
 package struct AdminLogItem {
     let id: Int64, date: Int32, peerId: EnginePeer.Id, action: AdminLogEventAction, peers: [EnginePeer.Id: Peer]
 
@@ -46,7 +32,7 @@ package struct AdminLogItem {
         case let .editMessage(previous, current):
             let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: original, title: nil, text: previous.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: previous.media.first as? TelegramMediaImage, file: previous.media.first as? TelegramMediaFile, story: nil, attributes: [], instantPage: nil)))
             return current.withUpdatedMedia([webpage])
-        case let .deleteMessage(m), let .sendMessage(m), let .updatePinned(.some(m)): return channelEventLogMessageWithTimestamp(m, date)
+        case let .deleteMessage(m), let .sendMessage(m), let .pollStopped(m), let .updatePinned(.some(m)): return channelEventLogMessageWithTimestamp(m, date)
         default: return nil
         }
     }
@@ -67,14 +53,12 @@ package struct AdminLogFact: Encodable {
     var member: EventPeer?, author: EventPeer?, previous: EventPeer?, updated: EventPeer?
     var prevFlags: Int32?, flags: Int32?, until: Int32?, prevRank: String?, rank: String?
     var prevCreator: Bool?, creator: Bool?, prevId: String?
-    var old: String?, value: String?, enabled: Bool?, seconds: Int32?, reactions: [String]?
+    var old: String?, value: String?, enabled: Bool?, seconds: Int32?, volume: Int32?, reactions: [String]?, prevLinks: [String]?, links: [String]?
     var hasMessage: Bool?, media: Bool?, hadMedia: Bool?, equalMedia: Bool?, groupCall: Bool?
     var prevColor: Int32?, color: Int32?, prevIcon: Int64?, icon: Int64?, prevClosed: Bool?, closed: Bool?, prevHidden: Bool?, hidden: Bool?
 
     package init(_ event: AdminLogItem, media anyMedia: (Message) -> EngineMedia?) {
-        id = String(event.id)
-        date = event.date
-        actorId = String(event.peerId.toInt64())
+        (id, date, actorId) = (String(event.id), event.date, String(event.peerId.toInt64()))
         func peer(_ p: Peer?) -> EventPeer? { p.map { EventPeer(EnginePeer($0)) } }
         actor = peer(event.peers[event.peerId])
         switch event.action {
@@ -85,6 +69,15 @@ package struct AdminLogFact: Encodable {
         case let .changeStickerPack(_, n): kind = "stickerPack"; enabled = n != nil
         case let .toggleInvites(v): kind = "invites"; enabled = v
         case let .toggleSignatures(v): kind = "signatures"; enabled = v
+        case let .toggleSignatureProfiles(v): kind = "authorProfiles"; enabled = v
+        case let .toggleAutoTranslation(v): kind = "autoTranslation"; enabled = v
+        case let .changeEmojiPack(_, n): kind = "emojiPack"; enabled = n != nil
+        case let .changeStatus(_, n): kind = "emojiStatus"; enabled = n != nil
+        case let .changeProfileColor(p, pi, n, ni): kind = "profileColor"; prevColor = p?.rawValue; color = n?.rawValue; prevIcon = pi; icon = ni
+        case let .changeUsernames(p, n): kind = "links"; prevLinks = p; links = n
+        case .pollStopped: kind = "pollStopped"; hasMessage = true
+        case let .participantSubscriptionExtended(_, n): kind = "subscription"
+            if case let .member(_, _, _, _, _, end) = n.participant { until = end }
         case .participantLeave: kind = "leave"
         case .participantJoin: kind = "join"
         case let .participantInvite(p): kind = "invite"; member = EventPeer(p.peer)
@@ -117,8 +110,7 @@ package struct AdminLogFact: Encodable {
             kind = ban ? "restriction" : "promotion"
             member = EventPeer(n.peer)
             prevId = String(p.participant.peerId.toInt64())
-            prevRank = p.participant.rank
-            rank = n.participant.rank
+            (prevRank, rank) = (p.participant.rank, n.participant.rank)
             let rights: (ChannelParticipant) -> (creator: Bool?, flags: Int32?, until: Int32?) = { switch $0 {
             case let .member(_, _, a, b, _, _): (false, ban ? b?.rights.flags.rawValue : a?.rights.rights.rawValue, b?.rights.untilDate)
             case let .creator(_, a, _): (true, a?.rights.rights.rawValue, nil)
@@ -127,28 +119,22 @@ package struct AdminLogFact: Encodable {
             (creator, flags, until) = rights(n.participant)
         case let .updateDefaultBannedRights(p, n): kind = "defaults"; prevFlags = p.flags.rawValue; flags = n.flags.rawValue
         case let .groupCallUpdateParticipantMuteStatus(target, v): kind = "callMuted"; enabled = v; member = peer(event.peers[target])
+        case let .groupCallUpdateParticipantVolume(target, v): kind = "callVolume"; volume = v; member = peer(event.peers[target])
         case let .participantJoinByRequest(i, target): kind = "approved"; value = i.link; member = peer(event.peers[target])
         case let .editRank(target, p, n): kind = "rank"; member = peer(event.peers[target]); prevRank = p; rank = n
         case let .updatePinned(m): kind = "pinned"; hasMessage = m != nil
         case let .deleteMessage(m): kind = "deleted"; author = peer(m.author); hasMessage = true
-        case let .editMessage(_, m), let .sendMessage(m):
+        case let .editMessage(_, m), let .sendMessage(m): author = peer(m.author); hasMessage = true
             let content: EngineMedia?
             if case let .editMessage(prev, _) = event.action {
-                kind = "edit"
-                content = anyMedia(m)
+                kind = "edit"; content = anyMedia(m); hadMedia = !prev.media.isEmpty
                 switch content { case .image?, .file?: media = true; default: media = false }
-                hadMedia = !prev.media.isEmpty
                 equalMedia = prev.media.first.map { m.media.first?.isSemanticallyEqual(to: $0) == true }
             } else {
                 kind = "post"
                 if let invoice = m.media.first as? TelegramMediaInvoice, case let .full(media) = invoice.extendedMedia { content = EngineMedia(media) } else { content = m.media.first.map(EngineMedia.init) }
             }
-            author = peer(m.author)
-            hasMessage = true
-            if let action = (content?._asMedia() as? TelegramMediaAction)?.action, case let .groupPhoneCall(_, _, _, duration) = action {
-                groupCall = true
-                seconds = duration
-            }
+            if case let .groupPhoneCall(_, _, _, duration)? = (content?._asMedia() as? TelegramMediaAction)?.action { (groupCall, seconds) = (true, duration) }
         default: kind = "unknown"
         }
     }

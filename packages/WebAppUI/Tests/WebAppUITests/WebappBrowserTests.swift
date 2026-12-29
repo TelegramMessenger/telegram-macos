@@ -26,7 +26,7 @@ final class WebappBrowserTests: WebPageTestCase {
     private var latest: [String: Value] = [:]
     private var stores: [BrowserTabData.Data] = []
     private var tabs: [BrowserTabData] = []
-    private var answer: Subscriber<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>?
+    private var launch: Subscriber<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>?
     private var cancelled = 0
     private let account = AccountRecordId(rawValue: 1)
     private let updates = MetaDisposable()
@@ -40,7 +40,7 @@ final class WebappBrowserTests: WebPageTestCase {
             return ("browser", {})
         }
         BrowserHooks.prepareWebApp = { [unowned self] _, _, _, _ in
-            ("ticket", { [unowned self] in cancelled += 1 }, Signal { [unowned self] in answer = $0; return EmptyDisposable })
+            ("ticket", { [unowned self] in cancelled += 1 }, Signal { [unowned self] in launch = $0; return EmptyDisposable })
         }
         for name in ["webApps.tabs", "webApps.findResult"] {
             libraries.implementSource(name) { [unowned self] _, _, update in
@@ -60,7 +60,7 @@ final class WebappBrowserTests: WebPageTestCase {
             if !browser.markAsDeinit { browser.hide {} }
             wait { browser.window == nil }
         }
-        (state, browser, sources, latest, stores, tabs, answer) = (nil, nil, [:], [:], [], [], nil)
+        (state, browser, sources, latest, stores, tabs, launch) = (nil, nil, [:], [:], [], [], nil)
         super.tearDown()
     }
 
@@ -236,6 +236,54 @@ final class WebappBrowserTests: WebPageTestCase {
         wait { if case let .record(tab)? = record("tabs").flatMap(\.asList)?.first { return tab["pageError"] == true } else { return false } }
     }
 
+    private func openApp() throws -> HeadlessWebView {
+        try show("one")
+        browser.addConfirmed(.simple(bot: EnginePeer(bot), url: "https://shop.example/app", buttonText: "Order", source: .generic), analyticsContext: nil)
+        launch?.putNext((RequestWebViewResult(flags: [], queryId: nil, url: "https://shop.example/app", keepAliveSignal: nil), nil, nil))
+        wait { webViews.views.count == 2 }
+        view.send(message("web_app_setup_closing_behavior", "{\"need_confirmation\":true}", from: "https://shop.example"))
+        for _ in 0..<2 { view.send(message("web_app_data_send", "{\"data\":\"two pizzas\"}", from: "https://shop.example")) }
+        XCTAssertEqual(sent, ["two pizzas"])
+        XCTAssertEqual(shown, "one.ton ?*")
+        return view
+    }
+
+    func testAnAppClosesWhenTelegramAcceptsItsAnswer() throws {
+        _ = try openApp()
+        answer?.putCompletion()
+        wait { shown == "one.ton*" }
+        XCTAssertEqual([toasts.count, questions.count], [0, 0])
+    }
+
+    func testAnAppStaysOpenWhenTelegramRefusesItsAnswer() throws {
+        let page = try openApp()
+        answer?.putError(.generic)
+        wait { questions.count == 1 }
+        XCTAssertEqual(shown, "one.ton ?*")
+        XCTAssertEqual(tabs.last?.external?.needConfirmation, true)
+        page.send(message("web_app_data_send", "{\"data\":\"two pizzas\"}", from: "https://shop.example"))
+        XCTAssertEqual(sent.count, 2)
+    }
+
+    func testAnAppClosedBeforeTheAnswerSaysOnlyThatTelegramRefusedIt() throws {
+        let page = try autoreleasepool { try openApp() }
+        browser.closeTab()
+        wait { page.isClosed && shown == "one.ton*" }
+        answer?.putError(.generic)
+        wait { toasts.count == 1 }
+        XCTAssertEqual(shown, "one.ton*")
+    }
+
+    func testAnAcceptedAnswerOfAClosedAppClosesNothingElse() throws {
+        let page = try autoreleasepool { try openApp() }
+        browser.closeTab()
+        wait { page.isClosed && shown == "one.ton*" }
+        answer?.putCompletion()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(shown, "one.ton*")
+        XCTAssertEqual([toasts.count, questions.count], [0, 0])
+    }
+
     func testAMiniAppTabWaitsForItsRequest() throws {
         let app = BrowserTabData.Data.mainapp(bot: EnginePeer(bot), source: .generic)
         try show("one")
@@ -243,7 +291,7 @@ final class WebappBrowserTests: WebPageTestCase {
         XCTAssertEqual(tabs.map(\.loadingState), [.none, .loading]); try press("cmdR")
         XCTAssertEqual(webViews.views.count, 1)
         let page = autoreleasepool { () -> HeadlessWebView in
-            answer?.putNext((RequestWebViewResult(flags: [], queryId: nil, url: "https://shop.example/app", keepAliveSignal: nil), nil, nil))
+            launch?.putNext((RequestWebViewResult(flags: [], queryId: nil, url: "https://shop.example/app", keepAliveSignal: nil), nil, nil))
             wait { webViews.views.count == 2 }
             XCTAssertEqual(tabs[1].loadingState, .none)
             XCTAssertEqual(view.actions, [.load(PlatformWebRequest(URL(string: "https://shop.example/app")!))])
@@ -254,8 +302,8 @@ final class WebappBrowserTests: WebPageTestCase {
         XCTAssertEqual(page.setup.store, .ephemeral)
         wait { page.isClosed }
         browser.addConfirmed(app, analyticsContext: nil)
-        answer?.putError(.generic)
-        wait { tabs.last?.loadingState == .error(.generic) }; answer = nil; try press("cmdR"); wait(2) { answer != nil }
+        launch?.putError(.generic)
+        wait { tabs.last?.loadingState == .error(.generic) }; launch = nil; try press("cmdR"); wait(2) { launch != nil }
         browser.closeTab()
         wait { cancelled == 3 }
         XCTAssertEqual(shown, "one.ton*")
@@ -266,7 +314,7 @@ final class WebappBrowserTests: WebPageTestCase {
         try show("one")
         _ = accountHolder.swap([account: state])
         browser.addConfirmed(.mainapp(bot: EnginePeer(bot), source: .generic), analyticsContext: nil)
-        answer?.putNext((RequestWebViewResult(flags: [], queryId: nil, url: "https://shop.example/app", keepAliveSignal: nil), nil, nil))
+        launch?.putNext((RequestWebViewResult(flags: [], queryId: nil, url: "https://shop.example/app", keepAliveSignal: nil), nil, nil))
         wait { webViews.views.count == 2 }
         view.serve()
         view.send(.window(browser.window))

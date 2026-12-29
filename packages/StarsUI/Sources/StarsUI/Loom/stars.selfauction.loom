@@ -15,6 +15,7 @@ import time
 import ui
 import "telegram:giftcard"
 import "telegram:timer"
+import counts from "telegram:counts"
 
 state giftId = 0
 state title = ""
@@ -146,8 +147,9 @@ component Availability() {
     let total = auction.dropSize * auction.totalRounds
     let sold = max(0, total - auction.giftsLeft)
     let fraction = total > 0 ? min(1, max(0, (1.0 * auction.giftsLeft) / total)) : 0
-    let left = l10n("Star.Auction.SendPreview.Left_other", auction.giftsLeft)
-    let description = l10n("Star.Auction.Preview.GiftsDroppedInfo_other", auction.giftsLeft, l10n("Star.Auction.Preview.TopBidders_other", auction.dropSize))
+    let left = counts.grouped(l10n("Star.Auction.SendPreview.Left_other", auction.giftsLeft), auction.giftsLeft)
+    let bidders = counts.grouped(l10n("Star.Auction.Preview.TopBidders_other", auction.dropSize), auction.dropSize)
+    let description = counts.grouped(l10n("Star.Auction.Preview.GiftsDroppedInfo_other", auction.giftsLeft, bidders), auction.giftsLeft)
     let spans = [["text": description + " "]] + guideSpans(l10n("Star.Auction.PreviewSend.LearnMore"), "theme:Icon_GeneralNext:link", "auction-info")
     SelfAuctionAvailabilityBar(sold: sold, fraction: fraction, left: left, spans: spans)
 }

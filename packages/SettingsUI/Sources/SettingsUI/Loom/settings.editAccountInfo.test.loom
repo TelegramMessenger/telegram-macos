@@ -172,7 +172,7 @@ test "a failed name save cannot enable Done while a photo is uploading" {
     expect(!bar.enabled && !bar.loading)
     set(profile: ["firstName": "Ada", "lastName": "Lovelace", "uploadProgress": nil])
     handle("change", args: ["profile"])
-    expect(bar.enabled && lastName == "Byron")
+    expect(bar.enabled && lastName == "Byron" && hasDraft())
 }
 
 test "a name changed elsewhere replaces an untouched field and keeps a typed one" {
@@ -255,6 +255,30 @@ test "account overview groups editable values in order" {
     expect(!element("logout").exists)
 }
 
+test "a reverted bio follows the next profile before saving a name" {
+    set(layout: 0, about: "Analyst")
+    handle("input", args: ["about", "Analyst"])
+    expect(hasDraft())
+    set(about: "Mathematician")
+    handle("input", args: ["about", "Mathematician"])
+    expect(!hasDraft())
+    set(profile: ["firstName": "Ada", "lastName": "Lovelace", "cachedProfile": ["about": "Writer"], "premium": false, "defaultAboutLimit": 32])
+    handle("change", args: ["profile"])
+    set(layout: 0, lastName: "Byron")
+    expect(about == "Writer" && acceptedAbout == "Writer")
+    handle("done")
+    expectCall("account.updateProfile", args: ["Ada", "Byron", nil], count: 1)
+}
+
+test "restoring the overview bio cancels its pending write" {
+    set(layout: 1)
+    handle("input", args: ["about", "Analyst"])
+    handle("input", args: ["about", "Mathematician"])
+    advance(1100)
+    handle("willDisappear")
+    expectCall("account.updateProfile", count: 0)
+}
+
 test "submitting a bio saves only the latest draft and stays in the overview" {
     set(layout: 1)
     handle("input", args: ["about", "An"])
@@ -310,11 +334,20 @@ test "a new name or bio counts as unsaved until it is put back" {
     expect(hasDraft())
 }
 
+test "the submitted name stays unsaved until Telegram answers" {
+    scenario("savingName")
+    set(lastName: "Byron")
+    handle("done")
+    expect(bar.loading && hasDraft())
+    advance(500)
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}
+
 test "a name typed while the save runs is still unsaved" {
     scenario("savingName")
     set(lastName: "Byron")
     handle("done")
-    expect(!hasDraft())
     set(lastName: "Byrons")
     expect(hasDraft())
 }
@@ -337,4 +370,21 @@ test "the overview asks before losing a bio too long to save" {
     expect(!hasDraft())
     handle("submit", args: ["about"])
     expectCall("account.updateProfile", args: [nil, nil, "123456789012345678901234567890🙂"], count: 1)
+}
+
+test "the overview protects later bio text until its own save finishes" {
+    scenario("savingName")
+    set(layout: 1)
+    handle("input", args: ["about", "Translator"])
+    handle("submit", args: ["about"])
+    expectCall("account.updateProfile", args: [nil, nil, "Translator"], count: 1)
+    handle("input", args: ["about", "Translator, editor and writer"])
+    expect(hasDraft())
+    handle("willDisappear")
+    expectCall("account.updateProfile", count: 1)
+    advance(500)
+    expectCall("account.updateProfile", args: [nil, nil, "Translator, editor and writer"], count: 1)
+    expect(hasDraft())
+    advance(500)
+    expect(!hasDraft())
 }

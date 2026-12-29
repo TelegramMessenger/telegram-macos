@@ -55,8 +55,9 @@ class WebPageTestCase: XCTestCase {
     private(set) var toasts: [String] = []
     private(set) var connect: ((@escaping (Value) -> Void) -> () -> Void)!
     private(set) var sent: [String] = []
+    var answer: Subscriber<Never, SendWebViewDataError>?
     let bot = webPageTestBot()
-    let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
+    let libraries = LoomTelegramLibraries.registry()
     private var previous: PlatformServicing!
     private let suite = "WebPageTests-\(UUID().uuidString)"
     var linkKinds: [String: BrowserLinkKind] = [:]
@@ -99,7 +100,7 @@ class WebPageTestCase: XCTestCase {
         LockdownMode.defaults = .standard
         Platform.install(previous)
         LoomModals.closeAll(in: window)
-        (opened, leavesApp, questions, toasts, linkKinds, connect, sent) = ([], [], [], [], [:], nil, [])
+        (opened, leavesApp, questions, toasts, linkKinds, connect, sent, answer) = ([], [], [], [], [:], nil, [], nil)
         super.tearDown()
     }
 
@@ -108,7 +109,7 @@ class WebPageTestCase: XCTestCase {
             connect = state
             return (key: "page", close: {}, biometry: { _ in .single(nil) }, setBiometry: { _, _ in }, attached: { _ in .single(false) }, button: { _, _ in .never() },
                     read: { _, key in .single("stored " + key) }, write: { _, _, _ in .complete() }, clear: { _ in .complete() }, canSend: { _ in .single(false) }, allow: { _ in .complete() },
-                    blocked: { _ in .single(false) }, share: { _, _ in .single(true) }, invoke: { _, method, _ in method == "refused" ? .fail(.generic) : .single("{\"method\":\"\(method)\"}") }, send: { [unowned self] _, _, data in sent.append(data) }, enableSensitive: {})
+                    blocked: { _ in .single(false) }, share: { _, _ in .single(true) }, invoke: { _, method, _ in method == "refused" ? .fail(.generic) : .single("{\"method\":\"\(method)\"}") }, send: { [unowned self] _, _, data in Signal { [unowned self] in sent.append(data); answer = $0; return EmptyDisposable } }, enableSensitive: {})
         }
     }
 
