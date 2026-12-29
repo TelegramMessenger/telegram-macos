@@ -16,12 +16,12 @@ state placement = 1
 
 func searchCenter(size, length) = round((length - size) / 2)
 
-func searchRole(placement) = placement == 3 ? "box" : "header"
+func searchRole(placement) = placement == 3 || placement == 4 ? "box" : "header"
 
 func searchTrailing(w, h, f) {
     let inset = f.inset ?? 10
     let spinner = f.loading && f.focused
-    let clear = (f.focused || f.hasText) && !spinner && !f.clearHidden
+    let clear = (f.hasText || (f.focused && placement != 3)) && !spinner && !f.clearHidden
     let rect = spinner ? [w - inset - 16, searchCenter(18, h), 18, 18]
         : [w - inset - (f.clearW ?? 0), searchCenter(f.clearH ?? 0, h), f.clearW ?? 0, f.clearH ?? 0]
     return ["clear": clear, "spinner": spinner, "rect": rect]
@@ -50,7 +50,7 @@ on searchPointerUp(x, y) {
         let trailing = searchTrailing(width, height, facts)
         let wasPressed = clearPressed
         clearPressed = false
-        if (trailing.spinner && searchContains([x, y], trailing.rect, 0)) || (wasPressed && searchContains([x, y], trailing.rect, 4)) {
+        if (trailing.spinner && searchContains([x, y], trailing.rect, 0)) || (wasPressed && trailing.clear && searchContains([x, y], trailing.rect, 4)) {
             emit("searchClear")
         } else {
             emit("searchFocus")
@@ -71,7 +71,7 @@ ZStack(alignment: .topLeading) {
         ChatSearchFieldChrome(kind: "spinner", width: rect[2], height: rect[3], color: facts.spinnerColor ?? .text, x: rect[0], y: rect[1]).cursor("pointingHand")
     } else if trailing.clear {
         ZStack(alignment: .topLeading) {
-            SearchFieldClear(image: facts.clear ?? "", width: rect[2], height: rect[3], motion: motion, idle: placement == 3 && !facts.hasText)
+            SearchFieldClear(image: facts.clear ?? "", width: rect[2], height: rect[3], motion: motion)
         }.frame(width: rect[2], height: rect[3]).offset(x: rect[0], y: rect[1])
             .accessibility(role: "none").cursor("pointingHand").id("search-clear")
             .animation(duration: resizeMotion, curve: "easeOut").aboveNatives()
