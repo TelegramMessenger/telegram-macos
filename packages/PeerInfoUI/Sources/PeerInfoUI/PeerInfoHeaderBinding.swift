@@ -458,7 +458,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         updateTopicIcon(item)
         var avatarPeers = [item.effectivePeer].compactMap { $0 }
         if let monoforum, binding["monoforum"]?.isTruthy == true { avatarPeers.append(monoforum) }
-        item.scrollHost?.setHeaderAvatarPeers(item, peers: avatarPeers)
+        item.scrollHost?.setHeaderAvatarPeers(item, peers: avatarPeers.map(EnginePeer.init))
         plan = PeerInfoHeaderInk.record(item.model["decor"])
         if plan["emoji"]?.isTruthy == true, let emoji = item.peer?.profileBackgroundEmojiId {
             let current = emojiSpawn ?? {
