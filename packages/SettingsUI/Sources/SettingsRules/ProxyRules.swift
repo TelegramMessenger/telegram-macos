@@ -60,14 +60,12 @@ extension ProxyServerSettings {
         }
     }
 
-    public var loomKind: String { type.rawValue }
-    public var loomId: String { "\(loomKind):\(host):\(port):\(typed.link)" }
-
-    private var type: ProxyType {
+    public var loomId: String { "\(loomKind):\(host):\(port):\(link)" }
+    public var loomKind: String {
         switch connection {
-        case .socks5: return .socks5
-        case .mtp: return .mtp
-        case .web: return .web
+        case .socks5: return ProxyType.socks5.rawValue
+        case .mtp: return ProxyType.mtp.rawValue
+        case .web: return ProxyType.web.rawValue
         }
     }
 }
