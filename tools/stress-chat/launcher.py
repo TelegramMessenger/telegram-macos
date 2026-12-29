@@ -286,8 +286,6 @@ def _start_locked(args, rate, profile, rows=None):
         pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
         pending.replace(STATE)
     except OSError as error:
-        # A non-farm child has no published session yet, so stop(profile) cannot
-        # find it. Use the process we just spawned, not a lookup by pid.
         if process is not None:
             try:
                 if process.poll() is None:
