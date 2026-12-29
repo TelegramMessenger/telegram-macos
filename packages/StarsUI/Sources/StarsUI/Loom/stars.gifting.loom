@@ -61,6 +61,7 @@ func catalogGifts(tab) {
     return (birthday || nearBirthday(catalog.birthMonth, catalog.birthDay, app.now())) ? filter(items, g => g.birthday) + filter(items, g => !g.birthday) : items
 }
 
+func visibleGifts() = filterId == "mine" ? catalog.collectibles : catalogGifts(filterId)
 func tabs() = ["all"] + (count(catalog.collectibles) > 0 && !catalog.noUnique ? ["mine"] : []) + (any(catalog.gifts ?? [], g => g.resale) ? ["resale"] : [])
 func gift(id) = find(catalog.gifts, g => g.key == id && allowed(g))
 func collectible(id) = find(catalog.collectibles, g => g.key == id)
@@ -246,7 +247,7 @@ FillScreen(bottom: 10, surface: "list") {
     VStack(spacing: 0) {
         if catalog.ready && !catalog.rejectsAll {
             ZStack(alignment: .top) {
-                StarsScene(role: "gift")
+                if !env.reduceMotion { StarsSparkles(width: 180, height: 96, white: false).offset(y: -30) }
                 GiftPortrait(name: catalog.avatar, size: 100).offset(y: -30).aboveNatives().id("hero-avatar")
             }.fillWidth().frame(height: 70).accessibility(catalog.peerName, role: "image").id("hero")
 
@@ -255,7 +256,7 @@ FillScreen(bottom: 10, surface: "list") {
                 if count(catalog.products) > 0 {
                     CatalogHeading(title: l10n("Gifting.Premium.Title"), text: intro(l10n("Gifting.Premium.Info", introPeerMarker))).aboveNatives().id("premium-heading")
                     Spacer().frame(height: sectionGap)
-                    GiftRow(gifts: map(reverse(catalog.products), product => displayGift(premiumCard(product), true, false)), width: width, inset: 16, catalog: true)
+                    GiftRow(gifts: map(reverse(catalog.products), product => displayGift(premiumCard(product), true, false)), width: width, inset: 16, catalog: true, bakedPrice: true)
                 }
             }
 
@@ -265,22 +266,24 @@ FillScreen(bottom: 10, surface: "list") {
             Spacer().frame(height: 10)
             FilterTabs()
 
-            let shown = filterId == "mine" ? catalog.collectibles : catalogGifts(filterId)
-            if count(shown) > 0 {
+            if count(visibleGifts()) > 0 {
                 Spacer().frame(height: 10)
                 let tile = max(0, floor((width - 32 - 20) / 3))
-                LazyGrid(columns: 3, spacing: 10, rowSpacing: 10) {
-                    for g, i in shown key g.id {
-                        let base = floor(i / 3) * 3
-                        let h = shown[base].payment ? (shown[base].starsLine != nil || shown[base + 1].starsLine != nil || shown[base + 2].starsLine != nil ? 201 : 178) : 154
-                        let pending = checking == g.key
-                        ZStack(alignment: .topLeading) {
-                            let card = displayGift(g, true, false)
-                            GiftCard(g: card, width: tile, height: h, catalog: true).busy(pending)
-                            if pending {
-                                RowSpinner().margin(leading: tile - 24, top: 8).aboveNatives().id("checking." + g.key)
+                let tileHeight = 154
+                List(spacing: 10) {
+                    for row in chunk(visibleGifts(), 3) key row[0].id {
+                        HStack(spacing: 10) {
+                            for g in row key g.id {
+                                let pending = checking == g.key
+                                ZStack(alignment: .topLeading) {
+                                    let card = displayGift(g, true, false)
+                                    GiftCard(g: card, width: tile, height: tileHeight, catalog: true, bakedPrice: true).busy(pending)
+                                    if pending {
+                                        RowSpinner().margin(leading: tile - 24, top: 8).aboveNatives().id("checking." + g.key)
+                                    }
+                                }.transition("bounce")
                             }
-                        }.transition("bounce")
+                        }.frame(width: tile * 3 + 20, height: tileHeight).justify(.start)
                     }
                 }.frame(width: tile * 3 + 20).margin(leading: 16)
                 Spacer().frame(height: 10)
