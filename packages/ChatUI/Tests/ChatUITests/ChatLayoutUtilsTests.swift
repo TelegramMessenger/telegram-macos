@@ -1,7 +1,7 @@
 import Foundation
 import TelegramCore
 import TelegramMedia
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
+import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
 @testable import ChatUI
 

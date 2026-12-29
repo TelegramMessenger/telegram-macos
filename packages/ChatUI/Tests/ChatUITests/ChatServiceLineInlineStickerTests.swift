@@ -8,7 +8,7 @@ import TelegramTheme
 import TelegramMediaResources
 import TelegramMedia
 import TelegramUtils
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
+import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import InputView
 import InputTextView
 import XCTest
