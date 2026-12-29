@@ -62,7 +62,6 @@ package = Package(
                 "PollResultsUI",
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "InputView", package: "InputView"),
             ],
             path: "Tests/PollResultsUITests"),
