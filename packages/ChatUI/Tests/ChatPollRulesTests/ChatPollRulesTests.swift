@@ -7,12 +7,12 @@ final class ChatPollRulesTests: XCTestCase {
     private func id(_ index: Int) -> Data { Data([UInt8(index)]) }
 
     private func poll(_ votes: [Int32] = [3, 6, 2], quiz: Int? = nil, multiple: Bool = false, chosen: Set<Int> = [], isPublic: Bool = false, closed: Bool = false, total: Int32? = 11,
-                      hidden: Bool = false, shuffled: Bool = false, open: Bool = false, timeout: Int32? = nil, number: Int64 = 1, solution: String? = nil) -> TelegramMediaPoll {
+                      hidden: Bool = false, shuffled: Bool = false, open: Bool = false, timeout: Int32? = nil, deadline: Int32? = nil, number: Int64 = 1, solution: String? = nil) -> TelegramMediaPoll {
         let voters = votes.enumerated().map { TelegramMediaPollOptionVoters(selected: chosen.contains($0), opaqueIdentifier: id($0), count: $1, isCorrect: $0 == quiz) }
         let results = TelegramMediaPollResults(voters: voters, totalVoters: total, recentVoters: [], solution: solution.map { TelegramMediaPollResults.Solution(text: $0, entities: []) }, hasUnseenVotes: nil, canViewStats: false)
         return TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: number), publicity: isPublic ? .public : .anonymous, kind: quiz == nil ? .poll(multipleAnswers: multiple) : .quiz(multipleAnswers: multiple),
                                  text: "Question", textEntities: [], options: votes.indices.map { TelegramMediaPollOption(text: "Option", entities: [], opaqueIdentifier: id($0), date: nil, addedBy: nil) },
-                                 correctAnswers: quiz.map { [id($0)] }, results: results, isClosed: closed, deadlineTimeout: timeout, deadlineDate: nil, pollHash: 0, openAnswers: open, revotingDisabled: false,
+                                 correctAnswers: quiz.map { [id($0)] }, results: results, isClosed: closed, deadlineTimeout: timeout, deadlineDate: deadline, pollHash: 0, openAnswers: open, revotingDisabled: false,
                                  shuffleAnswers: shuffled, hideResultsUntilClose: hidden, isCreator: false, attachedMedia: nil, restrictToSubscribers: false, countries: [])
     }
 
@@ -81,12 +81,19 @@ final class ChatPollRulesTests: XCTestCase {
     }
 
     func testTheTimeLeftIsShownUntilTheVoteOrTheResults() {
-        XCTAssertTrue(ChatPollRules(poll(timeout: 60)).showsTimeLeft)
-        XCTAssertFalse(ChatPollRules(poll(chosen: [0], timeout: 60)).showsTimeLeft)
-        XCTAssertTrue(ChatPollRules(poll(chosen: [0], hidden: true, timeout: 60)).showsTimeLeft)
-        XCTAssertFalse(ChatPollRules(poll(closed: true, timeout: 60)).showsTimeLeft)
+        for (timeout, deadline) in [(Int32(60), nil), (nil, Int32(160))] {
+            XCTAssertTrue(ChatPollRules(poll(timeout: timeout, deadline: deadline)).showsTimeLeft)
+            XCTAssertFalse(ChatPollRules(poll(chosen: [0], timeout: timeout, deadline: deadline)).showsTimeLeft)
+            XCTAssertTrue(ChatPollRules(poll(chosen: [0], hidden: true, timeout: timeout, deadline: deadline)).showsTimeLeft)
+            XCTAssertFalse(ChatPollRules(poll(closed: true, timeout: timeout, deadline: deadline)).showsTimeLeft)
+            XCTAssertEqual(ChatPollRules(poll(timeout: timeout, deadline: deadline)).closes(sent: 100), 160)
+        }
+        for invalid in [Int32.min, 0] {
+            XCTAssertFalse(ChatPollRules(poll(deadline: invalid)).showsTimeLeft)
+            XCTAssertNil(ChatPollRules(poll(deadline: invalid)).closes(sent: 100))
+        }
         XCTAssertFalse(ChatPollRules(poll()).showsTimeLeft)
-        XCTAssertEqual(ChatPollRules(poll(timeout: 60)).closes(sent: 100), 160)
+        XCTAssertEqual(ChatPollRules(poll(timeout: 60, deadline: 200)).closes(sent: 100), 160)
         XCTAssertEqual(ChatPollRules(poll(timeout: 60)).closes(sent: .max), .max)
         XCTAssertNil(ChatPollRules(poll()).closes(sent: 100))
     }
