@@ -15,12 +15,12 @@ func storyStageDocument() throws -> Document {
 }
 
 func author(_ id: Int64, username: String? = nil) -> EnginePeer {
-    let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
+    let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
     return .user(TelegramUser(id: peerId, accessHash: .personal(id), firstName: "Author", lastName: nil, username: username, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
 }
 
 func story(id: Int32 = 1, timestamp: Int32 = 0, isPublic: Bool = true, protected: Bool = false, username: String? = "storyowner", isMy: Bool = false) -> StoryContentItem {
-    let media = TelegramMediaImage(imageId: MediaId(namespace: 0, id: Int64(id)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    let media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: Int64(id)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     let item = EngineStoryItem(id: id, timestamp: timestamp, expirationTimestamp: Int32.max, media: EngineMedia(media), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: isPublic, isPending: false, isCloseFriends: !isPublic, isContacts: false, isSelectedContacts: false, isForwardingDisabled: protected, isEdited: false, isMy: isMy, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
     return StoryContentItem(position: nil, dayCounters: nil, peer: author(100, username: username), storyItem: item, itemPeer: nil)
 }

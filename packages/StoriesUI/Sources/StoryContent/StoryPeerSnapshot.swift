@@ -1,11 +1,10 @@
 import ChatPermissions
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 typealias StoryPeerSnapshot = (EnginePeer?, Bool, Bool, Bool, Int32?, Int32?, Int32?, Int32?, StarsAmount?)
 
-func subscribeStoryPeer(_ data: TelegramEngine.EngineData, peerId: PeerId) -> Signal<StoryPeerSnapshot, NoError> {
+func subscribeStoryPeer(_ data: TelegramEngine.EngineData, peerId: EnginePeer.Id) -> Signal<StoryPeerSnapshot, NoError> {
     typealias Item = TelegramEngine.EngineData.Item
     return data.subscribe(
         Item.Peer.Peer(id: peerId),

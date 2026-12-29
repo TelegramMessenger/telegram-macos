@@ -2,7 +2,6 @@ import InlineStickerLayer
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import LottiePlayer

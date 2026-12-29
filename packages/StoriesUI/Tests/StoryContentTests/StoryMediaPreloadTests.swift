@@ -1,12 +1,11 @@
 import XCTest
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 @testable import StoryContent
 
 final class StoryMediaPreloadTests: XCTestCase {
     private func info(_ id: Int32, priority: Int, peer: Int64 = 1, media: Int64 = 1, reactions: [MessageReaction.Reaction] = []) -> StoryPreloadInfo {
-        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: media), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: media), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         return StoryPreloadInfo(peer: .user(id: peer, accessHash: 0), storyId: id, media: EngineMedia(image), reactions: reactions, priority: .top(position: priority))
     }
 
@@ -49,7 +48,7 @@ final class StoryMediaPreloadTests: XCTestCase {
     }
     func testReactionPreloadsResolveUniqueKeysAndKeepTheAvailableOrder() {
         func file(_ id: Int64) -> TelegramMediaFile {
-            .init(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil,
+            .init(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil,
                   resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [],
                   immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [], alternativeRepresentations: [])
         }

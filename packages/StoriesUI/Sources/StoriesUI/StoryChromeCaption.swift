@@ -3,7 +3,6 @@ import PlatformServices
 import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -20,7 +19,7 @@ struct StoryChromeRepostContent: Equatable {
     let name: String
     let channel: Bool
     let group: Bool
-    let storyId: StoryId?
+    let storyId: EngineStoryId?
 
     init(_ info: EngineStoryItem.ForwardInfo) {
         switch info {
@@ -29,7 +28,7 @@ struct StoryChromeRepostContent: Equatable {
             name = value.compactDisplayTitle
             channel = value.isChannel
             group = !value.isUser && !channel
-            storyId = StoryId(peerId: peer.id, id: id)
+            storyId = EngineStoryId(peerId: peer.id, id: id)
         case let .unknown(title, _):
             name = title
             channel = false

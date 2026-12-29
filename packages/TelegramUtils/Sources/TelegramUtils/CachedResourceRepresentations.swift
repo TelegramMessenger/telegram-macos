@@ -7,7 +7,7 @@ private func cacheDimensions(_ size: CGSize) -> String {
     "\(Int(size.width))x\(Int(size.height))"
 }
 
-private protocol EquatableCachedRepresentation: CachedMediaResourceRepresentation, Equatable {}
+private protocol EquatableCachedRepresentation: EngineMediaResourceRepresentation, Equatable {}
 
 extension EquatableCachedRepresentation {
     public var keepDuration: CachedMediaRepresentationKeepDuration { .general }

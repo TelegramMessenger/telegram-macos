@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -8,8 +7,8 @@ import XCTest
 final class StoryContentRulesTests: StoryTestCase {
     private let ownerId = StoryTestCase.ownId
 
-    private func row(_ owner: PeerId, _ number: Int32) -> StoryListContext.State.Item {
-        let id = StoryId(peerId: owner, id: number)
+    private func row(_ owner: EnginePeer.Id, _ number: Int32) -> StoryListContext.State.Item {
+        let id = EngineStoryId(peerId: owner, id: number)
         return StoryListContext.State.Item(id: id, storyItem: story(id: number).storyItem, peer: nil)
     }
 
@@ -20,14 +19,14 @@ final class StoryContentRulesTests: StoryTestCase {
         let representations = [small, large].map { TelegramMediaImageRepresentation(dimensions: $0, resource: resource, progressiveSizes: [], immediateThumbnailData: nil) }
         let photo = TelegramMediaImage(imageId: .init(namespace: 0, id: 1), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let video = TelegramMediaFile(fileId: .init(namespace: 0, id: 2), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1, attributes: [.Video(duration: 5, size: large, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
-        guard case let .photo(.story(photoPeer, photoId, photoMedia), photoSize)? = StoryPreviewMedia(peer: peer, storyId: 7, media: photo),
-              case let .video(.story(videoPeer, videoId, videoMedia), videoSize)? = StoryPreviewMedia(peer: peer, storyId: 8, media: video) else { return XCTFail("Missing a full-size preview") }
+        guard case let .photo(.story(photoPeer, photoId, photoMedia), photoSize)? = StoryPreviewMedia(peer: peer, storyId: 7, media: .image(photo)),
+              case let .video(.story(videoPeer, videoId, videoMedia), videoSize)? = StoryPreviewMedia(peer: peer, storyId: 8, media: .file(video)) else { return XCTFail("Missing a full-size preview") }
         XCTAssertEqual([photoPeer, videoPeer], [peer, peer])
         XCTAssertEqual([photoId, videoId], [7, 8])
         XCTAssertTrue(photoMedia === photo && videoMedia === video)
         XCTAssertEqual([photoSize, videoSize], [small, large])
-        XCTAssertNil(StoryPreviewMedia(peer: peer, storyId: 9, media: TelegramMediaUnsupported()))
-        guard case .photo(_, nil)? = StoryPreviewMedia(peer: peer, storyId: 10, media: story().storyItem.media._asMedia()) else { return XCTFail("An image without dimensions must retain its preview") }
+        XCTAssertNil(StoryPreviewMedia(peer: peer, storyId: 9, media: .unsupported(TelegramMediaUnsupported())))
+        guard case .photo(_, nil)? = StoryPreviewMedia(peer: peer, storyId: 10, media: story().storyItem.media) else { return XCTFail("An image without dimensions must retain its preview") }
     }
 
     func testSubscriptionOrderRetainsSeenPeersAndKeepsTheAccountFirst() throws {
@@ -37,7 +36,7 @@ final class StoryContentRulesTests: StoryTestCase {
                   hasPending: pending, storyCount: 1, unseenCount: unseen ? 1 : 0, lastTimestamp: marker)
         }
         func updates(_ order: inout StorySubscriptionOrder, _ items: [EngineStorySubscriptions.Item], account: EngineStorySubscriptions.Item? = nil,
-                     focus: PeerId? = nil, single: Bool = false, hidden: Bool = false) -> [EngineStorySubscriptions.Item] {
+                     focus: EnginePeer.Id? = nil, single: Bool = false, hidden: Bool = false) -> [EngineStorySubscriptions.Item] {
             order.update(.init(accountItem: account, items: items, hasMoreToken: nil), focusedPeerId: focus, accountPeerId: ownerId,
                          singlePeer: single, isHidden: hidden).items
         }
@@ -61,13 +60,13 @@ final class StoryContentRulesTests: StoryTestCase {
         let owner = author(10)
         let channel = author(11)
         let missing = author(12)
-        let media = story().storyItem.media._asMedia()
+        let media = story().storyItem.media
         let coordinates = MediaArea.Coordinates(x: 2, y: 4, width: 8, height: 16, rotation: 0, cornerRadius: nil)
         let area = MediaArea.channelMessage(coordinates: coordinates, messageId: .init(peerId: channel.id, namespace: 0, id: 21))
         let views = Stories.Item.Views(seenCount: 25, reactedCount: 4, forwardCount: 3, seenPeerIds: [channel.id, missing.id, owner.id], reactions: [], hasList: true)
         let privacy = Stories.Item.Privacy(base: .contacts, additionallyIncludePeers: [owner.id])
-        func fixture(_ media: Media?, forward: Stories.Item.ForwardInfo? = nil) -> Stories.Item {
-            .init(id: 7, timestamp: 2, expirationTimestamp: 5, media: media, alternativeMediaList: [story(id: 2).storyItem.media._asMedia()],
+        func fixture(_ media: EngineMedia?, forward: Stories.Item.ForwardInfo? = nil) -> Stories.Item {
+            .init(id: 7, timestamp: 2, expirationTimestamp: 5, media: media?._asMedia(), alternativeMediaList: [story(id: 2).storyItem.media._asMedia()],
                   mediaAreas: [area], text: "Caption", entities: [.init(range: 0 ..< 3, type: .Bold)], views: views, privacy: privacy,
                   isPinned: true, isExpired: false, isPublic: false, isCloseFriends: true, isContacts: true, isSelectedContacts: false,
                   isForwardingDisabled: true, isEdited: true, isMy: false, myReaction: .builtin("👍"),
@@ -91,7 +90,7 @@ final class StoryContentRulesTests: StoryTestCase {
         XCTAssertEqual(projectStoredStory(from: explicit, peers: peers, includeChannelReference: true)?.forwardInfo, .unknown(name: "Original", isModified: true))
 
         let forwarded = fixture(media, forward: .known(peerId: missing.id, storyId: 61, isModified: false))
-        let missingId = StoryId(peerId: missing.id, id: 61)
+        let missingId = EngineStoryId(peerId: missing.id, id: 61)
         let account = try open { $0.updatePeersInternal(Array(peers.values)) { $1 } }
         let dependencies = try read(account) { transaction in
             var dependencies = StoryDependencies()
@@ -104,7 +103,7 @@ final class StoryContentRulesTests: StoryTestCase {
     }
 
     func testSearchFocusFollowsTheAuthorAcrossStepsAndReordering() {
-        let other = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101))
+        let other = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101))
         let rows = [row(ownerId, 7), row(other, 7), row(other, 5), row(ownerId, 5)]
         var focus = PeerStoryListContentContextImpl.Focus()
         XCTAssertNil(focus.update([], initialId: rows[1].id))
@@ -135,13 +134,13 @@ final class StoryContentRulesTests: StoryTestCase {
         XCTAssertFalse(focus.navigate(.id(99)))
         XCTAssertNil(focus.update([], initialId: nil))
         XCTAssertFalse(focus.navigate(.next))
-        XCTAssertEqual(focus.update(rows, initialId: StoryId(peerId: ownerId, id: 11)), 3)
+        XCTAssertEqual(focus.update(rows, initialId: EngineStoryId(peerId: ownerId, id: 11)), 3)
     }
 
     func testStoryProgressUsesFocusedRowWhenDifferentAuthorsShareAnId() {
-        let otherId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101))
-        func item(_ peer: PeerId, _ id: Int32, _ timestamp: Int32) -> StoryListContext.State.Item {
-            StoryListContext.State.Item(id: StoryId(peerId: peer, id: id), storyItem: story(id: id, timestamp: timestamp).storyItem, peer: nil)
+        let otherId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101))
+        func item(_ peer: EnginePeer.Id, _ id: Int32, _ timestamp: Int32) -> StoryListContext.State.Item {
+            StoryListContext.State.Item(id: EngineStoryId(peerId: peer, id: id), storyItem: story(id: id, timestamp: timestamp).storyItem, peer: nil)
         }
         let items = [item(ownerId, 7, 10), item(otherId, 7, 100000), item(ownerId, 9, 11), item(otherId, 9, 12)]
         func counters(_ index: Int) -> StoryContentItem.DayCounters {
@@ -159,7 +158,7 @@ final class StoryContentRulesTests: StoryTestCase {
         let first = author(101)
         let second = author(102)
         func item(_ peer: EnginePeer, _ id: Int32, includePeer: Bool = true) -> StoryListContext.State.Item {
-            StoryListContext.State.Item(id: StoryId(peerId: peer.id, id: id), storyItem: story(id: id).storyItem, peer: includePeer ? peer : nil)
+            StoryListContext.State.Item(id: EngineStoryId(peerId: peer.id, id: id), storyItem: story(id: id).storyItem, peer: includePeer ? peer : nil)
         }
         let items = [item(first, 8), item(first, 7), item(second, 7), item(account, 3, includePeer: false), item(second, 5)]
         let window = PeerStoryListContentContextImpl.mediaWindow(in: items, focusedIndex: 0, group: account, accountPeerId: account.id, preferHighQualityStories: false)
@@ -208,7 +207,7 @@ final class StoryContentRulesTests: StoryTestCase {
     }
 
     func testStoryContentContextClaimMissingStoryKeysMarksKeysAsRequested() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(42))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(42))
         let keyA = StoryKey(peerId: peerId, id: 1)
         let keyB = StoryKey(peerId: peerId, id: 2)
         var requested = Set<StoryKey>()

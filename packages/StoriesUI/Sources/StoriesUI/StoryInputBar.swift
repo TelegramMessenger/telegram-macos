@@ -5,7 +5,6 @@ import ChatCore
 import ChatInputPanel
 import StoryViewerPolicy
 import ColorPalette
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import InputTextView
@@ -29,8 +28,8 @@ final class StoryInputBar {
     private static let stats = LoomShape.builder(["hasStory", "seenCount", "reactedCount", "forwardCount",
                                                   "sharable", "hasOwnReaction", "reaction", "reactionAnimated", "wideInput", "emojiState", "seen"])
     private var seenAvatars: (any LoomPeerAvatarSource)?
-    private var seenPeerIds: [PeerId] = []
-    private var viewerPeers: [Peer] = []
+    private var seenPeerIds: [EnginePeer.Id] = []
+    private var viewerPeers: [EnginePeer] = []
     private var reaction: StoryInputReactionLayer?
     private var reactionSerial = 0
     private(set) var reactionAnimated = false
@@ -169,7 +168,7 @@ final class StoryInputBar {
         }
         let peers = viewerPeers
         let data: Value = .record(["peers": .list(peers.enumerated().map { index, peer in
-            .record(["index": .int(index), "name": .string(peer.displayTitle)])
+            .record(["index": .int(index), "name": .string(peer._asPeer().displayTitle)])
         })])
         let items = LoomMenuHost.items(StoryViewerLoomMenus.name, bundle: .module, data: data, handler: "viewers", custom: { fields in
             guard let index = fields["index"]?.asInt, peers.indices.contains(index), let title = fields["title"]?.asString else { return [] }
@@ -244,10 +243,10 @@ final class StoryInputBar {
             let ids = visible.map { $0.id }
             if ids != seenPeerIds {
                 seenPeerIds = ids
-                viewerPeers = visible.map { $0._asPeer() }
+                viewerPeers = visible
                 let avatars = seenAvatars ?? LoomPeerAvatars.make(account: arguments.context.account, fallback: nil, placeholderFont: { _ in .avatar(14) })
                 seenAvatars = avatars
-                avatars.replacePeers(Array(viewerPeers.reversed()))
+                avatars.replacePeers(visible.reversed().map { $0._asPeer() })
             }
         }
         publishStats(state)
@@ -262,7 +261,7 @@ final class StoryInputBar {
                                 seenPeerIds.reversed().map { LoomPeerAvatars.name($0) }.loomValue))
     }
 
-    func setArguments(_ arguments: StoryArguments?, groupId: PeerId?) {
+    func setArguments(_ arguments: StoryArguments?, groupId: EnginePeer.Id?) {
         self.arguments = arguments
         if let composer {
             composer.setArguments(arguments, groupId: groupId)

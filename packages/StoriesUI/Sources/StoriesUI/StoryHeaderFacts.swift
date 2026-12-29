@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import Postbox
 import TelegramCore
 
 struct StoryHeaderFacts {
@@ -8,12 +7,12 @@ struct StoryHeaderFacts {
     let date: String
     let ringColor: String
     var repostName: String?
-    var repostPeerId: PeerId?
+    var repostPeerId: EnginePeer.Id?
     var authorName: String?
     var isBroadcasting = false
     var watchers: Int?
 
-    func record(_ slice: StoryContentContextState.FocusedSlice, account: PeerId) -> LoomRecord {
+    func record(_ slice: StoryContentContextState.FocusedSlice, account: EnginePeer.Id) -> LoomRecord {
         let item = slice.item.storyItem, isBot = (slice.peer._asPeer() as? TelegramUser)?.botInfo != nil
         var isLive = false
         if case .liveStream = item.media { isLive = true }

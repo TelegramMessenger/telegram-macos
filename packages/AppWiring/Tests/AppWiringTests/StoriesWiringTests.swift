@@ -72,7 +72,7 @@ final class StoriesWiringTests: WiringTestCase {
             $0.replaceContactPeerIds(Set(people.map(\.id)))
         }.start()
         let settings = story.map { StoryPrivacyReason.settings(StoryContentItem(position: nil, dayCounters: nil, peer: nil, storyItem: $0, itemPeer: nil)) }
-        let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: settings ?? .upload(TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), EnginePeer(people[0])))
+        let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: settings ?? .upload(.image(TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])), EnginePeer(people[0])))
         addTeardownBlock { post.close() }
         return post
     }
@@ -90,6 +90,42 @@ final class StoriesWiringTests: WiringTestCase {
             if isStored { try server.reply { $0.appendInt32(-1720552011) } } else { server.refuse("REFUSED") }
             waitUntil("The page hears it and has the list of the server") { answers.last == isStored && friends == (isStored ? [["id": "1", "name": "Ada"]] : []) }
         }
+    }
+
+    func testTheMenuOfAViewerFollowsContactsAndBlocks() throws {
+        let server = PendingPageServer("getStoryViewsList", "contacts.block"), context = try account(server: server), postbox = context.account.postbox
+        let people = (1...5).map { wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
+        _ = postbox.transaction { $0.updatePeersInternal(people) { $1 }; $0.replaceContactPeerIds([people[0].id]) }.start()
+        let story = makeVideoStoryItem(peerId: people[0].id, id: 7, duration: 1, timestamp: 1).storyItem
+        let list = context.engine.messages.storyViewList(peerId: people[0].id, id: 7, views: try XCTUnwrap(story.views), listMode: .everyone, sortMode: .reactionsFirst)
+        let viewers = StoryViewerImages(context: context, list: list, peerId: people[0].id, isChannel: false, story: story, presentation: darkAppearance, analyticsContext: Analytics.shared.unresolvedContext())
+        var menus: [String: Value] = [:], events: [[Value]] = []
+        let call = LoomCall(trust: .app) { events.append([.string($0)] + $1) }
+        let stop = viewers.observe(try XCTUnwrap(LoomReadRequest(.viewers, ["everyone", "reactions", ""])), call: call) { page in
+            guard case let .record(page) = page, let rows = page["rows"]?.asList else { return }
+            menus = rows.reduce(into: [:]) { if case let .record(row) = $1 { $0[row["peerId"]?.text ?? ""] = row["menu"] } }
+        }
+        defer { stop() }
+        func answer(_ result: Any) { server.pending.swap([]).first?.completed(.success(NetworkEngineResponse(result: BoxedMessage(result), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)))) }
+        func menu(contact: Bool = false, blocked: Bool = false, hidden: Bool = false) -> Value { ["contact": .bool(contact), "blocked": .bool(blocked), "hidesStories": .bool(hidden)] }
+        waitUntil("The viewers are asked for") { server.requestCount == 1 }
+        let repost = Api.StoryItem.storyItem(.init(flags: 0, id: 7, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: nil, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil))
+        let views = [Int32(0), 1, 2, 0].enumerated().map { Api.StoryView.storyView(.init(flags: $1, userId: Int64($0 + 1), date: 1, reaction: nil)) } + [.storyViewPublicRepost(.init(flags: 0, peerId: .peerUser(.init(userId: 5)), story: repost))]
+        answer(Api.stories.StoryViewsList.storyViewsList(.init(flags: 0, count: 5, viewsCount: 5, forwardsCount: 1, reactionsCount: 0, views: views, chats: [], users: [], nextOffset: nil)))
+        let shown = ["1": menu(contact: true), "2": menu(blocked: true), "3": menu(hidden: true), "4": menu(), "5": .null]
+        waitUntil("Each viewer has the menu that the account knows, or none") { menus == shown }
+        for (peer, action) in [("1", "block"), ("2", "block"), ("3", "hide"), ("4", "unblock"), ("4", "delete"), ("5", "block")] {
+            viewers.perform(try XCTUnwrap(LoomActionRequest(.updateViewer, [.string(peer), .string(action)])), call: call)
+            settle()
+        }
+        XCTAssertEqual(server.requestCount, 0)
+        viewers.perform(try XCTUnwrap(LoomActionRequest(.updateViewer, ["4", "block"])), call: call)
+        let expected = Api.functions.contacts.block(flags: 0, untilDate: nil, id: .inputPeerUser(.init(userId: 4, accessHash: 4))).1.makeData()
+        waitUntil("Only an action that still fits is sent") { server.pending.with { $0.map(\.payload) == [expected] } }
+        answer(Api.Bool.boolTrue)
+        waitUntil("The page hears it") { events == [["viewerUpdated", "block", "Ada"]] && menus["4"] == menu(blocked: true) }
+        _ = postbox.transaction { $0.replaceContactPeerIds([people[3].id]) }.start()
+        waitUntil("The menus follow the contacts") { menus["1"] == menu() && menus["4"] == menu(contact: true, blocked: true) }
     }
 
     func testStoriesStayHiddenFromWhomAnotherDeviceHid() throws {
@@ -118,7 +154,7 @@ final class StoriesWiringTests: WiringTestCase {
             post.perform(try XCTUnwrap(LoomActionRequest(.postStory, [submission, "", [], 24, []])), call: LoomCall(trust: .app, token: nil) { answers.append([.string($0)] + $1) })
             guard let now else { return }
             waitUntil("The story is asked for") { server.requestCount == 1 }
-            let item = Api.StoryItem.storyItem(.init(flags: 0, id: 7, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: now, views: nil, sentReaction: nil, albums: nil, music: nil))
+            let item = Api.StoryItem.storyItem(.init(flags: 0, id: 7, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: now, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil))
             let stories = Api.stories.Stories.stories(.init(flags: 0, count: 1, stories: [item], pinnedToTop: nil, chats: [], users: []))
             server.pending.swap([]).first?.completed(.success(NetworkEngineResponse(result: BoxedMessage(stories), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
         }

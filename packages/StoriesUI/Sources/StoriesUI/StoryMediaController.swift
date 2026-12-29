@@ -4,7 +4,6 @@ import FoundationUtils
 import FeatureNavigation
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -39,7 +38,7 @@ private struct State: Equatable {
         return currentStory.folderIds?.contains(collectionId) == true
     }
 
-    var selected: Set<StoryId>? = nil
+    var selected: Set<EngineStoryId>? = nil
     var peer: EnginePeer?
     var collectionStates: [Int64: PeerStoryListContext.State] = [:]
     var onStage: Bool = false
@@ -48,7 +47,7 @@ private struct State: Equatable {
     var folders: [PeerStoryListContext.State.Folder] = []
     var selectedCollection: Int64 = State.allStories
 
-    func access(_ accountPeerId: PeerId) -> Bool {
+    func access(_ accountPeerId: EnginePeer.Id) -> Bool {
         peer?.id == accountPeerId || peer?._asPeer().groupAccess.canManageStories == true
     }
 
@@ -223,7 +222,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
         case "new", "select", "toggleStory":
             guard let item = grid.tiles.items[key] else { return }
             if action == "new" { createAlbumFromPage(item) }
-            else { toggleSelectedStory(StoryId(peerId: item.id.peerId, id: item.storyItem.id)) }
+            else { toggleSelectedStory(EngineStoryId(peerId: item.id.peerId, id: item.storyItem.id)) }
         case "storyMenu":
             guard let item = grid.tiles.items[key], let view = controller?.loomView else { return }
             let menu = storyMenuRecord(item, key: key)
@@ -393,7 +392,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
         LoomScreens.open("stories.media.grid", context: context, state: ["archived": true], native: ["peerId": peerId, "list": archiveContext, "standalone": true], navigation: screen?.navigationController)
     }
 
-    static func push(context: any AccountContextProtocol, peerId: PeerId, listContext: PeerStoryListContext? = nil, standalone: Bool = false, isArchived: Bool = false) {
+    static func push(context: any AccountContextProtocol, peerId: EnginePeer.Id, listContext: PeerStoryListContext? = nil, standalone: Bool = false, isArchived: Bool = false) {
         let root = context.bindings.rootNavigation()
         if let current: StoryMediaSession = (root.controller as? LoomScreenController)?.host(),
            current.isArchived == isArchived, current.standalone == standalone { return }
@@ -401,7 +400,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
     }
 
     public convenience init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let peerId: PeerId = arguments.native("peerId") else { return nil }
+        guard let context = arguments.context, let peerId: EnginePeer.Id = arguments.native("peerId") else { return nil }
         let archived = arguments.state["archived"]?.isTruthy == true
         let list: StoryListContext = arguments.native("list", as: StoryListContext.self) ?? PeerStoryListContext(account: context.account, peerId: peerId, isArchived: archived, folderId: nil)
         self.init(context: context, peerId: peerId, listContext: list, standalone: arguments.native("standalone") ?? false, isArchived: archived, isEmbeddedInProfile: arguments.native("embedded") ?? false)
@@ -521,7 +520,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
         }
     }
 
-    private func applyProfileStories(_ stories: [Int32: EngineStoryItem], pin: Bool, selected: Set<StoryId>?, done: @escaping () -> Void) {
+    private func applyProfileStories(_ stories: [Int32: EngineStoryItem], pin: Bool, selected: Set<EngineStoryId>?, done: @escaping () -> Void) {
         guard !stories.isEmpty else { return }
         storyMutation.run(context.engine.messages.updateStoriesArePinned(peerId: peerId, ids: stories, isPinned: pin), pending: pendingAction("archive", story: selected == nil ? stories.keys.first : nil), failed: { [weak self] in self?.notice("error") }) { [weak self] operation in
             guard let self else { return }
@@ -544,7 +543,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
     private func applyPinStories(_ ids: [Int32], deselect: [Int32], done: @escaping () -> Void) {
         let peerId = self.peerId
         guard storyMutation.canStart, self.stateValue.with({ $0.mainState }) != nil else { return }
-        let selected: Set<StoryId>? = deselect.isEmpty ? nil : Set(deselect.map { StoryId(peerId: peerId, id: $0) })
+        let selected: Set<EngineStoryId>? = deselect.isEmpty ? nil : Set(deselect.map { EngineStoryId(peerId: peerId, id: $0) })
         if let selected {
             guard let current = self.stateValue.with({ $0.selected }), current.allSatisfy({ $0.peerId == peerId }), selected.isSubset(of: current) else { return }
         }
@@ -594,7 +593,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
         self.applyProfileStories(stories, pin: isArchived, selected: selected, done: done)
     }
 
-    private func toggleSelectedStory(_ storyId: StoryId) {
+    private func toggleSelectedStory(_ storyId: EngineStoryId) {
         if !stateValue.with({ $0.selected != nil }) {
             parentToggleSelection?()
         }

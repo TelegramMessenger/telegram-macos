@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices; import Colors
-import Postbox
 import TelegramCore
 import ColorPalette
 import FoundationUtils
@@ -29,7 +28,7 @@ enum StoryInputKind: String {
 }
 
 extension StoryInputBar {
-    func applyStoryInput(_ arguments: StoryArguments?, groupId: PeerId?, textView: InputEditingSession) {
+    func applyStoryInput(_ arguments: StoryArguments?, groupId: EnginePeer.Id?, textView: InputEditingSession) {
         let color = PlatformColor(rgb: 0xffffff)
         var colors: PeerNameColors.Colors = .init(main: color)
         if let arguments = arguments, let nameColor = arguments.context.myPeer?.namePeerColor {

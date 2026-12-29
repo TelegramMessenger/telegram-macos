@@ -70,7 +70,7 @@ func connectStories() {
         AppEmojiPicker(context, presentation: presentation, glassSurface: true)
     }
     StoriesHooks.makeSeenPeerMenuItem = { title, peer, context, handler in
-        ChatPeerMenuItem(peer, title: title, context: context, selfSaved: true, open: handler)
+        ChatPeerMenuItem(peer._asPeer(), title: title, context: context, selfSaved: true, open: handler)
     }
     StoriesHooks.bindPreviewSendValidation = { AttachmentComposer.bindSendSourceValidation($1, to: $0) }
     StoriesHooks.attachPreviewJourney = { AttachmentComposer.attachJourney($1, to: $0) }

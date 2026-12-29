@@ -3,7 +3,6 @@ import Foundation
 import Colors
 import PlatformServices
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -76,7 +75,7 @@ final class StoryStreamSession {
             return value
         }
         fixedRows = pinned
-        images.replace(peers: (rows.values.map(\.message) + pinned.values.map(\.message)).compactMap { $0.author?._asPeer() })
+        images.replace(peers: (rows.values.map(\.message) + pinned.values.map(\.message)).compactMap(\.author))
         let size = screen.view.frame.size
         _ = screen.handle("commitStream", [.record([
             "w": .double(size.width), "h": .double(size.height), "hidden": .bool(hidden), "animated": .bool(animated),
@@ -117,7 +116,7 @@ final class StoryStreamPreview: LoomScreenLibrary {
         self.entities = entities
         images = StoryStreamImages(context: context)
         factory = StoryStreamRowFactory(context: context, registry: registry, images: images)
-        images.replace(peers: [myPeer._asPeer()])
+        images.replace(peers: [myPeer])
     }
 
     private func row(stars: Int64) -> StoryStreamRow {

@@ -2,7 +2,6 @@ import Foundation
 import TelegramCallsCore
 import Colors
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramHelpers
 import TelegramTheme

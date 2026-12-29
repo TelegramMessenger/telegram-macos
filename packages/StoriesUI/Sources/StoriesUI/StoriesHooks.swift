@@ -6,7 +6,6 @@ import LoomUI
 import Foundation
 import PlatformServices
 import AppAnalytics
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -65,7 +64,7 @@ public protocol StoryEmojiPopoverHost: AnyObject {
 }
 
 enum StoriesAppActions {
-    static func showListStoryObserved(_ context: any AccountContextProtocol, _ listContext: StoryListContext, _ peerId: PeerId, _ initialId: StoryInitialIndex?, analyticsContext: AnalyticsContext) {
+    static func showListStoryObserved(_ context: any AccountContextProtocol, _ listContext: StoryListContext, _ peerId: EnginePeer.Id, _ initialId: StoryInitialIndex?, analyticsContext: AnalyticsContext) {
         var origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         if let initialId { origin = origin.restricting(peerId: initialId.peerId) }
         let presentation = origin.beginPresentation()
@@ -80,7 +79,7 @@ public enum StoriesHooks {
     public static var makeStoryCameraInset: ((LoomPixelImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
     public static var makeStoryEntertainment: (any AccountContextProtocol, CGSize, TelegramPresentationTheme, AnalyticsContext) -> (any StoryEntertainmentHost)? = { _, _, _, _ in nil }
     public static var makeStoryEmojiPopover: (any AccountContextProtocol, TelegramPresentationTheme) -> (any StoryEmojiPopoverHost)? = { _, _ in nil }
-    public static var makeSeenPeerMenuItem: (String, Peer, any AccountContextProtocol, @escaping () -> Void) -> ContextMenuItem = { title, _, _, handler in ContextMenuItem(title, handler: handler) }
+    public static var makeSeenPeerMenuItem: (String, EnginePeer, any AccountContextProtocol, @escaping () -> Void) -> ContextMenuItem = { title, _, _, handler in ContextMenuItem(title, handler: handler) }
     public static var bindPreviewSendValidation: (ModalPresentable, @escaping () -> Bool) -> Bool = { _, _ in false }
     public static var attachPreviewJourney: (ModalPresentable, AnalyticsMediaJourney) -> Void = { _, journey in journey.discard() }
 }
