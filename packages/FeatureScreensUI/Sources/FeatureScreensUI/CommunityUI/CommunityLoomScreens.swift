@@ -157,7 +157,14 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
         case let .setCommunityAdmin(_, peer, value, wasAdmin):
             guard let member = backend.peerId(peer) else { call.fail("invalid"); return true }
             step = { [context] in backend.whenVisible(member, otherwise: { call.fail("hidden") }) {
-                let request = backend.communityAdmin(id, member: member, wasAdmin: wasAdmin) |> mapToSignal { current in
+                let current = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> castError(UpdateChannelAdminRightsError.self) |> mapToSignal { peer -> Signal<ChannelParticipantAdminInfo?, UpdateChannelAdminRightsError> in
+                    guard case .community? = peer else { return .fail(.generic) }
+                    return peers.fetchChannelParticipant(peerId: id, participantId: member) |> castError(UpdateChannelAdminRightsError.self) |> mapToSignal { participant in
+                        guard case let .member(found, _, admin, _, _, _)? = participant else { return participant == nil && !wasAdmin ? .single(nil) : .fail(.generic) }
+                        return found == member && wasAdmin == (admin != nil) ? .single(admin) : .fail(.generic)
+                    }
+                }
+                let request = current |> mapToSignal { current in
                     let fields: LoomRecord = if case let .record(rights) = value { rights } else { [:] }
                     func flags(_ included: (Value?) -> Bool) -> TelegramChatAdminRightsFlags { TelegramChatAdminRightsFlags(Self.rights.filter { included(fields[$0.key]) }.map(\.value)) }
                     let rights = value == .null ? nil : mergedAdminRights(current, edited: flags { $0 == true || $0 == false }, chosen: flags { $0 == true })

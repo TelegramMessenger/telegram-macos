@@ -22,7 +22,7 @@ state visible = true
 state phase = "idle"
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = phase != "finished" && trim(title) != ""
+func hasDraft() = phase != "finished" && (!visible || trim(title) != "")
 
 on open(id) {
     if phase == "idle" && (id == "visible" || id == "hidden") {

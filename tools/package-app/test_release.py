@@ -160,6 +160,36 @@ class ReleaseTests(unittest.TestCase):
                     else:
                         self.assertEqual(output.read_bytes(), previous)
 
+    def test_linux_special_tar_members_refused_before_signing(self):
+        launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
+        binary = linux_program(62)
+        good = [("Telegram", launcher, 0o755), ("Telegram.bin", binary, 0o755)]
+        for kind in (tarfile.FIFOTYPE, tarfile.CHRTYPE, tarfile.BLKTYPE):
+            with self.subTest(kind=kind):
+                archive = self.linux_entrypoint_archive(good)
+                with tarfile.open(archive, "r:gz") as source:
+                    stored = [(member, source.extractfile(member).read()) for member in source]
+                with tarfile.open(archive, "w:gz") as target:
+                    for member, data in stored:
+                        target.addfile(member, io.BytesIO(data))
+                    special = tarfile.TarInfo("Telegram/resources/unexpected")
+                    special.type = kind
+                    target.addfile(special)
+                output = self.folder / "versions.xml"
+                for previous in (None, b"previous feed"):
+                    with self.subTest(previous=previous):
+                        if previous is None:
+                            output.unlink(missing_ok=True)
+                        else:
+                            output.write_bytes(previous)
+                        with patch.object(release, "signer", side_effect=self.stand_in) as signer, self.assertRaisesRegex(SystemExit, "unsupported special file Telegram/resources/unexpected"):
+                            self.run_script(archive)
+                        signer.assert_not_called()
+                        if previous is None:
+                            self.assertFalse(output.exists())
+                        else:
+                            self.assertEqual(output.read_bytes(), previous)
+
     def test_linux_architecture_comes_from_the_effective_binary_hardlink(self):
         for previous in ([], [("Telegram.bin", linux_program(62), 0o755)]):
             with self.subTest(previous_binary=bool(previous)):

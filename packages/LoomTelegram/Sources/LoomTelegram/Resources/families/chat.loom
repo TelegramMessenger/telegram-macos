@@ -3528,13 +3528,17 @@ component ChatInputStateBar(key, s, pressed) {
                     .id(idp + "spinner")
             }
         } else if s.kind == "block" {
-            ZStack {
-                TintedLabel(text: s.text, font: "body", ink: s.color)
-                    .markdown(["weight": "medium", "color": s.color, "link": "medium"])
-                    .textAlign(.center)
-                    .frame(maxWidth: s.maxW)
-                    .onLink { emit("chatInputStateLink", url) }
-                    .id(idp + "block")
+            let lines = split(s.text, "\n")
+            VStack(alignment: .center, spacing: 0) {
+                for line, i in lines key i {
+                    TintedLabel(text: line, font: "body", ink: s.color)
+                        .markdown(["weight": "medium", "color": s.color, "link": "medium"])
+                        .textAlign(.center)
+                        .lineLimit(count(lines) > 1 ? 1 : 0)
+                        .frame(maxWidth: s.maxW)
+                        .onLink { emit("chatInputStateLink", url) }
+                        .id(idp + (i == 0 ? "block" : "block.\(i)"))
+                }
             }
                 .pixelCenter("round")
                 .frame(width: s.w, height: s.h)

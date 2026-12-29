@@ -11,13 +11,6 @@ import XCTest
 final class BoostOverviewScreenTests: FeaturePageTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
 
-    private func channel(_ id: Int64, username: String?, group: Bool, creator: Bool) -> TelegramChannel {
-        TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(id)), accessHash: nil, title: "Design Weekly", username: username, photo: [], creationDate: 0, version: 0,
-                        participationStatus: .member, info: group ? .group(.init(flags: [])) : .broadcast(.init(flags: [])), flags: creator ? [.isCreator] : [], restrictionInfo: nil, adminRights: nil, bannedRights: nil,
-                        defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil,
-                        approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-    }
-
     private func open(_ peer: TelegramChannel, next: Int?, native extra: [String: Any] = [:], location: ChatLocation? = nil) throws -> [String: Value] {
         let context = FeatureTestAccountContext()
         final class Page: LoomPageContent, NavigationChat {
@@ -37,12 +30,12 @@ final class BoostOverviewScreenTests: FeaturePageTestCase {
     private func record(_ fields: [String: Value]) -> Value { .record(LoomRecord(fields)) }
 
     func testStatusArrivesAsRawTypedFacts() throws {
-        let screen = try open(channel(42, username: nil, group: false, creator: false), next: nil)
+        let screen = try open(testChannel(42, title: "Design Weekly"), next: nil)
         XCTAssertEqual(screen["status"], record(["level": .int(2), "count": .int(7), "floor": .int(5), "boosted": .bool(true), "slots": .list([])]))
     }
 
     func testPeerTargetAndLinkFactsStayRaw() throws {
-        let peer = channel(42, username: "design", group: true, creator: true)
+        let peer = testChannel(42, title: "Design Weekly", broadcast: false, username: "design", flags: [.isCreator])
         let screen = try open(peer, next: 10, native: ["infoOnly": true, "source": BoostChannelSource.unblockText(3)], location: .peer(peer.id))
         guard case let .record(facts)? = screen["facts"] else { return XCTFail("facts are missing") }
         XCTAssertEqual(facts["peer"], record(["id": .string(String(peer.id.toInt64())), "channelId": .string("42"), "username": .string("design"), "title": .string("Design Weekly"), "compactTitle": .string("Design Weekly"),
@@ -55,7 +48,7 @@ final class BoostOverviewScreenTests: FeaturePageTestCase {
     }
 
     func testAnUnnamedChannelHasNoUsernameAndOpensWithoutAnyLocation() throws {
-        let screen = try open(channel(42, username: nil, group: false, creator: false), next: 10)
+        let screen = try open(testChannel(42, title: "Design Weekly"), next: 10)
         guard case let .record(facts)? = screen["facts"], case let .record(peer)? = facts["peer"] else { return XCTFail("facts are missing") }
         XCTAssertNil(peer["username"])
         XCTAssertNil(facts["location"])

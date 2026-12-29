@@ -247,6 +247,22 @@ test "checklist completions preserve item order and offsets with multiple marked
     expect(state("output") == nil)
 }
 
+test "a completion line names a task that was removed from the checklist" {
+    handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [2], "incompleted": [],
+        "items": [["index": 0, "id": 1, "text": "Read"]]
+    ]])
+    expect(state("output").text == "Ada marked 'Task...' as done.")
+    expect(state("output").valuesStart == 11 && state("output").valuesLength == 9)
+    expect(first(state("output").positions).index == nil)
+    handle("todo", args: [["author": "Ada", "byAccount": true, "append": false, "completed": [], "incompleted": [2, 3], "items": []]])
+    expect(state("output").text == "You marked 'Task...' as not done.")
+    handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [2, 1], "incompleted": [],
+        "items": [["index": 0, "id": 1, "text": "Read"]]
+    ]])
+    expect(state("output").text == "Ada marked 'Read' as done.")
+    expect(state("output").positions == [["index": 0, "offset": 12]])
+}
+
 test "checklist template order preserves its native link range and entities" {
     handle("todoAssemble", args: [["template": "In {task}, {values} added by {author}.",
         "author": "Ada", "title": "📋", "items": [["index": 0, "id": 1, "text": "One"]]

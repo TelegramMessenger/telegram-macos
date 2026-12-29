@@ -901,6 +901,8 @@ def place(file, output):
                 stale = target / signature.name
                 if not os.path.lexists(signature) and stale.is_file() and not stale.is_symlink() and stale.resolve() == stale.absolute():
                     stale.unlink()
+    elif file.suffix.lower() == ".dll":
+        place_helper_file(file, output / file.name)
     else:
         shutil.copy2(file, output / file.name)
 
@@ -1136,6 +1138,7 @@ def build_client(options, engine, scratch):
     place_resources(library, native_library, output)
     if SYSTEM == "Linux":
         build_webkit(output, options.jobs)
+    if SYSTEM in ("Linux", "Windows"):
         copy_zoneinfo(output)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))

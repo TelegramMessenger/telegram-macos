@@ -1322,6 +1322,25 @@ class BuildTests(unittest.TestCase):
         for name in names:
             self.assertEqual((self.output / "zoneinfo" / name).read_text(), name)
 
+    def test_windows_release_stages_time_zone_data_beside_the_app(self):
+        self.shared_windows_build()
+        source = self.root / "packages/Loom/Devkit/desktop/zoneinfo"
+        for file in source.iterdir():
+            file.write_text(file.name)
+        self.build_program("--configuration", "release")
+        for file in source.iterdir():
+            self.assertEqual((self.output / "zoneinfo" / file.name).read_text(), file.name)
+        (self.output / "zoneinfo/windowsZones.res").unlink()
+        self.build_program("--configuration", "release", "--only-app")
+        self.assertEqual((self.output / "zoneinfo/windowsZones.res").read_text(), "windowsZones.res")
+
+    def test_windows_release_rejects_incomplete_time_zone_data(self):
+        self.shared_windows_build()
+        (self.root / "packages/Loom/Devkit/desktop/zoneinfo/metaZones.res").unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "metaZones.res"):
+            self.build_program("--configuration", "release")
+        self.assertFalse((self.output / "zoneinfo").exists())
+
     def test_linux_preserves_cached_bundles_while_warned_helper_rebuilds(self):
         self.write("packages/Films/Sources/FilmService/asset.txt", "film")
         self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
@@ -1914,6 +1933,24 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual(target.readlink(), source)
             self.assertEqual(other.readlink(), target)
             self.assertEqual(source.read_text(), "source")
+
+    def test_windows_reuses_host_dlls_but_repairs_same_size_edits(self):
+        window, engine = self.root / "loom_gpui.dll", self.root / "engine.DLL"
+        window.write_bytes(b"window")
+        engine.write_bytes(b"data")
+        target = self.output / engine.name
+        with patch.multiple(build, SYSTEM="Windows", files=lambda *_: [window, engine], resources=lambda: []):
+            build.place_resources(None, None, self.output)
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.place_resources(None, None, self.output)
+                copy.assert_not_called()
+                self.assertEqual(build.package_files(self.output), [self.output / window.name, target])
+                before = engine.stat()
+                engine.write_bytes(b"edit")
+                os.utime(engine, ns=(before.st_atime_ns, before.st_mtime_ns))
+                build.place_resources(None, None, self.output)
+                copy.assert_called_once_with(engine, target)
+            self.assertEqual(target.read_bytes(), b"edit")
 
     def test_windows_resource_copies_keep_their_existing_behavior(self):
         current = self.checkout("checkout", "source")

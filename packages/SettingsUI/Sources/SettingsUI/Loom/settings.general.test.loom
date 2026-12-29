@@ -68,7 +68,7 @@ test "start with the computer and the close button are on the page of a computer
     tap("autostart")
     expectCall("settings.set", args: ["app.autostart", false], count: 1)
     tap("closeAction")
-    expectCall("ui.menu", args: ["closePicked", [["title": "Hide to the Tray", "id": "tray"], ["title": "Minimize", "id": "minimize"], ["title": "Quit", "id": "quit"]]], count: 1)
+    expectCall("ui.menu", args: ["closePicked", [["title": "Hide to the Tray", "id": "tray", "checked": false], ["title": "Minimize", "id": "minimize", "checked": true], ["title": "Quit", "id": "quit", "checked": false]]], count: 1)
     handle("closePicked", args: ["quit"])
     expectCall("settings.set", args: ["app.close_action", "quit"], count: 1)
 }

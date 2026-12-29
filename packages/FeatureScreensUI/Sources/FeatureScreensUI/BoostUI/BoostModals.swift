@@ -44,6 +44,40 @@ final class BoostsOverview: LoomBoundLibrary, LoomPageBackend {
     }
 }
 
+final class BoostReassignPage: LoomBoundLibrary, LoomPageBackend {
+    private var shownBoosts: [MyBoostStatus.Boost] = []
+
+    init?(_ arguments: LoomScreenArguments) { guard arguments.context != nil else { return nil } }
+    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
+
+    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case .myBoosts = read.fields else { return nil }
+        return (combineLatest(backend.engine.peers.getMyBoostStatus(), backend.hooks.visibility |> take(1)) |> deliverOnMainQueue).start(next: { [weak self, weak backend] status, visibility in
+            let boosts = (status?.boosts ?? []).filter { $0.peer.map { visibility.allowsActivity(from: $0.id) } ?? true }
+            self?.shownBoosts = boosts
+            let slots: [Value] = boosts.map { boost in
+                let fields: [String: Value] = ["slot": .integer(boost.slot), "expires": .integer(boost.expires), "cooldownUntil": .optionalInt(boost.cooldownUntil)]
+                guard let peer = boost.peer else { return .record(fields) }
+                return LoomAppDataInviteRecords.peerName(peer, id: peer.id.toInt64(), avatar: peer.id.avatarName, fields: fields.merging(["peerId": .peerKey(peer.id)]) { own, _ in own })
+            }
+            emit(LoomAppDataUpdate(.record(["ready": true, "timeDifference": .double(backend?.hooks.context?.timeDifference ?? 0), "slots": .list(slots)]), native: boosts.compactMap { $0.peer?._asPeer() }))
+        }).dispose
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .applyBoosts(inputPeer, inputSlots) = write.fields else { return false }
+        let slots = inputSlots.compactMap { $0.asInt.flatMap(Int32.init(exactly:)) }
+        let now = backend.hooks.serverNow, shown = shownBoosts
+        guard let target = backend.peerId(inputPeer), !slots.isEmpty,
+              slots.allSatisfy({ slot in shown.contains { $0.slot == slot && $0.peer != nil && LoomServerClock.boostIsReady(cooldownUntil: $0.cooldownUntil, now: now) } }) else {
+            call.reply(false)
+            return true
+        }
+        backend.complete(call, backend.engine.peers.applyChannelBoost(peerId: target, slots: slots) |> map { $0 != nil } |> then(.single(false)) |> take(1), value: Value.bool)
+        return true
+    }
+}
+
 private struct BoostStatusFacts: LoomEncodableRecord {
     struct Slot: Encodable { let id: Int32, peerId: String? }
     let level, count, floor, next: Int?, boosted: Bool?, slots: [Slot]

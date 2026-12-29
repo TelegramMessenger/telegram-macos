@@ -11,6 +11,12 @@ test "pause and delete rows reach their calls" {
     expectCall("ai.deleteAutomation", args: ["deleteResult", 4], count: 1)
 }
 
+test "Resume hides a missed run" {
+    set(automation: [...automation, "nextRun": -1], paused: true)
+    handle("pauseResult", args: ["", false])
+    expect(!paused && !hasNext())
+}
+
 test "a watch without text hides its sections" {
     scenario("watch")
     handle("appear")

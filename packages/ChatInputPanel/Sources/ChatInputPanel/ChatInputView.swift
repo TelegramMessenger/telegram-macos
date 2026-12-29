@@ -422,7 +422,7 @@ public final class ChatInputView {
             "sendShortcut": .bool(silent || FastSettings.checkSendingAbility(for: event)),
             "transcribing": .bool(transcription?.isActive == true), "length": .int(length), "limit": .int(Int(interaction.maxInputCharacters)),
             "premium": .bool(context.isPremium), "premiumBlocked": .bool(context.premiumIsBlocked), "files": .bool(container.hasStagedFiles),
-            "forwards": .bool(!interaction.presentation.interfaceState.forwardMessageIds.isEmpty), "editing": .bool(interaction.presentation.state == .editing)
+            "forwards": .bool(!interaction.presentation.interfaceState.forwardIdsForSending.isEmpty), "editing": .bool(interaction.presentation.state == .editing)
         ]], document: document, cache: false)
         switch plan["action"]?.asString {
         case "ignore": break
@@ -1060,7 +1060,7 @@ public final class ChatInputView {
             "timeout": value.slowMode?.timeout.map { .int(Int($0)) } ?? .null, "boostRestricted": .bool(value.restrictedByBoosts),
             "boosts": .int(Int(value.boostNeed)), "edit": .bool(value.interfaceState.editState != nil), "editing": .bool(value.state == .editing),
             "text": .bool(!input.inputText.isEmpty), "textCount": .int(value.paidTextMessageCount),
-            "forwards": .bool(!value.interfaceState.forwardMessageIds.isEmpty), "forwardCount": .int(value.interfaceState.forwardMessageIds.count),
+            "forwards": .bool(!value.interfaceState.forwardIdsForSending.isEmpty), "forwardCount": .int(value.interfaceState.forwardIdsForSending.count),
             "link": .bool(value.chatMode.customChatLink != nil), "canStop": .bool(canStopIncomingStreamingMessage),
             "custom": .bool(value.chatMode.customChatContents is ChatCustomComposer), "stars": value.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
         ]

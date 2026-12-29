@@ -1362,7 +1362,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait { account.runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(Self.friend)) })
         func hasPhoto() -> Bool? {
             Self.outcome(Signal<Bool, NoError> { subscriber in
-                let request = account.loadHostImage(.photo(id), maxPixelSize: 32) { subscriber.putNext($0 != nil) }
+                let request = account.loadHostImage(.photo(id), maxPixelSize: 32, update: { subscriber.putNext($0 != nil) }, completion: subscriber.putCompletion)
                 return ActionDisposable { request?.cancel() }
             }).value
         }
@@ -1375,6 +1375,26 @@ final class AccountMediaTests: XCTestCase {
             protect(flags)
             XCTAssertEqual(hasPhoto(), flags.isEmpty)
         }
+    }
+
+    func testAPluginGetsThePhotoOfAPersonAfterItsPreview() throws {
+        try needs("ImageDecodeService")
+        let account = try plugins(pluginContext().context), usual = box.fetchResource, resource = LocalFileMediaResource(fileId: .random(in: 1 ... .max))
+        let friend = try XCTUnwrap((Self.outcome(Self.account.postbox.transaction { $0.getPeer(Self.friend) }).value ?? nil) as? TelegramUser)
+        func update(_ user: TelegramUser) { _ = Self.outcome(Self.account.postbox.transaction { $0.updatePeersInternal([user]) { $1 } }) }
+        defer { update(friend); box.fetchResource = usual }
+        let download = Promise<MediaResourceDataFetchResult>(), grey = Data([1, 16, 16, 0x28, 0xA2, 0x8A, 0])
+        box.fetchResource = { _, _, _ in download.get() |> castError(MediaResourceDataFetchError.self) }
+        update(friend.withUpdatedPhoto([TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 36), resource: resource, progressiveSizes: [], immediateThumbnailData: grey)]))
+        XCTAssertTrue(Self.wait { account.runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(Self.friend)) })
+        var images: [LoomPixelImage?] = [], ended = false
+        let request = account.loadHostImage(.avatar(TelegramReadPeerID(namespace: 0, id: 7_770_002)), maxPixelSize: 32, update: { images.append($0) }, completion: { ended = true })
+        defer { request?.cancel() }
+        XCTAssertTrue(Self.wait { !images.isEmpty })
+        XCTAssertFalse(ended)
+        download.set(.single(.dataPart(resourceOffset: 0, data: Self.photo, range: 0 ..< Int64(Self.photo.count), complete: true)))
+        XCTAssertTrue(Self.wait { ended })
+        XCTAssertTrue(images.count == 2 && images.allSatisfy { $0 != nil } && images[0] !== images[1])
     }
 
     func testPluginsOfTheLastAccountEndWithIt() throws {

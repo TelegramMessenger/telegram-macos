@@ -210,7 +210,7 @@ on premiumEvent(value) {
 }
 
 on primary() {
-    if !resolved {
+    if !resolved && premium == nil {
         let file = currentFile()
         let text = currentText()
         if file == nil && text == nil {

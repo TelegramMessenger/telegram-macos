@@ -2,6 +2,7 @@
 import argparse
 import json
 import mmap
+import os
 import re
 import shutil
 import struct
@@ -180,8 +181,24 @@ def read_report(path):
     return images, threads
 
 
-def find_symbolizer():
-    return shutil.which("llvm-symbolizer") or shutil.which("llvm-symbolizer-18") or shutil.which("llvm-symbolizer-19")
+def find_symbolizer() -> str | None:
+    if tool := shutil.which("llvm-symbolizer") or shutil.which("llvm-symbolizer-18") or shutil.which("llvm-symbolizer-19"):
+        return tool
+    if sys.platform != "linux":
+        return None
+
+    versioned: set[tuple[int, str]] = set()
+    for folder in dict.fromkeys(os.get_exec_path()):
+        try:
+            for entry in Path(folder).iterdir():
+                if match := re.fullmatch(r"llvm-symbolizer-([0-9]+)", entry.name):
+                    versioned.add((int(match[1]), entry.name))
+        except OSError:
+            continue
+    for _, name in sorted(versioned, reverse=True):
+        if tool := shutil.which(name):
+            return tool
+    return None
 
 
 def symbolizer():

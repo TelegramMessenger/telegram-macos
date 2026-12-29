@@ -1,4 +1,5 @@
 requires account
+meta host = "FeatureScreensUI.BoostReassignPage"
 meta avatarFont = [13, 15]
 title "BoostReassign.Title"
 meta presentation = "modal"
