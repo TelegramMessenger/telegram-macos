@@ -98,6 +98,18 @@ final class LinuxKeyboardLanguagesTests: XCTestCase {
         XCTAssertEqual(registry.resolve(layouts: "us", activeGroup: 0).keyboardLanguages, ["en"])
     }
 
+    func testCanonicalDuplicateAndCanonicalClosingTag() throws {
+        let xml = """
+        <xkbConfigRegistry><layoutList>
+          <layout><configItem><name>é</name><languageList><iso639Id>eng</iso639Id></languageList></configItem></layout>
+          <layout><configItem><name>e\u{301}</name><languageList><iso639Id>fra</iso639Id></languageList></configItem><é></e\u{301}></layout>
+        </layoutList></xkbConfigRegistry>
+        """
+        let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry(systemRules: Data(xml.utf8)))
+        XCTAssertEqual(registry.resolve(layouts: "é", activeGroup: 0).keyboardLanguages, ["fr"])
+        XCTAssertEqual(registry.resolve(layouts: "e\u{301}", activeGroup: 0).keyboardLanguage, "fr")
+    }
+
     func testSystemRegistry() throws {
         guard FileManager.default.fileExists(atPath: "/usr/share/X11/xkb/rules/evdev.xml") else { throw XCTSkip("XKB rules unavailable") }
         let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry())
