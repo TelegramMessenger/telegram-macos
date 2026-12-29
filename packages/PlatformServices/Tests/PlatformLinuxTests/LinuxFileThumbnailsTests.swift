@@ -283,6 +283,17 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertEqual(results.map { $0?.width }, [128])
         XCTAssertEqual(bus.cancellations, 1)
     }
+
+    func testRepeatedSlashesBeforeNonASCIINameDoNotCrash() throws {
+        let nonASCII = root.appendingPathComponent("é")
+        try Data("image".utf8).write(to: nonASCII)
+        let thumbnails = LinuxFileThumbnails(bus: bus, directory: cache, work: { $0() }, deliver: { $0() }, schedule: { [unowned self] in self.timers.append($1) })
+        var results: [PlatformImage?] = []
+        thumbnails.thumbnail(forPath: root.path + "//é", size: CGSize(width: 64, height: 64), scale: 2) { results.append($0) }
+        timers.forEach { $0() }
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(bus.mimeNames, ["é"])
+    }
     #endif
 
     func testFileChangedWhileTheServiceWorksHasNoThumbnail() throws {
@@ -343,6 +354,7 @@ final class LinuxFileThumbnailsTests: XCTestCase {
 
 private final class ThumbnailBus: SilentPortalWorkspaceBus, LinuxThumbnailBus {
     var mime = "application/pdf"
+    var mimeNames: [String] = []
     var pictures: [String: LinuxThumbnailPicture] = [:]
     var decoded: [String] = []
     var requests: [LinuxThumbnailRequest] = []
@@ -352,7 +364,10 @@ private final class ThumbnailBus: SilentPortalWorkspaceBus, LinuxThumbnailBus {
     var finish: [() -> Void] = []
     var cancellations = 0
 
-    func mimeType(forFileName name: String) -> String? { mime }
+    func mimeType(forFileName name: String) -> String? {
+        mimeNames.append(name)
+        return mime
+    }
 
     func decodeThumbnail(at path: String, maximumPixels: Int) -> LinuxThumbnailPicture? {
         decoded.append("\(((path as NSString).deletingLastPathComponent as NSString).lastPathComponent):\(maximumPixels)")
