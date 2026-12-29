@@ -159,7 +159,7 @@ on overlays(inset, footer, status, bar, listBottom, docked) {
         let top = bottom - bar.height - bar.gap
         let left = floor((width - bar.width) / 2)
         updateRect = ["x": left, "y": top, "width": bar.width, "height": bar.height]
-        if status && !compact && listBottom != nil && left < shadow + side { connectionBottom = min(connectionBottom, top) }
+        if status && !compact && left < shadow + side { connectionBottom = min(connectionBottom, top) }
         if top < height && top + bar.height > 0 { settingsInset = max(settingsInset, height - top + gap) }
     } else {
         updateRect = nil
