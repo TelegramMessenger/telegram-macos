@@ -145,16 +145,27 @@ public class FastSettings {
     
     public static func checkSendingAbility(for event: PlatformInputEvent) -> Bool { event.isReturn(withCommand: sendingType == .cmdEnter) }
     
-    public static func isChannelMessagesMuted(_ peerId: PeerId) -> Bool { UserDefaults.settings.bool(forKey: "\(peerId)_m_muted") }
+    /// What one account chose about a chat: two accounts can be in the same chat. A choice stored before
+    /// the account was part of the key goes to the account that asks for it first, and the old key goes.
+    private static func chatKey(_ name: String, account: PeerId) -> String {
+        let defaults = UserDefaults.settings, key = "\(name)_\(account.toInt64())"
+        if let old = defaults.object(forKey: name) {
+            if defaults.object(forKey: key) == nil { defaults.set(old, forKey: key) }
+            defaults.removeObject(forKey: name)
+        }
+        return key
+    }
+
+    public static func isChannelMessagesMuted(_ peerId: PeerId, account: PeerId) -> Bool { UserDefaults.settings.bool(forKey: chatKey("\(peerId)_m_muted", account: account)) }
     
-    public static func toggleChannelMessagesMuted(_ peerId: PeerId) -> Void { UserDefaults.settings.set(!isChannelMessagesMuted(peerId), forKey: "\(peerId)_m_muted") }
+    public static func toggleChannelMessagesMuted(_ peerId: PeerId, account: PeerId) -> Void { UserDefaults.settings.set(!isChannelMessagesMuted(peerId, account: account), forKey: chatKey("\(peerId)_m_muted", account: account)) }
     
-    public static func monoforumState(_ peerId: PeerId) -> MonoforumUIState {
-        let int = UserDefaults.settings.integer(forKey: "\(peerId)_monoforum_state")
+    public static func monoforumState(_ peerId: PeerId, account: PeerId) -> MonoforumUIState {
+        let int = UserDefaults.settings.integer(forKey: chatKey("\(peerId)_monoforum_state", account: account))
         return MonoforumUIState(rawValue: int) ?? .vertical
     }
     
-    public static func setMonoforumState(_ peerId: PeerId, state: MonoforumUIState) -> Void { UserDefaults.settings.set(state.rawValue, forKey: "\(peerId)_monoforum_state") }
+    public static func setMonoforumState(_ peerId: PeerId, account: PeerId, state: MonoforumUIState) -> Void { UserDefaults.settings.set(state.rawValue, forKey: chatKey("\(peerId)_monoforum_state", account: account)) }
 
     
     public static var photoDimension: CGFloat { sendLargePhotos ? 2560 : 1280 }
@@ -439,9 +450,9 @@ public class FastSettings {
         return ids
     }
 
-    public static func dismissPendingRequests(_ peerIds: [PeerId], for peerId: PeerId) {
+    public static func dismissPendingRequests(_ peerIds: [PeerId], for peerId: PeerId, account: PeerId) {
         let defaults = UserDefaults.settings
-        let key = "pendingRequests2_\(peerId)"
+        let key = chatKey("pendingRequests2_\(peerId)", account: account)
         let stored = dismissedRequestIds(defaults, key: key)
         var seen = Set<Int64>(minimumCapacity: (stored?.count ?? 0) + peerIds.count)
         var peers = stored?.filter { seen.insert($0).inserted } ?? []
@@ -456,9 +467,9 @@ public class FastSettings {
         defaults.synchronize()
     }
 
-    public static func canBeShownPendingRequests(_ peerIds: [PeerId], for peerId: PeerId) -> Bool {
+    public static func canBeShownPendingRequests(_ peerIds: [PeerId], for peerId: PeerId, account: PeerId) -> Bool {
         guard !peerIds.isEmpty else { return false }
-        let key = "pendingRequests2_\(peerId)"
+        let key = chatKey("pendingRequests2_\(peerId)", account: account)
         guard let stored = dismissedRequestIds(.standard, key: key), !stored.isEmpty else { return true }
         if peerIds.count <= 3 || stored.count <= 3 {
             return peerIds.contains { !stored.contains($0.toInt64()) }

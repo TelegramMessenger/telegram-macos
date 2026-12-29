@@ -351,7 +351,7 @@ extension ChatController {
            let count = value.inviteRequestsPending, count > 0,
            !chatInteraction.presentation.isTopicMode,
            let peer = value.peer as? TelegramChannel, peer.groupAccess.canCreateInviteLink {
-            let peerId = chatLocation.peerId
+            let peerId = chatLocation.peerId, accountId = context.peerId
             let current = tempImportersContext ?? {
                 let importersContext = context.engine.peers.peerInvitationImporters(peerId: peerId, subject: .requests(query: nil))
                 importersContext.loadMore()
@@ -359,7 +359,7 @@ extension ChatController {
             }()
             tempImportersContext = current
             run(.joinRequests, (current.state |> filter { !$0.isLoadingMore } |> deliverOnMainQueue).start(next: { [weak self] state in
-                let check = FastSettings.canBeShownPendingRequests(state.importers.compactMap { $0.peer.peer?.id }, for: peerId)
+                let check = FastSettings.canBeShownPendingRequests(state.importers.compactMap { $0.peer.peer?.id }, for: peerId, account: accountId)
                 if check || state.importers.isEmpty {
                     self?.chatInteraction.update { $0.withUpdatedInviteRequestsPendingPeers(state.importers) }
                 }
