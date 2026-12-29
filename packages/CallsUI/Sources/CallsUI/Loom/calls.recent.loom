@@ -73,7 +73,7 @@ func callPresentation(c) {
         "conference": conference(c),
         "missed": missed(c),
         "outgoing": (c.action.kind == "phone" ? incoming : firstIncoming) == false,
-        "durationSeconds": first.duration ?? c.firstPhoneDuration ?? 0,
+        "durationSeconds": (conference(c) ? c.action.duration : first.duration ?? c.firstPhoneDuration) ?? 0,
     ]
 }
 
@@ -83,7 +83,7 @@ func callFailed(c) = c.incoming && c.missed
 
 func callTitle(c) = c.title + (count(c.messageIds) > 1 ? " (\(count(c.messageIds)))" : "")
 
-func callDurationSeconds(c) = !callFailed(c) && !c.conference && count(c.messageIds) == 1 ? c.durationSeconds : 0
+func callDurationSeconds(c) = !callFailed(c) && count(c.messageIds) == 1 ? c.durationSeconds : 0
 
 func callDisplay(c) = [
     "title": callTitle(c),
@@ -94,9 +94,8 @@ func callDisplay(c) = [
 func callDuration(seconds) = seconds < 60 ? l10nPlural("Call.ShortSeconds", seconds) : l10nPlural("Call.ShortMinutes", floor(seconds / 60))
 
 func callStatus(c, failed, duration, groupLabel, missedLabel, outgoingLabel, incomingLabel) =
-    c.conference ? groupLabel :
     failed ? missedLabel :
-    (c.outgoing ? outgoingLabel : incomingLabel) + (duration > 0 ? " (\(callDuration(duration)))" : "")
+    (c.conference ? groupLabel : c.outgoing ? outgoingLabel : incomingLabel) + (duration > 0 ? " (\(callDuration(duration)))" : "")
 
 func callIcon(c) = c.outgoing ? "icon.callOutgoing" : ""
 
