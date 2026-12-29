@@ -437,9 +437,6 @@ public final class GalleryPageController: PageStripSource {
     public func zoomIn() { selectedMagnifyView?.view.zoomIn() }
     public func zoomOut() { selectedMagnifyView?.view.zoomOut() }
 
-    public func decreaseSpeed() {}
-    public func increaseSpeed() {}
-
     public func rotateLeft() {
         guard let item = selectedItem else { return }
         item.disableAnimations = true
