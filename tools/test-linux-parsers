@@ -331,6 +331,17 @@ def executed(report, output=()):
     return count
 
 
+def report_failed(report):
+    for path in reports(report):
+        if not path.exists():
+            continue
+        tree = ElementTree.parse(path)
+        if any(case.find("failure") is not None or case.find("error") is not None
+               for case in tree.iter("testcase")):
+            return True
+    return False
+
+
 def test_output(output, code):
     output.seek(0)
     for line in output:
@@ -466,7 +477,8 @@ def run(entry, scratch, prefix):
         with tempfile.TemporaryFile() as output:
             code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, env=env).returncode
             count = executed(report, test_output(output, code))
-    result = "failed" if code else "passed" if count else "failed: no tests ran"
+            failed = bool(code) or report_failed(report)
+    result = "failed" if failed else "passed" if count else "failed: no tests ran"
     return targets, count, result
 
 
