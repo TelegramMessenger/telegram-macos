@@ -35,7 +35,7 @@ extension LoomAppDataWrite: AppDataOperation {
             }
             return [.string(kind), .record(draft)]
         case .setBusinessLocation(let rawAddress, let rawLat, let rawLon):
-            guard let address = LoomAppData.text(rawAddress, limit: 256) else { return nil }
+            guard let address = LoomAppData.text(rawAddress, limit: 1024) else { return nil }
             if rawLat == .null && rawLon == .null { return [.string(address), .null, .null] }
             guard let lat = rawLat.asDouble, let lon = rawLon.asDouble, (-90...90).contains(lat), (-180...180).contains(lon) else { return nil }
             return [.string(address), .double(lat), .double(lon)]

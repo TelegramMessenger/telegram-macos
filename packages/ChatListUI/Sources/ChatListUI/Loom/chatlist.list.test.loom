@@ -52,7 +52,7 @@ test "only forum creators get the actions and compact layout suppresses them" {
     tap("empty-create-topic")
     tap("empty-disable-forum")
     expectEvent("newTopic", args: ["empty"])
-    expectCall("peers.setForum", args: ["17", false, true, false])
+    expectCall("peers.setForum", args: ["17", false, false, false])
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true]], "pinned": [], "rest": []])
     set(minimised: true)
     expect(!element("empty-text").exists && !element("empty-sticker").exists)

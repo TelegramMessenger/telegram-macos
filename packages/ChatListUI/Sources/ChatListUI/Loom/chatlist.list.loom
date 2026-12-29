@@ -123,7 +123,9 @@ on scrollEnd() { chats.pageDialogs("bottom") }
 on emptyLink(id, url) { if url == "filter" { emit("editFilter", id) } }
 on createTopic(id) { emit("newTopic", id) }
 on disableForum(peerId) {
-    if peerId != nil { await peers.setForum(peerId, false, true, false) }
+    if peerId != nil {
+        try { await peers.setForum(peerId, false, false, false) } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
+    }
 }
 on openGrace() {
     navigate.premium("gracePeriod")
