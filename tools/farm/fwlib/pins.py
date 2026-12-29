@@ -191,10 +191,12 @@ def heads(repo):
     return set(out(repo, "for-each-ref", "--format=%(objectname) %(refname)").splitlines()) | {out(repo, "rev-parse", "HEAD")}
 
 
-def edited(folder, known):
-    """Files of a clone that an agent changed or added."""
-    before = known[1]
-    return sorted(rel for rel, row in walk(folder).items() if row[0] != "d" and list(row) != list(before.get(rel, ())))
+def changes(folder, known):
+    """Files to copy and paths to remove when replaying edits to a pinned clone."""
+    before, after = known[1], walk(folder)
+    edited = sorted(rel for rel, row in after.items() if row[0] != "d" and list(row) != list(before.get(rel, ())))
+    deleted = sorted(rel for rel, row in before.items() if row[0] != "d" and (rel not in after or after[rel][0] == "d"))
+    return edited, deleted
 
 
 def send(host, commit="origin/beta"):

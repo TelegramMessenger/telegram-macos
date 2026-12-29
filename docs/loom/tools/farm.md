@@ -49,7 +49,7 @@ A write anywhere else fails with `Operation not permitted`. macOS has no sandbox
 
 ## The end
 
-`fw end` runs when the agent finishes. After a crash, a kill or a reboot the next `fw` command does it, or launchd within 10 minutes. It stops what still runs in the slot and saves commits (`.bundle`), edits (`.patch`) and new files to `~/farm/handover/<lane>/<time>/`. Then it empties `out` and `tmp`, deletes the lane's folders in the virtual machines and cleans the tree. Files over 50 MB are named in `<repository>.not-saved.txt` instead of saved. Over the slot's limit the oldest package builds go first, then the app build. DerivedData that a bare `xcodebuild` made in the home folder for this tree is deleted too.
+`fw end` runs when the agent finishes. After a crash, a kill or a reboot the next `fw` command does it, or launchd within 10 minutes. It stops what still runs in the slot and saves commits (`.bundle`), edits (`.patch`) and new files to `~/farm/handover/<lane>/<time>/`. Then it empties `out` and `tmp`, deletes the lane's folders in the virtual machines and cleans the tree. For a pinned clone, `<repository>.deleted.json` lists deleted file and link paths relative to that clone; apply those deletions before the saved file copies. Files over 50 MB are named in `<repository>.not-saved.txt` instead of saved. Over the slot's limit the oldest package builds go first, then the app build. DerivedData that a bare `xcodebuild` made in the home folder for this tree is deleted too.
 
 The shared caches have a limit as well (`shared_gb`): while nothing builds, `fw reap` deletes the entries not used for longest.
 
