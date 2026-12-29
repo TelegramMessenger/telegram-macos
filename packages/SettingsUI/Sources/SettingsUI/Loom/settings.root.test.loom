@@ -392,23 +392,31 @@ test "the header menu offers eligible actions and opens logout options" {
 }
 
 test "keeps the QR button working in every folder sidebar layout" {
-    set(folders: ["sidebar": true, "count": 0, "firstIsAllChats": false])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 0, "firstIsAllChats": false]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 1, "firstIsAllChats": true]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": false, "count": 2, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": false, "count": 2, "firstIsAllChats": true]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": false])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 1, "firstIsAllChats": false]])
     expect(element("account-qr-code").frame.width > 0)
-    set(folders: ["sidebar": true, "count": 2, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 2, "firstIsAllChats": true]])
     tap("account-qr-code")
     expectCall("settingsRoot.open", args: ["headerQr"])
 }
 
 test "Edit and the QR button beside the title stand level with it" {
     expect(abs(element("account-edit").frame.y + element("account-edit").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
-    set(folders: ["sidebar": true, "count": 2, "firstIsAllChats": true])
+    set(data: ["ready": true, "folders": ["sidebar": true, "count": 2, "firstIsAllChats": true]])
     expect(element("settings-search-toggle").exists || abs(element("account-qr-code").frame.y + element("account-qr-code").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
+}
+
+test "first ready data carries folder sidebar state so the QR button starts in the top bar" {
+    set(data: ["ready": true, "g": 1, "accounts": [], "folders": ["sidebar": true, "count": 2, "firstIsAllChats": true], "language": "English"])
+    expect(element("general").exists)
+    expect(element("settings-search-toggle").exists || abs(element("account-qr-code").frame.y + element("account-qr-code").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
+    set(data: ["ready": true, "g": 1, "accounts": [], "folders": ["sidebar": false, "count": 2, "firstIsAllChats": true], "language": "English"])
+    expect(element("settings-search-toggle").exists || element("account-qr-code").frame.y > element("title").frame.y + element("title").frame.height)
 }
 
 test "opens the Passport notice when the account has Passport settings" {
