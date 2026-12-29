@@ -1317,7 +1317,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
             }, completed: { call.reply() })
         case let .applyBoosts(peer, slots): applyBoosts(peer, slots, call)
-        case let .boost(peer, slot): applyFreeBoost(peer, slot, call)
         case .setDataSensitive: setDataSensitive(requestWrite, call)
         case .locateNight:
             guard let night else { return call.fail("unavailable") }
@@ -1640,24 +1639,6 @@ extension LoomAppDataAccountBackend {
             return call.reply(false)
         }
         complete(call, engine.peers.applyChannelBoost(peerId: target, slots: slots) |> map { $0 != nil } |> then(.single(false)) |> take(1), value: Value.bool)
-    }
-    private func applyFreeBoost(_ inputPeer: String, _ inputSlot: Int, _ call: LoomCall) {
-        guard let target = peerId(inputPeer), let slot = Int32(exactly: inputSlot) else { return call.reply(.null) }
-        let peers = engine.peers
-        let request = peers.applyChannelBoost(peerId: target, slots: [slot]) |> then(.single(nil)) |> take(1)
-            |> mapToSignal { updated -> Signal<(ChannelBoostStatus?, MyBoostStatus?), NoError> in
-                guard let updated else { return .single((nil, nil)) }
-                return (peers.getChannelBoostStatus(peerId: target) |> then(.single(nil)) |> take(1)) |> map { ($0, updated) }
-            }
-        complete(call, request, value: { boosts, myStatus in
-            guard let myStatus else { return .null }
-            var fields: [String: Value] = ["slots": .list(myStatus.boosts.map { .record(["id": .int(Int($0.slot)), "peerId": $0.peer.map { .string(String($0.id.toInt64())) } ?? .null]) })]
-            if let boosts {
-                fields["level"] = .int(boosts.level); fields["count"] = .int(boosts.boosts); fields["floor"] = .int(boosts.currentLevelBoosts)
-                fields["next"] = boosts.nextLevelBoosts.map(Value.int) ?? .null; fields["boosted"] = .bool(boosts.boostedByMe)
-            }
-            return .record(fields)
-        })
     }
     private func termsOfService() -> AppDataSignal {
         var pinned: TermsOfServiceUpdate?
