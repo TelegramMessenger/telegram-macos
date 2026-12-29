@@ -98,3 +98,29 @@ test "a title is asked for in a group and not in a channel" {
     handle("change", args: ["info"])
     expect(element("rank").exists)
 }
+
+test "a bot that gets no answer can be added again after 30 seconds" {
+    scenario("silent")
+    set(rank: "Editor", rankTyped: true)
+    handle("confirmed")
+    advance(29999)
+    expect(phase == "adding" && button.loading)
+    advance(1)
+    expect(phase == "idle" && !button.loading && rank == "Editor")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("confirmed")
+    expectCall("peers.addBotAdmin", count: 2)
+    expectCall("ui.done", count: 1)
+}
+
+test "a small group that becomes a big one for its bot is waited for" {
+    scenario("silent")
+    set(setup: [...setup, "kind": "group", "isGroup": true])
+    handle("confirmed")
+    advance(44999)
+    expect(phase == "adding")
+    advance(1)
+    expectCall("peers.addBotAdmin", count: 1)
+    expectCall("ui.done", args: ["9"], count: 1)
+}

@@ -17,6 +17,7 @@
     "refused-ads": {"libraries": {"messages.setSponsoredEnabled": {"error": "failed"}}},
     "refused-code": {"libraries": {"boosts.applyGiftCode": {"error": "premiumActive", "delayMs": 100}}},
     "accepted-code": {"libraries": {"boosts.applyGiftCode": {"value": null, "delayMs": 100}}},
+    "silent-code": {"libraries": {"boosts.applyGiftCode": {"value": null, "delayMs": 45000}}},
     "premium": {"state": {"data": {
       "source": "settings", "isPremium": true, "canPay": true, "revision": 1, "adsEnabled": false, "dim": null,
       "gift": {"sent": false, "unclaimed": false, "hasCode": false, "recipient": false},
