@@ -191,7 +191,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     var layout: PlatformTextLayout { textLayout }
     var isSettled: Bool { true }
     func performSelectionCommand(_ command: PlatformSelectionCommand) { _ = editor.performCommand(command.rawValue) }
-    func redraw() { textLayout.invalidate() }
+    func redraw(afterEdit: Bool) { if !afterEdit { textLayout.invalidate() } }
 
     var isApplyingHistory: Bool { editor.isApplyingHistory }
     func clearHistory() { editor.clearHistory() }
