@@ -15,11 +15,7 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
 
     private lazy var settings = temporaryFolder("proxy-changes-")
 
-    private func write(_ name: String, _ text: String, options: Data.WritingOptions = .atomic) throws {
-        let file = settings.appendingPathComponent(name)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: file, options: options)
-    }
+    private func write(_ name: String, _ text: String, options: Data.WritingOptions = .atomic) throws { try writeFixture(text, to: name, in: settings, options: options) }
 
     private func proxy(_ bus: PortalProxyBus?) -> LinuxSystemProxy {
         LinuxSystemProxy(bus: bus, environment: { [settings] in ["XDG_CONFIG_HOME": settings.path] })
