@@ -142,3 +142,8 @@ test "a corner of a tall frame leaves the opposite edges where they are" {
     expect(drag.mode == "tl")
     expect(box.r.x == 82 && box.r.y == 150 && box.r.w == 100 && box.r.h == 150)
 }
+
+test "right to left the frame stays on its part of the video" {
+    scenario("rtl")
+    expect(element("tl-v").frame.x - element("crop-box").frame.x == element("crop-box").frame.width * 0.1)
+}
