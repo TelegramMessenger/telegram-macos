@@ -290,11 +290,17 @@ on revokePeerConfirmed() {
     }
 }
 
+func usernameQuestion(active) = isGroup()
+    ? (active ? [l10n("Channel.Username.Deactivate.Title.Group"), l10n("Channel.Username.Deactivate.Info.Group"), l10n("Channel.Username.Deactivate.Ok.Group")]
+        : [l10n("Channel.Username.Activate.Title.Group"), l10n("Channel.Username.Activate.Info.Group"), l10n("Channel.Username.Activate.Ok.Group")])
+    : (active ? [l10n("Channel.Username.Deactivate.Title.Channel"), l10n("Channel.Username.Deactivate.Info.Channel"), l10n("Channel.Username.Deactivate.Ok.Channel")]
+        : [l10n("Channel.Username.Activate.Title.Channel"), l10n("Channel.Username.Activate.Info.Channel"), l10n("Channel.Username.Activate.Ok.Channel")])
+
 on toggleUsername(name, active, editable) {
     if !editable {
         pendingName = ["name": name, "active": !active]
-        let key = active ? "Channel.Username.Deactivate" : "Channel.Username.Activate"
-        ui.confirm("toggleUsernameConfirmed", l10n(scoped(key + ".Title")), l10n(scoped(key + ".Info")), l10n(scoped(key + ".Ok")))
+        let question = usernameQuestion(active)
+        ui.confirm("toggleUsernameConfirmed", question[0], question[1], question[2])
     }
 }
 
