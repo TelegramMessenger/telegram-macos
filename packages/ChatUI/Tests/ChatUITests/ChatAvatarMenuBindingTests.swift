@@ -31,7 +31,7 @@ final class ChatAvatarMenuBindingTests: ChatUITestCase {
     private func context(author: Int64 = 2, row: Int = 1, message: Int32 = 1, account: NSObject? = nil, interaction: NSObject? = nil, chat: Peer? = nil, includeChat: Bool = true, mode: ChatMode = .history, thread: Int64? = nil, stories: Bool = false, premiumVideo: Bool = false) -> ChatAvatarContextMenu.MenuContext {
         let peer = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(author)), firstName: "Author", photo: premiumVideo ? [photo(hasVideo: true)] : [], flags: premiumVideo ? [.isPremium] : [])
         let resolved = chat ?? channel()
-        return .init(account: ObjectIdentifier(account ?? self.account), interaction: ObjectIdentifier(interaction ?? self.interaction), chatPeerId: resolved.id, threadId: thread, mode: mode, rowId: AnyHashable(row), messageId: MessageId(peerId: resolved.id, namespace: Namespaces.Message.Cloud, id: message), peer: peer, chatPeer: includeChat ? .init(resolved) : nil, hasStories: stories)
+        return .init(account: ObjectIdentifier(account ?? self.account), interaction: ObjectIdentifier(interaction ?? self.interaction), chatPeerId: resolved.id, threadId: thread, mode: mode, rowId: AnyHashable(row), messageId: MessageId(peerId: resolved.id, namespace: Namespaces.Message.Cloud, id: message), peer: EnginePeer(peer), chatPeer: includeChat ? .init(EnginePeer(resolved)) : nil, hasStories: stories)
     }
 
     private func factory(_ action: @escaping (String) -> Void) -> () -> LoomMenuHost? {

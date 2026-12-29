@@ -655,7 +655,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             "mine": .bool(message.author?.id == context.peerId),
             "completed": .bool(completion != nil),
         ])
-        actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: message, canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
+        actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: EngineMessage(message), canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
         actions["todoCopy"] = {
             Platform.current.pasteboard.copy(task?.text ?? "")
             LoomAppUI.toast(L.share.linkCopied, for: context.window)

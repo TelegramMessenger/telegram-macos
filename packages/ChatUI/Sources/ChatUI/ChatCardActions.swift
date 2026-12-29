@@ -13,10 +13,9 @@ import LoomTelegram
 import TelegramUtils
 import PlatformServices
 import TelegramHelpers
-import Postbox
 
 enum ChatTodoActions {
-    static func markCompleted(_ option: TelegramMediaTodo.Item, todo: TelegramMediaTodo, message: Message, canFinish: Bool, interaction chatInteraction: ChatInteraction) {
+    static func markCompleted(_ option: TelegramMediaTodo.Item, todo: TelegramMediaTodo, message: EngineMessage, canFinish: Bool, interaction chatInteraction: ChatInteraction) {
         let context = chatInteraction.interactionContext
 
         if let contents = chatInteraction.mode.customChatContents, contents.toggleChecklistItem(message.id, item: option.id) {
@@ -116,12 +115,13 @@ enum ChatControllerToasts {
         document.format(.record(LoomRecord(fields)))
     }
 
-    static func peer(_ peer: Peer?) -> Value {
-        .record([
-            "isChannel": .bool(peer?.isChannel == true),
-            "isGroup": .bool(peer?.isGroup == true),
-            "isSupergroup": .bool(peer?.isSupergroup == true),
-            "isBot": .bool(peer?.isBot == true),
+    static func peer(_ peer: EnginePeer?) -> Value {
+        let raw = peer?._asPeer()
+        return .record([
+            "isChannel": .bool(raw?.isChannel == true),
+            "isGroup": .bool(raw?.isGroup == true),
+            "isSupergroup": .bool(raw?.isSupergroup == true),
+            "isBot": .bool(raw?.isBot == true),
         ])
     }
 }
@@ -129,7 +129,7 @@ enum ChatControllerToasts {
 enum ChatGiveawayActions {
     private static let document = ChatPresentationDocument("chat.giveaway.presentation", bundle: .module)
 
-    private static func data(info: PremiumGiveawayInfo, giveaway: TelegramMediaGiveaway, message: Message) -> Value {
+    private static func data(info: PremiumGiveawayInfo, giveaway: TelegramMediaGiveaway, message: EngineMessage) -> Value {
         let peer = giveaway.channelPeerIds.first.flatMap { message.peers[$0]?.compactDisplayTitle } ?? ""
         var fields: [String: Value] = [
             "peer": .string(peer),
@@ -189,7 +189,7 @@ enum ChatGiveawayActions {
         return .record(fields)
     }
 
-    static func learnMore(message: Message, giveaway: TelegramMediaGiveaway, context: any AccountContextProtocol, chatInteraction: ChatInteraction) {
+    static func learnMore(message: EngineMessage, giveaway: TelegramMediaGiveaway, context: any AccountContextProtocol, chatInteraction: ChatInteraction) {
         let signal = context.engine.payments.premiumGiveawayInfo(peerId: message.id.peerId, messageId: message.id)
         _ = chatInteraction.messageWait(signal, on: message.id)?.start(next: { info in
             guard let info, case let .record(output)? = document.format(data(info: info, giveaway: giveaway, message: message)),
