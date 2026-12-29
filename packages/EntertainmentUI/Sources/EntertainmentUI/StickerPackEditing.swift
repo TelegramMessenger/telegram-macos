@@ -317,7 +317,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
     public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         if request.operation == .composer {
             let chat = self.chat
-            update(["hasChat": .bool(chat != nil), "canSchedule": .bool(chat?.presentationCanSchedule == true), "normalState": .bool(chat?.presentationIsNormalState ?? false)])
+            update(["hasChat": .bool(chat != nil), "canSchedule": .bool(chat?.presentationCanSchedule == true), "isSelfChat": .bool(chat?.peerId == context.peerId), "normalState": .bool(chat?.presentationIsNormalState ?? false)])
         } else if case let .setContents(snapshot) = request.fields {
             if snapshot == revision { update(contents()) }
         } else {
