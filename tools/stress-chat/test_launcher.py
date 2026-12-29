@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import launcher
 
@@ -147,6 +147,77 @@ class LauncherTests(unittest.TestCase):
                         args.app = str(host)
                         with self.assertRaisesRegex(ValueError, "Live sampling needs"):
                             launcher.launch(args, 10)
+
+    def test_failed_state_publication_stops_the_new_child(self):
+        for failure in ("write", "replace"):
+            for managed in (False, True):
+                with self.subTest(failure=failure, managed=managed), tempfile.TemporaryDirectory() as folder:
+                    cache = Path(folder)
+                    state = cache / "running.json"
+                    children = []
+                    popen, write, replace = subprocess.Popen, Path.write_text, Path.replace
+                    args = SimpleNamespace(app=sys.executable, action="open", count=2, only=["text"],
+                                           without=[], hard=False, night=False, channel=False)
+
+                    def spawn(command, *args, **kwargs):
+                        child = popen([sys.executable, "-c", "import time; time.sleep(120)", *command[1:]],
+                                      *args, **kwargs)
+                        children.append(child)
+                        return child
+
+                    def write_state(path, *args, **kwargs):
+                        if failure == "write" and path.name == "running.json":
+                            raise OSError("injected state write failure")
+                        return write(path, *args, **kwargs)
+
+                    def replace_state(path, destination):
+                        if failure == "replace" and Path(destination) == state:
+                            raise OSError("injected state replace failure")
+                        return replace(path, destination)
+
+                    with patch.multiple(launcher, FARM=None, MAC=False, CACHE=cache, STATE=state, SEED=cache / "seed"), \
+                         patch.object(launcher.fixtures, "prepare"), patch.object(subprocess, "Popen", side_effect=spawn), \
+                         patch.object(Path, "write_text", write_state), patch.object(Path, "replace", replace_state):
+                        try:
+                            with self.assertRaisesRegex(OSError, f"injected state {failure} failure"):
+                                if managed:
+                                    with launcher.session(args, 0):
+                                        self.fail("failed session was yielded")
+                                else:
+                                    launcher.launch(args, 0)
+                            self.assertEqual(len(children), 1)
+                            self.assertIsNotNone(children[0].poll(), "unpublished child was left running")
+                            self.assertFalse(state.exists())
+                        finally:
+                            for child in children:
+                                if child.poll() is None:
+                                    child.kill()
+                                child.wait(timeout=10)
+
+    def test_unpublished_child_uses_its_handle_if_termination_times_out(self):
+        for kill_fails in (False, True):
+            with self.subTest(kill_fails=kill_fails), tempfile.TemporaryDirectory() as folder:
+                cache = Path(folder)
+                state = cache / "running.json"
+                args = SimpleNamespace(app=sys.executable, action="open", count=2, only=["text"],
+                                       without=[], hard=False, night=False, channel=False)
+                child = Mock(pid=123)
+                child.poll.return_value = None
+                child.wait.side_effect = [subprocess.TimeoutExpired("child", 6), -9]
+                if kill_fails:
+                    child.kill.side_effect = OSError("cleanup denied")
+                with patch.multiple(launcher, FARM=None, MAC=False, CACHE=cache, STATE=state, SEED=cache / "seed"), \
+                     patch.object(launcher.fixtures, "prepare"), patch.object(subprocess, "Popen", return_value=child), \
+                     patch.object(Path, "replace", side_effect=OSError("state replace failure")), \
+                     patch.object(launcher.os, "kill") as raw_kill:
+                    expected = "state replace failure.*cleanup denied" if kill_fails else "state replace failure"
+                    with self.assertRaisesRegex(OSError, expected):
+                        launcher.launch(args, 0)
+                child.terminate.assert_called_once_with()
+                child.kill.assert_called_once_with()
+                self.assertEqual(child.wait.call_count, 1 if kill_fails else 2)
+                raw_kill.assert_not_called()
+                self.assertFalse(state.exists())
 
     def test_process_query_distinguishes_absence_from_failure(self):
         for system in ("nt", "posix"):
