@@ -278,7 +278,7 @@ final class StoryArguments {
         session.analyticsRecordingJourney = journey
         if let video = session as? ChatRecordingVideoState {
             let send = recordingSender(analyticsContext)
-            recordingPreview = VideoRecorderModal.present(context, video, { send($0, nil) }, send, { [weak interaction] in interaction?.resetRecording() })
+            recordingPreview = VideoRecorderModal.present(context, video, { media, request in _ = media.start(next: { send($0, request) }) }, { [weak interaction] in interaction?.resetRecording() })
             guard recordingPreview != nil else { return nil }
         } else {
             recordingPreview = nil
