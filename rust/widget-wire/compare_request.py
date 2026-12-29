@@ -15,7 +15,7 @@ def reference(name):
         raise ValueError(f"{name}: not the pinned Swift reference")
     return data.decode().replace("import PlatformServices\n", "")
 
-swift_driver = 'import Foundation\nlet bytes = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))\nlet out = FileHandle(forWritingAtPath: CommandLine.arguments[2])!\nvar cursor = 0\nfunc take(_ n: Int) -> Data { defer { cursor += n }; return bytes[cursor..<cursor+n] }\nfunc integer(_ n: Int) -> UInt64 { take(n).reduce(0) { ($0 << 8) | UInt64($1) } }\nvar ok = 0, rejected = 0\nwhile cursor < bytes.count {\n    let offset = Int(integer(1))\n    let max = Int64(bitPattern: integer(8))\n    let len = Int(integer(4))\n    let original = take(len)\n    let data: Data\n    if offset > 0 {\n        var padded = Data(repeating: 0x55, count: offset)\n        padded.append(original)\n        data = padded[offset...]\n    } else { data = Data(original) }\n    if let request = WidgetValidatorXPCInterface.decode(WidgetValidatorRequest.self, from: data, max: Int(max)) {\n        out.write(Data([1, request.call.needsAnswer ? 1 : 0]))\n        let result = WidgetValidatorXPCInterface.encode(request)\n        var count = UInt32(result.count).bigEndian\n        out.write(withUnsafeBytes(of: &count) { Data($0) })\n        out.write(result)\n        ok += 1\n    } else { out.write(Data([0])); rejected += 1 }\n}\nprint("accepted", ok, "rejected", rejected)\n'
+swift_driver = 'import Foundation\nlet bytes = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))\nlet out = FileHandle(forWritingAtPath: CommandLine.arguments[2])!\nvar cursor = 0\nfunc take(_ n: Int) -> Data { defer { cursor += n }; return bytes[cursor..<cursor+n] }\nfunc integer(_ n: Int) -> UInt64 { take(n).reduce(0) { ($0 << 8) | UInt64($1) } }\nvar ok = 0, rejected = 0\nwhile cursor < bytes.count {\n    let offset = Int(integer(1))\n    let max = Int64(bitPattern: integer(8))\n    let len = Int(integer(4))\n    let original = take(len)\n    let data: Data\n    if offset > 0 {\n        var padded = Data(repeating: 0x55, count: offset)\n        padded.append(original)\n        data = padded[offset...]\n    } else { data = Data(original) }\n    if let request = WidgetValidatorXPCInterface.decode(WidgetValidatorRequest.self, from: data, max: Int(max)) {\n        out.write(Data([1, request.call.needsAnswer ? 1 : 0]))\n        let result = WidgetValidatorXPCInterface.encode(request)\n        out.write(Data([24, 16, 8, 0].map { UInt8(truncatingIfNeeded: result.count >> $0) }))\n        out.write(result)\n        ok += 1\n    } else { out.write(Data([0])); rejected += 1 }\n}\nprint("accepted", ok, "rejected", rejected)\n'
 
 def generate(input_path):
     r=random.Random(4493)
@@ -92,7 +92,8 @@ def run():
         def digest(path):
             with path.open("rb") as f: return hashlib.file_digest(f, "sha256").hexdigest()
         expected = "293edca26c9da15ca8121937165d2b35e4e713646689e0e8dbacb2dbb825ebe5"
-        assert digest(swift_out) == digest(rust_out) == expected
+        if digest(swift_out) != expected or digest(rust_out) != expected:
+            raise SystemExit("Widget request comparison failed")
         print("83299-case differential SHA-256:", expected)
 
 if __name__ == "__main__":
