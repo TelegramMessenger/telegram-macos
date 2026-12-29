@@ -79,4 +79,10 @@ final class ChatListSearchScopeTests: XCTestCase {
         }
         XCTAssertFalse(pages.contains { $0.keepsRows(of: nil) })
     }
+
+    func testSearchPagesWhileTheServerHasMoreResultsWhateverTheTarget() {
+        XCTAssertTrue(canPageSearch(hasCursor: true, completed: false))
+        XCTAssertFalse(canPageSearch(hasCursor: true, completed: true))
+        XCTAssertFalse(canPageSearch(hasCursor: false, completed: false))
+    }
 }

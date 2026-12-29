@@ -289,7 +289,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         isLoading.set(.single(output.loading))
         let previousPage = currentMessagesSearchState
         currentMessagesSearchState = output.messageResult.flatMap { result in output.messageState.map { (result, $0) } }
-        let canPage = !target.isForum && output.messageState != nil && output.messageResult?.completed == false
+        let canPage = canPageSearch(hasCursor: output.messageState != nil, completed: output.messageResult?.completed != false)
         loomSearch.onNearEnd = canPage ? { [weak self] in self?.pageLoomSearch() } : nil
         loomSearch.apply(evaluated, location: location, scrollToTop: scrollupOnNextTransition, keepSelection: searchTags?.listType != nil)
         if !loomSearch.isAllLoading {
@@ -314,8 +314,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     }
 
     private func pageLoomSearch() {
-        guard loomSearch.isInteractive, hasResultsForScope, !target.isForum, pendingPage == nil,
-              let (result, cursor) = currentMessagesSearchState, !result.completed,
+        guard loomSearch.isInteractive, hasResultsForScope, pendingPage == nil,
+              let (result, cursor) = currentMessagesSearchState, canPageSearch(hasCursor: true, completed: result.completed),
               requestedPage != cursor else { return }
         lastPageRequest += 1
         pendingPage = lastPageRequest
