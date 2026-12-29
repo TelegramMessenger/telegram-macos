@@ -28,7 +28,7 @@ func floatDebug(_ text: String) {
 #endif
 
 func peerAvatarImageSignal(account: Account, peer: Peer, side: CGFloat, font: LoomFont, synchronousLoad: Bool) -> Signal<(LoomPixelImage?, Bool), NoError> {
-    peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil), displayDimensions: NSMakeSize(side * System.backingScale, side * System.backingScale), font: font, genCap: true, synchronousLoad: synchronousLoad)
+    peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil), displayDimensions: NSMakeSize(side * System.backingScale, side * System.backingScale), font: font, genCap: true, synchronousLoad: synchronousLoad)
 }
 
 func peerAvatarImageSignal(account: Account, peerId: Int64, side: CGFloat, font: LoomFont, synchronousLoad: Bool) -> Signal<(LoomPixelImage?, Bool), NoError> {

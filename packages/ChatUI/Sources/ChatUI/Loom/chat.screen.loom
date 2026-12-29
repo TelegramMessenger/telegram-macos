@@ -11,6 +11,7 @@ import ui
 import "./chat.input.bar.loom"
 import "./chat.screen.chrome.view.loom"
 import "./chat.screen.topics.view.loom"
+import "./chat.monoforum.order.loom"
 import "./chat.history.pins.view.loom"
 import "./chat.history.empty.view.loom"
 import "./chat.history.topic-separator.view.loom"
@@ -269,7 +270,10 @@ on tabs(value, animated) {
     }
 }
 
-on pinTopics(ids) { chats.setPinnedTopics(tabs.peerId, ids) }
+on pinTopics(ids) {
+    try { await chats.setPinnedTopics(tabs.peerId, ids) }
+    catch error { if pinReorderRefused(error) { ui.info(l10n("UnknownError")) } }
+}
 
 on sidebar(open) { openSidebar(open ?? !sidebarOpen) }
 

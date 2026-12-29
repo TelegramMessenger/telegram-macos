@@ -9,25 +9,25 @@ source = crate.parents[1] / "packages/ChatCore/Sources/ChatCore/ChatHistoryViewP
 stubs = r"""
 import Foundation
 
-struct MessageId: Hashable { let peerId: Int64; let namespace: Int32; let id: Int32 }
+enum EngineMessage { struct Id: Hashable { let peerId: Int64; let namespace: Int32; let id: Int32 } }
 struct MessageFlags: OptionSet { let rawValue: Int; static let Incoming = MessageFlags(rawValue: 1) }
 final class Message {
     let flags: MessageFlags
-    let id: MessageId
+    let id: EngineMessage.Id
     let groupingKey: Int64?
     let stableId: UInt32
-    init(_ flags: MessageFlags, _ id: MessageId, _ groupingKey: Int64?, _ stableId: UInt32) {
+    init(_ flags: MessageFlags, _ id: EngineMessage.Id, _ groupingKey: Int64?, _ stableId: UInt32) {
         self.flags = flags
         self.id = id
         self.groupingKey = groupingKey
         self.stableId = stableId
     }
 }
-struct MessageIndex: Equatable { let id: MessageId; let timestamp: Int32 }
+struct MessageIndex: Equatable { let id: EngineMessage.Id; let timestamp: Int32 }
 struct EntryLocation: Equatable { let index: Int32; let count: Int32 }
 struct MonthLocation: Equatable { let indexInMonth: Int32 }
 struct Attributes { let authorIsContact: Bool }
-struct MessageHistoryEntry {
+struct EngineRawMessageHistoryEntry {
     let message: Message
     let isRead: Bool
     let location: EntryLocation?
@@ -35,11 +35,11 @@ struct MessageHistoryEntry {
     let attributes: Attributes
     let index: MessageIndex
 }
-struct ItemCacheEntryId: Equatable {}
+struct EngineItemCacheEntryId: Equatable {}
 struct CacheData { let data: Data }
-enum AdditionalData { case cacheEntry(ItemCacheEntryId, CacheData?) }
-final class MessageHistoryView {
-    let entries: [MessageHistoryEntry]
+enum AdditionalData { case cacheEntry(EngineItemCacheEntryId, CacheData?) }
+final class EngineRawMessageHistoryView {
+    let entries: [EngineRawMessageHistoryEntry]
     let earlierId: Int
     let laterId: Int
     let holeEarlier: Int
@@ -49,7 +49,7 @@ final class MessageHistoryView {
     let peerStoryStats: Int
     let tag: Int
     let additionalData: [AdditionalData]
-    init(_ head: [Int], _ entries: [MessageHistoryEntry]) {
+    init(_ head: [Int], _ entries: [EngineRawMessageHistoryEntry]) {
         earlierId = head[0]
         laterId = head[1]
         holeEarlier = head[2]
@@ -58,7 +58,7 @@ final class MessageHistoryView {
         isAnchorOnlyWhileLoading = head[5]
         peerStoryStats = head[6]
         tag = head[7]
-        additionalData = head[8] < 0 ? [] : [.cacheEntry(ItemCacheEntryId(), CacheData(data: Data([UInt8(head[8])])))]
+        additionalData = head[8] < 0 ? [] : [.cacheEntry(EngineItemCacheEntryId(), CacheData(data: Data([UInt8(head[8])])))]
         self.entries = entries
     }
 }
@@ -68,16 +68,16 @@ parsing = r"""
 var fields: IndexingIterator<[Substring]> = [Substring]().makeIterator()
 func number() -> Int { Int(fields.next()!)! }
 var objects: [Int: Message] = [:]
-func entries() -> [MessageHistoryEntry] {
-    var result: [MessageHistoryEntry] = []
+func entries() -> [EngineRawMessageHistoryEntry] {
+    var result: [EngineRawMessageHistoryEntry] = []
     for _ in 0 ..< number() {
         let object = number(), incoming = number(), peer = number(), namespace = number(), id = number()
         let grouping = number(), stable = number(), read = number(), timestamp = number()
         let location = number(), count = number(), month = number(), contact = number()
-        let messageId = MessageId(peerId: Int64(peer), namespace: Int32(namespace), id: Int32(id))
+        let messageId = EngineMessage.Id(peerId: Int64(peer), namespace: Int32(namespace), id: Int32(id))
         let message = objects[object] ?? Message(incoming == 1 ? .Incoming : [], messageId, grouping < 0 ? nil : Int64(grouping), UInt32(stable))
         objects[object] = message
-        result.append(MessageHistoryEntry(message: message, isRead: read == 1, location: location < 0 ? nil : EntryLocation(index: Int32(location), count: Int32(count)),
+        result.append(EngineRawMessageHistoryEntry(message: message, isRead: read == 1, location: location < 0 ? nil : EntryLocation(index: Int32(location), count: Int32(count)),
                                           monthLocation: month < 0 ? nil : MonthLocation(indexInMonth: Int32(month)), attributes: Attributes(authorIsContact: contact == 1),
                                           index: MessageIndex(id: messageId, timestamp: Int32(timestamp))))
     }
@@ -90,15 +90,15 @@ while let line = readLine() {
     let oldObject = number(), newObject = number()
     let oldHead = (0 ..< 9).map { _ in number() }
     let newHead = (0 ..< 9).map { _ in number() }
-    let old = MessageHistoryView(oldHead, entries())
+    let old = EngineRawMessageHistoryView(oldHead, entries())
     let newEntries = entries()
-    let new = oldObject == newObject ? old : MessageHistoryView(newHead, newEntries)
+    let new = oldObject == newObject ? old : EngineRawMessageHistoryView(newHead, newEntries)
     var text = "none"
-    if let found = ChatHistoryViewPatch.candidates(from: old, to: new, ranksEntryId: ItemCacheEntryId(), patchesReads: patchesReads) {
+    if let found = ChatHistoryViewPatch.candidates(from: old, to: new, ranksEntryId: EngineItemCacheEntryId(), patchesReads: patchesReads) {
         let reads = found.reads.sorted { ($0.key.peerId, $0.key.namespace, $0.key.id) < ($1.key.peerId, $1.key.namespace, $1.key.id) }
         text = "[\(found.indices.map(String.init).joined(separator: ","))] {\(reads.map { "\($0.key.peerId):\($0.key.namespace):\($0.key.id):\($0.value ? 1 : 0)" }.joined(separator: ","))}"
     }
-    print("\(text) / \(ChatHistoryViewPatch.appended(from: old, to: new, ranksEntryId: ItemCacheEntryId()) ?? -1)")
+    print("\(text) / \(ChatHistoryViewPatch.appended(from: old, to: new, ranksEntryId: EngineItemCacheEntryId()) ?? -1)")
 }
 """
 

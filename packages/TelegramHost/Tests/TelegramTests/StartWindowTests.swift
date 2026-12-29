@@ -18,10 +18,8 @@ final class StartWindowTests: XCTestCase {
 
     private func keptSize(after seconds: [UInt32]) throws -> [Double] {
         for wait in seconds {
-            let program = Process(), before = try? Data(contentsOf: place)
-            program.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram")
-            program.arguments = ["--root", root.path, "--sample", folder.path]
-            program.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
+            let before = try? Data(contentsOf: place)
+            let program = telegram(["--root", root.path, "--sample", folder.path], home: folder)
             try program.run()
             Thread.sleep(forTimeInterval: Double(wait))
             program.terminate()

@@ -110,7 +110,7 @@ final class SharedAccountContext: SharedAccountContextBase {
 
         let signal = activeAccountsWithInfo |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [EnginePeer.Id : CGImage]), NoError> in
             let photos:[Signal<(EnginePeer.Id, CGImage?), NoError>] = accounts.map { info in
-                return peerAvatarImage(account: info.account, photo: .peer(info.peer, info.peer.smallProfileImage, info.peer.namePeerColor, peerDisplayLetters(info.peer), nil, nil), displayDimensions: CGSize(width: 32, height: 32)) |> map {
+                return peerAvatarImage(account: info.account, photo: .peer(info.peer, info.peer.smallProfileImage, EnginePeer(info.peer).namePeerColor, peerDisplayLetters(info.peer), nil, nil), displayDimensions: CGSize(width: 32, height: 32)) |> map {
                     (info.account.peerId, $0.0)
                 }
             }

@@ -454,7 +454,9 @@ test "contacts in a box keep the search row under the title that the box draws" 
     handle("configure", args: [["mode": "plain", "contacts": true, "single": true, "boxed": true]])
     expect(!element("header-title").exists && !element("header-contacts").exists)
     expect(state("panels").navigation == 92 && state("panels").status == 48)
+    expect(state("panels").contactsPlacement == 3)
     handle("configure", args: [["mode": "plain", "contacts": true, "single": true]])
     expect(element("header-title").exists && element("header-contacts").exists)
     expect(state("panels").navigation == 90 && state("panels").status == 50)
+    expect(state("panels").contactsPlacement == 4)
 }
