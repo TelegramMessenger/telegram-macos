@@ -24,7 +24,8 @@ func toned(name) = theme.monochrome == true ? "gray:" + name : name
 func batteryInfo() = lowBattery == 100 ? l10n("LiteMode.LowPower.InfoFull") : l10n("LiteMode.LowPower.Info", amounts.percentArgument(l10n("LiteMode.LowPower.Info"), lowBattery))
 
 func toggleKey(name) {
-    settings.set("power.keys", contains(keys, name) ? filter(keys, x => x != name) : keys + [name])
+    keys = contains(keys, name) ? filter(keys, x => x != name) : keys + [name]
+    settings.set("power.keys", keys)
 }
 
 on toggle(id) {
