@@ -190,4 +190,20 @@ final class PlatformDownloadNameTests: FolderTestCase {
         XCTAssertEqual(PlatformDownloadName.windowsComponent("photo_\u{202E}gnp.js"), "photo__gnp.js")
         XCTAssertEqual(PlatformDownloadName.windowsComponent("CON\u{202E}.txt"), "CON_.txt")
     }
+
+    func testIsDocumentHandlesRepeatedSlashesAndNonAsciiNames() {
+        let cases: [(String, Bool)] = [
+            ("a//é", false),
+            ("a//é.pdf", true),
+            ("a//é.pdf...", true),
+            ("a//é.exe", false),
+            ("dir///тест.txt", true),
+            ("a//\u{202E}b.pdf", false),
+            ("report.PDF", true),
+            ("notes.txt ", true),
+        ]
+        for (name, expected) in cases {
+            XCTAssertEqual(PlatformDownloadName.isDocument(name), expected, name.debugDescription)
+        }
+    }
 }
