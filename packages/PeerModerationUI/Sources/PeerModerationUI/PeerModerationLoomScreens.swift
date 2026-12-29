@@ -162,7 +162,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
               let context = call.ownerScreen?.account as? any AccountContextProtocol else { return {} }
         let id = EnginePeer.Id(raw)
         let engine = context.engine, manager = context.peerChannelMemberCategoriesContextsManager
-        let channelData = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.CachedData(id: id), TelegramEngine.EngineData.Item.Configuration.App())
+        let channelData = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.CachedData(id: id))
         let contactsPromise = Promise<[RenderedChannelParticipant]?>(nil), recentPromise = Promise<[RenderedChannelParticipant]?>(nil)
         let (contactsSub, _) = manager.contacts(peerId: id, updated: { contactsPromise.set(.single($0.list)) })
         let (recentSub, handle) = manager.recent(peerId: id, updated: { recentPromise.set(.single($0.list)) })
@@ -180,22 +180,18 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
             let contacts = contactsRaw.filter { visibility.isVisible($0.peer.id) }
             let recent = recentRaw.filter { visibility.isVisible($0.peer.id) }
             let cached = view.1 as? CachedChannelData
-            let isBroadcast: Bool
-            if case .broadcast = channel.info { isBroadcast = true } else { isBroadcast = false }
-            let minSize = (view.2.data?["hidden_members_group_size_min"] as? String).flatMap(Int.init) ?? (view.2.data?["hidden_members_group_size_min"] as? Double).map(Int.init) ?? 1
-            let canAddMembers = channel.hasPermission(.inviteMembers) || channel.flags.contains(.isCreator) || channel.adminRights?.rights.contains(.canInviteUsers) == true
             LoomPeerAvatars.source(call, account: context.account)?.update((contacts + recent).map { $0.peer._asPeer() })
             let record = { (participant: RenderedChannelParticipant) in
                 Self.memberRecord(participant, removable: Self.mayRemove(participant.participant, accountId: context.peerId, canBanMembers: channel.hasPermission(.banMembers), isCreator: channel.flags.contains(.isCreator)))
             }
             update(.record([
-                "ready": true, "isChannel": .bool(isBroadcast), "canAdd": .bool(channel.hasPermission(.inviteMembers)),
-                "canAddMembers": .bool(canAddMembers), "canBanMembers": .bool(channel.hasPermission(.banMembers)),
+                "ready": true, "isChannel": .bool(channel.isChannel), "canAdd": .bool(channel.hasPermission(.inviteMembers)),
+                "canAddMembers": .bool(channel.groupAccess.canAddMembers), "canBanMembers": .bool(channel.hasPermission(.banMembers)),
                 "canAddAdmins": .bool(channel.hasPermission(.addAdmins)), "canManageRanks": .bool(channel.hasPermission(.manageRanks)),
                 "canEditOwnRank": .bool(channel.hasPermission(.editRank)), "isCreator": .bool(channel.flags.contains(.isCreator)),
                 "accountId": .string(String(context.peerId.toInt64())), "membersHidden": (cached?.membersHidden.knownValue?.value).map(Value.bool) ?? .null,
                 "memberCount": (cached?.participantsSummary.memberCount).map { .int(Int($0)) } ?? .null,
-                "hiddenMembersMinSize": .int(minSize), "timeDifference": .int(Int(context.timeDifference)),
+                "timeDifference": .int(Int(context.timeDifference)),
                 "contacts": .list(contacts.map(record)), "recent": .list(recent.map(record)),
             ]))
         })
@@ -254,45 +250,31 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
         }
         switch command {
         case "pick":
-            call.waiveTimeout()
-            var picked = false
-            let d = (LoomPeerPicker.present(window: context.window, context: context, title: L.channelMembers.selectTitle, source: .contacts(settings: [.contacts, .remote, .excludeBots])) |> take(1) |> deliverOnMainQueue).start(next: { ids in
-                picked = true
-                call.reply(.list(ids.map { .string(String($0.toInt64())) }))
-            }, completed: { if !picked { call.reply(.null) } })
-            call.onCancel { d.dispose() }
-            return
+            let picker = LoomPeerPicker.present(window: context.window, context: context, title: L.channelMembers.selectTitle, source: .contacts(settings: [.contacts, .remote, .excludeBots]))
+            return call.complete(picker |> take(1), value: { .list($0.map(\.loomValue)) })
         case "editTag":
             if let raw = args.first?.asString.flatMap(Int64.init), let participant = participants[EnginePeer.Id(raw)] { openEditTag(participant) }
         case "search":
+            guard case let .record(data)? = screen.loomView?.value(of: "data") else { break }
             let manager = context.peerChannelMemberCategoriesContextsManager
-            let data = screen.loomView?.value(of: "data")
             let participants = Atomic<[EnginePeer.Id: RenderedChannelParticipant]>(value: [:])
-            let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { [self, weak screen] peer, closeSearch in
-                guard let participant = participants.with({ $0[peer.id] }) else {
-                    return .single([ContextMenuItem(L.chat.contextPeerOpenInfo, handler: { closeSearch(); openInfo(peer.id) }, itemImage: "menu_open_profile")])
-                }
-                return .single(memberMenuItems(participant, data: data, accountId: context.peerId, beforeAction: closeSearch, openEditTag: openEditTag, removeMember: { memberId in
-                    screen?.handle("remove", [memberId.loomValue, .string(participant.peer._asPeer().displayTitle)])
-                }, openInfo: openInfo))
+            let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { [weak screen] peer, closeSearch in
+                let found = participants.with { $0[peer.id] }
+                let member = found.map { Self.memberRecord($0, removable: Self.mayRemove($0.participant, accountId: context.peerId, canBanMembers: data["canBanMembers"]?.isTruthy == true, isCreator: data["isCreator"]?.isTruthy == true)) }
+                return .single(LoomMenuHost.items("peer.members", bundle: .module, data: ["member": member ?? .null, "members": .record(data)], handler: "foundMenu") { action in
+                    closeSearch()
+                    switch action {
+                    case "editTag": found.map(openEditTag)
+                    case "remove": screen?.handle("remove", [peer.id.loomValue, found.map { .string($0.peer._asPeer().displayTitle) } ?? .null])
+                    default: openInfo(peer.id)
+                    }
+                })
             })
             let picker = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSearchMembers, source: source, limit: 1, query: args.first?.text ?? "")
             _ = (picker |> deliverOnMainQueue).start(next: { if let id = $0.first { openInfo(id) } })
         default: break
         }
         call.reply(.null)
-    }
-
-    private func memberMenuItems(_ participant: RenderedChannelParticipant, data: Value?, accountId: EnginePeer.Id, beforeAction: @escaping () -> Void, openEditTag: @escaping (RenderedChannelParticipant) -> Void, removeMember: @escaping (EnginePeer.Id) -> Void, openInfo: @escaping (EnginePeer.Id) -> Void) -> [ContextMenuItem] {
-        var items = [ContextMenuItem(L.chat.contextPeerOpenInfo, handler: { beforeAction(); openInfo(participant.peer.id) }, itemImage: "menu_open_profile")]
-        guard case let .record(fields)? = data else { return items }
-        if fields["isChannel"]?.isTruthy != true, fields["canManageRanks"]?.isTruthy == true || (participant.peer.id == accountId && fields["canEditOwnRank"]?.isTruthy == true) {
-            items.insert(ContextMenuItem(L.channel.memberEditTag, handler: { beforeAction(); openEditTag(participant) }, itemImage: "menu_tag_rename"), at: 0)
-        }
-        if Self.mayRemove(participant.participant, accountId: accountId, canBanMembers: fields["canBanMembers"]?.isTruthy == true, isCreator: fields["isCreator"]?.isTruthy == true) {
-            items.append(contentsOf: [ContextMenuItem.separator(), ContextMenuItem(L.confirm.delete, handler: { beforeAction(); removeMember(participant.peer.id) }, destructive: true, itemImage: "menu_delete")])
-        }
-        return items
     }
 }
 
