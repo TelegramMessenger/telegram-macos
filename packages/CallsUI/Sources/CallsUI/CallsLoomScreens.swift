@@ -93,7 +93,7 @@ private func presentCallIdentities(context: any AccountContextProtocol, peer: Pe
     guard let modal else { return }
     modal.screen.onPublish = { [weak modal] value in
         let schedule = value.asDouble.map { Date(timeIntervalSince1970: $0) }
-        let opened = LoomScreens.open("calls.rtmpstart", context: context, native: ["peerId": peer.id], presentation: .modal, onResult: {
+        let opened = LoomScreens.open("calls.rtmpstart", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))], presentation: .modal, onResult: {
             if $0 == .bool(true) { completion(peer.id, schedule, true) }
         })
         modal?.screen.handle("rtmpOpened", [.bool(opened != nil)])
