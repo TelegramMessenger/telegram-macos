@@ -390,13 +390,23 @@ on select(id, index) {
 }
 on pickFont(value) { themes.fontFamily(value) }
 
-on rightButton() { if data.ready && data.activeParent != nil && data.activeParent != "system" { ui.menu("moreMenu", themeActions()) } }
+state menuAppearance = nil
+func appearanceTarget() = [data.activeParent, data.activeCloud, data.activeSlug, data.currentAccent, data.background]
+on rightButton() {
+    if data.ready && data.activeParent != nil && data.activeParent != "system" {
+        menuAppearance = appearanceTarget()
+        ui.menu("moreMenu", themeActions())
+    }
+}
 on shareTheme(slug) {
     if (slug ?? "") != "" { ui.share(data.linkPrefix + "addtheme/" + slug) }
 }
 state resetTheme = nil
 func resetTarget() = [data.activeCloud, data.activeParent, data.currentAccent, data.customAccent]
 on moreMenu(action) {
+    let target = menuAppearance
+    menuAppearance = nil
+    if action != "new" && target != nil && target != appearanceTarget() { return }
     if action == "new" { ui.open("settings.newtheme", nil, "modal") } else if action == "export" { app.exportTheme() } else if action == "share" { emit("shareTheme", data.activeSlug) } else if action == "reset" {
         resetTheme = resetTarget()
         ui.confirm("resetConfirmed", l10n("Appearance.Reset"), l10n("Chat.Confirm.ActionUndonable"), l10n("NetworkUsage.ResetConfirm.Ok"), true)
