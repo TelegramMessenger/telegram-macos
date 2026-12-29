@@ -1,14 +1,13 @@
 import InAppSettings
-import Postbox
 import TelegramCore
 import XCTest
 
 final class PeerMuteRulesTests: XCTestCase {
     private let now: Int32 = 1_800_000_000
-    private let user = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), accessHash: nil, firstName: "A", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    private let user = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), accessHash: nil, firstName: "A", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
     private func channel(broadcast: Bool) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), accessHash: nil, title: "C", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), accessHash: nil, title: "C", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
 
     private func settings(_ state: PeerMuteState) -> TelegramPeerNotificationSettings {
@@ -28,8 +27,8 @@ final class PeerMuteRulesTests: XCTestCase {
         XCTAssertFalse(PeerMuteRules.isMuted(PeerMuteState.default, byDefault: false, serverNow: now))
         XCTAssertTrue(PeerMuteRules.isMuted(PeerMuteState.default, byDefault: true, serverNow: now))
         XCTAssertFalse(PeerMuteRules.isMuted(PeerMuteState.unmuted, byDefault: true, serverNow: now))
-        XCTAssertTrue(PeerMuteRules.isMuted(nil as PeerNotificationSettings?, byDefault: true, serverNow: now))
-        XCTAssertFalse(PeerMuteRules.isMuted(nil as PeerNotificationSettings?, byDefault: false, serverNow: now))
+        XCTAssertTrue(PeerMuteRules.isMuted(nil as TelegramPeerNotificationSettings?, byDefault: true, serverNow: now))
+        XCTAssertFalse(PeerMuteRules.isMuted(nil as TelegramPeerNotificationSettings?, byDefault: false, serverNow: now))
         XCTAssertTrue(PeerMuteRules.isMuted(settings(.default), byDefault: true, serverNow: now))
     }
 

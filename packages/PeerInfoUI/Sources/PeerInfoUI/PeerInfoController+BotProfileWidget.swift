@@ -68,7 +68,7 @@ extension PeerInfoSession {
             return false
         }
         let cached = peerView.cachedData as? CachedUserData
-        let isMuted = PeerMuteRules.isMuted(peerView.notificationSettings, byDefault: false, serverNow: context.timestamp)
+        let isMuted = PeerMuteRules.isMuted(peerView.notificationSettings as? TelegramPeerNotificationSettings, byDefault: false, serverNow: context.timestamp)
         let isBlocked = cached?.isBlocked ?? false
         let data: [String: Value] = [
             "isSelf": .bool(user.id == context.peerId),
