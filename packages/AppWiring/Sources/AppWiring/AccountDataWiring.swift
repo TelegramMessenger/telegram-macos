@@ -1,5 +1,4 @@
 import AppAnalytics
-import ChatInputText
 import ChatListUI
 import ChatUI
 import HiddenChats
