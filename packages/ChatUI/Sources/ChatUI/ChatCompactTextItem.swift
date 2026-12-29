@@ -6,7 +6,6 @@ import InputTextView
 import InlineStickerLayer
 import InstantPageRendering
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -25,7 +24,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     let context: any AccountContextProtocol
-    let message: Message?
+    let message: EngineRawMessage?
     let historyChannelCommentButton: Bool?
     let isRead: Bool
     let isList: Bool
@@ -181,7 +180,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         } else if isList {
             guard let chat = chatKind ?? ChatCompactChrome.chat(message, interaction: interaction, text: true) else { return nil }
             let profiles = ChatCompactChrome.hasProfiles(message)
-            let peer: Peer?
+            let peer: EngineRawPeer?
             if psa {
                 peer = message.forwardInfo?.author ?? ChatCompactChrome.savedPeer(message, context: context)
             } else if ChatCompactChrome.authorChat(message.id.peerId, accountPeerId: context.peerId) {
@@ -330,7 +329,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         self.strokeLinks = chat.bubble(isIncoming, bubbled).strokeLinks
         let sourceText = replacement?.text ?? message.text
         let body: String
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void = { [weak interaction] peerId, toChat, postId, initialAction in
+        let openInfo: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void = { [weak interaction] peerId, toChat, postId, initialAction in
             interaction?.openInfoFromMessage(peerId, toChat, postId, toChat ? (initialAction ?? .source(message.id, nil)) : initialAction, message: message)
         }
         let ignoreLinks = !entry.additionalData.canHighlightLinks && isIncoming
@@ -435,7 +434,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         }
     }
 
-    var firstMessage: Message? { message }
+    var firstMessage: EngineRawMessage? { message }
     var renderType: ChatItemRenderType { isList ? .list : .bubble }
     var isBubbled: Bool { !isList }
     var hasBubble: Bool { !isList }
@@ -494,7 +493,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             { medias, maxWidth in
                 let messages = medias.enumerated().map { i, media in
                     parent.withUpdatedMedia([media._asMedia()]).withUpdatedStableId(UInt32(truncatingIfNeeded: i &+ 1))
-                        .withUpdatedId(MessageId(peerId: parent.id.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i)))
+                        .withUpdatedId(EngineMessage.Id(peerId: parent.id.peerId, namespace: Namespaces.Message.Local, id: EngineMessage.Id.Id(i)))
                 }
                 let grouped = GroupedLayout(messages, type: .photoOrVideo)
                 grouped.measure(CGSize(width: maxWidth, height: min(maxWidth, 320.0)), spacing: 2.0)
@@ -511,7 +510,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                    buttonsEnabled: entry.additionalData.canHighlightLinks || !isIncoming, draftBlockGroups: draftGroups)
     }
 
-    private func openWebpageMedia(_ message: Message) {
+    private func openWebpageMedia(_ message: EngineRawMessage) {
         if let webpage = message.media.first as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let story = content.story {
             chatInteraction.openStory(message.id, story.storyId)
             return
@@ -524,7 +523,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         guard isIncoming else { return false }
         return chrome.avatarInset > 0 || (listHeader != nil && !chatInteraction.assistantLayout) || (isList && verifyCodeAvatar)
     }
-    var peer: Peer? { chrome.peer }
+    var peer: EngineRawPeer? { chrome.peer }
 
     func openInfo() {
         guard let peer = chrome.peer, peer.id.id._internalGetInt64Value() != 0, let message else { return }
@@ -548,7 +547,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return fullDateFacts?.autoDeleteTooltip(message.autoremoveAttribute, now: chatInteraction.interactionContext.timestamp)
     }
 
-    var compactVerification: Peer? { (chrome.header ?? listHeader)?.verification }
+    var compactVerification: EngineRawPeer? { (chrome.header ?? listHeader)?.verification }
 
     override var isSelectable: Bool {
         super.isSelectable && message.map { !Namespaces.Message.allEphemeral.contains($0.id.namespace) } ?? false
@@ -1063,13 +1062,13 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }
 
-    func allowsReply(_ message: Message) -> Bool {
+    func allowsReply(_ message: EngineRawMessage) -> Bool {
         chatInteraction.chatLocation.threadMsgId != message.id && ChatMessageEligibility.allowsPrivateReply(EngineMessage(message), accountPeerId: context.peerId)
     }
 
-    func allowsEdit(_ message: Message) -> Bool { isSelectable && message.activeEphemeralReplacementMessage == nil }
+    func allowsEdit(_ message: EngineRawMessage) -> Bool { isSelectable && message.activeEphemeralReplacementMessage == nil }
 
-    func allowsForward(_ message: Message) -> Bool {
+    func allowsForward(_ message: EngineRawMessage) -> Bool {
         chatInteraction.presentation.state != .selecting && (visibilityTitle == nil || (!sending && !isFailed))
     }
 

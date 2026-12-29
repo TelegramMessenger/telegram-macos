@@ -5,11 +5,11 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
+import TelegramUtils
 
 extension MainShellCore {
     func showChatsMenu(_ event: PlatformInputEvent) {
@@ -29,7 +29,7 @@ extension MainShellCore {
             LoomAppUI.ask(L.chatList.popoverConfirm, for: context.window) { answer in
                 guard answer.ok else { return }
                 let hiddenPeerIds = HiddenChatsContext.context(for: context.account).current.hiddenPeerIds
-                let predicate: ChatListFilterPredicate? = hiddenPeerIds.isEmpty ? nil : ChatListFilterPredicate(includePeerIds: [], excludePeerIds: hiddenPeerIds, pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], include: { _, _, _, _, _ in true })
+                let predicate = hiddenPeerIds.isEmpty ? nil : chatListFilterPredicate(for: .filter(id: 0, title: .init(text: "", entities: [], enableAnimations: false), emoticon: nil, data: .init(isShared: false, hasSharedLinks: false, categories: .all, excludeMuted: false, excludeRead: false, excludeArchived: true, includePeers: .init(), excludePeers: Array(hiddenPeerIds), color: nil)), communityCategories: [:])
                 _ = context.engine.messages.markAllChatsAsReadInteractively(items: [(.root, predicate), (.archive, predicate)]).start()
             }
         }

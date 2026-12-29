@@ -5,7 +5,6 @@ import Foundation
 import InputDataUI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -13,7 +12,7 @@ import TelegramTheme
 import WindowChrome
 
 final class StartLock {
-    private let folder: StartFolder, window: PortableWindow, isDark: Bool?, warn: (String) -> Void, opened: (ValueBoxEncryptionParameters) -> Void
+    private let folder: StartFolder, window: PortableWindow, isDark: Bool?, warn: (String) -> Void, opened: (EngineValueBoxEncryptionParameters) -> Void
     private var modal: ModalPresentable?, progress: DatabaseUpgradeOverlay?, environment: LoomUIEnvironment?
     private let quitting: NSObjectProtocol
 
@@ -30,7 +29,7 @@ final class StartLock {
         return environment
     }
 
-    init(_ folder: StartFolder, window: PortableWindow, isDark: Bool?, warn: @escaping (String) -> Void, opened: @escaping (ValueBoxEncryptionParameters) -> Void) {
+    init(_ folder: StartFolder, window: PortableWindow, isDark: Bool?, warn: @escaping (String) -> Void, opened: @escaping (EngineValueBoxEncryptionParameters) -> Void) {
         (self.folder, self.window, self.isDark, self.warn, self.opened) = (folder, window, isDark, warn, opened)
         quitting = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.willTerminate), object: nil, queue: nil) { _ in
             DatabaseKeyMigrationExitGuard.shared.applicationWillTerminate()
@@ -52,7 +51,7 @@ final class StartLock {
         if !launched { ask(flow) }
     }
 
-    private func migrate(_ encryption: ValueBoxEncryptionParameters) {
+    private func migrate(_ encryption: EngineValueBoxEncryptionParameters) {
         _ = preparedEnvironment()
         modal?.close()
         progress = DatabaseUpgradeOverlay(size: window.root.bounds.size)

@@ -126,7 +126,7 @@ final class AccountPagesTests: AccountPageTestCase {
 
     private func hide(_ chats: [EnginePeer.Id]) throws {
         let account = try context.account
-        finish(HiddenChatsStorage.update(postbox: account.postbox, userId: account.peerId) { _ in HiddenChatsSettings(peerIds: chats) })
+        finish(HiddenChatsStorage.update(engine: TelegramEngine(account: account), userId: account.peerId) { _ in HiddenChatsSettings(peerIds: chats) })
     }
 
     private func page(_ id: String, state: [String: Value] = [:], native: [String: Any] = [:]) throws -> LoomScreenController {

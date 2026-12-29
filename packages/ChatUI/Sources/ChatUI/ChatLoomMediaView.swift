@@ -4,7 +4,6 @@ import ChatMessageContent
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import FoundationUtils; import Colors
 import TelegramContext
 import TelegramCore
@@ -35,8 +34,8 @@ public final class ChatLoomMediaView: ChatMediaHostView {
     private lazy var artwork = ChatLoomMediaArtwork(owner: owner)
 
     public var kind: Kind { request?.kind ?? .none }
-    public var media: Media? { request?.media }
-    public var parent: Message? { request?.parent }
+    public var media: EngineRawMedia? { request?.media }
+    public var parent: EngineRawMessage? { request?.parent }
 
     public init?(frame frameRect: NSRect) {
         let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
@@ -56,7 +55,7 @@ public final class ChatLoomMediaView: ChatMediaHostView {
         }
     }
 
-    public static func kind(for media: Media, isFile: Bool = false) -> Kind {
+    public static func kind(for media: EngineRawMedia, isFile: Bool = false) -> Kind {
         if isFile, media is TelegramMediaFile { return .file }
         switch ChatLayoutUtils.contentKind(for: media) {
         case .interactive, .map: return .visual
@@ -124,10 +123,10 @@ public final class ChatLoomMediaView: ChatMediaHostView {
 
 final class ChatLoomMediaArtwork {
     struct RenderInput {
-        let media: Media
+        let media: EngineRawMedia
         let kind: ChatLoomMediaView.Kind
         let context: any AccountContextProtocol
-        var parent: Message? = nil
+        var parent: EngineRawMessage? = nil
         var size: CGSize
         let parameters: ChatMediaLayoutParameters?
         let spoiler: Bool
@@ -145,7 +144,7 @@ final class ChatLoomMediaArtwork {
     private var lease: DrawnRowLease?
     private var revision = 0
     private var stickerLayers: [String: ChatLoomDrawnFileStickerLayer] = [:]
-    private var waveform: (id: MediaId, value: AudioWaveform?)?
+    private var waveform: (id: EngineMedia.Id, value: AudioWaveform?)?
     var themeIdentity: Int?
 
     init(owner: ChatLoomDrawnRows) {
@@ -206,9 +205,9 @@ final class ChatLoomMediaArtwork {
         view.updateNow()
     }
 
-    private func synthesizedParent(_ media: Media) -> Message {
-        let id = MessageId(peerId: PeerId(0), namespace: Namespaces.Message.Local, id: MessageId.Id(Int32(truncatingIfNeeded: stableId)))
-        return Message(media, stableId: stableId, messageId: id)
+    private func synthesizedParent(_ media: EngineRawMedia) -> EngineRawMessage {
+        let id = EngineMessage.Id(peerId: EnginePeer.Id(0), namespace: Namespaces.Message.Local, id: EngineMessage.Id.Id(Int32(truncatingIfNeeded: stableId)))
+        return EngineRawMessage(media, stableId: stableId, messageId: id)
     }
 
     private func cellParameters(_ input: RenderInput, presentation: ChatMediaPresentation) -> ChatMediaLayoutParameters {
@@ -244,7 +243,7 @@ final class ChatLoomMediaArtwork {
         ]))
     }
 
-    static func accessibilityFacts(_ media: Media) -> Value {
+    static func accessibilityFacts(_ media: EngineRawMedia) -> Value {
         let file = media as? TelegramMediaFile
         return .record(LoomRecord([
             "photo": .bool(media is TelegramMediaImage), "video": .bool(file?.isVideo == true),
@@ -267,7 +266,7 @@ final class ChatLoomMediaArtwork {
         ]))
     }
 
-    func audio(_ file: TelegramMediaFile, kind: ChatLoomMediaView.Kind, context: any AccountContextProtocol, parent: Message?, size: CGSize,
+    func audio(_ file: TelegramMediaFile, kind: ChatLoomMediaView.Kind, context: any AccountContextProtocol, parent: EngineRawMessage?, size: CGSize,
                presentation: ChatMediaPresentation, page: LoomView, packedBytes: Int64? = nil, passiveMusic: Bool = false) -> Value {
         let color = ChatLoomTextBubble.color
         let rendered = (file.resource as? LocalFileVideoMediaResource).map { PendingVideoRenders.shared.bytes(of: $0.path) }
@@ -311,7 +310,7 @@ final class ChatLoomMediaArtwork {
         return value
     }
 
-    private func thumbName(_ file: TelegramMediaFile, context: any AccountContextProtocol, parent: Message?) -> String? {
+    private func thumbName(_ file: TelegramMediaFile, context: any AccountContextProtocol, parent: EngineRawMessage?) -> String? {
         let side: CGFloat = 70
         let dimensions = file.previewRepresentations.last?.dimensions.size ?? NSMakeSize(side, side)
         let box = NSMakeSize(side, side)

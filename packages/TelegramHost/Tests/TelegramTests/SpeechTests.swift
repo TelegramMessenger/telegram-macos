@@ -8,7 +8,6 @@ import InputDataUI
 import InputTextView
 import MediaRecorder
 @testable import OnDeviceSpeech
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -63,7 +62,7 @@ extension AccountMediaTests {
         let path = try recording().path
         let sent = Self.send("speech", LocalFileReferenceMediaResource(localFilePath: path, randomId: 21), "audio/ogg").start()
         defer { sent.dispose() }
-        var found: Message?
+        var found: EngineRawMessage?
         XCTAssertTrue(Self.wait { found = self.message("speech"); return found != nil })
         let message = try XCTUnwrap(found), file = try XCTUnwrap(message.media.first as? TelegramMediaFile)
         let voice = file.withUpdatedAttributes([.Audio(isVoice: true, duration: 11, title: nil, performer: nil, waveform: nil)])

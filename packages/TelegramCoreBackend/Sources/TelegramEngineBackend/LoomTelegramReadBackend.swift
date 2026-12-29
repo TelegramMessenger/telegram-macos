@@ -577,23 +577,11 @@ private extension NSLocking {
 private final class TelegramReadVisibilityGate {
     private let lock = NSRecursiveLock()
     private var generation: UInt64? = 0
-    func advance() -> UInt64? {
-        lock.synchronized {
-            generation = generation.map { $0 &+ 1 }
-            return generation
-        }
-    }
-    func isCurrent(_ generation: UInt64) -> Bool {
-        lock.synchronized { self.generation == generation }
-    }
-    func perform(_ generation: UInt64, _ action: () -> Void) {
-        lock.synchronized {
-            if self.generation == generation { action() }
-        }
-    }
-    func cancel() {
-        lock.synchronized { generation = nil }
-    }
+    private func sync<T>(_ body: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return body() }
+    func advance() -> UInt64? { sync { generation = generation.map { $0 &+ 1 }; return generation } }
+    func isCurrent(_ generation: UInt64) -> Bool { sync { self.generation == generation } }
+    func perform(_ generation: UInt64, _ action: () -> Void) { sync { if self.generation == generation { action() } } }
+    func cancel() { sync { generation = nil } }
 }
 
 private enum SearchCursorKey: Equatable { case messages(location: SearchMessagesLocation, query: String), hashtag(String) }
@@ -1042,6 +1030,15 @@ private final class LoomFolderSelection {
             return true
         }
     }
+}
+func projectChatListEntry(_ data: ChatListEntry.MessageEntryData) -> Value? {
+    guard let rawPeer = data.renderedPeer.peer else { return nil }
+    return projectChatListEntry(rawPeer, readCounters: data.readState.map { EnginePeerReadCounters(state: $0) },
+        title: data.forumTopicData?.info.data.get(MessageHistoryThreadData.self)?.info.title,
+        lastMessageTimestamp: data.messages.first.map { Int($0.timestamp) }, isMuted: data.isRemovedFromTotalUnreadCount,
+        isPinned: data.index.pinningIndex != nil, mentions: Int(data.messageCounters[.mention]?.count ?? 0),
+        reactions: Int(data.messageCounters[.reaction]?.count ?? 0), pollVotes: Int(data.messageCounters[.pollVote]?.count ?? 0),
+        cursor: makeChatCursor(data)?.string)
 }
 private let chatListPageShape = LoomShape.builder(["hasEarlier", "hasLater", "isLoading", "items", "nextCursor"])
 private let emptyChatListPage = chatListPageShape.make([false, false, false, .list([]), .null])

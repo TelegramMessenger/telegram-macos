@@ -1,7 +1,6 @@
 import ImageDecodeXPC
 import Cocoa
 import LoomAppKit; import TelegramThemeShare
-import Postbox
 import TelegramCore
 import MTProtoRustEngine
 import ApiCredentials
@@ -52,7 +51,7 @@ class ShareViewController: NSViewController {
         Logger.setSharedLogger(logger)
 
         setEnglishCatalogCopyDirectory(ApiEnvironment.containerURL)
-        MediaBox.encryptsNewMediaByDefault = true
+        TelegramEngine.setEncryptsNewMediaByDefault(true)
         TelegramThemeHooks.platformImage = PlatformImage.init; LoomImageNames.named = shareNamedImage; Window.installLoomBridge()
         ImageDecodeClient.shared.prewarm()
         if LottieRenderPool.shared == nil {
@@ -88,7 +87,7 @@ class ShareViewController: NSViewController {
         extensionContext?.cancelRequest(withError: NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil))
     }
 
-    private func completeLaunch(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
+    private func completeLaunch(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: EngineValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
         deliverPreparation { controller in
             controller.launchStarted = true
             controller.launchExtension(accountManager: accountManager, encryptionParameters: encryptionParameters, appEncryption: appEncryption)
@@ -141,7 +140,7 @@ class ShareViewController: NSViewController {
         let rootPath = containerUrl.path
         let accountsMetadataPath = containerUrl.path + "/accounts-metadata"
         let probe = probeAccountsMetadata(rootPath: rootPath, basePath: accountsMetadataPath, owner: false)
-        let accountsMetadataEncryption: ValueBoxEncryptionParameters?
+        let accountsMetadataEncryption: EngineValueBoxEncryptionParameters?
         switch accountsMetadataAccess(deviceKey: probe.deviceKey, database: probe.database, guardDatabase: probe.guardDatabase, owner: false, deviceKeyVerified: { false }) {
         case .encrypted:
             guard let parameters = probe.encryptionParameters else {
@@ -194,7 +193,7 @@ class ShareViewController: NSViewController {
         challengeSemaphore.wait()
         let requiredLegacyPasscode = legacyPasscode.flatMap { appEncryption.hasPasscode() ? nil : $0 }
 
-        let parameters: ValueBoxEncryptionParameters?
+        let parameters: EngineValueBoxEncryptionParameters?
         if requiredLegacyPasscode == nil, !appEncryption.hasPasscode(), let decrypted = appEncryption.decrypt() {
             parameters = databaseEncryptionParameters(decrypted)
         } else {
@@ -211,7 +210,7 @@ class ShareViewController: NSViewController {
         }
     }
 
-    private func presentAccountsMetadata(accountManager: AccountManager<TelegramAccountManagerTypes>, appEncryption: AppEncryptionParameters, requiredLegacyPasscode: String?, parameters: ValueBoxEncryptionParameters?, status: AppEncryptionStatus, passcode: AppPasscodeState) {
+    private func presentAccountsMetadata(accountManager: AccountManager<TelegramAccountManagerTypes>, appEncryption: AppEncryptionParameters, requiredLegacyPasscode: String?, parameters: EngineValueBoxEncryptionParameters?, status: AppEncryptionStatus, passcode: AppPasscodeState) {
         if let parameters {
             launchStarted = true
             launchExtension(accountManager: accountManager, encryptionParameters: parameters, appEncryption: appEncryption)
@@ -263,7 +262,7 @@ class ShareViewController: NSViewController {
     }
 
     
-    private func launchExtension(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
+    private func launchExtension(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: EngineValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
         
         
         let extensionContext = self.extensionContext!

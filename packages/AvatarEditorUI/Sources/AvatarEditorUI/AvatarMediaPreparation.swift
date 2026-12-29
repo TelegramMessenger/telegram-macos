@@ -71,7 +71,7 @@ final class AvatarVideoFiles {
 
 func avatarMediaResourcePath(context: any AccountContextProtocol, fileReference: FileMediaReference) -> Signal<String, AvatarMediaPreparationError> {
     let name = fileReference.media.isVideo ? "avatar.mp4" : "avatar.jpg"
-    return MediaExport(fileReference, from: context.account.postbox, for: context.window).download()
+    return MediaExport(fileReference, from: context.engine, for: context.window).download()
         |> deliverOn(Queue())
         |> mapError { _ in .generic }
         |> mapToSignal { MediaExport.temporaryCopy(path: $0.storagePath, fileName: name).map { .single($0) } ?? .complete() }

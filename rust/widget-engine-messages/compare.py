@@ -1,5 +1,7 @@
 from pathlib import Path
 import subprocess
+from collections import Counter
+import re
 import sys
 import tempfile
 
@@ -147,6 +149,23 @@ try! corpus.write(to: URL(fileURLWithPath:CommandLine.arguments[1]))
 FileHandle.standardError.write(Data("Swift valid \(valid), refused \(200000-valid)\n".utf8))
 '''
 
+def validate_records(records):
+    if not records.endswith(b"\n"):
+        raise SystemExit("Swift recording has no complete final line")
+    lines = records.splitlines()
+    if len(lines) != 410:
+        raise SystemExit(f"Swift recording has {len(lines)} lines, expected 410")
+    counts = Counter()
+    for index, line in enumerate(lines, 1):
+        match = re.fullmatch(rb"(0|[1-9][0-9]*)\|((?:[0-9a-f]{2})*)", line)
+        if match is None:
+            raise SystemExit(f"malformed Swift recording line {index}")
+        counts[int(match[1])] += 1
+    expected = Counter({0: 180, **{kind: 10 for kind in range(1, 24)}})
+    if counts != expected:
+        raise SystemExit(f"unexpected Swift recording kind counts: {counts}")
+
+
 with tempfile.TemporaryDirectory() as folder:
     tmp = Path(folder)
     service = (platform / "IsolatedService.swift").read_text()
@@ -162,6 +181,7 @@ with tempfile.TemporaryDirectory() as folder:
     subprocess.run(["swiftc", "-O", "-whole-module-optimization", "-package-name", "Widget",
                     tmp / "main.swift", "-o", tmp / "reference"], check=True)
     records = subprocess.check_output([tmp / "reference", tmp / "cases"])
+    validate_records(records)
     subprocess.run(["cargo", "run", "--release", "--quiet", "--example", "compare", "--", tmp / "cases"],
                    cwd=here, check=True)
     if "--record" in sys.argv:

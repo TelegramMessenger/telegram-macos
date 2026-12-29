@@ -13,7 +13,6 @@ import LoomTelegramAPI
 import LoomUI
 import ModelPreviewCore
 import PlatformServices
-import Postbox
 import StarsUI
 import Strings
 import SwiftSignalKit
@@ -210,7 +209,7 @@ public enum TelegramLoomPlugins {
         ChatPluginHooks.messageMenu = points.contains(.messageMenu) ? { context, message in
             existing(context)?.menu(.messageMenu(pluginMessage(message))) ?? []
         } : nil
-        let chatMenu: ((any AccountContextProtocol, PeerId) -> [ContextMenuItem])? =
+        let chatMenu: ((any AccountContextProtocol, EnginePeer.Id) -> [ContextMenuItem])? =
             points.isDisjoint(with: [.chatMenu, .sidePanel, .floatingPanel, .chatListBadge, .page, .modal]) ? nil : { context, peer in
                 guard let service = existing(context) else { return [] }
                 let peer = pluginPeer(peer)
@@ -262,7 +261,7 @@ public enum TelegramLoomPlugins {
         } : nil
     }
 
-    public static func setCurrentScreen(_ context: any AccountContextProtocol, peer: PeerId?, screen: String, view: PlatformHost? = nil) {
+    public static func setCurrentScreen(_ context: any AccountContextProtocol, peer: EnginePeer.Id?, screen: String, view: PlatformHost? = nil) {
         guard let service = existing(context) else { return }
         service.runtime.setCurrentScreen(peer.map(pluginPeer), screen: screen)
         service.showContextOverlay(screen: screen, peer: peer.map(pluginPeer), view: view)
@@ -295,7 +294,7 @@ public enum TelegramLoomPlugins {
         PluginMount.binding(navigation.controller)?.page?.keepsInNavigation == true
     }
 
-    public static func pluginChatKind(_ peer: Peer?) -> LoomPluginChatKind? {
+    public static func pluginChatKind(_ peer: EngineRawPeer?) -> LoomPluginChatKind? {
         switch peer {
         case let user as TelegramUser: user.botInfo != nil ? .bots : .users
         case is TelegramGroup: .groups
@@ -304,11 +303,11 @@ public enum TelegramLoomPlugins {
         }
     }
 
-    public static func pluginPeer(_ id: PeerId) -> LoomPluginPeer {
+    public static func pluginPeer(_ id: EnginePeer.Id) -> LoomPluginPeer {
         LoomPluginPeer(namespace: id.namespace._internalGetInt32Value(), id: id.id._internalGetInt64Value())
     }
 
-    public static func pluginMessage(_ id: MessageId) -> LoomPluginMessage {
+    public static func pluginMessage(_ id: EngineMessage.Id) -> LoomPluginMessage {
         LoomPluginMessage(peer: pluginPeer(id.peerId), namespace: id.namespace, id: id.id)
     }
 
@@ -399,7 +398,7 @@ public enum TelegramLoomPlugins {
             let navigation = context.bindings.rootNavigation()
             let above = keepsPluginPage(navigation)
             if let message, let parsedMsg = TelegramReadMessageID(message.id) {
-                let messageId = MessageId(peerId: peerId, namespace: parsedMsg.namespace, id: parsedMsg.id)
+                let messageId = EngineMessage.Id(peerId: peerId, namespace: parsedMsg.namespace, id: parsedMsg.id)
                 context.focusChatMessage(messageId, in: navigation, additional: above)
             } else {
                 context.openChat(.peer(peerId), in: navigation, additional: above)
@@ -434,7 +433,7 @@ public enum TelegramLoomPlugins {
         runtime.paymentBackend = TelegramLoomPluginPayments(context: context, runtime: runtime)
         runtime.shareAction = { [weak context, weak runtime] _, request, completion in
             guard let context, runtime?.available == true else { completion(false); return }
-            func share(_ selected: PeerId? = nil) -> ShareImageObject { ShareImageObject(context, png: request.image, caption: request.caption, preview: request.preview, selected: selected) }
+            func share(_ selected: EnginePeer.Id? = nil) -> ShareImageObject { ShareImageObject(context, png: request.image, caption: request.caption, preview: request.preview, selected: selected) }
             preselectedPeer(context, request.peer, for: share()) { [weak context, weak runtime] selected in
                 guard let context, runtime?.available == true,
                       let modal = LoomScreens.modal("share.modal", context: context, native: ["share": share(selected), "completion": completion]) else {
@@ -618,7 +617,7 @@ public final class PluginMount: LoomScreenLibrary {
     }
 }
 
-private func preselectedPeer(_ context: any AccountContextProtocol, _ peer: LoomPluginPeer?, for share: ShareImageObject, completion: @escaping (PeerId?) -> Void) {
+private func preselectedPeer(_ context: any AccountContextProtocol, _ peer: LoomPluginPeer?, for share: ShareImageObject, completion: @escaping (EnginePeer.Id?) -> Void) {
     guard let peer, let parsed = TelegramReadPeerID(peer.id) else { completion(nil); return }
     let peerId = peerID(parsed)
     _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { found in
@@ -626,7 +625,7 @@ private func preselectedPeer(_ context: any AccountContextProtocol, _ peer: Loom
     })
 }
 
-private func pluginBotID(_ username: String, context: any AccountContextProtocol) -> Signal<PeerId?, NoError> {
+private func pluginBotID(_ username: String, context: any AccountContextProtocol) -> Signal<EnginePeer.Id?, NoError> {
     namedPeer(username, context: context) |> take(1) |> map { peer in
         guard case let .user(user)? = peer, user.botInfo != nil else { return nil }
         return user.id

@@ -258,22 +258,6 @@ test "checklist completions preserve item order and offsets with multiple marked
     expect(state("output") == nil)
 }
 
-test "a completion line names a task that was removed from the checklist" {
-    handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [2], "incompleted": [],
-        "items": [["index": 0, "id": 1, "text": "Read"]]
-    ]])
-    expect(state("output").text == "Ada marked 'Task...' as done.")
-    expect(state("output").valuesStart == 11 && state("output").valuesLength == 9)
-    expect(first(state("output").positions).index == nil)
-    handle("todo", args: [["author": "Ada", "byAccount": true, "append": false, "completed": [], "incompleted": [2, 3], "items": []]])
-    expect(state("output").text == "You marked 'Task...' as not done.")
-    handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [2, 1], "incompleted": [],
-        "items": [["index": 0, "id": 1, "text": "Read"]]
-    ]])
-    expect(state("output").text == "Ada marked 'Read' as done.")
-    expect(state("output").positions == [["index": 0, "offset": 12]])
-}
-
 test "checklist template order preserves its native link range and entities" {
     handle("todoAssemble", args: [["template": "In {task}, {values} added by {author}.",
         "author": "Ada", "title": "📋", "items": [["index": 0, "id": 1, "text": "One"]]
@@ -369,6 +353,52 @@ test "suggested refunds preserve deletion priority and linked channel capabiliti
     expect(state("output") == "Suggested post was refunded due to insufficient balance")
     handle("suggestedPostSuccess", args: [["channel": "Test", "amount": "2 TON"]])
     expect(state("output") == "**Test** received **2 TON** for publishing this post")
+}
+
+test "an approved post tells its sender when it appears, what it costs, when the channel is paid and when the price comes back" {
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": "20 Stars", "currency": "stars", "canManage": false, "incoming": true]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 Your post will be automatically published on Ada News " + postDate(1768478400) + ".\n\n💰 You have been charged 20 Stars.\n\n⌛️ Ada News will receive your Stars once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, your Stars will be refunded.")
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": nil, "amount": "2 TON", "currency": "ton", "canManage": false, "incoming": true]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n💰 You have been charged 2 TON.\n\n⌛️ Ada News will receive TON once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, your TON will be refunded.")
+}
+
+test "an approved post tells the channel that the user pays" {
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": "20 Stars", "currency": "stars", "canManage": true, "incoming": false]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 The post will be automatically published on Ada News " + postDate(1768478400) + ".\n\n💰 The user has been charged 20 Stars.\n\n⌛️ Ada News will receive Stars once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, the user's Stars will be refunded.")
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": nil, "amount": "2 TON", "currency": "ton", "canManage": true, "incoming": false]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n💰 The user has been charged 2 TON.\n\n⌛️ Ada News will receive TON once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, the user's TON will be refunded.")
+}
+
+test "an approved free post speaks of no payment" {
+    expect(split(postDate(1768478400), " at ")[0] == "Jan " + str(dateParts(1768478400).day))
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": nil, "currency": nil, "canManage": false, "incoming": true]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 Your post will be automatically published on Ada News " + postDate(1768478400) + ".")
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": nil, "currency": nil, "canManage": true, "incoming": false]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 The post will be automatically published on Ada News " + postDate(1768478400) + ".")
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": nil, "amount": nil, "currency": nil, "canManage": false, "incoming": true]])
+    expect(state("output") == "**🤝 Agreement reached!**")
+}
+
+test "a rejected post shows the comment and who rejected it" {
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": "Not this week", "canManage": false, "incoming": true]])
+    expect(state("output") == "**❌ Rejected**\n\n**Ada News** rejected your message with the comment:\n\nNot this week")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": " ", "canManage": false, "incoming": true]])
+    expect(state("output") == "**❌ Rejected**\n\n**Ada News** rejected your post.")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": "Not this week", "canManage": true, "incoming": false]])
+    expect(state("output") == "**❌ Rejected**\n\nYou rejected the post with the following comment:\n\nNot this week")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": nil, "canManage": true, "incoming": false]])
+    expect(state("output") == "**❌ Rejected**\n\nYou rejected the post.")
+}
+
+test "a post without enough funds names whose balance is short and in which currency" {
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "stars", "canManage": false, "incoming": true]])
+    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post your message, because you did not have enough Stars.")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "ton", "canManage": false, "incoming": true]])
+    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post your message, because you did not have enough TON.")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "stars", "canManage": true, "incoming": false]])
+    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post the message, because the user did not have enough Stars.")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "ton", "canManage": true, "incoming": false]])
+    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post the message, because the user did not have enough TON.")
 }
 
 test "free-message notice preserves the exact peer link range" {

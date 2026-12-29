@@ -647,3 +647,47 @@ test "vertical topics reserve the configured rail beside text and media previews
     expect(textColumn([...state("plan"), "incoming": false, "width": 900]).left == 114)
     expect(textColumn([...state("plan"), "incoming": true, "vertical": false]).left == 50)
 }
+
+test "The text of a poll answer ends before its votes and the pictures of its voters" {
+    handle("pollNameWidth", args: [["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16],
+        "widths": pollWidths(["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16], "block": 289, "media": false]),
+        "inset": 13, "media": 42, "voters": 3, "count": 18]])
+    expect(state("plan").width == 157)
+    handle("pollOptionFrames", args: [["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16], "x": 0, "y": 0, "w": 289, "h": 44,
+        "scale": 2, "border": 0.5, "nameHeight": 16, "left": 46, "progress": 230, "inset": 13, "mediaSize": 34, "mediaGap": 8,
+        "hasMedia": false, "voters": 3, "selection": [20, 20], "countSize": [18, 14]]])
+    expect(state("plan").count[0] == 207)
+    expect(state("plan").voters[0] == 229)
+    handle("pollNameWidth", args: [["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16],
+        "widths": pollWidths(["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16], "block": 289, "media": false]),
+        "inset": 13, "media": 42, "voters": 0, "count": 50]])
+    expect(state("plan").width == 176)
+    handle("pollOptionFrames", args: [["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16], "x": 0, "y": 0, "w": 289, "h": 44,
+        "scale": 2, "border": 0.5, "nameHeight": 16, "left": 46, "progress": 230, "inset": 13, "mediaSize": 34, "mediaGap": 8,
+        "hasMedia": false, "voters": 0, "selection": [20, 20], "countSize": [50, 14]]])
+    expect(state("plan").count[0] == 226)
+    handle("pollNameWidth", args: [["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16],
+        "widths": pollWidths(["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16], "block": 289, "media": true]),
+        "inset": 13, "media": 42, "voters": 3, "count": 32]])
+    expect(state("plan").width == 101)
+    handle("pollOptionFrames", args: [["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16], "x": 0, "y": 0, "w": 289, "h": 44,
+        "scale": 2, "border": 0.5, "nameHeight": 16, "left": 46, "progress": 188, "inset": 13, "mediaSize": 34, "mediaGap": 8,
+        "hasMedia": true, "voters": 3, "selection": [20, 20], "countSize": [32, 14]]])
+    expect(state("plan").count[0] == 151)
+    expect(state("plan").voters[0] == 187)
+}
+
+test "The text of a poll answer keeps its width without votes and a third of it with very many" {
+    handle("pollNameWidth", args: [["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16],
+        "widths": pollWidths(["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16], "block": 289]),
+        "inset": 13, "media": 42, "voters": 0, "count": 0]])
+    expect(state("plan").width == 201)
+    handle("pollNameWidth", args: [["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16],
+        "widths": pollWidths(["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16], "block": 289]),
+        "inset": 13, "media": 42, "voters": 0, "count": 6]])
+    expect(state("plan").width == 201)
+    handle("pollNameWidth", args: [["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16],
+        "widths": pollWidths(["m": ["pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42, "pollMediaReserve": 42, "pollBarHeight": 5, "pollVoterStep": 15, "pollVoterSize": 16], "block": 289]),
+        "inset": 13, "media": 42, "voters": 9, "count": 60]])
+    expect(state("plan").width == 67)
+}

@@ -50,6 +50,34 @@ public enum ChatServicePresentation {
         }
     }
 
+    public static func suggestedPost(_ action: TelegramMediaActionType, in message: EngineRawMessage, accountPeerId: EnginePeer.Id) -> String? {
+        let peer = message.peers[message.id.peerId] as? TelegramChannel
+        let linked = peer?.linkedMonoforumId.flatMap { message.peers[$0] as? TelegramChannel }
+        let canManage = Value.bool(linked?.hasPermission(.manageDirect) == true)
+        switch action {
+        case let .suggestedPostSuccess(amount):
+            return text("suggestedPostSuccess", ["channel": .string(peer?.title ?? ""), "amount": .string(amount.fullyFormatted)])
+        case let .suggestedPostRefund(info):
+            return text("suggestedPostRefund", ["userInitiated": .bool(info.isUserInitiated), "monoforum": .bool(peer?.isMonoForum == true), "canManageLinked": canManage])
+        case let .suggestedPostApprovalStatus(status):
+            var facts: [String: Value] = ["peer": .string((linked ?? peer)?.title ?? ""), "canManage": canManage, "incoming": .bool(message.effectivelyIncoming(accountPeerId))]
+            switch status {
+            case let .approved(timestamp, amount):
+                facts["approved"] = .bool(true)
+                facts["date"] = timestamp.map { .int(Int($0)) }
+                facts["amount"] = amount.flatMap { $0.amount.value > 0 ? .string($0.fullyFormatted) : nil }
+                facts["currency"] = amount.map { .string($0.currency == .ton ? "ton" : "stars") }
+            case let .rejected(.lowBalance(needed), _):
+                facts["lowBalance"] = .bool(true)
+                facts["currency"] = .string(needed.currency == .ton ? "ton" : "stars")
+            case let .rejected(.generic, comment):
+                facts["comment"] = comment.map(Value.string)
+            }
+            return text("suggestedPostStatus", facts)
+        default: return nil
+        }
+    }
+
     public static func sharing(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, context: (any AccountContextProtocol)?) -> LoomRecord? {
         var facts: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount)]
         if case let .copyProtectionRequest(expired, previous, disabled) = action {

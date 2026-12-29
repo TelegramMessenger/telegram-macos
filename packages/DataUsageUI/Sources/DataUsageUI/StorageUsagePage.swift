@@ -58,7 +58,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
             let ids = (entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings).peerStorageTimeoutExceptions.map(\.key)
             return data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init))) |> map { peers in ids.compactMap { peers[$0].flatMap { $0?._asPeer() } } }
         }
-        let stats = storageStats(changes: Self.statsChanges) { engine.keepingUnsentFiles(resources.collectStorageUsageStats()) |> map(Optional.init) }
+        let stats = storageStats(changes: Self.statsChanges) { engine.messages.keepingUnsentFiles(resources.collectStorageUsageStats()) |> map(Optional.init) }
         let appearance = appearanceSignal |> map { ObjectIdentifier($0.presentation).hashValue }
         disposables.add(combineLatest(settings, exceptions, stats, appearance, HiddenChatsContext.context(for: context.account).visibility).start(next: { [weak self] settings, exceptions, stats, appearance, visibility in
             self?.update { s in
@@ -118,7 +118,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
         states.set(.single(current.modify { var copy = $0; body(&copy); return copy }))
     }
 
-    private func clear<T>(_ work: Signal<T, NoError>) { _ = context.engine.keepingUnsentFiles(work).start(completed: refresh) }
+    private func clear<T>(_ work: Signal<T, NoError>) { _ = context.engine.messages.keepingUnsentFiles(work).start(completed: refresh) }
     private func refresh() {
         DispatchQueue.main.async { [weak self] in
             Self.statsChanges.putNext(())

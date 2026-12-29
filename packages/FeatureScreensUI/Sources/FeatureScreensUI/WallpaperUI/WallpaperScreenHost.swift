@@ -507,7 +507,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         let keepsAspect: Bool = if case .image = wallpaper { source.keepsImageAspect } else { false }
         let rect = keepsAspect ? imageSize.bounds : imageSize.bounds.focus(WallpaperDimensions.aspectFitted(imageSize))
         return WallpaperUploadRendering.cropWallpaperIfNeeded(wallpaper, account: context.account, rect: rect)
-            |> mapToSignal { [context] in moveWallpaperToCache(postbox: context.account.postbox, wallpaper: $0) }
+            |> mapToSignal { [context] in moveWallpaperToCache(engine: context.engine, wallpaper: $0) }
     }
 
     private func startMedia(for wallpaper: Wallpaper, synchronous: Bool, force: Bool, onImage: @escaping (Bool) -> Void) -> EngineMediaResource? {

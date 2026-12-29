@@ -83,7 +83,7 @@ public func hiddenChatsVisibleHistory(context: any AccountContextProtocol, peerI
     return combineLatest(context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: threadId), index: .upperBound, anchorIndex: .upperBound, count: 32, fixedCombinedReadStates: nil) |> filter { !$0.0.isLoading }, hiddenChatsContext.mainMessages(peerId: peerId))
     |> map { view, main -> [EngineRawMessage] in
         var ids = Set<EngineMessage.Id>()
-        return (view.0.entries.map(\.message) + main.filter { threadId == nil || $0.threadId == threadId }).filter { message in
+        return (view.0.entries.map(\.message) + main.map { $0._asMessage() }.filter { threadId == nil || $0.threadId == threadId }).filter { message in
             return hiddenChatsContext.isVisibleWithoutHistory(message.id, timestamp: message.timestamp, floor: floor) && ids.insert(message.id).inserted
         }
     }

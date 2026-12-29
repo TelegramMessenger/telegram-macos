@@ -8,7 +8,6 @@ import ColorPalette
 import FoundationUtils
 import InlineText
 import InputTextView
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -29,12 +28,12 @@ struct ChatCompactPollCard {
         let isMultipleSelected: Bool
         let isLoading: Bool
         let hideResults: Bool
-        let recentVoters: [PeerId]
-        let media: Media?
+        let recentVoters: [EnginePeer.Id]
+        let media: EngineRawMedia?
     }
 
     struct AttachedSource {
-        let media: Media
+        let media: EngineRawMedia
         let layout: WPMediaLayout?
     }
 
@@ -68,7 +67,7 @@ struct ChatCompactPollCard {
 
     struct Source {
         let poll: TelegramMediaPoll
-        let message: Message
+        let message: EngineRawMessage
         let isIncoming: Bool
         let isBubbled: Bool
         let grayColor: PlatformColor
@@ -124,19 +123,19 @@ struct ChatCompactPollCard {
 
     let answerFrames: [CGRect]
 
-    static func handles(_ message: Message) -> Bool {
+    static func handles(_ message: EngineRawMessage) -> Bool {
         guard let poll = message.media.first as? TelegramMediaPoll, !poll.options.isEmpty, !poll.text.isEmpty, !poll.title.isEmpty else { return false }
         return poll.options.allSatisfy { !$0.text.isEmpty || drawsOptionMedia($0.media) }
     }
 
-    static func drawsOptionMedia(_ media: Media?) -> Bool {
+    static func drawsOptionMedia(_ media: EngineRawMedia?) -> Bool {
         if let file = media as? TelegramMediaFile {
             return file.isSticker || file.isAnimatedSticker || file.isVideoSticker || file.isVideo
         }
         return media is TelegramMediaImage || media is TelegramMediaMap
     }
 
-    static func source(_ message: Message, entry: ChatHistoryEntry, context: any AccountContextProtocol, interaction: ChatInteraction,
+    static func source(_ message: EngineRawMessage, entry: ChatHistoryEntry, context: any AccountContextProtocol, interaction: ChatInteraction,
                        presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Source? {
         guard handles(message), var poll = message.media.first as? TelegramMediaPoll else { return nil }
         var isTranslateLoading = false
@@ -214,8 +213,8 @@ struct ChatCompactPollCard {
                       account: context.account, timeDifference: context.timeDifference)
     }
 
-    private static func wpMediaLayout(_ media: Media?, websiteName: String?, text: String?, entities: [MessageTextEntity]?, activity: PeerNameColors.Colors,
-                                      message: Message, entry: ChatHistoryEntry, context: any AccountContextProtocol, interaction: ChatInteraction,
+    private static func wpMediaLayout(_ media: EngineRawMedia?, websiteName: String?, text: String?, entities: [MessageTextEntity]?, activity: PeerNameColors.Colors,
+                                      message: EngineRawMessage, entry: ChatHistoryEntry, context: any AccountContextProtocol, interaction: ChatInteraction,
                                       presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool) -> WPMediaLayout? {
         let image = media as? TelegramMediaImage
         let file = media as? TelegramMediaFile
@@ -234,7 +233,7 @@ struct ChatCompactPollCard {
         return layout
     }
 
-    private static func attachedSource(_ poll: TelegramMediaPoll, message: Message, entry: ChatHistoryEntry, context: any AccountContextProtocol, interaction: ChatInteraction,
+    private static func attachedSource(_ poll: TelegramMediaPoll, message: EngineRawMessage, entry: ChatHistoryEntry, context: any AccountContextProtocol, interaction: ChatInteraction,
                                        presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool) -> AttachedSource? {
         guard let media = poll.attachedMedia else { return nil }
         if media is TelegramMediaMap { return AttachedSource(media: media, layout: nil) }
@@ -244,7 +243,7 @@ struct ChatCompactPollCard {
         return AttachedSource(media: media, layout: layout)
     }
 
-    private static func explanationSource(_ solution: TelegramMediaPollResults.Solution, message: Message, entry: ChatHistoryEntry, context: any AccountContextProtocol,
+    private static func explanationSource(_ solution: TelegramMediaPollResults.Solution, message: EngineRawMessage, entry: ChatHistoryEntry, context: any AccountContextProtocol,
                                           interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool) -> ExplanationSource {
         let chat = presentation.chat
         let bubble = chat.bubble(isIncoming, isBubbled)
@@ -257,7 +256,7 @@ struct ChatCompactPollCard {
                                                         presentation: presentation, isIncoming: isIncoming, isBubbled: isBubbled))
     }
 
-    static func explanationSpans(_ solution: TelegramMediaPollResults.Solution, message: Message, context: any AccountContextProtocol, interaction: ChatInteraction,
+    static func explanationSpans(_ solution: TelegramMediaPollResults.Solution, message: EngineRawMessage, context: any AccountContextProtocol, interaction: ChatInteraction,
                                  presentation: TelegramPresentationTheme, activity: PeerNameColors.Colors, isIncoming: Bool, isBubbled: Bool) -> (text: ChatTextSpans, rich: Bool) {
         let bubble = presentation.chat.bubble(isIncoming, isBubbled)
         var spans = ChatTextSpans(segments: [.init(L.chatPoll.explanation, color: activity.main, font: .medium(presentation.fontSize))], color: bubble.text, font: .normal(presentation.fontSize))
@@ -304,7 +303,7 @@ struct ChatCompactPollCard {
             "media": .bool(source.poll.options.contains(where: { $0.media != nil }))
         ]), let width = widths["width"]?.asFiniteDouble, let textWidth = widths["text"]?.asFiniteDouble,
            let headerWidth = widths["header"]?.asFiniteDouble, let mediaWidth = widths["media"]?.asFiniteDouble,
-           let nameWidth = widths["option"]?.asFiniteDouble, headerWidth > 0 else { return nil }
+           headerWidth > 0 else { return nil }
         func translatable(_ value: ChatCardText, maxWidth: CGFloat) -> (text: ChatDrawnSelectableText, shimmer: LoomPixelImage?)? {
             guard maxWidth > 0 else { return nil }
             switch value {
@@ -385,14 +384,12 @@ struct ChatCompactPollCard {
         var options: [Option] = []
         options.reserveCapacity(source.options.count)
         for option in source.options {
-            guard let (name, nameShimmer) = translatable(option.name, maxWidth: nameWidth) else { return nil }
-            var voteCount: ChatHostSelectableText?
-            if option.percent != nil, option.voteCount > 0 {
-                let string = ChatTextSpans(option.voteCount.formattedWithSeparator, color: source.grayColor, font: .normal(.small))
-                guard let layout = ChatHostSelectableText(string, width: 10_000, lines: 1) else { return nil }
-                voteCount = layout
-            }
-            guard let measure = ChatHistoryStatus.plan("pollAnswerSize", [
+            let votes = ChatTextSpans(option.voteCount.formattedWithSeparator, color: source.grayColor, font: .normal(.small))
+            let voteCount = option.percent != nil && option.voteCount > 0 ? ChatHostSelectableText(votes, width: 10_000, lines: 1) : nil
+            guard let nameWidth = ChatHistoryStatus.plan("pollNameWidth", [
+                "m": metrics.pollLayout, "widths": .record(widths), "inset": .double(ChatLoomDrawnPoll.optionInset), "voters": .int(option.recentVoters.count),
+                "media": .double(ChatLoomDrawnPoll.optionMediaSize + ChatLoomDrawnPoll.optionMediaGap), "count": .double(Double(voteCount?.layoutSize.width ?? 0))
+            ])?["width"]?.asFiniteDouble, let (name, nameShimmer) = translatable(option.name, maxWidth: nameWidth), let measure = ChatHistoryStatus.plan("pollAnswerSize", [
                 "width": .double(name.layoutSize.width), "height": .double(name.layoutSize.height), "metrics": .record(widths)
             ]), let w = measure["w"]?.asFiniteDouble, let h = measure["h"]?.asFiniteDouble else { return nil }
             let size = CGSize(width: w, height: h)
@@ -458,14 +455,14 @@ struct ChatCompactPollCard {
         ChatLoomDrawnRichActions.webpage(anchor, layout: mediaLayout, morph: morph)
     }
 
-    static func isGalleryMedia(_ media: Media) -> Bool {
+    static func isGalleryMedia(_ media: EngineRawMedia) -> Bool {
         if media is TelegramMediaImage { return true }
         guard let file = media as? TelegramMediaFile else { return false }
         return file.isGraphicFile || file.isVideoFile
     }
 
-    func galleryMedias() -> (medias: [Media], optionIndexes: [Data: Int]) {
-        var medias: [Media] = []
+    func galleryMedias() -> (medias: [EngineRawMedia], optionIndexes: [Data: Int]) {
+        var medias: [EngineRawMedia] = []
         var optionIndexes: [Data: Int] = [:]
         if let attached = source.poll.attachedMedia, Self.isGalleryMedia(attached) { medias.append(attached) }
         for option in options {
@@ -476,7 +473,7 @@ struct ChatCompactPollCard {
         return (medias, optionIndexes)
     }
 
-    private func openMedia(_ media: Media, index: Int?, interaction: ChatInteraction) -> Bool {
+    private func openMedia(_ media: EngineRawMedia, index: Int?, interaction: ChatInteraction) -> Bool {
         let message = source.message
         let context = interaction.interactionContext
         if let index {

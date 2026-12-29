@@ -6,8 +6,6 @@ component PromptFieldFrame(label, focused, detail, error) {
             if detail != "" { Text(detail).font(size: 11).color(error ? "red" : "secondary").lineLimit(1) }
         }.fillWidth()
         content
-        ZStack(alignment: .bottomLeading) {
-            Rect().frame(height: error || focused ? 2 : 1).fillWidth().hardEdges().background(error ? "#E48383|#EF5959" : focused ? "#37A1DE|#6396CB" : "#E0E0E0|#313C49")
-        }.frame(height: 2).fillWidth().accessibility(role: "none")
+        Rect().frame(height: 2).fillWidth().hardEdges().background(error ? "red" : focused ? "accent" : "separator").accessibility(role: "none")
     }.padding(h: infoInset, top: 4, bottom: 6).fillWidth()
 }

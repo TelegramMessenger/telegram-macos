@@ -5,7 +5,6 @@ import ChatModeTypes
 import InputDataUI
 import LocalAnimations
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import Foundation; import LoomUI; import PlatformServices
 import TelegramContext
@@ -32,19 +31,19 @@ public enum ChatReactionSlot {
 }
 
 extension ChatHistoryRowActions {
-    static func resend(_ interaction: ChatInteraction) -> (MessageId) -> Void {
+    static func resend(_ interaction: ChatInteraction) -> (EngineMessage.Id) -> Void {
         { [weak interaction] id in interaction?.resendFailed(id) }
     }
 
-    static func compactMedia(_ row: ChatHistoryMessageRow, message: Message, sending: Bool = false, isFailed: Bool = false) -> Self {
+    static func compactMedia(_ row: ChatHistoryMessageRow, message: EngineRawMessage, sending: Bool = false, isFailed: Bool = false) -> Self {
         compactActions(row, message: message, sending: sending, isFailed: isFailed, checksMessageRestrictions: false)
     }
 
-    static func compactMessage(_ row: ChatHistoryMessageRow, message: Message, sending: Bool = false, isFailed: Bool = false) -> Self {
+    static func compactMessage(_ row: ChatHistoryMessageRow, message: EngineRawMessage, sending: Bool = false, isFailed: Bool = false) -> Self {
         compactActions(row, message: message, sending: sending, isFailed: isFailed, checksMessageRestrictions: true)
     }
 
-    private static func compactActions(_ row: ChatHistoryMessageRow, message: Message, sending: Bool, isFailed: Bool, checksMessageRestrictions: Bool) -> Self {
+    private static func compactActions(_ row: ChatHistoryMessageRow, message: EngineRawMessage, sending: Bool, isFailed: Bool, checksMessageRestrictions: Bool) -> Self {
         let interaction = row.chatInteraction
         return Self(
             isSelectable: row.isSelectable,
@@ -90,17 +89,17 @@ extension ChatHistoryRowActions {
         )
     }
 
-    static func openReplyMessage(_ message: Message, interaction chatInteraction: ChatInteraction) {
+    static func openReplyMessage(_ message: EngineRawMessage, interaction chatInteraction: ChatInteraction) {
         ChatHistoryReply.open(EngineMessage(message), interaction: chatInteraction)
     }
 
-    static func share(_ message: Message, interaction: ChatInteraction) {
+    static func share(_ message: EngineRawMessage, interaction: ChatInteraction) {
         let context = interaction.interactionContext
         let origin = interaction.captureAnalyticsContext(sourcePeerId: message.id.peerId)
         origin.withChatPresentation { ChatHistoryUIHooks.showShareMessagesObserved(context, message, analyticsContext: origin) }
     }
 
-    static func authorIsChannel(message: Message, account: Account) -> Bool {
+    static func authorIsChannel(message: EngineRawMessage, account: Account) -> Bool {
         guard message.isCrosspostFromChannel(account: account) else { return false }
         guard let peer = message.peers[message.id.peerId] as? TelegramChannel else {
             return message.forwardInfo?.source is TelegramChannel
@@ -110,7 +109,7 @@ extension ChatHistoryRowActions {
         return sourceReference.flatMap { message.peers[$0.messageId.peerId] } is TelegramChannel
     }
 
-    static func reactionPermission(for message: Message, interaction: ChatInteraction) -> () -> Bool {
+    static func reactionPermission(for message: EngineRawMessage, interaction: ChatInteraction) -> () -> Bool {
         { [weak interaction] in
             guard let interaction, interaction.mode != .preview, !message.isScheduledMessage,
                   let peer = interaction.peer.flatMap({ $0.id == message.id.peerId ? $0 : nil }) ?? message.peers[message.id.peerId] else { return false }
@@ -118,7 +117,7 @@ extension ChatHistoryRowActions {
         }
     }
 
-    static func reactionIsEligible(for message: Message, entry: ChatHistoryEntry, isPeerSavedMessages: Bool) -> Bool {
+    static func reactionIsEligible(for message: EngineRawMessage, entry: ChatHistoryEntry, isPeerSavedMessages: Bool) -> Bool {
         guard message.peers[message.id.peerId] != nil, message.activeEphemeralReplacementMessage == nil,
               !entry.isFakeMessage, !isPeerSavedMessages, message.id.namespace == Namespaces.Message.Cloud,
               message.id.peerId.namespace != Namespaces.Peer.SecretChat, message.adAttribute == nil,
@@ -134,7 +133,7 @@ extension ChatHistoryRowActions {
         return true
     }
 
-    static func reactionMessageAction(for messageId: MessageId, interaction chatInteraction: ChatInteraction, canApplyReaction: @escaping () -> Bool) -> (@escaping (Message) -> Void) -> Void {
+    static func reactionMessageAction(for messageId: EngineMessage.Id, interaction chatInteraction: ChatInteraction, canApplyReaction: @escaping () -> Bool) -> (@escaping (EngineRawMessage) -> Void) -> Void {
         let updatingMedia = chatInteraction.interactionContext.account.pendingUpdateMessageManager.updatingMessageMedia
         return { [weak chatInteraction] action in
             guard let chatInteraction, canApplyReaction() else { return }
@@ -158,7 +157,7 @@ extension ChatHistoryRowActions {
         }
     }
 
-    static func serviceReactionIsEligible(_ action: TelegramMediaActionType, flags: MessageFlags) -> Bool {
+    static func serviceReactionIsEligible(_ action: TelegramMediaActionType, flags: EngineMessage.Flags) -> Bool {
         if flags.contains(.ReactionsArePossible) { return true }
         switch action {
         case .unknown, .groupCreated, .channelMigratedFromGroup, .groupMigratedToChannel, .historyCleared, .customText, .botDomainAccessGranted, .botAppAccessGranted, .botSentSecureValues, .phoneNumberRequest, .webViewData, .topicCreated, .attachMenuBotAllowed, .requestedPeer, .giveawayLaunched, .suggestedPostApprovalStatus, .suggestedPostSuccess, .suggestedPostRefund:
@@ -168,7 +167,7 @@ extension ChatHistoryRowActions {
         }
     }
 
-    static func performQuickReaction(for message: Message, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction) -> Bool {
+    static func performQuickReaction(for message: EngineRawMessage, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction) -> Bool {
         guard chatInteraction.mode != .preview,
               reactionIsEligible(for: message, entry: entry, isPeerSavedMessages: chatInteraction.isPeerSavedMessages) else { return false }
         let context = chatInteraction.interactionContext
@@ -214,7 +213,7 @@ extension ChatHistoryRowActions {
         return false
     }
 
-    static func shortcutsMenu(for message: Message, interaction chatInteraction: ChatInteraction) -> Signal<PlatformWindow?, NoError> {
+    static func shortcutsMenu(for message: EngineRawMessage, interaction chatInteraction: ChatInteraction) -> Signal<PlatformWindow?, NoError> {
         let context = chatInteraction.interactionContext
         guard !context.isFrozen else { return .single(nil) }
         let found: [ChatCustomActionChip]?
@@ -233,7 +232,7 @@ extension ChatHistoryRowActions {
         return .single(ChatActionChipsLoom.popup(chips: chips, context: context))
     }
 
-    static func adminBadgeInteraction(morphRegion: (() -> ModalMorphRegion?)?, context: any AccountContextProtocol, chatInteraction: ChatInteraction, message: Message?, authorId adminBadgeAuthorId: PeerId?,
+    static func adminBadgeInteraction(morphRegion: (() -> ModalMorphRegion?)?, context: any AccountContextProtocol, chatInteraction: ChatInteraction, message: EngineRawMessage?, authorId adminBadgeAuthorId: EnginePeer.Id?,
                                       canEdit adminBadgeCanEdit: Bool, tag: String, rankType adminBadgeRankType: AdminBadgeType) {
         let origin: AnalyticsContext
         if let message, !message.containsSecretMedia {
@@ -287,7 +286,7 @@ extension ChatHistoryRowActions {
         case reactWithoutAnalytics
     }
 
-    static func reactionMenu(for message: Message, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction) -> Signal<PlatformWindow?, NoError> {
+    static func reactionMenu(for message: EngineRawMessage, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction) -> Signal<PlatformWindow?, NoError> {
         guard reactionIsEligible(for: message, entry: entry, isPeerSavedMessages: chatInteraction.isPeerSavedMessages) else { return .single(nil) }
         let reactionPermission = self.reactionPermission(for: message, interaction: chatInteraction)
         guard reactionPermission(), let peer = chatInteraction.presentation.mainPeer else { return .single(nil) }
@@ -308,7 +307,7 @@ extension ChatHistoryRowActions {
             context.showPremium(.saved_tags, features: true, analyticsContext: origin)
         }
 
-        let settings = peerReactionSettings(peerId: peerId, postbox: context.account.postbox)
+        let settings = peerReactionSettings(peerId: peerId, engine: context.engine)
         let orderedReactions = orderedReactionItems(context: context, isTags: isTags, threadId: chatInteraction.chatLocation.threadId)
         let signal = combineLatest(queue: .mainQueue(), context.reactions.stateValue, settings, orderedReactions) |> take(1)
 
@@ -388,8 +387,8 @@ extension ChatHistoryRowActions {
         }
     }
 
-    private static func peerReactionSettings(peerId: PeerId, postbox: Postbox) -> Signal<(allowed: PeerAllowedReactions?, maxLimit: Int32?, starsAllowed: Bool?), NoError> {
-        getCachedDataView(peerId: peerId, postbox: postbox) |> map { cachedData in
+    private static func peerReactionSettings(peerId: EnginePeer.Id, engine: TelegramEngine) -> Signal<(allowed: PeerAllowedReactions?, maxLimit: Int32?, starsAllowed: Bool?), NoError> {
+        engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId)) |> map { cachedData in
             if let group = cachedData as? CachedGroupData {
                 let settings = group.reactionSettings.knownValue
                 return (settings?.allowedReactions, nil, settings?.starsAllowed)
@@ -483,7 +482,7 @@ extension ChatHistoryRowActions {
         .builtin(value: item.value, staticFile: item.staticIcon._parse(), selectFile: item.selectAnimation._parse(), appearFile: item.appearAnimation._parse(), isSelected: selected.contains(item.value))
     }
 
-    private static func resolveReactionList(builtin: AvailableReactions?, peerAllowed: PeerAllowedReactions?, reactions: [RecentReactionItem], maxLimit: Int32?, starsAllowed: Bool?, peer: Peer, message: Message, messageReactions: [MessageReaction]?, isTags: Bool, context: any AccountContextProtocol, selected: Set<MessageReaction.Reaction>) -> ([ContextReaction], Bool) {
+    private static func resolveReactionList(builtin: AvailableReactions?, peerAllowed: PeerAllowedReactions?, reactions: [RecentReactionItem], maxLimit: Int32?, starsAllowed: Bool?, peer: EngineRawPeer, message: EngineRawMessage, messageReactions: [MessageReaction]?, isTags: Bool, context: any AccountContextProtocol, selected: Set<MessageReaction.Reaction>) -> ([ContextReaction], Bool) {
         let enabled = builtin?.enabled ?? []
         let (allowedKind, allowed): (Value, [MessageReaction.Reaction]) = switch peerAllowed {
         case .all?: (.string("all"), [])
@@ -515,7 +514,7 @@ extension ChatHistoryRowActions {
                 guard let id = choice["value"]?.asInt else { return nil }
                 let fileId = Int64(id)
                 let reaction = MessageReaction.Reaction.custom(fileId)
-                let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
+                let mediaId = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)
                 let file = source == "message" ? message.associatedMedia[mediaId] as? TelegramMediaFile : nil
                 return .custom(value: reaction, fileId: fileId, file, isSelected: selected.contains(reaction))
             case "stars":
@@ -527,11 +526,11 @@ extension ChatHistoryRowActions {
         return (available, plan["more"]?.isTruthy == true)
     }
 
-    private static func reactionMediaId(_ id: MediaId) -> Value {
+    private static func reactionMediaId(_ id: EngineMedia.Id) -> Value {
         .list([.int(Int(id.namespace)), .int(Int(id.id))])
     }
 
-    private static func makeRevealHandlers(context: any AccountContextProtocol, message: Message, isTags: Bool, reactions: [RecentReactionItem], messageReactions: [MessageReaction], submit: @escaping (ReactionRequest) -> Void) -> (prepare: () -> Void, reveal: (StickerFrameSource) -> Void)? {
+    private static func makeRevealHandlers(context: any AccountContextProtocol, message: EngineRawMessage, isTags: Bool, reactions: [RecentReactionItem], messageReactions: [MessageReaction], submit: @escaping (ReactionRequest) -> Void) -> (prepare: () -> Void, reveal: (StickerFrameSource) -> Void)? {
         let records: [Value] = messageReactions.enumerated().map { index, reaction in
             var record = reactionRecord(reaction.value, source: "message", index: index)
             record["selected"] = .bool(reaction.isSelected)

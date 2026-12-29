@@ -160,6 +160,17 @@ test "an unavailable language list times out and a late catalog replaces the err
     expect(!element("language-list-error").exists && element("pack.de").exists)
 }
 
+test "deleting a downloading language cancels that switch only" {
+    handle("change", args: ["data"])
+    set(downloading: "custom", removing: "custom")
+    handle("removeConfirmed", args: [0])
+    expect(downloading == "")
+    expectCall("language.remove", args: ["custom"], count: 1)
+    set(downloading: "de", removing: "custom")
+    handle("removeConfirmed", args: [0])
+    expect(downloading == "de")
+}
+
 test "the language list waits only while both catalogs are empty" {
     set(data: [...data, "official": [], "saved": []])
     expect(listLoadDelay() == 20)

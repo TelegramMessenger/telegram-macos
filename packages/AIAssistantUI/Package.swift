@@ -88,7 +88,7 @@ package = Package(
         .testTarget(
             name: "AIAssistantUITests",
             dependencies: [
-                "AIAssistantUI",
+                "AIAssistantUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LocalAgent", package: "LocalAgent"),
                 .product(name: "SharedCore", package: "SharedCore"),

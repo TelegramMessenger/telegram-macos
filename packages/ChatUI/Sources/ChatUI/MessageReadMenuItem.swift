@@ -4,7 +4,6 @@ import AppAnalytics
 import TelegramCore; import FeatureNavigation
 import SwiftSignalKit
 import PlatformServices; import FoundationUtils
-import Postbox
 import TelegramMedia
 import LocalAnimations
 import LoomCore
@@ -17,7 +16,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
-func canDeleteReactionsInChat(message: Message) -> Bool {
+func canDeleteReactionsInChat(message: EngineRawMessage) -> Bool {
     guard message.id.namespace == Namespaces.Message.Cloud,
           message.reactionsAttribute?.canViewList == true else {
         return false
@@ -45,7 +44,7 @@ func canDeleteReactionsInChat(message: Message) -> Bool {
     }
 }
 
-func reactionPeerModerationMessage(messageId: MessageId, message: Message?, peer: Peer?) -> Message? {
+func reactionPeerModerationMessage(messageId: EngineMessage.Id, message: EngineRawMessage?, peer: EngineRawPeer?) -> EngineRawMessage? {
     guard let message, message.id == messageId, let peer, peer.id == messageId.peerId else {
         return nil
     }
@@ -64,7 +63,7 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
         let initial: Int, hasReactions, hasPeer, direct, video, voice: Bool, sent, now: Int32
         var reactions: [Person] = [], readers: [Person] = [], more = false, total = 0, packs = 0
 
-        init(_ message: Message, now: Int32) {
+        init(_ message: EngineRawMessage, now: Int32) {
             let media = message.anyMedia as? TelegramMediaFile
             initial = message.reactionsAttribute?.reactions.reduce(0) { $0 + Int($1.count) } ?? 0
             hasReactions = message.hasReactions
@@ -76,21 +75,21 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
     }
 
     private struct Person: Hashable {
-        let id: PeerId, reaction: MessageReaction.Reaction?, time: Int32?
+        let id: EnginePeer.Id, reaction: MessageReaction.Reaction?, time: Int32?
     }
 
     private let context: any AccountContextProtocol
     private weak var chatInteraction: ChatInteraction?
     private let availableReactions: AvailableReactions?
     private let avatars: any LoomPeerAvatarSource
-    private var message: Message
-    private var people: [(key: Person, peer: Peer)] = []
+    private var message: EngineRawMessage
+    private var people: [(key: Person, peer: EngineRawPeer)] = []
     private var rows: [Person: ChatPeerMenuItem] = [:]
     private var references: [StickerPackReference] = []
     private var reactionList: EngineMessageReactionListContext?
     private let disposable = MetaDisposable()
 
-    init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, message: Message, availableReactions: AvailableReactions?) {
+    init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, message: EngineRawMessage, availableReactions: AvailableReactions?) {
         self.context = context
         self.chatInteraction = chatInteraction
         self.message = message
@@ -109,11 +108,11 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
     private func load() {
         let context = self.context, captured = self.message
         let isTags = chatInteraction?.peerId == context.peerId
-        let messages: Signal<Message, NoError> = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: captured.id))
-        |> map { message -> Message in message?._asMessage() ?? captured }
-        |> distinctUntilChanged(isEqual: { (lhs: Message, rhs: Message) in lhs.reactionsAttribute == rhs.reactionsAttribute && lhs.anyMedia?.id == rhs.anyMedia?.id })
+        let messages: Signal<EngineRawMessage, NoError> = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: captured.id))
+        |> map { message -> EngineRawMessage in message?._asMessage() ?? captured }
+        |> distinctUntilChanged(isEqual: { (lhs: EngineRawMessage, rhs: EngineRawMessage) in lhs.reactionsAttribute == rhs.reactionsAttribute && lhs.anyMedia?.id == rhs.anyMedia?.id })
         |> deliverOnMainQueue
-        let loaded = messages |> mapToSignal { [weak self] message -> Signal<(Message, EngineMessageReactionListContext.State, MessageReadStats?, [StickerPackReference]), NoError> in
+        let loaded = messages |> mapToSignal { [weak self] message -> Signal<(EngineRawMessage, EngineMessageReactionListContext.State, MessageReadStats?, [StickerPackReference]), NoError> in
             let list = context.engine.messages.messageReactionList(message: .init(message), readStats: nil, reaction: nil)
             self?.reactionList = list
             let customIds = message.effectiveReactions(isTags: isTags)?.compactMap { reaction -> Int64? in
@@ -122,7 +121,7 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
             let packs = context.engine.stickers.resolveInlineStickers(fileIds: customIds) |> map { $0.values.compactMap(\.emojiReference).uniqueElements }
             return combineLatest(list.state, context.engine.messages.messageReadStats(id: message.id), packs) |> map { (message, $0, $1, $2) }
         }
-        let latest = loaded |> mapToSignal { message, state, stats, packs -> Signal<(Message, EngineMessageReactionListContext.State, MessageReadStats?, [StickerPackReference], [PeerId: Peer]), NoError> in
+        let latest = loaded |> mapToSignal { message, state, stats, packs -> Signal<(EngineRawMessage, EngineMessageReactionListContext.State, MessageReadStats?, [StickerPackReference], [EnginePeer.Id: EngineRawPeer]), NoError> in
             let ids = Set(state.items.map(\.peer.id) + (stats?.peers.map(\.id) ?? []))
             guard !ids.isEmpty else { return .single((message, state, stats, packs, [:])) }
             return context.engine.data.subscribe(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) })) |> map { peers in
@@ -134,7 +133,7 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
         }))
     }
 
-    private func apply(_ message: Message, state: EngineMessageReactionListContext.State, stats: MessageReadStats?, packs: [StickerPackReference], latest: [PeerId: Peer]) {
+    private func apply(_ message: EngineRawMessage, state: EngineMessageReactionListContext.State, stats: MessageReadStats?, packs: [StickerPackReference], latest: [EnginePeer.Id: EngineRawPeer]) {
         let times = stats?.readTimestamps ?? [:]
         self.message = message
         references = packs
@@ -165,12 +164,12 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
         }, pick: { [weak self] id in self?.pick(id) })
     }
 
-    private func makeRow(_ person: Person, _ peer: Peer) -> ChatPeerMenuItem {
+    private func makeRow(_ person: Person, _ peer: EngineRawPeer) -> ChatPeerMenuItem {
         var artwork: ChatPeerMenuItem.Reaction?
         if let value = person.reaction, let file = availableReactions?.reactions.first(where: { $0.value == value })?.staticIcon {
             artwork = .builtin(file._parse())
         } else if case let .custom(fileId) = person.reaction {
-            artwork = .custom(fileId, message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile)
+            artwork = .custom(fileId, message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile)
         }
         return ChatPeerMenuItem(peer, context: context, artwork: artwork, reaction: person.reaction, time: person.time, message: message) { [weak chatInteraction] in
             chatInteraction?.openInfo(person.id, false, nil, nil)
@@ -179,7 +178,7 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
 
     private func pick(_ id: Value) {
         if case let .record(fields) = id, let peer = fields["peer"]?.asInt {
-            chatInteraction?.openInfo(PeerId(Int64(peer)), false, nil, nil)
+            chatInteraction?.openInfo(EnginePeer.Id(Int64(peer)), false, nil, nil)
         } else if id.text == "packs" {
             context.showStickerPacks(references.map { .emoji($0) })
         } else if id.text == "premium" {
@@ -192,7 +191,7 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
         let incoming, own, action, unconsumed: Bool, sent, now: Int, maxSize, expiry: Double?
     }
 
-    static func canViewReadStats(message: Message, chatInteraction: ChatInteraction, appConfig: AppConfiguration) -> Bool {
+    static func canViewReadStats(message: EngineRawMessage, chatInteraction: ChatInteraction, appConfig: AppConfiguration) -> Bool {
         guard let peer = message.peers[message.id.peerId] else { return false }
         let cached = chatInteraction.presentation.cachedData
         let group = peer as? TelegramGroup
@@ -220,8 +219,8 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
     }
 
     struct Forward {
-        let perform: (PeerId, Int64?) -> Void
-        let allows: (Peer) -> Bool
+        let perform: (EnginePeer.Id, Int64?) -> Void
+        let allows: (EngineRawPeer) -> Bool
     }
 
     private struct Facts: Equatable, LoomEncodableRecord {
@@ -256,7 +255,7 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
         return source
     }
 
-    static func canModerate(message: Message?, accountPeerId: PeerId, reactionPeerId: PeerId, reaction: MessageReaction.Reaction?) -> Bool {
+    static func canModerate(message: EngineRawMessage?, accountPeerId: EnginePeer.Id, reactionPeerId: EnginePeer.Id, reaction: MessageReaction.Reaction?) -> Bool {
         guard let message, let reaction, reaction != .stars, accountPeerId != reactionPeerId else { return false }
         return canDeleteReactionsInChat(message: message)
     }
@@ -265,23 +264,23 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
     private let avatars: any LoomPeerAvatarSource
     private let origin: AnalyticsContext
     private let reaction: MessageReaction.Reaction?
-    private let message: Message?
+    private let message: EngineRawMessage?
     private let forward: Forward?
     private let open: () -> Void
     private let artwork: LoomMenuLayerAccessory?
     private var mark: LoomMenuLayerAccessory?
-    private var peer: Peer
-    private var chat: Peer?
+    private var peer: EngineRawPeer
+    private var chat: EngineRawPeer?
     private var facts: Facts
     private var linked: [ChatPeerMenuItem] = []
     private var confirming = false
     private let disposable = DisposableSet()
 
-    public convenience init(_ peer: Peer, title: String, context: any AccountContextProtocol, selfSaved: Bool, open: @escaping () -> Void) {
+    public convenience init(_ peer: EngineRawPeer, title: String, context: any AccountContextProtocol, selfSaved: Bool, open: @escaping () -> Void) {
         self.init(peer, title: title, context: context, selfSaved: selfSaved, message: nil, open: open)
     }
 
-    init(_ peer: Peer, title: String? = nil, context: any AccountContextProtocol, artwork: Reaction? = nil, reaction: MessageReaction.Reaction? = nil, time: Int32? = nil, selfSaved: Bool = false, message: Message?, forward: Forward? = nil, wrap: Int? = nil, limit: Int? = nil, analyticsContext: AnalyticsContext? = nil, open: @escaping () -> Void) {
+    init(_ peer: EngineRawPeer, title: String? = nil, context: any AccountContextProtocol, artwork: Reaction? = nil, reaction: MessageReaction.Reaction? = nil, time: Int32? = nil, selfSaved: Bool = false, message: EngineRawMessage?, forward: Forward? = nil, wrap: Int? = nil, limit: Int? = nil, analyticsContext: AnalyticsContext? = nil, open: @escaping () -> Void) {
         let inherited = message?.containsSecretMedia == true ? Analytics.shared.unresolvedContext() : (analyticsContext ?? Analytics.shared.unresolvedContext())
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message?.id.peerId ?? peer.id, inherited: inherited).restricting(peerId: peer.id)
         let moderates = message != nil && reaction != nil && reaction != .stars && peer.id != context.peerId
@@ -318,14 +317,14 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
         disposable.dispose()
     }
 
-    func receive(_ latest: Peer?, chat: Peer?, isCached: Bool) {
+    func receive(_ latest: EngineRawPeer?, chat: EngineRawPeer?, isCached: Bool) {
         self.chat = chat
         let latest = latest ?? peer
         facts.locked = isCached && reaction == nil && !latest.isCommunity && (latest as? TelegramUser)?.maybePremiumRequired == true && !context.isPremium
         if latest.isEqual(peer) { refresh() } else { show(latest) }
     }
 
-    private func show(_ latest: Peer) {
+    private func show(_ latest: EngineRawPeer) {
         let context = self.context
         peer = latest
         avatars.update([latest])
@@ -416,7 +415,7 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
         let peers = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
         |> mapToSignal { ($0 as? CachedCommunityData).map { .single($0.linkedPeers.map(\.peerId).filter { $0 != peerId }) } ?? .never() }
         |> distinctUntilChanged
-        |> mapToSignal { ids -> Signal<[Peer], NoError> in
+        |> mapToSignal { ids -> Signal<[EngineRawPeer], NoError> in
             guard !ids.isEmpty else { return .single([]) }
             return context.engine.data.subscribe(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) })) |> map { peers in
                 ids.compactMap { peers[$0]??._asPeer() }
@@ -425,7 +424,7 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
         disposable.add((peers |> deliverOnMainQueue).start(next: { [weak self] in self?.receive(linked: $0) }))
     }
 
-    private func receive(linked peers: [Peer]) {
+    private func receive(linked peers: [EngineRawPeer]) {
         guard let forward else { return }
         let previous = linked
         linked = peers.map { peer in
@@ -462,9 +461,9 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
         refresh()
     }
 
-    private func threadPeer(_ item: EngineChatList.Item) -> Peer? {
+    private func threadPeer(_ item: EngineChatList.Item) -> EngineRawPeer? {
         guard peer.isMonoForum, case let .forum(id) = item.id else { return nil }
-        return item.messages.first?.peers[PeerId(id)]
+        return item.messages.first?.peers[EnginePeer.Id(id)]
     }
 
     private static func artwork(_ reaction: Reaction, context: any AccountContextProtocol) -> LoomMenuLayerAccessory {

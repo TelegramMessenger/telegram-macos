@@ -2,7 +2,6 @@ import LottiePlayer
 import Foundation
 import LoomCore
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import MediaDecodeXPC
 
@@ -52,7 +51,7 @@ private extension FramePreviewDelays {
 }
 
 extension FramePreviews where Stream == IsolatedMediaPreviewStream {
-    convenience init(postbox: Postbox, fileReference: FileMediaReference) {
+    convenience init(engine: TelegramEngine, fileReference: FileMediaReference) {
         self.init { queue in
             FramePreviewSource(queue: queue, delays: .mediaDecode) { completion in
                 let opened: (Result<MediaDecodeStream, MediaDecodeError>) -> Void = { result in
@@ -60,12 +59,12 @@ extension FramePreviews where Stream == IsolatedMediaPreviewStream {
                 }
                 let reference = fileReference.resourceReference(fileReference.media.resource)
                 if let size = fileReference.media.size ?? reference.resource.size, size > 0 {
-                    let input = IsolatedMediaResourceInput(postbox: postbox, reference: reference, size: size, location: fileReference.userLocation, contentType: fileReference.userContentType, fetchAutomatically: true)
+                    let input = IsolatedMediaResourceInput(postbox: engine.account.postbox, reference: reference, size: size, location: fileReference.userLocation, contentType: fileReference.userContentType, fetchAutomatically: true)
                     MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: false, hardware: false, completion: opened)
                     return ActionDisposable { input.cancel() }
                 }
-                let fetch = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: reference, statsCategory: .generic).start()
-                let data = (postbox.mediaBox.resourceData(reference.resource) |> filter { $0.complete } |> take(1)).start(next: { value in
+                let fetch = engine.resources.fetch(reference: reference, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, statsCategory: .generic).start()
+                let data = (engine.resources.data(resource: EngineMediaResource(reference.resource)) |> filter { $0.isComplete } |> take(1)).start(next: { value in
                     openIsolatedMedia(path: value.storagePath, audio: false, hardware: false, completion: opened)
                 })
                 return ActionDisposable { data.dispose(); fetch.dispose() }

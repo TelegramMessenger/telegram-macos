@@ -4,8 +4,8 @@ import LoomUI
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -25,7 +25,7 @@ final class ChatCompactUnsupportedItem: ChatHistoryMessageItem, ChatCompactPassi
     static let verticalInset: CGFloat = 4
     private static let maxWidth: CGFloat = 420
 
-    let firstMessage: Message?
+    let firstMessage: EngineRawMessage?
     let historyChannelCommentButton: Bool?
     let itemType: ChatItemType
     private var preparedLayout: ChatUnsupportedPapercutLayout?
@@ -48,7 +48,7 @@ final class ChatCompactUnsupportedItem: ChatHistoryMessageItem, ChatCompactPassi
                                           presentation: presentation, channelCommentButton: channelCommentButton)
     }
 
-    private init(_ size: CGSize, entry: ChatHistoryEntry, message: Message, itemType: ChatItemType, interaction: ChatInteraction,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, message: EngineRawMessage, itemType: ChatItemType, interaction: ChatInteraction,
                  presentation: TelegramPresentationTheme, channelCommentButton: Bool?) {
         self.firstMessage = message
         self.historyChannelCommentButton = channelCommentButton
