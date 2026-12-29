@@ -129,7 +129,7 @@ test "additional prizes footer describes the Stars and winners of a Stars giveaw
         "prepaid": ["kind": "stars", "months": 0, "quantity": 3, "stars": 1000, "boosts": 20]
     ])
     handle("change", args: ["setup"])
-    expect(contains(element("").text, "All prizes: **1000** Stars and **3** Tesla."))
+    expect(contains(element("").text, "All prizes: **" + formatNumber(1000) + "** Stars and **3** Tesla."))
 }
 
 test "start waits for the prices" {
