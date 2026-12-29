@@ -130,6 +130,7 @@ class ReleaseTests(unittest.TestCase):
             (good[1:], "regular Linux entry point Telegram"),
             ([("resources/Telegram", launcher, 0o755), good[1]], "regular Linux entry point Telegram"),
             ([("Telegram", None, 0o755), good[1]], "regular Linux entry point Telegram"),
+            ([("Telegram", ("Telegram/missing",), 0o755), good[1]], "regular Linux entry point Telegram"),
             ([("Telegram", launcher, 0o644), good[1]], "Telegram without owner execute"),
             ([("Telegram", launcher, 0o645), good[1]], "Telegram without owner execute"),
             ([good[0], ("Telegram.bin", binary, 0o650)], "Telegram.bin without owner execute"),

@@ -58,7 +58,7 @@ def linux_entrypoint_problem(archive, entries, root):
     for name in ("Telegram", "Telegram.bin"):
         member = entries.get((root, name))
         if member is UNKNOWN_HARDLINK:
-            continue
+            return f"does not contain a regular Linux entry point {name}"
         if member is None:
             return f"does not contain a regular Linux entry point {name}"
         if not member.mode & stat.S_IXUSR:
