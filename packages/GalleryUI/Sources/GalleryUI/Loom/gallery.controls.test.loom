@@ -291,29 +291,29 @@ test "the author date is the relative medium date and short time of the server t
 
 test "the author date is written in the words of the app and the clock of the system" {
     set(now: 1763380800, person: ["id": "42", "title": "Alice"], data: ["entry": ["kind": "message"], "author": ["id": "42", "timestamp": 1763380860, "timeDifference": 60]])
-    expect(element("date").text == "today at " + clock(1763380800))
+    expect(element("date").text == "today at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763467200)
-    expect(element("date").text == "yesterday at " + clock(1763380800))
+    expect(element("date").text == "yesterday at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763294400)
-    expect(element("date").text == "tomorrow at " + clock(1763380800))
+    expect(element("date").text == "tomorrow at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763640000)
-    expect(element("date").text == "Nov 17, 2025 at " + clock(1763380800))
+    expect(element("date").text == "Nov 17, 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }
 
 test "the author date is German with Telegram in German" {
     scenario("german")
     set(now: 1763380800)
-    expect(authorDate(["timestamp": 1763380800]) == "heute um " + clock(1763380800))
+    expect(authorDate(["timestamp": 1763380800]) == "heute um " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763640000)
-    expect(authorDate(["timestamp": 1763380800]) == "17. Nov 2025 um " + clock(1763380800))
+    expect(authorDate(["timestamp": 1763380800]) == "17. Nov 2025 um " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }
 
 test "the author date is Russian with Telegram in Russian" {
     scenario("russian")
     set(now: 1763467200)
-    expect(authorDate(["timestamp": 1763380800]) == "вчера в " + clock(1763380800))
+    expect(authorDate(["timestamp": 1763380800]) == "вчера в " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763640000)
-    expect(authorDate(["timestamp": 1763380800]) == "17 ноя. 2025 в " + clock(1763380800))
+    expect(authorDate(["timestamp": 1763380800]) == "17 ноя. 2025 в " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }
 
 test "an older profile photo keeps its date without a message link" {

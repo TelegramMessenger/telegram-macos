@@ -10,7 +10,8 @@ import "./ai.agent.removal.loom"
 import "./ai.agent.routines.loom"
 import "./ai.shared.loom"
 import aiAgentProfile
-import format
+import time
+import dates from "telegram:dates"
 import ui
 
 on close() { ui.done() }
@@ -34,6 +35,7 @@ state data = [
 ] from aiAgentProfile.state()
 state pickedRoutine = ["key": "", "title": "", "isHook": false]
 state reportedLoadError = false
+state now = 0 from time.now(60000)
 
 func profileAgent() = data.agent ?? data
 
@@ -65,7 +67,7 @@ func accessSummary(level, folders) = aiAccessSummary(level, folders)
 
 func routineIcon(routine) = "symbol:" + (routine.kind == "hook" ? "bolt" : routine.kind == "watch" ? "bell" : "clock") + ":15:accent:row"
 func routineNextRun(routine) = routine.nextRun == nil || (routine.everyMinutes > 0 && routine.everyMinutes % 1440 != 0) ? nil
-    : routine.everyMinutes <= 0 ? format.dateTime(routine.nextRun) : formatDate(routine.nextRun, "time")
+    : routine.everyMinutes <= 0 ? dates.dayAndTime(routine.nextRun, now) : formatDate(routine.nextRun, "time")
 func routineSeparatorInset(routine) = (imageSize(routineIcon(routine)) ?? [16])[0] + 10
 
 component RoutineRow(routine) {

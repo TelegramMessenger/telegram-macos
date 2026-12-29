@@ -7,7 +7,8 @@ meta titleState = "heading"
 
 import "./ai.error.loom"
 import ai
-import format
+import time
+import dates from "telegram:dates"
 import navigate
 import ui
 
@@ -16,6 +17,7 @@ state paused = false
 state pending = false
 state revision = 0
 state heading = "AIAssistant.AutomationController.Automation"
+state now = 0 from time.now(60000)
 state instructions = ["text": "", "spans": nil] from ai.automationMarkdown(automation.instructions)
 state lastRun = ["text": "", "spans": nil] from ai.automationMarkdown(automation.lastResult)
 
@@ -89,7 +91,7 @@ component ScheduleRow(id, title, value) {
 
 func interval() = repeats(automation.everyMinutes)
 func hasNext() = !paused && automation.nextRun != nil
-func nextRunText() = hasNext() ? format.dateTime(automation.nextRun) : ""
+func nextRunText() = hasNext() ? dates.dayAndTime(automation.nextRun, now) : ""
 func headerSubtitle() = paused ? l10n("AIAssistant.AutomationController.Paused") : hasNext() ? l10n("AIAssistant.AutomationController.NextRunDate", nextRunText()) : interval()
 func headerSymbol() = paused ? "icon.automationPaused" : automation.kind == "watch" ? "icon.automationWatch" : "icon.automationSchedule"
 

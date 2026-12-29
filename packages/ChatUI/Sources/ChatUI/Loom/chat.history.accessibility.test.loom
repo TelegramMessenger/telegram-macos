@@ -42,6 +42,17 @@ test "a scheduled until online message reads that instead of a date" {
     expect(state("spoken").value == "Scheduled until online")
 }
 
+test "a message with only a time reads its date in the words of the app" {
+    handle("describe", args: [["kind": ["type": "photo"], "incoming": true, "timestamp": 1763380800]])
+    expect(state("spoken").value == "Nov 17, 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
+}
+
+test "the date of a message is German with Telegram in German" {
+    scenario("german")
+    handle("describe", args: [["kind": ["type": "photo"], "incoming": true, "timestamp": 1763380800]])
+    expect(state("spoken").value == "17. Nov 2025 um " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
+}
+
 test "voice message reads its full duration, play state and hint" {
     handle("describe", args: [["kind": ["type": "voice", "duration": 65], "incoming": false, "status": "sent", "read": true, "played": false]])
     expect(state("spoken").label == "Your voice message")
