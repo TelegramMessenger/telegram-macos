@@ -2023,7 +2023,9 @@ class FfmpegPreflightTests(unittest.TestCase):
                 checkout = self.root / name
                 self.write(checkout / "packages/Loom/Devkit/gpui/Cargo.toml")
                 self.write(checkout / "third-party/widget-sandbox/Package.swift")
-                self.write(checkout / "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h")
+                for path in ("submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/submodules/README.md",
+                             "submodules/telegram-ios/third-party/td/td/CMakeLists.txt", *requirements.mac_libraries()):
+                    self.write(checkout / path)
                 services = checkout / "packages/PlatformServices"
                 services.mkdir()
                 literal = json.dumps(services.as_posix(), ensure_ascii=False)
