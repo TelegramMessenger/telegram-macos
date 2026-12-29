@@ -95,6 +95,7 @@ fn earlier_samples_expire_even_behind_newer_or_unordered_times() {
 
 #[test]
 fn springs_are_critically_damped_bounded_and_quick() {
+    assert_eq!((OMEGA_REVEAL, OMEGA_COLLAPSE), (19.0, 22.0));
     for (from, target, velocity) in
         [(0.3, 1.0, 0.0), (1.0, 0.0, 0.0), (0.6, 1.0, 8.0), (0.4, 0.0, -10.0), (0.45, 1.0, -3.0)]
     {
@@ -122,7 +123,9 @@ fn springs_are_critically_damped_bounded_and_quick() {
 fn a_glide_ends_where_its_speed_is_spent() {
     let glide = Glide { start: 0.0, from_fraction: 1.0, from_offset: 0.0, speed: 1000.0 };
     let end = glide.duration();
-    assert!((glide.distance(end) - 1000.0 * 0.4995 * (1.0 - 15.0 / 1000.0)).abs() < 0.1);
+    let time_constant = end / (1000.0_f64 / 15.0).ln();
+    assert!((time_constant - 0.4995).abs() < 0.001);
+    assert!((glide.distance(end) - 1000.0 * time_constant * (1.0 - 15.0 / 1000.0)).abs() < 0.01);
     assert!((glide.table_offset(end) - (glide.distance(end) - SPAN)).abs() < 0.01);
     assert!(glide.is_finished(end));
 }
