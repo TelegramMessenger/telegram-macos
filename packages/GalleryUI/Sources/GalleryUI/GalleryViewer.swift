@@ -5,6 +5,7 @@ import LockdownDialogs
 import SwiftSignalKit
 import Colors
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMediaResources
 import TelegramMedia
 import InAppSettings
@@ -781,13 +782,8 @@ public class GalleryViewer {
         guard let window = control.hostWindow else { return }
         let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
         guard let event = Platform.current.input.pointerEvent(.mouseUp, at: point, in: window) else { return }
-        let _savedGifsCount: Signal<[RecentMediaItem], NoError> = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentGifs], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: nil, count: 100) |> take(1) |> map {
-            $0.orderedItemListsViews[0].items.compactMap {
-                $0.contents.get(RecentMediaItem.self)
-            }
-        } |> deliverOnMainQueue
-
-        _ = _savedGifsCount.start(next: { [weak control, weak self] savedGifs in
+        let savedGifs = context.engine.loomReadOrderedMedia(listId: Namespaces.OrderedItemList.CloudRecentGifs, limit: Int.max)
+        _ = (savedGifs |> take(1) |> deliverOnMainQueue).start(next: { [weak control, weak self] savedGifs in
             if let self, let control, control.window === self.window, self.window.isVisible {
                 self.showControlsPopoverReady(control, event: event, savedGifs: savedGifs)
             }

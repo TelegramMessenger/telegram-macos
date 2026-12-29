@@ -86,6 +86,7 @@ let screens: [Target] = [
             "GalleryPlayer",
             "GalleryRules",
             "GalleryRecognition",
+            .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LockdownMode", package: "LockdownMode"),
@@ -131,6 +132,7 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
+        .package(path: "../TelegramCoreBackend"),
     ] + macPackages + named,
     targets: recognition + recognitionScreen + screens
 )
