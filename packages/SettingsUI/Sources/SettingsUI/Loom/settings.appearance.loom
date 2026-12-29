@@ -1,6 +1,7 @@
 title "Telegram.AppearanceViewController"
 meta accountInfoTitle = "AccountSettings.ChatSettings"
 meta analytics = "settings.appearance"
+meta ready = "ready"
 meta rightButton = "more"
 meta priority = "medium"
 meta confirmLayout = "fullHeader"
@@ -18,18 +19,20 @@ import "./settings.scale.shared.loom"
 import shades from "telegram:colors"
 import chatPreview from "./appearance.chatpreview.shared.loom"
 
-state data = ["ready": false, "bubbled": false, "dark": false, "nameColors": nil] from themes.catalog()
+state data = nil from themes.catalog()
 state monochromeFirst = nil
 state focus = ""
+state ready = nil
+state didAppear = false
 state me = nil from account.me()
 state manualScale = "100"
 state previewScale = 0
-state chosenScale = "100" from settings.get("app.interface_scale")
+state chosenScale = nil from settings.get("app.interface_scale")
 state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
 state pendingRemove = nil
 state busy = ""
 state accentPreparation = nil
-state skinCatalog = ["selected": "builtin", "items": [], "busy": false, "refused": nil, "skipped": 0] from app.skinCatalog()
+state skinCatalog = nil from app.skinCatalog()
 state skinPending = ""
 state skinProgress = false
 state skinDelay = nil
@@ -138,7 +141,7 @@ on scalePreview(index) { previewScale = scalePercent(index) }
 on scaleCancel() { previewScale = 0 }
 on scaleCommit(index) {
     let percent = scalePercent(index)
-    setScale(percent > 0 ? str(percent) : chosenScale)
+    setScale(percent > 0 ? str(percent) : (chosenScale ?? "100"))
 }
 
 func fontSizes() = [11, 12, 13, 14, 15, 16, 17, 18]
@@ -220,6 +223,15 @@ func dockIcon(d, i) {
             "selected": dockSelected(d.fileName, locked), "label": dockLabel(d.fileName), "x": 20 + (i % 4) * 60, "y": 20 + floor(i / 4) * 70]
 }
 
+func loaded() = data.ready == true && me != nil && chosenScale != nil && skinCatalog != nil
+
+func revealFocus() {
+    if didAppear && focus != "" && (ready == true || data.ready == true) {
+        ui.reveal(focus)
+        focus = ""
+    }
+}
+
 on change(slot) {
     if slot == "skinCatalog" {
         skinDelay.cancel()
@@ -236,6 +248,8 @@ on change(slot) {
             ui.publish(candidates)
         }
     }
+    if ready == nil && loaded() { ready = true }
+    revealFocus()
 }
 
 func resolveMenuTarget(target) = target.cloud != nil
@@ -248,7 +262,10 @@ func cloudMenu(target, canEdit) = (canEdit ? [cloudMenuItem(target, "edit", l10n
        ["title": l10n("Appearance.Theme.Remove"), "id": ["action": "remove", "target": target], "destructive": true, "icon": "menu_delete"]]
 func themeActions() = [["title": l10n("Appearance.NewTheme"), "id": "new", "icon": "menu_change_colors"], ["title": l10n("Appearance.ExportTheme"), "id": "export", "icon": "menu_save_as"]] + (data.activeCloud != nil ? [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"]] : []) + (data.activeCloud != nil || data.customAccent ? [["title": l10n("Appearance.Reset"), "id": "reset", "icon": "menu_reset"]] : [])
 
-on appeared() { if focus != "" { ui.reveal(focus) } }
+on appeared() {
+    didAppear = true
+    revealFocus()
+}
 
 on open(id) {
     if id == "createSkin" || id == "importSkin" {
@@ -407,16 +424,16 @@ component SkinPreview(card, thumbnail) {
     }
 }
 
-func darkModeRow() = ["kind": "switch", "id": "theme_night_mode", "title": l10n("Appearance.Settings.DarkMode"), "on": data.dark, "enabled": data.ready, "controlled": true]
+func darkModeRow() = ["kind": "switch", "id": "theme_night_mode", "title": l10n("Appearance.Settings.DarkMode"), "on": data.dark == true, "enabled": data.ready == true, "controlled": true]
 
 SettingsPage(sections: [
     ["id": "preview", "header": l10n("AppearanceSettings.ColorTheme.Header")],
     ["footer": isMonochrome(data.parent) ? l10n("Appearance.Settings.MonochromeInfo") : nil, "rows": [
         darkModeRow(),
-        ["kind": "switch", "id": "theme_chat_mode", "title": l10n("Appearance.Settings.BubblesMode"), "on": data.bubbled, "enabled": data.ready],
-        ["kind": "link", "id": "theme_wallpaper", "title": l10n("GeneralSettings.ChatBackground"), "hidden": !data.bubbled],
+        ["kind": "switch", "id": "theme_chat_mode", "title": l10n("Appearance.Settings.BubblesMode"), "on": data.bubbled == true, "enabled": data.ready == true],
+        ["kind": "link", "id": "theme_wallpaper", "title": l10n("GeneralSettings.ChatBackground"), "hidden": data.bubbled != true],
         ["kind": "nameColor", "id": "name_color"],
-        ["kind": "switch", "id": "theme_monochrome_content", "title": l10n("Appearance.Settings.Monochrome"), "on": monochromeContent(), "enabled": data.ready, "hidden": !isMonochrome(data.parent)]]],
+        ["kind": "switch", "id": "theme_monochrome_content", "title": l10n("Appearance.Settings.Monochrome"), "on": monochromeContent(), "enabled": data.ready == true, "hidden": !isMonochrome(data.parent)]]],
     ["id": "skins", "hidden": !skinsShown(), "header": l10n("Appearance.Skin.Header"), "error": skinError(), "footer": skinFooter() == "" ? nil : skinFooter()],
     ["id": "scale", "header": l10n("Appearance.Settings.InterfaceScale")],
     ["id": "text", "header": fixedFontSize() ? nil : l10n("AppearanceSettings.TextSize.Header")],
@@ -541,7 +558,7 @@ SettingsPage(sections: [
             }.id("skin_list")
         } else if sec.id == "scale" {
             CardStack(clip: false) {
-                InterfaceScaleRows(chosen: chosenScale, manual: manualScale, preview: previewScale, avatar: me.avatar ?? "")
+                InterfaceScaleRows(chosen: chosenScale ?? "100", manual: manualScale, preview: previewScale, avatar: me.avatar ?? "")
             }.fillWidth().margin(h: pageInset).id("scale")
         } else if sec.id == "text" {
             CardStack(clip: false) {

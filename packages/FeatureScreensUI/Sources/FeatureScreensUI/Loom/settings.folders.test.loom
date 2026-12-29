@@ -129,3 +129,23 @@ test "the number of chats in a folder has its thousands separator" {
     set(data: ["ready": true, "sidebar": false, "showTags": false, "filters": [["id": "1", "all": false, "title": "Groups", "icon": "", "iconWidth": 24, "count": 1234, "tagColor": "", "shared": false]]])
     expect(contains(element("1").text, formatNumber(1234)) && count(formatNumber(1234)) > 4)
 }
+
+test "the page waits for local folder data and becomes ready even with no folders" {
+    set(data: nil, appearance: nil, limits: nil)
+    expect(ready == nil)
+    set(data: ["ready": true, "sidebar": false, "showTags": false, "filters": [], "suggested": []], appearance: "default")
+    handle("change", args: ["data"])
+    expect(ready == nil)
+    set(limits: ["premium": false, "current": ["folders": 10], "max": ["folders": 30]])
+    handle("change", args: ["limits"])
+    expect(ready == true && !element("folder-skeleton-0").exists && element("add").exists)
+}
+
+test "focus reveals after local folder data is ready" {
+    set(data: nil, appearance: nil, limits: nil, focus: "tags")
+    handle("appear")
+    expectCall("ui.reveal", count: 0)
+    set(data: ["ready": true, "sidebar": false, "showTags": false, "filters": [], "suggested": []], appearance: "default", limits: ["premium": false, "current": ["folders": 10], "max": ["folders": 30]])
+    handle("change", args: ["data"])
+    expectCall("ui.reveal", args: ["tags"], count: 1)
+}
