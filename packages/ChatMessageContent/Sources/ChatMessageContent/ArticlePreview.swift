@@ -19,12 +19,9 @@ let articleEnvironment = LoomUIEnvironment {
         case "articleCheck": return themeImage(.iconPollSelected).precomposed()
         case "Icon_Quote", "Icon_CopyCode", "Icon_RichText_QuoteOpen", "Icon_RichText_QuoteClose":
             return TelegramVectorIcons.named(name)?.precomposed()
-        case "articleAction.url": return instantPageButtonActionIcon(.url)
-        case "articleAction.share": return instantPageButtonActionIcon(.share)
-        case "articleAction.profile": return instantPageButtonActionIcon(.profile)
-        case "articleAction.web": return instantPageButtonActionIcon(.web)
-        case "articleAction.copy": return instantPageButtonActionIcon(.copy)
-        case "articleAction.payment": return instantPageButtonActionIcon(.payment)
+        case _ where name.hasPrefix("articleAction."):
+            let action = String(name.dropFirst("articleAction.".count))
+            return instantPageButtonActionIcon(InstantPageButtonUIIcon(rawValue: action))
         case "articleUnsupportedBackground": return themeImage(.iconUnsupportedBackground).precomposed()
         case "articleUnsupportedForeground": return themeImage(.iconUnsupportedForeground).precomposed()
         default: return nil
@@ -94,7 +91,11 @@ public final class ArticlePreview {
     public var unsupportedTapped: (() -> Void)?
 
     public var canCopy = true {
-        didSet { set("canCopy", .bool(canCopy)); bodies.values.forEach { $0.canCopy = canCopy } }
+        didSet {
+            guard canCopy != oldValue else { return }
+            set("canCopy", .bool(canCopy))
+            bodies.values.forEach { $0.canCopy = canCopy }
+        }
     }
 
     public var context: (any AccountContextProtocol)? {
@@ -152,13 +153,10 @@ public final class ArticlePreview {
             return self.isTrue("wheelTaken")
         }
         view.onWindowChange = { [weak self] change in
-            switch change {
-            case let .attachment(window):
+            if case let .attachment(window) = change {
                 self?.set("thinkingAttached", .bool(window != nil))
-                self?.publishScale(self?.view.hostWindow)
-            case .backingProperties:
-                self?.publishScale(self?.view.hostWindow)
             }
+            self?.publishScale(self?.view.hostWindow)
         }
         screen.onEvent = { [weak self] in self?.perform($0, $1) }
         highlightObserver = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] in
@@ -226,7 +224,8 @@ private extension ArticlePreview {
         case "unsupported":
             if view.window != nil { unsupportedTapped?() }
         case "copy":
-            guard let index = arguments.first?.asInt, let items = current?.layout.items, items.indices.contains(index), case let .codeBlock(block) = items[index] else { return }
+            guard canCopy, let index = arguments.first?.asInt, let items = current?.layout.items,
+                  items.indices.contains(index), case let .codeBlock(block) = items[index] else { return }
             Platform.current.pasteboard.copy(block.textItem.text.string)
             if let window = view.hostWindow { LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window) }
         case "select":
@@ -349,7 +348,8 @@ private extension ArticlePreview {
             body.openUrl = { [weak self] in self?.openUrl?($0, $1) }
             body.buttonTapped = { [weak self] in self?.buttonTapped?($0) }
             body.unsupportedTapped = { [weak self] in self?.unsupportedTapped?() }
-            (body.isSection, body.canCopy) = (true, canCopy)
+            body.isSection = true
+            body.canCopy = canCopy
             body.mediaContentConfig = mediaContentConfig
             body.context = context
             let frame = CGRect(x: item.frame.minX, y: item.frame.minY + item.titleFrame.maxY, width: item.frame.width, height: inner.contentSize.height)

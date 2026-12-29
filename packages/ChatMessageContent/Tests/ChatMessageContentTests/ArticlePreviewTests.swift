@@ -11,22 +11,23 @@ final class ArticlePreviewTests: ArticleTestCase {
         let layout = layout([.paragraph(.plain("Introduction")), .details(title: .plain("Read more"), blocks: [.paragraph(.plain("Expanded"))], expanded: false),
                              .preformatted(text: .plain("let n = 3"), language: "swift"),
                              .details(title: .plain("Open"), blocks: [.preformatted(text: .plain("let k = 4"), language: "swift")], expanded: true)])
-        let view = try host(layout).view, preview = view.view
-        preview.updateNow()
+        let article = try host(layout).view
+        article.view.updateNow()
         guard case let .text(paragraph) = layout.items[0], case let .details(details) = layout.items[1],
               case let .codeBlock(code) = layout.items[2], case let .details(open) = layout.items[3],
-              case let .codeBlock(inner)? = open.innerLayout?.items.first, let section = view.bodies[open.index] else { return XCTFail("Missing article blocks") }
+              case let .codeBlock(inner)? = open.innerLayout?.items.first, let section = article.bodies[open.index] else { return XCTFail("Missing article blocks") }
         let title = details.titleFrame.offsetBy(dx: details.frame.minX, dy: details.frame.minY)
-        XCTAssertEqual(preview.rect(of: try XCTUnwrap(preview.element(id: "details-\(details.index)"))), title)
-        XCTAssertEqual(target(view, at: CGPoint(x: title.midX, y: title.midY))?.style.id, "details-\(details.index)")
-        XCTAssertEqual(target(view, at: CGPoint(x: paragraph.frame.midX, y: paragraph.frame.midY))?.style.cursor, "iBeam")
+        XCTAssertEqual(article.view.rect(of: try XCTUnwrap(article.view.element(id: "details-\(details.index)"))), title)
+        XCTAssertEqual(target(article, at: CGPoint(x: title.midX, y: title.midY))?.style.id, "details-\(details.index)")
+        XCTAssertEqual(target(article, at: CGPoint(x: paragraph.frame.midX, y: paragraph.frame.midY))?.style.cursor, "iBeam")
         let header = CGPoint(x: code.frame.midX, y: code.frame.minY + code.headerHeight / 2)
-        XCTAssertEqual(target(view, at: header)?.style.id, "copy.2")
+        XCTAssertEqual(target(article, at: header)?.style.id, "copy.2")
         let nested = CGPoint(x: inner.frame.midX, y: inner.frame.minY + inner.headerHeight / 2)
         XCTAssertEqual(target(section, at: nested)?.style.id, "copy.0")
-        view.canCopy = false
-        [preview, section.view].forEach { $0.updateNow() }
-        XCTAssertNil(target(view, at: header) ?? target(section, at: nested))
+        article.canCopy = false
+        [article.view, section.view].forEach { $0.updateNow() }
+        XCTAssertNil(target(article, at: header))
+        XCTAssertNil(target(section, at: nested))
     }
 
     func testLinksAndButtonsNameTheSiteThatOpens() throws {
@@ -58,18 +59,17 @@ final class ArticlePreviewTests: ArticleTestCase {
 
     func testSlideshowUsesLoomSelectionAndCentersDots() throws {
         let slider = try XCTUnwrap(ArticleSlides.make(frame: CGRect(x: 0, y: 0, width: 320, height: 180)))
-        let view = slider
         XCTAssertFalse(slider.consumesHorizontalScroll(atWindowPoint: .zero))
-        XCTAssertTrue(view.runtime.handle("configure", [.list([.int(8), .int(3), .int(9)])]))
+        XCTAssertTrue(slider.runtime.handle("configure", [.list([.int(8), .int(3), .int(9)])]))
         XCTAssertTrue(slider.consumesHorizontalScroll(atWindowPoint: .zero))
         ArticleSlides.of(slider)?.select(3)
-        XCTAssertEqual(view.runtime.value(of: "page")?.asInt, 1)
-        let dot = try XCTUnwrap(view.element(id: "dot.1"))
-        XCTAssertEqual(view.rect(of: dot), CGRect(x: 157, y: 165, width: 6, height: 6))
-        XCTAssertTrue(view.runtime.handle("configure", [.list([.int(8)])]))
-        view.updateNow()
-        XCTAssertEqual(view.runtime.value(of: "page")?.asInt, 0)
-        XCTAssertTrue(view.element(id: "dot.0") == nil)
+        XCTAssertEqual(slider.runtime.value(of: "page")?.asInt, 1)
+        let dot = try XCTUnwrap(slider.element(id: "dot.1"))
+        XCTAssertEqual(slider.rect(of: dot), CGRect(x: 157, y: 165, width: 6, height: 6))
+        XCTAssertTrue(slider.runtime.handle("configure", [.list([.int(8)])]))
+        slider.updateNow()
+        XCTAssertEqual(slider.runtime.value(of: "page")?.asInt, 0)
+        XCTAssertTrue(slider.element(id: "dot.0") == nil)
         XCTAssertFalse(slider.consumesHorizontalScroll(atWindowPoint: .zero))
     }
 
