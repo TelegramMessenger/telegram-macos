@@ -143,6 +143,9 @@ on change(name) {
     if name == "s" && (creatorMode() == "adjustments") != (adjustmentsBefore != nil) {
         adjustmentsBefore = adjustmentsBefore == nil ? adjustmentChoices() : nil
     }
+    if name == "s" && (s.editingSoundtrack == true) != (soundtrackBefore != nil) {
+        soundtrackBefore = soundtrackBefore == nil ? soundtrackChoices() : nil
+    }
 }
 func collageRowsKey() = join(map(s.collageRows, rows => str(rows)), "-")
 state enhanceShown = false
@@ -150,6 +153,7 @@ state adjSection = 0
 state tintBand = 0
 state curveChannel = 0
 state adjustmentsBefore = nil
+state soundtrackBefore = nil
 
 on windowSize(width, height) {
     let available = min(790, max(360, height - 28))
@@ -322,7 +326,7 @@ on close() {
         } else if s.hasActiveGesture {
             ui.publish(["cancelGesture"])
         } else if s.editingSoundtrack {
-            ui.publish(["finishSoundtrackEdit", false])
+            emit("cancelSoundtrackEdit")
         } else if creatorMode() == "collageEdit" {
             ui.publish(["finishCollageTileEdit", false])
         } else if s.hasCanvas {
@@ -346,6 +350,16 @@ on cancelAdjustments() {
 }
 
 on dropAdjustments() { ui.publish(["finishAdjustments", false]) }
+
+on cancelSoundtrackEdit() {
+    if soundtrackBefore != nil && soundtrackChoices() != soundtrackBefore {
+        ui.confirm("dropSoundtrackEdit", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+    } else {
+        emit("dropSoundtrackEdit")
+    }
+}
+
+on dropSoundtrackEdit() { ui.publish(["finishSoundtrackEdit", false]) }
 
 on backdropClick() {
     if s.hasCanvas {
@@ -902,6 +916,11 @@ func adjustmentChoices() = [
     map(["all", "red", "green", "blue"], channel => creationCurveEdited(colorSettings().curves[channel] ?? []) ? colorSettings().curves[channel] : nil),
     s.blurGuide == nil ? nil : map(["mode", "intensity", "positionX", "positionY", "size", "falloff", "rotation"], field => s.blurGuide[field])
 ]
+func soundtrackChoices() {
+    let track = audioTimelineT == nil ? 1.0 : max(1.0, audioTimelineT.w - 24.0)
+    let trim = audioTimelineT == nil ? [] : [audioTimelineT.frameX, audioTimelineT.frameW - 24.0]
+    return [round(s.soundtrackVolume * 100), map(trim, x => round(x / track * 1000))]
+}
 func curvePoints() {
     let channel = ["all", "red", "green", "blue"][curveChannel]
     let points = colorSettings().curves[channel]
@@ -1474,7 +1493,7 @@ ZStack(alignment: .topLeading) {
 
     if showSoundtrackFooter {
         CancelIconButton(size: editorFooterH).margin(leading: closeX, top: editorFooterY).id("audioCancel").onTap {
-            ui.publish(["finishSoundtrackEdit", false])
+            emit("cancelSoundtrackEdit")
         }
 
         DoneIconButton(size: editorFooterH).margin(leading: audioDoneX, top: editorFooterY).id("audioDone").onTap {

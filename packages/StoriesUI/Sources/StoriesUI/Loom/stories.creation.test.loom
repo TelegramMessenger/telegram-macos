@@ -419,6 +419,49 @@ test "a moved blur is asked about, a resized window is not" {
     expectCall("ui.publish", args: [["finishAdjustments", false]], count: 2)
 }
 
+test "Escape and Cancel ask before they drop a changed sound" {
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "hasSoundtrack": true, "editingSoundtrack": true, "soundtrackVolume": 1.0], audioTimelineT: ["w": 324.0, "frameX": 0.0, "frameW": 174.0])
+    handle("change", args: ["s"])
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "hasSoundtrack": true, "editingSoundtrack": true, "soundtrackVolume": 0.4])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", args: ["dropSoundtrackEdit", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "hasSoundtrack": true, "editingSoundtrack": true, "soundtrackVolume": 1.0], audioTimelineT: ["w": 324.0, "frameX": 30.0, "frameW": 144.0])
+    handle("change", args: ["s"])
+    tap("audioCancel")
+    expectCall("ui.confirm", args: ["dropSoundtrackEdit", nil, "Are you sure you want to discard all changes?", "Discard"], count: 2)
+    expectCall("ui.publish", args: [["finishSoundtrackEdit", false]], count: 0)
+    handle("dropSoundtrackEdit")
+    expectCall("ui.publish", args: [["finishSoundtrackEdit", false]], count: 1)
+}
+
+test "an unchanged sound closes without a question, also in a resized window" {
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "hasSoundtrack": true, "editingSoundtrack": true, "soundtrackVolume": 1.0], audioTimelineT: ["w": 324.0, "frameX": 30.0, "frameW": 144.0])
+    handle("change", args: ["s"])
+    handle("close")
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "hasSoundtrack": true, "editingSoundtrack": true, "soundtrackVolume": 1.001], audioTimelineT: ["w": 624.0, "frameX": 60.0, "frameW": 264.0])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.publish", args: [["finishSoundtrackEdit", false]], count: 2)
+}
+
+test "a sound that was kept is compared with what was kept" {
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "hasSoundtrack": true, "editingSoundtrack": true, "soundtrackVolume": 1.0], audioTimelineT: ["w": 324.0, "frameX": 0.0, "frameW": 174.0])
+    handle("change", args: ["s"])
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "hasSoundtrack": true, "editingSoundtrack": false, "soundtrackVolume": 0.4])
+    handle("change", args: ["s"])
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "hasSoundtrack": true, "editingSoundtrack": true, "soundtrackVolume": 0.4])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", count: 0)
+    set(s: ["mode": "editor", "editorActive": true, "hasSource": true, "hasSoundtrack": true, "editingSoundtrack": true, "soundtrackVolume": 1.0])
+    handle("change", args: ["s"])
+    handle("close")
+    expectCall("ui.confirm", args: ["dropSoundtrackEdit", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+    expectCall("ui.publish", args: [["finishSoundtrackEdit", false]], count: 1)
+}
+
 test "Saving shows progress on the save button" {
     scenario("pending")
     expect(element("savingMedia").exists && !element("progressSpinner").exists)
