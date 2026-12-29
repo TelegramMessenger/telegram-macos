@@ -16,15 +16,12 @@ enum ChatCompactTextEntry {
         let chat = presentation.chat
         let context = interaction.interactionContext
         let messageIncoming = message.isIncoming(context.account, bubbled)
-        let textColor = chat.bubble(incoming, bubbled).text
-        let fontSize = presentation.fontSize
-        let isDark = presentation.colors.isDark
         let syntaxData = entry.additionalData.codeSyntaxData
         let load = interaction.interactionEnqueueCodeSyntax
         return ChatTextSpans.Blocks(quote: chat.blockColor(context.peerNameColors, message: message, isIncoming: incoming, bubbled: bubbled),
-                                    code: theme.chat.bubble(messageIncoming, bubbled).activity, pre: chat.bubble(incoming, bubbled).monospacedPre,
-                                    isDark: theme.colors.isDark, syntax: !syntax ? nil : { text, range, language in
-            codeSyntaxColors(text, range, language, message: message, isIncoming: messageIncoming, bubbled: bubbled, isDark: isDark, textColor: textColor, fontSize: fontSize, cached: syntaxData, load: load)
+                                    code: chat.bubble(messageIncoming, bubbled).activity, pre: chat.bubble(incoming, bubbled).monospacedPre,
+                                    isDark: presentation.colors.isDark, syntax: !syntax ? nil : { text, range, language in
+            codeSyntaxColors(text, range, language, message: message, isIncoming: messageIncoming, bubbled: bubbled, look: presentation, cached: syntaxData, load: load)
         })
     }
 

@@ -182,24 +182,6 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     public func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { interactions.processAttriburedCopy(attributedString) }
     public func inputViewResponderDidUpdate() { interactions.responderDidUpdate() }
 
-    public func applyInputTheme(_ palette: LoomTheme, fontSize: CGFloat? = nil) {
-        let base = theme.inputTheme
-        func resolve(_ token: String, _ fallback: PlatformColor) -> PlatformColor {
-            palette.colorOrNil(.token(token)).map { PlatformColor($0) } ?? fallback
-        }
-        let next = InputViewTheme(
-            quote: base.quote,
-            indicatorColor: resolve("fieldCaret", base.indicatorColor),
-            backgroundColor: resolve("fieldSurface", base.backgroundColor),
-            selectingColor: resolve("fieldSelection", base.selectingColor),
-            textColor: resolve("fieldText", base.textColor),
-            accentColor: resolve("fieldLink", base.accentColor),
-            grayTextColor: resolve("fieldPlaceholder", base.grayTextColor),
-            fontSize: fontSize ?? base.fontSize
-        )
-        if !inputTheme.isValueEqual(to: next) { inputTheme = next }
-    }
-
     public var inputTheme: InputViewTheme = theme.inputTheme {
         didSet {
             let placeholder = self.placeholder

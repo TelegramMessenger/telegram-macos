@@ -166,11 +166,6 @@ private func pixelImage(_ image: PlatformImage) -> LoomPixelImage? {
     image.cgImage
 }
 
-private final class StoryCaptionControl: LoomSlotView {
-    var onUpdate: ((any LoomMediaSlot, LoomTheme) -> Void)?
-    override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { onUpdate?(element, theme) }
-}
-
 private final class StoryCollageLayerNode: SimpleLayer {
     let poster = SimpleLayer()
     var mediaSize = CGSize.zero
@@ -942,6 +937,7 @@ private final class StoryCreationSession {
         Hosts.current.setAppearance(darkPalette.appearance, of: captionView.scrollView)
         captionView.interactions.min_height = 27
         captionView.interactions.max_height = 105
+        captionView.inputTheme = darkAppearance.inputTheme.withUpdatedFontSize(14).withUpdatedPlaceholderColor(PlatformColor.white.withAlphaComponent(0.72))
         captionView.placeholder = L.previewSender.captionPlaceholder
         captionView.inputView.showsFocusRing = false
         captionView.setEditorAccessibilityLabel(L.story.creationViewStoryCaption)
@@ -1112,12 +1108,7 @@ private final class StoryCreationSession {
     func makeNativeControl(for name: String) -> LoomNativeControl? {
         switch name {
         case "storyCreation:caption":
-            let control = StoryCaptionControl(captionView.scrollView, opacity: true, motion: true)
-            control.onUpdate = { [weak self] element, palette in
-                self?.captionView.applyInputTheme(palette, fontSize: 14)
-                self?.syncCaptionControl(width: element.frame.width)
-            }
-            return control
+            return LoomHostedControl(captionView.scrollView, opacity: true, motion: true) { [weak self] in self?.syncCaptionControl(width: $0.frame.width) }
         case "storyCreation:canvas":
             return LoomHostedControl(canvasHost) { [weak self] _ in DispatchQueue.main.async { self?.canvasMounted() } }
         default:

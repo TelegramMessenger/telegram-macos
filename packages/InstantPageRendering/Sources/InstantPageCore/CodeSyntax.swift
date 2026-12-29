@@ -2,20 +2,10 @@ import LoomCore; import Foundation; import Colors
 import CodeHighlightXPC
 
 public final class SyntaxterTheme {
-    public let dark: Bool
-    public let textColor: PlatformColor
-    public let textFont: LoomFont
-    public let italicFont: LoomFont
-    public let mediumFont: LoomFont
-    private let colors: [String: PlatformColor]
+    public let colors: [String: PlatformColor]
 
-    public init(dark: Bool, textColor: PlatformColor, textFont: LoomFont, italicFont: LoomFont, mediumFont: LoomFont, themeKeys: [String: PlatformColor]) {
-        self.dark = dark
-        self.textColor = textColor
-        self.textFont = textFont
-        self.italicFont = italicFont
-        self.mediumFont = mediumFont
-        self.colors = themeKeys
+    public init(colors: [String: PlatformColor]) {
+        self.colors = colors
     }
 
     func color(for kind: CodeHighlightTokenKind) -> PlatformColor? {

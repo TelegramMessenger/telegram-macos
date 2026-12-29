@@ -10,7 +10,6 @@ meta modalBackground = "clear"
 meta background = "clear"
 meta analytics = "stories.creation"
 meta structuralAnimation = 0
-meta tokens = ["fieldText": "white", "fieldPlaceholder": "white@0.72"]
 
 import "./stories.shared.loom"
 import account

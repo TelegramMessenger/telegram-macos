@@ -7,8 +7,8 @@ parser.add_argument("--scratch", type=Path, required=True)
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[2]
 args.scratch.mkdir(parents=True, exist_ok=True)
-model = (repo / "packages/ChatHistoryModel/Sources/ChatHistoryModel/ChatMessageIndexes.swift").read_text()
-model = model[model.index("public struct CodeSyntaxThemeKey"):]
+model = (repo / "packages/ChatHistoryModel/Sources/ChatHistoryRules/ChatMessageIndexes.swift").read_text()
+model = model[model.index("public struct CodeSyntaxKey"):]
 bridge = (repo / "packages/InstantPageRendering/Sources/InstantPageCore/CodeSyntax.swift").read_text()
 syntax = bridge[bridge.index("    public static func syntax("):bridge.index("    public static func cachedSyntax(")].replace("public static func", "static func")
 controller = (repo / "packages/ChatUI/Sources/ChatUI/ChatController+MessageBlocksActions.swift").read_text()
@@ -20,9 +20,7 @@ import Cocoa
 public struct MessageId: Hashable {
     let value: Int
 }
-extension NSColor {
-    var hexString: String { description }
-}
+public typealias PlatformColor = NSColor
 struct SyntaxterTheme {}
 struct CodeHighlightSpan {}
 final class CodeHighlightClient {
@@ -38,9 +36,8 @@ final class CodeSyntax {
         (code, [])
     }
 '''+syntax+"\n}\n"+model+r'''
-let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
 func key(_ value: Int, dark: Bool = false, text: String = "let n = 1") -> CodeSyntaxKey {
-    CodeSyntaxKey(messageId: MessageId(value: value), range: NSRange(location: 0, length: text.utf16.count), language: "swift", code: text, theme: CodeSyntaxThemeKey(dark: dark, textColor: .black, textFont: font, italicFont: font, mediumFont: font))
+    CodeSyntaxKey(messageId: MessageId(value: value), range: NSRange(location: 0, length: text.utf16.count), language: "swift", code: text, colors: ["keyword": dark ? .white : .black])
 }
 func result(_ text: String = "let n = 1") -> CodeSyntaxResult {
     CodeSyntaxResult(highlight: (text, [(NSRange(0..<text.utf16.count), .red)]))

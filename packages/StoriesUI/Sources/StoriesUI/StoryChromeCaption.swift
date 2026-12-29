@@ -81,7 +81,7 @@ final class StoryChromeCaptionState: LoomStoryCaptionState {
 extension StoryChromeView {
     func setCaption(text: String, entities: [MessageTextEntity], revealed: Bool, animated: Bool, arguments: StoryArguments?) {
         let state = captionState
-        let value = captionValue(text: text, entities: entities, arguments: arguments)
+        let value = Self.captionValue(text: text, entities: entities, context: context, anchor: surfaceAnchor(), arguments: arguments)
         let content = LoomCaptionContent(value.captionSpans())
         state.value = value
         state.show(content, revealed: revealed, animated: animated)
@@ -98,11 +98,10 @@ extension StoryChromeView {
         layoutCaption()
     }
 
-    private func captionValue(text: String, entities: [MessageTextEntity], arguments: StoryArguments?) -> ChatTextSpans {
-        let anchor = surfaceAnchor()
+    static func captionValue(text: String, entities: [MessageTextEntity], context: any AccountContextProtocol, anchor: LoomPresentationHost?, arguments: StoryArguments?) -> ChatTextSpans {
         let color = darkAppearance.colors.text
-        return ChatMessageEntities.caption(text, entities: entities, context: context, fontSize: darkAppearance.fontSize,
-            textColor: color, linkColor: color, code: color, pre: color, underlineLinks: true, isDark: true,
+        return ChatMessageEntities.caption(text, entities: entities, context: context, fontSize: darkAppearance.fontSize, look: darkAppearance,
+            linkColor: color, code: color, pre: color, underlineLinks: true,
             openInfo: { [weak arguments, weak anchor] peerId, toChat, messageId, initialAction in
                 if toChat {
                     arguments?.actions?.openChat(peerId, messageId, initialAction)
