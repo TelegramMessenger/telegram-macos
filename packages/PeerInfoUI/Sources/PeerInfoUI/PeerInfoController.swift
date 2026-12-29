@@ -271,9 +271,8 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         let context = self.context
         let peerId = self.peerId
         let isEditing = (state as? PeerInfoManagedState)?.editingState != nil || force
-        let signal = context.engine.profilePeerView(peerId) |> take(1) |> mapToSignal { view -> Signal<Bool, NoError> in
-            let mainPeer = peerViewMainPeer(view)
-            let isCreatorDelete = isEditing && mainPeer?.groupAccess.isCreator == true
+        let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId)) |> mapToSignal { mainPeer -> Signal<Bool, NoError> in
+            let isCreatorDelete = isEditing && mainPeer?._asPeer().groupAccess.isCreator == true
             return removeChatInteractively(context: context, peerId: peerId, deleteGroup: isCreatorDelete, forceRemoveGlobally: isCreatorDelete)
         } |> deliverOnMainQueue
         deleteDisposable.set(signal.start(next: { [weak self] result in

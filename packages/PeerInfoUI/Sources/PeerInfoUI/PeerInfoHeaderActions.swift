@@ -39,7 +39,7 @@ final class PeerInfoPageHeaderActions {
 }
 
 func peerInfoHeaderActions<Context: AccountContextProtocol>(
-    arguments: PeerInfoArguments<Context>, peerView: PeerView, peer: Peer?, threadId: Int64?,
+    arguments: PeerInfoArguments<Context>, peerId: PeerId, cachedData: CachedPeerData?, notificationSettings: PeerNotificationSettings?, isContact: Bool, isSecret: Bool, peer: Peer?, threadId: Int64?,
     usesProfileLayout: Bool, profileBandWidth: CGFloat, colored: Bool, accent: String, mutedByDefault: Bool,
     hasWallet: Bool = false, translate: @escaping () -> Void, width: CGFloat, theme: TelegramPresentationTheme
 ) -> PeerInfoHeaderActionSet {
@@ -47,20 +47,20 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     let userArguments = arguments as? UserInfoArguments<Context>, groupArguments = arguments as? GroupInfoArguments<Context>
     let channelArguments = arguments as? ChannelInfoArguments<Context>
     let topicArguments = arguments as? TopicInfoArguments<Context>, topic = topicArguments?.threadData
-    let cachedUser = peerView.cachedData as? CachedUserData, cachedGroup = peerView.cachedData as? CachedGroupData
-    let cachedChannel = peerView.cachedData as? CachedChannelData
+    let cachedUser = cachedData as? CachedUserData, cachedGroup = cachedData as? CachedGroupData
+    let cachedChannel = cachedData as? CachedChannelData
     let access = peer?.groupAccess, bot = user?.botInfo
     let other = peer.map { $0.id != context.peerId } ?? false
-    let serverNow = context.timestamp, chatMute = (peerView.notificationSettings as? TelegramPeerNotificationSettings)?.muteState
-    let baseMuted = peerView.notificationSettings.map { PeerMuteRules.isMuted($0, byDefault: mutedByDefault, serverNow: serverNow) }
+    let serverNow = context.timestamp, chatMute = (notificationSettings as? TelegramPeerNotificationSettings)?.muteState
+    let baseMuted = notificationSettings.map { PeerMuteRules.isMuted($0, byDefault: mutedByDefault, serverNow: serverNow) }
     let translationHidden = cachedUser?.flags.contains(.translationHidden)
         ?? cachedGroup?.flags.contains(.translationHidden) ?? cachedChannel?.flags.contains(.translationHidden) ?? false
     let walletPlatform: Bool = { if #available(macOS 10.15, *) { return true }; return false }()
-    let address = peer?.addressName, peerId = peerView.peerId
+    let address = peer?.addressName
     let directory = usesProfileLayout && LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
-    let contactMenu = directory && other && bot == nil && peerView.peerIsContact && peerView.peerId == user?.id
+    let contactMenu = directory && other && bot == nil && isContact && peerId == user?.id
     let chatMenu = directory && threadId == nil && (group != nil || channel?.isMonoForum == false)
-    let canExport = (contactMenu || chatMenu) && HiddenChatsContext.context(for: context.account).current.allowsActivity(from: peerView.peerId) && peer.map { chatExportIsRestricted(peer: $0, cachedData: peerView.cachedData) } == false
+    let canExport = (contactMenu || chatMenu) && HiddenChatsContext.context(for: context.account).current.allowsActivity(from: peerId) && peer.map { chatExportIsRestricted(peer: $0, cachedData: cachedData) } == false
     let facts: LoomRecord = [
         "editStories": .bool(channel?.adminRights?.rights.contains(.canEditStories) == true), "direct": .bool(access?.canManageDirect == true),
         "revenue": .bool(cachedChannel?.flags.contains(.canViewRevenue) == true || cachedChannel?.flags.contains(.canViewStarsRevenue) == true),
@@ -76,10 +76,10 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "channel": .bool(channel != nil), "supergroup": .bool(peer?.isSupergroup == true),
         "gigagroup": .bool(channel?.flags.contains(.isGigagroup) == true), "broadcast": .bool(channel?.isChannel == true),
         "muted": baseMuted.map(Value.bool) ?? .null, "topicMuted": topic.map { .bool(PeerMuteRules.isMuted(topic: $0.notificationSettings.muteState, chat: chatMute, byDefault: mutedByDefault, serverNow: serverNow)) } ?? .null,
-        "thread": .bool(threadId != nil), "selfView": .bool(peerView.peerId == context.peerId),
-        "secretView": .bool(peerView.peerId.namespace == Namespaces.Peer.SecretChat),
+        "thread": .bool(threadId != nil), "selfView": .bool(peerId == context.peerId),
+        "secretView": .bool(peerId.namespace == Namespaces.Peer.SecretChat),
         "translationHidden": .bool(translationHidden), "translateChats": .bool(context.sharedContext.baseSettings.translateChats),
-        "secret": .bool(peerView.peers[peerView.peerId] is TelegramSecretChat),
+        "secret": .bool(isSecret),
         "user": .bool(user != nil), "cached": .bool(cachedUser != nil), "bot": .bool(user?.isBot == true),
         "blocked": cachedUser.map { .bool($0.isBlocked) } ?? .null, "cachedBot": .bool(cachedUser?.botInfo != nil), "editableBot": .bool(bot?.flags.contains(.canEdit) == true),
         "verificationBot": .bool(user?.id == verifyCodePeerId),
@@ -90,13 +90,13 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "video": .bool(cachedUser?.videoCallsAvailable == true),
         "videoEnabled": .bool(user != nil && VideoCallsConfiguration(appConfiguration: context.appConfiguration).videoCallsSupport != .disabled),
         "report": .bool(user.map { peerInfoUserReportTarget($0, accountPeerId: context.peerId) != nil } ?? (access?.canReport == true)),
-        "paidMessages": .bool(cachedUser?.sendPaidMessageStars != nil), "contact": .bool(peerView.peerIsContact),
+        "paidMessages": .bool(cachedUser?.sendPaidMessageStars != nil), "contact": .bool(isContact),
         "phone": .bool(user?.phone != nil), "deleted": .bool(user?.isDeleted == true),
         "giftsDisallowed": .bool(cachedUser?.disallowedGifts == .All), "myCopyProtected": .bool(cachedUser?.flags.contains(.myCopyProtectionEnabled) == true),
         "walletPlatform": .bool(walletPlatform),
         "hasWallet": .bool(hasWallet),
         "walletEnabled": .bool(user != nil && context.appConfiguration.getBoolValue("wallet_available", orElse: false)),
-        "cloud": .bool(peerView.peerId.namespace == Namespaces.Peer.CloudUser),
+        "cloud": .bool(peerId.namespace == Namespaces.Peer.CloudUser),
         "support": .bool(user?.flags.contains(.isSupport) == true), "public": .bool(address.map { !$0.isEmpty } ?? false),
         "addMembers": .bool(access?.canAddMembers == true), "changeInfo": .bool(access?.canEditGroupInfo == true),
         "voiceChat": .bool(access?.canMakeVoiceChat == true), "creator": .bool(access?.isCreator == true),
