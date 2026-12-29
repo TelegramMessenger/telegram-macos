@@ -22,6 +22,7 @@ import SwiftSignalKit
 import TelegramApi
 @testable import TelegramCore
 import TelegramTheme
+import TelegramUtils
 import XCTest
 @testable import TelegramEngineBackend
 
@@ -351,6 +352,8 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertTrue(OpenedScreen.opened.first?.account === context)
         XCTAssertTrue(share.possibilityPerformTo(person()))
         XCTAssertFalse(share.possibilityPerformTo(person(bot: true)))
+        XCTAssertFalse(share.possibilityPerformTo(wiringUser(context.peerId, "Me")), "Saved Messages")
+        XCTAssertFalse(share.possibilityPerformTo(wiringUser(repliesPeerId, "Replies")))
         XCTAssertEqual(replies, [])
         _ = share.perform(to: [friend], threadId: nil).start()
         waitUntil("The chosen chat is asked for") { server.pending.with { $0.map(\.payload) } == [Api.functions.messages.setHistoryTTL(peer: .inputPeerUser(.init(userId: 42, accessHash: 1)), period: 86400).1.makeData()] }

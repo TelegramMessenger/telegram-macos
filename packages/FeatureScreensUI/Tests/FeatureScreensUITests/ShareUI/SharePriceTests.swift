@@ -47,6 +47,49 @@ final class SharePriceTests: OfflinePageTestCase {
         return answer
     }
 
+    private func offersSavedMessages(_ share: ShareObject, focused: Bool) throws -> Bool {
+        let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
+        let request = try XCTUnwrap(LoomReadRequest(.shareItems, ["", .bool(focused), 0, "", "", false, false]))
+        var offered: Bool?
+        let stop = try XCTUnwrap(host.observe(request, LoomCall { _, _ in }, backend) { update in
+            guard case let .record(fields) = update.value, case let .list(rows)? = fields["rows"] else { return }
+            offered = rows.contains { if case let .record(row) = $0 { return row["isSelf"] == .bool(true) } else { return false } }
+        })
+        defer { stop(); host.close() }
+        try wait { offered != nil }
+        return offered == true
+    }
+
+    func testEveryKindOfChooserAsksBeforeOfferingSavedMessages() throws {
+        let me = testUser(1)
+        try open { $0.updatePeersInternal([me], update: { _, updated in updated }) }
+        let message = Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: me.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "m", attributes: [], media: [], peers: SimpleDictionary([me.id: me]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let story = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let nobody: ([EnginePeer.Id]) -> Signal<Never, NoError> = { _ in .complete() }
+        let chat: (EnginePeer.Id, Int64?) -> Signal<Never, NoError> = { _, _ in .complete() }
+        let cases: [(name: String, share: ShareObject, offered: Bool)] = [
+            ("forward", ForwardMessagesObject(context, messages: [message]), true),
+            ("one message", ShareMessageObject(context, message), true),
+            ("contact", ShareContactObject(context, user: me), true),
+            ("story", ShareStoryObject(context, media: story, hasLink: true, storyId: EngineStoryId(peerId: me.id, id: 1), additionTopItems: nil, repostAction: {}), true),
+            ("picture", ShareImageObject(context, png: nil, caption: "", preview: nil, selected: nil), true),
+            ("link", ShareLinkObject(context, link: "https://example.com"), true),
+            ("reply elsewhere", ReplyForwardMessageObject(context, message: message, subject: EngineMessageReplySubject(messageId: message.id, quote: nil, innerSubject: nil)), true),
+            ("chosen chats", ShareCallbackObject(context, callback: nobody), true),
+            ("chosen chats without it", ShareCallbackObject(context, excludePeerIds: [me.id], callback: nobody), false),
+            ("members of a list", SelectCallbackObject(context, defaultSelectedIds: [], additionTopItems: nil, limit: nil, limitReachedText: "", callback: nobody), true),
+            ("any chat for a bot", ShareCallbackPeerTypesObject(context, peerTypes: [], callback: nobody), true),
+            ("a person for a bot", ShareCallbackPeerTypesObject(context, peerTypes: .users, callback: nobody), true),
+            ("a group for a bot", ShareCallbackPeerTypesObject(context, peerTypes: .groups, callback: nobody), false),
+            ("a chat of users", SharefilterCallbackObject(context, limits: ["users"], callback: chat), true),
+            ("a chat of channels", SharefilterCallbackObject(context, limits: ["channels"], callback: chat), false),
+        ]
+        for item in cases {
+            XCTAssertEqual(try offersSavedMessages(item.share, focused: false), item.offered, "chat list: \(item.name)")
+            XCTAssertEqual(try offersSavedMessages(item.share, focused: true), item.offered, "recent: \(item.name)")
+        }
+    }
+
     private func localMessages(in peerId: EnginePeer.Id) throws -> [Message] {
         let local = Namespaces.Message.Local
         var items: [Message]?
