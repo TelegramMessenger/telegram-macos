@@ -84,52 +84,26 @@ extension ChatTextSpans {
 
     static let preFace = MessageTextEntityType.Custom(type: -0x707265)
 
-    static func separatingBlocks(_ entities: [MessageTextEntity]) -> [MessageTextEntity] {
-        let blocks = entities.enumerated().filter { isBlock($0.element.type) && $0.element.range.lowerBound >= 0 && !$0.element.range.isEmpty }
-        let ordered = blocks.sorted { $0.element.range.lowerBound < $1.element.range.lowerBound }
-        guard zip(ordered, ordered.dropFirst()).contains(where: { $1.element.range.lowerBound < $0.element.range.upperBound }),
-              let lower = ordered.first?.element.range.lowerBound, let upper = blocks.map(\.element.range.upperBound).max() else { return entities }
-        var owners = [Int?](repeating: nil, count: upper - lower)
-        let applied = blocks.sorted { first, second in
-            first.element.range.lowerBound != second.element.range.lowerBound ? first.element.range.lowerBound > second.element.range.lowerBound : first.offset < second.offset
+    static func separatingBlocks(_ entities: [MessageTextEntity], length: Int) -> [MessageTextEntity] {
+        guard entities.lazy.filter({ isBlock($0.type) && !$0.range.isEmpty }).prefix(2).count == 2 else { return entities }
+        let input = entities.flatMap { item -> [Int64] in
+            let kind: Int64
+            switch item.type { case .BlockQuote: kind = 1; case .Pre: kind = 2; default: kind = 0 }
+            return [Int64(item.range.lowerBound), Int64(item.range.upperBound), kind]
         }
-        for (index, entity) in applied {
-            for position in entity.range { owners[position - lower] = index }
+        var output = [Int64](repeating: 0, count: 1 + 6 * entities.count)
+        guard telegram_separate_block_entities(UInt64(length), input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else { return entities }
+        return (0 ..< Int(output[0])).map { i in
+            let at = 1 + i * 3, source = output[at + 2]
+            return MessageTextEntity(range: Int(output[at]) ..< Int(output[at + 1]), type: source < 0 ? preFace : entities[Int(source)].type)
         }
-        var result = entities.filter { !isBlock($0.type) }
-        for (index, entity) in blocks {
-            guard case .Pre = entity.type else { continue }
-            var position = entity.range.lowerBound
-            while position < entity.range.upperBound {
-                guard owners[position - lower] != index else {
-                    position += 1
-                    continue
-                }
-                var end = position + 1
-                while end < entity.range.upperBound, owners[end - lower] != index { end += 1 }
-                result.append(MessageTextEntity(range: position ..< end, type: preFace))
-                position = end
-            }
-        }
-        var start = 0
-        while start < owners.count {
-            guard let owner = owners[start] else {
-                start += 1
-                continue
-            }
-            var end = start + 1
-            while end < owners.count, owners[end] == owner { end += 1 }
-            result.append(MessageTextEntity(range: lower + start ..< lower + end, type: entities[owner].type))
-            start = end
-        }
-        return result
     }
 
     static func quoting(_ text: String, entities original: [MessageTextEntity], blocks: Blocks?)
         -> (string: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: PlatformColor)])? {
         let source = text as NSString
         let length = source.length
-        let entities = separatingBlocks(original.map { isBlock($0.type) ? MessageTextEntity(range: $0.range.clamped(to: 0 ..< length), type: $0.type) : $0 })
+        let entities = separatingBlocks(original.map { isBlock($0.type) ? MessageTextEntity(range: $0.range.clamped(to: 0 ..< length), type: $0.type) : $0 }, length: length)
         var quotes: [(range: NSRange, language: String?, isPre: Bool)] = []
         for entity in concatMessageAttributes(entities) where isBlock(entity.type) {
             let lower = min(max(0, entity.range.lowerBound), length)
