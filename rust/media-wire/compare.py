@@ -290,8 +290,14 @@ def packed(cases):
     return b"".join(struct.pack(">II", kind, len(data)) + data for kind, data in cases)
 
 
-def run(program, data, *arguments):
-    return subprocess.run([program, *arguments], input=data, capture_output=True, check=True).stdout.decode().splitlines()
+def run(program, data, count, *arguments):
+    output = subprocess.run([program, *arguments], input=data, capture_output=True, check=True).stdout.decode()
+    if not output.endswith("\n"):
+        raise SystemExit(f"{program}: missing final newline in replies")
+    replies = output.splitlines()
+    if len(replies) != count:
+        raise SystemExit(f"{program}: expected {count} replies, got {len(replies)}")
+    return replies
 
 
 def main():
@@ -301,6 +307,8 @@ def main():
     parser.add_argument("--bench", action="store_true")
     parser.add_argument("--record", type=Path)
     options = parser.parse_args()
+    if options.cases <= 0:
+        parser.error("--cases must be positive")
     sys.stdout.reconfigure(line_buffering=True)
     with TemporaryDirectory() as folder:
         source, swift = Path(folder, "main.swift"), str(Path(folder, "swift"))
@@ -313,7 +321,7 @@ def main():
         for seed in options.seeds:
             cases = list(requests(seed, options.cases)) + list(large())
             data = packed(cases)
-            expected, actual = run(swift, data), run(rust, data)
+            expected, actual = run(swift, data, len(cases)), run(rust, data, len(cases))
             different = [i for i, (a, b) in enumerate(zip(expected, actual)) if a != b]
             accepted = sum(line != "-" for line in expected)
             kinds = len({line.split()[0] for line in expected} - {"-"})
@@ -325,7 +333,7 @@ def main():
         for seed in options.seeds:
             lines = list(values(seed, options.cases))
             data = ("\n".join(lines) + "\n").encode()
-            expected, actual = run(swift, data, "write"), run(rust, data, "write")
+            expected, actual = run(swift, data, len(lines), "write"), run(rust, data, len(lines), "write")
             different = [i for i, (a, b) in enumerate(zip(expected, actual)) if a != b]
             print(f"seed {seed}: {len(lines)} commands written, {len(different)} differences in the bytes, "
                   f"answers {len(expected)} and {len(actual)}")
@@ -336,15 +344,14 @@ def main():
             chosen, seen = [], {}
             for kind, data in requests(7, 20000):
                 chosen.append((kind, data))
-            answers = run(swift, packed(chosen))
+            answers = run(swift, packed(chosen), len(chosen))
             lines = []
             for (kind, data), answer in zip(chosen, answers):
                 key = (kind, answer.split()[0])
                 if seen.get(key, 0) < 3 and len(data) < 200:
                     seen[key] = seen.get(key, 0) + 1
                     lines.append(f"{kind}|{data.hex()}|{answer}")
-            options.record.write_text("\n".join(lines) + "\n")
-            print(f"recorded {len(lines)} Swift answers")
+            recording = lines
         if options.bench:
             top = struct.pack(">qq", 1, 0)
             table = [
@@ -357,15 +364,18 @@ def main():
                 ("read, claims 4 billion frames", (3, struct.pack(">qI", 1, 0xFFFFFFFF)), 200000),
             ]
             for label, case, turns in table:
-                medians = [statistics.median(float(run(program, packed([case]), "bench", str(turns))[0]) for _ in range(15))
+                medians = [statistics.median(float(run(program, packed([case]), 1, "bench", str(turns))[0]) for _ in range(15))
                            for program in (swift, rust)]
                 print(f"| {label} | {medians[0]:.1f} ns | {medians[1]:.1f} ns |")
             for label, case, turns in table[:-1]:
                 if len(case[1]) > 1 << 20:
                     turns = 200
-                medians = [statistics.median(float(run(program, packed([case]), "rewrite", str(turns))[0]) for _ in range(15))
+                medians = [statistics.median(float(run(program, packed([case]), 1, "rewrite", str(turns))[0]) for _ in range(15))
                            for program in (swift, rust)]
                 print(f"| written: {label} | {medians[0]:.1f} ns | {medians[1]:.1f} ns |")
+        if options.record:
+            options.record.write_text("\n".join(recording) + "\n")
+            print(f"recorded {len(recording)} Swift answers")
         raise SystemExit(1 if failed else 0)
 
 
