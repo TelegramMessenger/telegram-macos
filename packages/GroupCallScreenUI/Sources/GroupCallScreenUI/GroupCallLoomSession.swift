@@ -12,7 +12,6 @@ import Strings
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 
 import SwiftSignalKit
 import FoundationUtils; import Colors
@@ -151,7 +150,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     deinit { stop() }
 
-    override func ban(_ peer: PeerId, _ member: PeerId) -> Signal<Void, RemovePeerMemberError> {
+    override func ban(_ peer: EnginePeer.Id, _ member: EnginePeer.Id) -> Signal<Void, RemovePeerMemberError> {
         data.peerMemberContextsManager.updateMemberBannedRights(peerId: peer, memberId: member, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0))
     }
 
@@ -345,7 +344,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         }))
     }
 
-    func shareLink(_ link: String, peerIds: Set<PeerId>) {
+    func shareLink(_ link: String, peerIds: Set<EnginePeer.Id>) {
         guard !isStopped, let window = resolvedWindow(), !GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock(data.call.sharedContext.lockState, window) else { return }
         LoomScreens.present("share.modal", context: data.call.accountContext, state: ["link": .string(link)], native: ["presentation": darkAppearance, "defaultSelectedIds": peerIds], window: window)
     }
@@ -572,19 +571,19 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         })
     }
 
-    func showPeerMenu(_ peerId: PeerId, rows: Value) {
+    func showPeerMenu(_ peerId: EnginePeer.Id, rows: Value) {
         guard let peer = facts?.peer(peerId),
               let view = originView,
               let event = view.menuInput ?? Platform.current.input.currentEvent else { return }
         let context = data.call.accountContext
-        let items = LoomMenuHost.items(rows, custom: { _ in (AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, EnginePeer(peer)) ?? nil).map { [$0] } ?? [] }) { [weak self] id in
+        let items = LoomMenuHost.items(rows, custom: { _ in (AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil).map { [$0] } ?? [] }) { [weak self] id in
             self?.handle("peerMenuPicked", [id, .string("\(peerId.toInt64())")])
         }
         guard !items.isEmpty else { return }
         LoomMenuHost.present(items, event: event, for: view, presentation: darkAppearance.colors)
     }
 
-    func openPeerInfo(_ peerId: PeerId) {
+    func openPeerInfo(_ peerId: EnginePeer.Id) {
         guard let window = resolvedWindow(), !GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock(data.call.sharedContext.lockState, window) else { return }
         let accountContext = data.call.accountContext
         guard !accountContext.isExternal || (AppActions.perform(.groupCallIsExternalChatOpen, accountContext) ?? false) else { return }
