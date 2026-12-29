@@ -146,7 +146,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
             default: member = event.peers[event.event.peerId].map(EnginePeer.init); participant = nil
             }
             guard let member, String(member.id.toInt64()) == id else { return [] }
-            return AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, EnginePeer(member), participant)) ?? []
+            return AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, member, participant)) ?? []
         }) { call.send("menuPicked", [$0]) }
         call.ownerScreen?.loomView?.showMenu(items)
     }
