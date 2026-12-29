@@ -6,7 +6,7 @@ import XCTest
 final class ChatListLoomSelectionMacTests: XCTestCase {
     func testUploadProgressKeepsItsLayerAndItsAnimation() throws {
         TestTheme.scaledOnce
-        let peer = ChatListLoomBench.sampleUsers(1)[0], list = try KeyboardList(selected: 1, height: 280), view = list.view
+        let peer = EnginePeer(ChatListLoomBench.sampleUsers(1)[0]), list = try KeyboardList(selected: 1, height: 280), view = list.view
         list.show(.uploadingFile(progress: 1), of: peer)
         let id = "chatlist-activity:chat-1", first = try XCTUnwrap(view.element(id: id))
         func pieces(_ layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap(pieces) }
