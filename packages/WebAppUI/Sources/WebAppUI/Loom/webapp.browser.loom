@@ -189,11 +189,17 @@ on moreMenu(menu) {
     }
 }
 
+on confirmCloseAll() { ui.publish(["hideAll"]) }
+
 on browserMenuPicked(id) {
     if id == "browser.close" {
         emit("requestClose", menuTab, true)
     } else if id == "browser.closeAll" {
-        ui.publish(["hideAll"])
+        if any(data.tabs, tab => tab.needConfirmation) {
+            ui.confirm("confirmCloseAll", nil, l10n("Webpage.Confirm.Close"), l10n("Webpage.Confirm.Ok"))
+        } else {
+            emit("confirmCloseAll")
+        }
     } else if startsWith(str(id), "browser.app:") {
         ui.publish(["openApp", substring(str(id), 12)])
     } else {
