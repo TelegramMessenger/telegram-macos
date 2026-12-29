@@ -37,13 +37,44 @@ final class SharePriceTests: OfflinePageTestCase {
 
     private lazy var backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
 
-    private func submit(_ share: ShareObject, to peers: [PeerId], threads: [PeerId: Int64] = [:], comment: String = "", mode: String = "send") throws -> Value? {
-        let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
+    private func submit(_ share: ShareObject, to peers: [PeerId], threads: [PeerId: Int64] = [:], comment: String = "", mode: String = "send", onResult: ((SharePickerResult) -> Void)? = nil) throws -> Value? {
+        let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: onResult, forwardJourney: nil, shareJourney: nil)
         var answer: Value?
         let threadValues = Dictionary(uniqueKeysWithValues: threads.map { (String($0.key.toInt64()), Value.string(String($0.value))) })
         XCTAssertTrue(host.perform(try XCTUnwrap(LoomActionRequest(.shareSubmit, ["done", .list(peers.map { .string(String($0.toInt64())) }), .record(threadValues), .string(comment), .list([]), .string(mode), 0, "sendButton"])), LoomCall { answer = $1.first }, backend))
         try wait { answer != nil }
+        host.close()
         return answer
+    }
+
+    private func localMessages(in peerId: PeerId) throws -> [Message] {
+        let local = Namespaces.Message.Local
+        var items: [Message]?
+        _ = (context.account.postbox.transaction { $0.getMessages(peerId: peerId, namespace: local, from: .lowerBound(peerId: peerId, namespace: local), includeFrom: true, to: .upperBound(peerId: peerId, namespace: local), limit: 20) } |> deliverOnMainQueue).start(next: { items = $0 })
+        try wait { items != nil }
+        return items ?? []
+    }
+
+    func testForwardReportsIncompleteWhenAChatDropsTheComment() throws {
+        let alice = testUser(2, accessHash: .personal(1)), bob = testUser(3, accessHash: .personal(1))
+        let noText = testChannel(13, accessHash: .personal(1), broadcast: false, banned: [.banSendText])
+        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        var source: Message?
+        try open { tx in
+            tx.updatePeersInternal([testUser(1), alice, bob, noText], update: { _, u in u })
+            _ = tx.addMessages([StoreMessage(id: MessageId(peerId: alice.id, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: alice.id, text: "", attributes: [], media: [photo])], location: .UpperHistoryBlock)
+            source = tx.getMessage(MessageId(peerId: alice.id, namespace: Namespaces.Message.Cloud, id: 1))
+        }
+        let share = ForwardMessagesObject(context, messages: [try XCTUnwrap(source)])
+        XCTAssertTrue(share.possibilityPerformTo(noText) && share.possibilityPerformTo(alice))
+        var results: [SharePickerResult] = []
+        XCTAssertEqual(try submit(share, to: [noText.id, alice.id], comment: "Friday", mode: "normal", onResult: { results.append($0) }), ["status": "incomplete", "toast": ""])
+        XCTAssertEqual(try localMessages(in: noText.id).map(\.text), [""])
+        XCTAssertEqual(try localMessages(in: alice.id).map(\.text), ["Friday", ""])
+        XCTAssertEqual(try submit(share, to: [noText.id], comment: "Friday", mode: "silent", onResult: { results.append($0) }), ["status": "incomplete", "toast": ""])
+        XCTAssertEqual(try submit(share, to: [noText.id, bob.id], comment: "", mode: "normal", onResult: { results.append($0) }), ["status": "done", "toast": .string(share.successText)])
+        XCTAssertEqual(try submit(share, to: [alice.id, bob.id], comment: "Friday", mode: "normal", onResult: { results.append($0) }), ["status": "done", "toast": .string(share.successText)])
+        XCTAssertEqual(results, [.partiallyAccepted, .partiallyAccepted, .accepted, .accepted])
     }
 
     func testTheShareListShowsThePriceThatSendingTakesAndTheOrderOfTopics() throws {
@@ -115,8 +146,7 @@ final class SharePriceTests: OfflinePageTestCase {
         func forward(_ comment: String = "comment", to chat: PeerId, _ thread: Int64?) throws -> (answer: Value?, sent: [String]) {
             chosen = []
             let answer = try submit(share, to: [chat], threads: thread.map { [chat: $0] } ?? [:], comment: comment, mode: "normal")
-            let local = Namespaces.Message.Local, first = MessageIndex.lowerBound(peerId: chat, namespace: local), last = MessageIndex.upperBound(peerId: chat, namespace: local)
-            return try (answer, chats.value(postbox.transaction { $0.getMessages(peerId: chat, namespace: local, from: first, includeFrom: true, to: last, limit: 10).filter { $0.threadId == thread }.map { $0.forwardInfo == nil ? $0.text : "named" } }))
+            return try (answer, localMessages(in: chat).filter { $0.threadId == thread }.map { $0.forwardInfo == nil ? $0.text : "named" })
         }
 
         let reply = EngineMessageReplySubject(messageId: chats.open.id, quote: nil, innerSubject: nil), friend = chats.locked.id.peerId

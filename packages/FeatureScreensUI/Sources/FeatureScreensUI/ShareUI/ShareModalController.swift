@@ -311,18 +311,17 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         if let reply = share as? ReplyForwardMessageObject, let peerId = peerIds.first {
             return reply.openReply(to: peerId, threadId: threadId, origin: analyticsContext) |> map { $0 ? .done : .restricted } |> castError(String.self)
         }
-        if let forward = share as? ForwardMessagesObject, peerIds.count == 1, let peerId = peerIds.first, !forward.sendsDirectly {
-            let restricted = analyticsContext.restricting(peerId: peerId), journey = analyticsForwardJourney
-            return restricted.withPresentation {
-                let ended = journey?.beginSubmission(topic: threadId != nil, activation: activation)
-                let outcome = restricted.preservingPresentation(forward.performObserved(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars))
+        if let forward = share as? ForwardMessagesObject {
+            return analyticsContext.withPresentation {
+                let ended = analyticsForwardJourney?.beginSubmission(topic: threadId != nil, activation: activation)
+                let outcome = analyticsContext.preservingPresentation(forward.performObserved(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars))
                     |> mapToSignal { [weak self] result -> Signal<PerformOutcome, String> in
                         guard let self, !self.pickerClosed else { return .complete() }
-                        return restricted.withPresentation {
-                            guard let (jr, pr, ok) = Self.forwardResultMap[result] else { journey?.blocked(.pollRestriction); return .complete() }
-                            journey?.complete(jr); self.deliveryResult = pr; return .single(ok ? .done : .incomplete)
+                        return analyticsContext.withPresentation {
+                            guard let (jr, pr, ok) = Self.forwardResultMap[result] else { self.analyticsForwardJourney?.blocked(.pollRestriction); return .complete() }
+                            self.analyticsForwardJourney?.complete(jr); self.deliveryResult = pr; return .single(ok ? .done : .incomplete)
                         }
-                    } |> mapError { journey?.operationFailed(); return $0 } |> afterDisposed { ended?() }
+                    } |> mapError { [weak self] in self?.analyticsForwardJourney?.operationFailed(); return $0 } |> afterDisposed { ended?() }
                 return shareFirstResult(outcome, or: .restricted)
             }
         }

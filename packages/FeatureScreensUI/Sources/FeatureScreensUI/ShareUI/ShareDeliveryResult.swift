@@ -7,16 +7,16 @@ import TelegramCore
 
 public enum SharePickerResult: String, Hashable {
     case draftPrepared, destinationReady, sourceUnavailable, targetUnavailable, accepted, partiallyAccepted, rejected, unknown, cancelled, dispatched
+    private static let statusMap: [ShareDeliveryStatus: SharePickerResult] = [.accepted: .accepted, .partial: .partiallyAccepted, .rejected: .rejected]
     init(deliveries: [ShareRecipientDelivery]) {
         let statuses = deliveries.map(\.status)
-        if statuses.isEmpty || statuses.contains(.notAttempted) { self = .unknown; return }
-        switch aggregateDeliveryStatus(statuses) {
-        case .accepted: self = .accepted
-        case .partial: self = .partiallyAccepted
-        case .rejected: self = .rejected
-        case .unknown, .notAttempted: self = .unknown
-        }
+        self = statuses.isEmpty || statuses.contains(.notAttempted) ? .unknown : (Self.statusMap[aggregateDeliveryStatus(statuses)] ?? .unknown)
     }
+}
+
+func shareUnique<T: Hashable>(_ items: [T]) -> [T] {
+    var seen = Set<T>()
+    return items.filter { seen.insert($0).inserted }
 }
 
 enum ShareDeliveryStatus: Equatable { case accepted, partial, rejected, unknown, notAttempted }
@@ -60,8 +60,7 @@ enum ShareMessageDeliveryState {
 struct ShareMessageDeliveryOutcome { let id: MessageId, failed: Bool, failureReason: PendingMessageFailureReason? }
 
 func shareAwaitMessageDelivery(ids: [MessageId], status: @escaping (MessageId) -> Signal<ShareMessageDeliveryState, NoError>) -> Signal<[ShareMessageDeliveryOutcome], NoError> {
-    var seen = Set<MessageId>()
-    let uniqueIds = ids.filter { seen.insert($0).inserted }
+    let uniqueIds = shareUnique(ids)
     guard !uniqueIds.isEmpty else { return .single([]) }
     let outcomes = uniqueIds.map { id in
         status(id) |> mapToSignal { state -> Signal<ShareMessageDeliveryOutcome, NoError> in
@@ -104,8 +103,7 @@ func shareObserveDelivery(_ deliveries: [ShareRecipientDelivery], context: any A
 
 func shareRefusal(_ outcomes: [ShareMessageDeliveryOutcome], visible: (PeerId) -> Bool) -> (peerIds: [PeerId], reason: PendingMessageFailureReason?) {
     let failed = outcomes.filter { visible($0.id.peerId) }
-    var seen = Set<PeerId>()
-    let peerIds = failed.map(\.id.peerId).filter { seen.insert($0).inserted }
+    let peerIds = shareUnique(failed.map(\.id.peerId))
     let reason = failed.first?.failureReason
     return (peerIds, failed.allSatisfy { $0.failureReason == reason } ? reason : nil)
 }
