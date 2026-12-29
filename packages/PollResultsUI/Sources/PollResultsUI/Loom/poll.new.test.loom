@@ -642,6 +642,21 @@ test "a quiz without a right answer scrolls back to its answers" {
     expectCall("messages.rewritePoll", count: 0)
 }
 
+test "the submitted option stays fixed until Telegram replies" {
+    scenario("addOption")
+    handle("fieldInput", args: ["opt_3", "Sunday", []])
+    handle("primary")
+    handle("fieldInput", args: ["opt_3", "Monday", []])
+    expect(options[0].text == "Sunday")
+    handle("openAttach", args: ["opt_3"])
+    expectCall("ui.menu", count: 0)
+    handle("optionRefused")
+    handle("fieldInput", args: ["opt_3", "Monday", []])
+    expect(options[0].text == "Monday")
+    handle("primary")
+    expectCall("messages.addPollOption", count: 2)
+}
+
 test "a new answer is sent once, the window waits, and a refusal gives the answer back" {
     scenario("addOption")
     handle("fieldInput", args: ["opt_3", "Sunday", []])
