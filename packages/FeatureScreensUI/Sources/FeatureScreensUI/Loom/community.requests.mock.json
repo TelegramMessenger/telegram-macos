@@ -51,6 +51,18 @@
   }
  },
  "scenarios": {
+  "refused": {
+   "libraries": {
+    "peers.reviewCommunityRequest": {
+     "delayMs": 100,
+     "error": "adminRequired"
+    },
+    "peers.reviewAllCommunityRequests": {
+     "delayMs": 100,
+     "error": "peersTooMuch"
+    }
+   }
+  },
   "approval": {
    "state": {
     "data": {

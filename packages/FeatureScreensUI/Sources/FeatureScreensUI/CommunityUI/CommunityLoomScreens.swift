@@ -106,14 +106,6 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
         case let .pickCommunityPhoto(_, event): step = { [weak self] in self?.pickPhoto(event, call) }
         case .cancelCommunityPhoto: step = { [upload, key] in upload.task.set(nil); Self.finish(upload, key) }
         case .moreCommunityRequests: step = { [weak self] in self?.requests?.loadMore() }
-        case let .reviewAllCommunityRequests(_, approve): step = { [weak self] in self?.requests?.updateAll(action: approve ? .approve : .deny) }
-        case let .reviewCommunityRequest(_, peer, approve):
-            guard let target = backend.peerId(peer), let requests else { return true }
-            step = { backend.whenVisible(target) {
-                _ = (requests.state |> take(1) |> deliverOnMainQueue).startStandalone(next: { state in
-                    if state.hasLoadedOnce, let request = state.requests.first(where: { $0.peerId == target }) { requests.update(request, action: approve ? .approve : .deny) }
-                })
-            } }
         default: return false
         }
         backend.whenVisible(id, step)
@@ -122,6 +114,9 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         let peers = context.engine.peers, id = id, step: () -> Void
+        let review = { [context] (request: Signal<Never, CommunityPeerRequestApprovalError>) in
+            backend.complete(call, request |> afterCompleted { context.account.viewTracker.forceUpdateCachedPeerData(peerId: id) }, error: { String(describing: $0) })
+        }
         switch write.fields {
         case let .setCommunityCollapsed(_, collapsed): step = { backend.complete(call, peers.toggleCommunityCollapsedInDialogs(communityId: id, collapsed: collapsed)) }
         case let .setCommunityLink(_, peerId, visible):
@@ -146,6 +141,10 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
                     }, completed: { call.reply(["status": "linked"]) }).dispose)
                 }
             }
+        case let .reviewAllCommunityRequests(_, approve): step = { review(peers.toggleAllCommunityPeerLinkRequestApproval(communityId: id, approve: approve)) }
+        case let .reviewCommunityRequest(_, peer, approve):
+            guard let target = backend.peerId(peer) else { call.fail("invalid"); return true }
+            step = { backend.whenVisible(target, otherwise: { call.fail("hidden") }) { review(peers.toggleCommunityPeerLinkRequestApproval(communityId: id, peerId: target, approve: approve)) } }
         case let .saveCommunity(_, title, adminsOnly): step = { [weak self] in self?.save(title, adminsOnly, call) }
         case let .createCommunity(_, title, visible):
             step = { backend.complete(call, peers.createCommunity(title: title, about: nil, peerId: id, visible: visible), value: { .peerKey($0) }, error: { if case .adminRequired = $0 { "adminRequired" } else { "failed" } }) }
