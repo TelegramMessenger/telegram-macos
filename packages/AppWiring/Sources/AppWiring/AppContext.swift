@@ -44,7 +44,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     public let fetchManager: FetchManager
     public let inlinePacksContext: InlineStickersContext
     public let reactions: Reactions
-    public private(set) lazy var loomStore = LoomStorePostbox.makeStore(postbox: account.postbox)
+    public private(set) lazy var loomStore = LoomStorePostbox.makeStore(itemCache: engine.itemCache)
     public private(set) lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
 
     private let chatThemesValue = Promise<[(ChatTheme, TelegramPresentationTheme)]>([])
@@ -63,7 +63,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         diceCache = DiceCache(postbox: postbox, engine: engine)
         dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
         inlinePacksContext = InlineStickersContext(engine: engine)
-        fetchManager = FetchManagerImpl(postbox: postbox, storeManager: DownloadedMediaStoreManagerImpl(engine: engine))
+        fetchManager = FetchManagerImpl(engine: engine, storeManager: DownloadedMediaStoreManagerImpl(engine: engine))
         reactions = Reactions(engine)
         repliesPeerId = engine.account.testingEnvironment ? test_repliesPeerId : prod_repliesPeerId
         super.init(engine: engine, sharedContext: sharedContext, window: window, isSupport: isSupport, isExternal: isExternal, initialData: initialData, walletAvailability: walletAvailability, configurationChanged: configurationChanged)
@@ -135,7 +135,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
 
     open func deferredStartup() {
         Sender.resumeArchives(engine)
-        subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(postbox: account.postbox, basePath: account.basePath))
+        subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(engine: engine, basePath: account.basePath))
         _ = engine.payments.keepStarGiftsUpdated().start()
         _ = engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStandalone()
         _ = engine.peers.requestRecommendedAppsIfNeeded().startStandalone()

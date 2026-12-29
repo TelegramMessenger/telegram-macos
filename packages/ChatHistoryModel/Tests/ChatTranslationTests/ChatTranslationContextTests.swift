@@ -1,9 +1,8 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import Foundation
 import InAppSettings
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import XCTest
 @testable import ChatTranslation
 
@@ -18,20 +17,19 @@ final class ChatTranslationContextTests: XCTestCase {
 
     override func tearDown() {
         offline = nil
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 
-    private func id(_ id: Int32) -> MessageId { MessageId(peerId: OfflineAccount.chatId, namespace: Namespaces.Message.Cloud, id: id) }
+    private func id(_ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: OfflineAccount.chatId, namespace: Namespaces.Message.Cloud, id: id) }
 
     private func open(premium: Bool = true, messages: Int32 = 12, flags: CachedGroupFlags = []) throws {
         let own = TelegramUser(id: OfflineAccount.ownId, accessHash: nil, firstName: "Own", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: premium ? [.isPremium] : [],
                                emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let group = TelegramGroup(id: OfflineAccount.chatId, title: "Hafenrunde", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1)
         let stored = messages == 0 ? [] : (1 ... messages).map { index in
-            StoreMessage(id: id(index), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: index, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil,
-                         authorId: group.id, text: german[Int(index) % german.count], attributes: [], media: [])
+            EngineTestStoreMessage(id: id(index), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: index, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil,
+                                   authorId: group.id, text: german[Int(index) % german.count], attributes: [], media: [])
         }
         offline = try OfflineAccount.open(at: root.path, server: server) { transaction in
             transaction.updatePeersInternal([own, group]) { $1 }
@@ -41,7 +39,7 @@ final class ChatTranslationContextTests: XCTestCase {
         }
     }
 
-    private func context(visibleHistory: Signal<[Message], NoError>? = nil, requestFailed: @escaping (Bool) -> Void = { _ in }) -> ChatLiveTranslateContext {
+    private func context(visibleHistory: Signal<[EngineRawMessage], NoError>? = nil, requestFailed: @escaping (Bool) -> Void = { _ in }) -> ChatLiveTranslateContext {
         let environment = ChatTranslationEnvironment(engine: TelegramEngine(account: offline.account), accountManager: offline.manager, language: .single("en"), currentLanguage: { "en" },
                                                      isAvailable: { [available] in available }, requestFailed: requestFailed)
         return ChatLiveTranslateContext(peerId: OfflineAccount.chatId, environment: environment, visibleHistory: visibleHistory)
@@ -81,9 +79,9 @@ final class ChatTranslationContextTests: XCTestCase {
         try first(context.state |> filter(accepts), what, line: line)
     }
 
-    private func messages(_ ids: ClosedRange<Int32>) throws -> [Message] {
+    private func messages(_ ids: ClosedRange<Int32>) throws -> [EngineRawMessage] {
         let ids = ids.map(id)
-        return try first(offline.account.postbox.transaction { transaction in ids.compactMap(transaction.getMessage) })
+        return try first(TelegramEngine(account: offline.account).withStoredData { data in ids.compactMap(data.message) })
     }
 
     private func settings(_ update: @escaping (BaseApplicationSettings) -> BaseApplicationSettings) throws {
@@ -126,8 +124,8 @@ final class ChatTranslationContextTests: XCTestCase {
         context.translate(visible)
         let loading = try state(context, "loading") { $0.result.count == 3 }
         XCTAssertTrue(loading.result.values.allSatisfy { $0 == .loading(toLang: "en") })
-        let translated = try first(offline.account.postbox.combinedView(keys: [.messages(Set(visible.map(\.id)))]) |> mapToSignal { view -> Signal<[Message], NoError> in
-            let stored = ((view.views.values.first as? MessagesView)?.messages.values).map(Array.init) ?? []
+        let translated = try first(TelegramEngine(account: offline.account).combinedView(keys: [.messages(Set(visible.map(\.id)))]) |> mapToSignal { view -> Signal<[EngineRawMessage], NoError> in
+            let stored = ((view.views.values.first as? EngineRawMessagesView)?.messages.values).map(Array.init) ?? []
             return stored.count == 3 && stored.allSatisfy { $0.attributes.hasTranslationAttribute(toLang: "en", poll: $0.media.first as? TelegramMediaPoll) } ? .single(stored.sorted { $0.id < $1.id }) : .complete()
         }, "stored translation")
         XCTAssertEqual(translated.map { $0.attributes.translationAttribute(toLang: "en")?.text }, ["Message 1", "Message 2", "Message 3"])
@@ -253,7 +251,7 @@ final class ChatTranslationContextTests: XCTestCase {
         try state(context, "switched off") { !$0.canTranslate }
         try settings { $0.with(\.translateChats, true) }
         try state(context, "switched on") { $0.canTranslate }
-        _ = try first(offline.account.postbox.transaction { $0.updatePeerCachedData(peerIds: [OfflineAccount.chatId]) { _, _ in CachedGroupData().withUpdatedFlags([.translationHidden]) } })
+        _ = try first(TelegramEngine(account: offline.account).messages.debugApplySampleUpdates { $0.updatePeerCachedData(peerIds: [OfflineAccount.chatId]) { _, _ in CachedGroupData().withUpdatedFlags([.translationHidden]) } } |> map { _ in () } |> then(.single(())))
         try state(context, "hidden for this chat") { !$0.canTranslate }
     }
 
@@ -281,7 +279,7 @@ final class ChatTranslationContextTests: XCTestCase {
 
     func testAPollIsSentAndShownWithItsOptions() throws {
         let options = ["Segelboot 🙂", "Fähre"].enumerated().map { TelegramMediaPollOption(text: $1, entities: [MessageTextEntity(range: 0 ..< 5, type: .Bold)], opaqueIdentifier: Data([UInt8($0)]), date: nil, addedBy: nil) }
-        let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Welches Boot?", textEntities: [], options: options,
+        let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Welches Boot?", textEntities: [], options: options,
                                      correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 7, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false,
                                      deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
         let (text, entities) = poll.textForTranslation

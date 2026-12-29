@@ -97,7 +97,7 @@ public enum DateSelectorRequest {
 public enum BoostChannelSource: Equatable {
     case basic
     case story
-    case reactions
+    case reactions(Int32)
     case nameColor(Int32)
     case nameIcon(Int32)
     case profileColor(Int32)

@@ -7,7 +7,7 @@ import TelegramCore
 @testable import ChatUI
 
 final class ChatCompactPollSolutionTests: ChatUITestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
 
     private func quizPoll(id: Int64, selected: UInt8?, solution: TelegramMediaPollResults.Solution? = nil, isClosed: Bool = false, deadlineTimeout: Int32? = nil) -> TelegramMediaPoll {
         let options = [("Red", UInt8(0)), ("Green", 1), ("Blue, a longer answer that wraps onto a second line", 2)].map {
@@ -16,7 +16,7 @@ final class ChatCompactPollSolutionTests: ChatUITestCase {
         let voters = zip([0, 1, 2] as [UInt8], [12, 30, 7] as [Int32]).map {
             TelegramMediaPollOptionVoters(selected: selected == $0, opaqueIdentifier: Data([$0]), count: $1, isCorrect: $0 == 1)
         }
-        return TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .anonymous, kind: .quiz(multipleAnswers: false),
+        return TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .anonymous, kind: .quiz(multipleAnswers: false),
                                  text: "Quiz \(id)", textEntities: [], options: options, correctAnswers: [Data([1])],
                                  results: TelegramMediaPollResults(voters: voters, totalVoters: 49, recentVoters: [], solution: solution, hasUnseenVotes: nil, canViewStats: false),
                                  isClosed: isClosed, deadlineTimeout: deadlineTimeout, deadlineDate: nil, pollHash: 0)
@@ -37,7 +37,7 @@ final class ChatCompactPollSolutionTests: ChatUITestCase {
             ChatCompactPollCard.ExplanationSource(spans: ChatTextSpans("Explanation\n\($0.text)", color: text, font: .normal(.text)),
                                                   activity: .init(main: PlatformColor.black, secondary: nil, tertiary: nil), linkIsText: false, webpage: nil)
         } : nil
-        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1, flags: [.Incoming], media: [poll])
+        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1, flags: [.Incoming], media: [poll])
         return .init(poll: poll, message: msg, isIncoming: true, isBubbled: false, grayColor: gray, identifiers: [], isLoading: false, isClosed: poll.isClosed,
                      title: .init(titleOverride ?? poll.text, color: text, font: .medium(.text)), description: description,
                      style: .init(selectText: PlatformColor(0x0000ff), strokeLinks: false, mayItems: true, spoilerColor: PlatformColor(white: 0.5, alpha: 1), spoilerRevealed: false),
@@ -116,15 +116,15 @@ extension ChatHistoryMediaModeTests {
     private struct PollRow {
         let item: ChatCompactCardItem
         let interaction: ChatInteraction
-        let message: Message
+        let message: EngineRawMessage
         let entry: ChatHistoryEntry
     }
 
-    private var pollPeerId: PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)) }
+    private var pollPeerId: EnginePeer.Id { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)) }
 
     private func makeQuiz(solution: TelegramMediaPollResults.Solution? = nil, voted: Bool = true, isQuiz: Bool = true,
-                          deadlineTimeout: Int32? = nil, openAnswers: Bool = false, attached: Media? = nil,
-                          options: [TelegramMediaPollOption]? = nil, recentVoters: [PeerId] = []) -> TelegramMediaPoll {
+                          deadlineTimeout: Int32? = nil, openAnswers: Bool = false, attached: EngineRawMedia? = nil,
+                          options: [TelegramMediaPollOption]? = nil, recentVoters: [EnginePeer.Id] = []) -> TelegramMediaPoll {
         let opts = options ?? ["Red", "Green", "Blue"].enumerated().map {
             TelegramMediaPollOption(text: $0.element, entities: [], opaqueIdentifier: Data([UInt8($0.offset)]), date: nil, addedBy: nil)
         }
@@ -133,20 +133,20 @@ extension ChatHistoryMediaModeTests {
             .init(selected: false, opaqueIdentifier: Data([1]), count: 30, isCorrect: true, recentVoters: recentVoters),
             .init(selected: false, opaqueIdentifier: Data([2]), count: 7, isCorrect: false)
         ] : nil
-        return TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 9_200_001), publicity: recentVoters.isEmpty ? .anonymous : .public,
+        return TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 9_200_001), publicity: recentVoters.isEmpty ? .anonymous : .public,
                                  kind: isQuiz ? .quiz(multipleAnswers: false) : .poll(multipleAnswers: false),
                                  text: "Pick a colour", textEntities: [], options: opts, correctAnswers: isQuiz ? [Data([1])] : nil,
                                  results: TelegramMediaPollResults(voters: voters, totalVoters: voters == nil ? 0 : 49, recentVoters: [], solution: solution, hasUnseenVotes: nil, canViewStats: false),
                                  isClosed: false, deadlineTimeout: deadlineTimeout, deadlineDate: nil, pollHash: 0, openAnswers: openAnswers, attachedMedia: attached)
     }
 
-    private func pollRow(poll: TelegramMediaPoll, text: String = "", attributes: [MessageAttribute] = [], revealed: Bool = false,
-                         bubble: Bool = true, bot: Bool = false, timestamp: Int32 = 1_800_000_000, id: Int32 = 1, flags: MessageFlags = [],
+    private func pollRow(poll: TelegramMediaPoll, text: String = "", attributes: [EngineMessage.Attribute] = [], revealed: Bool = false,
+                         bubble: Bool = true, bot: Bool = false, timestamp: Int32 = 1_800_000_000, id: Int32 = 1, flags: EngineMessage.Flags = [],
                          translate: ChatLiveTranslateContext.State.Result? = nil, quoteRevealed: Set<Int> = [], in context: MediaModeTestContext) throws -> PollRow {
         let plain = user(pollPeerId, name: "Alice")
         let peer = bot ? makeChatTestUser(id: plain.id, firstName: "Quizzer", botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil)) : plain
-        let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: timestamp,
-                                          flags: flags.union(.Incoming), author: peer, text: text, attributes: attributes, media: [poll], peers: SimpleDictionary([peer.id: peer]))
+        let message = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: timestamp,
+                                          flags: flags.union(.Incoming), author: peer, text: text, attributes: attributes, media: [poll], peers: EngineSimpleDictionary([peer.id: peer]))
         let data = ChatHistoryEntryData(nil, MessageEntryAdditionalData(translate: translate, solutionRevealed: revealed, quoteRevealed: quoteRevealed))
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, bubble ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, data)
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
@@ -186,13 +186,13 @@ extension ChatHistoryMediaModeTests {
             let text = "  Answer secret code quote \u{1F600} see https://telegram.org end  "
             func rng(_ part: String) -> Range<Int> { let r = (text as NSString).range(of: part); return r.location ..< NSMaxRange(r) }
             let entities = [
-                MessageTextEntity(range: rng("see"), type: .TextMention(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)))),
+                MessageTextEntity(range: rng("see"), type: .TextMention(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)))),
                 MessageTextEntity(range: rng("secret"), type: .Spoiler), MessageTextEntity(range: rng("code"), type: .Pre(language: nil)),
                 MessageTextEntity(range: rng("quote"), type: .BlockQuote(isCollapsed: false)), MessageTextEntity(range: rng("\u{1F600}"), type: .CustomEmoji(stickerPack: nil, fileId: 5_000_000_001))
             ]
             let poll = makeQuiz(solution: .init(text: text, entities: entities))
 
-            var toggled: [MessageId] = []
+            var toggled: [EngineMessage.Id] = []
             for revealed in [false, true] {
                 let row = try pollRow(poll: poll, revealed: revealed, bubble: revealed, in: context)
                 row.interaction.togglePollSolution = { toggled.append($0) }
@@ -212,7 +212,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(toggled.count, 2)
             XCTAssertFalse(try pollRow(poll: poll, in: context).item.activate("poll:bogus"))
 
-            let mention = TextEntitiesMessageAttribute(entities: [.init(range: 6 ..< 11, type: .TextMention(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))))])
+            let mention = TextEntitiesMessageAttribute(entities: [.init(range: 6 ..< 11, type: .TextMention(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))))])
             let descRow = try pollRow(poll: makeQuiz(), text: "Hello Alice, vote", attributes: [mention], in: context)
             XCTAssertTrue(try XCTUnwrap(descRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)).extras.parts.contains { $0.suffix == "pd" })
             let descSpans = try XCTUnwrap(ChatCompactPollCard.source(descRow.message, entry: descRow.entry, context: context, interaction: descRow.interaction, presentation: theme, isIncoming: true)?.description?.spans)
@@ -319,10 +319,10 @@ extension ChatHistoryMediaModeTests {
             XCTAssertFalse(optCard.openOptionMedia(Data([9]), interaction: optRow.interaction))
 
             func doc(_ id: Int64) -> TelegramMediaFile {
-                makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), resource: LocalFileMediaResource(fileId: id), mimeType: "application/pdf", size: 1000, attributes: [.FileName(fileName: "report.pdf")])
+                makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), resource: LocalFileMediaResource(fileId: id), mimeType: "application/pdf", size: 1000, attributes: [.FileName(fileName: "report.pdf")])
             }
             for protected in [false, true] {
-                let flags: MessageFlags = protected ? .CopyProtected : []
+                let flags: EngineMessage.Flags = protected ? .CopyProtected : []
                 let attRow = try pollRow(poll: makeQuiz(voted: false, isQuiz: false, attached: doc(9_900_001)), flags: flags, in: context)
                 let attParams = try XCTUnwrap(ChatCompactPollCard.source(attRow.message, entry: attRow.entry, context: context, interaction: attRow.interaction, presentation: theme, isIncoming: true)?.attached?.layout?.parameters as? ChatFileLayoutParameters)
                 XCTAssertEqual(attParams.isCopyProtected, protected)
@@ -357,10 +357,10 @@ extension ChatHistoryMediaModeTests {
             let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [todo])), interaction: interaction, presentation: theme))
             for part in ["Trip", "1 of 2 completed", "Book, Done. Pack Spoiler, Not done"] { XCTAssertTrue(item.accessibilityValue?.contains(part) == true, item.accessibilityValue ?? "no value") }
             XCTAssertEqual(item.accessibilityCustomActions?.map(\.name), ["Uncheck: Book", "Check: Pack Spoiler"])
-            let closed = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 7), publicity: .anonymous, kind: .quiz(multipleAnswers: false), text: "Tea?", textEntities: [],
+            let closed = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 7), publicity: .anonymous, kind: .quiz(multipleAnswers: false), text: "Tea?", textEntities: [],
                                            options: [TelegramMediaPollOption(text: "Yes", entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil)], correctAnswers: nil,
                                            results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: true, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
-            for media in [closed, TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: todo.items, completions: [])] as [Media] {
+            for media in [closed, TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: todo.items, completions: [])] as [EngineRawMedia] {
                 let row = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [media])), interaction: interaction, presentation: theme))
                 XCTAssertNil(row.accessibilityCustomActions)
                 XCTAssertEqual(row.accessibilityLabel?.contains("Anonymous Quiz"), media is TelegramMediaPoll)
@@ -372,12 +372,12 @@ extension ChatHistoryMediaModeTests {
         applyMacEnglishStrings()
         defer { applyMacEnglishStrings([:]) }
         try cardContext { _, peer, interaction in
-            var opened: [PeerId] = [], pressed = 0
+            var opened: [EnginePeer.Id] = [], pressed = 0
             interaction.openInfo = { id, _, _, _ in opened.append(id) }
             interaction.requestMessageActionCallback = { _, _, _ in pressed += 1 }
-            let button = ReplyMarkupButton(title: "Open", titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: MemoryBuffer(data: Data([1]))), style: nil)
+            let button = ReplyMarkupButton(title: "Open", titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: EngineMemoryBuffer(data: Data([1]))), style: nil)
             let keyboard = [ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.inline], placeholder: nil)]
-            func row(_ media: [Media], _ attributes: [MessageAttribute] = [], text: String = "") throws -> HostedRowItem {
+            func row(_ media: [EngineRawMedia], _ attributes: [EngineMessage.Attribute] = [], text: String = "") throws -> HostedRowItem {
                 let message = cardMessage(chat: peer, media: media).withUpdatedFlags([.Incoming]).withUpdatedAttributes(attributes).withUpdatedText(text)
                 return try XCTUnwrap(prepareRows([bubbleTestEntry(message)], interaction: interaction).first)
             }
@@ -386,7 +386,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(contact.accessibilityCustomActions?.map { $0.perform() }, [true])
             XCTAssertEqual(opened, [peer.id])
             let content = TelegramMediaWebpageLoadedContent(url: "https://t.me/example", displayUrl: "t.me/example", hash: 1, type: "telegram_channel", websiteName: "Telegram", title: "Example", text: "News", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)
-            let preview = try XCTUnwrap(row([TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(content))], keyboard, text: content.url) as? ChatCompactTextItem)
+            let preview = try XCTUnwrap(row([TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(content))], keyboard, text: content.url) as? ChatCompactTextItem)
             _ = preview.makeSize(460, oldWidth: 0)
             XCTAssertEqual(preview.accessibilityCustomActions?.map(\.name), [try XCTUnwrap(preview.webpageLayout?.action_text), "Open", ChatUI.L.voiceOver.messageContextOpenMessageMenu, ChatUI.L.voiceOver.messageContextReply])
             for item in [preview, try row([localTestPhoto(9_700_001)], keyboard)] {

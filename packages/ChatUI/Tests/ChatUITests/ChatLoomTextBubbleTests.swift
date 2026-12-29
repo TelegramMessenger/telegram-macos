@@ -4,7 +4,6 @@ import HostedRows
 import LoomAppKit
 #endif
 @testable import ChatUI
-import LoomCompiler
 
 final class ChatLoomTextBubbleTests: ChatUITestCase {
     private final class LinkValue: NSObject {}

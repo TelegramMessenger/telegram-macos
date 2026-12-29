@@ -42,7 +42,7 @@ state canSave = true
 state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
-func reactionLimit() = max(1, min(maximum == nil || maximum == 0 ? floor(limit / 2) : maximum, limit))
+func reactionLimit() = max(1, min(maximum == nil || maximum == 0 ? limit : maximum, limit))
 func boostLevel() = boost?.status?.level
 func isText(v) = v != nil && v == str(v)
 func exactInt(v) = isText(v) && v == trim(v) ? parseInt(v) : nil
@@ -254,6 +254,7 @@ on primary() {
         setSaving(true)
         try { await ui.request(["closePicker"]) } catch _ {}
         let own = ["allowed": chosen(), "maxReactionCount": reactionLimit(), "starsAllowed": paidSetting(enabled ? selected() : [])]
+        let amount = customCount()
         var reply = nil
         try {
             await ui.request(["opened", opened.allowed, maximum == opened.maximum ? reactionLimit() : nil, opened.paid])
@@ -266,7 +267,7 @@ on primary() {
             ui.done()
         } else {
             setSaving(false)
-            if reply == "boostRequired" { navigate.boost(peerId, "reactions") }
+            if reply == "boostRequired" { navigate.boost(peerId, "reactions:\(amount)") }
             else if reply == true || reply == "failed" { ui.info(l10n("UnknownError")) }
         }
     }

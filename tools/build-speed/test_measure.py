@@ -303,6 +303,73 @@ sys.exit(int(status))
         self.assertEqual(process.returncode, 1 if status else 0, process.stdout + process.stderr)
         return process
 
+    def test_custom_probe_cannot_edit_outside_checkout(self):
+        with tempfile.TemporaryDirectory() as external:
+            outside = Path(external) / "Outside.swift"
+            original = b"func probe() {\n}\n"
+            outside.write_bytes(original)
+            sites = [str(outside), os.path.relpath(outside, self.root)]
+            if os.name == "posix":
+                link = self.root / "OutsideLink.swift"
+                link.symlink_to(outside)
+                sites.append(link.name)
+            flag = "--dd" if sys.platform == "darwin" else "--engine"
+            for site in sites:
+                with self.subTest(site=site):
+                    result = subprocess.run([sys.executable, "-B", str(self.script), "body", "--site", site,
+                                             "func probe() {", flag, str(self.root), "--out", str(self.out)],
+                                            cwd=self.root, env=dict(os.environ, MEASURE_TEST_TARGET="Outside", MEASURE_TEST_STATUS="0"),
+                                            capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn("--site must", result.stderr)
+                    self.assertEqual(outside.read_bytes(), original)
+                    self.assertFalse((self.out / "results.jsonl").exists())
+
+    @unittest.skipUnless(os.name == "posix", "symlink fixture")
+    def test_custom_probe_undo_uses_original_in_checkout_target(self):
+        original = b"func probe() {\n}\n"
+        source = self.root / "Original.swift"
+        other = self.root / "Other.swift"
+        link = self.root / "Probe.swift"
+        source.write_bytes(original)
+        other.write_bytes(original)
+        link.symlink_to(source)
+        driver = self.root / "packages/TelegramHost/build.py"
+        driver.write_text("""from pathlib import Path
+source = Path("Original.swift")
+link = Path("Probe.swift")
+if "_ = 0" in source.read_text():
+    link.unlink()
+    link.symlink_to("Other.swift")
+print("[1/1] Linking Telegram")
+""", encoding="utf-8")
+        self.measure_cli("Telegram", "body", "--site", "Probe.swift", "func probe() {")
+        self.assertEqual(source.read_bytes(), original)
+        self.assertEqual(other.read_bytes(), original)
+        self.assertEqual(link.resolve(), other)
+        self.assertEqual(len(self.rows()), 2)
+
+    @unittest.skipUnless(os.name == "posix", "symlink fixture")
+    def test_restore_refuses_a_replaced_probe_target(self):
+        original = b"func probe() {\n}\n"
+        probe = self.root / "Probe.swift"
+        moved = self.root / "Moved.swift"
+        probe.write_bytes(original)
+        driver = self.root / "packages/TelegramHost/build.py"
+        driver.write_text("""from pathlib import Path
+probe = Path("Probe.swift")
+probe.rename("Moved.swift")
+probe.symlink_to("Moved.swift")
+""", encoding="utf-8")
+        flag = "--dd" if sys.platform == "darwin" else "--engine"
+        result = subprocess.run([sys.executable, "-B", str(self.script), "body", "--site", "Probe.swift",
+                                 "func probe() {", flag, str(self.root), "--out", str(self.out)],
+                                cwd=self.root, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("now resolves to another file", result.stderr)
+        self.assertIn(b"_ = 0", moved.read_bytes())
+        self.assertTrue(probe.is_symlink())
+
     def test_build_folder_is_relative_to_the_caller(self):
         caller = self.script.parent
         folder = "warm folder"

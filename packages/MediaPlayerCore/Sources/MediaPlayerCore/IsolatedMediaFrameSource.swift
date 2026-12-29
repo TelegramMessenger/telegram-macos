@@ -113,7 +113,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
                 subscriber.putCompletion()
             }
             if let size = self.resourceSize ?? self.reference.resource.size, size > 0 {
-                let input = IsolatedMediaResourceInput(postbox: self.engine.account.postbox, reference: self.reference, size: size, location: self.location, contentType: self.contentType, fetchAutomatically: self.fetchAutomatically || self.streamable)
+                let input = IsolatedMediaResourceInput(engine: self.engine, reference: self.reference, size: size, location: self.location, contentType: self.contentType, fetchAutomatically: self.fetchAutomatically || self.streamable)
                 self.input = input
                 self.open(generation: generation) { audio, completion in
                     MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: audio, hardware: hardware, completion: completion)

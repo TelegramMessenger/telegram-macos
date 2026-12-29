@@ -2,7 +2,8 @@ import AppAnalytics
 import Foundation
 import SwiftSignalKit
 import TelegramContext
-import LoomUI; import TelegramTheme
+import InputDataUI
+import LoomUI
 
 private enum BrowserAnalyticsOriginKey: LoomControllerAttachmentKey { typealias Value = BrowserAnalyticsOrigin }
 
@@ -39,7 +40,7 @@ final class BrowserAnalyticsOrigin {
         self.presentation = presentation
     }
 
-    func bind(_ controller: LoomScreenHost) {
+    func bind(_ controller: LoomScreenController) {
         controller[attachment: BrowserAnalyticsOriginKey.self] = self
         controller.analyticsContext = context
     }

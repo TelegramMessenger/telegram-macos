@@ -65,8 +65,8 @@ let screens: [Target] = [
         name: "StoriesUITests",
         dependencies: [
             "StoriesUI", "StoryContent", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
-            .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),
-        ] + (["FeatureNavigation", "ChatCore", "SharedCore", "TelegramContext", "ChatModeTypes", "InputDataUI", "TelegramTheme", "InputTextView", "InstantPageRendering", "MediaRecorder"] + (portableOnly ? [] : ["LoomAppKit"]))
+            .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+        ] + (["LoomTelegramAPI", "FeatureNavigation", "ChatCore", "SharedCore", "TelegramContext", "ChatModeTypes", "InputDataUI", "TelegramTheme", "InputTextView", "InstantPageRendering", "MediaRecorder"] + (portableOnly ? [] : ["LoomAppKit"]))
             .map { .product(name: $0, package: $0) },
         path: "Tests/StoriesUITests",
         exclude: portableOnly ? macOnlyScreenTests : []),

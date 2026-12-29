@@ -617,6 +617,18 @@ class ReleaseTests(unittest.TestCase):
                     self.assertEqual(release.download_folder(address), expected)
                 self.assertFalse(output.exists())
 
+    def test_linux_missing_version_field_refused_before_signing(self):
+        output = self.folder / "versions.xml"
+        for field in ("CFBundleVersion", "CFBundleShortVersionString"):
+            with self.subTest(field=field):
+                archive = self.package("Telegram-linux-x86_64.tar.gz", linux_program(62), **{field: None})
+                command = [sys.executable, "-B", release.__file__, str(archive), "--key", str(self.folder / "absent.key"),
+                           "--address", "https://example.org/files", "--output", str(output)]
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stderr.strip(), f"{archive} is missing {field} in Info.plist")
+                self.assertFalse(output.exists())
+
     def test_missing_archive_reports_its_path(self):
         missing = self.folder / "Telegram-linux-aarch64.tar.gz"
         with self.assertRaises(SystemExit) as result:

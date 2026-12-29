@@ -805,6 +805,24 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux package output")
+    def test_filesystem_root_is_rejected_as_package_output(self):
+        result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"),
+                                 "/", "--tree", str(HOST)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.strip(), "/ is already there: move it away or name a new folder")
+
+    def test_missing_tree_reports_manifest_without_creating_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            tree, output = root / "missing", root / "output"
+            result = subprocess.run([sys.executable, str(REPOSITORY / "tools/package-app/package.py"),
+                                     "--tree", str(tree), str(output)], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"package manifest not found: {tree / 'package.json'}", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertFalse(output.exists())
+
     @unittest.skipUnless(sys.platform == "linux", "Linux desktop resources")
     def test_linux_desktop_files_are_checked_before_build(self):
         with tempfile.TemporaryDirectory() as scratch:

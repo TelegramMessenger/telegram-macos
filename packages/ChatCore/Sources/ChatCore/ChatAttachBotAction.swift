@@ -7,7 +7,7 @@ import TelegramContext
 import TelegramCore
 import TelegramLinks
 import TelegramUtils
-import LoomCore; import LoomUI; import PlatformServices
+import LoomUI; import PlatformServices
 
 private func confirmAttachBot(_ bot: AttachMenuBot, peer: EnginePeer, context: any AccountContextProtocol, origin: AnalyticsContext,
                               fromMenu: Bool, open: @escaping () -> Void) {

@@ -1,6 +1,5 @@
 import TelegramCore
 import InAppSettings
-import Postbox
 
 public final class PremiumBuyConfig {
     public let invoiceSlug: String?
@@ -93,8 +92,8 @@ public struct PremiumLimitConfig {
         !isPremium && !premium_purchase_blocked && count >= value(limit, premium: false)
     }
 
-    public func saveGif(_ gif: FileMediaReference, postbox: Postbox, count: Int, isPremium: Bool) -> Bool {
-        _ = addSavedGif(postbox: postbox, fileReference: gif, limit: value(.savedGifs, premium: isPremium)).start()
+    public func saveGif(_ gif: FileMediaReference, engine: TelegramEngine, count: Int, isPremium: Bool) -> Bool {
+        _ = engine.stickers.addSavedGif(fileReference: gif, limit: value(.savedGifs, premium: isPremium)).start()
         return offersMore(.savedGifs, count: count, isPremium: isPremium)
     }
 

@@ -1,4 +1,5 @@
 import "./chat.history.full-date.loom"
+import dates from "telegram:dates"
 import sizes from "telegram:sizes"
 import timer from "telegram:timer"
 
@@ -104,7 +105,7 @@ func body(a) = replace(join(filter(kindParts(a.kind) + [captionPart(a)], part =>
 
 func dateLine(a) = a.fullDate != nil ? fullDateText(a.fullDate)
     : a.untilOnline ? l10n("Chat.Date.ScheduledUntilOnline")
-    : a.timestamp != nil ? formatDate(a.timestamp, "dateTime") : nil
+    : a.timestamp != nil ? dates.fullDate(a.timestamp) : nil
 
 func recipients(a, one, many) = l10n(a.pluralRecipients ? many : one)
 

@@ -34,7 +34,6 @@ state draft = [
     "input": [
         "lineHeight": 18,
         "textHeight": 18,
-        "scale": 1,
         "length": 0,
         "limit": 200,
         "emojiWidth": 24,
@@ -45,6 +44,7 @@ state draft = [
 state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 state look = nil from app.theme()
+state scale = 2 from theme.scale()
 state accentInk = [0, 0, 1, 1] from theme.components(.accent)
 
 let inputInset = 10
@@ -52,7 +52,7 @@ let fieldInset = 5
 
 func paddedHeight(height) = max(height + 12, 36)
 func capsuleHeight(input) = paddedHeight(input.textHeight)
-func inputTop(input) = floor((capsuleHeight(input) - input.textHeight) / 2 * input.scale) / input.scale
+func inputTop(input) = floor((capsuleHeight(input) - input.textHeight) / 2 * scale) / scale
 func hasDraft() = !submitted && gift != nil && (draft.messageText != replace(gift.messageText, "\n", " ") || (draft.messageEntities ?? []) != (gift.messageEntities ?? []))
 func remaining(input) = input.limit - input.length
 func counterText(remaining) = remaining < 5 ? str(max(remaining, -999)) : ""
@@ -100,7 +100,7 @@ on edit(textValue, entities) {
 on appear() {
     if gift != nil {
         draft = [...draft, ...gift, "senderName": sender(), "avatar": me == nil ? "" : me.avatar,
-                 "input": [...draft.input, "scale": gift.scale, "limit": limit ?? 200]]
+                 "input": [...draft.input, "limit": limit ?? 200]]
         emit("edit", gift.messageText, gift.messageEntities)
     }
     ui.focusVisible("input")

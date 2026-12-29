@@ -1008,6 +1008,16 @@ test "A sticker can't be scheduled where the chat takes no scheduled messages" {
     expectCall("ui.menu", args: [[["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"]]], count: 1)
 }
 
+test "In Saved Messages a sticker offers a reminder and no sending without sound" {
+    set(width: 400)
+    handle("update", args: [[["id": "s", "kind": "stickerRow", "height": 80, "gridWidth": 400, "gridScale": 2, "columns": 5, "cells": [
+        ["id": "s:0", "media": "m0", "label": "Cat", "width": 80, "height": 80, "hasSet": false]
+    ]]], "stickers", -1, false, "", true, true])
+    menu("s:0")
+    advance(25)
+    expectCall("ui.menu", args: [[["title": "Set a Reminder", "id": "schedule", "icon": "menu_schedule_message"]]], count: 1)
+}
+
 test "Return and Tab wait for the people of the typed text, a click keeps its row" {
     handle("update", args: [[["id": "Uma", "kind": "peer", "title": "Uma"], ["id": "Hugo", "kind": "peer", "title": "Hugo"]], "mentions", -1, false, "@"])
     handle("typed")

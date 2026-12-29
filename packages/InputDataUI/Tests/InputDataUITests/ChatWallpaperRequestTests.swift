@@ -1,4 +1,4 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import Foundation
 @testable import InputDataUI
 import NetworkPrimitives

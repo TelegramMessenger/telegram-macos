@@ -121,6 +121,15 @@ test "plain paste cannot replace Quick Search" {
     expectCall("app.setShortcuts", count: 0)
 }
 
+test "the keys that send a message, also without sound, cannot be given to another action" {
+    tap("lock_passcode")
+    set(pressed: ["key": "shift+cmd+Return"])
+    handle("change", args: ["pressed"])
+    expect(recording == "lock_passcode" && notice != "" && notice == refusal("shift+cmd+Return"))
+    expectCall("app.setShortcuts", count: 0)
+    expect(refusal("shift+cmd+KeypadEnter") != "" && refusal("cmd+Return") != "" && refusal("cmd+KeypadEnter") != "")
+}
+
 test "interface scale reserves both increase keys, decrease and reset" {
     tap("edit_media")
     set(pressed: ["key": "cmd+Equal"])

@@ -1,6 +1,5 @@
 import Foundation
 import PeerDisplayName
-import LoomCore
 import LoomTelegramAPI
 import NetworkPrimitives
 import TelegramCore

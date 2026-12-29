@@ -31,7 +31,7 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
 
     func testExplanationVideoRevealRefreshesMountedMediaAndVoterAvatarMask() throws {
         let video = makeChatTestMediaFile(
-            fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), resource: LocalFileMediaResource(fileId: 1), mimeType: "video/mp4", size: nil,
+            fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 1), resource: LocalFileMediaResource(fileId: 1), mimeType: "video/mp4", size: nil,
             attributes: [.FileName(fileName: "answer.mp4"), .Video(duration: 5, size: PixelDimensions(width: 640, height: 360), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)]
         )
         let file = try XCTUnwrap(TelegramMediaPollResults.Solution(text: "Watch", entities: [], media: video).media as? TelegramMediaFile)

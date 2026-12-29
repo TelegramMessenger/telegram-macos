@@ -11,7 +11,7 @@ final class ChatLoomDrawnRichTests: XCTestCase {
     }
 
     private func file(_ mime: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 7_772_000), partialReference: nil, resource: LocalFileMediaResource(fileId: 7_772_000),
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 7_772_000), partialReference: nil, resource: LocalFileMediaResource(fileId: 7_772_000),
                           previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: nil,
                           attributes: attributes, alternativeRepresentations: [])
     }

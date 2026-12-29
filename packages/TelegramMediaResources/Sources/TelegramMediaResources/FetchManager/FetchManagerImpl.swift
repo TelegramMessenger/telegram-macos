@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 
@@ -54,23 +53,17 @@ private final class FetchManagerLocationEntry {
 
 func fetchUserLocation(_ location: FetchManagerLocation) -> MediaResourceUserLocation {
     switch location {
-    case let .chat(peerId):
-        return .peer(peerId)
+    case let .chat(peerId): return .peer(peerId)
     }
 }
 
 func fetchUserContentType(_ statsCategory: MediaResourceStatsCategory) -> MediaResourceUserContentType {
     switch statsCategory {
-    case .image:
-        return .image
-    case .video:
-        return .video
-    case .file:
-        return .file
-    case .audio:
-        return .audio
-    default:
-        return .other
+    case .image: return .image
+    case .video: return .video
+    case .file: return .file
+    case .audio: return .audio
+    default: return .other
     }
 }
 
@@ -155,8 +148,9 @@ private final class FetchManagerStatusContext {
 }
 
 private final class FetchManagerCategoryContext {
-    private let postbox: Postbox
+    private let mediaBox: EngineRawMediaBox
     private let storeManager: DownloadedMediaStoreManager?
+    private let addRecentDownload: ((RecentDownloadItem) -> Signal<Never, NoError>)?
     private let entryFinished: (FetchManagerLocationEntryId, _ isCompleted: Bool) -> Void
     private let activeEntriesUpdated: () -> Void
     
@@ -166,9 +160,10 @@ private final class FetchManagerCategoryContext {
     private var activeContexts: [FetchManagerLocationEntryId: FetchManagerActiveContext] = [:]
     private var statusContexts: [FetchManagerLocationEntryId: FetchManagerStatusContext] = [:]
     
-    init(postbox: Postbox, storeManager: DownloadedMediaStoreManager?, entryFinished: @escaping (FetchManagerLocationEntryId, _ isCompleted: Bool) -> Void, activeEntriesUpdated: @escaping () -> Void) {
-        self.postbox = postbox
+    init(mediaBox: EngineRawMediaBox, storeManager: DownloadedMediaStoreManager?, addRecentDownload: ((RecentDownloadItem) -> Signal<Never, NoError>)?, entryFinished: @escaping (FetchManagerLocationEntryId, _ isCompleted: Bool) -> Void, activeEntriesUpdated: @escaping () -> Void) {
+        self.mediaBox = mediaBox
         self.storeManager = storeManager
+        self.addRecentDownload = addRecentDownload
         self.entryFinished = entryFinished
         self.activeEntriesUpdated = activeEntriesUpdated
     }
@@ -177,12 +172,13 @@ private final class FetchManagerCategoryContext {
         let rangeView = ranges.rangeView
         let isWholeFile = rangeView.first == 0 ..< Int(Int32.max) && rangeView.count == 1
         let parsedRanges: [(Range<Int64>, EngineMediaBoxFetchPriority)]? = isWholeFile ? nil : rangeView.map { (Int64($0.lowerBound) ..< Int64($0.upperBound), .default) }
-        let postbox = self.postbox
+        let mediaBox = self.mediaBox
         let storeManager = self.storeManager
-        return fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fetchUserLocation(entry.id.location), userContentType: fetchUserContentType(entry.statsCategory), reference: entry.resourceReference, ranges: parsedRanges, statsCategory: entry.statsCategory, reportResultStatus: true, continueInBackground: entry.userInitiated)
+        let addRecentDownload = self.addRecentDownload
+        return fetchedMediaResource(mediaBox: mediaBox, userLocation: fetchUserLocation(entry.id.location), userContentType: fetchUserContentType(entry.statsCategory), reference: entry.resourceReference, ranges: parsedRanges, statsCategory: entry.statsCategory, reportResultStatus: true, continueInBackground: entry.userInitiated)
         |> mapToSignal { type -> Signal<EngineFetchResourceSourceType, EngineFetchResourceError> in
-            if filterDownloadStatsEntry(entry: entry), case let .message(message, _) = entry.mediaReference, let messageId = message.id, case .remote = type {
-                let _ = addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: messageId, resourceId: entry.resourceReference.resource.id.stringRepresentation, timestamp: Int32(Date().timeIntervalSince1970), isSeen: false)).start()
+            if filterDownloadStatsEntry(entry: entry), case let .message(message, _) = entry.mediaReference, let messageId = message.id, case .remote = type, let addRecentDownload = addRecentDownload {
+                let _ = addRecentDownload(RecentDownloadItem(messageId: messageId, resourceId: entry.resourceReference.resource.id.stringRepresentation, timestamp: Int32(Date().timeIntervalSince1970), isSeen: false)).start()
             }
             
             if let storeManager = storeManager, let mediaReference = entry.mediaReference, case .remote = type {
@@ -390,16 +386,15 @@ private extension FetchManagerEntrySummary {
 }
 
 private func filterDownloadStatsEntry(entry: FetchManagerLocationEntry) -> Bool {
-    guard entry.userInitiated, case let .message(_, media)? = entry.mediaReference, let file = media as? TelegramMediaFile else {
-        return false
-    }
+    guard entry.userInitiated, case let .message(_, file as TelegramMediaFile) = entry.mediaReference else { return false }
     return !(file.isVideo && file.isAnimated) && !file.isSticker && !file.isVoice
 }
 
 public final class FetchManagerImpl: FetchManager {
     public let queue = Queue.mainQueue()
-    private let postbox: Postbox
+    private let mediaBox: EngineRawMediaBox
     private let storeManager: DownloadedMediaStoreManager?
+    private let addRecentDownload: ((RecentDownloadItem) -> Signal<Never, NoError>)?
     private var nextEpisodeId: Int32 = 0
     private var nextUserInitiatedIndex: Int32 = 0
     
@@ -411,12 +406,17 @@ public final class FetchManagerImpl: FetchManager {
         return self.entriesSummaryValue.get()
     }
     
-    public init(postbox: Postbox, storeManager: DownloadedMediaStoreManager?) {
-        self.postbox = postbox
+    public init(mediaBox: EngineRawMediaBox, storeManager: DownloadedMediaStoreManager?, addRecentDownload: ((RecentDownloadItem) -> Signal<Never, NoError>)? = nil) {
+        self.mediaBox = mediaBox
         self.storeManager = storeManager
-        self.removals.set((postbox.mediaBox.didRemoveResources |> deliverOnMainQueue).start(next: { [weak self] in
+        self.addRecentDownload = addRecentDownload
+        self.removals.set((mediaBox.didRemoveResources |> deliverOnMainQueue).start(next: { [weak self] in
             self?.categoryContexts.values.forEach { $0.filesRemoved() }
         }))
+    }
+
+    public convenience init(engine: TelegramEngine, storeManager: DownloadedMediaStoreManager?) {
+        self.init(mediaBox: engine.account.postbox.mediaBox, storeManager: storeManager, addRecentDownload: { engine.resources.addRecentDownloadItem($0) })
     }
 
     deinit {
@@ -435,7 +435,7 @@ public final class FetchManagerImpl: FetchManager {
             context = current
         } else {
             let queue = self.queue
-            context = FetchManagerCategoryContext(postbox: self.postbox, storeManager: self.storeManager, entryFinished: { [weak self] id, isCompleted in
+            context = FetchManagerCategoryContext(mediaBox: self.mediaBox, storeManager: self.storeManager, addRecentDownload: self.addRecentDownload, entryFinished: { [weak self] id, isCompleted in
                 queue.async {
                     self?.withCategoryContext(key) { $0.cancelEntry(id, isCompleted: isCompleted) }
                 }
@@ -515,7 +515,7 @@ public final class FetchManagerImpl: FetchManager {
                 }
             }
             
-            self.postbox.mediaBox.cancelInteractiveResourceFetch(resourceId: EngineRawMediaResourceId(resourceId))
+            self.mediaBox.cancelInteractiveResourceFetch(resourceId: EngineRawMediaResourceId(resourceId))
         }
     }
     
@@ -524,7 +524,7 @@ public final class FetchManagerImpl: FetchManager {
             for (_, categoryContext) in self.categoryContexts {
                 for id in categoryContext.entryIds(resourceId: resourceId) {
                     if categoryContext.toggleEntryPaused(id, isPaused: isPaused) {
-                        self.postbox.mediaBox.cancelInteractiveResourceFetch(resourceId: EngineRawMediaResourceId(resourceId))
+                        self.mediaBox.cancelInteractiveResourceFetch(resourceId: EngineRawMediaResourceId(resourceId))
                     }
                 }
             }
@@ -546,7 +546,7 @@ public final class FetchManagerImpl: FetchManager {
                     let notify: (FetchManagerStatus) -> Void = { subscriber.putNext($0.mediaResourceStatus(reportExternalFetches: reportExternalFetches)) }
                     assignedIndex = statusContext.subscribers.add(notify)
                     if let status = statusContext.combinedStatus { notify(status) }
-                    statusContext.follow(self.postbox.mediaBox.resourceStatus(resource))
+                    statusContext.follow(self.mediaBox.resourceStatus(resource))
                 }
             }
             return ActionDisposable { [weak self] in

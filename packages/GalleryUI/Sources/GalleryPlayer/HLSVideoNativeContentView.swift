@@ -4,7 +4,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import RangeSet
-import LoomUI
 import HLSPlayback
 import LottiePlayer
 

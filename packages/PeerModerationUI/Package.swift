@@ -64,7 +64,7 @@ package = Package(
                 "PeerModerationUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "ChatUI", package: "ChatUI"),
             ],
             path: "Tests/PeerModerationUITests"),

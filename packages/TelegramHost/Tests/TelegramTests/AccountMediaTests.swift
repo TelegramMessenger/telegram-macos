@@ -34,11 +34,10 @@ import LoomUI
 import MediaRecorder
 import ModelPreviewGLTF
 import PlatformServices
-import Postbox
 import SettingsUI
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramHelpers
 import TelegramMedia
 import TelegramMediaImages
@@ -103,7 +102,7 @@ final class AccountMediaTests: XCTestCase {
     private static let root = folder.appendingPathComponent("root"), temporaryFolder = root.appendingPathComponent("temp/app")
     private static let leftFilm = temporaryFolder.appendingPathComponent("temp-1/0/40.mp4"), note = root.appendingPathComponent("temp/note.txt")
     private static let earlierPictures = ["accounts-metadata/media/earlier", "\(ApiEnvironment.prefix)/Wallpapers/earlier.png"].map { root.appendingPathComponent($0) }
-    private static let ownCopies = URL(fileURLWithPath: MediaBoxPlaintextLeaseStore.shared.processDirectory), copies = ownCopies.deletingLastPathComponent()
+    private static let ownCopies = URL(fileURLWithPath: EngineMediaBoxPlaintextLeaseStore.shared.processDirectory), copies = ownCopies.deletingLastPathComponent()
     private static let copiesOfACrash = copies.appendingPathComponent("2147483647-1"), copiesOfARunningProcess = copies.appendingPathComponent("0" + ownCopies.lastPathComponent)
     private static let leftExport = root.appendingPathComponent("\(ApiEnvironment.prefix)/ExportStaging.noindex/staging-\(UUID().uuidString)")
     private static var dataOfAWidget: String { account.basePath + "/widget-storage/7_0_1.json" }
@@ -118,15 +117,15 @@ final class AccountMediaTests: XCTestCase {
     static let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
     static var account: Account!, shared: StartShared!
-    private static var usual: PlatformServicing!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
+    private static var usual: PlatformServicing!, logger: Logger!, settingsWereReady = false, usualDelay = EngineRawMediaBox.migrationDelay, problem = "the account is not open"
 
     private var contexts: [StartContext] = []
-    private var box: MediaBox { Self.account.postbox.mediaBox }
+    private var box: EngineRawMediaBox { Self.account.postbox.mediaBox }
 
     override class func setUp() {
         usual = Platform.current
         Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs), capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted]), films: StartFilms.make()))
-        MediaBox.migrationDelay = 0
+        EngineRawMediaBox.migrationDelay = 0
         #if os(Windows)
         _putenv_s("TG_OFFLINE_SEED_MESSAGES", "1")
         defer { _putenv_s("TG_OFFLINE_SEED_MESSAGES", "") }
@@ -168,7 +167,7 @@ final class AccountMediaTests: XCTestCase {
         subscriptions.dispose()
         ApiEnvironment.ownFolder = nil
         if let usual { Platform.install(usual) }
-        MediaBox.migrationDelay = usualDelay
+        EngineRawMediaBox.migrationDelay = usualDelay
         temporaryMediaFolder = NSTemporaryDirectory()
         for item in [folder, copiesOfACrash, copiesOfARunningProcess] + frames(oldFrames) + frames(newFrames) { try? files.removeItem(at: item) }
     }
@@ -204,10 +203,10 @@ final class AccountMediaTests: XCTestCase {
                                                                               localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
 
-    func message(_ name: String, in chat: PeerId = AccountMediaTests.friend) -> Message? {
-        Self.outcome(Self.account.postbox.transaction { transaction -> Message? in
-            var found: Message?
-            transaction.withAllMessages(peerId: chat, namespace: Namespaces.Message.Local) { message in
+    func message(_ name: String, in chat: EnginePeer.Id = AccountMediaTests.friend) -> EngineRawMessage? {
+        Self.outcome(TelegramEngine(account: Self.account).withStoredData { data -> EngineRawMessage? in
+            var found: EngineRawMessage?
+            data.scanMessages(peerId: chat, namespace: Namespaces.Message.Local) { message in
                 if message.text == name { found = message }
                 return found == nil
             }
@@ -217,19 +216,19 @@ final class AccountMediaTests: XCTestCase {
 
     private func sent(_ name: String, _ resource: TelegramMediaResource, _ type: String, untilItFails: Bool = false) throws -> (file: TelegramMediaFile, hasFailed: Bool) {
         _ = Self.outcome(Self.send(name, resource, type))
-        var last: Message?
+        var last: EngineRawMessage?
         _ = Self.wait {
             last = self.message(name)
             return last?.flags.contains(.Failed) == true || !untilItFails && (last?.media.first as? TelegramMediaFile)?.size != nil
         }
         let message = try XCTUnwrap(last)
-        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([message.id], forEachMedia: nil) })
+        _ = Self.outcome(TelegramEngine(account: Self.account).messages.deleteLocalMessages(ids: [message.id]))
         return (try XCTUnwrap(message.media.first as? TelegramMediaFile), message.flags.contains(.Failed))
     }
 
-    private func read(_ resource: MediaResource, _ seconds: Double = 60) -> Outcome<Data> {
+    private func read(_ resource: EngineRawMediaResource, _ seconds: Double = 60) -> Outcome<Data> {
         let box = box
-        return Self.outcome(Signal<Data, FetchResourceError> { subscriber in
+        return Self.outcome(Signal<Data, EngineFetchResourceError> { subscriber in
             let data = (box.resourceData(resource) |> filter { $0.complete }).start(next: { subscriber.putNext($0.read() ?? Data()) })
             let fetch = box.fetchedResource(resource, parameters: nil).start(error: subscriber.putError)
             return ActionDisposable {
@@ -250,7 +249,7 @@ final class AccountMediaTests: XCTestCase {
         }).value ?? nil
     }
 
-    private func picture(_ representation: CachedMediaResourceRepresentation, of resource: MediaResource) -> CGSize? {
+    private func picture(_ representation: EngineRawCachedMediaResourceRepresentation, of resource: EngineRawMediaResource) -> CGSize? {
         size(ofPicture: Self.outcome(box.cachedResourceRepresentation(resource, representation: representation, complete: true)).value?.read())
     }
 
@@ -301,9 +300,9 @@ final class AccountMediaTests: XCTestCase {
     func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {
         let path = Self.film.path, resources = [LocalFileVideoMediaResource(randomId: 1, path: path), LocalFileGifMediaResource(randomId: 1, path: path), LocalFileArchiveMediaResource(randomId: 1, path: path)] as [TelegramMediaResource]
         for resource in resources {
-            let encoder = PostboxEncoder()
+            let encoder = EnginePostboxEncoder()
             encoder.encodeRootObject(Self.file("stored", resource, "video/mp4"))
-            let stored = try XCTUnwrap(PostboxDecoder(buffer: encoder.makeReadBufferAndReset()).decodeRootObject() as? TelegramMediaFile).resource
+            let stored = try XCTUnwrap(EnginePostboxDecoder(buffer: encoder.makeReadBufferAndReset()).decodeRootObject() as? TelegramMediaFile).resource
             XCTAssertTrue(type(of: stored) == type(of: resource) && stored.isEqual(to: resource), "\(type(of: resource))")
         }
     }
@@ -394,9 +393,9 @@ final class AccountMediaTests: XCTestCase {
     func testAFilmOfTheAppGoesWhenAllItsMessagesHaveItAndEachCanBeSentAgain() throws {
         let context = showAccount(), bytes = try Data(contentsOf: Self.film), chats = [Self.friend, Self.account.peerId]
         for (name, isOwn, isShownBefore) in [("a trimmed film", true, true), ("a film that no window showed", true, false), ("a film of an earlier version", false, true)] {
-            let path = NSTemporaryDirectory() + UUID().uuidString + ".mp4", id = Int64.random(in: 1 ... .max), stored = PostboxEncoder()
+            let path = NSTemporaryDirectory() + UUID().uuidString + ".mp4", id = Int64.random(in: 1 ... .max), stored = EnginePostboxEncoder()
             LocalFileGifMediaResource(randomId: id, path: path).encode(stored)
-            let film = isOwn ? LocalFileVideoMediaResource(randomId: id, path: path, isUniquelyReferencedTemporaryFile: true) : LocalFileVideoMediaResource(decoder: PostboxDecoder(buffer: stored.makeReadBufferAndReset()))
+            let film = isOwn ? LocalFileVideoMediaResource(randomId: id, path: path, isUniquelyReferencedTemporaryFile: true) : LocalFileVideoMediaResource(decoder: EnginePostboxDecoder(buffer: stored.makeReadBufferAndReset()))
             try Self.files.copyItem(atPath: Self.film.path, toPath: path)
             defer { try? Self.files.removeItem(atPath: path) }
             if isShownBefore { XCTAssertEqual(read(film).value, bytes, name) }
@@ -417,7 +416,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAFilmStaysUntilItsMessageIsWrittenAndTheStoreHasAllOfIt() throws {
-        let context = showAccount(), refused = EngineMessageReplySubject(messageId: MessageId(peerId: Self.friend, namespace: Namespaces.Message.EphemeralLocal, id: 1), quote: nil, innerSubject: nil)
+        let context = showAccount(), refused = EngineMessageReplySubject(messageId: EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.EphemeralLocal, id: 1), quote: nil, innerSubject: nil)
         let info = PendingVideoRenderInfo(duration: 1, dimensions: CGSize(width: 128, height: 96), hasAudio: false, frame: { nil })
         let cases: [(name: String, reply: EngineMessageReplySubject?, date: Date?, isMade: Bool)] = [
             ("refused", refused, nil, true), ("scheduled", nil, Date(timeIntervalSinceNow: 86_400), true), ("still being made", nil, nil, false),
@@ -456,7 +455,7 @@ final class AccountMediaTests: XCTestCase {
         return (showAccount(), picture)
     }
 
-    private func queued(_ part: ShareDeliveryPart?, in context: StartContext) throws -> Message {
+    private func queued(_ part: ShareDeliveryPart?, in context: StartContext) throws -> EngineRawMessage {
         let id = try XCTUnwrap(part?.messageIds.first)
         let message = Self.outcome(context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id))).value ?? nil
         return try XCTUnwrap(message?._asMessage())
@@ -467,7 +466,7 @@ final class AccountMediaTests: XCTestCase {
         let png = try XCTUnwrap(Platform.current.pngData(picture)), jpeg = try XCTUnwrap(Platform.current.jpegData(picture, quality: 0.92))
         let price = [Self.friend: StarsAmount(value: 3, nanos: 0)]
         for image in [png, jpeg] {
-            var resources = Set<MediaResourceId>()
+            var resources = Set<EngineRawMediaResourceId>()
             let request = ShareImage(data: image, link: "https://t.me/+sample")
             let picker = try XCTUnwrap(ShareHost(.init(account: context, native: ["image": request])))
             let share = try XCTUnwrap(picker.share as? ShareImageObject)
@@ -610,7 +609,7 @@ final class AccountMediaTests: XCTestCase {
             try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("text".utf8).write(to: folder.appendingPathComponent("tg_temp_archive_notes.txt"))
         }
-        func attachment(_ container: MediaSenderContainer, named name: String) throws -> MediaResource {
+        func attachment(_ container: MediaSenderContainer, named name: String) throws -> EngineRawMediaResource {
             let result = Self.outcome(Sender.generateMedia(for: container, account: Self.account, isSecretRelated: false))
             let file = try XCTUnwrap(result.value?.0 as? TelegramMediaFile)
             XCTAssertEqual(file.fileName, name)
@@ -660,10 +659,10 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testTheSoundOfAStickerIsRead() throws {
-        let sound = Data("sound".utf8), encoder = PostboxEncoder()
+        let sound = Data("sound".utf8), encoder = EnginePostboxEncoder()
         encoder.encodeInt64(10, forKey: "i")
         encoder.encodeData(sound, forKey: "d")
-        XCTAssertEqual(read(LottieSoundMediaResource(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset()))).value, sound)
+        XCTAssertEqual(read(LottieSoundMediaResource(decoder: EnginePostboxDecoder(buffer: encoder.makeReadBufferAndReset()))).value, sound)
     }
 
     func testAvatarsOnTheScreenTakeTheColorsOfANewTheme() throws {
@@ -728,7 +727,7 @@ final class AccountMediaTests: XCTestCase {
         defer { MapSnapshotMediaResource.server = nil }
         let drawn = Self.outcome(fetchMapSnapshotResource(account: Self.account, resource: place))
         guard case let .value(.tempFile(file)) = drawn else { return XCTFail("the picture of the place was not drawn") }
-        defer { TempBox.shared.dispose(file) }
+        defer { EngineTempBox.shared.dispose(file) }
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: file.path)), Self.photo)
     }
 
@@ -755,9 +754,9 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAPictureThatWasStoredReadableStaysReadableHere() throws {
-        let earlier = MediaResourceId("earlier")
+        let earlier = EngineRawMediaResourceId("earlier")
         try Self.photo.write(to: URL(fileURLWithPath: box.storePathsForId(earlier).complete))
-        XCTAssertEqual(MediaBoxContent.read(path: try XCTUnwrap(box.completedResourcePath(id: earlier))), Self.photo)
+        XCTAssertEqual(EngineMediaBoxContent.read(path: try XCTUnwrap(box.completedResourcePath(id: earlier))), Self.photo)
     }
 
     func testTheStartRemovesOnlyTheStickerFramesThatExpired() {
@@ -771,10 +770,10 @@ final class AccountMediaTests: XCTestCase {
         cache.addFrame(pixels: [UInt8](repeating: 7, count: 4096), frame: 0)
         cache.markFinished()
         XCTAssertNotNil(cache.readFrame(frame: 0))
-        XCTAssertEqual(Self.frames(Self.newFrames).filter { MediaBoxContent.isProtected(path: $0.path) }.count, 2)
+        XCTAssertEqual(Self.frames(Self.newFrames).filter { EngineMediaBoxContent.isProtected(path: $0.path) }.count, 2)
     }
 
-    private func isEncrypted(_ path: String) -> Bool { Self.files.contents(atPath: path) != Self.photo && MediaBoxContent.read(path: path) == Self.photo }
+    private func isEncrypted(_ path: String) -> Bool { Self.files.contents(atPath: path) != Self.photo && EngineMediaBoxContent.read(path: path) == Self.photo }
 
     func testTheStartEncryptsPicturesAndWallpapersOfAnEarlierStart() {
         for picture in Self.earlierPictures { XCTAssertTrue(Self.wait { self.isEncrypted(picture.path) }, "\(picture.lastPathComponent) lies readable on the disk") }
@@ -787,7 +786,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testMediaOfTheSettingsIsEncryptedToo() throws {
         XCTAssertTrue(Self.settingsWereReady)
-        let settings = Self.shared.accountManager.mediaBox, id = MediaResourceId("wallpaper")
+        let settings = Self.shared.accountManager.mediaBox, id = EngineRawMediaResourceId("wallpaper")
         settings.storeResourceData(id, data: Self.photo, synchronous: true)
         XCTAssertTrue(isEncrypted(try XCTUnwrap(settings.completedResourcePath(id: id))))
     }
@@ -805,9 +804,9 @@ final class AccountMediaTests: XCTestCase {
         context.cleanup()
     }
 
-    private func offered(_ resource: MediaResource) throws -> String {
+    private func offered(_ resource: EngineRawMediaResource) throws -> String {
         let fetch = try XCTUnwrap(telegramAccountAuxiliaryMethods.fetchResource(Self.account.postbox, resource, .single([]), nil))
-        return try XCTUnwrap(Self.outcome(fetch |> mapToSignal { result -> Signal<String, MediaResourceDataFetchError> in
+        return try XCTUnwrap(Self.outcome(fetch |> mapToSignal { result -> Signal<String, EngineMediaResourceDataFetchError> in
             guard case let .moveLocalFile(path) = result else { return .complete() }
             return .single(path)
         }).value)
@@ -842,9 +841,9 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func restored(_ resource: LocalFileArchiveMediaResource) -> LocalFileArchiveMediaResource {
-        let encoder = PostboxEncoder()
+        let encoder = EnginePostboxEncoder()
         resource.encode(encoder)
-        return LocalFileArchiveMediaResource(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset()))
+        return LocalFileArchiveMediaResource(decoder: EnginePostboxDecoder(buffer: encoder.makeReadBufferAndReset()))
     }
 
     func testAnArchiveThatDisappearedBeforeSendingDoesNotPackAReplacementFolder() throws {
@@ -860,12 +859,12 @@ final class AccountMediaTests: XCTestCase {
 
     func testWhatHasToBeReadableForAMomentLiesInTheTemporaryFolder() throws {
         let folder = try filledFolder("Readable"), closed = Self.temporaryFolder.path + "/temp-"
-        for resource in [LocalFileVideoMediaResource(randomId: 17, path: Self.film.path), LocalFileArchiveMediaResource(randomId: 18, path: folder.path)] as [MediaResource] {
+        for resource in [LocalFileVideoMediaResource(randomId: 17, path: Self.film.path), LocalFileArchiveMediaResource(randomId: 18, path: folder.path)] as [EngineRawMediaResource] {
             XCTAssertTrue(try offered(resource).hasPrefix(closed))
         }
         try needs("ImageDecodeService")
         let answer = try XCTUnwrap(box.fetchCachedResourceRepresentation)
-        for representation in [CachedScaledImageRepresentation(size: CGSize(width: 32, height: 18)), CachedStickerAJpegRepresentation(size: nil)] as [CachedMediaResourceRepresentation] {
+        for representation in [CachedScaledImageRepresentation(size: CGSize(width: 32, height: 18)), CachedStickerAJpegRepresentation(size: nil)] as [EngineRawCachedMediaResourceRepresentation] {
             guard case let .temporaryPath(path) = Self.outcome(answer(Self.photoId, representation)).value else { return XCTFail("no picture") }
             XCTAssertTrue(path.hasPrefix(closed))
         }
@@ -952,14 +951,14 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait { next.page.loomView?.runtime.value(of: "recents") == .list([recent]) })
     }
 
-    private struct StoredIcon: PostboxCoding {
+    private struct StoredIcon: EnginePostboxCoding {
         let file: TelegramMediaFile, reference: MessageReference
 
         init(_ file: TelegramMediaFile, _ reference: MessageReference) { (self.file, self.reference) = (file, reference) }
 
-        init(decoder: PostboxDecoder) { fatalError() }
+        init(decoder: EnginePostboxDecoder) { fatalError() }
 
-        func encode(_ encoder: PostboxEncoder) {
+        func encode(_ encoder: EnginePostboxEncoder) {
             encoder.encodeObject(file, forKey: "f")
             encoder.encodeObject(reference, forKey: "r")
         }
@@ -980,11 +979,11 @@ final class AccountMediaTests: XCTestCase {
         box.storeResourceData(large.id, data: icns("il32", side: 32), synchronous: true)
         let peer = try XCTUnwrap(Self.outcome(Self.account.postbox.loadedPeerWithId(Self.friend)).value)
         let reference = MessageReference(peer: peer, author: nil, id: EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, incoming: false, secret: false, threadId: nil)
-        let encoder = PostboxEncoder(), key = ValueBoxKey(length: 1)
+        let encoder = EnginePostboxEncoder(), key = EngineRawValueBoxKey(length: 1)
         encoder.encodeObjectArray([("Small.icns", small), ("Large.icns", large)].map { StoredIcon(Self.file($0, $1, "image/icns"), reference) }, forKey: "i")
         key.setInt8(0, value: 0)
-        let icons = CodableEntry(legacyValue: TelegramApplicationIcons(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset())))
-        _ = Self.outcome(Self.account.postbox.transaction { $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.applicationIcons, key: key), entry: icons) })
+        let icons = EngineCodableEntry(legacyValue: TelegramApplicationIcons(decoder: EnginePostboxDecoder(buffer: encoder.makeReadBufferAndReset())))
+        _ = Self.outcome(Self.account.postbox.transaction { $0.putItemCacheEntry(id: EngineItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.applicationIcons, key: key), entry: icons) })
 
         let choose = { (name: String) in _ = Self.outcome(updateDockSettings(accountManager: Self.shared.accountManager) { $0.with(\.iconSelected, name) }) }
         let shows = { (side: CGFloat?) in Self.wait { Platform.current.application.icon?.size.width == side } }
@@ -1034,7 +1033,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testTheSampleAccountOpensItsArchiveAndHiddenChats() {
         let hidden = HiddenChatsVisibility(hiddenPeerIds: [Self.friend], privatePeerIds: [Self.friend])
-        let lists: [(PeerGroupId, ChatListFilter?, [EnginePeer.Id])] = [(.root, hidden.privateFolder, [Self.friend]), (Namespaces.PeerGroup.archive, nil, [])]
+        let lists: [(EnginePeerGroupId, ChatListFilter?, [EnginePeer.Id])] = [(.root, hidden.privateFolder, [Self.friend]), (Namespaces.PeerGroup.archive, nil, [])]
         for (group, folder, peerIds) in lists {
             let view = chatListViewForLocation(chatListLocation: .chatList(groupId: group), location: .Initial(50, nil), filter: folder, account: Self.account)
             let shown = Self.outcome(view |> filter { !$0.list.isLoading }, 10).value
@@ -1054,7 +1053,7 @@ final class AccountMediaTests: XCTestCase {
         let view = try XCTUnwrap(page.loomView)
         defer { _ = page }
         func recent() -> Int? { Self.outcome(postbox.transaction { $0.getOrderedListItems(collectionId: collection).count }).value }
-        _ = Self.outcome(postbox.transaction { $0.replaceOrderedItemListItems(collectionId: collection, items: [OrderedItemListEntry(id: MemoryBuffer(data: Data(count: 8)), contents: CodableEntry(data: Data()))]) })
+        _ = Self.outcome(postbox.transaction { $0.replaceOrderedItemListItems(collectionId: collection, items: [EngineOrderedItemListEntry(id: EngineMemoryBuffer(data: Data(count: 8)), contents: EngineCodableEntry(data: Data()))]) })
         XCTAssertEqual(recent(), 1)
         XCTAssertEqual(LoomAppDataAction.clearRecentSettings.hostKey, "settings.sidebar")
         view.context.libraries.callAction("account.clearRecentSettings", [], LoomCall(origin: view, trust: .app) { _, _ in })
@@ -1099,7 +1098,7 @@ final class AccountMediaTests: XCTestCase {
         }
         let context = showAccount(libraries), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), context.window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
-        var posts: [EngineMessage.Id?] = [], stories: [StoryId] = []
+        var posts: [EngineMessage.Id?] = [], stories: [EngineStoryId] = []
         ChatUIHooks.showSingleStory = { _, story, _, _, _ in stories.append(story) }
         AppActions.register(.chatPush) { posts.append($1.0.focus?.messageId) }
         defer {
@@ -1113,7 +1112,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(posts, [EngineMessage.Id(peerId: EnginePeer.Id(7), namespace: 0, id: 5)])
         XCTAssertTrue(stories.isEmpty)
         page.handle("open", [.string(story)])
-        XCTAssertEqual(stories, [StoryId(peerId: EnginePeer.Id(7), id: 9)])
+        XCTAssertEqual(stories, [EngineStoryId(peerId: EnginePeer.Id(7), id: 9)])
         XCTAssertEqual(posts.count, 1)
 
         let call = LoomCall(origin: page.loomView, send: { _, _ in })
@@ -1233,8 +1232,8 @@ final class AccountMediaTests: XCTestCase {
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
         let id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox
         box.storeResourceData(file.resource.id, data: model, synchronous: true)
-        let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: Int32(Date().timeIntervalSince1970), flags: [.Incoming], tags: [.file], globalTags: [], localTags: [], forwardInfo: nil,
-                                   authorId: Self.friend, text: "", attributes: [], media: [file])
+        let message = EngineTestStoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: Int32(Date().timeIntervalSince1970), flags: [.Incoming], tags: [.file], globalTags: [], localTags: [], forwardInfo: nil,
+                                             authorId: Self.friend, text: "", attributes: [], media: [file])
         _ = Self.outcome(postbox.transaction { $0.addMessages([message], location: .UpperHistoryBlock) })
         defer { _ = Self.outcome(postbox.transaction { $0.deleteMessages([id], forEachMedia: nil) }) }
 
@@ -1329,12 +1328,12 @@ final class AccountMediaTests: XCTestCase {
         LoomPluginArchive.installAssetService()
         let manifest = #"{"format":1,"id":"\#(id)","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"},{"id":"panel","point":"floatingPanel","document":"main","title":"Clock"}]}"#
         let files = ["plugin.json": Data(manifest.utf8), "documents/main.loom": Data("import telegram\nstate messages = [] from telegram.chats.lastMessages(\"\(TelegramLoomPlugins.pluginPeer(Self.friend).id)\", 5)\nText(\"Clock\")".utf8)]
-        let folder = Self.folder.appendingPathComponent("clock"), root = URL(fileURLWithPath: Self.account.basePath).appendingPathComponent("loom-plugins"), postbox = Self.account.postbox
+        let folder = Self.folder.appendingPathComponent("clock"), root = URL(fileURLWithPath: Self.account.basePath).appendingPathComponent("loom-plugins"), itemCache = TelegramEngine(account: Self.account).itemCache
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         var installed: Result<Set<String>, Error>?
         DispatchQueue.global().async {
             let result = Result {
-                let registry = try LoomPluginRegistry(root: root, store: { LoomStorePostbox.makeStore(postbox: postbox) })
+                let registry = try LoomPluginRegistry(root: root, store: { LoomStorePostbox.makeStore(itemCache: itemCache) })
                 return try registry.installDevelopment(registry.prepare(LoomPluginPackage(files: files, development: true, compile: LoomPluginPackage.compileInProcess), developmentFolder: folder))
             }
             DispatchQueue.main.async { installed = result }
@@ -1343,16 +1342,16 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(try installed?.get(), ["messages.read"])
     }
 
-    private func photoMessage() throws -> Message {
+    private func photoMessage() throws -> EngineRawMessage {
         let id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)
-        return try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(id) }).value ?? nil)
+        return try XCTUnwrap(Self.outcome(TelegramEngine(account: Self.account).withStoredData { $0.message(id) }).value ?? nil)
     }
 
-    private func setFlags(_ flags: MessageFlags, of message: Message) {
-        _ = Self.outcome(Self.account.postbox.transaction { transaction in
+    private func setFlags(_ flags: EngineMessage.Flags, of message: EngineRawMessage) {
+        _ = Self.outcome(TelegramEngine(account: Self.account).messages.debugApplySampleUpdates { transaction in
             transaction.updateMessage(message.id) {
-                .update(StoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: $0.globallyUniqueId, groupingKey: $0.groupingKey, threadId: $0.threadId, timestamp: $0.timestamp, flags: StoreMessageFlags(flags), tags: $0.tags, globalTags: $0.globalTags, localTags: $0.localTags,
-                                     forwardInfo: nil, authorId: $0.author?.id, text: $0.text, attributes: $0.attributes, media: $0.media))
+                .update(EngineTestStoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: $0.globallyUniqueId, groupingKey: $0.groupingKey, threadId: $0.threadId, timestamp: $0.timestamp, flags: EngineTestStoreMessageFlags(flags), tags: $0.tags, globalTags: $0.globalTags, localTags: $0.localTags,
+                                               forwardInfo: nil, authorId: $0.author?.id, text: $0.text, attributes: $0.attributes, media: $0.media))
             }
         })
     }
@@ -1414,7 +1413,7 @@ final class AccountMediaTests: XCTestCase {
         let group = TelegramGroup(id: Self.friend, title: "", photo: [], participantCount: 1, role: .member, membership: .Member, flags: [.copyProtectionEnabled], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
         XCTAssertTrue(account.canDispatch(message))
         XCTAssertFalse(account.canDispatch(message.withUpdatedFlags([.Incoming, .CopyProtected])))
-        XCTAssertFalse(account.canDispatch(message.withUpdatedPeers(SimpleDictionary([Self.friend: group]))))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedPeers(EngineSimpleDictionary([Self.friend: group]))))
         XCTAssertFalse(account.canDispatch(message.withUpdatedAttributes([AutoremoveTimeoutMessageAttribute(timeout: 5, countdownBeginTime: nil)])))
         XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Local, id: 1))))
         XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 1))))
@@ -1447,8 +1446,8 @@ final class AccountMediaTests: XCTestCase {
         let friend = try XCTUnwrap((Self.outcome(Self.account.postbox.transaction { $0.getPeer(Self.friend) }).value ?? nil) as? TelegramUser)
         func update(_ user: TelegramUser) { _ = Self.outcome(Self.account.postbox.transaction { $0.updatePeersInternal([user]) { $1 } }) }
         defer { update(friend); box.fetchResource = usual }
-        let download = Promise<MediaResourceDataFetchResult>(), grey = Data([1, 16, 16, 0x28, 0xA2, 0x8A, 0])
-        box.fetchResource = { _, _, _ in download.get() |> castError(MediaResourceDataFetchError.self) }
+        let download = Promise<EngineMediaResourceDataFetchResult>(), grey = Data([1, 16, 16, 0x28, 0xA2, 0x8A, 0])
+        box.fetchResource = { _, _, _ in download.get() |> castError(EngineMediaResourceDataFetchError.self) }
         update(friend.withUpdatedPhoto([TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 36), resource: resource, progressiveSizes: [], immediateThumbnailData: grey)]))
         XCTAssertTrue(Self.wait { account.runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(Self.friend)) })
         var images: [LoomPixelImage?] = [], ended = false
@@ -1586,9 +1585,9 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func nameTheCrashBot(_ peer: EnginePeer.Id?) throws {
-        let entry = try XCTUnwrap(CodableEntry(CachedResolvedByNamePeer(peerId: peer, timestamp: Int32(Date().timeIntervalSince1970))))
-        _ = Self.outcome(Self.account.postbox.transaction {
-            $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: crashReportsBotUsername)), entry: entry)
+        let entry = try XCTUnwrap(EngineCodableEntry(CachedResolvedByNamePeer(peerId: peer, timestamp: Int32(Date().timeIntervalSince1970))))
+        _ = Self.outcome(TelegramEngine(account: Self.account).messages.debugApplySampleUpdates {
+            $0.putItemCacheEntry(id: EngineItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: crashReportsBotUsername)), entry: entry)
         })
     }
 

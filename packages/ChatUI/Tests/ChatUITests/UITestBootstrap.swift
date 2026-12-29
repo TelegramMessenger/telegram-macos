@@ -15,7 +15,6 @@ import LoomNavigation
 @_exported import LoomSignalBridge
 @_exported import LoomUI
 @_exported import PlatformServices
-@_exported import Postbox
 @_exported import TelegramTheme
 @_exported import TelegramUtils
 @_exported import UITestSupport

@@ -6,7 +6,8 @@ requires account, routine
 
 import ui
 import ai
-import format
+import time
+import dates from "telegram:dates"
 import "./ai.error.loom"
 import "./ai.agent.routines.loom"
 import "./ai.shared.loom"
@@ -21,6 +22,7 @@ state name = ""
 state instructions = ""
 state everyMinutes = 0
 state nextRun = 0
+state now = 0 from time.now(60000)
 state allChats = nil
 state chats = []
 state saving = false
@@ -90,7 +92,7 @@ SettingsPage(sections: [
     ["id": "chats", "hidden": routine.kind != "hook", "header": l10n("AIRoutine.EditorController.Chats"), "footer": l10n("AIRoutine.EditorController.RemoveChatHelp")],
     ["hidden": routine.kind == "hook", "header": routine.kind == "watch" ? l10n("AIRoutine.EditorController.Checks") : l10n("AIRoutine.EditorController.Schedule"), "rows": [
         ["kind": "selector", "id": "repeat", "title": routine.kind == "watch" ? l10n("AIRoutine.EditorController.Check") : l10n("AIRoutine.EditorController.Repeat"), "value": routineInterval(everyMinutes)],
-        ["kind": "link", "id": "next_run", "title": everyMinutes > 0 ? l10n("AIRoutine.EditorController.NextRun") : l10n("AIRoutine.EditorController.RunsAt"), "value": nextRun > 0 ? format.dateTime(nextRun) : l10n("AIRoutine.EditorController.NotSet"), "hidden": routine.kind != "schedule"]]],
+        ["kind": "link", "id": "next_run", "title": everyMinutes > 0 ? l10n("AIRoutine.EditorController.NextRun") : l10n("AIRoutine.EditorController.RunsAt"), "value": nextRun > 0 ? dates.dayAndTime(nextRun, now) : l10n("AIRoutine.EditorController.NotSet"), "hidden": routine.kind != "schedule"]]],
     ["id": "watch", "gap": 0, "hidden": routine.kind != "watch"],
     ["rows": [
         ["kind": "action", "id": "save", "title": saving ? l10n("AIRoutine.EditorController.Saving") : l10n("AIRoutine.EditorController.Save"), "enabled": !saving, "loading": saving],

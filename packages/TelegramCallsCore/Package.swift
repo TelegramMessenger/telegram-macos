@@ -116,7 +116,7 @@ let linkedTests: [Target] = portableOnly && (withoutEngine || callsLibrary.isEmp
             "TelegramCallsCore",
             .product(name: "SharedCore", package: "SharedCore"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
-            .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
         ] + macOnlyTests,
         path: "Tests/TelegramCallsCoreTests",
         exclude: portableOnly ? ["DefaultAudioCaptureDeviceTests.swift"] : [],

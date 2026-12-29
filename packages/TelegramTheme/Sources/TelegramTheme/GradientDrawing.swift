@@ -150,15 +150,13 @@ public func generateShapeImage(
     rotated: Bool = false,
     scale: CGFloat = System.backingScale
 ) -> LoomPixelImage {
-    if case .none = fill, !rotated, let icon,
-       CGFloat(icon.width) == size.width * scale, CGFloat(icon.height) == size.height * scale,
-       themeIconDrawRect(icon, in: size, placement: placement) == size.bounds,
-       icon.rgbSpace == deviceColorSpace {
-        return icon
-    }
     var layers = themeShapeLayers(fill, size: size)
     if let icon {
-        layers.append(.image(icon, themeIconDrawRect(icon, in: size, placement: placement)))
+        let frame = themeIconDrawRect(icon, in: size, placement: placement)
+        if case .none = fill, !rotated, frame == size.bounds,
+           CGFloat(icon.width) == size.width * scale, CGFloat(icon.height) == size.height * scale,
+           icon.rgbSpace == deviceColorSpace { return icon }
+        layers.append(.image(icon, frame))
     }
     return renderThemeArtwork(size, layers, rotated: rotated, scale: scale)
 }

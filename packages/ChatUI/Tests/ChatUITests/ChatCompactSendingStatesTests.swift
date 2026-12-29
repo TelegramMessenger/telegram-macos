@@ -3,7 +3,7 @@ import TelegramMediaResources
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors; import Localization
 @testable import ChatUI
 
-private let deliveryCases: [(MessageFlags, Bool, Bool)] = [(.Unsent, true, false), (.Failed, false, true), ([], false, false)]
+private let deliveryCases: [(EngineMessage.Flags, Bool, Bool)] = [(.Unsent, true, false), (.Failed, false, true), ([], false, false)]
 
 extension ChatHistoryMediaModeTests {
     private func checkDelivery(_ row: any ChatHistoryMessageRow, sending: Bool, failed: Bool, delivery: ChatCompactChrome.Delivery?,
@@ -16,19 +16,19 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(row.historyRowActions.isFailed, expected.failed, label, file: file, line: line)
     }
 
-    private func deliveryMessage(id: Int32 = 1, namespace: Int32 = Namespaces.Message.Local, flags: MessageFlags = [], chat: Peer,
-                                 extraPeers: [Peer] = [], media: [Media], group: MessageGroupInfo? = nil,
-                                 timestamp: Int32 = 1_800_000_000, attributes: [MessageAttribute] = []) -> Message {
-        var peers = SimpleDictionary<PeerId, Peer>([chat.id: chat])
+    private func deliveryMessage(id: Int32 = 1, namespace: Int32 = Namespaces.Message.Local, flags: EngineMessage.Flags = [], chat: EngineRawPeer,
+                                 extraPeers: [EngineRawPeer] = [], media: [EngineRawMedia], group: EngineMessage.GroupInfo? = nil,
+                                 timestamp: Int32 = 1_800_000_000, attributes: [EngineMessage.Attribute] = []) -> EngineRawMessage {
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([chat.id: chat])
         for peer in extraPeers { peers[peer.id] = peer }
         return makeChatTestMessage(
-            stableId: UInt32(id), id: MessageId(peerId: chat.id, namespace: namespace, id: id),
+            stableId: UInt32(id), id: EngineMessage.Id(peerId: chat.id, namespace: namespace, id: id),
             groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, timestamp: timestamp,
             flags: flags, attributes: attributes, media: media, peers: peers
         )
     }
 
-    private func highlightedEntry(_ message: Message, highlight: String? = nil) -> ChatHistoryEntry {
+    private func highlightedEntry(_ message: EngineRawMessage, highlight: String? = nil) -> ChatHistoryEntry {
         let data = ChatHistoryEntryData(nil, MessageEntryAdditionalData(highlightFoundText: highlight.map { HighlightFoundText(query: $0, isMessage: true) }))
         return .MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, data)
     }
@@ -37,7 +37,7 @@ extension ChatHistoryMediaModeTests {
         let attrs: [TelegramMediaFileAttribute] = round
             ? [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)]
             : [.Audio(isVoice: false, duration: 150, title: "Track \(id)", performer: "Band", waveform: nil), .FileName(fileName: "track\(id).mp3")]
-        return makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), resource: LocalFileMediaResource(fileId: id),
+        return makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), resource: LocalFileMediaResource(fileId: id),
                                      mimeType: round ? "video/mp4" : "audio/mpeg", size: 600_000, attributes: attrs)
     }
 
@@ -58,10 +58,10 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testDeliveryStateResolution() {
-        let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let contact = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
-        for (flags, sending, failed) in [([.Unsent], true, false), ([.Failed, .Unsent], false, true), ([], false, false)] as [(MessageFlags, Bool, Bool)] {
-            let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Local, id: 1), timestamp: 1, flags: flags, media: [contact])
+        for (flags, sending, failed) in [([.Unsent], true, false), ([.Failed, .Unsent], false, true), ([], false, false)] as [(EngineMessage.Flags, Bool, Bool)] {
+            let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Local, id: 1), timestamp: 1, flags: flags, media: [contact])
             let state = ChatCompactChrome.Delivery.state([msg], updating: false)
             XCTAssertEqual(state.sending, sending, "\(flags)")
             XCTAssertEqual(state.failed, failed, "\(flags)")
@@ -95,7 +95,7 @@ extension ChatHistoryMediaModeTests {
                 }
             }
 
-            let info = MessageGroupInfo(stableId: 7)
+            let info = EngineMessage.GroupInfo(stableId: 7)
             for (flags, sending, failed) in deliveryCases.prefix(2) {
                 let entries = [21, 22].map { bubbleTestEntry(deliveryMessage(id: Int32($0), flags: flags, chat: peer, media: [deliveryAudioFile(Int64($0), round: false)], group: info), isRead: false) }
                 let item = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: .groupedPhotos(entries, groupInfo: info), interaction: interaction, presentation: theme), "album \(flags)")
@@ -103,7 +103,7 @@ extension ChatHistoryMediaModeTests {
                 checkDelivery(item, sending: item.sending, failed: item.isFailed, delivery: item.delivery, expected: (sending, failed))
             }
 
-            let media: [Media] = [TelegramMediaDice(emoji: "🎲"), TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)]
+            let media: [EngineRawMedia] = [TelegramMediaDice(emoji: "🎲"), TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)]
             for item in media {
                 for (flags, sending, failed) in deliveryCases {
                     let ns = flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local
@@ -133,7 +133,7 @@ extension ChatHistoryMediaModeTests {
 
     func testContactAndAttachmentRowsInSecretAndScheduledChats() throws {
         try cardContext { context, regular, history in
-            let secretId = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(3))
+            let secretId = EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(3))
             let secret = TelegramSecretChat(id: secretId, creationDate: 0, regularPeerId: regular.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
             let secretInteraction = ChatInteraction(chatLocation: .peer(secretId), context: context, mode: .history)
             let scheduled = ChatInteraction(chatLocation: .peer(regular.id), context: context, mode: .scheduled)
@@ -147,13 +147,13 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(secretIn), interaction: secretInteraction))
             XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(cloud, highlight: "Ada"), interaction: history))
 
-            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .public, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [.init(range: 0..<5, type: .Spoiler)], options: [.init(text: "Yes", entities: [.init(range: 0..<3, type: .Spoiler)], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)],
+            let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .public, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [.init(range: 0..<5, type: .Spoiler)], options: [.init(text: "Yes", entities: [.init(range: 0..<3, type: .Spoiler)], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)],
                                          correctAnswers: nil, results: .init(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: 600, deadlineDate: nil, pollHash: 0)
             let todo = TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])
             let untilOnline = translate(key: "Chat.Date.ScheduledUntilOnline", []), online = scheduleWhenOnlineTimestamp, later = Int32(1_800_000_000)
-            var votes: [MessageId] = []; for chat in [history, scheduled] { chat.vote = { id, _, _ in votes.append(id) } }
+            var votes: [EngineMessage.Id] = []; for chat in [history, scheduled] { chat.vote = { id, _, _ in votes.append(id) } }
             for msg in [secretOut, secretIn] { XCTAssertEqual(ChatCompactCardItem.make(size, entry: highlightedEntry(msg), interaction: secretInteraction, presentation: theme).map { _ = $0.makeSize(460, oldWidth: 0); return $0.geometry?.drawable == true && $0.height > 0 }, true) }
-            for (media, ns) in ([contact, poll, todo] as [Media]).flatMap({ [($0, Namespaces.Message.ScheduledCloud), ($0, Namespaces.Message.ScheduledLocal)] }) {
+            for (media, ns) in ([contact, poll, todo] as [EngineRawMedia]).flatMap({ [($0, Namespaces.Message.ScheduledCloud), ($0, Namespaces.Message.ScheduledLocal)] }) {
                 for (time, attributes) in [(later, []), (online, []), (later, [ScheduledRepeatAttribute(repeatPeriod: 86400)])] {
                     let entry = highlightedEntry(deliveryMessage(id: 3, namespace: ns, chat: regular, media: [media], timestamp: time, attributes: attributes))
                     XCTAssertFalse(ChatCompactCardItem.eligible(entry, interaction: history))
@@ -188,8 +188,8 @@ extension ChatHistoryMediaModeTests {
             let voice = localTestFile(1, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
             let doc = localTestFile(2, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
             for (media, name) in [(voice, "voice"), (doc, "file")] {
-                for (ns, ts, flags) in [(Namespaces.Message.ScheduledCloud, Int32(1_800_000_000), MessageFlags()),
-                                        (Namespaces.Message.ScheduledLocal, scheduleWhenOnlineTimestamp, MessageFlags.Unsent)] {
+                for (ns, ts, flags) in [(Namespaces.Message.ScheduledCloud, Int32(1_800_000_000), EngineMessage.Flags()),
+                                        (Namespaces.Message.ScheduledLocal, scheduleWhenOnlineTimestamp, EngineMessage.Flags.Unsent)] {
                     let entry = bubbleTestEntry(deliveryMessage(namespace: ns, flags: flags, chat: regular, media: [media], timestamp: ts))
                     let row = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry, interaction: scheduled, presentation: theme), "\(name) \(ns)")
                     XCTAssertGreaterThan(row.height, 0)

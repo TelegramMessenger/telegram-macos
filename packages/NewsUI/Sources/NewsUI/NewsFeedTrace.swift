@@ -1,6 +1,5 @@
 import PlatformServices
 import Foundation
-import LoomUI
 
 public enum NewsTraceMonitor {
     public static func installAtLaunch() {

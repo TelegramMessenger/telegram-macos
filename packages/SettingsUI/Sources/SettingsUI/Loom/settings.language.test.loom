@@ -84,6 +84,17 @@ test "an empty language result keeps the search editor available" {
     expect(element("search").exists && !element("pack.de").exists && !element("pack.en").exists)
 }
 
+test "a stalled pack download releases its row for retry" {
+    set(downloading: "de")
+    advance(29999)
+    expect(downloading == "de")
+    advance(1)
+    expect(downloading == "" && currentPack() == "en")
+    expectCall("ui.info", count: 1)
+    handle("apply", args: ["de"])
+    expectCall("language.apply", args: ["de"], count: 1)
+}
+
 test "a language search says nothing was found only once the list is there" {
     set(packs: ["official": [], "saved": []], query: "harbour")
     expect(!element("searchEmpty").exists)
@@ -158,6 +169,17 @@ test "an unavailable language list times out and a late catalog replaces the err
     set(data: [...data, "official": [["code": "de", "title": "German", "localized": "Deutsch"]]])
     handle("change", args: ["data"])
     expect(!element("language-list-error").exists && element("pack.de").exists)
+}
+
+test "deleting a downloading language cancels that switch only" {
+    handle("change", args: ["data"])
+    set(downloading: "custom", removing: "custom")
+    handle("removeConfirmed", args: [0])
+    expect(downloading == "")
+    expectCall("language.remove", args: ["custom"], count: 1)
+    set(downloading: "de", removing: "custom")
+    handle("removeConfirmed", args: [0])
+    expect(downloading == "de")
 }
 
 test "the language list waits only while both catalogs are empty" {

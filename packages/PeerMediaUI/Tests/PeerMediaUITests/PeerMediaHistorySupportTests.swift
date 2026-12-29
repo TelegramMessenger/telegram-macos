@@ -49,38 +49,25 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let anchor = index(10)
         let current = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 100, side: .lower)
 
-        let jumped = PeerMediaHistorySupport.nextLocation(
-            direction: .newer,
-            laterId: nil,
-            earlierId: index(1),
-            holeLater: false,
-            anchorIndex: .message(anchor),
-            currentLocation: current,
-            anchorMessageIndex: { XCTFail("Should not inspect visible anchor when snapping to upperBound"); return nil }
-        )
+        func newer(hole: Bool, at position: EngineMessageHistoryAnchorIndex, visible: () -> EngineMessage.Index?) -> ChatHistoryLocation? {
+            PeerMediaHistorySupport.nextLocation(
+                direction: .newer,
+                laterId: nil,
+                earlierId: index(1),
+                holeLater: hole,
+                anchorIndex: position,
+                currentLocation: current,
+                anchorMessageIndex: visible
+            )
+        }
+
+        let jumped = newer(hole: false, at: .message(anchor)) {
+            XCTFail("Should not inspect visible anchor when snapping to upperBound")
+            return nil
+        }
         XCTAssertEqual(jumped, ChatHistoryLocation.Navigation(index: .upperBound, anchorIndex: .upperBound, count: 100, side: .lower))
-
-        let blockedByHole = PeerMediaHistorySupport.nextLocation(
-            direction: .newer,
-            laterId: nil,
-            earlierId: index(1),
-            holeLater: true,
-            anchorIndex: .message(anchor),
-            currentLocation: current,
-            anchorMessageIndex: { anchor }
-        )
-        XCTAssertNil(blockedByHole)
-
-        let alreadyTop = PeerMediaHistorySupport.nextLocation(
-            direction: .newer,
-            laterId: nil,
-            earlierId: index(1),
-            holeLater: false,
-            anchorIndex: .upperBound,
-            currentLocation: current,
-            anchorMessageIndex: { anchor }
-        )
-        XCTAssertNil(alreadyTop)
+        XCTAssertNil(newer(hole: true, at: .message(anchor)) { anchor })
+        XCTAssertNil(newer(hole: false, at: .upperBound) { anchor })
     }
 
     func testOlderAndNewerAnchorPagingAndDuplicateLocationGuard() {
@@ -88,37 +75,22 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let anchor = index(20)
         let initial = PeerMediaHistorySupport.latestLocation
 
-        XCTAssertNil(PeerMediaHistorySupport.nextLocation(
-            direction: .older,
-            laterId: nil,
-            earlierId: nil,
-            holeLater: false,
-            anchorIndex: .upperBound,
-            currentLocation: initial,
-            anchorMessageIndex: { anchor }
-        ))
+        func older(than boundary: EngineMessage.Index?, from location: ChatHistoryLocation, visible: EngineMessage.Index?) -> ChatHistoryLocation? {
+            PeerMediaHistorySupport.nextLocation(
+                direction: .older,
+                laterId: nil,
+                earlierId: boundary,
+                holeLater: false,
+                anchorIndex: .upperBound,
+                currentLocation: location,
+                anchorMessageIndex: { visible }
+            )
+        }
 
-        let older = PeerMediaHistorySupport.nextLocation(
-            direction: .older,
-            laterId: nil,
-            earlierId: earlier,
-            holeLater: false,
-            anchorIndex: .upperBound,
-            currentLocation: initial,
-            anchorMessageIndex: { anchor }
-        )
+        XCTAssertNil(older(than: nil, from: initial, visible: anchor))
         let expected = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 100, side: .lower)
-        XCTAssertEqual(older, expected)
-
-        XCTAssertNil(PeerMediaHistorySupport.nextLocation(
-            direction: .older,
-            laterId: nil,
-            earlierId: earlier,
-            holeLater: false,
-            anchorIndex: .upperBound,
-            currentLocation: expected,
-            anchorMessageIndex: { anchor }
-        ))
+        XCTAssertEqual(older(than: earlier, from: initial, visible: anchor), expected)
+        XCTAssertNil(older(than: earlier, from: expected, visible: anchor))
 
         let newerWithLater = PeerMediaHistorySupport.nextLocation(
             direction: .newer,
@@ -131,15 +103,7 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         )
         XCTAssertEqual(newerWithLater, expected)
 
-        XCTAssertNil(PeerMediaHistorySupport.nextLocation(
-            direction: .older,
-            laterId: nil,
-            earlierId: earlier,
-            holeLater: false,
-            anchorIndex: .upperBound,
-            currentLocation: initial,
-            anchorMessageIndex: { nil }
-        ))
+        XCTAssertNil(older(than: earlier, from: initial, visible: nil))
     }
 
     func testSelectedPollOptionsReturnsOnlySelectedIdentifiers() {
@@ -198,32 +162,25 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let anchor = index(10)
         let current = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 80, side: .lower)
 
-        let jumped = PeerMediaHistorySupport.nextLocation(
-            direction: .newer,
-            laterId: nil,
-            earlierId: index(1),
-            holeLater: false,
-            anchorIndex: .message(anchor),
-            currentLocation: current,
-            count: 80,
-            side: .lower,
-            anchorMessageIndex: { anchor }
-        )
-        XCTAssertEqual(jumped, .Navigation(index: .upperBound, anchorIndex: .upperBound, count: 80, side: .lower))
-        if let jumped {
-            XCTAssertTrue(PeerMediaHistorySupport.isLocationAtUpperBound(jumped))
-            let repeated = PeerMediaHistorySupport.nextLocation(
+        func newer(from location: ChatHistoryLocation) -> ChatHistoryLocation? {
+            PeerMediaHistorySupport.nextLocation(
                 direction: .newer,
                 laterId: nil,
                 earlierId: index(1),
                 holeLater: false,
                 anchorIndex: .message(anchor),
-                currentLocation: jumped,
+                currentLocation: location,
                 count: 80,
                 side: .lower,
                 anchorMessageIndex: { anchor }
             )
-            XCTAssertNil(repeated)
+        }
+
+        let jumped = newer(from: current)
+        XCTAssertEqual(jumped, .Navigation(index: .upperBound, anchorIndex: .upperBound, count: 80, side: .lower))
+        if let jumped {
+            XCTAssertTrue(PeerMediaHistorySupport.isLocationAtUpperBound(jumped))
+            XCTAssertNil(newer(from: jumped))
         }
     }
 

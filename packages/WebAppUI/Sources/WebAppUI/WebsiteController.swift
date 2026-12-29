@@ -4,7 +4,6 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -16,6 +15,7 @@ func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize
     if let icon = faviconCache.value(forKey: url) {
         return .single(icon)
     }
+    let scale = Platform.current.screens.main?.backingScaleFactor ?? 2
     let proxyServerHost = context.appConfiguration.getStringValue("ton_proxy_address", orElse: "magic.org")
     let mapped = mapTonUrl(url, proxyServerHost: proxyServerHost, context: context)
     return context.engine.resources.httpData(url: mapped)
@@ -23,7 +23,7 @@ func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize
     |> `catch` { _ -> Signal<Data?, NoError> in .single(nil) }
     |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
     |> mapToSignal { data -> Signal<LoomPixelImage?, NoError> in
-        data.map { importFavicon($0, size: size, allowSVG: mapped.lowercased().contains(".svg")) } ?? .single(nil)
+        data.map { importFavicon($0, size: size, scale: scale, allowSVG: mapped.lowercased().contains(".svg")) } ?? .single(nil)
     }
     |> beforeNext { image in
         guard let image else { return }
@@ -31,9 +31,9 @@ func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize
     }
 }
 
-private func importFavicon(_ data: Data, size: CGSize, allowSVG: Bool) -> Signal<LoomPixelImage?, NoError> {
+private func importFavicon(_ data: Data, size: CGSize, scale: CGFloat, allowSVG: Bool) -> Signal<LoomPixelImage?, NoError> {
     Signal { subscriber in
-        let importer = DocumentImageImport(faviconSize: size, scale: System.backingScale, allowSVG: allowSVG, client: .fast, preview: { $0.makeImage()?.cgImage })
+        let importer = DocumentImageImport(faviconSize: size, scale: scale, allowSVG: allowSVG, client: .fast, preview: { $0.makeImage()?.cgImage })
         importer.load(data) { image in
             subscriber.putNext(image)
             subscriber.putCompletion()
