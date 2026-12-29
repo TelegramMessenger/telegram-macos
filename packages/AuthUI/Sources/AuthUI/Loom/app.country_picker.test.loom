@@ -73,3 +73,23 @@ test "only a change to the checked countries needs a discard question" {
     expect(!picksChanged())
     expectCall("ui.done", count: 1)
 }
+
+test "countries stand under the names of the person's language in the order of these names" {
+    set(countryData: [
+        ["id": "AT", "name": "Austria", "localizedName": "Österreich", "flag": "", "hidden": false, "countryCodes": ["43"]],
+        ["id": "EG", "name": "Egypt", "localizedName": "Ägypten", "flag": "", "hidden": false, "countryCodes": ["20"]],
+        ["id": "DE", "name": "Germany", "localizedName": "Deutschland", "flag": "", "hidden": false, "countryCodes": ["49"]],
+        ["id": "HR", "name": "Croatia", "localizedName": "Kroatien", "flag": "", "hidden": false, "countryCodes": ["385"]],
+        ["id": "FR", "name": "France", "localizedName": nil, "flag": "", "hidden": false, "countryCodes": ["33"]]
+    ])
+    handle("change", args: ["countryData"])
+    expect(countries[0].name == "Ägypten" && countries[2].name == "France" && countries[4].name == "Österreich")
+    expect(element("EG").frame.y < element("DE").frame.y && element("HR").frame.y < element("AT").frame.y)
+    expect(contains(element("DE").text, "Deutschland") && contains(element("FR").text, "France"))
+    type("search", "Germany")
+    expect(element("DE").exists && !element("EG").exists)
+    set(query: "deutsch")
+    expect(element("DE").exists && !element("EG").exists)
+    tap("DE")
+    expect(selected[0].name == "Deutschland" && selected[0].title == "Deutschland")
+}
