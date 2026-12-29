@@ -147,7 +147,7 @@ on finishPrivacy(close) {
 }
 
 func locked(id) = id == "contacts" ? selection.mode != "contacts" && !contactsAvailable() : id == "charge" && !contactsAvailable()
-func priceFooter() = l10n("MessagesPrivacy.ChargeforMessages.Select.Info", str((commissionRate ?? 850) / 10) + "%", amounts.dollars(selection.price * 0.013 * ((commissionRate ?? 850) / 1000)))
+func priceFooter() = l10n("MessagesPrivacy.ChargeforMessages.Select.Info", amounts.permille(commissionRate ?? 850), amounts.dollars(selection.price * 0.013 * ((commissionRate ?? 850) / 1000)))
 
 component MessageOptionsPage(sections: [PageSection]) {
     if groupedCharges {

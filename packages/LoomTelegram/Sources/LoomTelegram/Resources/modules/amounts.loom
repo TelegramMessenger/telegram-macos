@@ -30,6 +30,8 @@ func decimal(value, digits) = replace(fixed(value, digits), ".", decimalSeparato
 
 func percent(fraction, digits) = decimal(fraction * 100.0, digits) + "%"
 
+func permille(value) = percent(value / 1000.0, value % 10 == 0 ? 0 : 1)
+
 func percentArgument(translation, value) = str(value) + (regexExtract(translation, "%([^0-9@]|[0-9]+[^0-9$]|$)|٪") == nil ? "%" : "")
 
 func ton(nanotons, digits) {

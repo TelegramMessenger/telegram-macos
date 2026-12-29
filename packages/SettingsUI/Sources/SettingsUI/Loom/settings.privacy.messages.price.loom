@@ -61,7 +61,7 @@ on primary() {
 }
 
 FormPage(sections: [
-    ["header": l10n("Star.Nft.Sell.Header"), "footer": l10n("Star.Nft.Sell.Info", str(commission / 10) + "%"), "rows": [["kind": "price", "id": "price"]]]
+    ["header": l10n("Star.Nft.Sell.Header"), "footer": l10n("Star.Nft.Sell.Info", amounts.permille(commission)), "rows": [["kind": "price", "id": "price"]]]
 ]) {
     slot row(r) {
         HStack(spacing: 0) {

@@ -172,3 +172,8 @@ test "A percent sign is added only where the translation has none" {
     expect(percentArgument("inférieure à %1$@%", 30) == "30" && percentArgument("على %1$@٪ من", 85) == "85")
     expect(percentArgument("below %1$@%%.", 30) == "30" && percentArgument("%%%1$@", 30) == "30")
 }
+
+test "a commission in permille keeps a decimal only for a fraction" {
+    expect(permille(850) == "85%" && permille(1000) == "100%" && permille(0) == "0%")
+    expect(permille(25) == formatNumber(2.5) + "%" && permille(1000 - 145) == formatNumber(85.5) + "%")
+}
