@@ -1580,14 +1580,16 @@ class CallPreflightTests(unittest.TestCase):
 
     def test_a_matching_library_passes_the_preflight_and_the_build_begins(self):
         self.library(build.architecture(), "call_engine.dll")
+        self.calls_manifest(build.architecture(), "call_engine.dll")
         self.avutil()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [self.jobs])
 
     def test_libraries_of_both_architectures_pass_when_the_selected_one_is_there(self):
-        self.library(build.architecture(), "call_engine.dll")
-        self.library(self.other(), "call_engine.dll")
+        for arch in (build.architecture(), self.other()):
+            self.library(arch, "call_engine.dll")
+            self.calls_manifest(arch, "call_engine.dll")
         self.avutil()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
@@ -1749,7 +1751,9 @@ class FfmpegPreflightTests(unittest.TestCase):
         return "arm64" if self.machine == "AMD64" else "x64"
 
     def library(self, arch=None):
-        self.write(f"core-xprojects/calls/build/{arch or self.arch()}/lib/call_engine.dll")
+        folder = f"core-xprojects/calls/build/{arch or self.arch()}"
+        self.write(f"{folder}/lib/call_engine.dll")
+        (self.root / folder / "SHA256SUMS").write_text("0  call_engine.dll\n")
 
     def ffmpeg_header(self, arch=None):
         folder = f"core-xprojects/ffmpeg/build/{arch or self.arch()}"
@@ -1799,6 +1803,43 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.start(), "the call engine build began")
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
+
+    def test_incomplete_windows_call_cache_needs_tools_before_building(self):
+        self.call_checkouts()
+        for machine, tools in (("AMD64", "cmake, make, meson, ninja, nasm"), ("ARM64", "cmake, make, meson, ninja")):
+            self.machine = machine
+            self.ffmpeg_header()
+            self.library(self.other())
+            folder = build.CALL_ENGINE / self.arch()
+            for damage in ("intact", "missing", "empty", "directory", "missing manifest"):
+                with self.subTest(machine=machine, damage=damage):
+                    self.library()
+                    manifest = folder / "SHA256SUMS"
+                    neighbor = folder / "lib/call_media.dll"
+                    manifest.write_text("0  call_engine.dll\n0  call_media.dll\n")
+                    if damage == "empty":
+                        neighbor.touch()
+                    elif damage == "directory":
+                        neighbor.mkdir()
+                    elif damage != "missing":
+                        neighbor.write_bytes(b"fixture")
+                    if damage == "missing manifest":
+                        manifest.unlink()
+                    self.commands.clear()
+                    self.began.clear()
+                    try:
+                        if damage == "intact":
+                            self.assertEqual(self.start(), "the call engine build began")
+                            self.assertEqual(self.began, [self.jobs])
+                        else:
+                            self.assertIn(f"put {tools} on PATH, see core-xprojects/calls/README.md", self.start())
+                            self.assertEqual(self.commands, [])
+                            self.assertEqual(self.began, [])
+                    finally:
+                        if neighbor.is_dir():
+                            neighbor.rmdir()
+                        else:
+                            neighbor.unlink(missing_ok=True)
 
     def test_incomplete_windows_ffmpeg_cache_needs_tools_before_building(self):
         self.telegram_ios()
