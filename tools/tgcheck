@@ -148,7 +148,7 @@ def target_chunks(text):
     return chunks
 
 
-def manifest_paths(text):
+def manifest_options(text):
     from lint_deps_manifest import Call, ManifestError, SList, evaluate
     try:
         package = evaluate(text).get("package")
@@ -161,14 +161,61 @@ def manifest_paths(text):
     for item in targets.values():
         if not isinstance(item, Call):
             continue
+        options = result.setdefault(item.arg("name"), {})
+        settings = item.arg("swiftSettings")
+        if settings is None or isinstance(settings, SList):
+            options["swiftSettings"] = settings.values() if settings is not None else []
         for key in ("sources", "exclude"):
             paths = item.arg(key)
             if not isinstance(paths, SList):
                 continue
             values = paths.values()
             if all(isinstance(v, str) for v in values):
-                result.setdefault(item.arg("name"), {})[key] = values
+                options[key] = values
     return result
+
+
+def applies_to_mac(condition, configuration):
+    from lint_deps_manifest import Call, SList
+    if not isinstance(condition, Call):
+        return True
+    platforms = condition.arg("platforms")
+    if isinstance(platforms, SList) and platforms.elems:
+        if not any(isinstance(p, Call) and p.name == "macOS" for p in platforms.values()):
+            return False
+    config = condition.arg("configuration")
+    return not isinstance(config, Call) or config.name == configuration
+
+
+def swift_arguments(target, flavour):
+    from lint_deps_manifest import Call, SList
+    if "swiftSettings" not in target:
+        return target.get("flags", [])
+    configuration = "debug" if flavour == "debug" else "release"
+    arguments = []
+    for setting in target["swiftSettings"]:
+        if not isinstance(setting, Call) or setting.name not in ("define", "unsafeFlags"):
+            continue
+        args = setting.positional()
+        if not args or len(args) > 1 and not applies_to_mac(args[1], configuration):
+            continue
+        if setting.name == "define" and isinstance(args[0], str):
+            arguments += ["-D", args[0]]
+        elif setting.name == "unsafeFlags" and isinstance(args[0], SList):
+            flags = args[0].values()
+            if all(isinstance(flag, str) for flag in flags):
+                arguments += flags
+    return arguments
+
+
+def literal_swift_arguments(chunk):
+    swift = re.sub(r"\b(?:linkerSettings|cSettings|cxxSettings)\s*:.*?(?=\bswiftSettings\s*:|\Z)", "", chunk, flags=re.S)
+    arguments = []
+    for define in re.findall(r'\.define\("([A-Za-z0-9_]+)"\)', swift):
+        arguments += ["-D", define]
+    for block in re.findall(r"\.unsafeFlags\(\[([^\]]*)\]", swift):
+        arguments.extend(re.findall(r'"([^"]+)"', block))
+    return arguments
 
 
 def targets_of(package_dir):
@@ -180,11 +227,11 @@ def targets_of(package_dir):
         text = mac_graph(text)
     except ManifestError:
         pass
-    target_paths = manifest_paths(text)
+    options = manifest_options(text)
     info = tm.parse_manifest(ROOT, manifest, text)
     chunks = target_chunks(text)
     for target in info["targets"]:
-        target.update(target_paths.get(target["name"], {}))
+        target.update(options.get(target["name"], {}))
         chunk = chunks.get(target["name"], "")
         target["package_identity"] = re.sub(r"\W", "_", os.path.basename(package_dir).lower())
         if "exclude" not in target:
@@ -192,12 +239,8 @@ def targets_of(package_dir):
             target["exclude"] = re.findall(r'"([^"]+)"', exclude.group(1)) if exclude else []
         if os.path.normpath(os.path.join(ROOT, target["path"])) == os.path.normpath(package_dir):
             target["exclude"].append("Package.swift")
-        swift = re.sub(r"\b(?:linkerSettings|cSettings|cxxSettings)\s*:.*?(?=\bswiftSettings\s*:|\Z)", "", chunk, flags=re.S)
-        target["defines"] = re.findall(r'\.define\("([A-Za-z0-9_]+)"\)', swift)
-        flags = []
-        for block in re.findall(r"\.unsafeFlags\(\[([^\]]*)\]", swift):
-            flags.extend(re.findall(r'"([^"]+)"', block))
-        target["flags"] = flags
+        if "swiftSettings" not in target:
+            target["flags"] = literal_swift_arguments(chunk)
     return [t for t in info["targets"] if t["type"] in ("target", "executableTarget")]
 
 
@@ -556,9 +599,7 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
     command += flavour_defines(flavour)
     if not any(os.path.basename(f) == "main.swift" for f in files):
         command.append("-parse-as-library")
-    for define in target.get("defines", []):
-        command += ["-D", define]
-    command += target.get("flags", [])
+    command += swift_arguments(target, flavour)
     command += module_map_flags(build) + files + extra
     if verbose:
         print(" ".join(command[:40]) + " …")
