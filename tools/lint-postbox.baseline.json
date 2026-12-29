@@ -65,7 +65,6 @@
  "packages/InstantPageUI:tests": 11,
  "packages/InviteLinksUI": 3,
  "packages/LocalAnimations": 4,
- "packages/LockdownMode": 2,
  "packages/LottiePlayer": 4,
  "packages/LottiePlayer:tests": 1,
  "packages/MediaPlayerCore": 3,

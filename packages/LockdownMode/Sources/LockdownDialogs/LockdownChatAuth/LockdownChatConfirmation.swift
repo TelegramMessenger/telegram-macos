@@ -1,13 +1,12 @@
 import ChatModeTypes
 import InputDataUI
 import LockdownMode
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
 
-public func confirmLockdownChatNavigation(context: any AccountContextProtocol, peerId: PeerId, open: @escaping () -> Void) {
+public func confirmLockdownChatNavigation(context: any AccountContextProtocol, peerId: EnginePeer.Id, open: @escaping () -> Void) {
     let isOpen = context.bindings.rootNavigation().stack.contains {
         guard let page = $0 as? LoomScreenController, page.account === context, !page.isFinishing else { return false }
         return (page.pageSession as? any ChatPane)?.chatLocation.peerId == peerId
@@ -16,35 +15,18 @@ public func confirmLockdownChatNavigation(context: any AccountContextProtocol, p
     confirmLockdownChat(context: context, peerId: peerId, scope: .extended, open: open)
 }
 
-public func confirmLockdownChat(context: any AccountContextProtocol, peerId: PeerId, scope: LockdownMode.Scope = .baseline, open: @escaping () -> Void) {
+public func confirmLockdownChat(context: any AccountContextProtocol, peerId: EnginePeer.Id, scope: LockdownMode.Scope = .baseline, open: @escaping () -> Void) {
     authorizeLockdownChat(context: context, peerId: peerId, scope: scope) { confirmed in
         if confirmed { open() }
     }
 }
 
-public func confirmLockdownChatSignal(context: any AccountContextProtocol, peerId: PeerId, scope: LockdownMode.Scope = .baseline) -> Signal<Bool, NoError> {
+public func confirmLockdownChatSignal(context: any AccountContextProtocol, peerId: EnginePeer.Id, scope: LockdownMode.Scope = .baseline) -> Signal<Bool, NoError> {
     lockdownAnswer { authorizeLockdownChat(context: context, peerId: peerId, scope: scope, completion: $0) }
 }
 
-func authorizeLockdownChat(context: any AccountContextProtocol, peerId: PeerId, scope: LockdownMode.Scope = .baseline, completion: @escaping (Bool) -> Void) {
-    let scope: LockdownMode.Scope = peerId.namespace == Namespaces.Peer.SecretChat ? .extended : scope
-    guard peerId != context.peerId, LockdownMode.requiresChatAuthorization(scope: scope) else {
-        completion(true)
-        return
-    }
-    if peerId.namespace == Namespaces.Peer.SecretChat {
-        _ = (context.account.postbox.transaction { transaction -> PeerId? in
-            (transaction.getPeer(peerId) as? TelegramSecretChat)?.regularPeerId
-        } |> deliverOnMainQueue).startStandalone(next: { regularPeerId in
-            guard let regularPeerId else {
-                completion(false)
-                return
-            }
-            authorizeLockdownChat(context: context, peerId: regularPeerId, scope: scope, completion: completion)
-        })
-        return
-    }
-    guard peerId.namespace == Namespaces.Peer.CloudUser else {
+func authorizeLockdownChat(context: any AccountContextProtocol, peerId: EnginePeer.Id, scope: LockdownMode.Scope = .baseline, completion: @escaping (Bool) -> Void) {
+    guard peerId != context.peerId, LockdownMode.requiresChatAuthorization(scope: .extended) else {
         completion(true)
         return
     }
@@ -52,10 +34,15 @@ func authorizeLockdownChat(context: any AccountContextProtocol, peerId: PeerId, 
     let peer = TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)
     let contact = TelegramEngine.EngineData.Item.Peer.IsContact(id: peerId)
     _ = (context.engine.data.get(peer, contact) |> deliverOnMainQueue).startStandalone(next: { peer, isContact in
-        var isBot = false
-        if case let .user(user) = peer, user.botInfo != nil {
-            isBot = true
+        if case let .secretChat(secretChat) = peer {
+            authorizeLockdownChat(context: context, peerId: secretChat.regularPeerId, scope: .extended, completion: completion)
+            return
         }
+        guard case let .user(user) = peer, LockdownMode.requiresChatAuthorization(scope: scope) else {
+            completion(true)
+            return
+        }
+        let isBot = user.botInfo != nil
         let category: LockdownMode.Category = isBot ? .bots : .nonContactChats
         if isContact && !isBot {
             completion(true)

@@ -238,7 +238,7 @@ extension ChatController {
             LoomScreens.open("chat.export", context: context, native: ["peer": mainPeer], presentation: .modal)
         }
         actions["clearHistory"] = {
-            clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
+            clearHistory(context: context, peer: EnginePeer(peer), mainPeer: EnginePeer(mainPeer), canDeleteForAll: canDeleteForAll)
         }
         actions["discussion"] = discussion.map { id in { [weak self] in self?.chatInteraction.openInfo(id, true, nil, nil) } }
         actions["report"] = { AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle))) }
