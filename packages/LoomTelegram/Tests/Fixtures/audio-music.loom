@@ -1,0 +1,36 @@
+title "Audio: music and crossfades"
+import audio
+
+state track = 1
+state fade = 1.5
+state music = 0.8
+state effects = 1.0
+state master = 1.0
+state paused = false
+state tracks = ["", "builtin:music1", "builtin:music2", "builtin:hum"]
+
+VStack(spacing: 12, alignment: .leading) {
+    VStack(spacing: 2, alignment: .leading) {
+        Text("Music and crossfades").font(.title)
+        Text("Two decks per view: switching tracks fades one out while the other fades in on the audio clock, so a level change never cuts the music. Volumes are mixer buses").font(.caption).color(.secondary)
+    }
+    Segments(titles: ["Off", "Music 1", "Music 2", "Hum"], selected: track, compact: true).frame(width: 340, height: 28).onChange { track = newValue }.id("music.track")
+    HStack(spacing: 10) { Text("Crossfade \(fixed(fade, 1)) s").frame(width: 130); Slider(value: $fade, min: 0, max: 5).frame(width: 220).id("music.fade") }
+    HStack(spacing: 10) { Text("Music \(fixed(music, 2))").frame(width: 130); Slider(value: $music, min: 0, max: 1).frame(width: 220).id("music.volume") }
+    HStack(spacing: 10) { Text("Effects \(fixed(effects, 2))").frame(width: 130); Slider(value: $effects, min: 0, max: 1).frame(width: 220).id("music.effects") }
+    HStack(spacing: 10) { Text("Master \(fixed(master, 2))").frame(width: 130); Slider(value: $master, min: 0, max: 1).frame(width: 220).id("music.master") }
+    Wrap(8) {
+        Button(paused ? "Resume" : "Pause") { paused = !paused }.id("music.pause")
+        Button("Coin over the music") { audio.play("builtin:coin") }.id("music.coin")
+        Button("Imperative: Music 2 in 3 s") { audio.music("builtin:music2", 3) }.id("music.imperative")
+    }
+    ZStack {
+        Rect().fill(.surface).cornerRadius(12)
+        HStack(spacing: 6) {
+            for i in range(16) key i {
+                Rect().fill(hsl(200 + i * 8, 70, 55)).frame(width: 10, height: track == 0 || paused ? 6 : 10 + random(i + track * 16, 40)).cornerRadius(3).animation(0.3)
+            }
+        }
+    }.frame(width: 340, height: 80)
+    Text(track == 0 ? "Silence" : "Playing \(tracks[track])\(paused ? " (paused)" : "")").font(.caption).monospaced("digits").id("music.status")
+}.padding(20).audio(music: tracks[track], crossfade: fade, musicVolume: music, effectsVolume: effects, volume: master, paused: paused)
