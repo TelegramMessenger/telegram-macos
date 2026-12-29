@@ -220,6 +220,7 @@ test "Channel owner can restrict an admin promoted by someone else" {
     expectCall("ui.menu", args: ["picked", [
         ["id": ["peer": "6", "action": "editTag"], "title": "Edit Tag", "icon": "menu_tag_rename", "destructive": false],
         ["id": ["peer": "6", "action": "restrict"], "title": "Restrict", "icon": "menu_restrict", "destructive": false],
+        ["id": ["peer": "6", "action": "promote"], "title": "Admin Rights", "icon": "menu_promote", "destructive": false],
         ["separator": true],
         ["id": ["peer": "6", "action": "remove"], "title": "Delete", "icon": "menu_delete", "destructive": true]
     ]])
@@ -271,6 +272,17 @@ test "Channel moderator sees edit, restrict, promote and delete in order" {
     ]])
     handle("picked", args: [["peer": "2", "action": "promote"]])
     expectCall("ui.publish", args: [["2", "promote"]])
+    menu("4")
+    expectCall("ui.menu", args: ["picked", [
+        ["id": ["peer": "4", "action": "editTag"], "title": "Edit Tag", "icon": "menu_tag_rename", "destructive": false],
+        ["id": ["peer": "4", "action": "restrict"], "title": "Restrict", "icon": "menu_restrict", "destructive": false],
+        ["id": ["peer": "4", "action": "promote"], "title": "Admin Rights", "icon": "menu_promote", "destructive": false],
+        ["separator": true],
+        ["id": ["peer": "4", "action": "remove"], "title": "Delete", "icon": "menu_delete", "destructive": true]
+    ]])
+    handle("picked", args: [["peer": "4", "action": "promote"]])
+    expectCall("ui.publish", args: [["4", "promote"]])
+    expect(!canPromote(member("6")) && !canPromote(member("7")) && !canPromote(member("1")))
     tap("showMore")
     expect(state("expanded") && !element("showMore").exists)
 }
