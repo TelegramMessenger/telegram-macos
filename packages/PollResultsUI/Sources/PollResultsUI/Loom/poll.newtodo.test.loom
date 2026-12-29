@@ -73,6 +73,43 @@ test "paste splits lines by unicode newlines, honors blank lines in limit, and t
     expect(state("tasks")[2].text == "third")
 }
 
+test "checklist capacity follows the configured limit and rows" {
+    set(maxTasks: 3)
+    handle("change", args: ["maxTasks"])
+    expect(element("taskCapacity").text == "1 / 3")
+    handle("addTask")
+    expect(element("taskCapacity").text == "2 / 3")
+    handle("addTask")
+    expect(element("taskCapacity").text == "Limit Reached · 3 / 3")
+    expect(!element("addTask").exists)
+    handle("removeTask", args: ["task.2"])
+    expect(element("taskCapacity").text == "2 / 3")
+    expect(element("addTask").exists)
+}
+
+test "Return on the last checklist task explains why it cannot add another" {
+    set(maxTasks: 1)
+    handle("change", args: ["maxTasks"])
+    handle("input", args: ["task.1", "Pack water", []])
+    handle("submit", args: ["task.1"])
+    expectCall("ui.toast", args: ["Limit Reached"])
+    expect(count(tasks) == 1 && tasks[0].text == "Pack water")
+}
+
+test "checklist paste warns only when task rows are lost to the limit" {
+    set(maxTasks: 3)
+    handle("change", args: ["maxTasks"])
+    set(tasks: [["id": "task.1", "text": "Trail task", "enabled": true], emptyTask("task.2")], nextTaskId: 3)
+    handle("paste", args: ["task.2", "Tent\n\nStove\n "])
+    expect(count(tasks) == 3 && tasks[1].text == "Tent" && tasks[2].text == "Stove")
+    expectCall("ui.toast", count: 0)
+
+    set(tasks: [["id": "task.1", "text": "Trail task", "enabled": true], emptyTask("task.2")], nextTaskId: 3)
+    handle("paste", args: ["task.2", "Tent\n\nStove\n\nMap"])
+    expect(count(tasks) == 3 && tasks[1].text == "Tent" && tasks[2].text == "Stove")
+    expectCall("ui.toast", args: ["Limit Reached"])
+}
+
 test "paste fills the task limit when CRLF or blank lines separate the lines" {
     set(data: ["ready": true, "mode": "create", "title": nil, "titleEntities": [], "tasks": [], "titleLimit": 32, "taskTextLimit": 10, "taskLimit": 3, "othersCanComplete": nil, "othersCanAdd": nil, "premium": true, "focusedTaskId": nil])
     handle("paste", args: ["task.1", "first" + base64Decode("DQo=") + "second" + base64Decode("DQo=") + "third"])
