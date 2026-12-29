@@ -163,6 +163,7 @@ final class MiniAppPageTests: WebPageTestCase {
         XCTAssertEqual(opened.count, 1)
         try press()
         XCTAssertEqual(decide(request("tg://resolve")), false)
+        XCTAssertEqual(decide(request("TG://resolve")), false)
         XCTAssertEqual(opened.count, 1)
         XCTAssertEqual(decide(request("mailto:a@b.example")), false)
         XCTAssertEqual(opened.last, "mailto:a@b.example")
@@ -171,6 +172,7 @@ final class MiniAppPageTests: WebPageTestCase {
         XCTAssertEqual(decide(request("https://other.example/page")), true)
         XCTAssertEqual(decide(request("https://shop.example/next", isLink: true)), true)
         XCTAssertEqual(decide(request("https://other.example/page", isLink: true)), false)
+        XCTAssertEqual(decide(request("TG://resolve?domain=foo", isLink: true, target: .newWindow)), true)
         XCTAssertEqual(opened.last, "https://other.example/page")
         view.serve(URL(string: "about:blank")!)
         XCTAssertEqual(decide(request("about:blank", isLink: true)), false)
@@ -194,6 +196,7 @@ final class MiniAppPageTests: WebPageTestCase {
     func testNewWindowsOpenInTheAppOnly() throws {
         try open()
         view.send(.newWindow(URL(string: "tg://resolve")!))
+        view.send(.newWindow(URL(string: "TG://resolve")!))
         view.send(.newWindow(URL(string: "https://other.example/")!))
         XCTAssertEqual(opened, ["https://other.example/"])
         XCTAssertEqual(webViews.views.count, 1)
