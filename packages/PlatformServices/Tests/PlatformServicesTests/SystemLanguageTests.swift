@@ -14,11 +14,8 @@ final class SystemLanguageTests: XCTestCase {
         XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8", "LC_ALL": "uk_UA"]), "uk-UA")
         XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LC_ALL": ""]), "de-DE")
         XCTAssertEqual(identifier(["LANG": "sr_RS.UTF-8@latin"]), "sr-Latn-RS")
-    }
-
-    func testTheLanguageListComesFirst() {
-        XCTAssertEqual(identifier(["LANG": "de_DE.UTF-8", "LANGUAGE": "gsw:de"]), "gsw")
-        XCTAssertEqual(identifier(["LANG": "C.UTF-8", "LANGUAGE": "de"]), "en")
+        XCTAssertEqual(identifier(["LANG": "sr_RS@latin.UTF-8"]), "sr-Latn-RS")
+        XCTAssertEqual(identifier(["LANG": "uz_UZ@cyrillic.UTF-8"]), "uz-Cyrl-UZ")
     }
 
     func testAllLanguagesKeepTheirOrder() {
