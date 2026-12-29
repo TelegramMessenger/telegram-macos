@@ -20,44 +20,42 @@ extension TelegramEngine {
 
     func searchUnreadBadges(_ peers: [(PeerId, Peer?)], requiresMembership: Bool) -> Signal<[PeerId: UnreadSearchBadge], NoError> {
         guard !peers.isEmpty else { return .single([:]) }
-        let keys = peers.map { PostboxViewKey.peer(peerId: $0.0, components: []) }
-        let items = peers.map { id, peer in
-            UnreadMessageCountsItem.peer(id: id, handleThreads: peer.map(peerIsChannelForum) == true)
-        }
-        let unreadKey = PostboxViewKey.unreadCounts(items: items)
-        let globalKey = PostboxViewKey.preferences(keys: Set([PreferencesKeys.globalNotifications]))
+        let ids = peers.map(\.0)
+        let handleThreads = peers.map { $0.1.map(peerIsChannelForum) == true }
+        let countItems = zip(ids, handleThreads).map { TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: $0, handleThreads: $1) }
         let difference = account.network.globalTimeDifference
-        return account.postbox.combinedView(keys: keys + [unreadKey, globalKey]) |> take(1) |> map { view in
-            guard let counts = view.views[unreadKey] as? UnreadMessageCountsView else { return [:] }
-            let defaults = searchMuteDefaults(view.views[globalKey]), serverNow = PeerMuteRules.serverNow(timeDifference: difference)
+        return data.get(
+            EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))),
+            EngineDataMap(countItems),
+            EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:))),
+            TelegramEngine.EngineData.Item.NotificationSettings.Global()
+        ) |> map { stored, counts, settings, global in
+            let defaults = PeerMuteRules.Defaults(global), serverNow = PeerMuteRules.serverNow(timeDifference: difference)
             var badges: [PeerId: UnreadSearchBadge] = [:]
-            for (key, item) in zip(keys, items) {
-                guard let peerView = view.views[key] as? PeerView else { continue }
-                let peer = peerViewMainPeer(peerView)
-                let unreadItem = UnreadMessageCountsItem.peer(id: peerView.peerId, handleThreads: peer.map(peerIsChannelForum) == true)
-                guard item == unreadItem, let count = counts.count(for: unreadItem), count > 0 else { continue }
+            for (id, handleThreads) in zip(ids, handleThreads) {
+                let peer = (stored[id] ?? nil)?._asPeer()
+                guard handleThreads == (peer.map(peerIsChannelForum) == true), let count = counts[id], count > 0 else { continue }
                 if requiresMembership {
                     if let channel = peer as? TelegramChannel, channel.participationStatus != .member { continue }
                     if let group = peer as? TelegramGroup, group.membership != .Member { continue }
                 }
-                badges[peerView.peerId] = searchUnreadBadge(count: count, settings: peerView.notificationSettings, peer: peer, defaults: defaults, serverNow: serverNow)
+                badges[id] = searchUnreadBadge(count: Int32(count), settings: settings[id]?._asNotificationSettings(), peer: peer, defaults: defaults, serverNow: serverNow)
             }
             return badges
         }
     }
 
     func searchUnreadBadges(_ peerViews: [PeerView]) -> Signal<[PeerId: UnreadSearchBadge], NoError> {
-        let items: [UnreadMessageCountsItem] = peerViews.map {
-            .peer(id: $0.peerId, handleThreads: peerViewMainPeer($0).map(peerIsChannelForum) == true)
+        let countItems = peerViews.map {
+            TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: $0.peerId, handleThreads: peerViewMainPeer($0).map(peerIsChannelForum) == true)
         }
-        let globalKey = PostboxViewKey.preferences(keys: Set([PreferencesKeys.globalNotifications]))
         let difference = account.network.globalTimeDifference
-        return combineLatest(account.postbox.unreadMessageCountsView(items: items), account.postbox.combinedView(keys: [globalKey])) |> map { values, global in
-            let defaults = searchMuteDefaults(global.views[globalKey]), serverNow = PeerMuteRules.serverNow(timeDifference: difference)
+        return data.subscribe(EngineDataMap(countItems), TelegramEngine.EngineData.Item.NotificationSettings.Global()) |> map { counts, global in
+            let defaults = PeerMuteRules.Defaults(global), serverNow = PeerMuteRules.serverNow(timeDifference: difference)
             var unread: [PeerId: UnreadSearchBadge] = [:]
-            for (peerView, item) in zip(peerViews, items) {
-                if let count = values.count(for: item), count > 0 {
-                    unread[peerView.peerId] = searchUnreadBadge(count: count, settings: peerView.notificationSettings, peer: peerViewMainPeer(peerView), defaults: defaults, serverNow: serverNow)
+            for peerView in peerViews {
+                if let count = counts[peerView.peerId], count > 0 {
+                    unread[peerView.peerId] = searchUnreadBadge(count: Int32(count), settings: peerView.notificationSettings, peer: peerViewMainPeer(peerView), defaults: defaults, serverNow: serverNow)
                 }
             }
             return unread
@@ -106,7 +104,7 @@ extension TelegramEngine {
     }
 
     func searchSavedThreadIsPinned(_ peerId: PeerId, threadId: Int64) -> Signal<Bool, NoError> {
-        account.postbox.transaction { $0.getPeerPinnedThreads(peerId: peerId).contains(threadId) }
+        peers.getForumChannelPinnedTopics(id: peerId) |> map { $0.contains(threadId) }
     }
 }
 
@@ -125,10 +123,6 @@ private func searchPeerFolderFacts(_ transaction: Transaction, peer: Peer, peerI
         communityCategories: communityCategories
     )
     return (notificationPeerId, isMuted, chatIndex, folders)
-}
-
-private func searchMuteDefaults(_ view: PostboxView?) -> PeerMuteRules.Defaults {
-    PeerMuteRules.Defaults(((view as? PreferencesView)?.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self) ?? .defaultSettings).effective)
 }
 
 func searchUnreadBadge(count: Int32, settings: PeerNotificationSettings?, peer: Peer?, defaults: PeerMuteRules.Defaults, serverNow: Int32) -> UnreadSearchBadge {
