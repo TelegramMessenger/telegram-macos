@@ -28,10 +28,12 @@ func quarterHourOffset(text) = replace(replace(text, ".75", ":45"), ".25", ":15"
 
 func result(zone) = ["id": zone.id, "title": zone.title, "offset": zone.utcOffset, "utc": utc(zone, l10n("Business.Hours.UTC"), false)]
 
+func paddedClock(zone, prefix) = prefix + (zone.utcOffset < 0 ? "-" : "+") + padStart(str(floor(abs(zone.utcOffset) / 3600)), 2, "0") + ":" + padStart(str(floor(abs(zone.utcOffset) % 3600 / 60)), 2, "0")
+
 func found() {
     let typed = names.typed(quarterHourOffset(halfHourOffset(query)))
     let prefix = l10n("Business.Hours.UTC")
-    return filter(data.timezones, zone => names.fits(zone.title + ", " + utc(zone, prefix, true), typed))
+    return filter(data.timezones, zone => names.fits(zone.title + ", " + utc(zone, prefix, true) + " " + paddedClock(zone, prefix), typed))
 }
 
 on key(name, modifiers, repeated) {
