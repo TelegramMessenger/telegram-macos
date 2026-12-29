@@ -76,23 +76,13 @@ public final class AnalyticsFlow<Spec: AnalyticsFlowSpec>: AnalyticsRevocable {
         }, source: source?.rawValue)
     }
 
-    public func setValue(_ key: Spec.Param, _ value: @autoclosure () -> JSON?) {
-        scope?.perform {
-            guard !isFinished else { return }
-            let value = value()
-            guard !isFinished, scope?.isValid == true else { return }
-            guard !isExcludedValue(key, value), AnalyticsValidation.acceptsFlowValue(flow: Spec.id, key: key.rawValue, value: value) else {
-                revokeAnalytics()
-                scope?.removeObserver(self)
-                return
-            }
-            params[key] = value
-        }
-    }
+    public func setValue(_ key: Spec.Param, _ value: @autoclosure () -> JSON?) { setValue(key, value, replacing: true) }
 
-    public func setValueIfAbsent(_ key: Spec.Param, _ value: @autoclosure () -> JSON) {
+    public func setValueIfAbsent(_ key: Spec.Param, _ value: @autoclosure () -> JSON) { setValue(key, { value() }, replacing: false) }
+
+    private func setValue(_ key: Spec.Param, _ value: () -> JSON?, replacing: Bool) {
         scope?.perform {
-            guard !isFinished, params[key] == nil else { return }
+            guard !isFinished, replacing || params[key] == nil else { return }
             let value = value()
             guard !isFinished, scope?.isValid == true else { return }
             guard !isExcludedValue(key, value), AnalyticsValidation.acceptsFlowValue(flow: Spec.id, key: key.rawValue, value: value) else {
@@ -100,9 +90,7 @@ public final class AnalyticsFlow<Spec: AnalyticsFlowSpec>: AnalyticsRevocable {
                 scope?.removeObserver(self)
                 return
             }
-            if params[key] == nil {
-                params[key] = value
-            }
+            if replacing || params[key] == nil { params[key] = value }
         }
     }
 
@@ -309,6 +297,14 @@ extension AnalyticsStagedFlowJourney {
         }
     }
 
+    func step(when valid: () -> Bool, _ step: Spec.Step, set: () -> Void = {}) {
+        scope?.perform {
+            guard valid() else { return }
+            set()
+            flow?.step(step)
+        }
+    }
+
     func step(in expected: Stage, _ step: Spec.Step) {
         scope?.perform { if stage == expected { flow?.step(step) } }
     }
@@ -331,5 +327,15 @@ extension AnalyticsStagedFlowJourney {
             if let step = Spec.Step(rawValue: result.rawValue) { flow?.step(step) }
             finish(outcome)
         }
+    }
+}
+
+public class AnalyticsJourneyHandle<Journey: AnyObject> {
+    let journey: Journey
+    let attempt: Int
+
+    init(journey: Journey, attempt: Int = 0) {
+        self.journey = journey
+        self.attempt = attempt
     }
 }

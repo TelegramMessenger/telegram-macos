@@ -49,6 +49,17 @@ final class ChatRecordingStateTests: XCTestCase {
         return recording
     }
 
+    private func trimming() -> (RecordingProbe, Promise<Bool>) {
+        let recording = trimmed(2, 8), result = Promise<Bool>()
+        recording.trim = { _ in result.get() }
+        return (recording, result)
+    }
+
+    private func sendAndSettle(_ recording: RecordingProbe) {
+        recording.send(from: chat, via: .unknown)
+        settle()
+    }
+
     private func submission(_ recording: ChatRecordingState) -> ChatRecordingSubmissionState {
         var value = ChatRecordingSubmissionState.idle
         recording.submissionState.get().start(next: { value = $0 }).dispose()
@@ -97,8 +108,7 @@ final class ChatRecordingStateTests: XCTestCase {
 
     func testATrimmedRecordingIsTrimmedBeforeItIsHandedOver() {
         let recording = trimmed(2, 8)
-        recording.send(from: chat, via: .unknown)
-        settle()
+        sendAndSettle(recording)
         XCTAssertEqual(recording.trims, [2 ..< 8])
         XCTAssertEqual(handed, ["chat"])
         XCTAssertNil(recording.pendingTrimRange)
@@ -108,15 +118,13 @@ final class ChatRecordingStateTests: XCTestCase {
     func testAFailedTrimSendsNothingAndKeepsTheRangeForAnotherTry() {
         let recording = trimmed(2, 8)
         recording.trim = { _ in .single(false) }
-        recording.send(from: chat, via: .unknown)
-        settle()
+        sendAndSettle(recording)
         XCTAssertEqual(handed, [])
         XCTAssertEqual(submission(recording), .failed)
         XCTAssertFalse(recording.isPreparingSubmission)
         XCTAssertEqual(recording.pendingTrimRange, 2 ..< 8)
         recording.trim = { _ in .single(true) }
-        recording.send(from: chat, via: .unknown)
-        settle()
+        sendAndSettle(recording)
         XCTAssertEqual(handed, ["chat"])
     }
 
@@ -126,8 +134,7 @@ final class ChatRecordingStateTests: XCTestCase {
             recording.updateTrimRange(3 ..< 8)
             return .single(true)
         }
-        recording.send(from: chat, via: .unknown)
-        settle()
+        sendAndSettle(recording)
         XCTAssertEqual(handed, [])
         XCTAssertEqual(submission(recording), .failed)
         XCTAssertEqual(recording.pendingTrimRange, 3 ..< 8)
@@ -138,8 +145,7 @@ final class ChatRecordingStateTests: XCTestCase {
         recording.cancel()
         XCTAssertTrue(recording.isCancelled)
         XCTAssertEqual(recording.calls, ["stop", "dispose", "close"])
-        recording.send(from: chat, via: .unknown)
-        settle()
+        sendAndSettle(recording)
         XCTAssertEqual(handed, [])
         XCTAssertTrue(recording.trims.isEmpty)
         XCTAssertNil(recording.claimDurationLimitData())
@@ -148,9 +154,7 @@ final class ChatRecordingStateTests: XCTestCase {
     }
 
     func testCancellingWhileTheTrimRunsDropsItsResult() {
-        let recording = trimmed(2, 8)
-        let result = Promise<Bool>()
-        recording.trim = { _ in result.get() }
+        let (recording, result) = trimming()
         recording.send(from: chat, via: .unknown)
         XCTAssertTrue(recording.isPreparingSubmission)
         recording.cancel()
@@ -163,9 +167,7 @@ final class ChatRecordingStateTests: XCTestCase {
     }
 
     func testNothingElseStartsWhileASendIsTrimming() {
-        let recording = trimmed(2, 8)
-        let result = Promise<Bool>()
-        recording.trim = { _ in result.get() }
+        let (recording, result) = trimming()
         recording.send(from: chat, via: .unknown)
         recording.send(from: chat, via: .unknown)
         XCTAssertEqual(recording.trims.count, 1)
@@ -179,9 +181,7 @@ final class ChatRecordingStateTests: XCTestCase {
     }
 
     func testAChatThatWentAwayWhileTrimmingGetsNothing() {
-        let recording = trimmed(2, 8)
-        let result = Promise<Bool>()
-        recording.trim = { _ in result.get() }
+        let (recording, result) = trimming()
         var gone: Chat? = Chat("gone")
         recording.send(from: gone!, via: .unknown)
         gone = nil
@@ -212,9 +212,7 @@ final class ChatRecordingStateTests: XCTestCase {
     }
 
     func testASecondTrimCannotStartWhileOneRuns() {
-        let recording = trimmed(2, 8)
-        let result = Promise<Bool>()
-        recording.trim = { _ in result.get() }
+        let (recording, result) = trimming()
         var first: [Bool] = [], second: [Bool] = []
         _ = recording.applyTrimAndResume().start(next: { first.append($0) })
         _ = recording.applyTrimAndResume().start(next: { second.append($0) })
@@ -234,8 +232,7 @@ final class ChatRecordingStateTests: XCTestCase {
         XCTAssertNotNil(recording.claimDurationLimitData())
         XCTAssertTrue(recording.claimedDurationLimitData)
         XCTAssertNil(recording.claimDurationLimitData())
-        recording.send(from: chat, via: .unknown)
-        settle()
+        sendAndSettle(recording)
         XCTAssertEqual(handed, [])
         XCTAssertEqual(recording.calls, [])
     }

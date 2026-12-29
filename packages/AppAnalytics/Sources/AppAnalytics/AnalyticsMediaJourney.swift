@@ -1,10 +1,6 @@
 
-private final class WeakAnalyticsMediaSubmissionGroup {
+private struct WeakAnalyticsMediaSubmissionGroup {
     weak var value: AnalyticsMediaSubmissionGroup?
-
-    init(_ value: AnalyticsMediaSubmissionGroup) {
-        self.value = value
-    }
 }
 
 public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
@@ -83,14 +79,8 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
                  .openEditor, .applyEditor, .cancelEditor, .selectGrouped, .selectUngrouped,
                  .toggleSpoiler, .openSchedule, .cancelSchedule, .openConfirmation, .cancelConfirmation:
                 flow?.step(step)
-            case .selectMedia:
-                flow?.set(mediaMode: .media)
-                flow?.step(step)
-            case .selectFile:
-                flow?.set(mediaMode: .file)
-                flow?.step(step)
-            case .selectArchive:
-                flow?.set(mediaMode: .archive)
+            case .selectMedia, .selectFile, .selectArchive:
+                flow?.set(mediaMode: step == .selectMedia ? .media : step == .selectFile ? .file : .archive)
                 flow?.step(step)
             default:
                 break
@@ -99,11 +89,7 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
     }
 
     public func blocked(_ reason: Spec.LastBlocker) {
-        scope?.perform {
-            guard isEditable else { return }
-            flow?.set(lastBlocker: reason)
-            flow?.step(.blocked)
-        }
+        step(when: { isEditable }, .blocked) { flow?.set(lastBlocker: reason) }
     }
 
     public func retry() {
@@ -184,7 +170,7 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
             let group = AnalyticsMediaSubmissionGroup(scope: scope, count: count, completion: { result in
                 self.complete(part: part, result: result)
             })
-            groups[part] = WeakAnalyticsMediaSubmissionGroup(group)
+            groups[part] = WeakAnalyticsMediaSubmissionGroup(value: group)
             return group
         } ?? nil
     }
@@ -258,13 +244,8 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
     }
 }
 
-public final class AnalyticsMediaSubmission {
-    private let journey: AnalyticsMediaJourney
+public final class AnalyticsMediaSubmission: AnalyticsJourneyHandle<AnalyticsMediaJourney> {
     public var context: AnalyticsContext { journey.submissionContext }
-
-    fileprivate init(journey: AnalyticsMediaJourney) {
-        self.journey = journey
-    }
 
     public func restrict(to context: AnalyticsContext) {
         journey.restrict(to: context)
@@ -302,21 +283,7 @@ public final class AnalyticsMediaSubmissionGroup: AnalyticsRevocable {
     }
 
     public func complete(index: Int, result: Result?) {
-        scope?.perform {
-            guard completion != nil else { return }
-            guard (0..<count).contains(index) else {
-                finish(nil)
-                return
-            }
-            guard results[index] == nil else { return }
-            guard let result = result else {
-                finish(nil)
-                return
-            }
-            results[index] = result
-            guard results.count == count else { return }
-            finish(AnalyticsMediaJourney.aggregate(results.values))
-        }
+        complete(index: index) { result }
     }
 
     public func complete(index: Int, buildResult: () -> Result?) {
@@ -326,7 +293,15 @@ public final class AnalyticsMediaSubmissionGroup: AnalyticsRevocable {
                 finish(nil)
                 return
             }
-            complete(index: index, result: buildResult())
+            let result = buildResult()
+            guard scope?.isValid == true, completion != nil, results[index] == nil else { return }
+            guard let result else {
+                finish(nil)
+                return
+            }
+            results[index] = result
+            guard results.count == count else { return }
+            finish(AnalyticsMediaJourney.aggregate(results.values))
         }
     }
 

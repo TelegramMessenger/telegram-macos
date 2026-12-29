@@ -5,10 +5,6 @@ import XCTest
 final class RecorderPCMTests: XCTestCase {
     private func bytes(_ samples: [Int16]) -> [UInt8] { samples.flatMap(littleEndian) }
 
-    private func samples(_ bytes: [UInt8]) -> [Int16] {
-        return stride(from: 0, to: bytes.count - 1, by: 2).map { Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8) }
-    }
-
     private func upsample(_ chunks: [[UInt8]], sampleRate: Int32) throws -> [UInt8] {
         var upsampler = try XCTUnwrap(RecorderPCM16Upsampler(sampleRate: sampleRate))
         return chunks.flatMap { upsampler.resample($0) } + upsampler.finish()
@@ -53,18 +49,18 @@ final class RecorderPCMTests: XCTestCase {
 
     func testUpsamplingFrom16kInterpolatesInSampleOrder() throws {
         let output = try self.upsample([self.bytes([1000, -2000, 32767, -32768, 7])], sampleRate: 16000)
-        XCTAssertEqual(self.samples(output), [1000, 0, -1000, -2000, 9589, 21178, 32767, 10922, -10923, -32768, -21843, -10918, 7, 7, 7])
+        XCTAssertEqual(pcm16Samples(output), [1000, 0, -1000, -2000, 9589, 21178, 32767, 10922, -10923, -32768, -21843, -10918, 7, 7, 7])
     }
 
     func testUpsamplingFrom24kInterpolatesTheMidpoint() throws {
         let output = try self.upsample([self.bytes([1000, -2000, 32767, -32768, 7])], sampleRate: 24000)
-        XCTAssertEqual(self.samples(output), [1000, -500, -2000, 15383, 32767, 0, -32768, -16380, 7, 7])
+        XCTAssertEqual(pcm16Samples(output), [1000, -500, -2000, 15383, 32767, 0, -32768, -16380, 7, 7])
     }
 
     func testUpsamplingInterpolatesAcrossCallbackBoundaries() throws {
         let chunks = [self.bytes([0]), self.bytes([1000])]
-        XCTAssertEqual(try samples(upsample(chunks, sampleRate: 24000)), [0, 500, 1000, 1000])
-        XCTAssertEqual(try samples(upsample(chunks, sampleRate: 16000)), [0, 333, 666, 1000, 1000, 1000])
+        XCTAssertEqual(try pcm16Samples(upsample(chunks, sampleRate: 24000)), [0, 500, 1000, 1000])
+        XCTAssertEqual(try pcm16Samples(upsample(chunks, sampleRate: 16000)), [0, 333, 666, 1000, 1000, 1000])
     }
 
     func testUpsamplingIsIndependentOfHowTheSamplesAreSplit() throws {
