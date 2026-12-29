@@ -18,6 +18,7 @@ let api: [SwiftSetting] = [
     .define("TELEGRAM_NEWS_FEED_API"),
     .define("TELEGRAM_BOT_PROFILE_WIDGET_API"),
     .define("TELEGRAM_AGENT_API"),
+    .define("TELEGRAM_PAGE_BLOCK_GROUP_API"),
 ]
 
 let commonCrypto = Target.Dependency.target(name: "CommonCrypto", condition: .when(platforms: [.windows, .linux, .android]))
