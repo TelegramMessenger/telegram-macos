@@ -144,6 +144,43 @@ fn vad_is_speaking(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
+use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
+use std::sync::Mutex;
+use telegram_speech_features::VoicePrepared;
+
+fn voice_open(rate:u64,input:&[u8])->LoomBridgeAnswer {
+    keep(|_|0, || {
+        let (words,[])=input.as_chunks::<4>() else {return None;};
+        let rate=usize::try_from(rate).ok()?;
+        if words.len()!=VoicePrepared::coefficient_count(rate)? {return None;}
+        let taps=words.iter().map(|&w|f32::from_ne_bytes(w)).collect();
+        Some(Mutex::new(VoicePrepared::new(rate,taps)?))
+    })
+}
+
+fn voice_output(id:u64,input:&[u8],channels:usize)->LoomBridgeAnswer {
+    bytes(|| {
+        if input.len() > (1<<20) {return None;}
+        let object=find::<Mutex<VoicePrepared>>(id)?;
+        let mut state=object.lock().ok()?;
+        let mut samples=Vec::new();
+        let ok=if channels==0 {input.is_empty() && state.finish(&mut samples)} else {state.append(input,channels,&mut samples)};
+        if !ok {return None;}
+        Some(samples.into_iter().flat_map(f32::to_ne_bytes).collect())
+    })
+}
+
+fn voice_mono(id:u64,input:&[u8])->LoomBridgeAnswer {voice_output(id,input,1)}
+fn voice_stereo(id:u64,input:&[u8])->LoomBridgeAnswer {voice_output(id,input,2)}
+fn voice_finish(id:u64,input:&[u8])->LoomBridgeAnswer {voice_output(id,input,0)}
+
+loom_bridge::border! {
+    answer telegram_voice_transcription_open = voice_open;
+    answer telegram_voice_transcription_mono = voice_mono;
+    answer telegram_voice_transcription_stereo = voice_stereo;
+    answer telegram_voice_transcription_finish = voice_finish;
+}
+
 loom_bridge::border! {
     fill telegram_speech_waveform_from_bitstream = waveform_from_bitstream;
     fill telegram_speech_waveform_make_bitstream = waveform_make_bitstream;
