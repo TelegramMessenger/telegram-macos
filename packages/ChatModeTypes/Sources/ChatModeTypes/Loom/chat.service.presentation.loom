@@ -123,14 +123,18 @@ on suggestedPhoto(f) {
 
 on wallpaper(f) { output = wallpaperText(f) }
 
+func copyRequestExpiry(f) = f.expired || f.timestamp + f.period < f.now ? l10n("ChatService.CopyProtection.RequestExpired") : nil
+
+on copyRequest(f) { output = copyRequestExpiry(f) }
+
 on copyProtection(f) {
     let name = f.byAccount ? l10n("Chat.Service.You") : f.author
-    let text = f.disabled ? l10n("ChatService.CopyProtection.SharingDisabled", name) : l10n("ChatService.CopyProtection.SharingEnabled", name)
-    output = ["text": text, "name": name]
-}
-
-on copyRequest(f) {
-    output = f.expired || f.timestamp + f.period < f.now ? l10n("ChatService.CopyProtection.RequestExpired") : nil
+    let pending = f.expired != nil
+    let expiry = pending ? copyRequestExpiry(f) : nil
+    let text = pending
+        ? f.disabled ? l10n("ChatService.CopyProtection.WouldLikeDisable", name) : l10n("ChatService.CopyProtection.WouldLikeEnable", name)
+        : f.disabled ? l10n("ChatService.CopyProtection.SharingDisabled", name) : l10n("ChatService.CopyProtection.SharingEnabled", name)
+    output = expiry != nil ? ["text": expiry] : ["text": text, "name": name]
 }
 
 func groupCallText(f) {

@@ -146,24 +146,18 @@ extension ChatServiceContent {
             ]) {
                 appendLinkingAuthor(text, color: grayTextColor, font: font)
             }
-        case let .copyProtectionToggle(_, newValue):
-            let plan = ChatServicePresentation.record("copyProtection", ["author": author, "byAccount": byAccount, "disabled": .bool(newValue)])
-            guard let text = plan?["text"]?.asString, let name = plan?["name"]?.asString else { return }
-            composer.append(string: text, color: grayTextColor, font: font)
-            if let authorId { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }
-        case let .copyProtectionRequest(hasExpired, _, newValue):
-            let expirePeriod = context.appConfiguration.getGeneralValue("no_forwards_request_expire_period", orElse: 86400)
-            if let text = ChatServicePresentation.text("copyRequest", [
-                "expired": .bool(hasExpired), "period": .int(Int(expirePeriod)),
-                "timestamp": .int(Int(message.timestamp)), "now": .int(Int(context.timestamp))
-            ]) {
-                composer.append(string: text, color: grayTextColor, font: font)
-            } else {
-                let name = byAccount.isTruthy ? L.chat.serviceYou : authorName
-                let text = newValue ? L.chatService.copyProtectionWouldLikeDisable(name) : L.chatService.copyProtectionWouldLikeEnable(name)
-                composer.append(string: text, color: grayTextColor, font: font)
-                if let authorId { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }
+        case let .copyProtectionToggle(_, newValue), let .copyProtectionRequest(_, _, newValue):
+            var facts: [String: Value] = ["author": author, "byAccount": byAccount, "disabled": .bool(newValue)]
+            if case let .copyProtectionRequest(hasExpired, _, _) = action {
+                let period = context.appConfiguration.getGeneralValue("no_forwards_request_expire_period", orElse: 86400)
+                facts["expired"] = .bool(hasExpired)
+                facts["period"] = .int(Int(period))
+                facts["timestamp"] = .int(Int(message.timestamp))
+                facts["now"] = .int(Int(context.timestamp))
             }
+            guard let plan = ChatServicePresentation.record("copyProtection", facts), let text = plan["text"]?.asString else { return }
+            composer.append(string: text, color: grayTextColor, font: font)
+            if let authorId, let name = plan["name"]?.asString { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }
         default:
             break
         }
