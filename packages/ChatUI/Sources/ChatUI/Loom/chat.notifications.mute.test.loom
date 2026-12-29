@@ -39,3 +39,17 @@ test "choosing a duration changes the selection without immediately muting" {
     expect(state("duration") == 259200)
     expectCall("ui.done", args: [259200], count: 1)
 }
+
+test "a time of your own mutes until then" {
+    set(now: 1000000.5)
+    tap("until")
+    expectCall("ui.pickDate", args: ["untilPicked", nil, l10n("ChatList.Mute.Until.Title"), l10n("ChatList.Mute.Until.OK")], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("untilPicked", args: [999999])
+    expectCall("ui.done", count: 0)
+    handle("untilPicked", args: [1007200])
+    handle("untilPicked", args: [1009000])
+    handle("primary")
+    expectCall("ui.done", args: [7200], count: 1)
+    expectCall("ui.done", count: 1)
+}
