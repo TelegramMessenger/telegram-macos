@@ -17,8 +17,8 @@ state peerId = ""
 state source = nil from peers.starRefProgram(peerId)
 state minimumConfig = nil from account.config("starref_min_commission_permille")
 state maximumConfig = nil from account.config("starref_max_commission_permille")
-state openedTerms = nil
-state unsaved = false from ui.unsaved(openedTerms != nil && openedTerms != [commission(), data.duration])
+state openedDuration = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state prepared = false
 state pending = nil
 state saving = false
@@ -30,8 +30,11 @@ func lowest() = max(10, minimumConfig ?? 10)
 func highest() = max(lowest() + 10, maximumConfig ?? 800)
 func position(permille) = max(0, min(1000, ceil((permille - lowest()) * 1000 / (highest() - lowest()))))
 func minPosition() = position(data.minCommission)
-func commission() = data.commission ?? (data.hasProgram ? minPosition() : position(100))
-func permille() = floor(lowest() + commission() * (highest() - lowest()) / 1000)
+func initialPosition() = data.hasProgram ? minPosition() : position(100)
+func commission() = data.commission ?? initialPosition()
+func rateAt(value) = floor(lowest() + value * (highest() - lowest()) / 1000)
+func permille() = rateAt(commission())
+func hasDraft() = openedDuration != nil && (data.duration != openedDuration || permille() != rateAt(initialPosition()))
 func durationCaption() = upper(affiliateDuration(data.duration))
 func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(app.now()) ? source.program.endDate : nil
 func running() = data.hasProgram && !data.ending && pendingEnd() == nil
@@ -44,7 +47,7 @@ on change(name) {
     if name == "source" && source != nil && !prepared {
         prepared = true
         data = prepare(source.program)
-        openedTerms = [commission(), data.duration]
+        openedDuration = data.duration
     }
     if name == "data" || name == "source" { bar = ["title": running() ? "Affiliate.Update" : "Affiliate.Start", "enabled": !saving, "loading": saving] } }
 on update(id, value) { if id == "commission" && pendingEnd() == nil { data["commission"] = max(minPosition(), floor(value * 1000)) } }
@@ -81,10 +84,10 @@ on save(wanted) {
             if !cancelled { ui.info(l10n("UnknownError")) }
         } else if wanted.commission == nil {
             ui.toast(l10n("AffiliateSetup.ToastTerminated.Text"), l10n("AffiliateSetup.ToastTerminated.Title"))
-            openedTerms = nil
+            openedDuration = nil
             ui.done()
         } else {
-            openedTerms = nil
+            openedDuration = nil
             emit("applied", nil)
         }
     }

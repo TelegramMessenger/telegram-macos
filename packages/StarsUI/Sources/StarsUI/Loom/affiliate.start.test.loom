@@ -255,7 +255,27 @@ test "A duration change asks before leaving program setup" {
     handle("select", args: ["duration", 3])
     expectCall("ui.unsaved", args: [true], count: 1)
     handle("select", args: ["duration", 1])
-    expect(openedTerms == [commission(), data.duration])
+    expect(openedDuration == data.duration && initialPosition() == commission() && !hasDraft())
+}
+
+test "Commission limits arriving after the program do not create an edit" {
+    set(prepared: false, source: ["program": nil])
+    handle("change", args: ["source"])
+    set(maximumConfig: 900)
+    expect(permille() == 100 && !hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 0)
+}
+
+test "Only a change to the commission sent to Telegram asks before leaving" {
+    set(prepared: false, source: ["program": nil], minimumConfig: 10, maximumConfig: 800)
+    handle("change", args: ["source"])
+    handle("update", args: ["commission", 0.115])
+    expect(permille() == 100 && !hasDraft())
+    handle("update", args: ["commission", 0.5])
+    expect(permille() == 405 && hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 1)
+    handle("update", args: ["commission", 0.114])
+    expect(permille() == 100 && !hasDraft())
 }
 
 test "a program on its last day can't be changed" {
