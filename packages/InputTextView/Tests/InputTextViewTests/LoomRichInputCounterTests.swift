@@ -9,7 +9,7 @@ import InputView
 import LoomCore
 import LoomNavigation
 @testable import LoomUI
-import Colors; import FoundationUtils
+import Colors; import FoundationUtils; import TelegramTheme
 import PlatformServices
 import XCTest
 @testable import InputTextView
@@ -55,17 +55,17 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
                 "placeholderTint": .string("#ffffff"), "surface": .string("#00000000")
             ])))
         ])
-        let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [node])).root)
-        let (control, window, editor) = try mount(element)
+        let (control, window, editor) = try mount(LoomRuntime(document: Document(nodes: [node])).root)
         defer { withExtendedLifetime(window) {} }
         let input = try XCTUnwrap(ChatInputTextView.owner(of: editor)?.delegate as? InputEditingSession)
         XCTAssertEqual(input.inputTheme.textColor.sRGB.redComponent ?? 0, 1, accuracy: 0.01)
         XCTAssertEqual(input.inputTheme.selectingColor.sRGB.greenComponent ?? 0, 69.0 / 255, accuracy: 0.01)
         XCTAssertEqual(input.inputTheme.indicatorColor, input.inputTheme.accentColor)
         XCTAssertEqual(input.inputTheme.backgroundColor.alphaComponent, 0)
-        let selection = input.inputTheme.selectingColor
-        control.update(field("Reset"), theme: .light, animated: false)
-        XCTAssertNotEqual(input.inputTheme.selectingColor, selection)
+        for (appearance, look) in [(LoomTheme.light, theme.inputTheme), (.dark, darkAppearance.inputTheme)] {
+            control.update(field("Reset"), theme: appearance, animated: false)
+            XCTAssertEqual([input.inputTheme.textColor, input.inputTheme.selectingColor], [look.textColor, look.selectingColor])
+        }
     }
 
     func testResizeKeepsTheEditorFocusedAndComposing() throws {
