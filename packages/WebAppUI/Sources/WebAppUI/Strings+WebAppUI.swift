@@ -89,6 +89,7 @@ enum L {
         static var accountDisclaimerText: String { Localization.translate(key: "WebBot.Account.Disclaimer.Text", hash: 0x47a32b088ba29b4b) }
         static var accountDisclaimerThird: String { Localization.translate(key: "WebBot.Account.Disclaimer.Third", hash: 0x4140d86d37ba44d6) }
         static var accountDisclaimerTitle: String { Localization.translate(key: "WebBot.Account.Disclaimer.Title", hash: 0xa73a28f1a9191287) }
+        static var accountDisclaimerWrite: String { Localization.translate(key: "WebBot.Account.Disclaimer.Write", hash: 0x4eaea6d8aea6b7f9) }
     }
 
     enum webBrowser {

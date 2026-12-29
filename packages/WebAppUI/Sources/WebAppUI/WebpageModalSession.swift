@@ -175,7 +175,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private var keepAliveDisposable: Disposable?
     private var biometryDisposable: Disposable?
     private let appearanceDisposable = MetaDisposable()
-    private let backDisposable = MetaDisposable(), attachMenuLookup = MetaDisposable()
+    private let backDisposable = MetaDisposable()
+    private let attachMenuLookup = MetaDisposable()
 
     private var biometryState: TelegramBotBiometricsState? = TelegramBotBiometricsState.create()
     private let biometryOperation = WebAppBiometricOperation()
@@ -401,7 +402,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
         if let botPeer = requestData?.bot {
             if botPeer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true {
-                _ = (context.engine.messages.attachMenuBots() |> deliverOnMainQueue).start(next: { [weak self] bots in
+                _ = (context.engine.messages.attachMenuBots() |> take(1) |> deliverOnMainQueue).start(next: { [weak self] bots in
                     self?.attachMenu.isInstalled = bots.contains { $0.peer.id == botPeer.id && $0.flags.contains(.showInAttachMenu) }
                 })
             }
@@ -1266,8 +1267,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private func installInAttachMenu() {
         guard attachMenu.item == "install", let bot else { return }
         attachMenuLookup.set((analyticsContext.preservingPresentation(context.engine.messages.getAttachMenuBot(botId: bot.id)) |> then(.fail(.generic)) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] found in
-            guard let self else { return }
-            confirmWebBot(found, joins: true, context: context, window: window, analyticsContext: analyticsContext) { self.changeAttachMenu(install: true, $0) }
+            guard let self, found.peer.id == bot.id, let window else { return }
+            confirmWebBot(found, joins: true, context: context, window: window, analyticsContext: analyticsContext) { [weak self] in self?.changeAttachMenu(install: true, $0) }
         }, error: { [weak self, context] _ in LoomAppUI.toast(L.unscoped.unknownError, for: self?.window ?? context.hostWindow) }))
     }
 
