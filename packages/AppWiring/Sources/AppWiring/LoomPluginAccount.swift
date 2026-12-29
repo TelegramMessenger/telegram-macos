@@ -45,13 +45,13 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         self.host = host
         let visibility = HiddenChatsContext.context(for: context.account)
         self.visibility = visibility
-        let account = context.account
+        let itemCache = context.engine.itemCache
         let trust = LoomPluginInstallTrust(publisherKey: host.publisherKey.flatMap { Data(base64Encoded: $0) })
         let repository = host.repositoryURL
             .flatMap { URL(string: $0) }
             .flatMap { LoomPluginRepository(baseURL: $0, trust: trust) }
         let registry = try LoomPluginRegistry(root: root, store: { [weak context] in
-            context?.loomStore ?? LoomStorePostbox.makeStore(postbox: account.postbox)
+            context?.loomStore ?? LoomStorePostbox.makeStore(itemCache: itemCache)
         }, verifier: trust.verifier, requireTrustedInstall: true, prepared: preparedRegistry,
            previousRunCrashed: host.previousRunCrashed)
         let themeProvider = { [weak context] in context?.loomUI.refreshTheme().theme ?? .light }

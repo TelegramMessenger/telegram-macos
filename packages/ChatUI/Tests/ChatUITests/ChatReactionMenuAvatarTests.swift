@@ -9,9 +9,8 @@ import LoomSignalBridge
 import LoomTelegram
 @testable import InputDataUI
 @testable import LoomUI
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import FoundationUtils; import Colors
@@ -39,7 +38,7 @@ extension ChatHistoryMediaModeTests {
     func testPeerRowsHostTheirNameMarkAsALoomLayer() throws {
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
-        let verified = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(116059)), firstName: "Verified", flags: [.isVerified])
+        let verified = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(116059)), firstName: "Verified", flags: [.isVerified])
         let item = ChatPeerMenuItem(verified, context: context, message: nil) {}
         let mark = try XCTUnwrap(item.rowFields["nameMark"] as? [String: Any])
         let artwork = try XCTUnwrap(mark["layer"] as? LoomMenuLayerAccessory)
@@ -54,25 +53,25 @@ extension ChatHistoryMediaModeTests {
         let shared = try sharedCardAccount()
         let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)
         context.playbackWindow = UITestBootstrap.window(size: CGSize(width: 400, height: 300))
-        let ann = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(91201)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(91202))
-        let chatId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(91200))
+        let ann = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(91201)), bob = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(91202))
+        let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(91200))
         let group = makeChatTestChannel(id: chatId, title: "Group", info: .group(.init(flags: [])), flags: [.isCreator])
-        let id = MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 7), like: MessageReaction.Reaction = .builtin("👍")
-        func attribute(_ peers: [PeerId]) -> ReactionsMessageAttribute {
+        let id = EngineMessage.Id(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 7), like: MessageReaction.Reaction = .builtin("👍")
+        func attribute(_ peers: [EnginePeer.Id]) -> ReactionsMessageAttribute {
             .init(canViewList: true, isTags: false, reactions: [.init(value: like, count: Int32(peers.count), chosenOrder: nil)], recentPeers: peers.map {
                 .init(value: like, isLarge: false, isUnseen: false, isMy: false, peerId: $0, timestamp: 1_800_000_000)
             }, topPeers: [])
         }
-        func store(_ peers: [Peer], reactions: [PeerId]? = nil) {
+        func store(_ peers: [EngineRawPeer], reactions: [EnginePeer.Id]? = nil) {
             run(context.account.postbox) { transaction in
                 transaction.updatePeersInternal(peers, update: { _, updated in updated })
                 guard let reactions else { return }
-                _ = transaction.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_800_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: ann, text: "Message", attributes: [attribute(reactions)], media: [])], location: .UpperHistoryBlock)
+                _ = transaction.addMessages([EngineTestStoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_800_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: ann, text: "Message", attributes: [attribute(reactions)], media: [])], location: .UpperHistoryBlock)
             }
         }
-        let people = [group, user(ann, name: "Ann"), user(bob, name: "Bob")] as [Peer]
+        let people = [group, user(ann, name: "Ann"), user(bob, name: "Bob")] as [EngineRawPeer]
         store(people, reactions: [ann, bob])
-        let captured = makeChatTestMessage(stableId: 1, id: id, timestamp: 1_800_000_000, flags: [.Incoming], author: people[1], text: "Message", attributes: [attribute([ann, bob])], peers: SimpleDictionary(Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0) })))
+        let captured = makeChatTestMessage(stableId: 1, id: id, timestamp: 1_800_000_000, flags: [.Incoming], author: people[1], text: "Message", attributes: [attribute([ann, bob])], peers: EngineSimpleDictionary(Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0) })))
         let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history)
 
         var item: MessageReadMenuItem? = MessageReadMenuItem(context: context, chatInteraction: interaction, message: captured, availableReactions: nil)
@@ -124,10 +123,10 @@ extension ChatHistoryMediaModeTests {
         let forum = forumChannel(91210)
         run(context.account.postbox) { transaction in
             transaction.updatePeersInternal([forum], update: { _, updated in updated })
-            let loaded = StoredPeerThreadCombinedState.Index(timestamp: 0, threadId: 0, messageId: 1)
-            transaction.setPeerThreadCombinedState(peerId: forum.id, state: CodableEntry(LoadedForumTopicList(validIndexBoundary: loaded)).map { StoredPeerThreadCombinedState(data: $0, validIndexBoundary: loaded) })
+            let loaded = EngineTestStoredPeerThreadCombinedState.Index(timestamp: 0, threadId: 0, messageId: 1)
+            transaction.setPeerThreadCombinedState(peerId: forum.id, state: EngineCodableEntry(LoadedForumTopicList(validIndexBoundary: loaded)).map { EngineTestStoredPeerThreadCombinedState(data: $0, validIndexBoundary: loaded) })
             for (thread, title) in [(5, "Releases"), (6, "Support")] as [(Int32, String)] {
-                _ = transaction.addMessages([StoreMessage(id: MessageId(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: 20 + thread), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: Int64(thread), timestamp: 1_800_000_000 + thread, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: nil, text: "topic", attributes: [], media: [])], location: .UpperHistoryBlock)
+                _ = transaction.addMessages([EngineTestStoreMessage(id: EngineMessage.Id(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: 20 + thread), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: Int64(thread), timestamp: 1_800_000_000 + thread, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: nil, text: "topic", attributes: [], media: [])], location: .UpperHistoryBlock)
                 transaction.setMessageHistoryThreadInfo(peerId: forum.id, threadId: Int64(thread), info: self.stored(self.topicData(title: title, icon: nil, messageId: 20 + thread)))
             }
         }
@@ -198,8 +197,8 @@ extension ChatHistoryMediaModeTests {
         let me = user(context.peerId, name: "Den S.")
         run(context.account.postbox) { $0.updatePeersInternal([me], update: { _, updated in updated }) }
 
-        let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(116058)), name: "Sender")
-        let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(116057))
+        let author = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(116058)), name: "Sender")
+        let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(116057))
         let group = makeChatTestGroup(id: groupId, title: "Group", participantCount: 2)
         let reaction: MessageReaction.Reaction = .builtin("👍")
         let timestamp = context.timestamp
@@ -208,9 +207,9 @@ extension ChatHistoryMediaModeTests {
             .init(value: reaction, isLarge: false, isUnseen: false, isMy: false, peerId: author.id, timestamp: timestamp)
         ], topPeers: [])
         let message = makeChatTestMessage(
-            stableId: 1, id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: timestamp,
+            stableId: 1, id: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: timestamp,
             flags: [.Incoming], author: author, text: "Group message", attributes: [reactions],
-            peers: SimpleDictionary([groupId: group, me.id: me, author.id: author])
+            peers: EngineSimpleDictionary([groupId: group, me.id: me, author.id: author])
         )
         let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
         XCTAssertTrue(MessageReadMenuItem.canViewReadStats(message: message, chatInteraction: interaction, appConfig: context.appConfiguration))

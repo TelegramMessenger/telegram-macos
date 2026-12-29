@@ -188,8 +188,6 @@ enum ChatListFolderDrop {
 }
 
 enum ChatListFolderDrag {
-    static func isReorderableRow(containing element: Element) -> Bool { element.canMoveRow }
-
     static func install(on loomView: LoomView, context: any AccountContextProtocol, peer: @escaping (String) -> EnginePeer?) {
         loomView.plugin(ChatListFolderLoomPointer.self)?.candidate = { [weak loomView] point in
             guard let loomView, let id = loomView.hitID(at: point, where: { $0.hasPrefix("avatar-") }),

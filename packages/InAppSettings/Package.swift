@@ -24,7 +24,6 @@ let package = Package(
     ],
     dependencies: (portableOnly ? [.package(name: "TelegramEngine", path: engine)] : [
         .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
     ]) + [
         .package(name: "TelegramRust", path: "../TelegramRust"),
@@ -35,7 +34,6 @@ let package = Package(
         .target(
             name: "InAppSettings",
             dependencies: [.product(name: "SwiftSignalKit", package: portableOnly ? "TelegramEngine" : "SSignalKit", condition: nil),
-                           .product(name: "Postbox", package: portableOnly ? "TelegramEngine" : "Postbox", condition: nil),
                            .product(name: "Strings", package: "Strings", condition: nil),
                            .product(name: "PlatformServices", package: "PlatformServices"),
                            .product(name: "TelegramRust", package: "TelegramRust"),

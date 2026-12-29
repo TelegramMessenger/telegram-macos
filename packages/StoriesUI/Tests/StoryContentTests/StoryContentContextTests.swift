@@ -1,8 +1,7 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import Foundation
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import XCTest
 @testable import StoryContent
 
@@ -25,31 +24,31 @@ final class StoryContentContextTests: StoryTestCase {
     private func item(_ id: Int32, at timestamp: Int32 = 0) -> Stories.StoredItem { .item(story(id: id, timestamp: timestamp).storyItem.asStoryItem()) }
     private func placeholder(_ id: Int32) -> Stories.StoredItem { .placeholder(.init(id: id, timestamp: 0, expirationTimestamp: Int32.max, isCloseFriends: false, isLiveItem: false)) }
 
-    private func put(_ stories: [Stories.StoredItem], of peer: EnginePeer, readTo maxReadId: Int32 = 0, in transaction: Transaction) {
+    private func put(_ stories: [Stories.StoredItem], of peer: EnginePeer, readTo maxReadId: Int32 = 0, in transaction: EngineTestTransaction) {
         transaction.updatePeersInternal([peer._asPeer()]) { $1 }
-        transaction.setStoryItems(peerId: peer.id, items: stories.map { StoryItemsTableEntry(value: CodableEntry($0)!, id: $0.id, expirationTimestamp: Int32.max, isCloseFriends: false, isLiveStream: false) })
-        transaction.setPeerStoryState(peerId: peer.id, state: StoredStoryPeerState(entry: CodableEntry(Stories.PeerState(maxReadId: maxReadId))!, maxSeenId: maxReadId))
+        transaction.setStoryItems(peerId: peer.id, items: stories.map { EngineStoredStoryEntry(value: EngineCodableEntry($0)!, id: $0.id, expirationTimestamp: Int32.max, isCloseFriends: false, isLiveStream: false) })
+        transaction.setPeerStoryState(peerId: peer.id, state: EngineStoredStoryPeerState(entry: EngineCodableEntry(Stories.PeerState(maxReadId: maxReadId))!, maxSeenId: maxReadId))
     }
 
-    private func open(_ fill: @escaping (Transaction) -> Void) throws -> Account { try OfflineAccount.open(at: root.path, server: server, ownId: Self.ownId, fill).account }
+    private func open(_ fill: @escaping (EngineTestTransaction) -> Void) throws -> Account { try OfflineAccount.open(at: root.path, server: server, ownId: Self.ownId, fill).account }
     private func openPeople() throws -> Account {
         try open { [self] transaction in
             transaction.updatePeersInternal([own._asPeer()]) { $1 }
             put([item(1), item(2), item(3, at: 30)], of: anna, readTo: 1, in: transaction)
             put([item(4), item(5, at: 20)], of: boris, in: transaction)
             put([item(6, at: 10)], of: clara, in: transaction)
-            transaction.replaceAllStorySubscriptions(key: .filtered, state: CodableEntry(Stories.SubscriptionsState(opaqueState: "", refreshId: 0, hasMore: false)), peerIds: [clara.id, anna.id, boris.id])
+            transaction.replaceAllStorySubscriptions(key: .filtered, state: EngineCodableEntry(Stories.SubscriptionsState(opaqueState: "", refreshId: 0, hasMore: false)), peerIds: [clara.id, anna.id, boris.id])
         }
     }
 
-    private func source(_ account: Account, load: @escaping (Transaction, [Int32]) -> Void = { _, _ in }) -> StoryContentSource {
+    private func source(_ account: Account, load: @escaping (EngineTestTransaction, [Int32]) -> Void = { _, _ in }) -> StoryContentSource {
         let engine = TelegramEngine(account: account)
         return StoryContentSource(
             account: account, engine: engine, prefersHighQuality: .single(false),
             subscriptions: { engine.messages.storySubscriptions(isHidden: $0, tempKeepNewlyArchived: true) },
             refresh: { [unowned self] peerId, ids in
                 loaded += ids.sorted().map { StoryKey(peerId: peerId, id: $0) }
-                return account.postbox.transaction { load($0, ids) } |> ignoreValues
+                return engine.messages.debugApplySampleUpdates { load($0, ids) }
             },
             preload: { [unowned self] info in
                 preloaded.append(StoryKey(peerId: info.peer.id, id: info.storyId))
@@ -158,7 +157,7 @@ final class StoryContentContextTests: StoryTestCase {
         if let arriving {
             wait("the first empty state") { context.stateValue != nil }
             XCTAssertEqual(answers, [])
-            _ = account.postbox.transaction { [self] in put([arriving], of: anna, in: $0) }.start()
+            _ = TelegramEngine(account: account).messages.debugApplySampleUpdates { [self] in put([arriving], of: anna, in: $0) }.start()
         }
         wait("an answer") { !answers.isEmpty }
         return answers
@@ -176,7 +175,7 @@ final class StoryContentContextTests: StoryTestCase {
     func testASingleMissingStoryIsLoadedOnce() throws {
         let account = try open { [self] in $0.updatePeersInternal([anna._asPeer()]) { $1 } }
         let source = source(account) { [self] transaction, ids in
-            for id in ids { transaction.setStory(id: EngineStoryId(peerId: anna.id, id: id), value: CodableEntry(item(id))!) }
+            for id in ids { transaction.setStory(id: EngineStoryId(peerId: anna.id, id: id), value: EngineCodableEntry(item(id))!) }
         }
         let context = SingleStoryContentContextImpl(source: source, storyId: EngineStoryId(peerId: anna.id, id: 7), readGlobally: true)
         expect(context, key(anna, 7))
@@ -221,7 +220,7 @@ final class StoryContentContextTests: StoryTestCase {
             let account = try open { [self] transaction in
                 transaction.updatePeersInternal([own._asPeer()]) { $1 }
                 put([item(1)], of: group, in: transaction)
-                transaction.setStory(id: EngineStoryId(peerId: id, id: 1), value: CodableEntry(item(1))!)
+                transaction.setStory(id: EngineStoryId(peerId: id, id: 1), value: EngineCodableEntry(item(1))!)
                 transaction.updatePeerCachedData(peerIds: [id]) { _, _ in CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied) }
             }
             let row = StoryListContextState.Item(id: EngineStoryId(peerId: id, id: 1), storyItem: story(id: 1).storyItem, peer: nil)

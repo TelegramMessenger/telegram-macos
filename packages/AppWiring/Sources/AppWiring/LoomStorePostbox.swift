@@ -3,67 +3,63 @@ import InputDataUI
 import LoomCore
 import LoomStore
 import PlatformServices
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 
 public final class LoomStorePostbox: LoomStoreBackend {
     static let collectionId: Int8 = -76
 
-    private let postbox: Postbox
+    private let itemCache: TelegramEngine.ItemCache
 
-    init(postbox: Postbox) {
-        self.postbox = postbox
+    init(itemCache: TelegramEngine.ItemCache) {
+        self.itemCache = itemCache
     }
 
-    private static let registryKey: ValueBoxKey = {
-        let key = ValueBoxKey(length: 1)
+    private static let registryKey: EngineDataBuffer = {
+        let key = EngineDataBuffer(length: 1)
         key.setInt8(0, value: 0)
         return key
     }()
 
-    private static func entry(_ id: Data?) -> ItemCacheEntryId {
-        guard let id else { return ItemCacheEntryId(collectionId: LoomStorePostbox.collectionId, key: registryKey) }
-        let key = ValueBoxKey(length: 1 + id.count)
+    private static func entry(_ id: Data?) -> EngineItemCacheEntryId {
+        guard let id else { return EngineItemCacheEntryId(collectionId: LoomStorePostbox.collectionId, key: registryKey) }
+        let key = EngineDataBuffer(length: 1 + id.count)
         key.setInt8(0, value: 1)
         if !id.isEmpty {
             key.setData(1, value: id)
         }
-        return ItemCacheEntryId(collectionId: LoomStorePostbox.collectionId, key: key)
+        return EngineItemCacheEntryId(collectionId: LoomStorePostbox.collectionId, key: key)
     }
 
     public func loadRegistry(_ done: @escaping (Data?) -> Void) {
-        _ = postbox.transaction { transaction -> Data? in
-            transaction.retrieveItemCacheEntry(id: LoomStorePostbox.entry(nil))?.data
-        }.start(next: done)
+        let key = LoomStorePostbox.entry(nil)
+        _ = itemCache.entries(ids: [key]).start(next: { done($0[key]?.data) })
     }
 
     public func load(_ ids: [Data], _ done: @escaping ([Data: Data]) -> Void) {
-        _ = postbox.transaction { transaction -> [Data: Data] in
+        let pairs = ids.compactMap { $0.count == LoomStoreNamespace.idLength ? ($0, LoomStorePostbox.entry($0)) : nil }
+        _ = itemCache.entries(ids: pairs.map(\.1)).start(next: { entries in
             var out: [Data: Data] = [:]
-            for id in ids where id.count == LoomStoreNamespace.idLength {
-                out[id] = transaction.retrieveItemCacheEntry(id: LoomStorePostbox.entry(id))?.data
+            for (id, key) in pairs {
+                out[id] = entries[key]?.data
             }
-            return out
-        }.start(next: done)
+            done(out)
+        })
     }
 
     public func commit(_ blobs: [Data: Data?], registry: Data, _ done: @escaping () -> Void) {
-        _ = postbox.transaction { transaction -> Void in
-            for (id, blob) in blobs where id.count == LoomStoreNamespace.idLength {
-                if let blob {
-                    transaction.putItemCacheEntry(id: LoomStorePostbox.entry(id), entry: CodableEntry(data: blob))
-                } else {
-                    transaction.removeItemCacheEntry(id: LoomStorePostbox.entry(id))
-                }
-            }
-            transaction.putItemCacheEntry(id: LoomStorePostbox.entry(nil), entry: CodableEntry(data: registry))
-        }.start(completed: done)
+        var entries: [(EngineItemCacheEntryId, EngineCodableEntry?)] = []
+        for (id, blob) in blobs where id.count == LoomStoreNamespace.idLength {
+            entries.append((LoomStorePostbox.entry(id), blob.map { EngineCodableEntry(data: $0) }))
+        }
+        entries.append((LoomStorePostbox.entry(nil), EngineCodableEntry(data: registry)))
+        _ = itemCache.setEntries(entries).start(completed: done)
     }
 
     private static var observers: [PlatformObservation] = []
 
-    public static func makeStore(postbox: Postbox) -> LoomStore {
-        let store = LoomStore(backend: LoomStorePostbox(postbox: postbox), isolatesPersistence: true)
+    public static func makeStore(itemCache: TelegramEngine.ItemCache) -> LoomStore {
+        let store = LoomStore(backend: LoomStorePostbox(itemCache: itemCache), isolatesPersistence: true)
         let note = Platform.current.application.notification
         observers.append(NotificationCenter.default.observe([note(.willTerminate)]) { [weak store] in store?.flushAndWait(timeout: 1) })
         observers.append(NotificationCenter.default.observe([note(.willResignActive), note(.didHide)]) { [weak store] in store?.flushNow {} })

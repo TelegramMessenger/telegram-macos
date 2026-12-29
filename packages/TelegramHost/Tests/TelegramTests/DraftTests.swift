@@ -5,10 +5,9 @@ import ChatUI
 import Foundation
 import LoomDesktop
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramEngineBackend
 import XCTest
 @testable import MediaRecorder
@@ -41,9 +40,9 @@ final class DraftTests: XCTestCase {
     }
 
     private func messages(_ context: StartContext, _ text: String) -> Int {
-        read(context.account.postbox.transaction { [friend] transaction in
+        read(context.engine.withStoredData { [friend] data in
             var count = 0
-            transaction.withAllMessages(peerId: friend) { message in
+            data.scanMessages(peerId: friend) { message in
                 if message.text == text { count += 1 }
                 return true
             }
@@ -97,7 +96,7 @@ final class DraftTests: XCTestCase {
         func offered(over field: String) -> String? {
             let edits = RefusedEdits(), place = SubmittedEdit.Place(account: context.peerId, location: .peer(friend), mode: .history)
             edits.restore(context.peerId, from: context.engine.loomWriteRestoredEdits)
-            _ = read(context.account.postbox.transaction { _ in })
+            _ = read(context.engine.withStoredData { _ in })
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             guard edits.next(in: place, over: .init().withUpdatedInputState(.init(inputText: field))) != nil else { return nil }
             edits.forget(message.id, in: context.engine)
@@ -112,7 +111,7 @@ final class DraftTests: XCTestCase {
         XCTAssertNil(interaction.presentation.interfaceState.editState)
         XCTAssertEqual(offered(over: ""), "an open edit")
 
-        for meanwhile in [{}, { self.end(); _ = self.read(context.account.postbox.transaction { $0.deleteMessages([message.id], forEachMedia: nil) }) }] {
+        for meanwhile in [{}, { self.end(); _ = self.read(context.engine.messages.deleteLocalMessages(ids: [message.id])) }] {
             edit("a dropped edit")
             interaction.saveState()
             meanwhile()
@@ -120,7 +119,7 @@ final class DraftTests: XCTestCase {
             XCTAssertNil(offered(over: ""))
         }
 
-        _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 6) }.start()
+        _ = context.engine.messages.debugApplySampleUpdates { _ in Thread.sleep(forTimeInterval: 6) }.start()
         send("sent while the database is busy")
         let began = Date()
         end()
@@ -128,7 +127,7 @@ final class DraftTests: XCTestCase {
         XCTAssertNil(stored(context).draft)
         XCTAssertEqual(messages(context, "sent while the database is busy"), 1)
 
-        let secret = ChatLocation.peer(PeerId(namespace: Namespaces.Peer.SecretChat, id: friend.id))
+        let secret = ChatLocation.peer(EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: friend.id))
         func record() -> ChatRecordingAudioState {
             let devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")]), platform = Platform.current
             defer { Platform.install(platform) }
@@ -189,7 +188,7 @@ final class DraftTests: XCTestCase {
         resources.storeResourceData(id: list, data: try PropertyListEncoder().encode(["video-draft_lost_first"] + names + ["video-draft_lost_last"]), synchronous: true)
         XCTAssertEqual(returned(), unsent.reversed().map(\.pendingTrimRange))
 
-        _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 5) }.start()
+        _ = context.engine.messages.debugApplySampleUpdates { _ in Thread.sleep(forTimeInterval: 5) }.start()
         submit(film(), sentOne("sent after the end"))
         submit(film(from: 0.2), .never())
         RunLoop.main.run(until: Date().addingTimeInterval(1))
@@ -262,7 +261,7 @@ final class DraftTests: XCTestCase {
 
         XCTAssertNil(start.app?.main)
         let written = Atomic(value: false)
-        Postbox.sharedQueue.justDispatch { Thread.sleep(forTimeInterval: 0.2) }
+        EngineTestDatabase.sharedQueue.justDispatch { Thread.sleep(forTimeInterval: 0.2) }
         PendingChatRemovals.get(context).schedule(peerId: friend, text: "") { [friend] in context.engine.peers.removePeerChat(peerId: friend, reportChatSpam: false) |> ignoreValues |> afterCompleted { _ = written.swap(true) } }
         end()
         XCTAssertTrue(written.with { $0 })

@@ -5,18 +5,17 @@ import InputDataUI
 import InputView
 import LoomUI
 import NetworkPrimitives
-import Postbox
 import SwiftSignalKit
-@testable import TelegramCore
+@_spi(Testing) @testable import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
 import XCTest
 @testable import ChatUI
 
-private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
-private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), accessHash: .personal(5), firstName: "Boris")
+private let anna = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
+private let boris = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), accessHash: .personal(5), firstName: "Boris")
 
-private let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 7), representations: [.init(dimensions: PixelDimensions(width: 90, height: 90), resource: LocalFileMediaResource(fileId: 7), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
+private let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 7), representations: [.init(dimensions: PixelDimensions(width: 90, height: 90), resource: LocalFileMediaResource(fileId: 7), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
                                        immediateThumbnailData: nil, reference: .cloud(imageId: 7, accessHash: 7, fileReference: Data([7])), partialReference: nil, flags: [])
 
 private final class EditRequests {
@@ -41,7 +40,7 @@ private extension OpenChat {
     var edited: String? { state.interfaceState.editState?.inputState.inputText }
 
     func begin(_ id: Int32) {
-        chat.chatInteraction.beginEditingMessage(write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id)) })
+        chat.chatInteraction.beginEditingMessage(write { $0.getMessage(EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id)) })
     }
 
     func write(_ text: String) { chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(.init(inputText: text)) } } }
@@ -81,11 +80,11 @@ extension ChatHistoryMediaModeTests {
             chat.settle()
             OfflineRequests.received = nil
             (AlertsLoomScreens.environment, LoomToast.presentProvider) = (environment, toast)
-            for id in 1 ... 60 { RefusedEdits.shared.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), account: chat.context.peerId) }
+            for id in 1 ... 60 { RefusedEdits.shared.take(EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), account: chat.context.peerId) }
         }
         for peer in [anna, boris] {
             chat.seed([peer], (1 ... 60).map { id in
-                StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_000_000 + id * 60, flags: [], tags: [],
+                EngineTestStoreMessage(id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_000_000 + id * 60, flags: [], tags: [],
                              globalTags: [], localTags: [], forwardInfo: nil, authorId: chat.context.peerId, text: "message \(id)", attributes: [], media: [])
             })
         }
@@ -139,7 +138,7 @@ extension ChatHistoryMediaModeTests {
 
     func testRefusedEditOfADeletedMessageSaysSoAndClosesLikeAnyEditOfIt() throws {
         let (chat, requests) = try submitAnEdit()
-        chat.write { $0.deleteMessages([MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)], forEachMedia: nil) }
+        chat.write { $0.deleteMessages([EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)], forEachMedia: nil) }
         chat.refuse(requests, nil, "MESSAGE_ID_INVALID")
         XCTAssertTrue(chat.reach { chat.edited == nil })
         chat.settle()
@@ -209,7 +208,7 @@ extension ChatHistoryMediaModeTests {
         chat.write("a draft")
         chat.submit(60, "typed for ten minutes", to: requests)
         let gate = DispatchSemaphore(value: 0)
-        _ = chat.context.account.postbox.transaction { _ in gate.wait() }.start()
+        _ = chat.context.engine.messages.debugApplySampleUpdates { _ in gate.wait() }.start()
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
         chat.refuse(requests)
@@ -301,8 +300,8 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func openLink() throws -> (OpenChat, EditRequests) {
-        let (chat, requests) = try openEditing(), page = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Pending(0, "https://example.org/rig"))
-        chat.add([StoreMessage(id: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_004_000, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil,
+        let (chat, requests) = try openEditing(), page = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Pending(0, "https://example.org/rig"))
+        chat.add([EngineTestStoreMessage(id: EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_004_000, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil,
                                authorId: chat.context.peerId, text: "https://example.org/rig", attributes: [WebpagePreviewMessageAttribute(leadingPreview: true, forceLargeMedia: nil, isManuallyAdded: false, isSafe: true), InvertMediaMessageAttribute()], media: [page])])
         chat.begin(61)
         return (chat, requests)
@@ -342,7 +341,7 @@ extension ChatHistoryMediaModeTests {
             let edits = RefusedEdits()
             edits.restore(chat.context.peerId, from: chat.context.engine.loomWriteRestoredEdits)
             XCTAssertTrue(chat.reach { edits.next(in: chat.chat.chatInteraction.editPlace, over: .init()) != nil })
-            return edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: chat.context.peerId)?.reopened(in: .init())
+            return edits.take(EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: chat.context.peerId)?.reopened(in: .init())
         }
         XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
         for below in [true, false] {
@@ -359,10 +358,10 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnEditShowsNoPageOfARemovedLink() throws {
-        let old = "https://example.org/old", page = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Loaded(.init(url: old, displayUrl: old, hash: 0, type: nil, websiteName: nil, title: "Old", text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
+        let old = "https://example.org/old", page = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Loaded(.init(url: old, displayUrl: old, hash: 0, type: nil, websiteName: nil, title: "Old", text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
         for link in [old, "https://example.org/new", nil] {
             let (chat, requests) = try openEditing(), interaction = chat.chat.chatInteraction
-            chat.add([StoreMessage(id: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_004_000, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: chat.context.peerId, text: "read docs", attributes: [TextEntitiesMessageAttribute(entities: [.init(range: 5 ..< 9, type: .TextUrl(url: old))])], media: [page])])
+            chat.add([EngineTestStoreMessage(id: EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_004_000, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: chat.context.peerId, text: "read docs", attributes: [TextEntitiesMessageAttribute(entities: [.init(range: 5 ..< 9, type: .TextUrl(url: old))])], media: [page])])
             chat.begin(61)
             XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
             interaction.update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdated(state: ChatTextInputState(inputText: "read dogs", selectionRange: 0 ..< 0, attributes: link.map { [.url(5 ..< 9, $0)] } ?? [])) } } }

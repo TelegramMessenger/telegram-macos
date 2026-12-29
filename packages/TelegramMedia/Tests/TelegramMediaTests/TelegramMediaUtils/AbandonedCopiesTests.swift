@@ -1,4 +1,4 @@
-import Postbox
+import TelegramCore
 @testable import TelegramMedia
 import XCTest
 
@@ -17,7 +17,7 @@ final class AbandonedCopiesTests: XCTestCase {
     }
 
     func testCopiesOfAProcessThatIsGoneAreRemoved() {
-        removeAbandonedCopies(in: MediaBoxPlaintextLeaseStore(rootPath: copies.path))
+        removeAbandonedCopies(in: EngineMediaBoxPlaintextLeaseStore(rootPath: copies.path))
         XCTAssertFalse(files.fileExists(atPath: file.path))
         XCTAssertTrue(files.fileExists(atPath: copies.path))
     }
@@ -25,7 +25,7 @@ final class AbandonedCopiesTests: XCTestCase {
     func testNothingIsRemovedThroughALink() throws {
         let link = folder.appendingPathComponent("link")
         try createDirectoryLink(atPath: link.path, to: copies.path)
-        removeAbandonedCopies(in: MediaBoxPlaintextLeaseStore(rootPath: link.path))
+        removeAbandonedCopies(in: EngineMediaBoxPlaintextLeaseStore(rootPath: link.path))
         XCTAssertTrue(files.fileExists(atPath: file.path))
     }
 }

@@ -232,7 +232,7 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
             if item === formulaEntry { XCTAssertGreaterThan(item.lineHeight * 0.88, text.drawnLines[0].metrics.ascent) }
         }
 
-        let payload = MemoryBuffer(data: Data("tap".utf8))
+        let payload = EngineMemoryBuffer(data: Data("tap".utf8))
         let rich = try XCTUnwrap(content([
             .buttonRow(alignment: .justify, buttons: [InstantPageButton(text: .plain("Real Estate"), action: .callback(requiresPassword: false, data: payload), color: nil)]),
             .paragraph(.concat([.plain("Before "), .textButton(InstantPageButton(text: .plain("Open"), action: .callback(requiresPassword: false, data: payload), color: nil)), .plain(" after")])),

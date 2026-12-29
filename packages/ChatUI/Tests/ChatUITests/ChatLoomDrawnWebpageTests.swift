@@ -9,28 +9,28 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
     }
 
     private func file(_ mime: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 7_773_000), partialReference: nil, resource: LocalFileMediaResource(fileId: 7_773_000),
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 7_773_000), partialReference: nil, resource: LocalFileMediaResource(fileId: 7_773_000),
                           previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: nil,
                           attributes: attributes, alternativeRepresentations: [])
     }
 
-    private func sponsoredPhotoMessage(local: Bool = false, hasContentMedia: Bool = true, hasRepresentations: Bool = true, buttonText: String = "View Post") -> (Message, TelegramMediaImage) {
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_001))
-        let sponsorId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_002))
+    private func sponsoredPhotoMessage(local: Bool = false, hasContentMedia: Bool = true, hasRepresentations: Bool = true, buttonText: String = "View Post") -> (EngineRawMessage, TelegramMediaImage) {
+        let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(7_770_001))
+        let sponsorId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(7_770_002))
         let full: TelegramMediaResource = local ? LocalFileMediaResource(fileId: 9)
             : CloudPhotoSizeMediaResource(datacenterId: 2, photoId: 42, accessHash: 1, sizeSpec: "y", size: 120_000, fileReference: Data([1]))
         let representations = [
             TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 90, height: 60), resource: CloudPhotoSizeMediaResource(datacenterId: 2, photoId: 42, accessHash: 1, sizeSpec: "s", size: 1_000, fileReference: Data([1])), progressiveSizes: [], immediateThumbnailData: nil),
             TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1280, height: 853), resource: full, progressiveSizes: [], immediateThumbnailData: nil)
         ]
-        let image = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 42), representations: hasRepresentations ? representations : [], immediateThumbnailData: Data([1, 2, 3]), reference: nil, partialReference: nil, flags: [])
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 42), representations: hasRepresentations ? representations : [], immediateThumbnailData: Data([1, 2, 3]), reference: nil, partialReference: nil, flags: [])
         let ad = AdMessageAttribute(opaqueId: Data([7]), messageType: .sponsored, url: "https://t.me/telegram", buttonText: buttonText, sponsorInfo: nil, additionalInfo: nil, canReport: true, hasContentMedia: hasContentMedia, minDisplayDuration: nil, maxDisplayDuration: nil)
         let chat = makeChatTestChannel(id: channelId, title: "Channel", participationStatus: .left, info: .broadcast(.init(flags: [])), nameColor: .blue)
         let sponsor = makeChatTestChannel(id: sponsorId, title: "Sponsor", participationStatus: .left, info: .broadcast(.init(flags: [])), nameColor: .blue)
-        var peers = SimpleDictionary<PeerId, Peer>()
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[chat.id] = chat
         peers[sponsor.id] = sponsor
-        let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: channelId, namespace: Namespaces.Message.Local, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: sponsor, text: "Ad text", attributes: [ad], media: [image], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let message = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: channelId, namespace: Namespaces.Message.Local, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: sponsor, text: "Ad text", attributes: [ad], media: [image], peers: peers, associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         return (message, image)
     }
 
@@ -52,7 +52,7 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
         XCTAssertNil(ChatLoomDrawnWebpage.entry("\(ChatLoomDrawnWebpage.imagePrefix)missing"))
         XCTAssertNotEqual(ChatLoomDrawnWebpage.argumentsToken(small), ChatLoomDrawnWebpage.argumentsToken(large))
         XCTAssertNil(ChatLoomDrawnWebpage.mediaToken(nil))
-        XCTAssertEqual(ChatLoomDrawnWebpage.mediaToken(MediaId(namespace: 7, id: 42)), "7_42")
+        XCTAssertEqual(ChatLoomDrawnWebpage.mediaToken(EngineMedia.Id(namespace: 7, id: 42)), "7_42")
 
         let waveform = AudioWaveform(samples: Data([10, 0, 20, 0, 40, 0, 5, 0, 0, 0, 30, 0, 15, 0, 40, 0]), peak: 40)
         XCTAssertNil(ChatLoomDrawnWebpageMedia.waveformPeaks(nil, width: 16))
@@ -175,7 +175,7 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
 extension ChatHistoryMediaModeTests {
     func testVideoBadgeUsesBundledDurationAndDownloadLayout() throws {
         try cardContext { context, peer, _ in
-            let video = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 51), partialReference: nil, resource: LocalFileMediaResource(fileId: 51), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 65, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+            let video = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 51), partialReference: nil, resource: LocalFileMediaResource(fileId: 51), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 65, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
             let parent = cardMessage(chat: peer, media: [video])
             XCTAssertEqual(try XCTUnwrap(ChatLoomVisualBubble.accessory(file: video, parent: parent, status: .Local, width: 180, controls: false, compact: false)).text.attributedString.string, "01:05")
             let transfer = try XCTUnwrap(ChatLoomVisualBubble.accessory(file: video, parent: parent, status: .Paused(progress: 0.5), width: 140, controls: true, compact: false))
@@ -195,7 +195,7 @@ extension ChatHistoryMediaModeTests {
             let kinds: [(id: Int64, attributes: [TelegramMediaFileAttribute], label: String)] = [(52, [], "01:01"), (53, [.Animated], "GIF")]
             for (id, attributes, label) in kinds {
                 let isRunning = attributes.isEmpty, resource = LocalFileMediaResource(fileId: id)
-                let video = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 65, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)] + attributes, alternativeRepresentations: [])
+                let video = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 65, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)] + attributes, alternativeRepresentations: [])
                 let parent = cardMessage(chat: peer, media: [video]), parameters = ChatMediaLayoutParameters(presentation: .Empty, media: video)
                 context.account.postbox.mediaBox.storeResourceData(resource.id, data: Data([0]), synchronous: true)
                 let owner = ChatLoomDrawnRows(textOffset: 0), store = owner.visual, lifetime = NSObject()
@@ -242,7 +242,7 @@ extension ChatHistoryMediaModeTests {
             let wasRTL = LoomView.interfaceRightToLeft
             defer { LoomView.setInterfaceRightToLeft(wasRTL) }
             let pres = WPLayoutPresentation(text: theme.colors.text, activity: .init(main: theme.colors.accent), link: theme.colors.link, selectText: theme.colors.selectText, renderType: .bubble, pattern: nil)
-            func page(_ site: String, _ title: String, _ body: String, large: Bool = false, parent: Message? = nil) -> WPArticleLayout {
+            func page(_ site: String, _ title: String, _ body: String, large: Bool = false, parent: EngineRawMessage? = nil) -> WPArticleLayout {
                 let c = TelegramMediaWebpageLoadedContent(url: "https://example.org", displayUrl: "example.org", hash: 0, type: large ? "photo" : "article", websiteName: site, title: title, text: body, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: large, imageIsVideoCover: false, image: localTestPhoto(77), file: nil, story: nil, attributes: [], instantPage: nil)
                 let wp = WPArticleLayout(with: c, context: context, chatInteraction: interaction, parent: parent ?? cardMessage(chat: peer, media: []), fontSize: 13, presentation: pres, approximateSynchronousValue: true, downloadSettings: .defaultSettings, autoplayMedia: .defaultSettings, theme: theme, mayCopyText: true)
                 wp.measure(width: 314)
@@ -259,7 +259,7 @@ extension ChatHistoryMediaModeTests {
             }
             XCTAssertEqual(ChatLoomDrawnWebpage.imageOrigin(page("Example", "Big", "Caption", large: true), size: CGSize(width: 240, height: 180)).x, 0)
             let ad = AdMessageAttribute(opaqueId: Data([7]), messageType: .sponsored, url: "https://t.me/telegram", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: true, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)
-            let adMsg = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Local, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "Ad", attributes: [ad], media: [], peers: SimpleDictionary([peer.id: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let adMsg = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Local, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "Ad", attributes: [ad], media: [], peers: EngineSimpleDictionary([peer.id: peer]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
             let adLayout = page("Example", "Sponsor", "Short ad text.", parent: adMsg)
             var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, backdrop: try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 314, height: 100)), content: CGRect(x: 0, y: 0, width: 314, height: 100), stamp: .zero, time: nil, state: nil, read: nil, fillMode: "none", families: [])
             XCTAssertTrue(ChatLoomDrawnWebpageMedia.addWhatThis(adLayout, container: adLayout.contentRect, textOrigin: .zero, to: &chrome))
