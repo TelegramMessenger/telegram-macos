@@ -255,10 +255,14 @@ class Interval:
         before, after = self.before[app.side], app.measure()
         if before.get(app.pid) is None or after.get(app.pid) is None:
             sys.exit(f"could not measure process {app.pid}")
+        if missing := sorted(before.keys() - after.keys()):
+            sys.exit(f"could not measure process {missing[0]}: disappeared during the interval")
         for pid, now in after.items():
             if now is None or (pid in before and before[pid] is None):
                 sys.exit(f"could not measure process {pid}")
             start = before[pid] if pid in before else None
+            if start is not None and start["started"] != now["started"]:
+                sys.exit(f"could not measure process {pid}: process identity changed during the interval")
             for name in totals:
                 totals[name] += now[name] - (start[name] if start else 0)
         return {"app_cpu": (totals["user"] + totals["system"]) * TICK * 1e3, "app_instructions": totals["instructions"] / 1e6, "app_cycles": totals["cycles"] / 1e6, "app_energy": totals["energy"] / 1e6,
