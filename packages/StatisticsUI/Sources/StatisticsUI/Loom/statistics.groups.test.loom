@@ -106,13 +106,13 @@ test "statistics load can be retried after a missed answer" {
     scenario("loading")
     set(peerId: "123", data: ["dates": nil, "overview": [:], "charts": [:], "posters": [], "admins": [], "inviters": []])
     handle("appear")
-    expect(statisticsActive == true)
+    expect(statisticsFailed == false)
     expect(statisticsDeadline != nil)
     advance(19999)
     expect(element("overviewTile0").exists)
     expect(!element("retryStatistics").exists)
     advance(1)
-    expect(statisticsActive == false)
+    expect(statisticsFailed == true)
     expect(lastStatistics == nil)
     advance(250)
     expect(element("statisticsLoadError").text == "The statistics didn't load. Try again.")
@@ -127,7 +127,7 @@ test "statistics load can be retried after a missed answer" {
     advance(20000)
     expect(element("overview").exists)
     expect(hasStatistics(data))
-    expect(displayedStatistics(statisticsActive, data, lastStatistics).overview == [:])
+    expect(displayedStatistics(statisticsFailed, data, lastStatistics).overview == [:])
     expect(!element("retryStatistics").exists)
 }
 
@@ -140,4 +140,16 @@ test "statistics load keeps the last figures when refreshing gets no answer" {
     advance(20000)
     expect(contains(element("overviewTile0").text, "Members 123"))
     expect(element("retryStatistics").exists)
+}
+
+test "statistics that arrive after the deadline replace the error" {
+    scenario("loading")
+    set(peerId: "123")
+    handle("appear")
+    advance(20000)
+    expect(statisticsFailed == true)
+    set(data: ["dates": ["minDate": 1795176000, "maxDate": 1795262400], "overview": ["members": ["current": 123, "previous": 123]], "charts": [:], "posters": [], "admins": [], "inviters": []])
+    handle("change", args: ["data"])
+    expect(statisticsFailed == false)
+    expect(displayedStatistics(statisticsFailed, data, lastStatistics).overview.members.current == 123)
 }

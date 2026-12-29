@@ -18,28 +18,27 @@ state data = nil from stats.channel(statisticsActive ? peerId : "0")
 state inks = nil from theme.components([.text, .green, .red])
 
 state statisticsActive = true
+state statisticsFailed = false
 state statisticsDeadline = nil
 state lastStatistics = nil
 
-func displayedStatistics(active, value, previous) = !active ? previous : hasStatistics(value) ? value : previous ?? value
+func displayedStatistics(failed, value, previous) = hasStatistics(value) ? value : previous ?? (failed ? nil : value)
 
 func startStatisticsDeadline() {
-    if statisticsDeadline != nil || !statisticsActive || hasStatistics(data) { return }
+    if statisticsDeadline != nil || statisticsFailed || hasStatistics(data) { return }
     statisticsDeadline = after(20) {
         statisticsDeadline = nil
-        if !hasStatistics(data) {
-            statisticsActive = false
-            data = nil
-        }
+        statisticsFailed = !hasStatistics(data)
     }
 }
 
 on appear() { startStatisticsDeadline() }
 
 on retryStatistics() {
-    if statisticsActive { return }
-    data = nil
-    statisticsActive = true
+    if !statisticsFailed { return }
+    statisticsFailed = false
+    statisticsActive = false
+    after(0.05) { statisticsActive = true }
     startStatisticsDeadline()
 }
 
@@ -47,10 +46,10 @@ on change(name) {
     if name != "data" || !statisticsActive { return }
     if hasStatistics(data) {
         lastStatistics = data
+        statisticsFailed = false
         statisticsDeadline.cancel()
         statisticsDeadline = nil
     } else {
-        if data == nil { lastStatistics = nil }
         startStatisticsDeadline()
     }
 }
@@ -218,15 +217,15 @@ component StatisticsContent(current) {
 }
 
 ZStack {
-    let current = displayedStatistics(statisticsActive, data, lastStatistics)
+    let current = displayedStatistics(statisticsFailed, data, lastStatistics)
     if current == nil {
         PageLayer {
-            if statisticsActive { LoadingState() }
-            else { StatisticsLoadError().fillHeight() }
+            if statisticsFailed { StatisticsLoadError().fillHeight() }
+            else { LoadingState() }
         }.fillHeight()
     } else {
         FillScreen(bottom: 0) {
-            if !statisticsActive { StatisticsLoadError().frame(height: 120) }
+            if statisticsFailed { StatisticsLoadError().frame(height: 120) }
             StatisticsContent(current: current)
         }
     }
