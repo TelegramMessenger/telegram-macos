@@ -195,20 +195,11 @@ public enum AppLibrary {
             }
         }
         accountAction("ui.pickPeers") { context, args, call in
-            guard args.count == 2, let event = args[0].asString, case let .record(options) = args[1] else { return }
-            let strings: (String) -> [String] = { key in (options[key]?.asList ?? []).prefix(500).compactMap(\.asString) }
-            if options["kind"] == .string("users") {
-                let ids = (options["exclude"]?.asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }
-                let limit = options["limit"]?.asInt.map { Int32(max($0, 1)) } ?? .max
-                let selection = LoomPeerPicker.present(window: context.window, context: context, title: options["title"]?.text ?? "", source: .contacts(settings: [.contacts, .remote], excludePeerIds: ids), limit: limit)
-                _ = (selection |> take(1)).startStandalone(next: { peers in call.send(event, [.list(peers.map { .string(String($0.toInt64())) })]) })
-                return
-            }
-            let limit = min(max(options["limit"]?.asInt ?? 100, 1), 500)
-            BusinessChatPicker.pick(context: context, categories: strings("categories"), selected: strings("selected"), limit: limit, categoriesTitle: options["categoriesTitle"]?.text ?? "",
-                                    chatsTitle: options["chatsTitle"]?.text ?? "", limitText: options["limitText"]?.text ?? "") { picked in
-                call.send(event, [.list(picked.map(Value.string))])
-            }
+            guard args.count == 2, let event = args[0].asString, case let .record(options) = args[1], options["kind"] == .string("users") else { return }
+            let ids = (options["exclude"]?.asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }
+            let limit = options["limit"]?.asInt.map { Int32(max($0, 1)) } ?? .max
+            let selection = LoomPeerPicker.present(window: context.window, context: context, title: options["title"]?.text ?? "", source: .contacts(settings: [.contacts, .remote], excludePeerIds: ids), limit: limit)
+            _ = (selection |> take(1)).startStandalone(next: { peers in call.send(event, [.list(peers.map { .string(String($0.toInt64())) })]) })
         }
         libraries.implementAsync("ui.confirmDestructive") { args, call in
             guard args.count == 3, let window = window(call) else { return call.reply(.bool(false)) }
@@ -533,20 +524,30 @@ public enum AppLibrary {
             }, completed: { call.reply(.bool(false)) })
             call.onCancel { disposable.dispose() }
         }
-        libraries.implementAsync("ui.pickStorageExceptions") { args, call in
-            let categories: [String: CacheStorageSettings.PeerStorageCategory] = ["privateChats": .privateChats, "groups": .groups, "channels": .channels, "stories": .stories]
-            guard args.count == 2, let context = account(call), let category = categories[args[0].text] else { return call.reply(.null) }
+        libraries.implementAsync("ui.pickChats") { args, call in
+            guard args.count == 1, case let .record(options) = args[0] else { return call.reply(.null) }
+            func strings(_ key: String) -> [String] { (options[key]?.asList ?? []).prefix(500).compactMap(\.asString) }
+            let kinds = strings("kinds"), single = options["single"] == .bool(true)
+            guard let context = account(call), !kinds.isEmpty else { return call.reply(.null) }
             call.waiveTimeout()
-            let excluded = Set((args[1].asList ?? []).compactMap { Int64($0.text).map(PeerId.init) })
-            var picked = false
-            guard let modal = LoomScreens.modal("share.modal", context: context, native: ["share": DataUsageAddExceptionCallbackObject(context, category: category, excluded: excluded, callback: { peerIds in
-                picked = true
-                call.reply(.list(peerIds.map { .string(String($0.toInt64())) }))
-                return .complete()
-            }), "completion": { (_: Bool) in
-                if !picked { call.reply(.null) }
-            }]) else { return call.reply(.null) }
-            LoomScreens.present(modal, for: context.window)
+            var excluded = Set((options["exclude"]?.asList ?? []).compactMap { Int64($0.text).map(PeerId.init) })
+            if options["excludeSelf"] == .bool(true) { excluded.insert(context.peerId) }
+            let selected = Set(strings("selected").compactMap { BusinessChatPicker.category($0)?.peer.id ?? Int64($0).map(PeerId.init) })
+            let items = strings("categories").compactMap { BusinessChatPicker.category($0).map { ShareAdditionItem(peer: $0.peer, status: "") } }
+            let additional = items.isEmpty ? nil : ShareAdditionItems(items: items, topSeparator: options["categoriesTitle"]?.text ?? "", bottomSeparator: options["chatsTitle"]?.text ?? "")
+            let limit = single ? nil : min(max(options["limit"]?.asInt ?? 100, 1), 500)
+            let contacts: Signal<Set<PeerId>?, NoError> = options["status"] == .string("contact")
+                ? context.engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false)) |> map { Set($0.peers.map(\.id)) }
+                : .single(nil)
+            let disposable = (contacts |> take(1) |> deliverOnMainQueue).start(next: { ids in
+                let share = ChatSelection(context, .chats(kinds, canWrite: options["canWrite"] == .bool(true)), excluded: excluded, selected: selected, additional: additional, limit: limit, limitText: options["limitText"]?.text ?? "", single: single, contacts: ids) { peers, _ in
+                    call.reply(.list(peers.map { .string(BusinessChatPicker.names[$0] ?? String($0.toInt64())) }))
+                    return .complete()
+                }
+                guard let modal = LoomScreens.modal("share.modal", context: context, native: ["share": share, "completion": { (success: Bool) in if !success { call.reply(.null) } }]) else { return call.reply(.null) }
+                LoomScreens.present(modal, for: context.window)
+            })
+            call.onCancel { disposable.dispose() }
         }
         libraries.implementAction("ui.pickLocation") { args, call in
             guard args.count == 3, let context = account(call) else { return }

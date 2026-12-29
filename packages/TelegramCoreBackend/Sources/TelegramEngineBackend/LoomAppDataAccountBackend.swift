@@ -60,8 +60,6 @@ public struct LoomAppDataAccountHooks {
     public var entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }
     func dialogs(_ call: LoomCall) -> LoomDialogWindow? { hostObject("dialogs", call) as? LoomDialogWindow }
     public var walletBalance: Signal<Int64?, NoError> = .single(nil)
-    public typealias Discovery = (recent: () -> [PeerId], avatars: ([(Account, Peer, Bool)], LoomCall) -> Void, icon: (String, Int32, Bool) -> TelegramMediaFile)
-    public var discovery: Discovery?
     public var createSupergroup: (String, LoomCall, @escaping (PeerId) -> Void) -> Void = { _, call, _ in Self.unset("createSupergroup", call) }
     public var restrictGiftResaleToStars: () -> Bool = { false }
     public enum MemberList: Equatable { case admins, banned(String), restricted }
@@ -76,9 +74,7 @@ public struct LoomAppDataAccountHooks {
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
     public var nightModeChanged: (Bool) -> Void = { _ in }
     package var chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
-    package var savedAvatarName: (PeerId) -> String = \.avatarName
     package var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
-    package var forumTopics: (Account, PeerId) -> Signal<EngineChatList, NoError> = { _, _ in .never() }
     package var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }
     package var secretText: (String, LoomCall) -> String = { _, _ in "" }
     public var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
@@ -88,7 +84,6 @@ public struct LoomAppDataAccountHooks {
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
     var recentlyOpened: Signal<[PeerId], NoError> { context?.recentlyUserPeerIds ?? .single([]) }
     var accountManager: AccountManager<TelegramAccountManagerTypes>? { context?.sharedContext.accountManager }
-    var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> { context.map { $0.sharedContext.activeAccountsWithInfo |> map { primary, accounts in accounts.map { ($0.account, $0.peer, $0.account.id == primary) } } } ?? .single([]) }
 }
 
 public final class LoomAppDataAccountBackend: LoomAppDataBackend {
@@ -177,7 +172,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if let peers = native as? [Peer], !peers.isEmpty { hooks.present(peers, call) }
         if let files = native as? [TelegramMediaFile], !files.isEmpty { hooks.presentStickers(files, call) }
         if let images = native as? LoomAppDataImages, !images.isEmpty { hooks.presentImages(images, call) }
-        if let accounts = native as? [(Account, Peer, Bool)], !accounts.isEmpty { hooks.discovery?.avatars(accounts, call) }
         if let natives = native as? LoomAppDataNatives { natives.items.forEach { present($0, for: call) } }
     }
     public func workspace(_ call: LoomCall) -> (any LoomWorkspaceEditing)? { hooks.hostObject("developer.workspace", call) as? any LoomWorkspaceEditing }
@@ -186,28 +180,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if case let .transferStatus(session, keys) = requestRead.fields {
             guard let source = transfers[session] else { emit(.record([:])); return {} }
             return source.observe(engine, keys, emit)
-        }
-        if read == .mediaInfo {
-            guard let message = hooks.hostObject("media.message", call) as? Message else { emit(.null); return {} }
-            let file = hooks.hostObject("media.file", call) as? TelegramMediaFile
-            let player = hooks.hostObject("playback.media", call) as? any LoomMediaPlayback
-            let account = engine.account.peerId
-            let group: Bool
-            if let channel = message.peers[message.id.peerId] as? TelegramChannel, case .group = channel.info { group = true } else { group = false }
-            let flags = file?.attributes.compactMap { attribute -> Value? in
-                if case let .Audio(voice, _, _, _, _) = attribute { return .bool(voice) }
-                return nil
-            } ?? []
-            emit(["audioVoiceFlags": .list(flags), "incoming": .bool(message.effectivelyIncoming(account)),
-                  "supergroup": .bool(group), "own": .bool(message.author?.id == account),
-                  "authorized": .bool(file != nil && player?.allowsConsumption == true)])
-            return {}
-        }
-        if read == .mediaExists {
-            guard let message = hooks.hostObject("media.message", call) as? Message else { emit(false); return {} }
-            let stream = engine.data.subscribe(EngineItem.Messages.Message(id: message.id)) |> deliverOnMainQueue
-            let subscription = stream.startStrict(next: { emit(.bool($0 != nil)) })
-            return { subscription.dispose() }
         }
         if read == .workspace { return workspace(call)?.observeWorkspace(emit) ?? {} }
         if let cancel = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, { emit($0.value) }) { return cancel }
@@ -343,91 +315,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
                 publish()
                 return ActionDisposable { observers.forEach { center.removeObserver($0) } }
-            }
-        case .discovery(let query, let inputAccounts):
-            guard let data = hooks.discovery else { return nil }
-            let account = engine.account, engine = engine, saved = hooks.savedAvatarName(account.peerId)
-            func item(_ peer: Peer, target: PeerId? = nil, owner: Account? = nil, primary: Bool = false) -> Value {
-                let owner = owner ?? account, isSelf = owner.peerId == peer.id
-                return ["id": .string(String((target ?? peer.id).toInt64())), "peerId": .peerKey(peer.id),
-                        "account": .string(String(owner.id.int64)), "primary": .bool(primary), "secret": .bool(target != nil),
-                        "title": .string(peer.displayTitle), "forum": .bool((peer as? TelegramChannel)?.flags.contains(.isForum) == true), "isSelf": .bool(isSelf),
-                        "avatar": .string(peer.id.avatarName), "savedAvatar": .string(isSelf ? saved : ""),
-                        "premium": .bool(EnginePeer(peer).isPremium), "isVerified": .bool(EnginePeer(peer).isVerified),
-                        "isScam": .bool(EnginePeer(peer).isScam), "isFake": .bool(EnginePeer(peer).isFake),
-                        "hasEmojiStatus": .bool(peer.emojiStatus != nil), "hasVerificationIcon": .bool(peer.verificationIconFileId != nil)]
-            }
-            func result(_ peers: [Value], _ native: Any, recent: [Value] = [], me: Value = .null, blocked: Bool = false, complete: Bool = true) -> LoomAppDataUpdate {
-                LoomAppDataUpdate(["ready": true, "query": .string(query), "complete": .bool(complete), "accountsLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(blocked),
-                                   "recent": .list(recent), "peers": .list(peers), "me": me], native: native)
-            }
-            if Value.bool(inputAccounts) == true {
-                let blocked = hooks.context?.premiumIsBlocked ?? true
-                return hooks.activeAccounts |> take(1) |> map { accounts in result(accounts.map { item($0.1, owner: $0.0, primary: $0.2) }, accounts, blocked: blocked) }
-            }
-            if query.isEmpty {
-                let ids = Array(data.recent().prefix(3))
-                func lookup(_ ids: [PeerId]) -> Signal<[PeerId: EnginePeer], NoError> {
-                    if ids.isEmpty { return .single([:]) }
-                    return engine.data.get(EngineDataMap(ids.map { EngineItem.Peer.Peer(id: $0) })) |> map { $0.compactMapValues { $0 } }
-                }
-                return combineLatest(hooks.visibility, engine.peers.recentPeers() |> take(1), lookup(ids)) |> mapToSignal { visibility, recent, chats -> AppDataSignal in
-                    let allowed = ids.filter { visibility.allowsActivity(from: $0) }
-                    let partners = allowed.compactMap { (chats[$0]?._asPeer() as? TelegramSecretChat)?.associatedPeerId }
-                    return lookup(partners) |> map { users in
-                        var peers: [Peer] = []
-                        if case let .peers(list) = recent { peers = list.filter { visibility.allowsActivity(from: $0.id) } }
-                        let popular = peers.map { item($0) }
-                        let rows = allowed.compactMap { id -> Value? in
-                            guard let peer = chats[id]?._asPeer() else { return nil }
-                            if let secret = peer as? TelegramSecretChat, !partners.isEmpty {
-                                guard let userId = secret.associatedPeerId, let user = users[userId]?._asPeer() else { return nil }
-                                peers.append(user)
-                                return item(user, target: id)
-                            }
-                            peers.append(peer)
-                            return item(peer)
-                        }
-                        return result(popular, peers, recent: rows)
-                    }
-                }
-            }
-            let local = engine.contacts.searchTypedPeers(query)
-            let remote = Signal<([EnginePeer], Bool), NoError>.single(([], false)) |> then(engine.contacts.searchRemotePeers(query: query.lowercased()) |> map { (($0 + $1).map(\.peer), true) })
-            let me = engine.data.storedPeer(accountPeerId)
-            var username = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if username.hasPrefix("@") { username.removeFirst() }
-            return combineLatest(local, remote, me, hooks.visibility) |> map { matches, remote, me, visibility in
-                let local = matches.compactMap { $0.chatMainPeer?._asPeer() }.filter { !($0 is TelegramSecretChat) }
-                let global = remote.0.map { $0._asPeer() }, shown = (local + global).filter { visibility.allowsActivity(from: $0.id) }
-                let strangers = global.filter { !visibility.isPrivate && visibility.hiddenPeerIds.contains($0.id) && username.count >= 4 && EnginePeer($0).addressName?.lowercased().hasPrefix(username) == true }
-                let peers = shown + strangers
-                return result(peers.map { item($0) }, peers + [me?._asPeer()].compactMap { $0 }, me: me.map { item($0._asPeer()) } ?? .null, complete: remote.1)
-            }
-        case .topics(let spec):
-            guard let data = hooks.discovery, let peer = spec["peer"], let generation = spec["generation"] else { return nil }
-            guard let id = peerId(peer) else { return .single(LoomAppDataUpdate(["peer": "", "generation": generation, "ready": false, "items": []])) }
-            return combineLatest(hooks.forumTopics(engine.account, id) |> filter { !$0.isLoading } |> take(1), hooks.visibility) |> map { list, visibility in
-                var files: [TelegramMediaFile] = [], peers: [Peer] = []
-                let items = list.items.compactMap { row -> Value? in
-                    guard visibility.allowsActivity(from: id) else { return nil }
-                    let thread = Self.topicId(row)
-                    var icon = "", image = "", title = ""
-                    if let info = row.threadData?.info {
-                        title = info.title
-                        if let fileId = info.icon { icon = "emoji:\(fileId)" } else {
-                            let file = data.icon(title, info.iconColor, thread == 1)
-                            files.append(file)
-                            icon = file.stickerName + ":inline"
-                        }
-                    } else if let peer = row.renderedPeer.chatOrMonoforumMainPeer?._asPeer() {
-                        guard visibility.allowsActivity(from: peer.id) else { return nil }
-                        peers.append(peer)
-                        (image, title) = (peer.id.avatarName, peer.displayTitle)
-                    }
-                    return ["id": .string(String(thread)), "title": .string(title), "icon": .string(icon), "avatar": .string(image)]
-                }
-                return LoomAppDataUpdate(["peer": peer, "generation": generation, "ready": true, "items": .list(items)], native: LoomAppDataNatives(items: [peers, files]))
             }
         case .frequent:
             let users = engine.peers.recentPeers() |> mapToSignal { [engine] recent -> Signal<([EnginePeer], [PeerId: EnginePeer.Presence?]), NoError> in
@@ -1054,32 +941,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             } else if case let .commitDraft(id, mode) = requestAction.fields {
                 draft.commitSend(snapshotId: id, mode: mode)
             }
-        case .consumeMedia, .playMedia, .stopMedia, .releaseMedia, .dissolveMedia:
-            if case let .playMedia(session?, key?) = requestAction.fields {
-                transfers[session]?.activate(key, play: true)
-                return
-            }
-            guard let player = hooks.hostObject("playback.media", call) as? any LoomMediaPlayback else { return }
-            switch requestAction.fields {
-            case .consumeMedia:
-                guard player.allowsConsumption, let message = hooks.hostObject("media.message", call) as? Message else { return }
-                _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).startStandalone()
-            case .playMedia:
-                let file = hooks.hostObject("media.file", call) as? TelegramMediaFile
-                player.play { [weak self, weak player] receive in
-                    guard let self, let file, player?.allowsConsumption == true else { return {} }
-                    let stream = self.engine.resources.data(resource: EngineMediaResource(file.resource))
-                    let subscription = stream.startStrict(next: { data in
-                        let path = data.isComplete ? data.storagePath : (file.resource as? LocalFileReferenceMediaResource)?.localFilePath
-                        receive(path.map { URL(fileURLWithPath: $0) })
-                    })
-                    return { subscription.dispose() }
-                }
-            case .stopMedia: player.stop()
-            case .releaseMedia: player.releasePlayback()
-            case .dissolveMedia(let element, let excluding): player.dissolve(call.origin, element: element, excluding: excluding)
-            default: break
-            }
+        case .playMedia:
+            if case let .playMedia(session?, key?) = requestAction.fields { transfers[session]?.activate(key, play: true) }
         case .moderate:
             call.send("applied", ["cancelled"])
         case .finishFeeException(let inputToken, let inputConfirmed, let inputRefund):

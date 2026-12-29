@@ -1101,9 +1101,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             ChatHistoryRowActions.share(message, interaction: chatInteraction)
             return true
         case .comments:
-            guard let comments = chrome.comments else { return false }
-            ChatCompactChrome.openComments(comments, interaction: chatInteraction)
-            return true
+            return ChatCompactChrome.openComments(chrome.comments, interaction: chatInteraction)
         default:
             return false
         }
@@ -1667,14 +1665,9 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     override var accessibilityHelp: String? { spokenRow?.spoken.help }
 
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
-        guard let message, chatInteraction.presentation.selectionState == nil else { return nil }
-        let actions = spoilerActions + drawnActions([(webpageLayout?.action_text, "webpage:action"), (showMoreText?.text.value.string, "richtext:showMore")],
-                                                    markup: markup, comments: chrome.comments) { [weak self] in self?.activate($0) ?? false }
-        guard ChatMessageEligibility.allowsPrivateReply(EngineMessage(message), accountPeerId: context.peerId),
-              chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.isLogInteraction else { return actions }
-        return actions + [PlatformAccessibilityAction(L.voiceOver.messageContextReply, perform: { [weak self] in
-            self?.replyAction() ?? false
-        })]
+        let actions = drawnActions([(webpageLayout?.action_text, "webpage:action"), (showMoreText?.text.value.string, "richtext:showMore")],
+                                   markup: markup, comments: chrome.comments) { [weak self] in self?.activate($0) ?? false }
+        return messageActions(actions) { !chatInteraction.isLogInteraction && allowsReply($0) }
     }
 }
 

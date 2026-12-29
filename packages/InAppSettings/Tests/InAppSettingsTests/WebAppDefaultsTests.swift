@@ -1,12 +1,12 @@
 import Foundation
 import InAppSettings
-import Postbox
+import TelegramCore
 import XCTest
 
 final class WebAppDefaultsTests: XCTestCase {
-    private let bot = PeerId(18492355)
-    private let account = PeerId(18492356)
-    private let otherAccount = PeerId(18492357)
+    private let bot = EnginePeer.Id(18492355)
+    private let account = EnginePeer.Id(18492356)
+    private let otherAccount = EnginePeer.Id(18492357)
 
     private func removeKeys() {
         let defaults = UserDefaults.standard

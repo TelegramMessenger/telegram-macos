@@ -118,6 +118,16 @@ test "only badged assistants get the avatar overlay" {
     expect(element("ai:8").frame.y - element("ai:7").frame.y == 48)
 }
 
+test "a tap cannot forward to the previous query" {
+    set(isForward: true, multipleSelection: false, query: "Ada", items: ["ready": true, "scope": "", "query": "Ada", "rows": [["kind": "peer", "id": "peer:5", "peerId": "5", "title": "Ada"]]])
+    handle("searchChanged", args: ["Ben"])
+    handle("pick", args: ["peer:5"])
+    expectCall("share.selectRecipient", count: 0)
+    handle("searchChanged", args: ["Ada"])
+    handle("pick", args: ["peer:5"])
+    expectCall("share.selectRecipient", count: 1)
+}
+
 test "the auto-delete picker words each row's timer and the apply button" {
     scenario("autoremove")
     expect(rowStatus(items.rows[0]) == "auto-delete after 2 days")

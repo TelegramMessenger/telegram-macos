@@ -1,6 +1,7 @@
 title ""
 meta presentation = "modal"
 meta width = 560
+meta horizontalInset = 12
 meta height = 500
 meta widthState = "modalWidth"
 meta acceptsFocus = false
@@ -24,23 +25,50 @@ state modalWidth = 560
 state status = ["contentHeight": 0, "needsPremium": false]
 state pendingSend = nil
 
+let toolbarInset = 16
+let toolbarRowHeight = 38
+let toolbarRowGap = 8
+let toolbarToolWidth = 30
+let toolbarToolGap = 2
+let toolbarCapsuleInset = 5
+
 component ToolButton(id, icon, label, starred = false) {
     IconButtonFrame(image: icon) {
         ZStack(alignment: .bottomTrailing) {
-            ZStack { Icon(name: icon) }.frame(width: 30, height: 30).pixelCenter()
+            ZStack { Icon(name: icon) }.frame(width: toolbarToolWidth, height: toolbarToolWidth).pixelCenter()
             if starred {
                 ZStack {
                     Icon(name: "theme:Icon_Menu_Star_Outline", role: "onBadge")
                     Icon(name: "theme:Icon_Menu_Star")
                 }.pixelCenter().accessibility(role: "none")
             }
-        }.frame(width: 30, height: 30)
+        }.frame(width: toolbarToolWidth, height: toolbarToolWidth)
     }
-    .spacing(0).justify(.center).frame(width: 30, height: 30)
+    .spacing(0).justify(.center).frame(width: toolbarToolWidth, height: toolbarToolWidth)
     .pressScale(1.03).pressOpacity(1)
     .id(id).accessibility(label, role: "button")
 }
 
+component FormattingTools(tools) {
+    RichEditorGlassCapsule(spacing: toolbarToolGap) {
+        for tool in tools key tool.id {
+            ToolButton(id: tool.id, icon: tool.icon, label: l10n(tool.label), starred: tool.starred ?? false)
+                .onTap { ui.publish(tool.id) }
+        }
+    }
+}
+
+func formattingTools(secret, premium) = [
+    ["id": "format", "icon": "theme:Icon_RichText_Format:text", "label": "RichTextEditor.Format"],
+    ["id": "list", "icon": "theme:Icon_RichText_List:text", "label": "VoiceOver.RichEditor.List", "starred": !premium],
+    ["id": "quote", "icon": "theme:Icon_RichText_Quote:text", "label": "TextView.Transform.Quote"],
+    ["id": "table", "icon": "theme:Icon_RichText_Table:text", "label": "RichTextEditor.InsertTable", "starred": !premium]
+] + (secret ? [] : [
+    ["id": "attach", "icon": "theme:Icon_RichText_Attach:text", "label": "TouchBar.Attach"]
+]) + [
+    ["id": "link", "icon": "theme:Icon_RichText_Link:text", "label": "RichTextEditor.Link"],
+    ["id": "emoji", "icon": "theme:Icon_RichText_Emoji:text", "label": "VoiceOver.Common.Emoji"]
+]
 on key(name) {
     if name == "return" {
         ui.publish("return")
@@ -120,14 +148,23 @@ on confirmPremiumSend(stripFormatting) {
 }
 
 TopLeadingScreenFill(fill: .background) {
+    let tools = formattingTools(isSecretChat, isPremium)
+    let innerWidth = modalWidth - 2 * toolbarInset
+    let toolStep = toolbarToolWidth + toolbarToolGap
+    let capsuleInsets = 2 * toolbarCapsuleInset - toolbarToolGap
+    let actionsWidth = toolbarToolWidth + 2 * toolbarCapsuleInset + toolbarRowGap + toolbarRowHeight
+    let aiWidth = isSecretChat ? 0 : toolbarRowGap + toolbarRowHeight
+    let singleRowWidth = actionsWidth + aiWidth + count(tools) * toolStep + capsuleInsets
+    let toolsPerRow = max(1, floor((innerWidth - capsuleInsets) / toolStep))
+    let toolRows = innerWidth < singleRowWidth ? ceil(count(tools) / toolsPerRow) : 0
+    let extraToolbarHeight = toolRows * (toolbarRowHeight + toolbarRowGap)
     let showToast = !isPremium && !isSecretChat && status.needsPremium
     let toastGap = showToast ? toastReserve(modalWidth, isEditing) : 0
-    let clipTop = 62 + toastGap
+    let clipTop = 62 + extraToolbarHeight + toastGap
 
     FilledScroll(fill: .background) {
         VStack(spacing: 0, alignment: .leading) {
-            Spacer().frame(height: 10)
-            Spacer().frame(height: 52 + toastGap)
+            Spacer().frame(height: clipTop)
             VStack(spacing: 0) {
                 EmbeddedScreenSlot(source: "richTextEditor.canvas:\(clipTop)", id: "editor", height: max(status.contentHeight, 300))
                     .accessibility(l10n("VoiceOver.Chat.Editor"), role: "group")
@@ -136,50 +173,46 @@ TopLeadingScreenFill(fill: .background) {
         }.fillWidth()
     }.fillWidth().fillHeight()
 
-    HStack(spacing: 0) {
-        RichEditorGlassCapsule {
-            ToolButton(id: "close", icon: "icon.richEditorClose", label: l10n("VoiceOver.Common.Close")).onTap { emit("close") }
-        }
-
-        if !isSecretChat {
-            Spacer().frame(width: 8)
-            RichEditorGlassCapsule(padH: 4, width: 38) {
-                ToolButton(id: "ai", icon: "theme:Icon_Ai_RichComposer:text", label: l10n("VoiceOver.RichEditor.AICompose"), starred: !isPremium).onTap { emit("tapAI") }
+    VStack(spacing: toolbarRowGap, alignment: .leading) {
+        HStack(spacing: 0) {
+            RichEditorGlassCapsule {
+                ToolButton(id: "close", icon: "icon.richEditorClose", label: l10n("VoiceOver.Common.Close")).onTap { emit("close") }
             }
-        }
 
-        Spacer().frame(width: 8)
-
-        RichEditorGlassCapsule(spacing: 2) {
-            ToolButton(id: "format", icon: "theme:Icon_RichText_Format:text", label: l10n("RichTextEditor.Format")).onTap { ui.publish("format") }
-            ToolButton(id: "list", icon: "theme:Icon_RichText_List:text", label: l10n("VoiceOver.RichEditor.List"), starred: !isPremium).onTap { ui.publish("list") }
-            ToolButton(id: "quote", icon: "theme:Icon_RichText_Quote:text", label: l10n("TextView.Transform.Quote")).onTap { ui.publish("quote") }
-            ToolButton(id: "table", icon: "theme:Icon_RichText_Table:text", label: l10n("RichTextEditor.InsertTable"), starred: !isPremium).onTap { ui.publish("table") }
             if !isSecretChat {
-                ToolButton(id: "attach", icon: "theme:Icon_RichText_Attach:text", label: l10n("TouchBar.Attach")).onTap { ui.publish("attach") }
+                Spacer().frame(width: toolbarRowGap)
+                RichEditorGlassCapsule(padH: 4, width: toolbarRowHeight) {
+                    ToolButton(id: "ai", icon: "theme:Icon_Ai_RichComposer:text", label: l10n("VoiceOver.RichEditor.AICompose"), starred: !isPremium).onTap { emit("tapAI") }
+                }
             }
-            ToolButton(id: "link", icon: "theme:Icon_RichText_Link:text", label: l10n("RichTextEditor.Link")).onTap { ui.publish("link") }
-            ToolButton(id: "emoji", icon: "theme:Icon_RichText_Emoji:text", label: l10n("VoiceOver.Common.Emoji")).onTap { ui.publish("emoji") }
-        }
 
-        Spacer()
-
-        ZStack(alignment: .bottomLeading) {
-            IconAction(variant: .primary, image: "theme:Icon_SendMessage_Large:accentText")
-                .id("send")
-                .accessibility(l10n("Modal.Send"), role: "button")
-                .onTap { messages.prepareDraft("sendReady") }
-                .onMenu { if !isEditing { ui.publish("sendMenu") } }
-            if status.needsPremium {
-                ZStack {
-                    FilledCircle(fill: "card", size: 24)
-                    FilledCircle(fill: "accent", size: 20)
-                    Icon(name: "theme:Icon_RichEditor_Lock:accentText", size: 18)
-                }.frame(width: 24, height: 24).offset(x: -5, y: 5)
+            if toolRows == 0 {
+                Spacer().frame(width: toolbarRowGap)
+                FormattingTools(tools: tools)
             }
-        }
-    }.padding(leading: 16, top: 17, trailing: 16).fillWidth()
 
+            Spacer()
+
+            ZStack(alignment: .bottomLeading) {
+                IconAction(variant: .primary, image: "theme:Icon_SendMessage_Large:accentText")
+                    .id("send")
+                    .accessibility(l10n("Modal.Send"), role: "button")
+                    .onTap { messages.prepareDraft("sendReady") }
+                    .onMenu { if !isEditing { ui.publish("sendMenu") } }
+                if status.needsPremium {
+                    ZStack {
+                        FilledCircle(fill: "card", size: 24)
+                        FilledCircle(fill: "accent", size: 20)
+                        Icon(name: "theme:Icon_RichEditor_Lock:accentText", size: 18)
+                    }.frame(width: 24, height: 24).offset(x: -5, y: 5)
+                }
+            }
+        }.fillWidth()
+
+        for row in range(toolRows) key row {
+            FormattingTools(tools: slice(tools, row * toolsPerRow, (row + 1) * toolsPerRow))
+        }
+    }.padding(leading: toolbarInset, top: 17, trailing: toolbarInset).fillWidth()
     if showToast {
         HStack(spacing: 0) {
             RichEditorGlassCapsule(kind: "toast") {
@@ -190,6 +223,6 @@ TopLeadingScreenFill(fill: .background) {
                     .onLink { navigate.premium("richFormatting", true) }
                     .frame(maxWidth: max(120, modalWidth - 80))
             }
-        }.justify(.center).pixelCenter().padding(top: 63).fillWidth()
+        }.justify(.center).pixelCenter().padding(top: 63 + extraToolbarHeight).fillWidth()
     }
 }

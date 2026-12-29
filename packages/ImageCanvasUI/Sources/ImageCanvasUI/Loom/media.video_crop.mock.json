@@ -5,6 +5,10 @@
     "selected": {
       "state": {"selection": {"x": 0.1, "y": 0.15, "w": 0.6, "h": 0.6}, "aspect": "none"}
     },
+    "rtl": {
+      "direction": "rtl",
+      "state": {"selection": {"x": 0.1, "y": 0.15, "w": 0.6, "h": 0.6}, "aspect": "none"}
+    },
     "small": {
       "state": {"selection": {"x": 0.4, "y": 0.4, "w": 0.02, "h": 0.05}, "aspect": "none"}
     },

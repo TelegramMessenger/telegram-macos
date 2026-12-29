@@ -290,6 +290,52 @@ class ReplayTests(unittest.TestCase):
                     glitches.analyze(folder, trace)
             self.assertEqual(evidence(), saved)
 
+    def test_failed_publication_preserves_previous_report_and_frames(self):
+        import shutil
+
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            (folder / "frames").mkdir()
+            samples = []
+            for i in range(4):
+                image = f"{i}.jpg"
+                (folder / "frames" / image).write_bytes(bytes([i]))
+                samples.append([i / 120] + [0] * 7 + [dict(image=image, rows=[[1]])])
+
+            def replay(jump):
+                frames = [sample(i, "row jump" if i == jump else "") for i in range(4)]
+                with patch.object(glitches, "decode", return_value=frames):
+                    glitches.analyze(folder, dict(groups=[("drag", samples)], plan=[], source="injected"))
+
+            def evidence():
+                return {p: p.read_bytes() if p.is_file() else None for p in folder.rglob("*")}
+
+            replay(1)
+            item = folder / "0001-drag-2"
+            (item / "notes.txt").write_text("reviewed")
+            saved = evidence()
+            self.assertEqual(saved[item / "during.jpg"], bytes([1]))
+            copy, replace = shutil.copyfile, Path.replace
+
+            def fail_copy(src, dst):
+                if dst.name == "after.jpg":
+                    raise OSError("copy failed")
+                return copy(src, dst)
+
+            def fail_report(src, dst):
+                if dst == folder / "report.json":
+                    raise OSError("publish failed")
+                return replace(src, dst)
+
+            for owner, operation, failure in ((shutil, "copyfile", fail_copy), (Path, "replace", fail_report)):
+                with self.subTest(operation=operation), patch.object(owner, operation, failure):
+                    with self.assertRaisesRegex(OSError, "failed"):
+                        replay(2)
+                    self.assertEqual(evidence(), saved)
+            replay(2)
+            self.assertEqual((item / "during.jpg").read_bytes(), bytes([2]))
+            self.assertEqual((item / "notes.txt").read_text(), "reviewed")
+
     def test_turn_and_independent_gesture_boundaries(self):
         import json
 

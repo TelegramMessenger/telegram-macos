@@ -3,7 +3,6 @@ import LoomCore; import LoomUI; import PlatformServices; import Colors; import F
 import TelegramCore
 import InAppSettings
 import SwiftSignalKit
-import Postbox
 import TelegramIconsTheme
 import ColorPalette
 import ThemeSettings
@@ -634,10 +633,10 @@ public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bub
 
 
 public final class LaunchThemeSettings {
-    private let entry: PreferencesEntry?
+    private let entry: EnginePreferencesEntry?
     public let settings: ThemePaletteSettings
 
-    public init(_ entry: PreferencesEntry?) {
+    public init(_ entry: EnginePreferencesEntry?) {
         self.entry = entry
         self.settings = entry?.get(ThemePaletteSettings.self) ?? .defaultTheme
     }
@@ -648,7 +647,7 @@ public final class LaunchThemeSettings {
         _ = accountManager.transaction { transaction in
             let night = transaction.getSharedData(ApplicationSharedPreferencesKeys.autoNight)?.get(AutoNightThemePreferences.self) ?? .defaultSettings
             if let isDark = night.isDark(at: Date(), systemIsDark: systemIsDark) {
-                transaction.updateSharedData(ApplicationSharedPreferencesKeys.themeSettings) { PreferencesEntry(($0?.get(ThemePaletteSettings.self) ?? .defaultTheme).applyingNight(isDark, night.theme)) }
+                transaction.updateSharedData(ApplicationSharedPreferencesKeys.themeSettings) { EnginePreferencesEntry(($0?.get(ThemePaletteSettings.self) ?? .defaultTheme).applyingNight(isDark, night.theme)) }
             }
             return LaunchThemeSettings(transaction.getSharedData(ApplicationSharedPreferencesKeys.themeSettings))
         }.start(next: { launch = $0; ready.signal() })
@@ -656,7 +655,7 @@ public final class LaunchThemeSettings {
         return launch
     }
 
-    public static func resolve(_ entry: PreferencesEntry?, initial: inout LaunchThemeSettings?) -> ThemePaletteSettings {
+    public static func resolve(_ entry: EnginePreferencesEntry?, initial: inout LaunchThemeSettings?) -> ThemePaletteSettings {
         defer { initial = nil }
         return initial.flatMap { $0.entry == entry ? $0.settings : nil } ?? entry?.get(ThemePaletteSettings.self) ?? .defaultTheme
     }

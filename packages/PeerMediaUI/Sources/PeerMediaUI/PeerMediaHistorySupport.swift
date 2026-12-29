@@ -76,6 +76,12 @@ final class PeerMediaSearch: PeerMediaSearchable {
     }
 }
 
+extension ChatInteraction {
+    func focusSharedMessage(_ id: EngineMessage.Id, highlight: Bool) {
+        focusMessageId(nil, .init(messageId: id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: highlight), inset: 0))
+    }
+}
+
 class PeerMediaScope {
     let context: any AccountContextProtocol
     let peerId: EnginePeer.Id
@@ -124,6 +130,44 @@ class PeerMediaScope {
         })
     }
 
+    func messageAction(_ action: String, on message: EngineRawMessage, grid: Bool) {
+        switch action {
+        case "select" where !grid || chatInteraction.presentation.isSelecting:
+            chatInteraction.update { $0.withToggledSelectedMessage(message.id) }
+        case "forward" where grid || canForwardMessage(message, chatInteraction: chatInteraction):
+            chatInteraction.forwardMessages([message])
+        case "delete":
+            if grid || (!isRichSharedMediaItem(message) && canDeleteMessage(message, account: context.account, chatLocation: chatInteraction.chatLocation, mode: .history)) {
+                chatInteraction.deleteMessages([message.id], nil)
+            }
+        case "goto" where !grid, "showMessage" where grid:
+            chatInteraction.focusSharedMessage(message.id, highlight: grid)
+        default:
+            break
+        }
+    }
+
+    func presentSharedGallery(_ message: EngineRawMessage, grid: GalleryAppearType? = nil, file: TelegramMediaFile? = nil) {
+        let prefix = grid == nil ? "thumb_" : "art."
+        galleryContent = screen?.interactionContent { stableId in
+            guard let entry = stableId.base as? ChatHistoryEntryId, case let .message(item) = entry else { return nil }
+            return prefix + LoomMediaImages.key(item.id)
+        }
+        if let file {
+            context.openGallery(.file(file, message), from: galleryContent)
+            return
+        }
+        let reversed = grid != nil
+        let location = threadInfo.map { ChatLocation.thread($0.message) } ?? chatInteraction.chatLocation
+        let opening = GalleryOpening.message(message, type: grid ?? .history, reversed: reversed,
+            mode: PeerMediaHistorySupport.chatMode(threadInfo: threadInfo), location: location,
+            holder: threadInfo?.contextHolder, cachedData: chatInteraction.presentation.cachedData)
+        context.openGallery(opening, from: galleryContent, interactions: GalleryMessageInteractions { [weak self, weak chatInteraction] item in
+            let interaction = reversed ? chatInteraction : self?.chatInteraction
+            interaction?.focusSharedMessage(item.id, highlight: true)
+        })
+    }
+
     func attach(_ update: @escaping (Value) -> Void) -> () -> Void {
         self.update = update
         view = screen?.loomView
@@ -159,19 +203,17 @@ enum PeerMediaHistorySupport {
     }
 
     static func samePeer(_ lhs: EngineRawPeer?, _ rhs: EngineRawPeer?) -> Bool {
-        switch (lhs, rhs) {
-        case (nil, nil): return true
-        case let (l?, r?): return l === r || l.isEqual(r)
-        default: return false
+        guard let lhs, let rhs else {
+            return lhs == nil && rhs == nil
         }
+        return lhs === rhs || lhs.isEqual(rhs)
     }
 
     static func sameCachedData(_ lhs: EngineCachedPeerData?, _ rhs: EngineCachedPeerData?) -> Bool {
-        switch (lhs, rhs) {
-        case (nil, nil): return true
-        case let (l?, r?): return l === r || l.isEqual(to: r)
-        default: return false
+        guard let lhs, let rhs else {
+            return lhs == nil && rhs == nil
         }
+        return lhs === rhs || lhs.isEqual(to: rhs)
     }
 
     static func chatLocationInput(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadInfo: ThreadInfo?) -> EngineChatLocationInput {
