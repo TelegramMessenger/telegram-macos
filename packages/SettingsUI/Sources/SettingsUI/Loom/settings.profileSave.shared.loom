@@ -1,0 +1,3 @@
+let profileSaveTimeout = 30000
+
+func profileSaveOutcome(reply) = ["saved": reply == nil, "showError": reply != nil && reply != "cancelled"]
