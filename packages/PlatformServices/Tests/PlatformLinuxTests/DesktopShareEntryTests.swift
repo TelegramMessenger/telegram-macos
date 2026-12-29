@@ -68,7 +68,7 @@ final class DesktopShareEntryTests: XCTestCase {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", #"exec "$0" "$@""#, "telegram-share", executable, "--share"]
+        process.arguments = ["-c", #"exec "$0" "$@""#, executable, "--share"]
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)
