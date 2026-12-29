@@ -54,14 +54,21 @@ def documents():
 
 
 def registry(folder):
-    pages = {}
+    pages, origins, conflicts = {}, {}, {}
+    def inputs(page):
+        return set(page.get("requires") or []), page.get("libraries") or []
+
     for bundle in sorted(folder.iterdir()):
         if bundle.suffix in (".bundle", ".resources"):
             for name in ("Contents/Resources/Loom/screens.json", "Loom/screens.json"):
                 if (bundle / name).is_file():
-                    pages.update((page["id"], page) for page in json.loads((bundle / name).read_text(encoding="utf-8")))
+                    headers = {page["id"]: page for page in json.loads((bundle / name).read_text(encoding="utf-8"))}
+                    for screen, page in headers.items():
+                        if screen in pages and inputs(pages[screen]) != inputs(page):
+                            conflicts.setdefault(screen, f"conflicting page registries in {origins[screen].name} and {bundle.name}")
+                        pages[screen], origins[screen] = page, bundle
                     break
-    return dict(sorted(pages.items()))
+    return dict(sorted(pages.items())), conflicts
 
 
 class Code:
@@ -396,6 +403,8 @@ class Program:
 
 
 def reason(page, header, source, code, needed=None):
+    if "registry" in page:
+        return "no: " + page["registry"]
     log = page["log"]
     if page["end"] == "hangs":
         return "hangs"
@@ -558,9 +567,11 @@ def answer(result, *, discovery=False):
     return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed") else response
 
 
-def clicks(program, pages, jobs, limit, interrupted=None):
+def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
     wanted = {theme: [page | {"click": []} for page in pages] for theme in ("day", "night")}
     answers = defaultdict(dict)
+    for screen, conflict in (conflicts or {}).items():
+        answers[(screen,)] = dict.fromkeys(wanted, "unavailable: " + conflict)
     with ThreadPoolExecutor(jobs) as pool:
         while wanted:
             parts = [pool.submit(Program(program, theme, batch[i::jobs], limit, interrupted).run)
@@ -624,7 +635,7 @@ def main():
     program = (options.program or default_program()).resolve()
     if not program.parent.is_dir():
         sys.exit(f"There is no folder beside the program: {program.parent}. Pass --program with the path printed by build.py.")
-    pages = registry(program.parent)
+    pages, conflicts = registry(program.parent)
     if options.only:
         selected = set(options.only)
         unknown = sorted(selected - pages.keys())
@@ -633,13 +644,20 @@ def main():
         pages = {name: page for name, page in pages.items() if name in selected}
     if not pages:
         sys.exit("There are no pages beside the program")
-    sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
-    wanted = [request(page, sources.get(name, "")) for name, page in pages.items()]
+    conflicts = {name: conflicts[name] for name in pages if name in conflicts}
+    for name, conflict in conflicts.items():
+        print(f"{name}: {conflict}. Rebuild in a clean folder and pass --program.", file=sys.stderr)
+    sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages and name not in conflicts}
+    wanted = [request(page, sources.get(name, "")) for name, page in pages.items() if name not in conflicts]
+    if not wanted:
+        sys.exit(1)
     interrupted = threading.Event()
     if options.click:
-        text = clicks(program, wanted, options.jobs, options.limit, interrupted)
+        text = clicks(program, wanted, options.jobs, options.limit, interrupted, conflicts)
     else:
-        runs, facts = {theme: {} for theme in ("day", "night")}, {}
+        runs = {theme: {name: {"end": "refused", "registry": conflict, "log": PageLog(), "actions": set()} for name, conflict in conflicts.items()}
+                for theme in ("day", "night")}
+        facts = {}
         for _ in range(3):
             jobs = min(options.jobs, len(wanted))
             with ThreadPoolExecutor(jobs * len(runs)) as pool:
@@ -658,7 +676,7 @@ def main():
     else:
         sys.stdout.reconfigure(encoding="utf-8")
         print(text)
-    if options.fail_on_crash_or_hang and interrupted.is_set():
+    if conflicts or (options.fail_on_crash_or_hang and interrupted.is_set()):
         sys.exit(1)
 
 
