@@ -782,6 +782,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-lottie-chroma"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-lottie-request"
 version = "0.1.0"
 
