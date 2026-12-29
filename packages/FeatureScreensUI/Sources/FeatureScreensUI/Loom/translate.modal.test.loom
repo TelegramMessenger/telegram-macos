@@ -431,6 +431,15 @@ test "only the latest translation can replace the output" {
     expect(!data.limitExceeded)
 }
 
+test "a limit reply cannot send the original as a rewrite" {
+    scenario("style")
+    set(data: [...data, "hasSend": true])
+    handle("translationFailed", args: [state("revision"), true])
+    handle("extraAction")
+    expectCall("translate.apply", count: 0)
+    expect(primaryButton().extraImage == nil && primaryButton().enabled)
+}
+
 test "the editor restores a saved slug before its style catalog arrives" {
     scenario("style")
     handle("restore", args: ["style", nil, false, ["kind": "slug", "slug": "travel"]])
