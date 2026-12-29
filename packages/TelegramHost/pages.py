@@ -275,8 +275,6 @@ class Program:
         self.interrupted = interrupted or threading.Event()
 
     def run(self):
-        # A worker has one sample account. The extra Message Lab must not depend on
-        # which pages happened to land together at this job count or on a retry.
         seeded = os.environ.get("TG_OFFLINE_SEED_MESSAGES") == "1"
         for _, group in groupby(self.pages, key=lambda page: seeded or page["id"] == "poll.results"):
             pages = list(group)
