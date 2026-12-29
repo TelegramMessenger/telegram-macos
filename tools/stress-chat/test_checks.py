@@ -69,6 +69,48 @@ class CheckTests(unittest.TestCase):
             with self.subTest(transient=text):
                 run(bad, end)
 
+    def test_theme_waits_for_a_known_history_theme(self):
+        def page(dark, *, native=False):
+            p = history(node("history", 0, 100, "@history"),
+                        node("settings", 160, 30, "@settings", "Settings"), message=checks.LAST)
+            if dark is not None:
+                (p.meta if native else p.meta["loom"][0])["dark"] = dark
+            return p
+
+        def run(initial, *, native=False, modal=False, final=True):
+            start = page(initial, native=native)
+            menu = live.Page(dict(loom=[dict(elements=[node("toggle", 0, 25, "@menu",
+                "Disable Dark Mode" if initial else "Enable Dark Mode")])]))
+            empty = live.Page(dict(loom=[]))
+            dialog = live.Page(dict(loom=[dict(elements=[node("modal.title", 0, 20, "@d", "Night Mode"),
+                node("primary", 20, 20, "@d.1", "Disable")])]))
+            end = page(not initial if final else initial, native=native)
+            frames = [menu, empty, page(None), page(initial, native=native)]
+            if modal:
+                frames.extend([dialog, empty])
+            frames.extend([end] * 100)
+            driver = live.Driver(None, None)
+            driver.page = start
+            driver.pointer = Mock()
+            driver.wait = Mock()
+            driver.tree = Mock(side_effect=[p.meta for p in frames])
+            with patch.object(live, "time") as clock:
+                clock.monotonic.side_effect = [i / 10 for i in range(500)]
+                if final:
+                    checks.theme(driver)
+                    self.assertGreaterEqual(driver.tree.call_count, 5 + 2 * modal)
+                    self.assertEqual(driver.pointer.call_count, 2 + modal)
+                else:
+                    with self.assertRaisesRegex(live.Failure, "history did not change theme"):
+                        checks.theme(driver)
+
+        for initial in (False, True):
+            for native in (False, True):
+                with self.subTest(initial=initial, native=native):
+                    run(initial, native=native)
+                    run(initial, native=native, final=False)
+        run(True, native=True, modal=True)
+
     def test_end_rejects_overlap_gap_and_scroll_displacement(self):
         for p in (history(field=96), history(field=195), history(offset=40)):
             with self.subTest(page=p.summary()), self.assertRaises(live.Failure):

@@ -374,17 +374,22 @@ def switch(d):
 
 def theme(d):
     def dark(p):
-        return p.meta.get("dark", p.meta["loom"][p.need("history").page].get("dark"))
+        history = p.find("history")
+        if history is None:
+            return None
+        value = p.meta.get("dark", p.meta["loom"][history.page].get("dark"))
+        return value if isinstance(value, bool) else None
     initial = dark(d.page)
     require(initial is not None, "missing history theme")
+    expected = not initial
     d.press(d.page.label("Settings"), "menu")
     item = "Disable Dark Mode" if initial else "Enable Dark Mode"
     p = d.expect(lambda p: p.label(item), f"{item} menu item missing")
     d.press(p.label(item))
-    p = d.read(lambda p: p.find("primary") or dark(p) != initial, 3)
+    p = d.read(lambda p: p.find("primary") or dark(p) is expected, 3)
     if p.find("modal.title") and p.find("modal.title").text == "Night Mode" and p.label("Disable"):
         d.press(p.label("Disable"))
-    p = d.expect(lambda p: p.rows and dark(p) == (not initial), "history did not change theme", 4)
+    p = d.expect(lambda p: p.rows and dark(p) is expected, "history did not change theme", 4)
     bottom(p)
 
 
