@@ -88,11 +88,9 @@ enum UITestBootstrap {
 }
 
 extension XCTestCase {
-    func wait(_ timeout: TimeInterval = 10, until condition: () -> Bool) {
+    func wait(_ timeout: TimeInterval = 5, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        }
+        while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
     }
 }
 

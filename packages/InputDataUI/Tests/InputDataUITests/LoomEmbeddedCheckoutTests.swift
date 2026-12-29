@@ -69,11 +69,11 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
         let environment = LoomUIEnvironment(overrides: nil, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) }
         let screen = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: id, bundle: bundle), environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 320, height: 60)))
         XCTAssertEqual(label(screen), "bundled")
-        wait { registry.revisions.snapshot(for: id)?.document != nil }
+        wait(10) { registry.revisions.snapshot(for: id)?.document != nil }
         screen.view.runtime.set("selection", .int(42))
 
         try writePart("checkout")
-        wait { label(screen) == "checkout" }
+        wait(10) { label(screen) == "checkout" }
         XCTAssertEqual(label(screen), "checkout")
         XCTAssertEqual(screen.view.runtime.value(of: "selection"), .int(42))
         withExtendedLifetime(registry) {}

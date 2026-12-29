@@ -24,7 +24,7 @@ public final class LoomUIEnvironment {
             let files = Platform.current.regularFiles
             guard !files.isLink(path) else { return nil }
             let number = { (try? FileManager.default.attributesOfItem(atPath: path))?[.systemFileNumber] as? NSNumber }
-            let first = number()
+            guard let first = number() else { return nil }
             return files.observeDirectory(path, includingItself: true, includingFileWrites: true, queue: queue) { isGone in
                 changed(isGone || number() != first)
             }?.cancel
