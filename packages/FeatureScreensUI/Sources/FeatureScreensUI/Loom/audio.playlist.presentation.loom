@@ -69,6 +69,8 @@ func orderItems(order) = [
 
 func menuItems(control, order, rate, compact) = control == "order" ? orderItems(order) : rateMenuItems(rate, compact)
 
+func orderLabel(order) = order == "random" ? l10n("VoiceOver.Common.Shuffle") : (order == "reversed" ? l10n("VoiceOver.Common.Reversed") : "")
+
 func menuCommand(id) = contains(["normal", "random", "reversed"], id) ? "setOrder" : "setRate"
 
 func trackIndex(items, id) = findIndex(items, item => item.id == id)

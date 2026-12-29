@@ -713,3 +713,13 @@ test "a steady clock keeps the bar still until the position, speed, seek or trac
     handle("change", args: ["facts"])
     expect(bar.title == "Next")
 }
+
+test "the compact player says how the music repeats and in which order it plays" {
+    set(compact: true)
+    expect(playerBar(["canRepeat": true, "hasList": true, "repeat": "circle"]).controls[1].value == "All")
+    expect(playerBar(["canRepeat": true, "hasList": true, "repeat": "one"]).controls[1].value == "One")
+    expect(playerBar(["canRepeat": true, "hasList": true, "repeat": "none"]).controls[1].value == "Never")
+    expect(orderValue(["order": "random"]) == "Shuffle" && orderValue(["order": "reversed"]) == "Reversed" && orderValue(["order": "normal"]) == "")
+    set(compact: false)
+    expect(playerBar(["canRepeat": true, "hasList": true, "repeat": "circle"]).controls[1].value == "")
+}

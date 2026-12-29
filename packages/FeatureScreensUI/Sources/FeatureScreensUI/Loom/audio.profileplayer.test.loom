@@ -319,3 +319,10 @@ test "a window wider than the player leaves its width as it was" {
     handle("windowSize", args: [380, 550])
     expect(state("modalSize")[0] == 380)
 }
+
+test "only the song that plays is the current one of the list" {
+    set(playback: ["trackId": "t1"])
+    expect(isCurrent(["id": "t1"]) && !isCurrent(["id": "t0"]))
+    set(playback: nil)
+    expect(!isCurrent(["id": "t1"]) && !isCurrent([:]))
+}
