@@ -1,7 +1,6 @@
 import Foundation
 import AppAnalytics
 import LoomCore
-import LoomUI
 import PlatformServices
 import FeatureNavigation
 

@@ -161,7 +161,7 @@ public enum QrCard {
         private var cardBounce = 0
         private var lastBounceToken: String?
         private var usernameSlot = 0
-        private var spanCache: [String: (identity: AnyHashable, spans: Value)] = [:]
+        private var usernameCache: (identity: QrStudioUsernameHostText.Identity, spans: Value)?
 
         private let statePromise = ValuePromise<Value>(ignoreRepeated: true)
         private let pillPromise = ValuePromise<Value>(ignoreRepeated: true)
@@ -571,7 +571,7 @@ public enum QrCard {
 
         private func emojiPickerControl(isDark: Bool) -> LoomNativeControl? {
             guard let slot = self.emojiPicker(isDark: isDark) else { return nil }
-            let control = LoomDocumentModalView.HostedControl(view: slot.picker.controller.view)
+            let control = LoomHostedControl(slot.picker.controller.view)
             slot.control = control
             syncEmojiPickers()
             DispatchQueue.main.async { [weak self, weak slot] in
@@ -832,20 +832,6 @@ public enum QrCard {
             }
         }
 
-        private func cachedHostText(cacheKey: String, hostId: String, identity: AnyHashable, text: String, layout: LoomHostTextLayout?, onChange: (() -> String)? = nil) -> Value {
-            guard let layout else {
-                self.hostText.unregister(hostId)
-                self.spanCache[cacheKey] = nil
-                return .list([])
-            }
-            if let cached = self.spanCache[cacheKey], cached.identity == identity { return cached.spans }
-            let targetId = onChange?() ?? hostId
-            let generation = self.hostText.register(targetId, layout.withFixedColors())
-            let spans: Value = .list([.record(["text": .string(text), "host": .string(targetId), "gen": .int(Int(generation))])])
-            self.spanCache[cacheKey] = (identity, spans)
-            return spans
-        }
-
         private func publishPill() {
             guard let price = self.paidPrice else {
                 self.pillEffects.deactivate()
@@ -869,13 +855,15 @@ public enum QrCard {
             guard let text, let layout = text.layout else {
                 self.hostText.unregister("usernameA")
                 self.hostText.unregister("usernameB")
-                self.spanCache["username"] = nil
+                self.usernameCache = nil
                 return (.list([]), text?.origin ?? .zero, .zero)
             }
-            let spans = self.cachedHostText(cacheKey: "username", hostId: "usernameA", identity: text.identity, text: text.string, layout: layout) {
-                if self.spanCache["username"] != nil { self.usernameSlot = self.usernameSlot == 0 ? 1 : 0 }
-                return self.usernameSlot == 0 ? "usernameA" : "usernameB"
-            }
+            if let cached = self.usernameCache, cached.identity == text.identity { return (cached.spans, text.origin, layout.size) }
+            if self.usernameCache != nil { self.usernameSlot = self.usernameSlot == 0 ? 1 : 0 }
+            let targetId = self.usernameSlot == 0 ? "usernameA" : "usernameB"
+            let generation = self.hostText.register(targetId, layout.withFixedColors())
+            let spans: Value = .list([.record(["text": .string(text.string), "host": .string(targetId), "gen": .int(Int(generation))])])
+            self.usernameCache = (text.identity, spans)
             return (spans, text.origin, layout.size)
         }
 
