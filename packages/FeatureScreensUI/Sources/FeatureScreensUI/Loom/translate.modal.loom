@@ -612,7 +612,7 @@ Screen {
         let isStyleMode = data.isInputMode && data.mode == "style"
         let isLoading = awaitingResult()
         let showEmojify = data.isInputMode && data.mode != "fix" && !data.limitExceeded
-        let showCopy = hasTranslated() && !isLoading && data.canCopy
+        let showCopy = hasTranslated() && !isLoading && !promptWaiting() && data.canCopy
         let toLangLabel = toLanguageLabel()
 
         Spacer().frame(height: 10)
