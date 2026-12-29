@@ -13,6 +13,7 @@ state data = nil from peers.usernames(peerId)
 state items = []
 state pending = nil
 
+func saving() = pending.saving == true
 func activeCount(list) = findIndex(list, u => !u.active) == -1 ? count(list) : findIndex(list, u => !u.active)
 func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
 func status(u) = l10n(u.active ? "Username.Active" : "Username.NotActive")
@@ -24,16 +25,18 @@ on link(url) { navigate.link("https://fragment.com") }
 on done() { ui.done() }
 
 on toggle(name, active) {
-    if find(items, u => u.username == name).editable { return }
+    if saving() || find(items, u => u.username == name).editable { return }
     pending = ["name": name, "active": !active]
     let key = active ? "BotUsername.Deactivate" : "BotUsername.Activate"
     ui.confirm("toggleConfirmed", l10n(key + ".Title"), l10n(key + ".Info"), l10n(key + ".Ok"))
 }
 on toggleConfirmed() {
+    if saving() { return }
     let change = pending
     pending = nil
     let item = find(items, u => u.username == change.name)
-    if item != nil && item.active != change.active {
+    if item != nil && !item.editable && item.active != change.active {
+        pending = [...change, "saving": true]
         let previous = items
         let attempted = map(items, u => u.username == change.name ? [...u, "active": change.active] : u)
         items = attempted
@@ -43,11 +46,14 @@ on toggleConfirmed() {
             if items == attempted { items = previous }
             if err != "cancelled" { ui.info(l10n(err == "limit" ? "UsernamesActions.TooManyUsernamesAreShownAlreadyHideOneFirst" : "UnknownError")) }
         }
+        pending = nil
     }
 }
 on reordered(from, to) {
+    if saving() { return }
     let lead = activeCount(items)
     if from != to && from >= 0 && to >= 0 && from < lead && to < lead {
+        pending = ["saving": true]
         let previous = items
         let attempted = moved(items, from, to)
         items = attempted
@@ -57,6 +63,7 @@ on reordered(from, to) {
             if items == attempted { items = previous }
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
+        pending = nil
     }
 }
 
@@ -97,7 +104,7 @@ SettingsPage(ready: data != nil, sections: [
                 UsernameRow(u: u)
                 if lead + i < count(items) - 1 { RowSeparator().margin(top: -1) }
             }
-        }
+        }.busy(saving())
     }
     if data != nil && count(items) == 0 { SectionGap() }
 }
