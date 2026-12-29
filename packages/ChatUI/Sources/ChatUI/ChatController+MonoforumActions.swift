@@ -20,7 +20,7 @@ extension ChatController {
         guard chatLocation.threadId != threadId else { return scrollup() }
         let context = self.context, peerId = chatInteraction.peerId, isMonoforum = chatInteraction.isMonoforum
         let composer: Signal<ChatInterfaceState?, NoError> = carriesComposer ? .single(nil) : context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId)
-            |> map { ChatInterfaceState.parse($0, in: .init(account: context.peerId, peer: peerId, thread: threadId), of: context.account.postbox) }
+            |> map { ChatInterfaceState.parse($0, in: .init(account: context.peerId, peer: peerId, thread: threadId), of: context.engine) }
         let location: Signal<ChatLocation, FetchChannelReplyThreadMessageError>
         if let threadId, !isMonoforum, threadId != EngineMessage.newTopicThreadId {
             let id = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: threadId))

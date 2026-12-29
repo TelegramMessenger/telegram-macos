@@ -1,6 +1,5 @@
 import Foundation; import TelegramCore
 
-import Postbox
 import SwiftSignalKit
 import LoomUI; import LoomCore; import PlatformServices
 import TelegramTheme
@@ -57,17 +56,17 @@ class MGalleryPhotoItem: MGalleryItem {
             let message = entry.message!
             let media = message.anyMedia ?? message.effectiveMedia.first(where: { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.isGraphicFile == true }) ?? message.effectiveMedia.first
             if let webpage = media as? TelegramMediaWebpage {
-                guard case let .Loaded(content) = webpage.content, let resolved = content.image ?? content.file.map(Self.photoMedia) else {
+                guard case let .Loaded(content) = webpage.content, let resolved = content.image ?? content.file.map({ Self.photoMedia(.file($0)) }) else {
                     fatalError("image for webpage not found")
                 }
                 self.media = resolved
             } else {
-                self.media = Self.photoMedia(media!)
+                self.media = Self.photoMedia(EngineMedia(media!))
             }
         case let .instantMedia(media, _):
             self.media = media.media as! TelegramMediaImage
         case let .media(media, _, _):
-            self.media = Self.photoMedia(media)
+            self.media = Self.photoMedia(EngineMedia(media))
         default:
             fatalError("photo item not supported entry type")
         }
@@ -90,14 +89,15 @@ class MGalleryPhotoItem: MGalleryItem {
         }
     }
 
-    private static func photoMedia(_ media: Media) -> TelegramMediaImage {
-        guard let file = media as? TelegramMediaFile else { return media as! TelegramMediaImage }
+    private static func photoMedia(_ media: EngineMedia) -> TelegramMediaImage {
+        if case let .image(image) = media { return image }
+        guard case let .file(file) = media else { preconditionFailure() }
         var representations = file.previewRepresentations
         representations.append(TelegramMediaImageRepresentation(
             dimensions: file.dimensions ?? PixelDimensions(0, 0), resource: file.resource,
             progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false
         ))
-        return TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: representations,
+        return TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: representations,
                                   immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
@@ -146,7 +146,7 @@ class MGalleryPhotoItem: MGalleryItem {
     var isLivePhoto: Bool { livePhotoVideo != nil }
     var isLivePlaying: Bool { isLivePlaybackActive || isLiveAutoplaying }
     var livePlayingValue: Signal<Bool, NoError> { livePlaying.get() }
-    override var status: Signal<MediaResourceStatus, NoError> { chatMessagePhotoStatus(account: context.account, photo: media) }
+    override var status: Signal<EngineMediaResourceStatus, NoError> { chatMessagePhotoStatus(account: context.account, photo: media) }
     override var backgroundColor: LoomColor { entry.isProtected(cachedData: cachedPeerData) ? PlatformColor.clear.cgColor : theme.colors.transparentBackground }
 
     func toggleLivePlayback() {

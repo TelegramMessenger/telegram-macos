@@ -689,6 +689,14 @@ test "The color picker is a Loom panel laid out like the native one" {
     expect(element("picker-cell-selection").frame.x == 210 + 5 * 25 && element("picker-cell-selection").frame.y == 140 + 25)
 }
 
+test "Right to left, every color of the picker is where a press looks for it" {
+    scenario("rtl")
+    expect(element("picker-close").frame.x == 476 && element("picker-spectrum").frame.x == 210)
+    set(data: ["colorPickerOpen": true, "pickerSegment": 0, "currentColor": "#5C0701", "currentColorAlpha": 1, "currentRGBA": nil, "viewportWidth": 720, "viewportHeight": 600])
+    expect(element("picker-cell-0").frame.x == 210 && element("picker-cell-11").frame.x == 210 + 11 * 25)
+    expect(element("picker-cell-selection").frame.x == 210 + 5 * 25 && element("picker-cell-selection").frame.y == 140 + 25)
+}
+
 test "Picker controls call the library like the native picker" {
     set(data: ["colorPickerOpen": true, "pickerSegment": 0, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7], "viewportWidth": 400, "viewportHeight": 700])
     expect(element("color-picker").frame.x == 40 && element("color-picker").frame.y == 90)

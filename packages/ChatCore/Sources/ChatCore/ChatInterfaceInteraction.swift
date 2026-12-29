@@ -538,7 +538,7 @@ public final class ChatInteraction {
         if !chatHasSameDeferredSendState(oldValue, presentation) {
             invalidateDeferredSendActions(includingDocumentPastes: changesMediaTarget)
         }
-        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.account.postbox) }
+        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.engine) }
         if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds
             || (oldValue.reportMode != nil) != (presentation.reportMode != nil) {
             forwardSelection.reset()

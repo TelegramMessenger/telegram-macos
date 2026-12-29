@@ -38,7 +38,7 @@ extension ChatExportContext {
             context.engine.messages.searchMessageIdByTimestamp(peerId: peerId, threadId: nil, timestamp: timestamp)
         }, history: { peerId, anchor, count in
             let holder = Atomic<ChatLocationContextHolder?>(value: nil)
-            return chatHistoryViewForLocation(.Navigation(index: anchor, anchorIndex: anchor, count: count, side: .lower), context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: nil, orderStatistics: [.combinedLocation], chatLocationContextHolder: holder, chatLocationInput: context.chatLocationInput(for: .peer(peerId), contextHolder: holder))
+            return chatHistoryViewForLocation(.Navigation(index: anchor, anchorIndex: anchor, count: count, side: .lower), context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: nil, includeCombinedLocation: true, chatLocationContextHolder: holder, chatLocationInput: context.chatLocationInput(for: .peer(peerId), contextHolder: holder))
             |> mapToSignal { update -> Signal<EngineRawMessageHistoryView, NoError> in
                 guard case let .HistoryView(view, _, _, _) = update, !view.isLoading else { return .never() }
                 return .single(view)

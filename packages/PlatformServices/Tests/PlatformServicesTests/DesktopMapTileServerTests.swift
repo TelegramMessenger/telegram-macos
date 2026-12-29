@@ -55,7 +55,7 @@ final class DesktopMapTileServerTests: XCTestCase {
     private func picture(_ side: Int) -> PlatformImage { PlatformImage(width: side, height: side, pixels: PlatformPixels(premultipliedRGBA: Data(repeating: 200, count: side * side * 4)))! }
 
     func testAnAddressNamesATileAndNothingTravelsOpenly() {
-        for address in [address, "http://127.0.0.1:8080/{z}/{x}/{y}", "http://localhost/{z}/{x}/{y}"] { XCTAssertNotNil(server(address), address) }
+        for address in [address, "HTTPS://maps.example/{z}/{x}/{y}", "http://127.0.0.1:8080/{z}/{x}/{y}", "http://localhost/{z}/{x}/{y}", "http://LOCALHOST/{z}/{x}/{y}"] { XCTAssertNotNil(server(address), address) }
         for address in ["", "https://maps.example/{z}/{x}", "http://maps.example/{z}/{x}/{y}", "file:///{z}/{x}/{y}", "{z}{x}{y}", "https:///{z}/{x}/{y}", "https://:443/{z}/{x}/{y}", "https://{s}.maps.example/{z}/{x}/{y}", "https://maps.example/{z}/{x}/{y}{r}.png"] { XCTAssertNil(server(address), address) }
     }
 

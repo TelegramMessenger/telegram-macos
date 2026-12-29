@@ -62,7 +62,7 @@ final class SharePriceTests: OfflinePageTestCase {
 
     func testEveryKindOfChooserAsksBeforeOfferingSavedMessages() throws {
         let me = testUser(1)
-        try open { $0.updatePeersInternal([me], update: { _, updated in updated }) }
+        try open(peers: [me])
         let message = Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: me.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "m", attributes: [], media: [], peers: SimpleDictionary([me.id: me]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let story = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let nobody: ([EnginePeer.Id]) -> Signal<Never, NoError> = { _ in .complete() }
@@ -103,11 +103,11 @@ final class SharePriceTests: OfflinePageTestCase {
         let noText = testChannel(13, accessHash: .personal(1), broadcast: false, banned: [.banSendText])
         let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         var source: Message?
-        try open { tx in
+        context.offline = try OfflineAccount.open(at: root.path) { tx in
             tx.updatePeersInternal([testUser(1), alice, bob, noText], update: { _, u in u })
             _ = tx.addMessages([StoreMessage(id: EngineMessage.Id(peerId: alice.id, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: alice.id, text: "", attributes: [], media: [photo])], location: .UpperHistoryBlock)
             source = tx.getMessage(EngineMessage.Id(peerId: alice.id, namespace: Namespaces.Message.Cloud, id: 1))
-        }
+        }.account
         let share = ForwardMessagesObject(context, messages: [try XCTUnwrap(source)])
         XCTAssertTrue(share.possibilityPerformTo(noText) && share.possibilityPerformTo(alice))
         var results: [SharePickerResult] = []
@@ -134,7 +134,7 @@ final class SharePriceTests: OfflinePageTestCase {
             ("person who also asks for Premium", testUser(25, flags: [.requirePremium]), 100, 100),
         ]
         let forum = String(cases[0].peer.id.toInt64()), direct = String(cases[4].peer.id.toInt64())
-        try open { transaction in
+        context.offline = try OfflineAccount.open(at: root.path) { transaction in
             transaction.updatePeersInternal([testUser(1)] + cases.map(\.peer), update: { _, updated in updated })
             for item in cases where item.personPrice != nil {
                 transaction.updatePeerCachedData(peerIds: [item.peer.id], update: { _, _ in CachedUserData().withUpdatedFlags((item.peer as? TelegramUser)?.flags.contains(.requirePremium) == true ? .premiumRequired : []).withUpdatedSendPaidMessageStars(StarsAmount(value: item.personPrice!, nanos: 0)) })
@@ -147,7 +147,7 @@ final class SharePriceTests: OfflinePageTestCase {
                     transaction.setMessageHistoryThreadInfo(peerId: chat, threadId: thread, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
                 }
             }
-        }
+        }.account
         let ready = expectation(description: "stored")
         _ = combineLatest(cases.map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.peer.id) }).start(completed: { ready.fulfill() })
         waitForExpectations(timeout: 15)
@@ -241,10 +241,10 @@ final class SharePriceTests: OfflinePageTestCase {
 
     func testSlowModeAllowsSingleOutgoingMessageAndBlocksExtraComment() throws {
         let user = testUser(2, accessHash: .personal(1)), groups = [13, 14, 15].map { testChannel($0, accessHash: .personal(1), broadcast: false, groupFlags: [.slowModeEnabled]) }
-        try open { tx in
+        context.offline = try OfflineAccount.open(at: root.path) { tx in
             tx.updatePeersInternal([testUser(1), user] + groups, update: { _, u in u })
             tx.updatePeerCachedData(peerIds: [groups[2].id], update: { _, _ in CachedChannelData().withUpdatedSlowModeValidUntilTimestamp(Int32(Date().timeIntervalSince1970) + 600) })
-        }
+        }.account
         let m1 = Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "m", attributes: [], media: [], peers: SimpleDictionary([user.id: user]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let story = TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 1), isMention: false), gid = Value.string(String(groups[0].id.toInt64()))
         let blocked: Value = ["status": "blocked", "failedIds": .list([gid]), "target": "comment", "targetId": gid, "waitSeconds": .null]

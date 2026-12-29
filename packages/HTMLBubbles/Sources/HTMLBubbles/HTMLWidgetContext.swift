@@ -1,19 +1,18 @@
 import Foundation
-import Postbox
 import TelegramCore
 import WidgetSandbox
 
 public struct HTMLWidgetContext: Equatable {
-    public let accountPeerId: PeerId
+    public let accountPeerId: EnginePeer.Id
     public let basePath: String
-    public let messageId: MessageId
+    public let messageId: EngineMessage.Id
     public let locale: String
     public let runtime: WidgetContext
-    public let botProfilePeerId: PeerId?
+    public let botProfilePeerId: EnginePeer.Id?
 
     public static let profileNamespace: Int32 = Int32.max
 
-    public init(accountPeerId: PeerId, basePath: String, messageId: MessageId, locale: String, runtime: WidgetContext = WidgetContext()) {
+    public init(accountPeerId: EnginePeer.Id, basePath: String, messageId: EngineMessage.Id, locale: String, runtime: WidgetContext = WidgetContext()) {
         self.accountPeerId = accountPeerId
         self.basePath = basePath
         self.messageId = messageId
@@ -22,16 +21,16 @@ public struct HTMLWidgetContext: Equatable {
         self.botProfilePeerId = nil
     }
 
-    public init(botProfilePeerId: PeerId, accountPeerId: PeerId, basePath: String, locale: String, canQuery: Bool, backgroundQuery: Bool, viewer: TelegramUser?, isPremium: Bool, walletAvailable: Bool = false) {
+    public init(botProfilePeerId: EnginePeer.Id, accountPeerId: EnginePeer.Id, basePath: String, locale: String, canQuery: Bool, backgroundQuery: Bool, viewer: TelegramUser?, isPremium: Bool, walletAvailable: Bool = false) {
         self.accountPeerId = accountPeerId
         self.basePath = basePath
-        self.messageId = MessageId(peerId: botProfilePeerId, namespace: HTMLWidgetContext.profileNamespace, id: 0)
+        self.messageId = EngineMessage.Id(peerId: botProfilePeerId, namespace: HTMLWidgetContext.profileNamespace, id: 0)
         self.locale = HTMLWidgetContext.bcp47(locale)
         self.botProfilePeerId = botProfilePeerId
         self.runtime = WidgetContext(canQuery: canQuery, backgroundQuery: backgroundQuery, chatType: nil, viewer: canQuery ? WidgetViewer(id: accountPeerId.id._internalGetInt64Value(), firstName: viewer?.firstName, lastName: viewer?.lastName, username: viewer?.addressName, isPremium: isPremium) : nil, wallet: walletAvailable, surface: .profile)
     }
 
-    public init(accountPeerId: PeerId, basePath: String, message: Message, widget: TelegramMediaWidget, locale: String, viewer: TelegramUser?, isPremium: Bool, walletAvailable: Bool = false) {
+    public init(accountPeerId: EnginePeer.Id, basePath: String, message: EngineMessage, widget: TelegramMediaWidget, locale: String, viewer: TelegramUser?, isPremium: Bool, walletAvailable: Bool = false) {
         let peer = message.peers[message.id.peerId]
         let chatType: WidgetChatType?
         if widget.isCopy {

@@ -2,26 +2,25 @@ import ImageDecodeXPC
 import SwiftSignalKit
 import TelegramCore
 import Foundation
-import Postbox
 import LoomUI
 import FoundationUtils
 import TelegramUtils
 
-public func chatMessageSlotSticker(postbox: Postbox, value: SlotMachineValue, scale: CGFloat, size: NSSize, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    prerenderedSticker(postbox: postbox, resource: LocalFileReferenceMediaResource(localFilePath: "", randomId: 0),
+public func chatMessageSlotSticker(account: Account, value: SlotMachineValue, scale: CGFloat, size: NSSize, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
+    prerenderedSticker(account: account, resource: LocalFileReferenceMediaResource(localFilePath: "", randomId: 0),
                        representation: CachedSlotMachineRepresentation(value: value, size: size), scale: scale, synchronousLoad: synchronousLoad)
 }
 
-func prerenderedStickerTransformation(_ data: MediaResourceData, resource: MediaResource, representation: CachedMediaResourceRepresentation, scale: CGFloat) -> ImageDataTransformation {
+func prerenderedStickerTransformation(_ data: EngineRawMediaResourceData, resource: EngineRawMediaResource, representation: EngineRawCachedMediaResourceRepresentation, scale: CGFloat) -> ImageDataTransformation {
     let bytes = data.complete ? data.read() : nil
     return ImageDataTransformation(data: ImageRenderData(nil, bytes, data.complete, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: bytes)), execute: { arguments, data in
         drawPrerenderedSticker(arguments: arguments, data: data, scale: scale)
     })
 }
 
-private func prerenderedSticker(postbox: Postbox, resource: MediaResource, representation: CachedMediaResourceRepresentation, scale: CGFloat, synchronousLoad: Bool) -> Signal<ImageDataTransformation, NoError> {
-    postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true, fetch: true, attemptSynchronously: synchronousLoad)
-    |> map { prerenderedStickerTransformation($0, resource: resource, representation: representation, scale: scale) }
+private func prerenderedSticker(account: Account, resource: EngineRawMediaResource, representation: EngineMediaResourceRepresentation, scale: CGFloat, synchronousLoad: Bool) -> Signal<ImageDataTransformation, NoError> {
+    TelegramEngine(account: account).resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: representation, complete: true, attemptSynchronously: synchronousLoad)
+    |> map { prerenderedStickerTransformation($0.mediaResourceData, resource: resource, representation: representation, scale: scale) }
     |> runOn(synchronousLoad ? .mainQueue() : resourcesQueue)
 }
 
@@ -39,7 +38,7 @@ func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRende
     }
 }
 
-public func chatMessageDiceSticker(postbox: Postbox, file: TelegramMediaFile, emoji: String, value: String, scale: CGFloat, size: NSSize, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    prerenderedSticker(postbox: postbox, resource: file.resource, representation: CachedDiceRepresentation(emoji: emoji, value: value, size: size),
+public func chatMessageDiceSticker(account: Account, file: TelegramMediaFile, emoji: String, value: String, scale: CGFloat, size: NSSize, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
+    prerenderedSticker(account: account, resource: file.resource, representation: CachedDiceRepresentation(emoji: emoji, value: value, size: size),
                        scale: scale, synchronousLoad: synchronousLoad)
 }

@@ -10,7 +10,7 @@ final class CommunityAdminTests: OfflinePageTestCase {
     func testSavingACommunityAdminChangesOnlyWhatWasSwitched() throws {
         let server = ChannelAdminsPageTests.Server(), member = testUser(2, accessHash: .personal(1))
         let community = TelegramCommunity(id: testChannel(7).id, accessHash: .personal(1), title: "c", photo: [], creationDate: 0, participationStatus: .member, flags: [.isCreator], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
-        try open(server) { $0.updatePeersInternal([community, member]) { $1 } }
+        try open(server, peers: [community, member])
         func admin(_ rights: Int32) -> Data { words(885242707, 1, 2, 0, 1, 0, 1, 1605510357, rights) }
         let ban: Int32 = 16, info: Int32 = 1, linked: Int32 = 1 << 19
         let cases: [(name: String, now: Data?, wasAdmin: Bool, chosen: Value, saved: Int32?)] = [
@@ -38,18 +38,19 @@ final class CommunityLinkTests: XCTestCase {
     func testAHiddenCommunityOrChatStaysClosed() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), context = FeatureTestAccountContext()
         context.offline = try OfflineAccount.open(at: root.path) { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in EnginePreferencesEntry(CommunitiesState(communityIds: [testChannel(1).id])) } }.account
-        let community = testChannel(1).id, chat = testChannel(2).id, ids = [community, chat].map { String($0.toInt64()) }
-        for hidden in [community, chat] {
+        let community = testChannel(1).id, chat = testChannel(2).id, ids = [community, chat].map { String($0.toInt64()) }, both = ids.map(Value.string)
+        let others = [LoomWriteRequest(.linkCommunity, both + [true]), LoomWriteRequest(.setCommunityAdmin, both + [.null, true])], all = LoomWriteRequest(.reviewAllCommunityRequests, [both[0], true]), review = LoomWriteRequest(.reviewCommunityRequest, both + [true])
+        for (hidden, requests, answer) in [(community, others + [review, all], "hidden"), (chat, others + [review], "hidden"), (testChannel(3).id, [review, all], "generic")] {
             let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .single(.init(hiddenPeerIds: [hidden], isPrivate: false) { $0 != hidden })))
             let page = try XCTUnwrap(CommunityHost(LoomScreenArguments(account: context, state: ["communityId": .string(ids[0])])))
-            for request in [LoomWriteRequest(.linkCommunity, [.string(ids[0]), .string(ids[1]), true]), LoomWriteRequest(.setCommunityAdmin, [.string(ids[0]), .string(ids[1]), .null, true])] {
+            for request in requests {
                 let replied = expectation(description: "answered")
-                XCTAssertTrue(page.write(try XCTUnwrap(request), LoomCall(token: .init { if case let .failure(error) = $0 { XCTAssertEqual(error.value, "hidden"); replied.fulfill() } }) { _, _ in }, backend))
+                XCTAssertTrue(page.write(try XCTUnwrap(request), LoomCall(token: .init { if case let .failure(error) = $0 { XCTAssertEqual(error.value, .string(answer)); replied.fulfill() } }) { _, _ in }, backend))
                 wait(for: [replied], timeout: 15)
             }
         }
         let closed = LoomTelegramReadVisibility(hiddenPeerIds: [community], isPrivate: false) { $0 != community }
-        for read in [LoomReadRequest(.communities, []), LoomReadRequest(.admins, [.string(ids[0]), 50]), LoomReadRequest(.communityRequests, [.string(ids[0])])] {
+        for read in [LoomReadRequest(.communities, []), LoomReadRequest(.admins, [.string(ids[0]), 50]), LoomReadRequest(.communityRequests, [.string(ids[0]), 0])] {
             for start in [closed, LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }] {
                 let visibility = Promise(start), cleared = expectation(description: "cleared"), shown = expectation(description: "shown")
                 (cleared.assertForOverFulfill, shown.assertForOverFulfill) = (false, false)

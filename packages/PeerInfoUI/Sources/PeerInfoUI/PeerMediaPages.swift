@@ -394,10 +394,13 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             return
         }
         let context = self.context
-        selectionMessagesDisposable.set((context.engine.profileMessages(Array(ids)) |> deliverOnMainQueue).start(next: { [weak self] messages in
-            guard let self else { return }
-            let interactions = self.interactions
-            let actions = peerMediaBasicActions(messages, selectedCount: ids.count, canDelete: { canDeleteMessage($0, account: context.account, chatLocation: interactions.chatLocation, mode: .history) && !isRichSharedMediaItem($0) }, canForward: { canForwardMessage($0, chatInteraction: interactions) })
+        var seen = Set<EngineMessage.Id>()
+        selectionMessagesDisposable.set((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: ids)) |> deliverOnMainQueue).start(next: { [weak self] found in
+            guard let interactions = self?.interactions else { return }
+            let gone = seen.subtracting(found.keys)
+            seen.formUnion(found.keys)
+            if !gone.isEmpty { return interactions.update { $0.withUpdatedSelectedMessages(($0.selectionState?.selectedIds ?? []).subtracting(gone)) } }
+            let actions = peerMediaBasicActions(found.values.map { $0._asMessage() }, selectedCount: ids.count, canDelete: { canDeleteMessage($0, account: context.account, chatLocation: interactions.chatLocation, mode: .history) && !isRichSharedMediaItem($0) }, canForward: { canForwardMessage($0, chatInteraction: interactions) })
             interactions.update { $0.withUpdatedBasicActions((actions.delete && !ids.contains(where: isExpandedSharedMediaMessageId), actions.forward)) }
         }))
     }

@@ -56,6 +56,14 @@ test "push to talk shows the modes and the shortcut" {
     expect(!element("comments").exists)
 }
 
+test "suspended microphones cannot be selected in a group call" {
+    set(devices: [...devices, "input": [["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true]]])
+    handle("inputPicked", args: ["lid"])
+    expectCall("calls.setDevice", count: 0)
+    handle("inputPicked", args: [""])
+    expectCall("calls.setDevice", args: ["input", ""], count: 1)
+}
+
 test "a stream shows the credentials and one end row" {
     scenario("stream")
     expect(element("server-url").exists)
@@ -105,6 +113,16 @@ test "the empty title takes the keyboard when the opening animation ends, unless
     advance(400)
     expect(presented)
     expect(didFocus)
+}
+
+test "a reverted call title follows the next rename without writing" {
+    handle("input", args: ["title", "Friday"])
+    handle("input", args: ["title", "Weekly sync"])
+    set(call: [...call, "title": "Tuesday"])
+    handle("change", args: ["call"])
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", count: 0)
+    expect(title == "Tuesday")
 }
 
 test "a field that already has the keyboard keeps it" {

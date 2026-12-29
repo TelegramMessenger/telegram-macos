@@ -1,4 +1,5 @@
 title "TermsOfService.Title"
+meta host = "AuthUI.TermsOfServicePage"
 meta presentation = "modal"
 meta width = 380
 meta height = 380

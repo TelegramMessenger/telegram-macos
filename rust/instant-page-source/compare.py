@@ -29,21 +29,21 @@ enum Value: Equatable {
 typealias LoomRecord = [String:Value]
 extension Dictionary where Key == String, Value == PageValue { init(_ values:Self){self=values} }
 typealias PageValue = Value
-typealias MediaId = String
+enum EngineMedia { typealias Id = String; case image(TelegramMediaImage), file(TelegramMediaFile) }
 struct Dimensions { let size:CGSize }
 protocol Media {}
-extension Media {func _asMedia()->Media {self}}
+extension EngineMedia { func _asMedia() -> Media { switch self { case let .image(image): image; case let .file(file): file } } }
 struct TelegramMediaImage:Media {let id:String?,representations:[Dimensions]}
 struct TelegramMediaFile:Media {let fileId:String,dimensions:Dimensions?,isMusic:Bool,musicText:(String,String)}
 struct TelegramMediaWebpage {enum Content{case Loaded(Image),pending};struct Image{let image:TelegramMediaImage?};let content:Content}
-struct InstantPage {let blocks:[InstantPageBlock],media:[String:Media];let url="u",isComplete=true,rtl=false}
+struct InstantPage {let blocks:[InstantPageBlock],media:[EngineMedia.Id:EngineMedia];let url="u",isComplete=true,rtl=false}
 struct InstantPageUrlItem {let url:String,webpageId:String?}
 struct InstantPageMedia {let index:Int,media:Media,webpage:TelegramMediaWebpage,url:InstantPageUrlItem?,caption:RichText?,credit:RichText?}
 struct InstantPageDrawnMedia {
     enum Role:String {case thumbnail,photo,video,cover,map}
-    let role:Role,media:Media,autoplay:Bool
-    init(role:Role,image:TelegramMediaImage,webpage:TelegramMediaWebpage){self.role=role;media=image;autoplay=false}
-    init(file:TelegramMediaFile,autoplay:Bool,webpage:TelegramMediaWebpage){role = .video;media=file;self.autoplay=autoplay}
+    let role:Role,media:EngineMedia,autoplay:Bool
+    init(role:Role,image:TelegramMediaImage,webpage:TelegramMediaWebpage){self.role=role;media = .image(image);autoplay=false}
+    init(file:TelegramMediaFile,autoplay:Bool,webpage:TelegramMediaWebpage){role = .video;media = .file(file);self.autoplay=autoplay}
     func gifName(key:String)->String? { autoplay ? "instant-page-gif:"+key+"_2" : nil }
     static func map(latitude:Double,longitude:Double,zoom:Int32,dimensions:CGSize,webpage:TelegramMediaWebpage)->Self { Self(role:.map,image:.init(id:nil,representations:[]),webpage:webpage) }
 }
@@ -84,7 +84,7 @@ struct RichText:Equatable {
 }
 struct Label {let text:String}
 func detectedTextLinks(in s:String)->[Label]{s.hasSuffix(".org") ? [Label(text:s)] : []}
-func instantPageFormulaLatex(in media:Media?)->String?{media == nil ? nil : "x"}
+func instantPageFormulaLatex(in media:EngineMedia?)->String?{media == nil ? nil : "x"}
 struct InstantPageCaption {let text:RichText,credit:RichText}
 struct InstantPageRelatedArticle {let photoId:String?,title:String?,description:String?,author:String?,date:Int32?,url:String,webpageId:String}
 struct InstantPageTableRow {struct Cell{let text:RichText?};let cells:[Cell]}
@@ -176,7 +176,7 @@ func make(_ seed:Int)->InstantPageBlock {
 func page(_ seed:Int,_ blocks:[InstantPageBlock])->InstantPage {
     LockdownMode.blocksWebPages=seed&4==4
     let file=TelegramMediaFile(fileId:seed&32==0 ? "2:2":"-1:2",dimensions:seed&8==8 ? dims:nil,isMusic:seed&16==16,musicText:("song","artist"))
-    return InstantPage(blocks:blocks,media:["2:2":file])
+    return InstantPage(blocks:blocks,media:["2:2":.file(file)])
 }
 func answer(_ seed:Int)->String{
     var blocks:[InstantPageBlock] = seed==0 ? [] : [make(seed),make(seed/17+6),make(seed/347+8)]

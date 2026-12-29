@@ -31,7 +31,7 @@ extension StoryInputBar {
     func applyStoryInput(_ arguments: StoryArguments?, groupId: EnginePeer.Id?, textView: InputEditingSession) {
         let color = PlatformColor(rgb: 0xffffff)
         var colors: PeerNameColors.Colors = .init(main: color)
-        if let arguments = arguments, let nameColor = arguments.context.myPeer?.namePeerColor {
+        if let arguments = arguments, let myPeer = arguments.context.myPeer, let nameColor = EnginePeer(myPeer).namePeerColor {
             let peerColors = arguments.context.peerNameColors.get(nameColor)
             if peerColors.secondary != nil && peerColors.tertiary != nil {
                 colors = .init(main: color, secondary: color.withAlphaComponent(0.2), tertiary: color.withAlphaComponent(0.2))

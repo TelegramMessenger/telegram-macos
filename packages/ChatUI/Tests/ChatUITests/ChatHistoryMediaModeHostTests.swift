@@ -8,7 +8,7 @@ import HostedRows
 import InputDataUI
 import InstantPageRendering
 import LoomCore; import LoomUI
-import Postbox; import SwiftSignalKit
+import SwiftSignalKit
 import TelegramContext; import TelegramCore; import TelegramTheme; import TelegramUtils
 import FoundationUtils; import Colors
 import XCTest
@@ -20,8 +20,8 @@ private let gramRate = ChatHistoryEntryData(nil, .init(walletFiatRate: .init(uni
 extension ChatHistoryMediaModeTests {
     func testArticleSlideshowMountsAndReusesTheMediaViewDirectly() throws {
         let context = try sharedCardAccount()
-        let parent = makeChatTestMessage(stableId: 1, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0)
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let parent = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0)
+        let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil))
         let articleMedia = InstantPageMedia(index: 7, media: webpage, webpage: webpage, url: nil, caption: nil, credit: nil)
         let size = NSSize(width: 320, height: 180)
         let pager = try XCTUnwrap(ArticleSlides.make(frame: CGRect(origin: .zero, size: size))), slider = try XCTUnwrap(ArticleSlides.of(pager))
@@ -62,7 +62,7 @@ extension ChatHistoryMediaModeTests {
         let context = try sharedCardAccount(), wallet = ChatHistoryUIHooks.wallet
         defer { ChatHistoryUIHooks.wallet = wallet }
         context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
+        let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
         run(context.account.postbox) { $0.updatePeersInternal([author, peer], update: { _, u in u }) }
 
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
@@ -70,7 +70,7 @@ extension ChatHistoryMediaModeTests {
         for render: ChatItemRenderType in [.bubble, .list] {
             ChatHistoryUIHooks.wallet = ChatHistoryWalletHooks()
             let entries = [false, true].enumerated().map { idx, has -> ChatHistoryEntry in
-                let m = makeChatTestMessage(stableId: UInt32(idx + 1), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(idx + 1)), timestamp: 1_800_000_000, author: author, attributes: has ? [reaction] : [], media: [gramTransfer], peers: SimpleDictionary([peer.id: peer, author.id: author]))
+                let m = makeChatTestMessage(stableId: UInt32(idx + 1), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(idx + 1)), timestamp: 1_800_000_000, author: author, attributes: has ? [reaction] : [], media: [gramTransfer], peers: EngineSimpleDictionary([peer.id: peer, author.id: author]))
                 return .MessageEntry(m, m.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, gramRate)
             }
             let width: CGFloat = 1600, rows = prepareRows(entries, interaction: interaction, width: width).compactMap { $0 as? ChatLoomHistoryServiceItem }
@@ -102,7 +102,7 @@ extension ChatHistoryMediaModeTests {
         }
         let context = try sharedCardAccount(), wallet = ChatHistoryUIHooks.wallet
         ChatHistoryUIHooks.wallet = ChatHistoryWalletHooks(); defer { ChatHistoryUIHooks.wallet = wallet }
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
+        let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history), media = gramTransfer, rateData = gramRate
         let menuRow = try XCTUnwrap(prepareRows([.MessageEntry(cardMessage(chat: peer, media: [media], peers: [author]), cardMessage(chat: peer, media: [media], peers: [author]).index, true, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, rateData)], interaction: interaction).first as? ChatLoomHistoryServiceItem)
         let frame = CGRect(x: 0, y: 0, width: 460, height: 260), window = UITestBootstrap.window(size: frame.size, deferred: false); defer { window.close() }
@@ -141,12 +141,12 @@ extension ChatHistoryMediaModeTests {
 
     func testWidgetCaptionsStandBesideTheWidget() throws {
         let context = try sharedCardAccount()
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Peer")
+        let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Peer")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
 
         let widget = TelegramMediaWidget(width: 300, height: 120, payload: Data([0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]))
         for (idx, caption) in ["", "Caption below", "Caption above"].enumerated() {
-            let m = makeChatTestMessage(stableId: UInt32(idx + 1), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(idx + 1)), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: caption, attributes: idx == 2 ? [InvertMediaMessageAttribute()] : [], media: [widget], peers: SimpleDictionary([peer.id: peer]))
+            let m = makeChatTestMessage(stableId: UInt32(idx + 1), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(idx + 1)), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: caption, attributes: idx == 2 ? [InvertMediaMessageAttribute()] : [], media: [widget], peers: EngineSimpleDictionary([peer.id: peer]))
             let item = try XCTUnwrap(prepareRows([.MessageEntry(m, m.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: interaction).first as? ChatCompactWidgetMediaItem)
             let drawn = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: idx + 1, store: ChatLoomVisualStore(owner: nil), textOffset: 0))
             XCTAssertTrue(drawn.widget?.source == "chatwidget:\(idx + 1)" && drawn.widget?.frame == item.geometry.media && drawn.widget?.frame.size == CGSize(width: 300, height: 120) && drawn.cells.isEmpty && (drawn.pill != nil) == (idx != 1))
@@ -155,9 +155,9 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testTheDropTargetIsTheBubbleOfTheMessage() throws {
-        let context = try sharedCardAccount(), peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Peer")
+        let context = try sharedCardAccount(), peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Peer")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
-        let quoteMsg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 10), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: "Message to quote", peers: SimpleDictionary([peer.id: peer]))
+        let quoteMsg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 10), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: "Message to quote", peers: EngineSimpleDictionary([peer.id: peer]))
         let quoteItem = try XCTUnwrap(prepareRows([.MessageEntry(quoteMsg, quoteMsg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: interaction).first as? ChatCompactTextItem)
         let frame = CGRect(x: 0, y: 0, width: 460, height: 160)
         let window = UITestBootstrap.window(size: frame.size, deferred: false); defer { window.close() }
@@ -175,7 +175,7 @@ extension ChatHistoryMediaModeTests {
 
     func testAPreviewPlaysOnlyWhenItStaysOnTheScreen() throws {
         let context = try sharedCardAccount()
-        let vFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 51), resource: LocalFileMediaResource(fileId: 51), mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 3, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+        let vFile = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 51), resource: LocalFileMediaResource(fileId: 51), mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 3, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
         let vCfg = ChatLoomVisualPlayerConfig(source: ChatLoomVisualStore.playerPrefix + "51", file: vFile, reference: .standalone(media: vFile), engine: context.engine, corners: LoomImageOptions(), fill: false, protected: false)
         let staying = ChatLoomVisualPlayerLayer(store: ChatLoomVisualStore(owner: nil), config: vCfg), passing = ChatLoomVisualPlayerLayer(store: ChatLoomVisualStore(owner: nil), config: vCfg)
         staying.setPlayable(true); XCTAssertTrue(staying.layer.sublayers?.isEmpty ?? true)

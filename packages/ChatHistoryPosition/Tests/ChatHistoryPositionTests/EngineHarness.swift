@@ -17,6 +17,12 @@ extension PositionEngine {
         return apply(PositionTransaction(ops: [.replaceWindow(rows)], window: window, lines: initialLines,
                                          intents: [intent], animation: animation, cause: .opening), snapshot: snapshot)
     }
+
+    var rows: [RowHit] {
+        var rows: [RowHit] = []
+        _ = firstRow(inScreenRange: -offsetPx..<Px.max) { rows.append($0); return false }
+        return rows
+    }
 }
 
 struct EngineRun {

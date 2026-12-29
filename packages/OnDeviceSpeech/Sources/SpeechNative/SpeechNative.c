@@ -1,17 +1,31 @@
 #ifndef _WIN32
 #include "SpeechNative.h"
 
+#include <fcntl.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <zlib.h>
 
 bool telegram_speech_unpack(const char *source, const char *destination, size_t maximum_size) {
-    gzFile input = gzopen(source, "rb");
-    if (input == NULL) {
+    int input_fd = open(source, O_RDONLY | O_CLOEXEC);
+    if (input_fd < 0) {
         return false;
     }
-    FILE *output = fopen(destination, "wbx");
-    if (output == NULL) {
+    gzFile input = gzdopen(input_fd, "rb");
+    if (input == NULL) {
+        close(input_fd);
+        return false;
+    }
+    int output_fd = open(destination, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+    if (output_fd < 0) {
         gzclose(input);
+        return false;
+    }
+    FILE *output = fdopen(output_fd, "wb");
+    if (output == NULL) {
+        close(output_fd);
+        gzclose(input);
+        remove(destination);
         return false;
     }
 

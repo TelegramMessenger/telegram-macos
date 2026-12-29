@@ -2,7 +2,6 @@ import ChatHistoryModel
 import ChatModeTypes
 import Foundation
 import LoomSignalBridge
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -24,7 +23,7 @@ extension ChatHistoryMediaModeTests {
         applyMacEnglishStrings()
         let shared = try sharedCardAccount()
         let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)
-        let recipient = user(PeerId(134), name: "Recipient")
+        let recipient = user(EnginePeer.Id(134), name: "Recipient")
         run(context.account.postbox) { $0.updatePeersInternal([recipient], update: { _, p in p }) }
 
         let frame = NSRect(x: 0, y: 0, width: 420, height: 480)
@@ -35,7 +34,7 @@ extension ChatHistoryMediaModeTests {
         let locked = LocalAgentPasscodeGate.shared.isLocked; LocalAgentPasscodeGate.shared.setLocked(false); defer { LocalAgentPasscodeGate.shared.setLocked(locked) }
         let chats = AIAssistantChats.shared(context: context), contents = chats.current
         contents.floatingWindow = overlay; chats.floating = ({ $0 === contents }, { _ in }, { _ in }, {}, { nil }, { true }); defer { chats.floating = nil }
-        var messages: [Message] = []
+        var messages: [EngineRawMessage] = []
         let view = contents.historyView.start(next: { h, _ in messages = h.entries.map(\.message) }); defer { view.dispose() }
         var offered: LocalAgentConfirmation?
         AppActions.register(.localAgentConfirm) { _, input in

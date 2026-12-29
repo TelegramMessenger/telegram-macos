@@ -64,7 +64,9 @@ public final class DesktopFilePanelRegistry {
 
     deinit { cancelAll() }
 
-    public func cancelAll() { panels(over: nil).forEach { $0.cancel() } }
+    public func cancelAll() {
+        panels(over: nil).forEach { $0.cancel() }
+    }
     public func isOpen(over window: AnyObject) -> Bool { !panels(over: window).isEmpty }
 
     fileprivate func panels(over window: AnyObject?) -> some Collection<PlatformPanel> {
@@ -81,9 +83,13 @@ public final class DesktopFilePanelRegistry {
         var parent: AnyObject?
         if case let .sheet(window) = host { parent = window }
         lock.withLock { active[ObjectIdentifier(panel)] = (panel, { [weak parent] in parent }) }
-        if let parent, let observation = observeParentClose(parent, { [weak panel] in panel?.cancel() }) { panel.keep(observation) }
+        if let parent, let observation = observeParentClose(parent, { [weak panel] in panel?.cancel() }) {
+            panel.keep(observation)
+        }
         willPresent?(panel)
-        if panel.isOpen { start(panel) }
+        if panel.isOpen {
+            start(panel)
+        }
         return panel
     }
 }

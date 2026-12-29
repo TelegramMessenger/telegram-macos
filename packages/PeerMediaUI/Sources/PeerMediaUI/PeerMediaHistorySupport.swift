@@ -135,6 +135,15 @@ class PeerMediaScope {
         return { [weak view] in view?.onFrameSizeChange = previousSizeChange }
     }
 
+    static func selected(_ selection: Set<EngineMessage.Id>, indexed: [String: EngineRawMessage]) -> [String: Bool] {
+        var ids: [String: Bool] = [:]
+        for id in selection {
+            let key = LoomMediaImages.key(id)
+            if indexed[key] != nil { ids[key] = true }
+        }
+        return ids
+    }
+
     func searchMessages(_ query: String, photos: Bool) -> Signal<[EngineRawMessage]?, NoError> {
         let target = SearchMessagesLocation.peer(peerId: peerId, fromId: nil, tags: tags, reactions: photos ? [] : nil, threadId: threadInfo?.message.threadId, minDate: nil, maxDate: nil)
         return peerMediaSearchMessages(loadMore: searchLoadMore.signal()) { [context] cursor in
@@ -263,14 +272,6 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         let initialData: ChatHistoryCombinedInitialData
     }
 
-    struct Config {
-        let chatLocation: ChatLocation
-        let mode: ChatMode
-        let isSavedMessages: Bool
-        let tag: EngineMessage.Tags?
-        let voteEvent, closeEvent, revealEvent, voteFailedEvent: String
-    }
-
     private enum VoteOutcome {
         case applied(TelegramMediaPoll?)
         case failed(Value?)
@@ -285,7 +286,9 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     let analyticsContext: AnalyticsContext
     private(set) weak var historyView: LoomView?
     let rows: any PeerMediaChatRowsHost
-    private let config: Config
+    private let chatLocation: ChatLocation
+    private let saved: SavedMessagesHistory?
+    private var isSavedMessages: Bool { saved != nil }
     private let location = Promise<ChatHistoryLocation>()
     private let locationContext = Atomic<ChatLocationContextHolder?>(value: nil)
     private let subscription = MetaDisposable()
@@ -302,12 +305,6 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     private var entries: [(id: Int, entry: ChatHistoryEntry)] = []
     private var update: ((Value) -> Void)?
     private var restoringScroll = false
-    private var onSearch: (String) -> Void = { _ in }
-
-    var pageSearch: () -> Bool = { false }
-    var onVoted: ((EngineMessage.Id, TelegramMediaPoll) -> Void)?
-    var subscribeExtra: ((DisposableSet) -> Void)?
-    var buildPayload: ((TelegramPresentationTheme) -> ([ChatHistoryEntry], ([Value]) -> Value))?
 
     init<Context: AccountContextProtocol>(
         context: Context,
@@ -315,17 +312,19 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         isEmbeddedInProfile: Bool,
         profileTheme: Signal<ProfileColors?, NoError>,
         analyticsContext: AnalyticsContext?,
-        config: Config
+        isSavedMessages: Bool
     ) {
         self.context = context
         self.peerId = peerId
         self.isEmbeddedInProfile = isEmbeddedInProfile
         self.profileTheme = profileTheme
-        self.config = config
+        saved = isSavedMessages ? SavedMessagesHistory() : nil
+        chatLocation = isSavedMessages ? .makeSaved(context.peerId, peerId: peerId) : .peer(peerId)
+        let mode: ChatMode = isSavedMessages ? .thread(mode: .saved(origin: .init(peerId: peerId, namespace: 0, id: 0))) : .history
         self.appearance = sharedMediaAppearance(appAppearance, isEmbeddedInProfile: isEmbeddedInProfile, profileTheme: nil)
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         self.analyticsContext = origin
-        self.rows = PeerMediaUIHooks.makeChatRowsHost(context, config.chatLocation, config.mode, config.isSavedMessages, origin)
+        self.rows = PeerMediaUIHooks.makeChatRowsHost(context, chatLocation, mode, isSavedMessages, origin)
         location.set(.single(currentLocation))
     }
 
@@ -336,9 +335,8 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         rows.clean()
     }
 
-    func configuration(search: @escaping (String) -> Void = { _ in }) -> LoomScreenConfiguration? {
+    func configuration() -> LoomScreenConfiguration? {
         guard var config = rows.configuration else { return nil }
-        onSearch = search
         let attach = config.configure
         config.configure = { [self] page in
             attach?(page)
@@ -349,18 +347,18 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     }
 
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-        guard read.operation == (config.isSavedMessages ? .mediaSavedMessages : .mediaPolls) else { return nil }
+        guard read.operation == (isSavedMessages ? .mediaSavedMessages : .mediaPolls) else { return nil }
         guard let screen else { return {} }
         return subscribe(screen) { emit(LoomAppDataUpdate($0)) }
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        guard action.operation.rawValue.hasPrefix(config.isSavedMessages ? "peerMediaSavedMessages." : "peerMediaPolls.") else { return false }
+        guard action.operation.rawValue.hasPrefix(isSavedMessages ? "peerMediaSavedMessages." : "peerMediaPolls.") else { return false }
         switch action.fields {
         case .pollsPage(let direction), .savedPage(let direction):
             if let direction = PeerMediaHistoryDirection(rawValue: direction) { schedulePage(direction) }
         case .savedSearch(let query):
-            onSearch(query)
+            saved?.search(query, in: self)
         case .pollsClose(let row), .savedClose(let row):
             closePoll(row: row)
         case .pollsReveal(let row):
@@ -389,30 +387,30 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     private func subscribe(_ screen: LoomScreenController, update: @escaping (Value) -> Void) -> () -> Void {
         self.update = update
         historyView = screen.loomView
-        if !config.isSavedMessages || screen.analyticsContext == nil { screen.analyticsContext = analyticsContext }
+        if !isSavedMessages || screen.analyticsContext == nil { screen.analyticsContext = analyticsContext }
         let send: (String, [Value]) -> Void = { [weak screen] in _ = screen?.handle($0, $1) }
-        let config = self.config
+        let isSaved = isSavedMessages
         let window = (historyView?.window as? PlatformWindow) ?? context.hostWindow
         rows.attach(
             window: window,
             vote: { [weak self] id, options, submit in
                 guard let row = self?.row(for: id) else { return }
-                send(config.voteEvent, [.int(row), .list(options.map { .string($0.base64EncodedString()) }), .bool(submit)])
+                send(isSaved ? "savedVote" : "pollsVote", [.int(row), .list(options.map { .string($0.base64EncodedString()) }), .bool(submit)])
             },
             closePoll: { [weak self] id in
-                if let row = self?.row(for: id) { send(config.closeEvent, [.int(row)]) }
+                if let row = self?.row(for: id) { send(isSaved ? "savedClosePoll" : "pollsClose", [.int(row)]) }
             },
             revealMedia: { [weak self] id in
                 guard let row = self?.row(for: id) else { return }
-                let args: [Value] = config.isSavedMessages ? [.int(row), .string(Self.messageKey(id))] : [.int(row)]
-                send(config.revealEvent, args)
+                let args: [Value] = isSaved ? [.int(row), .string(Self.messageKey(id))] : [.int(row)]
+                send(isSaved ? "savedRevealMedia" : "pollsReveal", args)
             }
         )
 
         let disposables = DisposableSet()
         subscription.set(disposables)
-        if let subscribeExtra {
-            subscribeExtra(disposables)
+        if let saved {
+            saved.subscribe(self, disposables: disposables)
         } else {
             disposables.add((combineLatest(appearanceSignal, profileTheme) |> deliverOnMainQueue).start(next: { [weak self] appearance, profileTheme in
                 guard let self else { return }
@@ -423,14 +421,14 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         disposables.add((context.engine.data.subscribe(EngineItem.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStrict(next: { [weak self] peer in
             self?.rows.updateMainPeer(peer)
         }))
-        let tag = config.tag.map { EngineHistoryViewInputTag.tag($0) }
-        let history = location.get() |> mapToSignal { [context, locationContext] location in
-            chatHistoryViewForLocation(location, context: context, chatLocation: config.chatLocation, fixedCombinedReadStates: { nil }, tag: tag, chatLocationContextHolder: locationContext)
+        let tag: EngineHistoryViewInputTag? = isSaved ? nil : .tag(.polls)
+        let history = location.get() |> mapToSignal { [context, locationContext, chatLocation] location in
+            chatHistoryViewForLocation(location, context: context, chatLocation: chatLocation, fixedCombinedReadStates: { nil }, tag: tag, chatLocationContextHolder: locationContext)
         } |> deliverOnMainQueue
         disposables.add(history.start(next: { [weak self] result in
             guard let self, case let .HistoryView(view, _, _, initialData) = result,
                   !view.isLoading || !view.entries.isEmpty else { return }
-            let anchor = self.paging.flatMap { direction in self.visibleAnchor(config.isSavedMessages ? direction : .newer) }
+            let anchor = self.paging.flatMap { direction in self.visibleAnchor(isSaved ? direction : .newer) }
             self.paging = nil
             self.page = Page(history: view, initialData: initialData)
             self.restoringScroll = anchor != nil
@@ -448,18 +446,30 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     }
 
     func publish() {
-        guard let update, let buildPayload else { return }
+        guard let update else { return }
         let presentation = appearance.presentation
-        let (chatEntries, wrap) = buildPayload(presentation)
+        let hasHistory = page != nil
+        let query = saved?.query ?? ""
+        let results = saved?.searchResult
+        let messages = saved?.matches ?? page?.history.entries ?? []
+        let chatEntries: [ChatHistoryEntry] = !isSavedMessages && !hasHistory ? [] : messageEntries(
+            messages, renderType: presentation.bubbled ? .bubble : .list, pollAnswersLoading: answers,
+            groupingPhotos: isSavedMessages, searchState: results, chatTheme: presentation, mediaRevealed: revealed,
+            automaticDownload: page?.initialData.autodownloadSettings ?? .defaultSettings,
+            accountPeerId: context.peerId, contentConfig: context.contentConfig
+        ).reversed()
         rows.referencePresentation = presentation
         let ids = rows.update(chatEntries)
         entries = zip(ids, chatEntries).compactMap { id, entry in id.asInt.map { ($0, entry) } }
-        update(wrap(ids))
+        update(.record(["ready": true, "bubbled": .bool(presentation.bubbled), "hasHistory": .bool(hasHistory),
+            "query": .string(query), "hasSearchResult": .bool(results != nil),
+            (isSavedMessages ? "isEmbeddedInProfile" : "embeddedInProfile"): .bool(isEmbeddedInProfile),
+            "rows": isSavedMessages || hasHistory ? .list(ids) : .null]))
         PeerMediaHistorySupport.deliverPendingVoteFeedback(entries: chatEntries, pending: &voteFeedback, rows: rows)
     }
 
     private func visibleAnchor(_ direction: PeerMediaHistoryDirection) -> PeerMediaScrollAnchor? {
-        let isSaved = config.isSavedMessages
+        let isSaved = isSavedMessages
         return PeerMediaHistorySupport.visibleAnchor(in: historyView, entries: entries, rowIdPrefix: Self.rowIdPrefix, direction: direction) {
             isSaved ? $0.firstMessage != nil : $0.message != nil
         }
@@ -471,7 +481,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     }
 
     private func loadPage(_ direction: PeerMediaHistoryDirection) {
-        guard !pageSearch(), paging == nil, !restoringScroll, let history = page?.history else { return }
+        guard saved?.loadMore() != true, paging == nil, !restoringScroll, let history = page?.history else { return }
         guard let next = PeerMediaHistorySupport.nextLocation(
             direction: direction,
             laterId: history.laterId,
@@ -495,7 +505,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     }
 
     private func row(for messageId: EngineMessage.Id) -> Int? {
-        entries.first { config.isSavedMessages ? $0.entry.messages.contains { $0.id == messageId } : $0.entry.message?.id == messageId }?.id
+        entries.first { isSavedMessages ? $0.entry.messages.contains { $0.id == messageId } : $0.entry.message?.id == messageId }?.id
     }
 
     private func entry(in row: Int) -> ChatHistoryEntry? {
@@ -519,7 +529,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         let engine = context.engine
         let request = engine.messages.requestMessageSelectPollOption(messageId: id, opaqueIdentifiers: options) |> deliverOnMainQueue
         if options.isEmpty { call.send("pollRetraction", [.int(row), .bool(true)]) }
-        let isSaved = config.isSavedMessages
+        let isSaved = isSavedMessages
         let result = request
             |> map { VoteOutcome.applied($0) }
             |> `catch` { error -> Signal<VoteOutcome, NoError> in
@@ -532,12 +542,12 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
                 return .single(.failed(nil))
             }
             |> deliverOnMainQueue
-        let failedEvent = config.voteFailedEvent
+        let failedEvent = isSaved ? "savedVoteFailed" : "pollsVoteFailed"
         pending.set(result.start(next: { [weak self] outcome in
             guard let self else { return }
             switch outcome {
             case let .applied(poll?):
-                self.onVoted?(id, poll)
+                self.saved?.voted(id, poll)
                 self.voteFeedback[id] = PeerMediaHistorySupport.selectedPollOptions(in: poll)
             case .applied(nil): break
             case let .failed(restriction):
@@ -557,11 +567,11 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
 
     func closePoll(row: Int) {
         guard let message = entry(in: row)?.message,
-              !config.isSavedMessages || message.anyMedia is TelegramMediaPoll,
+              !isSavedMessages || message.anyMedia is TelegramMediaPoll,
               pollRequests[message.id] == nil else { return }
         let id = message.id
         let request = context.engine.messages.requestClosePoll(messageId: id)
-        guard config.isSavedMessages else {
+        guard isSavedMessages else {
             untrackedCloseRequests.removeValue(forKey: id)?.dispose()
             untrackedCloseRequests[id] = request.start()
             return
