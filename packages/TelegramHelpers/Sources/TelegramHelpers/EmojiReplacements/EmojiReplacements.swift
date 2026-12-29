@@ -2,7 +2,7 @@ import Foundation
 import Strings
 import TelegramRust
 
-let emojiReplacements: [String: String] = {
+public let emojiReplacements: [String: String] = {
     guard let url = Bundle.module.url(forResource: "Shortcuts", withExtension: "json"),
           let data = try? Data(contentsOf: url),
           var dictionary = try? JSONDecoder().decode([String: String].self, from: data) else {

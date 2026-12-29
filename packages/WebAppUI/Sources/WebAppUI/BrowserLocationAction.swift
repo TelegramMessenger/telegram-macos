@@ -44,7 +44,7 @@ final class BrowserLocationAction {
         private func savePermission(_ allowed: Bool) {
             guard isCurrent(.prompt) else { return }
             startStep(.saving, signal: {
-                updateWebAppPermissionsStateInteractively(postbox: self.context.account.postbox, peerId: self.bot.id) { current in
+                updateWebAppPermissionsStateInteractively(engine: self.context.engine, peerId: self.bot.id) { current in
                     WebAppPermissionsState(location: .init(isRequested: true, isAllowed: allowed), emojiStatus: current?.emojiStatus)
                 } |> deliverOnMainQueue
             }, completed: { [weak self] in

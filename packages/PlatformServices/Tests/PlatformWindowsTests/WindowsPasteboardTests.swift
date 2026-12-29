@@ -72,6 +72,19 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertTrue(pasteboard.pasteboardItems.isEmpty)
     }
 
+    func testTablesAndListsOfOfficeProgramsArePastedFromTheirHTML() {
+        let html = WindowsClipboardEntry(format: .html, data: WindowsClipboardCodec.encodeHTML("<table><tr><td>a<td>b</table>"))
+        for (body, type) in [(#"\trowd\cellx9\intbl a\cell b\cell\row"#, PlatformPasteboardType.html), (#"{\listtext 1.\tab}a\par"#, .html), (#"\b a\b0\par"#, .rtf)] {
+            let rtf = WindowsClipboardEntry(format: .rtf, data: Data("{\\rtf1 \(body)}".utf8))
+            transport.setExternal([rtf, html])
+            XCTAssertEqual(pasteboard.richText?.type, type, body)
+            XCTAssertEqual(pasteboard.richText?.data, pasteboard.data(forType: type), body)
+            transport.setExternal([rtf])
+            XCTAssertEqual(pasteboard.richText?.type, .rtf, body)
+        }
+        XCTAssertEqual(Array(WindowsClipboardCodec.encodeUnicodeText("a\r\0\n\r\r\n\nb\r")), Array("a\r\n\r\n\r\n\r\nb\r\n\0".utf16).flatMap { [UInt8($0 & 255), UInt8($0 >> 8)] })
+    }
+
     func testTextDropsOneInitialByteOrderMarkAndStopsAtNUL() throws {
         for (format, text, expected) in [(WindowsClipboardFormat.text, "line1\r\nline2", "line1\nline2"), (.unicodeText, "visible", "visible"),
                                          (.text, "\u{feff}\u{feff}тест\r\n👋", "\u{feff}тест\n👋"), (.unicodeText, "\u{feff}\u{feff}a\u{feff}b", "\u{feff}a\u{feff}b"),

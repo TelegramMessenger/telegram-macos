@@ -3,7 +3,6 @@ import TelegramMediaImages
 import Foundation
 import FoundationUtils
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import InAppSettings
 import LockdownMode
@@ -19,12 +18,12 @@ private func downloadedPathTimestamp(_ value: TimeInterval) -> Int32 {
     return Int32(min(max(value, Double(Int32.min)), Double(Int32.max)))
 }
 
-func validDownloadedPath(_ paths: DownloadedFilesPaths, _ id: MediaId) -> String? {
+func validDownloadedPath(_ paths: DownloadedFilesPaths, _ id: EngineMedia.Id) -> String? {
     guard let path = paths.path(for: id) else {
         return nil
     }
     let lastModified = downloadedPathTimestamp(FileManager.default.modificationDateForFileAtPath(path: path.downloadedPath)?.timeIntervalSince1970 ?? 0)
-    if fileSize(path.downloadedPath) == Int64(path.size), lastModified == path.lastModified {
+    if engineFileSize(path.downloadedPath) == Int64(path.size), lastModified == path.lastModified {
         return path.downloadedPath
     }
     return nil
@@ -32,12 +31,12 @@ func validDownloadedPath(_ paths: DownloadedFilesPaths, _ id: MediaId) -> String
 
 private struct StagedDownload {
     let path: String
-    private let temporary: TempBoxFile
+    private let temporary: EngineTempBoxFile
     private let directory: String?
 
     init?(_ boxPath: String, name: String, for folder: String?, automatic: Bool) {
         let manager = FileManager.default
-        let temporary = TempBox.shared.tempFile(fileName: name)
+        let temporary = EngineTempBox.shared.tempFile(fileName: name)
         let hidden = "." + (Bundle.main.bundleIdentifier ?? "Telegram") + (automatic ? ".automatic-download" : ".download")
         #if canImport(Darwin)
         func volume(_ path: String) -> NSNumber? { (try? manager.attributesOfFileSystem(forPath: path))?[.systemNumber] as? NSNumber }
@@ -52,7 +51,7 @@ private struct StagedDownload {
                 try? manager.removeItem(atPath: directory)
                 try manager.createDirectory(atPath: directory, withIntermediateDirectories: false)
             }
-            try MediaBoxContent.copyItem(atPath: boxPath, toPath: path)
+            try EngineMediaBoxContent.copyItem(atPath: boxPath, toPath: path)
         } catch {
             remove()
             return nil
@@ -61,7 +60,7 @@ private struct StagedDownload {
     }
 
     func remove() {
-        TempBox.shared.dispose(temporary)
+        EngineTempBox.shared.dispose(temporary)
         if let directory { try? FileManager.default.removeItem(atPath: directory) }
     }
 }
@@ -119,7 +118,7 @@ public func copyToDownloads(_ file: TelegramMediaFile, engine: TelegramEngine, s
         
         let lastModified = FileManager.default.modificationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? FileManager.default.creationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
         
-        let fileSize = MediaBoxContent.contentSize(path: boxPath) ?? file.size ?? 0
+        let fileSize = EngineMediaBoxContent.contentSize(path: boxPath) ?? file.size ?? 0
         let path = DownloadedPath(id: id, downloadedPath: adopted, size: Int64(fileSize), lastModified: downloadedPathTimestamp(lastModified))
         
         _ = updateDownloadedFilePaths(engine, { $0.withAddedPath(path) }).start()

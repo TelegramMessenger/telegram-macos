@@ -51,6 +51,11 @@ public extension AccountContextProtocol {
     func sayIfRefused<T, E>(_ request: Signal<T, E>, answered: @escaping (Bool) -> Void = { _ in }) -> Disposable {
         (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window); answered(false) }, completed: { answered(true) })
     }
+    func withChecklist(_ id: EngineMessage.Id, _ use: @escaping (EngineMessage, TelegramMediaTodo) -> Void) {
+        _ = (engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> deliverOnMainQueue).startStandalone(next: { message in
+            if let message, let todo = message.media.compactMap({ $0 as? TelegramMediaTodo }).first { use(message, todo) }
+        })
+    }
     func editChecklist(_ message: EngineMessage, to todo: TelegramMediaTodo, answered: @escaping (Bool) -> Void = { _ in }) {
         account.pendingUpdateMessageManager.add(messageId: message.id, text: "", media: .update(.message(message: MessageReference(message._asMessage()), media: todo)), entities: nil, richText: nil, inlineStickers: [:], disableUrlPreview: false) { result in
             DispatchQueue.main.async {

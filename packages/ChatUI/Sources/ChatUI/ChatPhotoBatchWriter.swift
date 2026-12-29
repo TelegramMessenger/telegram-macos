@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import Postbox
+import TelegramCore
 
 struct ChatPhotoBatchWriter {
     struct File {
@@ -20,7 +20,7 @@ struct ChatPhotoBatchWriter {
             guard !file.name.isEmpty, file.name == (file.name as NSString).lastPathComponent, file.name != ".", file.name != ".." else {
                 throw CocoaError(.fileWriteInvalidFileName)
             }
-            try MediaBoxContent.copyItem(atPath: file.source.path, toPath: staging.appendingPathComponent("\(index)").path)
+            try EngineMediaBoxContent.copyItem(atPath: file.source.path, toPath: staging.appendingPathComponent("\(index)").path)
         }
 
         var saved: [URL] = []

@@ -103,7 +103,7 @@ final class ChannelWallpapersHost: LoomAppDataHost, LoomImageSource, LoomBoundLi
             let revision = self.importer.revision, source = WallpaperSource.custom(self.wallpaper(selected))
             let complete: (TelegramWallpaper?) -> Void = { [weak self] result in
                 guard let self, self.importer.revision == revision else { return }
-                self.importer.cache(result, postbox: self.context.account.postbox) { [weak self] in
+                self.importer.cache(result, account: self.context.account) { [weak self] in
                     guard let self else { return }
                     self.importedWallpaper = result
                     self.importedImages.removeAll()
@@ -507,7 +507,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         let keepsAspect: Bool = if case .image = wallpaper { source.keepsImageAspect } else { false }
         let rect = keepsAspect ? imageSize.bounds : imageSize.bounds.focus(WallpaperDimensions.aspectFitted(imageSize))
         return WallpaperUploadRendering.cropWallpaperIfNeeded(wallpaper, account: context.account, rect: rect)
-            |> mapToSignal { [context] in moveWallpaperToCache(postbox: context.account.postbox, wallpaper: $0) }
+            |> mapToSignal { [context] in moveWallpaperToCache(engine: context.engine, wallpaper: $0) }
     }
 
     private func startMedia(for wallpaper: Wallpaper, synchronous: Bool, force: Bool, onImage: @escaping (Bool) -> Void) -> EngineMediaResource? {

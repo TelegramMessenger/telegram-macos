@@ -162,6 +162,20 @@ test "the page waits for local folder data and becomes ready even with no folder
     expect(ready == true && !element("folder-skeleton-0").exists && element("add").exists)
 }
 
+test "folder editing help is shown only with ready custom folders" {
+    set(data: [...data, "ready": true, "filters": []])
+    expect(element("tags").frame.y - element("add").frame.y - element("add").frame.height < 30)
+
+    set(data: [...data, "filters": [["id": "-1", "all": true, "title": "All Chats", "icon": "", "iconWidth": 24, "count": 0, "shared": false]]])
+    expect(element("tags").frame.y - element("add").frame.y - element("add").frame.height < 30)
+
+    set(data: [...data, "filters": data.filters + [["id": "1", "all": false, "title": "Work", "icon": "", "iconWidth": 24, "count": 0, "shared": false]]])
+    expect((element("tags").frame.y - element("add").frame.y - element("add").frame.height >= 30) == !compactIntro())
+
+    set(data: [...data, "ready": false])
+    expect(element("tags").frame.y - element("add").frame.y - element("add").frame.height < 30)
+}
+
 test "focus reveals after local folder data is ready" {
     set(data: nil, appearance: nil, limits: nil, focus: "tags")
     handle("appear")

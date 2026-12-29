@@ -293,7 +293,8 @@ def build(folder):
                ("targets = subscriptions.values.filter", "targets = subscriptions.sorted { $0.key.number < $1.key.number }.map(\\.value).filter"),
                ("let subs = Array(subscriptions.values)", "let subs = subscriptions.sorted { $0.key.number < $1.key.number }.map(\\.value)")]
     for old, new in changes:
-        assert streams.count(old) == 1, old
+        if streams.count(old) != 1:
+            raise SystemExit(f"expected exactly one Swift source substitution: {old}")
         streams = streams.replace(old, new)
     program = STAND_INS + streams.replace("import LoomCore", "").replace("public ", "") + HARNESS
     (folder / "events.swift").write_text(program)
@@ -314,6 +315,8 @@ def main():
     parser.add_argument("--record", action="store_true")
     parser.add_argument("--speed", action="store_true")
     options = parser.parse_args()
+    if not options.speed and options.cases <= 0:
+        parser.error("--cases must be positive")
     with tempfile.TemporaryDirectory() as folder:
         swift, rust = build(pathlib.Path(folder))
         if options.speed:
@@ -322,7 +325,8 @@ def main():
             return
         lines = list(cases(options.cases, options.seed))
         left, right = run(swift, lines), run(rust, lines)
-    assert len(left) == len(right) == len(lines), (len(left), len(right), len(lines))
+    if len(left) != len(lines) or len(right) != len(lines):
+        raise SystemExit(f"expected {len(lines)} replies, got Swift {len(left)} and Rust {len(right)}")
     different = [index for index in range(len(lines)) if left[index] != right[index]]
     for index in different[:3]:
         print(lines[index], "Swift " + left[index], "Rust  " + right[index], sep="\n")

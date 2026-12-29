@@ -62,7 +62,7 @@ class MGalleryPeerPhotoItem: MGalleryItem {
 
     override func export(for window: PlatformWindow) -> MediaExport? {
         media.representations.last.map {
-            MediaExport(entry.peerPhotoResource($0.resource), location: entry.resourceUserLocation, from: context.account.postbox, for: window)
+            MediaExport(entry.peerPhotoResource($0.resource), location: entry.resourceUserLocation, from: context.engine, for: window)
         }
     }
 

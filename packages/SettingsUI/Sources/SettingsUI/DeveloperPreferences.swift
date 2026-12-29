@@ -4,7 +4,6 @@ import SwiftSignalKit
 import TelegramCore
 import ApiCredentials
 import NetworkPrimitives
-import Postbox
 import TelegramContext
 import TelegramUtils
 import AccountResetSupport
@@ -212,14 +211,14 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
 }
 
 private func developerResetBackupStore(context: any AccountContextProtocol) -> DeveloperAppResetBackupStore? {
-    guard let parameters = context.sharedContext.appEncryptionValue.decrypt(), let key = ValueBoxEncryptionParameters.Key(data: parameters.key), let salt = ValueBoxEncryptionParameters.Salt(data: parameters.salt) else {
+    guard let parameters = context.sharedContext.appEncryptionValue.decrypt(), let key = EngineValueBoxEncryptionParameters.Key(data: parameters.key), let salt = EngineValueBoxEncryptionParameters.Salt(data: parameters.salt) else {
         return nil
     }
-    var previous: ValueBoxEncryptionParameters.Previous?
-    if let previousKey = parameters.previousKey.flatMap(ValueBoxEncryptionParameters.Key.init(data:)), let previousSalt = parameters.previousSalt.flatMap(ValueBoxEncryptionParameters.Salt.init(data:)) {
-        previous = ValueBoxEncryptionParameters.Previous(key: previousKey, salt: previousSalt)
+    var previous: EngineValueBoxEncryptionParameters.Previous?
+    if let previousKey = parameters.previousKey.flatMap(EngineValueBoxEncryptionParameters.Key.init(data:)), let previousSalt = parameters.previousSalt.flatMap(EngineValueBoxEncryptionParameters.Salt.init(data:)) {
+        previous = EngineValueBoxEncryptionParameters.Previous(key: previousKey, salt: previousSalt)
     }
-    return DeveloperAppResetBackupStore(accountBasePath: context.account.basePath, accountId: context.account.id, encryptionParameters: ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt, previous: previous))
+    return DeveloperAppResetBackupStore(accountBasePath: context.account.basePath, accountId: context.account.id, encryptionParameters: EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt, previous: previous))
 }
 
 private func relaunchForDeveloperFreshLogin(_ on: Bool, call: LoomCall) {
@@ -235,17 +234,17 @@ private func relaunchForDeveloperFreshLogin(_ on: Bool, call: LoomCall) {
 
 private extension TelegramEngine {
     func developerNetworkSettings() -> Signal<NetworkSettings, NoError> {
-        account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> map { view in
-            view.values[PreferencesKeys.networkSettings]?.get(NetworkSettings.self) ?? .defaultSettings
+        data.subscribe(EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.networkSettings)) |> map {
+            $0?.get(NetworkSettings.self) ?? .defaultSettings
         }
     }
 
     func addSampleUpdates(_ texts: [String]) {
-        _ = account.postbox.transaction { transaction in
-            let now = Int32(Date().timeIntervalSince1970)
-            let messages = texts.enumerated().map { AppUpdateMessage.storeMessage(text: $1, timestamp: now - Int32(texts.count - $0)) }
-            _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
-        }.start()
+        let now = Int32(Date().timeIntervalSince1970)
+        _ = messages.insertLocalMessages(texts.enumerated().map { index, text in
+            let attributes: [EngineMessage.Attribute] = text.firstIndex(of: "\n").map { [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< text[..<$0].utf16.count, type: .Bold), MessageTextEntity(range: 0 ..< text[..<$0].utf16.count, type: .Custom(type: AppUpdateMessage.entityType))])] } ?? []
+            return EngineLocalMessage(peerId: servicePeerId, timestamp: now - Int32(texts.count - index), authorId: servicePeerId, flags: [.Incoming], text: text, attributes: attributes)
+        }).start()
     }
 
     func developerAccountBackupData() -> Signal<AccountBackupData?, NoError> { accountBackupData(postbox: account.postbox) }

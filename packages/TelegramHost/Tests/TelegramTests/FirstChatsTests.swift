@@ -106,7 +106,7 @@ final class FirstChatsTests: OfflineAccountsTestCase {
         InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in environment })
         installChatListActions()
         installLinks(AppLinks(window: { [window] in window }))
-        StartChat.install(StartChatWindows.make())
+        StartApp.installChat()
         let context = StartContext(account, shared: shared, window: window, environment: environment), main = MainWindow(context, window: window, first: nil)
         defer {
             main.close()

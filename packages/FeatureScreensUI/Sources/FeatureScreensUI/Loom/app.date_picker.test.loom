@@ -33,3 +33,9 @@ test "a long date gets the room it needs" {
     set(day: ["start": 0, "title": "28 de febrer del 2026"])
     expect(element("day").frame.width > 120)
 }
+
+test "the repeat menu marks the current period" {
+    expect(count(where(periodMenu(), "checked", true)) == 1 && where(periodMenu(), "checked", true)[0].id == 0)
+    handle("periodPicked", args: [2])
+    expect(count(where(periodMenu(), "checked", true)) == 1 && where(periodMenu(), "checked", true)[0].id == 2)
+}

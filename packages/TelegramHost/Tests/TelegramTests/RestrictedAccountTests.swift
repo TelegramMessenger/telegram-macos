@@ -4,7 +4,6 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -38,15 +37,15 @@ final class RestrictedAccountTests: OfflineAccountsTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
-    private func saved(isRestricted: Bool, warning: Bool = false) -> PreferencesEntry? {
+    private func saved(isRestricted: Bool, warning: Bool = false) -> EnginePreferencesEntry? {
         struct Saved: Codable {
             var bound = false, primary = false, weak = false, required = true, restricted: Bool, prompt: String?, receivedAt: Int32 = 0
         }
-        return PreferencesEntry(Saved(restricted: isRestricted, prompt: warning ? "warning" : nil))
+        return EnginePreferencesEntry(Saved(restricted: isRestricted, prompt: warning ? "warning" : nil))
     }
 
-    private func save(_ state: PreferencesEntry?, in account: Account) throws {
-        _ = try XCTUnwrap(value(account.postbox.transaction { $0.setPreferencesEntry(key: PreferencesKeys.simBindState, value: state) }))
+    private func save(_ state: EnginePreferencesEntry?, in account: Account) throws {
+        _ = try XCTUnwrap(value(TelegramEngine(account: account).preferences.update(id: PreferencesKeys.simBindState) { _ in state } |> map { _ -> Void in } |> then(.single(()))))
     }
 
     private func shown(_ id: String) -> LoomScreenController? { LoomScreenController.live.allObjects.first { $0.screenId == id && $0.view.window === Self.start.window } }

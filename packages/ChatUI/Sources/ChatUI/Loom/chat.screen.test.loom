@@ -1328,9 +1328,10 @@ test "speaker synthesis starts visibly, carries the envelope, and clamps the sho
 test "panel heights come from the skin tokens and centre the panel content" {
     expect(panelHeights([:]).pinned == 40 && panelHeights([:]).groupcall == 40 && panelHeights([:]).pendingrequests == 36 && panelHeights([:]).translate == 36)
     expect(panelHeights(["pinnedPanelHeight": 49, "callPanelHeight": 49, "requestsPanelHeight": 33, "translatePanelHeight": 36]) == [
-        "monoforum": 40, "search": 40, "removepaid": 40, "botmanager": 40, "pinned": 49, "groupcall": 49, "pendingrequests": 33, "translate": 36
+        "monoforum": 40, "search": 40, "botmanager": 40, "pinned": 49, "groupcall": 49, "pendingrequests": 33, "translate": 36
     ])
     expect(panelHeight(["kind": "promo"], [:], 380, [:]) == 36 && panelHeight(["kind": "search", "tags": "t"], [:], 380, [:]) == 75)
+    expect(panelHeight(["kind": "requestchat"], nil, 380, [:]) == 36 && panelContentY("requestchat", 92) == 0 && panelContentY("removepaid", 56) == 0)
     expect(panelContentY("pinned", 40) == 0 && panelContentY("pinned", 49) == 4 && panelContentY("groupcall", 49) == 4)
     expect(panelContentY("pendingrequests", 33) == -2 && panelContentY("search", 75) == 0 && panelContentY("actions", 66) == 0)
 }
@@ -1376,6 +1377,14 @@ test "the pinned button layout measures its title and leaves the rest to the pre
     expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "", "width": 380]).previewWidth == 334)
     handle("pinnedLayout", args: [["telegramCall": false, "markupTitle": nil, "width": 380]])
     expectEvent("headerResult", args: [["title": nil, "buttonWidth": 0, "buttonHeight": 0, "previewWidth": 310]])
+}
+
+test "a long button of a pinned message leaves room for the message" {
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 356]).buttonWidth == 196)
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 356]).previewWidth == 120)
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 436]).previewWidth == 120)
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 676]).buttonWidth == pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 2000]).buttonWidth)
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Open", "width": 356]).buttonWidth == pinnedButtonLayout(["telegramCall": false, "markupTitle": "Open", "width": 2000]).buttonWidth)
 }
 
 test "The glass bar tints with the chat background at 40% and follows a chat theme's appearance; spring motion uses the ghost-frame bezier" {

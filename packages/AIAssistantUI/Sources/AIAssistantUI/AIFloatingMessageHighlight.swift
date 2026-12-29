@@ -3,15 +3,15 @@ import LoomUI
 import PlatformServices
 import TelegramContext
 import TelegramUtils
-import Postbox
+import TelegramCore
 import LocalAgent
 import InputDataUI
 import LoomCore
 import LoomTelegram
 
 public struct AIFloatingMessageTarget {
-    public let message: Message
-    public let chat: Peer?
+    public let message: EngineRawMessage
+    public let chat: EngineRawPeer?
     public let rect: NSRect
     public let view: PlatformHost
     public let overlay: PlatformHost?
@@ -19,7 +19,7 @@ public struct AIFloatingMessageTarget {
     public let bubble: Value?
     public let quote: AIAssistantRecord.Quote
 
-    public init(message: Message, chat: Peer? = nil, rect: NSRect, view: PlatformHost, overlay: PlatformHost? = nil, cornerRadius: CGFloat, bubble: Value? = nil, quote: AIAssistantRecord.Quote) {
+    public init(message: EngineRawMessage, chat: EngineRawPeer? = nil, rect: NSRect, view: PlatformHost, overlay: PlatformHost? = nil, cornerRadius: CGFloat, bubble: Value? = nil, quote: AIAssistantRecord.Quote) {
         self.message = message
         self.chat = chat
         self.rect = rect
@@ -30,7 +30,7 @@ public struct AIFloatingMessageTarget {
         self.quote = quote
     }
 
-    public static func quote(_ message: Message, chat: Peer) -> AIAssistantRecord.Quote {
+    public static func quote(_ message: EngineRawMessage, chat: EngineRawPeer) -> AIAssistantRecord.Quote {
         var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !message.media.isEmpty {
             text = text.isEmpty ? "[media]" : "\(text) [with media]"
@@ -41,7 +41,7 @@ public struct AIFloatingMessageTarget {
 }
 
 struct AIFloatingPeerTarget {
-    let peer: Peer
+    let peer: EngineRawPeer
     let rect: NSRect
     let view: PlatformHost
     let cornerRadius: CGFloat

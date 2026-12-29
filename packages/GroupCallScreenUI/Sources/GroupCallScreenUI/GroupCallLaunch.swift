@@ -1,7 +1,6 @@
 import Foundation
 import InputDataUI
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices
 import TelegramCallsCore
@@ -16,7 +15,7 @@ private func activeCall(from info: GroupCallInfo) -> CachedChannelData.ActiveCal
     .init(id: info.id, accessHash: info.accessHash, title: info.title, scheduleTimestamp: info.scheduleTimestamp, subscribedToScheduled: info.subscribedToScheduled, isStream: info.isStream)
 }
 
-public func getGroupCallPanelData(context: any AccountContextProtocol, peerId: PeerId) -> Signal<GroupCallPanelData?, NoError> {
+public func getGroupCallPanelData(context: any AccountContextProtocol, peerId: EnginePeer.Id) -> Signal<GroupCallPanelData?, NoError> {
     guard peerId.namespace == Namespaces.Peer.CloudChannel || peerId.namespace == Namespaces.Peer.CloudGroup else {
         return .single(nil)
     }
@@ -50,7 +49,7 @@ public func getGroupCallPanelData(context: any AccountContextProtocol, peerId: P
         }
 }
 
-private func leaveCurrentCall(context: any AccountContextProtocol, for peerId: PeerId?, agreed: CallSessionInternalId?) -> Signal<Void, NoError> {
+private func leaveCurrentCall(context: any AccountContextProtocol, for peerId: EnginePeer.Id?, agreed: CallSessionInternalId?) -> Signal<Void, NoError> {
     let current = GroupCallScreenUIHooks.currentCall(context.sharedContext)
     switch GroupCallEntry(current: current, agreedToLeave: agreed) {
     case .join: return .single(())
@@ -59,18 +58,19 @@ private func leaveCurrentCall(context: any AccountContextProtocol, for peerId: P
     }
 }
 
-public func requestOrJoinGroupCall(context: any AccountContextProtocol, peerId: PeerId?, joinAs: PeerId, initialCall: CachedChannelData.ActiveCall?, initialInfo: GroupCallInfo? = nil, joinHash: String? = nil, isConference: Bool = false, reference: InternalGroupCallReference?, agreedToLeave: CallSessionInternalId? = nil) -> Signal<GroupCallContext, NoError> {
+public func requestOrJoinGroupCall(context: any AccountContextProtocol, peerId: EnginePeer.Id?, joinAs: EnginePeer.Id, initialCall: CachedChannelData.ActiveCall?, initialInfo: GroupCallInfo? = nil, joinHash: String? = nil, isConference: Bool = false, reference: InternalGroupCallReference?, agreedToLeave: CallSessionInternalId? = nil) -> Signal<GroupCallContext, NoError> {
     guard let peerId else { return .complete() }
     let sharedContext = context.sharedContext
     let account = context.account
-    return combineLatest(queue: .mainQueue(), sharedContext.activeAccounts |> take(1), account.postbox.loadedPeerWithId(peerId)) |> mapToSignal { _, peer in
+    let loadedPeer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> mapToSignal { $0.map(Signal.single) ?? .never() }
+    return combineLatest(queue: .mainQueue(), sharedContext.activeAccounts |> take(1), loadedPeer) |> mapToSignal { _, peer in
         if let existing = GroupCallScreenUIHooks.getCrossAccountGroupCall(sharedContext), existing.call.peerId == peerId, existing.call.account.id == account.id {
             if let joinHash { existing.call.joinAsSpeakerIfNeeded(joinHash) }
             return .single(existing)
         }
         return leaveCurrentCall(context: context, for: peerId, agreed: agreedToLeave)
             |> map { _ in
-                startGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: initialInfo.map(activeCall) ?? initialCall, initialInfo: initialInfo, joinHash: joinHash, isConference: isConference, isChannel: peer.isChannel, reference: reference)
+                startGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: initialInfo.map(activeCall) ?? initialCall, initialInfo: initialInfo, joinHash: joinHash, isConference: isConference, isChannel: peer._asPeer().isChannel, reference: reference)
             }
     } |> deliverOnMainQueue |> beforeNext(applyGroupCallResult)
 }
@@ -89,7 +89,7 @@ public func requestOrJoinConferenceCall(context: any AccountContextProtocol, ini
     } |> deliverOnMainQueue |> beforeNext(applyGroupCallResult)
 }
 
-private func startGroupCall(context: any AccountContextProtocol, peerId: PeerId?, joinAs: PeerId, initialCall: CachedChannelData.ActiveCall?, initialInfo: GroupCallInfo?, internalId: CallSessionInternalId = CallSessionInternalId(), joinHash: String? = nil, isConference: Bool, isChannel: Bool, reference: InternalGroupCallReference?) -> GroupCallContext {
+private func startGroupCall(context: any AccountContextProtocol, peerId: EnginePeer.Id?, joinAs: EnginePeer.Id, initialCall: CachedChannelData.ActiveCall?, initialInfo: GroupCallInfo?, internalId: CallSessionInternalId = CallSessionInternalId(), joinHash: String? = nil, isConference: Bool, isChannel: Bool, reference: InternalGroupCallReference?) -> GroupCallContext {
     let keyPair: TelegramKeyPair? = isConference ? makeCallKeyPair() : nil
     let initial: (description: EngineGroupCallDescription, reference: InternalGroupCallReference)? = initialCall.map { call in
         let ref = reference ?? .id(id: call.id, accessHash: call.accessHash)
@@ -111,12 +111,12 @@ enum GroupCallNotices {
     }
 }
 
-public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId, canBeScheduled: Bool = false) {
+public func createVoiceChat(context: any AccountContextProtocol, peerId: EnginePeer.Id, canBeScheduled: Bool = false) {
     let current = GroupCallScreenUIHooks.currentCall(context.sharedContext)
     let confirmation = GroupCallScreenUIHooks.makeNewVoiceChatConfirmation(context, peerId) |> deliverOnMainQueue |> mapToSignalPromotingError { _ in
-        Signal<(GroupCallInfo?, PeerId), CreateGroupCallError> { subscriber in
+        Signal<(GroupCallInfo?, EnginePeer.Id), CreateGroupCallError> { subscriber in
             let disposable = MetaDisposable()
-            let create: (PeerId, Date?, Bool) -> Void = { joinAs, schedule, isStream in
+            let create: (EnginePeer.Id, Date?, Bool) -> Void = { joinAs, schedule, isStream in
                 let scheduleDate = schedule.map { Int32($0.timeIntervalSince1970) }
                 disposable.set(context.engine.calls.createGroupCall(peerId: peerId, title: nil, scheduleDate: scheduleDate, isExternalStream: isStream).start(next: { info in
                     subscriber.putNext((info, joinAs))

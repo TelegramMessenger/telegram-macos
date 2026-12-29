@@ -367,7 +367,7 @@ public class MGalleryItem {
     }
 
     final func export(_ file: TelegramMediaFile, for window: PlatformWindow) -> MediaExport {
-        MediaExport(entry.reference(for: file), from: context.account.postbox, for: window)
+        MediaExport(entry.reference(for: file), from: context.engine, for: window)
     }
 
     func bindResourcePath(_ resource: TelegramMediaResource, extension pathExtension: String) {

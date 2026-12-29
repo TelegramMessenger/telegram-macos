@@ -2,7 +2,6 @@ import Foundation
 import LoomCore
 import FoundationUtils
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramUtils
 import ImageDecodeXPC
@@ -50,18 +49,18 @@ public enum LoomMessageImages {
     public static let filePrefix = "file:"
     public static let emojiPrefix = "emoji:"
 
-    public static func name(photo id: MessageId) -> String { photoPrefix + key(id) }
+    public static func name(photo id: EngineMessage.Id) -> String { photoPrefix + key(id) }
     public static func name(emoji fileId: Int64) -> String { emojiPrefix + String(fileId) }
 
-    private static func key(_ id: MessageId) -> String {
+    private static func key(_ id: EngineMessage.Id) -> String {
         "\(id.peerId.toInt64())_\(id.namespace)_\(id.id)"
     }
 
-    public static func messageId(_ name: String, prefix: String) -> MessageId? {
+    public static func messageId(_ name: String, prefix: String) -> EngineMessage.Id? {
         guard name.hasPrefix(prefix) else { return nil }
         let parts = name.dropFirst(prefix.count).split(separator: "_")
         guard parts.count == 3, let peer = Int64(parts[0]), let namespace = Int32(parts[1]), let id = Int32(parts[2]) else { return nil }
-        return MessageId(peerId: PeerId(peer), namespace: namespace, id: id)
+        return EngineMessage.Id(peerId: EnginePeer.Id(peer), namespace: namespace, id: id)
     }
 
     private static let queues: [Queue] = (0 ..< 3).map { Queue(name: "org.telegram.loom.media.\($0)", qos: .userInitiated) }
@@ -115,10 +114,10 @@ public enum LoomMessageImages {
         })
     }
 
-    public static func photo(postbox: Postbox, reference: ImageMediaReference, scale: CGFloat) -> Source {
+    public static func photo(engine: TelegramEngine, reference: ImageMediaReference, scale: CGFloat) -> Source {
         let image = reference.media
         let dimensions = largestImageRepresentation(image.representations)?.dimensions.size ?? .zero
-        let datas = chatMessagePhotoDatas(postbox: postbox, imageReference: reference, autoFetchFullSize: true)
+        let datas = chatMessagePhotoDatas(engine: engine, imageReference: reference, autoFetchFullSize: true)
         let signal = datas |> map { data in
             ImageDataTransformation(data: data, prepare: { arguments, data, completion in
                 var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
@@ -140,7 +139,7 @@ public enum LoomMessageImages {
         let file = reference.media
         let dimensions = file.dimensions?.size ?? largestImageRepresentation(file.previewRepresentations)?.dimensions.size ?? .zero
         if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
-            return sticker(postbox: account.postbox, reference: reference, scale: scale, fits: true)
+            return sticker(engine: TelegramEngine(account: account), reference: reference, scale: scale, fits: true)
         }
         if file.isVideo || file.isAnimated {
             return Source(signal: chatMessageVideo(account: account, fileReference: reference, scale: scale), dimensions: dimensions)
@@ -148,15 +147,15 @@ public enum LoomMessageImages {
         return Source(signal: chatMessageImageFile(account: account, fileReference: reference, scale: scale), dimensions: dimensions)
     }
 
-    public static func emoji(postbox: Postbox, file: TelegramMediaFile, scale: CGFloat) -> Source {
-        return sticker(postbox: postbox, reference: file.packFileReference, scale: scale, fits: true)
+    public static func emoji(engine: TelegramEngine, file: TelegramMediaFile, scale: CGFloat) -> Source {
+        return sticker(engine: engine, reference: file.packFileReference, scale: scale, fits: true)
     }
 
-    public static func staticSticker(postbox: Postbox, reference: FileMediaReference, scale: CGFloat) -> Source {
+    public static func staticSticker(engine: TelegramEngine, reference: FileMediaReference, scale: CGFloat) -> Source {
         let file = reference.media
         let raw = file.dimensions?.size
         let dimensions = (raw.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }) ?? NSMakeSize(512, 512)
-        let signal = chatMessageSticker(postbox: postbox, file: reference, small: false, scale: scale, fetched: true)
+        let signal = chatMessageSticker(engine: engine, file: reference, small: false, scale: scale, fetched: true)
         return Source(signal: signal, dimensions: dimensions, fitsBox: true)
     }
 
@@ -164,39 +163,39 @@ public enum LoomMessageImages {
 
     public static func stillSticker(account: Account, reference: FileMediaReference, scale: CGFloat, pixels: Int) -> Source {
         let side = CGFloat(min(max(pixels, stillStickerPixels.lowerBound), stillStickerPixels.upperBound)) / 2
-        return sticker(postbox: account.postbox, reference: reference, scale: scale, fits: true, frameSide: side)
+        return sticker(engine: TelegramEngine(account: account), reference: reference, scale: scale, fits: true, frameSide: side)
     }
 
-    private static func sticker(postbox: Postbox, reference: FileMediaReference, scale: CGFloat, fits: Bool, frameSide: CGFloat = 64) -> Source {
+    private static func sticker(engine: TelegramEngine, reference: FileMediaReference, scale: CGFloat, fits: Bool, frameSide: CGFloat = 64) -> Source {
         let file = reference.media
         let raw = file.dimensions?.size
         let dimensions = (raw.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }) ?? NSMakeSize(512, 512)
         let signal: Signal<ImageDataTransformation, NoError>
         if file.mimeType == "image/webp" || (!file.isAnimatedSticker && !file.isVideoSticker && !file.isWebm && file.mimeType != "application/x-tgsticker" && file.mimeType != "video/webm" && file.fileName != "webm-preview") {
-            signal = chatMessageSticker(postbox: postbox, file: reference, small: false, scale: scale, fetched: true)
+            signal = chatMessageSticker(engine: engine, file: reference, small: false, scale: scale, fetched: true)
         } else {
-            signal = chatMessageAnimatedSticker(postbox: postbox, file: reference, small: false, scale: scale, size: dimensions.aspectFitted(NSMakeSize(frameSide, frameSide)), fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
+            signal = chatMessageAnimatedSticker(engine: engine, file: reference, small: false, scale: scale, size: dimensions.aspectFitted(NSMakeSize(frameSide, frameSide)), fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
         }
         return Source(signal: signal, dimensions: dimensions, fitsBox: fits)
     }
 
-    private static func message(_ postbox: Postbox, _ name: String, prefix: String) -> Signal<Message?, NoError> {
+    private static func message(_ account: Account, _ name: String, prefix: String) -> Signal<EngineMessage?, NoError> {
         guard let id = messageId(name, prefix: prefix) else { return .single(nil) }
-        return postbox.transaction { $0.getMessage(id) }
+        return TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id))
     }
 
     public static func pipeline(account: Account, emoji: @escaping (Int64) -> Signal<TelegramMediaFile?, NoError>) -> LoomImagePipeline {
         let pipeline = LoomImagePipeline()
         register(pipeline, prefix: photoPrefix) { [weak account] name, scale in
             guard let account = account else { return .single(nil) }
-            return message(account.postbox, name, prefix: photoPrefix) |> map { message in
+            return message(account, name, prefix: photoPrefix) |> map { message in
                 guard let message = message else { return nil }
                 for media in message.media {
                     if let image = media as? TelegramMediaImage {
-                        return photo(postbox: account.postbox, reference: .message(message: MessageReference(message), media: image), scale: scale)
+                        return photo(engine: TelegramEngine(account: account), reference: .message(message: MessageReference(message._asMessage()), media: image), scale: scale)
                     }
                     if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let image = content.image {
-                        return photo(postbox: account.postbox, reference: .message(message: MessageReference(message), media: image), scale: scale)
+                        return photo(engine: TelegramEngine(account: account), reference: .message(message: MessageReference(message._asMessage()), media: image), scale: scale)
                     }
                 }
                 return nil
@@ -204,14 +203,14 @@ public enum LoomMessageImages {
         }
         register(pipeline, prefix: filePrefix) { [weak account] name, scale in
             guard let account = account else { return .single(nil) }
-            return message(account.postbox, name, prefix: filePrefix) |> map { message in
+            return message(account, name, prefix: filePrefix) |> map { message in
                 guard let message = message else { return nil }
                 for media in message.media {
                     if let file = media as? TelegramMediaFile {
-                        return LoomMessageImages.file(account: account, reference: .message(message: MessageReference(message), media: file), scale: scale)
+                        return LoomMessageImages.file(account: account, reference: .message(message: MessageReference(message._asMessage()), media: file), scale: scale)
                     }
                     if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let file = content.file {
-                        return LoomMessageImages.file(account: account, reference: .message(message: MessageReference(message), media: file), scale: scale)
+                        return LoomMessageImages.file(account: account, reference: .message(message: MessageReference(message._asMessage()), media: file), scale: scale)
                     }
                 }
                 return nil
@@ -220,7 +219,7 @@ public enum LoomMessageImages {
         register(pipeline, prefix: emojiPrefix) { [weak account] name, scale in
             guard let account = account, let fileId = Int64(name.dropFirst(emojiPrefix.count)) else { return .single(nil) }
             return emoji(fileId) |> take(1) |> map { file in
-                file.map { LoomMessageImages.emoji(postbox: account.postbox, file: $0, scale: scale) }
+                file.map { LoomMessageImages.emoji(engine: TelegramEngine(account: account), file: $0, scale: scale) }
             }
         }
         return pipeline

@@ -46,6 +46,7 @@ state premium = nil
 state premiumPack = ""
 state sending = false
 state deleting = false
+state lastSticker = nil
 state busy = ""
 state selectedPack = nil
 state selectedFile = nil
@@ -220,7 +221,7 @@ on packAction(action) {
     } else if action == "rename" {
         stickers.rename("renamedPack", pack.id, packTitle(pack))
     } else if action == "delete" {
-        emit("askDeletePack")
+        emit("askDeletePack", nil)
     } else if action == "remove" {
         stickers.remove(pack.kind, pack.id, true)
         emit("notice", "Removed", pack)
@@ -231,15 +232,18 @@ on packAction(action) {
     }
 }
 
-on askDeletePack() {
+on askDeletePack(fileId) {
+    lastSticker = fileId == nil ? nil : ["pack": packs[0].id, "file": fileId]
     ui.confirm("deletePackConfirmed", l10n("StickerPack.PreviewModalController.DeleteSetHeader"), l10n("StickerPack.PreviewModalController.DeleteSetInfo"), l10n("Message.Context.Delete"), true)
 }
 
 on deletePackConfirmed() {
-    if !deleting {
+    let pack = packs[0]
+    if lastSticker != nil && (pack.id != lastSticker.pack || count(pack.files) != 1 || pack.files[0].id != lastSticker.file) { return }
+    if !deleting && pack != nil && ownPack(pack) {
         deleting = true
         button = buttonFor()
-        stickers.deletePack("deletedPack", packs[0].id)
+        stickers.deletePack("deletedPack", pack.id)
     }
 }
 
@@ -312,8 +316,9 @@ on stickerAction(action) {
         stickers.editFile("editedFile", selectedPack.id, "replace", selectedFile.id)
     } else if action == "delete" && !deleting && busy == "" {
         let pack = packs[0]
+        if pack.id != selectedPack.id || !ownPack(pack) || !any(pack.files, file => file.id == selectedFile.id) { return }
         if count(pack.files) == 1 {
-            emit("askDeletePack")
+            emit("askDeletePack", selectedFile.id)
         } else {
             deleting = true
             stickers.deleteFile("deletedFile", pack.id, selectedFile.id)

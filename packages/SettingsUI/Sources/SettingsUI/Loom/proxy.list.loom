@@ -70,7 +70,7 @@ component ProxyRow(server, last) {
                     } else { DesktopRadio(selected: server.selected || server.active) }
                 }.frame(width: 22, height: 22).margin(trailing: 10)
                 VStack(spacing: 2, alignment: .leading) {
-                    RichLabel(spans: [["text": kind + " "], ["text": endpoint, "tone": "secondary"]], role: .headline).lineLimit(1)
+                    RichLabel(spans: [["text": kind + " "], ["text": endpoint, "tone": "secondary"]], role: .headline).id("endpoint:" + server.id)
                     HStack(spacing: 0) {
                         if phase == "checking" { BusyIndicator(variant: .standard, tone: .secondary).frame(width: 8, height: 8).margin(leading: 2, trailing: 6) }
                         Label(text: status, role: .primary, tone: proxyFailure(server) != "" ? "destructive" : (tone[phase] ?? "secondary")).lineLimit(proxyFailureLines(server)).id("reason:" + server.id)
@@ -108,9 +108,9 @@ component ProxyRow(server, last) {
             }.frame(width: 33)
             VStack(spacing: 0, alignment: .leading) {
                 if server.address != "" {
-                    Label(text: server.address, role: .headline).lineLimit(1).accessibility("", role: "none")
+                    Label(text: server.address, role: .headline).id("endpoint:" + server.id).accessibility("", role: "none")
                 } else {
-                    Label(text: "**" + server.host + "**:" + server.port, role: .secondary).markdown(["weight": "medium", "color": "text"]).lineLimit(1).accessibility("", role: "none")
+                    Label(text: "**" + server.host + "**:" + server.port, role: .secondary).markdown(["weight": "medium", "color": "text"]).id("endpoint:" + server.id).accessibility("", role: "none")
                 }
                 Spacer().frame(minHeight: 2)
                 Label(text: status, role: .secondary, tone: proxyFailure(server) != "" ? "destructive" : server.active && (server.network == "online" || server.network == "updating") ? "accent" : (!server.active && server.availability == "unavailable" ? "destructive" : "secondary")).lineLimit(proxyFailureLines(server)).id("reason:" + server.id).accessibility("", role: "none")

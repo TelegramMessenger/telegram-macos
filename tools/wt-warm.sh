@@ -62,6 +62,10 @@ checkout_loom() {
     [ "$(git -C "$wt/$path" rev-parse HEAD)" = "$pin" ]
 }
 
+shared_inputs() {
+  (cd "$APP" && ls -d core-xprojects/*/build submodules/*/SharedHeaders Resources/hls packages/WalletBackupCrypto packages/WalletEngine/*.xcframework packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift 2>/dev/null)
+}
+
 link_inputs() {
   local wt="$1" s p
   checkout_loom "$wt" || { echo "wt-warm: could not check out the Loom pin in $wt" >&2; return 1; }
@@ -69,7 +73,7 @@ link_inputs() {
     case "$s" in packages/Loom|tools/agent-harness) continue ;; esac
     if [ -d "${wt:?}/${s:?}" ] && [ ! -L "$wt/$s" ] && [ -z "$(ls -A "$wt/$s" 2>/dev/null)" ]; then rmdir "${wt:?}/${s:?}" && ln -s "$APP/$s" "$wt/$s"; fi
   done
-  for p in $(cd "$APP" && ls -d core-xprojects/*/build submodules/*/SharedHeaders Resources/hls packages/WalletBackupCrypto packages/WalletEngine/*.xcframework packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift 2>/dev/null); do
+  for p in $(shared_inputs); do
     [ -e "$wt/$p" ] || [ -L "$wt/$p" ] || { mkdir -p "$(dirname "$wt/$p")"; ln -s "$APP/$p" "$wt/$p"; }
   done
 }
@@ -149,7 +153,18 @@ cmd_release() {
   case "$slot" in "$(cd "$SLOTS" && pwd -P)"/*) ;; *) die "$wt does not point into $SLOTS" ;; esac
   local n; n="$(basename "$slot")"
   if [ "$force" != "--force" ]; then
-    [ -z "$(git -C "$slot" status --porcelain --untracked-files=no --ignore-submodules=all 2>/dev/null)" ] || die "$wt has uncommitted changes; land or stash them, or pass --force"
+    local pending p
+    local -a paths=(.)
+    pending=$(git -C "$slot" status --porcelain --untracked-files=no --ignore-submodules=all) || die "could not check $wt for uncommitted changes"
+    [ -z "$pending" ] || die "$wt has uncommitted changes; land or stash them, or pass --force"
+    # The next lease cleans untracked files. Only exempt its retained caches and links we recreate.
+    for p in $(shared_inputs); do
+      if [ -L "$slot/$p" ] && [ "$(readlink "$slot/$p")" = "$APP/$p" ]; then
+        paths+=(":(exclude,literal)$p")
+      fi
+    done
+    pending=$(git -C "$slot" ls-files --others --exclude-standard --exclude=.build --exclude=.tc -- "${paths[@]}") || die "could not check $wt for untracked files"
+    [ -z "$pending" ] || die "$wt has untracked files; add or stash them, or pass --force"
     git -C "$APP" fetch -q --no-recurse-submodules origin loom 2>/dev/null
     git -C "$slot" merge-base --is-ancestor HEAD origin/loom 2>/dev/null || die "$wt has commits that are not on origin/loom ($(git -C "$slot" log --oneline origin/loom..HEAD | wc -l | tr -d ' ')); push them first, or pass --force (they stay reachable through the reflog)"
   fi

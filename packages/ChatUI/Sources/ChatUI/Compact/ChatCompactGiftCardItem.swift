@@ -5,7 +5,6 @@ import ChatMessageContent
 import InlineText
 import InputTextView
 import LocalAnimations
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -25,7 +24,7 @@ class ChatCompactPillCardItem: ChatCompactServiceCardItem {
         max(1, min(450, rowWidth - 100))
     }
 
-    init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: EngineRawMessage,
          pillText: ChatTextSpans?, channelCommentButton: Bool?) {
         let width = Self.pillWidth(rowWidth: size.width)
         self.pillWidth = width
@@ -122,7 +121,7 @@ final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGiftSticke
         return data.source.uniqueGift == nil || data.uniqueAttributes != nil
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: EngineRawMessage,
                  data: ChatServicePayloads.GiftData, pillText: ChatTextSpans?, channelCommentButton: Bool?) {
         self.data = data
         let title: String

@@ -6,7 +6,6 @@ import InputDataUI
 import LoomUI
 import NewsUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -26,13 +25,13 @@ private let newsTracesChatBubbles = ProcessInfo.processInfo.environment["TG_NEWS
 
 private final class NewsChannelInteractions {
     private struct Key: Hashable {
-        let account: PeerId
-        let peer: PeerId
+        let account: EnginePeer.Id
+        let peer: EnginePeer.Id
     }
 
     private struct Entry {
         weak var interaction: ChatInteraction?
-        let peer: Peer?
+        let peer: EngineRawPeer?
     }
 
     private let lock = NSLock()
@@ -40,7 +39,7 @@ private final class NewsChannelInteractions {
     private var order: [Key] = []
     private let limit = 64
 
-    func interaction(for message: Message, context: any AccountContextProtocol) -> ChatInteraction {
+    func interaction(for message: EngineRawMessage, context: any AccountContextProtocol) -> ChatInteraction {
         let key = Key(account: context.peerId, peer: message.id.peerId)
         let peer = message.peers[message.id.peerId]
         lock.lock()
@@ -57,7 +56,7 @@ private final class NewsChannelInteractions {
         return interaction
     }
 
-    private func samePeer(_ lhs: Peer?, _ rhs: Peer?) -> Bool {
+    private func samePeer(_ lhs: EngineRawPeer?, _ rhs: EngineRawPeer?) -> Bool {
         guard let lhs, let rhs else { return lhs == nil && rhs == nil }
         return lhs.isEqual(rhs)
     }
@@ -65,7 +64,7 @@ private final class NewsChannelInteractions {
 
 private let newsChannelInteractions = NewsChannelInteractions()
 
-private func newsPostInteraction(_ message: Message, context: any AccountContextProtocol) -> ChatInteraction {
+private func newsPostInteraction(_ message: EngineRawMessage, context: any AccountContextProtocol) -> ChatInteraction {
     let interaction = ChatInteraction(chatLocation: .peer(message.id.peerId), context: context, isLogInteraction: true, disableSelectAbility: true)
     interaction.update(animated: false) { $0.updatingHeader { ($0.peer, $0.mainPeer) = (message.peers[message.id.peerId], message.peers[message.id.peerId]) } }
     interaction.vote = { id, options, _ in context.sayIfRefused(context.engine.messages.requestMessageSelectPollOption(messageId: id, opaqueIdentifiers: options)) }
@@ -86,8 +85,8 @@ private func newsPresentation(fontSize: CGFloat) -> TelegramPresentationTheme {
     return made
 }
 
-private func newsPostContent(_ message: Message, column: CGFloat, fontSize: CGFloat, context: any AccountContextProtocol,
-                             report: @escaping (MessageId, EngineFeedAction) -> Void, openPeer: @escaping (PeerId, MessageId?) -> Void) -> NewsNativePostContent? {
+private func newsPostContent(_ message: EngineRawMessage, column: CGFloat, fontSize: CGFloat, context: any AccountContextProtocol,
+                             report: @escaping (EngineMessage.Id, EngineFeedAction) -> Void, openPeer: @escaping (EnginePeer.Id, EngineMessage.Id?) -> Void) -> NewsNativePostContent? {
     guard !message.text.isEmpty || !message.media.isEmpty || message.attributes.contains(where: { $0 is RichTextMessageAttribute }) else { return nil }
     let presentationStarted = ProcessInfo.processInfo.systemUptime
     let presentation = newsPresentation(fontSize: fontSize)

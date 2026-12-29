@@ -825,3 +825,10 @@ test "a caption over the limit names the characters to remove" {
     handle("sendReady")
     expectCall("ui.info", args: ["Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters."], count: 1)
 }
+
+test "a chat where messages cost Stars isn't offered to send media later, a spoiler stays" {
+    set(session: [...session, "ready": true, "mode": "media", "totalCount": 1, "hasPeer": true, "isUserPeer": true, "historyOrThread": true, "sendMode": "normal", "canScheduleWhenOnline": true, "isNormalState": true,
+        "paidMessageStarsPerItem": 10, "spoilerAttachments": [["id": "photo", "spoiler": false]]])
+    expect(sendMenuItems(true) == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"], ["id": "spoiler", "title": "Send With Spoiler", "icon": "menu_send_spoiler"]])
+    expect(dialogSendItems() == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"]])
+}

@@ -1,6 +1,5 @@
 import Foundation
 import ChatHistoryModel
-import Postbox
 import TelegramCore
 import TelegramTheme
 import InputDataUI
@@ -14,7 +13,7 @@ struct ChatCompactAdPreview {
         CGSize(width: layout.size.width, height: layout.size.height + ChatHistoryMetrics.defaultContentInnerInset)
     }
 
-    static func content(_ message: Message, ad: AdMessageAttribute) -> TelegramMediaWebpageLoadedContent {
+    static func content(_ message: EngineRawMessage, ad: AdMessageAttribute) -> TelegramMediaWebpageLoadedContent {
         let siteName = ad.messageType == .recommended ? L.chatMessage.recommendedTitle : L.chatMessage.sponsoredTitle
         let image: TelegramMediaImage? = (message.media.first as? TelegramMediaImage).flatMap { image in
             guard let dimensions = largestImageRepresentation(image.representations)?.dimensions,
@@ -28,7 +27,7 @@ struct ChatCompactAdPreview {
                                                   image: image, file: file, story: nil, attributes: [], instantPage: nil)
     }
 
-    static func layout(_ message: Message, ad: AdMessageAttribute, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func layout(_ message: EngineRawMessage, ad: AdMessageAttribute, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                        isBubbled: Bool) -> WPLayout {
         let context = interaction.interactionContext
         let content = content(message, ad: ad)
@@ -62,7 +61,7 @@ struct ChatCompactAdPreview {
         return Self(ad: ad, layout: layout, width: width)
     }
 
-    func draw(message: Message, host: ChatLoomWebpageHost, isBubbled: Bool, scale: CGFloat, chrome: inout ChatLoomDrawnChrome) -> ChatLoomTextBubble? {
+    func draw(message: EngineRawMessage, host: ChatLoomWebpageHost, isBubbled: Bool, scale: CGFloat, chrome: inout ChatLoomDrawnChrome) -> ChatLoomTextBubble? {
         let frame = CGRect(origin: CGPoint(x: chrome.content.minX, y: chrome.content.minY + ChatHistoryMetrics.defaultContentInnerInset), size: layout.size)
         let base = chrome
         if !ChatLoomDrawnWebpage.add(layout, frame: frame, message: message, host: host, to: &chrome) {
@@ -76,7 +75,7 @@ struct ChatCompactAdPreview {
         return chrome.bubble(body: body)
     }
 
-    func activate(_ anchor: String, message: Message, interaction: ChatInteraction, morph: (() -> ModalMorphRegion?)?) -> Bool {
+    func activate(_ anchor: String, message: EngineRawMessage, interaction: ChatInteraction, morph: (() -> ModalMorphRegion?)?) -> Bool {
         switch anchor {
         case "webpage:whatThis", "webpage:adHide":
             return ChatLoomDrawnWebpage.activateAd(anchor, ad: ad, message: EngineMessage(message), interaction: interaction, morph: morph)

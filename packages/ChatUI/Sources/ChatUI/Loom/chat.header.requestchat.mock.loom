@@ -9,3 +9,9 @@ scenario "channel" {
     height(36)
     state(panel: ["requester": "ليلى", "chat": "Science 👩‍🔬", "isChannel": true, "timestamp": 1767225600, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
 }
+
+scenario "longGroup" {
+    width(356)
+    height(76)
+    state(panel: ["requester": "Maximiliana Konstantinopolskaya", "chat": "Neighbours of Riverside Gardens: repairs, parking, lost and found, announcements", "isChannel": false, "timestamp": 1767225600, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+}

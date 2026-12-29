@@ -14,6 +14,7 @@ requires account
 import calls
 import dates from "telegram:dates"
 import nameMark from "telegram:peerStatus"
+import people from "telegram:people"
 import scroll
 import account
 import ui
@@ -49,13 +50,32 @@ func conferenceEnded(c) = conference(c) && c.action.duration != nil
 
 func missed(c) = conference(c) ? c.action.isMissed : c.action.kind == "phone" && (c.action.discardReason == phoneMissed || c.action.discardReason == phoneBusy)
 
-func callPresentation(c) = [
-    ...c,
-    "conference": conference(c),
-    "missed": missed(c),
-    "outgoing": c.action.kind == "phone" ? c.incoming == false : c.firstIncoming == false,
-    "durationSeconds": c.firstPhoneDuration ?? 0,
-]
+func peerTitle(peer) {
+    let user = peer.user
+    if user == nil { return (peer.title ?? "") != "" ? peer.title : " " }
+    return people.noNames(user) || ((user.firstName ?? "") != "" && (user.lastName ?? "") != "")
+        ? people.longName(user) : people.shortName(user)
+}
+
+func callPresentation(c) {
+    let first = c.first ?? []
+    let last = c.last ?? []
+    let peer = c.peer ?? []
+    let title = peerTitle(peer)
+    let incoming = last.incoming ?? c.incoming
+    let firstIncoming = first.incoming ?? c.firstIncoming
+    return [
+        ...c,
+        "title": c.title ?? title,
+        "peerName": c.peerName ?? (peer.user == nil ? title : people.shortName(peer.user)),
+        "incoming": incoming,
+        "timestamp": last.timestamp ?? c.timestamp,
+        "conference": conference(c),
+        "missed": missed(c),
+        "outgoing": (c.action.kind == "phone" ? incoming : firstIncoming) == false,
+        "durationSeconds": first.duration ?? c.firstPhoneDuration ?? 0,
+    ]
+}
 
 func call(id) = first(data.calls, c => c.id == id)
 

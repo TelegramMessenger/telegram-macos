@@ -1,4 +1,3 @@
-import Colors
 import Foundation
 import HostedRows
 import InputDataUI
@@ -6,10 +5,8 @@ import InputView
 import LoomCore
 import PlatformServices
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramTheme
-import TelegramUtils
 import XCTest
 @testable import PeerInfoUI
 

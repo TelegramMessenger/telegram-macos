@@ -68,6 +68,7 @@ on change(name) {
 }
 
 on key(name, modifiers, repeated) {
+    if name == "return" && focusedField == "search" && page.pending == true { return }
     if name == "escape" && query != "" {
         query = ""
     } else {

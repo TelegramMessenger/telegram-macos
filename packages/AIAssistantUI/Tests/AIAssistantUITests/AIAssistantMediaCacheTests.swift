@@ -1,6 +1,6 @@
 import XCTest
+import AccountTestSupport
 import LocalAgent
-import Postbox
 import TelegramCore
 @testable import AIAssistantUI
 
@@ -17,59 +17,52 @@ final class AIAssistantMediaCacheTests: XCTestCase {
 
     override func tearDown() {
         LocalAgentPasscodeGate.shared.setLocked(wasLocked)
-        try? FileManager.default.removeItem(at: directory)
+        OfflineAccount.removeAccountDirectory(directory)
         super.tearDown()
     }
 
-    private func openedMediaBox() -> MediaBox {
-        let box = MediaBox(basePath: directory.appendingPathComponent("media").path, isMainProcess: true)
-        for storage in [box.storageBox, box.cacheStorageBox] {
-            let ready = expectation(description: "Temporary media index opened")
-            let opening = storage.get(ids: []).start(completed: { ready.fulfill() })
-            wait(for: [ready], timeout: 10)
-            opening.dispose()
-        }
-        return box
+    private func openedEngine() throws -> TelegramEngine {
+        TelegramEngine(account: try OfflineAccount.open(at: directory.appendingPathComponent("account").path).account)
     }
 
     func testCompletedAccountResourceCannotSupplyAnAssistantVoice() throws {
-        let box = openedMediaBox()
+        let engine = try openedEngine()
         let account = LocalFileMediaResource(fileId: 6504540529922901552)
         let accountAudio = Data("synthetic account audio".utf8)
-        box.storeResourceData(account.id, data: accountAudio, synchronous: true)
+        engine.resources.storeResourceData(id: EngineMediaResource.Id(account.id), data: accountAudio, synchronous: true)
         let voice = AIAssistantMediaCache.resource("voice-fixture.ogg")
         XCTAssertEqual(voice.id, AIAssistantMediaCache.resource("voice-fixture.ogg").id)
         XCTAssertNotEqual(voice.id, AIAssistantMediaCache.resource("voice-other.ogg").id)
         XCTAssertNotEqual(voice.id, account.id)
-        XCTAssertNil(box.completedResourceStoragePath(voice))
+        XCTAssertNil(engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(voice.id)))
         let speech = Data("synthetic assistant speech".utf8)
-        AIAssistantMediaCache.store(speech, resource: voice, mediaBox: box, authorized: { true })
-        XCTAssertEqual(MediaBoxContent.read(path: try XCTUnwrap(box.completedResourceStoragePath(account))), accountAudio)
-        XCTAssertEqual(MediaBoxContent.read(path: try XCTUnwrap(box.completedResourceStoragePath(voice))), speech)
+        AIAssistantMediaCache.store(speech, resource: voice, engine: engine, authorized: { true })
+        XCTAssertEqual(EngineMediaBoxContent.read(path: try XCTUnwrap(engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(account.id)))), accountAudio)
+        XCTAssertEqual(EngineMediaBoxContent.read(path: try XCTUnwrap(engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(voice.id)))), speech)
     }
 
     func testCopiesLeftByAnEarlierRunAreRemovedAtStart() throws {
-        let box = openedMediaBox()
+        let engine = try openedEngine()
         let history = directory.appendingPathComponent("ai-assistant/chat")
         try FileManager.default.createDirectory(at: history, withIntermediateDirectories: true)
         for name in ["voice-fixture.ogg", "file-fixture.png"] {
             try Data("encrypted".utf8).write(to: history.appendingPathComponent(name))
         }
         let account = LocalFileMediaResource(fileId: 6504540529922901552)
-        box.storeResourceData(account.id, data: Data("account".utf8), synchronous: true)
+        engine.resources.storeResourceData(id: EngineMediaResource.Id(account.id), data: Data("account".utf8), synchronous: true)
         let leftovers = ["voice-fixture.ogg", "attachment:file-fixture.png", "thumbnail:file-fixture.png"].map(AIAssistantMediaCache.resource)
         for resource in leftovers {
-            AIAssistantMediaCache.store(Data("plaintext".utf8), resource: resource, mediaBox: box, authorized: { true })
-            XCTAssertNotNil(box.completedResourceStoragePath(resource))
+            AIAssistantMediaCache.store(Data("plaintext".utf8), resource: resource, engine: engine, authorized: { true })
+            XCTAssertNotNil(engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(resource.id)))
         }
-        AIAssistantMediaCache.removeLeftoverCopies(directory: directory.appendingPathComponent("ai-assistant"), mediaBox: box)
+        AIAssistantMediaCache.removeLeftoverCopies(directory: directory.appendingPathComponent("ai-assistant"), engine: engine)
         let deadline = Date().addingTimeInterval(10)
-        while leftovers.contains(where: { box.completedResourceStoragePath($0) != nil }), Date() < deadline {
+        while leftovers.contains(where: { engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id($0.id)) != nil }), Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
         for resource in leftovers {
-            XCTAssertNil(box.completedResourceStoragePath(resource))
+            XCTAssertNil(engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(resource.id)))
         }
-        XCTAssertNotNil(box.completedResourceStoragePath(account))
+        XCTAssertNotNil(engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(account.id)))
     }
 }

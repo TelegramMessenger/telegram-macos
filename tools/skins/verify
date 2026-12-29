@@ -199,8 +199,8 @@ def environment(skin, screen):
     return env
 
 
-def run(command, env=None):
-    result = subprocess.run([str(part) for part in command], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+def run(command, env=None, *, stderr=subprocess.STDOUT):
+    result = subprocess.run([str(part) for part in command], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=stderr, encoding="utf-8", errors="replace")
     return result.returncode, result.stdout
 
 
@@ -752,9 +752,11 @@ def main():
             sys.exit("LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)")
         os.environ["LOOM_DESKTOP_BIN"] = str(runner)
     if not os.environ.get("LOOM_BIN"):
-        code, output = run(packer["loom_command"]("--print-bin-path"), environment("builtin", ""))
+        code, output = run(packer["loom_command"]("--print-bin-path"), environment("builtin", ""), stderr=None)
+        if code:
+            sys.exit(f"The Loom launcher exited with status {code}.\n{output.strip()}".rstrip())
         binary = shutil.which(output.strip())
-        if code or not binary:
+        if not binary:
             sys.exit(output.strip() or "Cannot find the Loom compiler")
         os.environ["LOOM_BIN"] = binary
     failed = False

@@ -68,7 +68,8 @@ on clearDraftsConfirmed() {
         busy = ""
     }
 }
-on pickTimeout() { ui.menu("accountTimeoutPicked", [months(1, 2592000), months(3, 7776000), months(6, 15552000), months(12, 31536000), months(18, 47347200), months(24, 63072000)]) }
+func timeoutMenu() = [months(1, 2592000), months(3, 7776000), months(6, 15552000), months(12, 31536000), months(18, 47347200), months(24, 63072000)]
+on pickTimeout() { ui.menu("accountTimeoutPicked", timeoutMenu()) }
 on accountTimeoutPicked(seconds) { account.setAccountTimeout(seconds) }
 
 state groupedSecurity = accountInfoLayout == 1
@@ -149,7 +150,8 @@ func privacyText(raw) {
 func messagesText(setting) = setting.mode == "everyone" ? l10n("PrivacySettings.Messages.All")
     : groupedSecurity ? (setting.mode == "contacts" ? l10n("PrivacySettings.Desktop.ContactsPremium") : l10n("PrivacySettings.Desktop.Paid"))
     : setting.mode == "contacts" ? l10n("PrivacySettings.Messages.MyContacts") : amounts.starsLabel(setting.price)
-func months(n, seconds) = ["title": monthText(n), "id": seconds]
+func accountTimeout() = data.accountTimeout ?? data.privacy.accountRemovalTimeout
+func months(n, seconds) = ["title": monthText(n), "id": seconds, "checked": seconds == accountTimeout()]
 func shimmerWidth(id) = ["phoneNumber": 74, "presence": 68, "groupInvitations": 64, "voiceCalls": 70, "profilePhoto": 62, "bio": 56, "gifts": 66, "birthday": 72, "savedMusic": 60, "forwards": 68, "voiceMessages": 64][id] ?? 72
 
 func archiveOn() = archiveState.automaticallyArchiveAndMuteNonContacts ?? false
@@ -232,7 +234,7 @@ component PrivacyRow(id, title, value, loading, shimmerWidth, height) {
             RowTitle(text: title)
             Spacer()
             RowTrailing(pending: contains(sending, id)) {
-                if loading { ValueShimmer(width: shimmerWidth) } else { RowValue(text: value).lineLimit(1).padding(leading: 16) }
+                if loading { ValueShimmer(width: shimmerWidth) } else { RowValue(text: value).textAlign(.trailing).padding(leading: 16, top: 3, bottom: 3).id(id + ".value") }
                 RowNext()
             }
         }
@@ -372,7 +374,7 @@ PrivacyPage(sections: [
             }
         } else if groupedSecurity {
             let ready = data.loaded && data.privacy != nil
-            ValueRow(id: "accountTimeout", title: l10n("PrivacySettings.Desktop.Timeout"), value: ready ? accountDuration(data.accountTimeout ?? data.privacy.accountRemovalTimeout) : "", loading: privacyLoading())
+            ValueRow(id: "accountTimeout", title: l10n("PrivacySettings.Desktop.Timeout"), value: ready ? accountDuration(accountTimeout()) : "", loading: privacyLoading())
         } else if !data.loaded || data.privacy == nil {
             Row(id: "accountTimeout", enabled: false) {
                 RowTitle(text: l10n("PrivacySettings.DeleteAccount"))
@@ -380,7 +382,7 @@ PrivacyPage(sections: [
                 if !privacyUnavailable() { ShimmerBlock(radius: 6).frame(width: 64, height: 13) }
             }
         } else {
-            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: accountDuration(data.accountTimeout ?? data.privacy.accountRemovalTimeout), id: "accountTimeout", arrow: false, pending: contains(sending, "accountTimeout")).onTap {
+            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: accountDuration(accountTimeout()), id: "accountTimeout", arrow: false, pending: contains(sending, "accountTimeout")).onTap {
                 emit("pickTimeout")
             }
         }

@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import InlineStickers
@@ -7,7 +6,7 @@ import TelegramCore
 final class PremiumStatusPeerObservationTests: XCTestCase {
     private func makeUser(id: Int64, firstName: String) -> TelegramUser {
         TelegramUser(
-            id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)),
+            id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)),
             accessHash: nil,
             firstName: firstName,
             lastName: nil,
@@ -32,12 +31,12 @@ final class PremiumStatusPeerObservationTests: XCTestCase {
     func testPeerMutationForSamePeerIdReusesExistingSubscription() {
         let owner = NSObject()
         let observation = PremiumStatusPeerObservation()
-        let pipe = ValuePipe<Peer>()
+        let pipe = ValuePipe<EngineRawPeer>()
         var subscriptions = 0
         var disposed = 0
         var receivedFromLatest: [String] = []
 
-        let observe: () -> Signal<Peer, NoError> = {
+        let observe: () -> Signal<EngineRawPeer, NoError> = {
             subscriptions += 1
             return pipe.signal() |> afterDisposed { disposed += 1 }
         }

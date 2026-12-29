@@ -3,7 +3,6 @@ import Foundation
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
-import Postbox
 import TelegramContext
 import TelegramCore
 
@@ -15,7 +14,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    public static func topicSnapshot(_ items: [EngineChatList.Item], peer: Peer?, monochrome: Bool, title: (Peer) -> String, pin: (EngineChatList.Item) -> UInt16?,
+    public static func topicSnapshot(_ items: [EngineChatList.Item], peer: EngineRawPeer?, monochrome: Bool, title: (EngineRawPeer) -> String, pin: (EngineChatList.Item) -> UInt16?,
                                      media: (EngineChatList.Item, Int64) -> String?) -> LoomRecord {
         let flags = (peer as? TelegramUser)?.botInfo?.flags
         let rows = items.enumerated().map { index, item in
@@ -26,29 +25,29 @@ extension LoomAppDataAccountBackend {
                                      muted: item.isMuted, unreadCount: Int(item.readCounters?.count ?? 0), monochrome: monochrome)
         }
         return LoomAppData.topicSnapshot(ready: true, items: rows, hasForum: flags?.contains(.hasForum) == true,
-            forumManagedByUser: flags?.contains(.forumManagedByUser) == true, sidebar: flags?.contains(.displayForumAsSidebar) == true, newTopicId: Message.newTopicThreadId)
+            forumManagedByUser: flags?.contains(.forumManagedByUser) == true, sidebar: flags?.contains(.displayForumAsSidebar) == true, newTopicId: EngineRawMessage.newTopicThreadId)
     }
 
-    public static func ban(_ participant: ChannelParticipant?, visible: (PeerId) -> Bool) -> Value {
+    public static func ban(_ participant: ChannelParticipant?, visible: (EnginePeer.Id) -> Bool) -> Value {
         guard case let .member(_, _, _, info?, _, _) = participant else { return .null }
         return .record(["flags": .integer(info.rights.flags.rawValue), "until": .integer(info.rights.untilDate),
                         "by": visible(info.restrictedBy) ? .peerKey(info.restrictedBy) : .null, "at": .integer(info.timestamp)])
     }
 }
 
-public extension PeerId { var avatarName: String { "peer:\(toInt64())" } }
+public extension EnginePeer.Id { var avatarName: String { "peer:\(toInt64())" } }
 public extension TelegramMediaFile { var stickerName: String { "sticker:\(fileId.id)" } }
 
 public struct LoomAppDataRecords {
-    let accountPeerId: PeerId
-    var entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }
-    public init(accountPeerId: PeerId, entityRecords: @escaping ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }) {
+    let accountPeerId: EnginePeer.Id
+    var entityRecords: ([MessageTextEntity], [EngineMedia.Id: EngineRawMedia]) -> Value = { _, _ in .list([]) }
+    public init(accountPeerId: EnginePeer.Id, entityRecords: @escaping ([MessageTextEntity], [EngineMedia.Id: EngineRawMedia]) -> Value = { _, _ in .list([]) }) {
         (self.accountPeerId, self.entityRecords) = (accountPeerId, entityRecords)
     }
-    static func peerId(_ value: Value) -> PeerId? { peerId(value.text) }
-    static func peerId(_ value: String) -> PeerId? {
+    static func peerId(_ value: Value) -> EnginePeer.Id? { peerId(value.text) }
+    static func peerId(_ value: String) -> EnginePeer.Id? {
         guard let packed = Int64(value), (0..<(1 << 59)).contains(packed) else { return nil }
-        return PeerId(packed)
+        return EnginePeer.Id(packed)
     }
     static func stickerPack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, files: inout [TelegramMediaFile]) -> Value {
         var thumbnailName = ""
@@ -70,8 +69,6 @@ public struct LoomAppDataRecords {
         return .record(LoomRecord(fields))
     }
 
-    func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: peer.id.avatarName, fields: fields) }
-    static func name(_ peer: EnginePeer?) -> Value { peer.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
     public func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, contact: Bool = false, enrich: (inout LoomRecord) -> Void = { _ in }) -> Value {
         var kind = "user", firstName = "", lastName = "", title = "", phone = "", isUser = false, deleted = false, directMessages = false, paidMessageStars: Value = .null
         var monoforumId: Value = .null
@@ -105,7 +102,7 @@ public struct LoomAppDataRecords {
         }
         return .record(fields)
     }
-    func banned(_ page: LoomAppDataAccountHooks.MemberPage, limit: Int, visible: (PeerId) -> Bool) -> Value {
+    func banned(_ page: LoomAppDataAccountHooks.MemberPage, limit: Int, visible: (EnginePeer.Id) -> Bool) -> Value {
         .record(["loading": .bool(page.loading), "more": .bool(limit < LoomAppData.maxPeerList && (page.more || page.participants.count > limit)),
             "members": .list(page.participants.prefix(limit).compactMap { item in
                 guard visible(item.peer.id) else { return nil }
@@ -169,7 +166,7 @@ public struct LoomAppDataRecords {
         guard case let .known(value)? = (cachedData as? CachedUserData)?.autoremoveTimeout ?? (cachedData as? CachedGroupData)?.autoremoveTimeout ?? (cachedData as? CachedChannelData)?.autoremoveTimeout else { return nil }
         return value?.peerValue
     }
-    static func chatRules(_ peer: EnginePeer?, cachedData: EngineCachedPeerData?, limits: EngineConfiguration.Limits, accountPeerId: PeerId) -> [String: Value] {
+    static func chatRules(_ peer: EnginePeer?, cachedData: EngineCachedPeerData?, limits: EngineConfiguration.Limits, accountPeerId: EnginePeer.Id) -> [String: Value] {
         var canSetAutoremove = false, canClearHistory = false, canClearForEveryone = false
         switch peer {
         case .secretChat: (canSetAutoremove, canClearHistory) = (true, true)
@@ -184,10 +181,9 @@ public struct LoomAppDataRecords {
         return [ "autoremoveTimeout": timer(cachedData).map { .integer($0) } ?? .null, "canSetAutoremove": .bool(canSetAutoremove), "canClearHistory": .bool(canClearHistory),
             "canClearForEveryone": .bool(canClearForEveryone)]
     }
-    func chat(_ data: ChatListEntry.MessageEntryData, peer: EnginePeer) -> Value {
-        let counters = data.readState.map { EnginePeerReadCounters(state: $0) }, top = data.messages.first
-        return [ "id": .peerKey(peer.id), "peer": self.peer(peer, presence: nil), "pinned": .bool(data.index.pinningIndex != nil), "unread": .int(Int(counters?.count ?? 0)),
-            "markedUnread": .bool(counters?.markedUnread ?? false), "muted": .bool(data.isRemovedFromTotalUnreadCount),
+    func chat(peer: EnginePeer, pinned: Bool, counters: EnginePeerReadCounters?, muted: Bool, top: EngineRawMessage?) -> Value {
+        [ "id": .peerKey(peer.id), "peer": self.peer(peer, presence: nil), "pinned": .bool(pinned), "unread": .int(Int(counters?.count ?? 0)),
+            "markedUnread": .bool(counters?.markedUnread ?? false), "muted": .bool(muted),
             "date": .int(Int(top?.timestamp ?? 0)), "text": .string(top.map { String($0.text.prefix(512)) } ?? "")]
     }
     func message(_ engineMessage: EngineMessage) -> Value {
@@ -206,11 +202,11 @@ public struct LoomAppDataRecords {
             "location": (message.media.first as? TelegramMediaMap).map { .record(["latitude": .double($0.latitude), "longitude": .double($0.longitude)]) } ?? .null,
             "replyTo": .int(replyTo), "forwarded": .bool(message.forwardInfo != nil), "views": views]
     }
-    private func factCheck(_ message: Message) -> Value {
+    private func factCheck(_ message: EngineRawMessage) -> Value {
         guard case let .Loaded(text, entities, _)? = message.factCheckAttribute?.content else { return .null }
         return ["text": .string(text), "entities": entityRecords(entities, message.associatedMedia)]
     }
-    static func mediaKind(_ media: [Media]) -> String {
+    static func mediaKind(_ media: [EngineRawMedia]) -> String {
         for item in media {
             switch item {
             case is TelegramMediaImage: return "photo"
@@ -231,7 +227,7 @@ public struct LoomAppDataRecords {
         }
         return ""
     }
-    func folder(_ filter: ChatListFilter, isVisible: (PeerId) -> Bool) -> Value? {
+    func folder(_ filter: ChatListFilter, isVisible: (EnginePeer.Id) -> Bool) -> Value? {
         guard case let .filter(id, title, emoticon, data) = filter else { return nil }
         return [ "id": .int(Int(id)), "title": .string(title.text), "emoticon": .string(emoticon ?? ""),
             "chats": .int(data.includePeers.peers.filter(isVisible).count), "shared": .bool(data.isShared)]
@@ -273,16 +269,16 @@ public struct LoomAppDataRecords {
 }
 
 enum LoomChatPosition {
-    static func token(_ index: ChatListIndex, folder: Int32) -> String {
+    static func token(_ index: EngineChatListIndex, folder: Int32) -> String {
         let message = index.messageIndex
         return "\(folder):\(index.pinningIndex.map(Int.init) ?? -1):\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id):\(message.timestamp)"
     }
-    static func index(_ token: String, folder: Int32) -> ChatListIndex? {
+    static func index(_ token: String, folder: Int32) -> EngineChatListIndex? {
         let fields = token.split(separator: ":", omittingEmptySubsequences: false)
         guard fields.count == 6, Int32(fields[0]) == folder, let pin = Int(fields[1]), (-1...Int(UInt16.max)).contains(pin),
               let peer = Int64(fields[2]), (0..<(1 << 59)).contains(peer), let namespace = Int32(fields[3]), (0...127).contains(namespace),
               let id = Int32(fields[4]), let timestamp = Int32(fields[5]), timestamp >= 0 else { return nil }
-        let message = MessageId(peerId: PeerId(peer), namespace: namespace, id: id)
-        return ChatListIndex(pinningIndex: UInt16(exactly: pin), messageIndex: MessageIndex(id: message, timestamp: timestamp))
+        let message = EngineMessage.Id(peerId: EnginePeer.Id(peer), namespace: namespace, id: id)
+        return EngineChatListIndex(pinningIndex: UInt16(exactly: pin), messageIndex: EngineMessage.Index(id: message, timestamp: timestamp))
     }
 }

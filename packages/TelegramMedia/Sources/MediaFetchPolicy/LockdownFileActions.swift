@@ -4,7 +4,6 @@ import Foundation
 import InputDataUI
 import LockdownDialogs
 import LockdownMode
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -68,8 +67,8 @@ public func confirmLockdownFileExport(_ file: TelegramMediaFile, for window: Pla
 public func lockdownFileTemporaryCopy(_ file: TelegramMediaFile, path: String, fileName: String) -> String? {
     let name = PlatformDownloadName(fileName, fallbackExtension: nil)
     guard lockdownFileRule(file, scope: .extended) != .never,
-          let copy = MediaBoxContent.temporaryCopy(path: path, fileName: name?.fileName ?? fileName)
-            ?? name.flatMap({ MediaBoxContent.temporaryCopy(path: path, fileName: $0.neutral.fileName) }) else { return nil }
+          let copy = EngineMediaBoxContent.temporaryCopy(path: path, fileName: name?.fileName ?? fileName)
+            ?? name.flatMap({ EngineMediaBoxContent.temporaryCopy(path: path, fileName: $0.neutral.fileName) }) else { return nil }
     let unannounced = isRiskyFileExtension(copy.pathWithSingleSlashes.pathExtension.lowercased()) && !needsPreviewWarning(file)
     return unannounced && LockdownMode.effectiveRule(for: .riskyFiles, scope: .extended) != .allow ? nil : copy
 }

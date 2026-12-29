@@ -100,4 +100,6 @@ python3 -B tools/engine/stage.py <folder>
 
 `--save` compares with the unpatched copy in `<folder>/cache/base`, so stage once before editing. It leaves the parts of the patch that still give the staged files as they are. Edit the shims, `native` and `Package.swift` here, not in the folder.
 
+If another folder has saved changes to `engine.patch` or your folder predates `cache/patch.stamp`, `--save` refuses to overwrite the patch. Copy your edits outside the staged folder before staging again. Reapply them to the updated sources, then run `--save`. Only one folder can save to the same patch at a time.
+
 Tests of the scripts: `python3 -B -m unittest discover -s tools/engine -p 'test_*.py'`.

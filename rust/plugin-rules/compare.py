@@ -36,6 +36,7 @@ enum LoomAssetArchivePayload { static let maximumSourceBytes = 131072, maximumIn
 struct ModelPreviewLimits { static let plugin = ModelPreviewLimits(); let maxAnimationClips = 64 }
 enum LoomSandboxEffects {
 """ + effects[effects.index("public static let particleSymbols"):effects.index("static var particleMaximums")] + "}\n"
+source += part("Links", "package enum LoomPluginLinks", "    package static func validatedExternalURL") + "}\n"
 source += part("Payments", "public struct LoomPluginInvoice", "public struct LoomPluginPaymentRequest")
 source += part("Payments", "public enum LoomPluginPaymentRefusal", "package static func check(") + "}\n"
 source += part("Context", "extension String", "public enum LoomPluginContext")
@@ -126,7 +127,8 @@ with tempfile.TemporaryDirectory() as tmp:
         cases = ["|".join(map(str, case(i))) for i in range(400 if "--sample" in sys.argv else 200000)]
         data = "\n".join(cases)+"\n"
         expected, actual = [run(p, data=data) for p in programs]
-        assert len(expected) == len(actual) == len(cases)
+        if len(expected) != len(cases) or len(actual) != len(cases):
+            sys.exit(f"expected {len(cases)} replies each, got Swift {len(expected)} and Rust {len(actual)}")
         differences = [(line, a, b) for line, a, b in zip(cases, expected, actual) if a != b]
         print(len(cases), "cases,", len(differences), "differences", differences[:3])
         if differences:
