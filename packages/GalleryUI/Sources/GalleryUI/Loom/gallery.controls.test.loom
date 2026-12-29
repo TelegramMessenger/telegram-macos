@@ -236,6 +236,35 @@ test "a partial update keeps the facts it does not name" {
     expect(!canShare() && canZoomIn())
 }
 
+test "the viewer heading counts the photos of the chat that are not loaded yet" {
+    set(data: [...data, "entry": ["kind": "message", "media": ["kind": "image"]]])
+    set(strip: ["items": [], "index": 25, "total": 26, "ends": [["skipped": 0, "index": 374, "count": 400, "newer": false], nil]])
+    expect(author().heading == "400 of 400")
+    set(strip: ["items": [], "index": 25, "total": 26, "ends": [nil, ["skipped": 0, "index": 25, "count": 400, "newer": true]]])
+    expect(author().heading == "26 of 400")
+    set(strip: ["items": [], "index": 0, "total": 10, "ends": [["skipped": 0, "index": 389, "count": 400, "newer": true], ["skipped": 0, "index": 380, "count": 400, "newer": false]]])
+    expect(author().heading == "11 of 400")
+    set(strip: ["items": [], "index": 26, "total": 27, "ends": [["skipped": 1, "index": 374, "count": 400, "newer": false], ["skipped": 1, "index": 399, "count": 400, "newer": true]]])
+    expect(author().heading == "400 of 400")
+}
+
+test "a history without known positions keeps counting what is loaded" {
+    set(data: [...data, "entry": ["kind": "message", "media": ["kind": "image"]]])
+    set(strip: ["items": [], "index": 1, "total": 4, "ends": [nil, nil]])
+    expect(author().heading == "2 of 4")
+    set(strip: ["items": [], "index": 1, "total": 4])
+    expect(author().heading == "2 of 4")
+    set(strip: ["items": [], "index": 4, "total": 4, "ends": [["skipped": 0, "index": 9, "count": 20, "newer": false], nil]])
+    expect(place() == ["index": 4, "total": 4])
+}
+
+test "the thumbnails of an album are named by the same count as the heading" {
+    set(strip: ["items": [["id": "a"], ["id": "b"], ["id": "c"]], "selectedKey": "b", "index": 24, "total": 26, "ends": [["skipped": 0, "index": 374, "count": 400, "newer": false], nil]])
+    expect(place().index == 398 && thumbPlace() == ["index": 397, "total": 400])
+    set(strip: ["items": [["id": "a"], ["id": "b"], ["id": "c"]], "selectedKey": nil, "index": 24, "total": 26])
+    expect(thumbPlace() == ["index": 0, "total": 3])
+}
+
 test "the viewer heading counts the entire gallery and preserves file names" {
     expect(mediaTitle(["kind": "message", "media": ["kind": "image"]], 1, 4) == "2 of 4")
     expect(mediaTitle(["kind": "media", "media": ["kind": "file", "fileName": "map.pdf"]], 2, 6) == "map.pdf · 3 of 6")

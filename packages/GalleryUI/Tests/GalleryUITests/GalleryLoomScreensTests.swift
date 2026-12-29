@@ -71,10 +71,11 @@ final class GalleryLoomScreensTests: XCTestCase {
         thumbs.onUpdate = { value in XCTAssertTrue(runtime.handle("stripChanged", [value])) }
         for revision in 1...3 {
             let animated = revision == 2
+            thumbs.ends = [.null]
             thumbs.layoutItems(with: [], selectedIndex: revision, animated: animated)
             _ = runtime.flush()
             XCTAssertEqual(runtime.value(of: "strip"), .record([
-                "index": .int(revision), "total": .int(0), "items": .list([]), "selectedKey": .null, "revision": .int(revision), "animated": .bool(animated),
+                "index": .int(revision), "total": .int(0), "ends": .list([.null]), "items": .list([]), "selectedKey": .null, "revision": .int(revision), "animated": .bool(animated),
             ]))
         }
     }
