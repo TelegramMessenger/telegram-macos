@@ -47,3 +47,64 @@ test "The whole range waits for the pointer to come back from past the end" {
     handle("timelinePointer", args: [["phase": "drag", "x": 150]])
     expect(abs(state("rangeStart") - 0.1) < 0.001 && abs(state("rangeEnd") - 0.7) < 0.001)
 }
+
+test "Cancel closes a video that was not changed without a question" {
+    set(rangeStart: 0, rangeEnd: nil)
+    handle("appear")
+    tap("cancel")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "Cancel asks before a drawn crop is dropped" {
+    set(rangeStart: 0, rangeEnd: nil)
+    handle("appear")
+    handle("cropPointer", args: [["phase": "down", "x": 300, "y": 100]])
+    handle("cropPointer", args: [["phase": "drag", "x": 340, "y": 100]])
+    handle("cropPointer", args: [["phase": "up", "x": 340, "y": 100]])
+    expect(selection().x == defaultCrop().x + 40)
+    tap("cancel")
+    expectCall("ui.confirm", args: ["discard", nil, "Are you sure you want to discard all changes?", "Discard"], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(selection().x == defaultCrop().x + 40)
+    handle("discard")
+    expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "Cancel asks before a cut is dropped" {
+    set(rangeStart: 0, rangeEnd: nil)
+    handle("appear")
+    handle("timelinePointer", args: [["phase": "down", "x": 305]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 245]])
+    handle("timelinePointer", args: [["phase": "up", "x": 245]])
+    tap("cancel")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "Cancel asks before a chosen cover is dropped" {
+    set(rangeStart: 0, rangeEnd: nil)
+    handle("appear")
+    handle("timelinePointer", args: [["phase": "down", "x": 150]])
+    handle("timelinePointer", args: [["phase": "up", "x": 150]])
+    expect(still != nil)
+    tap("cancel")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "Cancel closes without a question after the crop and the cut were put back" {
+    set(rangeStart: 0, rangeEnd: nil)
+    handle("appear")
+    handle("cropPointer", args: [["phase": "down", "x": 300, "y": 100]])
+    handle("cropPointer", args: [["phase": "drag", "x": 340, "y": 100]])
+    handle("cropPointer", args: [["phase": "up", "x": 340, "y": 100]])
+    handle("cropPointer", args: [["phase": "double", "x": 300, "y": 100]])
+    handle("timelinePointer", args: [["phase": "down", "x": 305]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 245]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 305]])
+    handle("timelinePointer", args: [["phase": "up", "x": 305]])
+    tap("cancel")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", args: [nil], count: 1)
+}
