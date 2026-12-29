@@ -19,9 +19,7 @@ func chatTranslationSettingsMenu(chatInteraction: ChatInteraction, translate: Ch
 }
 
 private func translationItems(_ interaction: ChatInteraction, _ translate: ChatPresentationInterfaceState.TranslateState, header: Bool) -> [ContextMenuItem] {
-    let languages: [Value] = Translate.codes.map { (name: _NSLocalizedString($0.localizationKey), codes: $0.code) }
-        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        .map { .record(["name": .string($0.name), "codes": .list($0.codes.map(Value.string))]) }
+    let languages: [Value] = Translate.codes.map { .record(["localizationKey": .string($0.localizationKey), "codes": .list($0.code.map(Value.string))]) }
     let data: Value = .record([
         "header": .bool(header), "allowed": .bool(translate.canTranslate),
         "restricted": .bool(interaction.presentation.peer?.restrictionText(interaction.presentation.contentSettings) != nil),
