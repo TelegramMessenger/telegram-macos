@@ -1,7 +1,6 @@
 import Foundation
 import Colors
 import Strings
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import ColorPalette
@@ -264,7 +263,7 @@ final class TelegramMediaImageRepresentationNativeCodable : Codable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         let data = try container.decode(Data.self, forKey: "data")
-        let postboxDecoder = PostboxDecoder(buffer: MemoryBuffer(data: data))
+        let postboxDecoder = EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: data))
         guard let object = postboxDecoder.decodeRootObject() as? TelegramMediaImageRepresentation else {
             throw TelegramMediaImageReferenceDecodingError.generic
         }
@@ -272,7 +271,7 @@ final class TelegramMediaImageRepresentationNativeCodable : Codable {
     }
     
     func encode(to encoder: Encoder) throws {
-        let postboxEncoder = PostboxEncoder()
+        let postboxEncoder = EnginePostboxEncoder()
         postboxEncoder.encodeRootObject(self.value)
         
         var container = encoder.container(keyedBy: StringCodingKey.self)
@@ -723,7 +722,7 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
 
     public func applyingSkin(_ id: String?, dark: Bool? = nil) -> Self {
         guard let id else {
-            guard let skin, var original = PreferencesEntry(data: skin.previous).get(Self.self) else { return self }
+            guard let skin, var original = EnginePreferencesEntry(data: skin.previous).get(Self.self) else { return self }
             original.bubbled = bubbled
             original.fontFamily = fontFamily
             original.fontSize = fontSize
@@ -731,7 +730,7 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
             return original
         }
         guard skin?.id != id || dark != nil else { return self }
-        guard let previous = skin?.previous ?? PreferencesEntry(self)?.data else { return self }
+        guard let previous = skin?.previous ?? EnginePreferencesEntry(self)?.data else { return self }
         return updating {
             if skin?.id != id { $0.skin = Skin(id: id, selected: true, previous: previous) }
             $0.skin?.selected = true
@@ -867,14 +866,14 @@ extension ThemePaletteSettings {
             wallpaperFile(wallpaper.wallpaper) == wallpaperFile(other.wallpaper.wallpaper)
     }
 
-    static func updatedEntry(_ entry: PreferencesEntry?, nightTheme: inout DefaultTheme?, _ transform: (Self) -> Self) -> PreferencesEntry? {
+    static func updatedEntry(_ entry: EnginePreferencesEntry?, nightTheme: inout DefaultTheme?, _ transform: (Self) -> Self) -> EnginePreferencesEntry? {
         let current = entry?.get(Self.self) ?? .defaultTheme
         let updated = transform(current)
         guard !current.matchesForStorage(updated) else { return entry }
         if current.defaultDark.isMonochrome != updated.defaultDark.isMonochrome {
             nightTheme = DefaultTheme(local: updated.defaultDark.isMonochrome ? .monochromeDark : .nightAccent, cloud: nil)
         }
-        return PreferencesEntry(updated)
+        return EnginePreferencesEntry(updated)
     }
 }
 
@@ -893,7 +892,7 @@ public func updateThemeInteractivetly(accountManager: AccountManager<TelegramAcc
             transaction.updateSharedData(ApplicationSharedPreferencesKeys.autoNight, { entry in
                 let settings = entry?.get(AutoNightThemePreferences.self) ?? AutoNightThemePreferences.defaultSettings
                 if nightTheme.isMonochrome || settings.theme.isMonochrome {
-                    return PreferencesEntry(settings.with(\.theme, nightTheme))
+                    return EnginePreferencesEntry(settings.with(\.theme, nightTheme))
                 }
                 return entry
             })

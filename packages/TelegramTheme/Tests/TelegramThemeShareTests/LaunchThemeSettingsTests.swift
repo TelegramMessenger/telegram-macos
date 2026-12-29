@@ -1,5 +1,5 @@
 import ColorPalette
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramThemeShare
 import ThemeSettings
@@ -188,9 +188,9 @@ final class LaunchThemeSettingsTests: XCTestCase {
     }
 
     func testMatchingReplayReusesPaletteOnceAndReleasesLaunchData() throws {
-        var entry = PreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(16))
-        let replay = try PreferencesEntry(data: Data(Array(XCTUnwrap(entry).data)))
-        weak var original: PreferencesEntry?
+        var entry = EnginePreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(16))
+        let replay = try EnginePreferencesEntry(data: Data(Array(XCTUnwrap(entry).data)))
+        weak var original: EnginePreferencesEntry?
         original = entry
         var launch: LaunchThemeSettings? = LaunchThemeSettings(entry)
         let palette = try XCTUnwrap(launch?.settings.palette)
@@ -207,8 +207,8 @@ final class LaunchThemeSettingsTests: XCTestCase {
     }
 
     func testSameLengthChangeSupersedesInitialTheme() throws {
-        let original = try XCTUnwrap(PreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(14)))
-        let changed = try XCTUnwrap(PreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(15)))
+        let original = try XCTUnwrap(EnginePreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(14)))
+        let changed = try XCTUnwrap(EnginePreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(15)))
         XCTAssertEqual(original.data.count, changed.data.count)
         var launch: LaunchThemeSettings? = LaunchThemeSettings(original)
         XCTAssertEqual(LaunchThemeSettings.resolve(changed, initial: &launch).fontSize, 15)
@@ -217,7 +217,7 @@ final class LaunchThemeSettingsTests: XCTestCase {
     }
 
     func testRemovalMissingValueAndFirstInstallation() throws {
-        let entry = try XCTUnwrap(PreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(18)))
+        let entry = try XCTUnwrap(EnginePreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(18)))
         var launch: LaunchThemeSettings? = LaunchThemeSettings(entry)
         XCTAssertEqual(LaunchThemeSettings.resolve(nil, initial: &launch), .defaultTheme)
         XCTAssertNil(launch)
