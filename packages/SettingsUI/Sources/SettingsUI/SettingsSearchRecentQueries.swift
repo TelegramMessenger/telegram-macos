@@ -13,9 +13,14 @@ func settingsSearchRecentItemValue(_ key: EngineMemoryBuffer) -> Int64 {
 
 private let recentSettings = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
 private final class RecentSettingsSearchQueryItem: Codable {
-    init() {}
-    init(from decoder: Decoder) throws {}
-    func encode(to encoder: Encoder) throws {}
+    init() {
+    }
+
+    init(from decoder: Decoder) throws {
+    }
+
+    func encode(to encoder: Encoder) throws {
+    }
 }
 
 extension TelegramEngine {
