@@ -82,4 +82,4 @@ The gpui window doesn't do these things yet, so it has less work there or shows 
 |---|---|
 | drawing a picture of a film without copying it first | `chat-media` costs more |
 
-A scene where the first input changes nothing within 0.7 seconds is marked in bold, because the numbers then aren't for the same work.
+A scene where the first input changes nothing within 0.7 seconds on every watch is marked in bold, because the numbers then aren't for the same work. The table keeps the measurements but leaves the ratios blank for such scenes, or if either app has a watch with no change or fewer than two pictures. A failed capture is not a measurement of zero changes. `idle` compares costs without watching for changes.
