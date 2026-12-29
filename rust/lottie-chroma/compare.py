@@ -63,8 +63,15 @@ def run():
             with output.open("wb") as f:
                 subprocess.run(command,stdout=f,check=True)
         def digest(path):
-            with path.open("rb") as f: return hashlib.file_digest(f, "sha256").hexdigest()
-        assert digest(tmp/"swift.out") == digest(tmp/"rust.out") == expected
+            checksum = hashlib.sha256()
+            with path.open("rb") as stream:
+                while block := stream.read(1024 * 1024):
+                    checksum.update(block)
+            return checksum.hexdigest()
+        for path in (tmp / "swift.out", tmp / "rust.out"):
+            actual = digest(path)
+            if actual != expected:
+                raise SystemExit(f"{path.name}: expected SHA-256 {expected}, got {actual}")
         print("271392000 exact table entries, SHA-256:", expected)
 
 if __name__ == "__main__":
