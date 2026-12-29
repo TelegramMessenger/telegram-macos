@@ -70,6 +70,7 @@ mod draft_blocks;
 mod mini_app;
 
 mod message_search;
+mod message_timecodes;
 
 mod text_runs;
 mod bold_mark_plan;
