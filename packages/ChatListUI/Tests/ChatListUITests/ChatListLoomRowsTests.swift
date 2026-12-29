@@ -1,6 +1,5 @@
 import XCTest
 import Foundation
-import Postbox
 import TelegramCore
 import FoundationUtils; import Colors
 import LoomCore
@@ -29,9 +28,9 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         let strings = macEnglishStrings()
         applyMacEnglishStrings(strings)
         let peers = ChatListLoomBench.sampleUsers(2).map { EnginePeer($0) }
-        let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: peers[0].id.id)
+        let group = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: peers[0].id.id)
         typealias Activity = PeerListState.InputActivities.Activity
-        let samples: [(PeerId, [Activity])] = [
+        let samples: [(EnginePeer.Id, [Activity])] = [
             (peers[0].id, [.init(peers[0], .typingText)]), (peers[0].id, [.init(peers[0], .playingGame)]),
             (peers[0].id, [.init(peers[0], .uploadingFile(progress: 10))]), (group, [.init(peers[0], .recordingVoice)]),
             (group, [.init(peers[1], .typingText), .init(peers[0], .recordingVoice)]),
@@ -155,7 +154,7 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         }
         XCTAssertNil(ChatListLoomRows.RowImages.inlineSticker(for: try XCTUnwrap(oldestId)))
 
-        let gift = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 40102), partialReference: nil, resource: LocalFileMediaResource(fileId: 40102), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [], alternativeRepresentations: [])
+        let gift = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 40102), partialReference: nil, resource: LocalFileMediaResource(fileId: 40102), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [], alternativeRepresentations: [])
         let stickers = LoomStickerFiles()
         let giftID = stickers.register(gift)
         guard case let .record(fields) = ChatListShell().decide("auctionNotice", [["sticker": .string(giftID)]], .int(0), .int(300)),
@@ -188,14 +187,14 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         let monoforums = below.filter { $0.renderedPeer.chatMainPeer?._asPeer().isMonoForum == true }
         XCTAssertGreaterThan(monoforums.count, 8)
         for item in monoforums {
-            var peers: [Peer] = []
+            var peers: [EngineRawPeer] = []
             ChatListLoomRows.appendRowPeers(item, to: &peers, includeAuthors: false)
             XCTAssertEqual(peers.count, 2)
             XCTAssertEqual(peers.last?.id, (peers.first as? TelegramChannel)?.linkedMonoforumId)
         }
 
-        var expected: [Peer] = [], actual: [Peer] = []
-        func push(_ peer: Peer?) { if let peer, expected.last !== peer { expected.append(peer) } }
+        var expected: [EngineRawPeer] = [], actual: [EngineRawPeer] = []
+        func push(_ peer: EngineRawPeer?) { if let peer, expected.last !== peer { expected.append(peer) } }
         for mix in ["plain", "community", "peerChips", "mono", "topics", "noPeer"] {
             for item in ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(18), base: 1_700_000_000, mix: mix) {
                 let peer = item.renderedPeer.chatMainPeer?._asPeer()
@@ -265,7 +264,7 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         XCTAssertNil(ChatListLoomRows.directPreview(message.withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0..<2, type: .Spoiler)])])))
         XCTAssertNil(ChatListLoomRows.directPreview(message.withUpdatedMedia([TelegramMediaUnsupported()])))
         for peerId in [servicePeerId, verifyCodePeerId] {
-            XCTAssertNil(ChatListLoomRows.directPreview(message.withUpdatedId(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 123)).withUpdatedText("Login code: 12345")))
+            XCTAssertNil(ChatListLoomRows.directPreview(message.withUpdatedId(id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 123)).withUpdatedText("Login code: 12345")))
         }
 
         let draft = EngineChatList.Draft(text: " keep 🙂  4815", entities: [MessageTextEntity(range: 6 ..< 8, type: .CustomEmoji(stickerPack: nil, fileId: 99)), MessageTextEntity(range: 10 ..< 14, type: .Spoiler)])
@@ -399,7 +398,7 @@ final class ChatListLoomRowsTests: ChatListTestCase {
             XCTAssertNil(ChatListLoomRows.mergeReusedChats(e14[...], other[...], identity: { $0.entry.stableId }))
         }
 
-        let user = PeerId(17), channel = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1_800_000_041))
+        let user = EnginePeer.Id(17), channel = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1_800_000_041))
         for (item, peer) in [(user, user), (channel, channel), (user, channel)] {
             let chat = UIChatListEntryId.chatId(.chatList(item), peer, 0), prefix = "cp\(item.toInt64()).\(peer.toInt64())."
             XCTAssertEqual(ChatListLoomRows.key(chat), prefix + "0"); XCTAssertEqual(ChatListLoomRows.selectionKey(chat, folderId: -7), prefix + "-7")
@@ -437,7 +436,7 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         let plain = entries[0].entry, tagged = ChatListLoomBench.entries([ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(1), base: 1_700_000_000)[0]], mix: "tags")[0].entry
         for (entry, fields, depends) in [(plain, ["topic": ""], false), (tagged, ["topic": ""], true), (plain, ["topic": "Updates"], true), (plain, ["chips": .spans(.empty)], true)] as [(UIChatListEntry, LoomRecord, Bool)] { XCTAssertEqual(ChatListLoomRows.dependsOnWidth(entry, record: .record(fields)), depends) }
         XCTAssertFalse(ChatListLoomRows.dependsOnWidth(.space, record: ChatListLoomRows.spaceRecord(key: "space")))
-        let preparation = ChatListLoomBody.Preparation(context: SearchCaptionTestContext(peerId: PeerId(1)), groupId: .root, savedMessages: false, window: 0)
+        let preparation = ChatListLoomBody.Preparation(context: SearchCaptionTestContext(peerId: EnginePeer.Id(1)), groupId: .root, savedMessages: false, window: 0)
         preparation.prepare([], width: 380) { _ in fatalError() }
         XCTAssertEqual([(380, ["a"]), (300, ["a"]), (300, ["a"]), (380, [])].map { (width: CGFloat, dependent: Set<String>) -> CGFloat? in
             _ = preparation.viewWidth.swap(width); preparation.cache.tagged = dependent
