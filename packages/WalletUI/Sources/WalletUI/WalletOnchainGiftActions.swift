@@ -3,7 +3,7 @@ import Foundation
 import CurrencyFormat
 import InputDataUI
 import LoomCore
-import Postbox
+import TelegramEngineBackend
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -640,9 +640,9 @@ private func performGiftOfferTransfer(
 }
 
 private func observeFundedGiftOffer(context: any AccountContextProtocol, window: PlatformWindow, offerId: Int64) {
-    let funded = context.engine.recentWalletGiftOfferHistory(account: context.account)
-    |> map { view in
-        view.entries.lazy.compactMap { StarGiftOnchainOfferCard(message: $0.message) }.first {
+    let funded = context.engine.loomReadRecentMessages(servicePeerId, count: 20)
+    |> map { messages in
+        messages.lazy.compactMap { StarGiftOnchainOfferCard(message: $0._asMessage()) }.first {
             $0.offer.offerId == offerId && $0.allows(.cancel, at: context.timestamp)
         }?.offer
     }
@@ -667,20 +667,6 @@ private func showGiftOfferWalletError(_ error: WalletContext.WalletError, contex
         showGiftNotice("offerExpired", context: context, for: window)
     default:
         showGiftNotice("transferFailed", context: context, for: window)
-    }
-}
-
-
-private extension TelegramEngine {
-    func recentWalletGiftOfferHistory(account: Account) -> Signal<MessageHistoryView, NoError> {
-        let telegram = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000))
-        return account.postbox.aroundMessageHistoryViewForLocation(
-            .peer(peerId: telegram, threadId: nil), anchor: .upperBound,
-            ignoreMessagesInTimestampRange: nil, ignoreMessageIds: [], count: 20, trackHoles: false, clipHoles: false,
-            fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [], tag: nil, appendMessagesFromTheSameGroup: false,
-            namespaces: .just([Namespaces.Message.Cloud]), orderStatistics: []
-        )
-        |> map { view, _, _ in view }
     }
 }
 

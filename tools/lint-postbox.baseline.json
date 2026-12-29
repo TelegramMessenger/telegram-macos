@@ -49,6 +49,5 @@
  "packages/TelegramMediaResources": 2,
  "packages/TelegramMediaResources:tests": 2,
  "packages/TelegramUtils": 10,
- "packages/TelegramUtils:tests": 3,
- "packages/WalletUI": 1
+ "packages/TelegramUtils:tests": 3
 }
