@@ -1,7 +1,5 @@
 import XCTest
-@testable import LoomCompiler
 @testable import LoomCore
-@testable import LoomUI
 import LoomTelegram
 
 final class ConicPathMaskTests: WindowTestCase {

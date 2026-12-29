@@ -1,6 +1,5 @@
 import XCTest
 @testable import LoomCore
-import LoomCompiler
 import LoomTelegram
 
 final class DatabaseUpgradeFlowTests: XCTestCase {
