@@ -149,6 +149,34 @@ class CheckTests(unittest.TestCase):
                     run(initial, native=native, final=False)
         run(True, native=True, modal=True)
 
+    def test_mac_resize_requires_a_complete_gesture_and_history_telemetry(self):
+        page = history(node("history", 0, 100, "@history"), message=checks.LAST)
+
+        def frame(width, rows=None):
+            return [0, 0, 0, 0, [], [], 0, 1, dict(bounds=[0, 0, width, 100, 800, 600],
+                rows=[[1, 1]] if rows is None else rows)]
+
+        def run(samples, interrupted=False):
+            driver = live.Mac(None, None)
+            driver.page = page
+            driver.dev = Mock(return_value=dict(samples=samples, interrupted=interrupted))
+            driver.read = Mock(return_value=page)
+            checks.resize(driver)
+            return driver
+
+        complete = [frame(300), frame(350)]
+        self.assertEqual(run(complete).read.call_count, 1)
+        with self.subTest(case="interrupted"), self.assertRaisesRegex(live.Failure, "resize gesture.*interrupted"):
+            run(complete, interrupted=True)
+        for missing in ([0] * 8, [0] * 8 + [{}], [0] * 8 + [{"bounds": [0, 0]}],
+                        [0] * 8 + [{"bounds": [0, 0, 350, 100, 800, 600]}]):
+            with self.subTest(missing=missing), self.assertRaisesRegex(live.Failure, "missing.*history telemetry"):
+                run([complete[0], missing, complete[1]])
+        with self.subTest(case="no samples"), self.assertRaisesRegex(live.Failure, "missing.*history telemetry"):
+            run([])
+        with self.subTest(case="empty resized rows"), self.assertRaisesRegex(live.Failure, "empty or missing resized history"):
+            run([frame(300), frame(350, rows=[])])
+
     def test_end_rejects_overlap_gap_and_scroll_displacement(self):
         for p in (history(field=96), history(field=195), history(offset=40)):
             with self.subTest(page=p.summary()), self.assertRaises(live.Failure):
