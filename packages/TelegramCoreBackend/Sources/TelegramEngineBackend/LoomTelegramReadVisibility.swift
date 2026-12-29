@@ -1,15 +1,14 @@
-import Postbox
 import TelegramCore
 
 public struct LoomTelegramReadVisibility {
-    let hiddenPeerIds: Set<PeerId>, isPrivate: Bool
-    private let isPeerVisible: (PeerId) -> Bool
-    public init(hiddenPeerIds: Set<PeerId>, isPrivate: Bool, isVisible: @escaping (PeerId) -> Bool) {
+    let hiddenPeerIds: Set<EnginePeer.Id>, isPrivate: Bool
+    private let isPeerVisible: (EnginePeer.Id) -> Bool
+    public init(hiddenPeerIds: Set<EnginePeer.Id>, isPrivate: Bool, isVisible: @escaping (EnginePeer.Id) -> Bool) {
         (self.hiddenPeerIds, self.isPrivate) = (hiddenPeerIds, isPrivate)
         self.isPeerVisible = isVisible
     }
-    public func isVisible(_ peerId: PeerId) -> Bool { isPeerVisible(peerId) }
-    func allowsActivity(from peerId: PeerId) -> Bool { !hiddenPeerIds.contains(peerId) || (isPrivate && isPeerVisible(peerId)) }
-    public func isVisible(_ message: Message) -> Bool { isVisible(message.id.peerId) }
+    public func isVisible(_ peerId: EnginePeer.Id) -> Bool { isPeerVisible(peerId) }
+    func allowsActivity(from peerId: EnginePeer.Id) -> Bool { !hiddenPeerIds.contains(peerId) || (isPrivate && isPeerVisible(peerId)) }
+    public func isVisible(_ message: EngineRawMessage) -> Bool { isVisible(message.id.peerId) }
     func isVisible(_ message: EngineMessage) -> Bool { isVisible(message.id.peerId) }
 }

@@ -1,18 +1,17 @@
-import Postbox
 import TelegramCore
 
 public enum PeerDisplayRule {
-    public static func title(_ peer: Peer) -> String { title(peer, other: { _ in nil }) }
+    public static func title(_ peer: EngineRawPeer) -> String { title(peer, other: { _ in nil }) }
 
-    public static func title(_ peer: Peer, other: (Peer) -> String?) -> String {
+    public static func title(_ peer: EngineRawPeer, other: (EngineRawPeer) -> String?) -> String {
         resolved(peer, other: other, phone: true) ?? " "
     }
 
-    public static func named(_ peer: Peer, phone: Bool = true) -> String {
+    public static func named(_ peer: EngineRawPeer, phone: Bool = true) -> String {
         resolved(peer, other: { _ in nil }, phone: phone) ?? ""
     }
 
-    private static func resolved(_ peer: Peer, other: (Peer) -> String?, phone: Bool) -> String? {
+    private static func resolved(_ peer: EngineRawPeer, other: (EngineRawPeer) -> String?, phone: Bool) -> String? {
         if let user = peer as? TelegramUser {
             if user.id.isAnonymousSavedMessages { return L.chatList.authorHidden }
             if user.firstName == nil && user.lastName == nil { return L.peer.deletedUser }
@@ -25,13 +24,13 @@ public enum PeerDisplayRule {
         return title.isEmpty ? other(peer) : title
     }
 
-    public static func raw(_ peer: Peer) -> String {
+    public static func raw(_ peer: EngineRawPeer) -> String {
         (peer as? TelegramUser)?.joinedDisplayName ?? rawNonUserTitle(peer)
     }
 
-    public static func compact(_ peer: Peer) -> String { compact(peer, other: { _ in nil }) }
+    public static func compact(_ peer: EngineRawPeer) -> String { compact(peer, other: { _ in nil }) }
 
-    public static func compact(_ peer: Peer, other: (Peer) -> String?) -> String {
+    public static func compact(_ peer: EngineRawPeer, other: (EngineRawPeer) -> String?) -> String {
         guard let user = peer as? TelegramUser else { return title(peer, other: other) }
         if user.id.isAnonymousSavedMessages { return L.chatList.authorHidden }
         if let firstName = user.firstName, !firstName.isEmpty { return firstName }
@@ -40,7 +39,7 @@ public enum PeerDisplayRule {
         return (user.firstName == nil && user.lastName == nil) ? L.peer.deletedUser : " "
     }
 
-    private static func rawNonUserTitle(_ peer: Peer) -> String {
+    private static func rawNonUserTitle(_ peer: EngineRawPeer) -> String {
         switch peer {
         case let group as TelegramGroup: return group.title
         case let channel as TelegramChannel: return channel.title
