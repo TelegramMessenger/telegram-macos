@@ -61,7 +61,6 @@ extension LoomAppDataAccountHooks {
             guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }
             LoomScreens.present(modal, for: call.hostWindow ?? context.hostWindow)
         }
-        members = { [weak context] in context?.peerChannelMemberCategoriesContextsManager.members($0, $1, $2) ?? .complete() }
         restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
         requestPassword = { [weak context] title, desc, call, check in
             guard let context else { return }
