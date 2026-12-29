@@ -96,6 +96,8 @@ func countrySummary() = count(countries) == 0
     ? l10n("NewPoll.CountriesNone")
     : (count(countries) == 1 ? countries[0].name : l10n("NewPoll.CountriesCount_other", count(countries)))
 
+func rewriteMedia() = [attachments.description.image, mode == "quiz" ? attachments.solution.image : nil] + map(options, o => attachments[o.id].image)
+
 func pollDraft() = [
     "question": question,
     "questionEntities": questionEntities,
@@ -389,8 +391,9 @@ on primary() {
             pendingRewrite = nil
             messages.sendPoll(pollDraft())
         } else {
-            pendingRewrite = pollDraft()
-            messages.rewritePoll(pendingRewrite)
+            let draft = pollDraft()
+            pendingRewrite = ["draft": draft, "media": rewriteMedia()]
+            messages.rewritePoll(draft)
         }
     } else if mode == "quiz" && !hasSelectedQuizOption() {
         ui.reveal(options[0].id, false, false)
@@ -406,8 +409,8 @@ on optionRefused() {
 on rewriteFinished(replacement) {
     let requested = pendingRewrite
     pendingRewrite = nil
-    if requested != nil && requested == pollDraft() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
-        messages.sendPoll(applyRewrite(requested, replacement))
+    if requested != nil && requested.draft == pollDraft() && requested.media == rewriteMedia() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
+        messages.sendPoll(applyRewrite(requested.draft, replacement))
     }
 }
 
