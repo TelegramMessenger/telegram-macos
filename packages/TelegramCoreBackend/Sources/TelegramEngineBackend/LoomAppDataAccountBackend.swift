@@ -1770,6 +1770,20 @@ public extension TelegramEngine {
         |> map { $0.map(\.id) }
     }
 
+    func cachedInstantPage<T: Codable>(_ key: Int64, as type: T.Type) -> Signal<T?, NoError> {
+        data.get(EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.cachedInstantPages, id: EngineItemCacheEntryId.key(key)))
+        |> map { $0?.get(type) }
+    }
+
+    func storeInstantPage<T: Codable>(_ key: Int64, page: T) -> Signal<Never, NoError> {
+        itemCache.put(collectionId: ApplicationSpecificItemCacheCollectionId.cachedInstantPages, id: EngineItemCacheEntryId.key(key), item: page)
+    }
+
+    func privacyExceptionPeers(_ ids: [EnginePeer.Id]) -> Signal<([EnginePeer.Id: EnginePeer?], [EnginePeer.Id: Int?]), NoError> {
+        data.get(EngineDataMap(ids.map(EngineData.Item.Peer.Peer.init(id:))),
+                 EngineDataMap(ids.map(EngineData.Item.Peer.ParticipantCount.init(id:))))
+    }
+
     /// For a switch whose request hides a refusal: the chat is read from the server again, false when it shows something else.
     func confirmed<T>(_ request: Signal<T, NoError>, in peerId: PeerId, _ holds: @escaping (Peer?, CachedPeerData?) -> Bool) -> Signal<Bool, NoError> {
         let read = peers.fetchAndUpdateCachedPeerData(peerId: peerId) |> mapToSignal { [data] _ in

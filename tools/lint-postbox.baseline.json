@@ -60,7 +60,7 @@
  "packages/PeerModerationUI": 1,
  "packages/PollResultsUI": 3,
  "packages/PreviewSenderUI": 1,
- "packages/SettingsUI": 9,
+ "packages/SettingsUI": 6,
  "packages/SettingsUI:tests": 1,
  "packages/StoriesUI": 3,
  "packages/StoriesUI:tests": 2,
