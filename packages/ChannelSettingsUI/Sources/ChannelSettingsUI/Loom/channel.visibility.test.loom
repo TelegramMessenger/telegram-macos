@@ -83,6 +83,17 @@ test "the title names a channel or a group from the host's flag" {
     expect(state("titleKey") == (typeOptions() ? "PeerInfo.GroupType" : "Telegram.ChannelVisibilityController.Group"))
 }
 
+test "a private channel with a discussion group offers approval of new subscribers and nothing about its members" {
+    set(data: [...data, "kind": "broadcast", "addressName": nil, "discussion": true])
+    expect(!element("members").exists && !element("everyone").exists)
+    expect(element("approve").exists == typeOptions())
+    expect(approvalInfo() == "EditInvitation.RequestApproval.Channel.Off")
+    set(data: [...data, "requestToJoin": true])
+    expect(approvalInfo() == "EditInvitation.RequestApproval.Channel.On")
+    set(data: [...data, "kind": "supergroup"])
+    expect(element("members").exists && !element("approve").exists)
+}
+
 test "a refused username activation puts the link back" {
     scenario("toggleFails")
     tap("username_old_loom")
