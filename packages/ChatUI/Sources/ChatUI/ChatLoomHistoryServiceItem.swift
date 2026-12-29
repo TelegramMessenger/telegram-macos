@@ -53,7 +53,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     private var pendingWidth: CGFloat?
     private var selectableText: ChatHostSelectableText?
     private(set) lazy var reactionsLayout: ChatReactionsLayout? = {
-        guard case .gramTransfer? = Self.action(in: entry)?.action, let message else { return nil }
+        guard let message else { return nil }
         return ChatCompactReactions.layout(message, entry: entry, interaction: chatInteraction, presentation: presentation,
                                            isIncoming: message.isIncoming(context.account, renderType == .bubble), isList: renderType == .list) { [weak self] in
             guard let self else { return false }
