@@ -276,6 +276,13 @@ case $#${1-} in
     *) echo 'Usage: uninstall [--remove-data]' >&2; exit 2 ;;
 esac
 [ -r "$here/@FILES@" ] || { echo "$here/@FILES@ is missing, so the files of Telegram are not known" >&2; exit 1; }
+while IFS= read -r listed; do
+    case $listed in
+        ''|add-to-menu|uninstall|@FILES@) ;;
+        */) directory=${listed%/}; [ ! -L "$here/$directory" ] || { echo "$here/$directory is a symbolic-link directory" >&2; exit 1; } ;;
+        *) [ ! -e "$here/$listed" ] || [ -f "$here/$listed" ] || { echo "$here/$listed is not a regular package file" >&2; exit 1; } ;;
+    esac
+done < "$here/@FILES@"
 for program in /proc/[0-9]*/exe; do
     case $(readlink "$program" 2>/dev/null) in
         "$here"/*) echo 'Telegram is running, quit it and try again' >&2; exit 1 ;;
