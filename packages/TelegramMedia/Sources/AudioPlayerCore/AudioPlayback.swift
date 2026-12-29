@@ -68,7 +68,7 @@ struct APPlayback {
             let delta = (state.orderState == .normal) == forward ? -1 : 1
             return (current + delta + tracks.count) % tracks.count
         }
-        while !forward, let last = played.popLast() { if let index = tracks.firstIndex(where: { $0.id == last }) { return index } }
+        while !forward, let last = played.popLast() { if last != tracks[current].id, let index = tracks.firstIndex(where: { $0.id == last }) { return index } }
         let others = tracks.indices.filter { $0 != current }
         let history = Set(played)
         var candidates = others.filter { !history.contains(tracks[$0].id) }

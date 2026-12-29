@@ -16,7 +16,6 @@ final class AudioQueueTests: XCTestCase {
         _ = queue.reduce(.playlist(tracks, preferred: 0, updated: false), from: subscription, request: UUID(), choice: 0)
         return queue
     }
-
     private func finishSong(_ queue: inout APPlayback) -> Bool {
         for effect in queue.reduce(.ended, from: nil, request: UUID(), choice: 0) ?? [] {
             if case let .advance(index) = effect { _ = queue.reduce(.select(index), from: nil, request: UUID(), choice: 0) }
@@ -67,23 +66,24 @@ final class AudioQueueTests: XCTestCase {
         XCTAssertEqual(state(.paused, since: now - 5), .paused(current: 10, duration: 100, progress: 0.1))
     }
 
-    func testShuffleEndsAfterEverySongWasPlayedOnce() {
-        var queue = shuffled(4), heard: [Int?] = [queue.current]
-        while !finishSong(&queue), heard.count < 10 { heard.append(queue.current) }
-        XCTAssertEqual(heard, [0, 1, 2, 3])
-    }
-
-    func testReplayingASongDoesNotEndTheShuffleEarly() {
-        for replays in 1 ... 3 {
-            var queue = shuffled(4)
-            XCTAssertFalse(finishSong(&queue))
-            for _ in 0 ..< replays {
-                _ = queue.reduce(.select(0), from: nil, request: UUID(), choice: 0)
-                XCTAssertFalse(finishSong(&queue))
-            }
-            var heard: Set<Int?> = [0, queue.current]
-            for _ in 0 ..< 10 where !finishSong(&queue) { heard.insert(queue.current) }
-            XCTAssertEqual(heard, [0, 1, 2, 3])
+    func testShufflePreviousSkipsTheReselectedSong() {
+        var queue = shuffled(2)
+        for i in 0 ..< 100 {
+            let actions: [APPlayback.Event] = [.step(forward: true), .select(i % 2), .step(forward: false)]
+            let songs = actions.map { action -> Int? in _ = queue.reduce(action, from: nil, request: UUID(), choice: 0); return queue.current }
+            XCTAssertEqual(songs, [1 - i % 2, i % 2, 1 - i % 2])
         }
+    }
+    func testShuffleEndsAfterEverySongWasPlayedOnce() { checkShuffle(replays: 0) }
+    func testReplayingASongDoesNotEndTheShuffleEarly() { (1 ... 3).forEach(checkShuffle) }
+    private func checkShuffle(replays: Int) {
+        var queue = shuffled(4), heard: [Int?] = [queue.current]
+        for _ in 0 ..< replays {
+            XCTAssertFalse(finishSong(&queue))
+            _ = queue.reduce(.select(0), from: nil, request: UUID(), choice: 0)
+        }
+        while heard.count < 10 && !finishSong(&queue) { heard.append(queue.current) }
+        if replays == 0 { XCTAssertEqual(heard, [0, 1, 2, 3]) }
+        XCTAssertEqual(Set(heard), [0, 1, 2, 3])
     }
 }
