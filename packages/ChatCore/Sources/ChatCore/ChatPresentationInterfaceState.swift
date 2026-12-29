@@ -285,7 +285,7 @@ public final class ChatPresentationInterfaceState: Equatable {
                     return nil
                 }
             }
-            if message.hasTranslationAttribute(toLang: to) {
+            if message.attributes.hasTranslationAttribute(toLang: to, poll: message.media.first as? TelegramMediaPoll) {
                 return .complete(toLang: to)
             }
             return result[key]

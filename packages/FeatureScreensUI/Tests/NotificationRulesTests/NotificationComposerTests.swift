@@ -25,7 +25,7 @@ final class NotificationComposerTests: XCTestCase {
 
     private func compose(_ message: Message, _ source: NotificationSource? = nil, _ presentation: NotificationPresentation = .visible, with composer: NotificationComposer? = nil,
                          canSend: @escaping (Peer, Bool) -> Bool = { _, _ in true }, text: @escaping () -> String = { "Ann\rHello" }) -> PlatformNotificationRequest {
-        (composer ?? self.composer()).message(message, of: source ?? .messages([message], .root, nil), presentation: presentation, image: photo,
+        (composer ?? self.composer()).message(EngineMessage(message), of: source ?? .messages([EngineMessage(message)], .root, nil), presentation: presentation, image: photo,
                                               canSendMessage: canSend, text: text, reaction: { "👍" }, repliesChatTitle: { "Travel" })
     }
 
@@ -53,7 +53,7 @@ final class NotificationComposerTests: XCTestCase {
 
     func testALockedScreenShowsNoNameTextPhotoOrSound() {
         let message = testMessage(in: family, from: ann), locked = composer(locked: true, several: true)
-        for (source, body) in [(NotificationSource.messages([message], .root, topic()), "New message"), (.reaction(message, ann, .stars, 0, nil, topic()), "New reaction")] {
+        for (source, body) in [(NotificationSource.messages([EngineMessage(message)], .root, topic()), "New message"), (.reaction(EngineMessage(message), EnginePeer(ann), .stars, 0, nil, topic()), "New reaction")] {
             let shown = compose(message, source, with: locked, text: { XCTFail("The text of a locked message was read"); return "" })
             assert(shown, title: "Telegram", body: body, sound: nil, reply: false, photo: false)
         }
@@ -71,16 +71,16 @@ final class NotificationComposerTests: XCTestCase {
 
     func testAReactionNamesTheReactorOnlyWhenAllowed() {
         let direct = testMessage(in: ann, from: me), group = testMessage(in: family, from: me)
-        assert(compose(direct, .reaction(direct, ann, .stars, 0, nil, nil), text: { "Hi" }), title: "Ann", body: "👍 to Hi", reply: true)
-        assert(compose(group, .reaction(group, ann, .stars, 0, nil, nil), text: { "Hi" }), title: "Family", body: "Ann: 👍 to Hi", reply: true)
-        assert(compose(group, .reaction(group, ann, .stars, 0, nil, nil), hiddenSender), title: "Telegram", body: "New reaction", reply: true, photo: false)
+        assert(compose(direct, .reaction(EngineMessage(direct), EnginePeer(ann), .stars, 0, nil, nil), text: { "Hi" }), title: "Ann", body: "👍 to Hi", reply: true)
+        assert(compose(group, .reaction(EngineMessage(group), EnginePeer(ann), .stars, 0, nil, nil), text: { "Hi" }), title: "Family", body: "Ann: 👍 to Hi", reply: true)
+        assert(compose(group, .reaction(EngineMessage(group), EnginePeer(ann), .stars, 0, nil, nil), hiddenSender), title: "Telegram", body: "New reaction", reply: true, photo: false)
     }
 
     func testAHiddenReactionLeavesNothingAboutItselfInTheNotification() {
         let heart = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [.init(value: .builtin("👍"), isLarge: false, isUnseen: true, isMy: false, peerId: ann.id, timestamp: 1)], topPeers: [])
         let message = testMessage(in: ann, from: me, attributes: [heart])
         for (presentation, composer) in [(.visible, composer(previews: false)), (.visible, composer(locked: true)), (hiddenSender, composer())] as [(NotificationPresentation, NotificationComposer)] {
-            let shown = compose(message, .reaction(message, ann, .builtin("👍"), 1, nil, nil), presentation, with: composer)
+            let shown = compose(message, .reaction(EngineMessage(message), EnginePeer(ann), .builtin("👍"), 1, nil, nil), presentation, with: composer)
             for request in [shown, hiddenChatNotification(shown, allowsActivity: true, hidden: true)!] {
                 XCTAssertFalse("\(request)".contains("👍"))
                 XCTAssertNotNil((request.userInfo["reaction"] as? String).flatMap(UUID.init(uuidString:)))
@@ -115,7 +115,7 @@ final class NotificationComposerTests: XCTestCase {
     func testSilentMessagesAndASilentDevicePlayNothing() {
         let silent = testMessage(in: ann, from: ann, attributes: [NotificationInfoMessageAttribute(flags: .muted)])
         assert(compose(silent), title: "Ann 🔕", subtitle: "Ann", body: "Hello", sound: nil, reply: true)
-        assert(compose(silent, .reaction(silent, ann, .stars, 0, nil, nil), text: { "Hi" }), title: "Ann", body: "👍 to Hi", reply: true)
+        assert(compose(silent, .reaction(EngineMessage(silent), EnginePeer(ann), .stars, 0, nil, nil), text: { "Hi" }), title: "Ann", body: "👍 to Hi", reply: true)
         assert(compose(testMessage(in: ann, from: ann), with: composer(tone: .none)), title: "Ann", subtitle: "Ann", body: "Hello", sound: nil, reply: true)
     }
 
@@ -129,16 +129,16 @@ final class NotificationComposerTests: XCTestCase {
     }
 
     func testTopicsAndRepliesLeadBackToTheirThread() {
-        let first = MessageId(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 50)
+        let first = EngineMessage.Id(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 50)
         let message = testMessage(in: family, from: ann, threadId: 50, attributes: [ReplyMessageAttribute(messageId: first, threadMessageId: first, quote: nil, isQuote: false, innerSubject: nil)])
-        let shown = compose(message, .messages([message], .root, topic()))
+        let shown = compose(message, .messages([EngineMessage(message)], .root, topic()))
         assert(shown, title: "Family", subtitle: "Ann → Trips", body: "Hello", reply: true)
         XCTAssertEqual(getNotificationMessageId(userInfo: shown.userInfo, for: "thread"), first)
         XCTAssertEqual(getNotificationMessageId(userInfo: shown.userInfo, for: "reply"), message.id)
         XCTAssertTrue(shown.userInfo["is_thread"] as? Bool == true && shown.userInfo["thread_data"] is Data && shown.userInfo["accountId"] as? Int64 == 9)
 
         let general = compose(testMessage(in: family, from: ann, threadId: 1))
-        XCTAssertEqual(getNotificationMessageId(userInfo: general.userInfo, for: "thread"), MessageId(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 1))
+        XCTAssertEqual(getNotificationMessageId(userInfo: general.userInfo, for: "thread"), EngineMessage.Id(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 1))
         XCTAssertNil(general.userInfo["is_thread"])
 
         let reply = testMessage(in: replies, from: ann, attributes: [SourceReferenceMessageAttribute(messageId: first)], peers: [family])
@@ -153,7 +153,7 @@ final class NotificationComposerTests: XCTestCase {
         let muted = NotificationPresentation(muted: true, sound: .default, showPreview: true, hideSender: false), mention = ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false)
         for (presentation, thread, isMuted) in [(NotificationPresentation.visible, topic(), false), (muted, nil, true), (.visible, topic(muted: true), true)] as [(NotificationPresentation, MessageHistoryThreadData?, Bool)] {
             for (message, notifies) in [(testMessage(in: family, from: ann), !isMuted), (testMessage(in: family, from: ann, attributes: [mention]), true), (testMessage(in: family, from: me), false), (testMessage(in: family, from: ann, imported: true, attributes: [mention]), false)] {
-                XCTAssertEqual(NotificationSource.messages([message], .root, thread).shouldNotify(message, presentation: presentation, accountPeerId: me.id), notifies)
+                XCTAssertEqual(NotificationSource.messages([EngineMessage(message)], .root, thread).shouldNotify(EngineMessage(message), presentation: presentation, accountPeerId: me.id), notifies)
             }
         }
     }
@@ -168,7 +168,7 @@ final class NotificationComposerTests: XCTestCase {
         }
         for (chatMuted, state, notifies) in [(true, PeerMuteState.unmuted, true), (true, .default, false), (true, .muted(until: now - 1), true), (true, .muted(until: now + 1), false),
                                              (false, .default, true), (false, .muted(until: .max), false), (false, .muted(until: now - 1), true)] as [(Bool, PeerMuteState, Bool)] {
-            XCTAssertEqual(NotificationSource.messages([message], .root, data(state)).shouldNotify(message, presentation: presentation(muted: chatMuted), accountPeerId: me.id), notifies, "\(chatMuted) \(state)")
+            XCTAssertEqual(NotificationSource.messages([EngineMessage(message)], .root, data(state)).shouldNotify(EngineMessage(message), presentation: presentation(muted: chatMuted), accountPeerId: me.id), notifies, "\(chatMuted) \(state)")
         }
     }
 

@@ -16,6 +16,7 @@ meta autoFocus = false
 meta host = "CallsUI.CallPage"
 requires account
 
+import counts from "telegram:counts"
 import "./calls.clock.loom"
 import app
 import nameMark from "telegram:peerStatus"
@@ -63,8 +64,8 @@ func headerText() = isAlone()
     : (data.isGroup || data.isSupergroup ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
 
 func peerStatus(p) = p.subscribers == nil ? l10n("Chat.ChannelBadge")
-    : p.isChannel ? l10n("VoiceChat.JoinAs.Channel_other", p.subscribers)
-    : p.isGroup || p.isSupergroup ? l10n("VoiceChat.JoinAs.Group_other", p.subscribers) : ""
+    : p.isChannel ? counts.grouped(l10n("VoiceChat.JoinAs.Channel_other", p.subscribers), p.subscribers)
+    : p.isGroup || p.isSupergroup ? counts.grouped(l10n("VoiceChat.JoinAs.Group_other", p.subscribers), p.subscribers) : ""
 
 func userTitle(user, compact) = compact ? people.shortName(user) : people.longName(user)
 

@@ -15,17 +15,17 @@ import TelegramMediaResources
 
 final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol, player: APController
-    private let chat: MessageIndex?, profile: (peer: EnginePeer, selected: TelegramMediaFile, music: ProfileSavedMusicContext)?, movablePeer: PeerReference?
-    private let location = ValuePromise<MessageIndex>(ignoreRepeated: true)
-    private var earlier: MessageIndex?, later: MessageIndex?
-    private var messages: [String: (message: Message, original: MessageIndex)] = [:], files: [String: TelegramMediaFile] = [:]
+    private let chat: EngineMessage.Index?, profile: (peer: EnginePeer, selected: TelegramMediaFile, music: ProfileSavedMusicContext)?, movablePeer: PeerReference?
+    private let location = ValuePromise<EngineMessage.Index>(ignoreRepeated: true)
+    private var earlier: EngineMessage.Index?, later: EngineMessage.Index?
+    private var messages: [String: (message: Message, original: EngineMessage.Index)] = [:], files: [String: TelegramMediaFile] = [:]
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let player: APController = arguments.native("player") else { return nil }
         let opened: (EnginePeer, TelegramMediaFile)? = arguments.native("profile")
         (self.context, self.player) = (context, player)
         if player is APChatMusicController, case let .song(message)? = player.currentSong?.entry {
-            (chat, profile) = (MessageIndex(message), nil)
+            (chat, profile) = (EngineMessage.Index(message), nil)
         } else if let player = player as? APProfileSavedController, let (peer, file) = opened ?? player.currentSong?.mediaFile.map({ (player.peer, $0) }) {
             (chat, profile) = (nil, (peer, file, player.profileMusicContext))
         } else { return nil }
@@ -103,7 +103,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
             let filter = player.messageFilter
             location.set(chat)
             return (location.get() |> mapToSignal { index in
-                let anchor = MessageHistoryAnchorIndex.message(index)
+                let anchor = EngineMessageHistoryAnchorIndex.message(index)
                 return player.account.viewTracker.aroundMessageHistoryViewForLocation(player.chatLocationInput, index: anchor, anchorIndex: anchor, count: 50, fixedCombinedReadStates: nil, tag: .tag(.music), orderStatistics: [], additionalData: [])
             } |> deliverOnMainQueue).start(next: { [weak self] view, _, _ in
                 guard let self else { return }
@@ -129,7 +129,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
             for message in entries {
                 guard let file = message.media.first as? TelegramMediaFile else { continue }
                 let id = LoomMediaImages.key(message.id)
-                if messages[id] == nil { messages[id] = (message, MessageIndex(original)) }
+                if messages[id] == nil { messages[id] = (message, EngineMessage.Index(original)) }
                 rows.append(track(file, id: id, message: message))
             }
         }

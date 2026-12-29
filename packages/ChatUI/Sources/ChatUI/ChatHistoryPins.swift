@@ -32,7 +32,9 @@ final class ChatHistoryPins {
     private(set) lazy var headers = ChatHistoryHeaders(self)
     private(set) lazy var photos = ChatHistoryPhotos(self)
     private(set) lazy var empty = ChatHistoryEmpty(self)
-    private var published: [String: [Value]] = [:]
+    private var batchDepth = 0
+    private var needsUpdate = false
+    private var published: [String: [Value]] = ["historyHeaders": [.null, .list([])], "historyPhotos": [.null, .list([])]]
 
     init(list: ChatLoomHistoryList) { self.list = list }
 
@@ -49,9 +51,13 @@ final class ChatHistoryPins {
         update()
     }
 
-    func update() {
-        photos.update()
-        headers.update()
+    func update() { batch { photos.update(); headers.update() } }
+
+    func batch(_ body: () -> Void) {
+        batchDepth += 1; body(); batchDepth -= 1
+        guard batchDepth == 0, needsUpdate else { return }
+        needsUpdate = false
+        if let view, !view.isUpdating { view.updateNow() }
     }
 
     func hold(animated: Bool = true) {
@@ -74,11 +80,11 @@ final class ChatHistoryPins {
         release(animated ? .chatHistory : nil)
     }
 
-    func send(_ name: String, _ facts: [Value], _ extra: Value...) {
-        guard let view, published[name] != facts else { return }
-        published[name] = facts
+    func send(_ name: String, _ facts: [Value], _ extra: Value..., always: Bool = false) {
+        guard let view, always || published[name] != facts else { return }
+        if !always { published[name] = facts }
         view.dispatch(name, facts + extra)
-        if !view.isUpdating { view.updateNow() }
+        if batchDepth > 0 { needsUpdate = true } else if !view.isUpdating { view.updateNow() }
     }
 
     func perform(_ name: String, _ arguments: [Value]) -> Bool {

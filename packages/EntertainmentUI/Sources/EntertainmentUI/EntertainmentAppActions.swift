@@ -3,7 +3,6 @@ import AppAnalytics
 import LoomUI
 import PlatformServices
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramUtils
 import ChatModeTypes
@@ -20,7 +19,7 @@ public struct EntertainmentStickerImage {
 }
 
 public extension AppAction {
-    static var entertainmentMakeChatInteraction: AppAction<PeerId, any ChatInteractionProtocol> { .init("entertainment.makeChatInteraction") }
+    static var entertainmentMakeChatInteraction: AppAction<EnginePeer.Id, any ChatInteractionProtocol> { .init("entertainment.makeChatInteraction") }
     static var entertainmentMakeStickerImage: AppAction<(PlatformWindow, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Void> { .init("entertainment.makeStickerImage") }
 }
 

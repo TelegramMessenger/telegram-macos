@@ -53,7 +53,7 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
                 openLocationPreview(context: context, map: map, message: message)
             })
         let bubbled = data.render == .bubble
-        reply = ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
+        reply = ChatCompactReply(EngineMessage(message), entry: entry, interaction: interaction, presentation: presentation,
                                  incoming: message.isIncoming(context.account, bubbled), bubbled: bubbled, hasBubble: bubbled)
         neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, itemType: data.type)
         super.init(size, entry: entry, data: data, interaction: interaction, presentation: presentation, hasBubble: data.render == .bubble,
@@ -167,5 +167,5 @@ func openLocationPreview(context: any AccountContextProtocol, map: TelegramMedia
         state["message"] = ["peerId": message.id.peerId.loomValue, "id": message.id.id.loomValue, "timeout": timeout.loomValue,
                             "timestamp": message.timestamp.loomValue, "offset": .double(context.timeDifference)]
     }
-    LoomScreens.open("location.preview", context: context, state: state, native: ["peer": message.effectiveAuthor as Any])
+    LoomScreens.open("location.preview", context: context, state: state, native: ["peer": message.effectiveAuthor.map(EnginePeer.init) as Any])
 }

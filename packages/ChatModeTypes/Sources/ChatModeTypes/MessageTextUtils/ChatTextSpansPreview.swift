@@ -8,6 +8,7 @@ import PreviewRanges
 import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
+import TelegramRust
 
 extension ChatTextSpans {
     public struct Paragraph {
@@ -199,31 +200,30 @@ extension ChatTextSpans {
         guard length > 0 else { return .list([]) }
         guard blockStyle == nil else { return nil }
         let runs = spans.rich.runs.filter { $0.location >= 0 && $0.length > 0 && NSMaxRange($0.range) <= length }
-        let plain = runs.isEmpty || (runs.count == 1 && runs[0].isPlain)
         for run in runs {
             guard run.background == nil, run.image == nil, run.quote == nil, !run.badge, !run.block, run.link == nil,
                   run.size == nil, run.kern == nil, !run.rounded else { return nil }
             if let name = run.fontName, faces?.named[name] == nil { return nil }
             if run.color != nil, ink(of: run) == nil { return nil }
         }
-        let struck = marks.compactMap { if case .strikethrough = $0.mark { return $0.range } else { return nil } }
-        let spoilers = spoilerRanges
         let placed = emojis.filter { NSMaxRange($0.range) <= length }
-        var bounds: Set<Int> = [0, length]
-        for range in runs.map(\.range) + struck + spoilers + placed.map(\.range) {
-            bounds.insert(min(max(0, range.location), length))
-            bounds.insert(min(max(0, NSMaxRange(range)), length))
+        guard length <= Int(UInt32.max), runs.count <= Int(UInt32.max), placed.count <= Int(UInt32.max) else { return nil }
+        var layers: [UInt32] = []
+        func add(_ range: NSRange, _ kind: UInt32, _ key: UInt32 = 0) {
+            layers += [UInt32(min(max(0, range.location), length)), UInt32(min(max(0, NSMaxRange(range)), length)), kind, key]
         }
-        func covers(_ range: NSRange, _ lower: Int, _ upper: Int) -> Bool {
-            range.location <= lower && upper <= NSMaxRange(range)
-        }
+        for (i, run) in runs.enumerated() { add(run.range, runs.count == 1 && run.isPlain ? 0 : 1, UInt32(i + 1)) }
+        for mark in marks { if case .strikethrough = mark.mark { add(mark.range, 2) } }
+        for range in spoilerRanges { add(range, 3) }
+        for (i, emoji) in placed.enumerated() { add(emoji.range, 4, UInt32(i + 1)) }
+        var pieces = [UInt32](repeating: 0, count: 1 + (layers.count / 2 + 1) * 5)
+        guard telegram_text_preview_pieces(UInt64(length), layers, layers.count * 4, &pieces, pieces.count * 4) == TELEGRAM_RUST_DONE else { return nil }
         let source = string as NSString
-        let points = bounds.sorted()
         var out: [[String: Value]] = []
         var merges = false
-        for (lower, upper) in zip(points, points.dropFirst()) where lower < upper {
-            let run = plain ? nil : runs.last { covers($0.range, lower, upper) }
-            let emoji = placed.last { covers($0.range, lower, upper) }
+        for offset in stride(from: 1, to: 1 + Int(pieces[0]) * 5, by: 5) {
+            let (lower, upper, r, e, flags) = (Int(pieces[offset]), Int(pieces[offset + 1]), Int(pieces[offset + 2]), Int(pieces[offset + 3]), pieces[offset + 4])
+            let (run, emoji) = (r == 0 ? nil : runs[r - 1], e == 0 ? nil : placed[e - 1])
             let face = run.flatMap(face(of:)) ?? font
             let ink: PlatformColor
             if run?.emoji != nil {
@@ -238,9 +238,9 @@ extension ChatTextSpans {
             ]
             if face.isItalic { span["italic"] = .bool(true) }
             if face.isMonospaced { span["mono"] = .bool(true) }
-            if (run?.strike == true && run?.emoji == nil) || struck.contains(where: { covers($0, lower, upper) }) { span["strike"] = .bool(true) }
+            if (run?.strike == true && run?.emoji == nil) || flags & 1 != 0 { span["strike"] = .bool(true) }
             if run?.underline == true { span["underline"] = .bool(true) }
-            if spoilers.contains(where: { covers($0, lower, upper) }) { span["spoiler"] = .bool(true) }
+            if flags & 2 != 0 { span["spoiler"] = .bool(true) }
             if let emoji {
                 if case let .attribute(attribute) = emoji.sticker.source {
                     let id = "chatAccessory:emoji:\(attribute.fileId)"

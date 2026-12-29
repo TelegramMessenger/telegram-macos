@@ -381,6 +381,7 @@ TELEGRAM_RUST_ANSWER(telegram_message_search_analytics);
 TELEGRAM_RUST_ANSWER(telegram_message_search_rank);
 TELEGRAM_RUST_ANSWER(telegram_message_search_thread);
 
+uint32_t telegram_text_preview_pieces(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_text_runs(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_emoji_glyphs_sequences);
 TELEGRAM_RUST_RAW_FILL(telegram_canvas_strokes_arrow_head);
@@ -390,6 +391,7 @@ TELEGRAM_RUST_FILL(telegram_menu_icons_expand);
 TELEGRAM_RUST_RAW_ANSWER(telegram_model_wireframe_build);
 TELEGRAM_RUST_RAW_FILL(telegram_model_wireframe_meta);
 TELEGRAM_RUST_RAW_FILL(telegram_model_wireframe_part);
+uint32_t telegram_profile_text_pieces(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_shared_links_ranges(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_studio_rank_scores(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_compact_stream_prefix(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
@@ -567,5 +569,45 @@ TELEGRAM_RUST_ANSWER(telegram_wav_pcm_decode);
 TELEGRAM_RUST_FILL(telegram_wav_pcm_copy);
 uint32_t telegram_plugin_composer_choice(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_language_hypotheses(uint64_t id, const char *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+
+typedef struct {
+    uint64_t value;
+    uint32_t key_offset;
+    uint32_t key_length;
+    uint32_t value_length;
+    uint32_t kind;
+} TelegramImageWireProperty;
+
+typedef struct {
+    int64_t width;
+    int64_t height;
+    int64_t count;
+    int64_t orientation;
+    int64_t pixel_width;
+    int64_t pixel_height;
+    int64_t row_bytes;
+    uint64_t type_offset;
+    uint64_t type_length;
+    uint64_t color_space_offset;
+    uint64_t color_space_length;
+    int64_t named_color_space;
+    int64_t source_bits_per_component;
+    uint64_t property_node_count;
+    uint64_t property_handle;
+    uint8_t opaque;
+    uint8_t has_type;
+    uint8_t has_color_space;
+    uint8_t has_named_color_space;
+    uint8_t has_source_bits_per_component;
+    uint8_t reserved[3];
+} TelegramImageWireReplyHeader;
+
+typedef struct {
+    TelegramImageWireReplyHeader header;
+    TelegramImageWireProperty inline_nodes[16];
+} TelegramImageWireReplyPacket;
+
+TELEGRAM_RUST_RAW_FILL(telegram_image_wire_decode_reply);
+TELEGRAM_RUST_RAW_FILL(telegram_image_wire_take_reply_properties);
 
 #endif

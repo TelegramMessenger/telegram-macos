@@ -1,12 +1,11 @@
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import StarsRules
 
 final class UniqueGiftRecordTests: XCTestCase {
     private func file(_ id: Int64) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil,
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil,
                           resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [],
                           immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [], alternativeRepresentations: [])
     }

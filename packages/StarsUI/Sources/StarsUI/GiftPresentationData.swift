@@ -6,7 +6,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -201,7 +200,7 @@ extension GiftPresentation {
             }
             guard lastGift != gift else { return }
             lastGift = gift
-            var owner: PeerId?, name: String?, ton = false
+            var owner: EnginePeer.Id?, name: String?, ton = false
             switch gift.owner {
             case let .peerId(peerId): owner = peerId
             case let .name(value): name = value

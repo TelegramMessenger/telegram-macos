@@ -43,12 +43,12 @@ package struct AdminLogPage: Encodable {
 }
 
 package struct AdminLogItem {
-    let id: Int64, date: Int32, peerId: PeerId, action: AdminLogEventAction, peers: [PeerId: Peer]
+    let id: Int64, date: Int32, peerId: EnginePeer.Id, action: AdminLogEventAction, peers: [EnginePeer.Id: Peer]
 
     package func message(original: String) -> Message? {
         switch action {
         case let .editMessage(previous, current):
-            let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: original, title: nil, text: previous.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: previous.media.first as? TelegramMediaImage, file: previous.media.first as? TelegramMediaFile, story: nil, attributes: [], instantPage: nil)))
+            let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: original, title: nil, text: previous.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: previous.media.first as? TelegramMediaImage, file: previous.media.first as? TelegramMediaFile, story: nil, attributes: [], instantPage: nil)))
             return current.withUpdatedMedia([webpage])
         case let .deleteMessage(m), let .sendMessage(m), let .updatePinned(.some(m)): return channelEventLogMessageWithTimestamp(m, date)
         default: return nil

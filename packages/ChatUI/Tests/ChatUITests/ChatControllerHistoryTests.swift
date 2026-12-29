@@ -271,6 +271,11 @@ extension ChatHistoryMediaModeTests {
         try pick(1) { links.count == 2 }
         XCTAssertEqual(links, ["https://tonscan.org/", "https://tonviewer.com/"].map { $0 + address.replacingOccurrences(of: "/", with: "%2F") })
         XCTAssertEqual(sent, 1)
+        menu = nil
+        chat.chat.chatInteraction.openPhoneNumberContextMenu("+1 555 0100")
+        let phone = try XCTUnwrap(menu)
+        phone.pick(try XCTUnwrap(phone.items.first).reply)
+        XCTAssertTrue(chat.reach { board.string(forType: .string) == "+1 555 0100" })
     }
     #endif
 

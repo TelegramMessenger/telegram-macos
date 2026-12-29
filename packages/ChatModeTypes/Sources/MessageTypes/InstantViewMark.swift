@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 
 public extension TelegramMediaWebpageLoadedContent {

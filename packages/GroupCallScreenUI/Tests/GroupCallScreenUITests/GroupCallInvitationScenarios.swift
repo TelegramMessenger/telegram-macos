@@ -5,7 +5,6 @@ import LoomAppKit
 import ColorPalette
 import HiddenChats
 import Foundation
-import Postbox
 import RepliesPeerIds
 import FoundationUtils; import Colors
 import LoomUI
@@ -26,24 +25,24 @@ enum GroupCallInvitationScenarios {
         TestTheme.once
     }()
 
-    static func id(_ value: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(value)) }
-    static let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(50))
-    static let hidden: Set<PeerId> = [id(60), id(61), id(62)]
+    static func id(_ value: Int64) -> EnginePeer.Id { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(value)) }
+    static let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(50))
+    static let hidden: Set<EnginePeer.Id> = [id(60), id(61), id(62)]
 
-    static func user(_ value: Int64, _ name: String, bot: Bool = false) -> Peer {
+    static func user(_ value: Int64, _ name: String, bot: Bool = false) -> EnginePeer {
         user(id(value), name, bot: bot)
     }
 
-    private static func user(_ id: PeerId, _ name: String, bot: Bool = false) -> Peer {
-        TelegramUser(id: id, accessHash: nil, firstName: name, lastName: nil, username: "name\(id.id._internalGetInt64Value())", phone: nil, photo: [], botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    private static func user(_ id: EnginePeer.Id, _ name: String, bot: Bool = false) -> EnginePeer {
+        .user(TelegramUser(id: id, accessHash: nil, firstName: name, lastName: nil, username: "name\(id.id._internalGetInt64Value())", phone: nil, photo: [], botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
     }
 
-    private static func person(_ peer: Peer, seen: Int32? = nil) -> GroupCallInvitationPerson {
-        GroupCallInvitationPerson(peer: peer, presence: seen.map { TelegramUserPresence(status: .present(until: $0), lastActivity: 0) })
+    private static func person(_ peer: EnginePeer, seen: Int32? = nil) -> GroupCallInvitationPerson {
+        GroupCallInvitationPerson(peer: peer, presence: seen.map { EnginePeer.Presence(status: .present(until: $0), lastActivity: 0) })
     }
 
-    static var group: Peer {
-        TelegramGroup(id: groupId, title: "Group", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1)
+    static var group: EnginePeer {
+        .legacyGroup(TelegramGroup(id: groupId, title: "Group", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1))
     }
 
     static func rights(_ change: (inout GroupCallInvitationRights) -> Void) -> GroupCallInvitationRights {
@@ -72,8 +71,8 @@ enum GroupCallInvitationScenarios {
         let replies = person(user(RepliesPeerIds.current, "Replies"))
         let chats = [person(user(20, "Contact")), person(group), person(user(22, "Contact Bot", bot: true)), replies, person(user(23, "Contact In Call")), person(user(24, "Contact Invited")), person(user(60, "Hidden Contact"))]
         let found = [person(user(30, "Global")), person(user(31, "Global Bot", bot: true)), person(group), person(user(20, "Contact")), person(user(34, "Twice")), person(user(34, "Twice")), person(user(10, "Member")), person(user(35, "Global Invited")), person(user(36, "Global In Call")), person(user(61, "Hidden Global"))]
-        let inCall: Set<PeerId> = [id(12), id(23), id(36)]
-        let invited: Set<PeerId> = [id(13), id(24), id(35)]
+        let inCall: Set<EnginePeer.Id> = [id(12), id(23), id(36)]
+        let invited: Set<EnginePeer.Id> = [id(13), id(24), id(35)]
         for (name, rights) in rightSets {
             for request in ["", "an"] {
                 let query = request.isEmpty ? "all" : "search"

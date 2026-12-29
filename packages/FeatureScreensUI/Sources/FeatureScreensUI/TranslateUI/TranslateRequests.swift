@@ -7,7 +7,6 @@ import InstantPageRendering
 import LoomCore
 import LoomTelegramAPI
 import OnDeviceSpeech
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -82,25 +81,29 @@ extension TranslateHost {
         }
     }
 
-    static func canCopyMessage(_ message: Message?, cachedData: CachedPeerData?, peer: Peer?) -> Bool {
-        message.map { !$0.containsSecretMedia && !$0.isCopyProtected(cachedData: cachedData, peer: peer) } == true
+    static func canCopyMessage(_ message: EngineMessage?, cachedData: EngineCachedPeerData?, peer: EnginePeer?) -> Bool {
+        (message?._asMessage()).map { !$0.containsSecretMedia && !$0.isCopyProtected(cachedData: cachedData, peer: peer?._asPeer()) } == true
     }
 
-    private func readProtection(_ id: MessageId, _ call: LoomCall) {
+    private func readProtection(_ id: EngineMessage.Id, _ call: LoomCall) {
         let info = context.engine.data.get(Item.Messages.Message(id: id), Item.Peer.CachedData(id: id.peerId), Item.Peer.Peer(id: id.peerId))
         tasks.add((info |> deliverOnMainQueue).start(next: { [weak self] message, cached, peer in
             guard let self else { return }
-            let chat = peer?._asPeer()
-            canCopy = Self.canCopyMessage(message?._asMessage(), cachedData: cached, peer: chat)
-            let isGroup = chat?.isGroup == true || chat?.isSupergroup == true
-            call.send("protection", [.bool(canCopy), .string(canCopy ? "" : (chat == nil || chat is TelegramUser ? "chat" : isGroup ? "group" : "channel"))])
+            canCopy = Self.canCopyMessage(message, cachedData: cached, peer: peer)
+            let kind = switch peer {
+            case nil, .user: "chat"
+            case .legacyGroup: "group"
+            case let .channel(channel): channel.isSupergroup ? "group" : "channel"
+            default: "channel"
+            }
+            call.send("protection", [.bool(canCopy), .string(canCopy ? "" : kind)])
         }))
     }
 
     private func loadStyles(_ call: LoomCall) {
         reload.set(origin.preservingPresentation(context.engine.messages.composeAIMessageStyles() |> deliverOnMainQueue).start(next: { [weak self] items in
             guard let self else { return }
-            var map: [String: CloudStyle] = [:], records: [Value] = [], authorIds = Set<PeerId>()
+            var map: [String: CloudStyle] = [:], records: [Value] = [], authorIds = Set<EnginePeer.Id>()
             for style in items {
                 let id, title, fileId, slug, authorId: String, isCustom, isAuthor: Bool
                 switch style.content {
@@ -154,7 +157,7 @@ extension TranslateHost {
         }))
     }
 
-    private func translation(_ key: RequestKey, _ cloudId: MessageId?, _ original: Output, _ tone: TranslationTone) -> Signal<Output, RequestError> {
+    private func translation(_ key: RequestKey, _ cloudId: EngineMessage.Id?, _ original: Output, _ tone: TranslationTone) -> Signal<Output, RequestError> {
         let proofread = key.mode == "fix", target = key.mode == "translate" ? key.language : nil, inputMode = inputMode
         func failure(_ error: TranslationError) -> RequestError { if case .limitExceeded = error { return .limitExceeded }; return .generic }
         func rich(_ page: InstantPage) -> Output {

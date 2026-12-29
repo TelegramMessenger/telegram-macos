@@ -204,7 +204,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         self.media = media
         self.messages = messages
         self.captionMessage = captionMessage
-        let reply = list != nil ? list?.reply : ChatCompactReply(parent, entry: entry, interaction: interaction, presentation: presentation,
+        let reply = list != nil ? list?.reply : ChatCompactReply(EngineMessage(parent), entry: entry, interaction: interaction, presentation: presentation,
                                      incoming: incoming, bubbled: true, hasBubble: messages.count == 1 || captionMessage != nil)
         guard let date = list?.date ?? Self.makeStampText(parent, group: messages, text: processingText, interaction: interaction, look: look) else { return nil }
         let stampMarks = ChatHistoryStatus.receipts(incoming: incoming, sending: delivery.sending, failed: delivery.failed,

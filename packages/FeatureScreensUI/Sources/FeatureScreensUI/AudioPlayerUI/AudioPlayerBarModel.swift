@@ -3,7 +3,6 @@ import InAppSettings
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import Postbox
 import RangeSet
 import SwiftSignalKit
 import TelegramCore
@@ -37,7 +36,7 @@ struct AudioTrackFacts: Encodable {
     let profileCover, voice, roundVideo, music, hasList, canOpen: Bool, sentAt: Int
     let stopped, canPause, paused, previous, next, canRepeat: Bool
     let order, `repeat`: String, rate, volume: Double
-    init(_ song: APSongItem, controller: APController, peerId: PeerId?, volume: Float) {
+    init(_ song: APSongItem, controller: APController, peerId: EnginePeer.Id?, volume: Float) {
         switch song.entry {
         case let .song(message): (trackId, profileCover, hasList, canOpen, sentAt) = (LoomMediaImages.key(message.id), false, true, peerId == controller.context.peerId, Int(message.timestamp))
         case let .savedMusic(reference, _): (trackId, profileCover, hasList, canOpen, sentAt) = (AudioPlaylistPage.profileKey(reference.media), true, true, false, 0)
@@ -75,10 +74,10 @@ struct AudioTimelineFacts: Encodable {
 
 final class AudioPlaybackObserver: APDelegate {
     let player: APController
-    private let peerId: PeerId, update: (AudioPlaybackFacts?) -> Void, completed: (Bool) -> Void
+    private let peerId: EnginePeer.Id, update: (AudioPlaybackFacts?) -> Void, completed: (Bool) -> Void
     private let buffering = MetaDisposable()
     private var loaded: (RangeSet<Int64>, Int64)?, animated = true
-    init(_ player: APController, peerId: PeerId, update: @escaping (AudioPlaybackFacts?) -> Void, completed: @escaping (Bool) -> Void) {
+    init(_ player: APController, peerId: EnginePeer.Id, update: @escaping (AudioPlaybackFacts?) -> Void, completed: @escaping (Bool) -> Void) {
         (self.player, self.peerId, self.update, self.completed) = (player, peerId, update, completed)
         player.add(listener: self)
         publish(animated: true)

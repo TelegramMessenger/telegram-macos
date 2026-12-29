@@ -1,8 +1,8 @@
 import Foundation
 import InputDataUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 
 extension ChatController {
     func beginAgentSend(resend: @escaping () -> Void) -> Bool {
@@ -49,7 +49,7 @@ extension ChatController {
         return true
     }
 
-    func isOwnAgentMessage(_ message: Message) -> Bool {
+    func isOwnAgentMessage(_ message: EngineMessage) -> Bool {
         if message.id.peerId == context.peerId {
             return !message.effectivelyIncoming(context.peerId)
         }

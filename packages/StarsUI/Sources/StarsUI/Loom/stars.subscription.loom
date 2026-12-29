@@ -24,6 +24,8 @@ func isBot(s) = s.peer.kind == "bot"
 func peerName(s) = people.readyTitle(s.peer)
 func heroImage(s) = s.photo ?? (s.peer.avatar == "" ? "" : s.peer.avatar + ":letters:20")
 
+func dateLabel(s) = l10n(s.status == "active" ? "Star.SubScreen.Row.Renew" : s.status == "expired" || s.renewDate <= app.now() ? "Star.SubScreen.Row.Expired" : "Star.SubScreen.Row.Expires")
+
 func action(s) = s.status == "active" ? (isBot(s) ? "Star.SubScreen.Action.Bot" : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Open")) : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Renew")
 
 on change(name) {
@@ -97,7 +99,7 @@ component SubscriptionDetails(s, width = 340) {
     let product = s.title == nil ? [] : [["id": "product", "label": l10n("Star.SubScreen.Row.Sub"), "value": s.title]]
     let dateRows = [
         ["id": "subscribed", "label": l10n("Star.SubScreen.Row.Subd"), "value": dates.fullDate(s.date)],
-        ["id": "renews", "label": l10n("Star.SubScreen.Row.Renew"), "value": dates.fullDate(s.renewDate)]
+        ["id": "renews", "label": dateLabel(s), "value": dates.fullDate(s.renewDate)]
     ]
     let rows = peer + product + dateRows
     let labelWidth = subscriptionLabelWidth(width)

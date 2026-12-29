@@ -20,11 +20,11 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
     typealias Selection = (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?) -> Void
 
     struct Index {
-        var frame = EmojiesFrame(), clear: MediaId?
-        var packs: [String: (StickerPackCollectionInfo, [StickerPackItem])] = [:], owners: [MediaId: ItemCollectionId] = [:]
-        var search: [(MediaId, Set<String>)] = [], searched: [MediaId: Int] = [:]
+        var frame = EmojiesFrame(), clear: EngineMedia.Id?
+        var packs: [String: (StickerPackCollectionInfo, [StickerPackItem])] = [:], owners: [EngineMedia.Id: EngineItemCollectionId] = [:]
+        var search: [(EngineMedia.Id, Set<String>)] = [], searched: [EngineMedia.Id: Int] = [:]
 
-        func file(_ id: String) -> (file: TelegramMediaFile, pack: ItemCollectionId?, clear: Bool)? {
+        func file(_ id: String) -> (file: TelegramMediaFile, pack: EngineItemCollectionId?, clear: Bool)? {
             guard let key = EmojiesItem.parseKey(id), let file = frame.items[key]?.attached?.file._parse() else { return nil }
             return (file, owners[key], key == clear)
         }
@@ -61,11 +61,11 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
         }
 
         mutating func sets(_ view: ItemCollectionsView, _ featured: [FeaturedStickerPackItem]) -> [Value] {
-            var items: [ItemCollectionId: [StickerPackItem]] = [:], result: [Value] = []
+            var items: [EngineItemCollectionId: [StickerPackItem]] = [:], result: [Value] = []
             for entry in view.entries {
                 if let item = entry.item as? StickerPackItem { items[entry.index.collectionId, default: []].append(item) }
             }
-            var seen = Set<ItemCollectionId>()
+            var seen = Set<EngineItemCollectionId>()
             func append(_ info: StickerPackCollectionInfo, _ files: [StickerPackItem], installed: Bool) {
                 guard !files.isEmpty, seen.insert(info.id).inserted else { return }
                 let key = String(info.id.id)
@@ -222,7 +222,7 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
         return token
     }
 
-    private static func copy(_ file: TelegramMediaFile, _ pack: ItemCollectionId?, _ text: String, _ animated: Bool) {
+    private static func copy(_ file: TelegramMediaFile, _ pack: EngineItemCollectionId?, _ text: String, _ animated: Bool) {
         let range = 0..<text.length
         let attributes: [ChatTextInputAttribute] = animated ? [.animated(range, text, file.fileId.id, file, pack)] : []
         copyToClipboard(ChatTextInputState(inputText: text, selectionRange: range, attributes: attributes))

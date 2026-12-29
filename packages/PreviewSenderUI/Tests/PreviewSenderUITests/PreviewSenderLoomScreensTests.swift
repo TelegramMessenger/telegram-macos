@@ -2,7 +2,6 @@ import Foundation
 import XCTest
 import InputDataUI
 import LoomCore
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMediaImages

@@ -780,7 +780,8 @@ public final class ChatInputView {
         guard plan["load"] == .bool(true) else { return }
         let reuse = plan["reuse"] == .bool(true)
         guard let keyboard = reuse ? replyMarkupLoom : ChatInputPartScreen.keyboard(context: chatInteraction.context) else { return }
-        keyboard.updateKeyboard(keyboardMessage, rows: attribute.rows, interactions: chatInteraction.processBotKeyboard(with: keyboardMessage),
+        keyboard.updateKeyboard(messageId: keyboardMessage.id, stableVersion: keyboardMessage.stableVersion, rows: attribute.rows,
+                                interactions: chatInteraction.processBotKeyboard(with: keyboardMessage),
                                 theme: theme, width: replyMarkupWidth(for: frame.width), scale: window?.backingScaleFactor ?? System.backingScale)
         if !reuse {
             let fade = plan["fade"]?.asDouble ?? 0

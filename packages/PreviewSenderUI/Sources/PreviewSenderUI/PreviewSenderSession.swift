@@ -44,7 +44,7 @@ private struct PreviewSenderMediaState: Equatable {
     var medias: [Media]
     var editedData: [URL: OpaqueEditedImageData]
     var renderingPreviews: [URL: LoomPixelImage]
-    var originals = PreviewSenderOriginals<MediaId, Media>()
+    var originals = PreviewSenderOriginals<EngineMedia.Id, Media>()
 
     var shown: [Media] { medias.map { originals.shown($0, id: $0.id) } }
     var isPreparing: Bool { medias.contains(where: isWaiting) }
@@ -116,7 +116,7 @@ private struct PreviewSenderPreparedMedia: Comparable {
 func originalPicture(_ url: URL, size: CGSize) -> TelegramMediaImage {
     let path = url.followingLinks.path, id = Int64.random(in: .min ... .max)
     let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max), isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
-    return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 }
 
 func previewArchive(id: UInt32, files: [URL]) -> ArchiverSenderContainer {
@@ -298,7 +298,7 @@ final class PreviewSenderArchiveReadiness {
     private let archive: (LocalFileArchiveMediaResource) -> Signal<PreviewSenderArchiveState, NoError>
     private let remove: (LocalFileArchiveMediaResource) -> Void
     private let disposable = MetaDisposable()
-    private var states: [MediaResourceId: PreviewSenderArchiveState] = [:]
+    private var states: [Int64: PreviewSenderArchiveState] = [:]
     private var observed: (resources: [LocalFileArchiveMediaResource], files: [URL], names: [String: String]) = ([], [], [:])
     private var isFailureShown = false
     private(set) var isRetrying = false
@@ -321,8 +321,8 @@ final class PreviewSenderArchiveReadiness {
     }
 
     func observe(_ resources: [LocalFileArchiveMediaResource], files: [URL] = [], names: [String: String] = [:]) {
-        let ids = resources.map { $0.id }
-        if ids != observed.resources.map({ $0.id }) || files != observed.files { (isFailureShown, isRetrying) = (false, false) }
+        let ids = resources.map(\.randomId)
+        if ids != observed.resources.map(\.randomId) || files != observed.files { (isFailureShown, isRetrying) = (false, false) }
         observed = (resources, files, names)
         let rendered = combineLatest(files.compactMap { PendingVideoRenders.shared.result(for: $0.path) }) |> deliverOnPrepareQueue
         disposable.set((rendered |> mapToSignal { [archive] _ in
@@ -359,14 +359,14 @@ final class PreviewSenderArchiveReadiness {
     func retry() -> Bool {
         guard isFailureShown else { return isRetrying }
         (isFailureShown, isRetrying) = (false, true)
-        for resource in observed.resources where [.failed, .tooLarge].contains(state(resource.id)) { remove(resource) }
+        for resource in observed.resources where [.failed, .tooLarge].contains(state(resource)) { remove(resource) }
         states.removeAll()
         observe(observed.resources, files: observed.files, names: observed.names)
         return true
     }
 
-    func state(_ id: MediaResourceId) -> PreviewSenderArchiveState {
-        states[id] ?? .waiting
+    func state(_ resource: LocalFileArchiveMediaResource) -> PreviewSenderArchiveState {
+        states[resource.randomId] ?? .waiting
     }
 
     func dispose() {
@@ -875,7 +875,7 @@ private final class PreviewSenderSession {
         let medias = mediaState.medias
 
         let archiveResources = medias.compactMap { ($0 as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource }
-        for resource in archiveResources where !cachedArchiveResources.contains(where: { $0.id == resource.id }) {
+        for resource in archiveResources where !cachedArchiveResources.contains(where: { $0.randomId == resource.randomId }) {
             cachedArchiveResources.append(resource)
         }
         guard isCurrentMedia(mediaState) else { return }
@@ -921,34 +921,28 @@ private final class PreviewSenderSession {
                 nextEntries.append(PreviewSenderRowEntry(key: "archive", item: item))
             }
         case .album, .single:
+            func preview(_ index: Int, size: CGSize, grouped: Bool) -> (String, MediaPreviewRowItem) {
+                let url = mediaState.urls[index], media = shown[index]
+                let item = MediaPreviewRowItem(
+                    size, media: media, context: context, isSpoiler: isAttachmentSpoiler(state, url, media) || (grouped && state.payAmount != nil),
+                    payAmount: grouped ? nil : state.payAmount,
+                    renderingPreview: grouped || plan.showsRenderingPreview ? mediaState.renderingPreviews[url] : nil,
+                    maxSingleHeight: grouped ? nil : plan.maxHeight,
+                    edit: { [weak self] in self?.runEditor(url, paint: false) },
+                    paint: { [weak self] in self?.runEditor(url, paint: true) },
+                    delete: { [weak self] in self?.deleteUrl(url) }
+                )
+                return (attachmentEdits.key(url), item)
+            }
             for (row, indices) in plan.parts.enumerated() {
-                let urls = indices.map { mediaState.urls[$0] }, url = urls[0], media = shown[indices.lowerBound]
-                guard plan.kind == .album, media.isInteractiveMedia else {
-                    let item = MediaPreviewRowItem(
-                        initialSize, media: media, context: context, isSpoiler: isAttachmentSpoiler(state, url, media), payAmount: state.payAmount,
-                        renderingPreview: plan.showsRenderingPreview ? mediaState.renderingPreviews[url] : nil, maxSingleHeight: plan.maxHeight,
-                        edit: { [weak self] in self?.runEditor(url, paint: false) },
-                        paint: { [weak self] in self?.runEditor(url, paint: true) },
-                        delete: { [weak self] in self?.deleteUrl(url) }
-                    )
-                    nextEntries.append(PreviewSenderRowEntry(key: attachmentEdits.key(url), item: item))
+                guard plan.kind == .album, shown[indices.lowerBound].isInteractiveMedia else {
+                    let (key, item) = preview(indices.lowerBound, size: initialSize, grouped: false)
+                    nextEntries.append(PreviewSenderRowEntry(key: key, item: item))
                     continue
                 }
-                let messages = indices.map { index in
-                    Message(shown[index], stableId: UInt32(index), messageId: MessageId(peerId: PeerId(0), namespace: 0, id: MessageId.Id(index)))
-                }
-                let item = MediaGroupPreviewRowItem(
-                    initialSize,
-                    messages: messages,
-                    urls: urls, keyForURL: attachmentEdits.key,
-                    renderingPreviews: mediaState.renderingPreviews,
-                    spoilers: indices.map { isAttachmentSpoiler(state, mediaState.urls[$0], shown[$0]) },
-                    payAmount: state.payAmount,
-                    edit: { [weak self] url in self?.runEditor(url, paint: false) },
-                    paint: { [weak self] url in self?.runEditor(url, paint: true) },
-                    delete: { [weak self] url in self?.deleteUrl(url) },
-                    context: context
-                )
+                let item = MediaGroupPreviewRowItem(width: initialSize.width, indices: indices.filter { shown[$0].isInteractiveMedia }, payAmount: state.payAmount,
+                    sizeFor: { ChatLayoutUtils.contentSize(for: shown[$0], with: 320) },
+                    makeItem: { preview($0, size: $1, grouped: true) })
                 nextEntries.append(PreviewSenderRowEntry(key: "group_\(row)", item: item))
             }
         }
@@ -1614,7 +1608,7 @@ private final class PreviewSenderSession {
         let check = PreviewSenderSendCheck(count: medias.count, firstTakesCaption: medias.first?.canHaveCaption == true, isCollage: state.isCollage,
             slowMode: chat.presentation.slowMode.map { $0.hasLocked ? .locked : .active }, typedLength: inputState.length, hasText: !input.inputText.isEmpty)
         let refusal = check.refusal(isReady: isCurrentMedia(preview) && !preview.isPreparing, boosts: cachedData is CachedChannelData ? chat.presentation.totalBoostNeed : nil,
-            archive: { ((medias[$0] as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource).map { archiveReadiness.state($0.id) } ?? .ready }, ban: { item, boosts in
+            archive: { ((medias[$0] as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource).map(archiveReadiness.state) ?? .ready }, ban: { item, boosts in
                 chat.presentation.sendRefusal(for: item.map { medias[$0] }, cachedData: boosts.flatMap { (cachedData as? CachedChannelData)?.withUpdatedAppliedBoosts($0) })
             })
         if let refusal { return refuse(refusal, event: event, call: call) }

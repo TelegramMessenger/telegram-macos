@@ -372,7 +372,7 @@ func buildChatMenuItems(
     let storyMention = (data.message.media.first as? TelegramMediaStory)?.isMention == true
     let isService = data.message.extendedMedia is TelegramMediaAction || mode.isSavedMode || mode == .preview || chatInteraction.isLogInteraction || storyMention
     let isEphemeralNamespace = Namespaces.Message.allEphemeral.contains(data.message.id.namespace)
-    let canReplyToEphemeral = ChatMessageEligibility.allowsPrivateReply(data.message, accountPeerId: context.peerId)
+    let canReplyToEphemeral = ChatMessageEligibility.allowsPrivateReply(EngineMessage(data.message), accountPeerId: context.peerId)
     let copyLinkKind = chatMessageCopyLinkKind(messageId: messageId, peer: peer.map(EnginePeer.init), getPeer: { message.peers[$0].map(EnginePeer.init) }, isService: isService)
 
     var facts: [String: Value] = [
@@ -660,7 +660,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             Platform.current.pasteboard.copy(task?.text ?? "")
             LoomAppUI.toast(L.share.linkCopied, for: context.window)
         }
-        actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(message, taskId: taskId)) }
+        actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(EngineMessage(message), taskId: taskId)) }
         actions["todoDelete"] = {
             let items = todo.items.filter { $0.id != taskId }
             if items.isEmpty {
@@ -738,7 +738,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
     }
 
-    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.isWalletAvailable, AppActions.perform(.featureHasWallet, context) == true, let recipient = chatWalletTransferRecipient(chatPeer: message.peers[message.id.peerId], accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatHistoryUIHooks.walletHooks.normalizeTransferAddress) {
+    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.isWalletAvailable, AppActions.perform(.featureHasWallet, context) == true, let recipient = chatWalletTransferRecipient(chatPeer: (message.peers[message.id.peerId] as? TelegramUser).map(EnginePeer.user), accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatHistoryUIHooks.walletHooks.normalizeTransferAddress) {
         facts["sendMoney"] = .bool(true)
         actions["sendMoney"] = {
             AppActions.perform(.chatInputPresentWalletSend, context, (data.chatInteraction, recipient, false, nil))
@@ -953,13 +953,13 @@ private func buildChatMenuTranslationFacts(
 ) {
     let context = data.chatInteraction.interactionContext
     let messageId = data.message.id
-    var muteTranslate = false
+    var translation: TranslationMessageAttribute?
     if case let .complete(toLang) = entry?.additionalData.translate {
-        muteTranslate = data.message.translationAttribute(toLang: toLang) != nil
+        translation = data.message.attributes.translationAttribute(toLang: toLang)
     }
     let translateConfig = AppConfigTranslateState(rawValue: context.appConfiguration.getStringValue("translations_manual_enabled", orElse: "enabled")) ?? .disabled
     let untranslatedLanguages = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode]).map(Translate.canonicalLanguageCode)
-    facts["muteTranslate"] = .bool(muteTranslate)
+    facts["muteTranslate"] = .bool(translation != nil)
     facts["translateEnabled"] = .bool(translateConfig.canTranslate)
     facts["untranslated"] = .list(untranslatedLanguages.sorted().map(Value.string))
 
@@ -1002,15 +1002,12 @@ private func buildChatMenuTranslationFacts(
         facts["selectedText"] = .bool(hasSelectText)
         if !hasSelectText {
             candidate("message", text: data.message.text, entities: data.message.textEntities?.entities ?? [], source: .message(messageId))
-            if let entry, let summarized = entry.messages.first(where: { $0.summarizeAttribute != nil }) {
+            if let entry, let summarized = entry.messages.first(where: { $0.attributes.summarizeAttribute != nil }) {
                 facts["summarize"] = .bool(entry.additionalData.summarize == nil)
                 actions["summarize"] = { data.chatInteraction.summarize(summarized) }
             }
             if let richAttribute {
-                var translatedPage: InstantPage?
-                if let translate = entry?.additionalData.translate, case let .complete(toLang) = translate {
-                    translatedPage = data.message.translationAttribute(toLang: toLang)?.instantPage
-                }
+                let translatedPage = translation?.instantPage
                 let page = translatedPage ?? richAttribute.fullInstantPage ?? richAttribute.instantPage
                 let (richText, _) = richTextPlainPreview(from: page)
                 facts["richCopy"] = .bool(!richText.isEmpty)

@@ -7,7 +7,6 @@ import ColorPalette
 import SwiftSignalKit
 import LottiePlayer
 import TelegramCore
-import Postbox
 import InAppSettings
 import TelegramUtils
 import TelegramContext

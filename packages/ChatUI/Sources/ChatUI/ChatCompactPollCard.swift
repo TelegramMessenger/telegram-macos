@@ -100,7 +100,7 @@ struct ChatCompactPollCard {
         }
 
         var rules: ChatPollRules {
-            ChatPollRules(poll, vote: .init(picked: identifiers, isSending: isLoading), isPending: ChatPollActions.isPending(message), isBotQuiz: isBotQuiz)
+            ChatPollRules(poll, vote: .init(picked: identifiers, isSending: isLoading), isPending: ChatPollActions.isPending(scheduled: message.isScheduledMessage, flags: message.flags), isBotQuiz: isBotQuiz)
         }
     }
 
@@ -145,7 +145,7 @@ struct ChatCompactPollCard {
             case .loading:
                 isTranslateLoading = true
             case let .complete(toLang):
-                if let attribute = message.translationAttribute(toLang: toLang) {
+                if let attribute = message.attributes.translationAttribute(toLang: toLang) {
                     poll = poll.translated(attribute)
                 }
             }
@@ -157,7 +157,7 @@ struct ChatCompactPollCard {
         let grayColor = bubble.grayText
         let isClosed = poll.isClosed
         let state = entry.additionalData.pollStateData
-        let rules = ChatPollRules(poll, vote: .init(picked: state.identifiers, isSending: state.isLoading), isPending: ChatPollActions.isPending(message), isBotQuiz: isBotQuiz)
+        let rules = ChatPollRules(poll, vote: .init(picked: state.identifiers, isSending: state.isLoading), isPending: ChatPollActions.isPending(scheduled: message.isScheduledMessage, flags: message.flags), isBotQuiz: isBotQuiz)
         let options = rules.options.map { option in
             OptionSource(option: option.source, name: ChatCardText(option.text, color: textColor, font: .normal(.text), entities: option.source.entities,
                                                                    associatedMedia: message.associatedMedia),
@@ -264,7 +264,7 @@ struct ChatCompactPollCard {
         guard !solution.text.trimmed.isEmpty else { return (spans, false) }
         let blocks = ChatTextSpans.Blocks(quote: .init(main: presentation.colors.accent), code: presentation.chat.bubble(false, false).activity, pre: bubble.text,
                                           isDark: presentation.colors.isDark)
-        let body = ChatMessageEntities.entitySpans(solution.text, entities: solution.entities, message: message, context: context, fontSize: presentation.fontSize,
+        let body = ChatMessageEntities.entitySpans(solution.text, entities: solution.entities, message: EngineMessage(message), context: context, fontSize: presentation.fontSize,
                                                    textColor: bubble.text, linkColor: bubble.link, codeColor: bubble.text, emoji: .embedded(message.associatedMedia),
                                                    blocks: blocks) { type, text in
             ChatMessageEntities.linkValue(type, text: text, message: nil, context: context, openInfo: interaction.openInfo, botCommand: interaction.sendPlainText,

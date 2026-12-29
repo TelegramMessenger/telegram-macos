@@ -7,6 +7,7 @@ mod call_pixels;
 mod frame_pixels;
 mod gift_pattern;
 mod html_preview;
+mod image_wire;
 mod images;
 mod inflate;
 mod jpeg_writer;
@@ -69,6 +70,7 @@ mod mini_app;
 mod message_search;
 
 mod text_runs;
+mod profile_segments;
 mod studio_rank;
 mod compact_stream;
 mod caption_offsets;
@@ -335,7 +337,9 @@ loom_bridge::border! {
     fill telegram_call_backdrop_bitmap = call_pixels::backdrop_bitmap;
     fill telegram_frame_bgra = frame_pixels::bgra;
 
+    fill telegram_text_preview_pieces = text_runs::preview_pieces;
     fill telegram_text_runs = text_runs::runs;
+    fill telegram_profile_text_pieces = profile_segments::profile_pieces;
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_studio_rank_scores = studio_rank::map;
     fill telegram_compact_stream_prefix = compact_stream::map;
@@ -358,6 +362,8 @@ loom_bridge::border! {
     fill telegram_page_table_layout = page_tables::layout;
     fill telegram_localized_format = localized_format::run;
     fill telegram_language_hypotheses = language_model::hypotheses;
+    fill telegram_image_wire_decode_reply = image_wire::decode_reply;
+    fill telegram_image_wire_take_reply_properties = image_wire::take_reply_properties;
 }
 
 loom_bridge::border! {

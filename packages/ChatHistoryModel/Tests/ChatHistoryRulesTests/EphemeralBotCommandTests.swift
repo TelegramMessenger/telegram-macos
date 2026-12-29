@@ -1,21 +1,20 @@
 import Foundation
 import XCTest
-import Postbox
 @testable import TelegramCore
 import ChatHistoryRules
 
 final class EphemeralBotCommandTests: XCTestCase {
-    private let firstId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private let secondId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
-    private let chatId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3))
+    private let firstId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let secondId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+    private let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3))
 
-    private func command(_ name: String, botId: PeerId, username: String?, ephemeral: Bool) -> PeerCommand {
+    private func command(_ name: String, botId: EnginePeer.Id, username: String?, ephemeral: Bool) -> PeerCommand {
         let peer = TelegramUser(id: botId, accessHash: nil, firstName: "Bot", lastName: nil, username: username, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         return PeerCommand(peer: EnginePeer(peer), command: BotCommand(text: name, description: name, isEphemeral: ephemeral))
     }
 
     private func message(_ text: String, entities: [MessageTextEntity] = []) -> EnqueueMessage {
-        return .message(text: text, attributes: [TextEntitiesMessageAttribute(entities: entities)], inlineStickers: [:], mediaReference: nil, threadId: 42, replyToMessageId: EngineMessageReplySubject(messageId: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 7), quote: nil, innerSubject: nil), replyToStoryId: nil, localGroupingKey: nil, correlationId: 11, bubbleUpEmojiOrStickersets: [])
+        return .message(text: text, attributes: [TextEntitiesMessageAttribute(entities: entities)], inlineStickers: [:], mediaReference: nil, threadId: 42, replyToMessageId: EngineMessageReplySubject(messageId: EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 7), quote: nil, innerSubject: nil), replyToStoryId: nil, localGroupingKey: nil, correlationId: 11, bubbleUpEmojiOrStickersets: [])
     }
 
     func testResolvesOnlyAdvertisedEphemeralCommands() {
@@ -94,7 +93,7 @@ final class EphemeralBotCommandTests: XCTestCase {
     }
 
     func testForwardIsNotConvertedToEphemeralMessage() throws {
-        let source = MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 10)
+        let source = EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 10)
         let forward = EnqueueMessage.forward(source: source, threadId: 42, grouping: .none, attributes: [], correlationId: 11)
         let resolved = ephemeralBotCommand(botPeerId: firstId, text: "/secret")
         guard case let .forward(sentSource, threadId, _, attributes, correlationId) = try XCTUnwrap(resolved.apply(to: [forward]).first) else {

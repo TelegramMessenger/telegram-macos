@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramContext
 import InputDataUI
@@ -13,7 +12,7 @@ public final class SavedChatControllerRegistry {
         controllers.insert(controller)
     }
 
-    public func remove(accountId: AccountRecordId, peerId: PeerId, threadId: Int64) {
+    public func remove(accountId: AccountRecordId, peerId: EnginePeer.Id, threadId: Int64) {
         let matches = controllers.live.filter { controller in
             guard let controller = controller.pageSession as? ChatInterfaceController else { return false }
             let interaction = controller.chatInteraction

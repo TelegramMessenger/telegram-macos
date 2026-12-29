@@ -10,25 +10,25 @@ import TelegramCore
 struct NewsPost: Equatable {
     let identity: String
     let position: EngineFeedPosition
-    let messageId: MessageId
+    let messageId: EngineMessage.Id
     let message: Message
     let mediaMessage: Message?
     let media: Media?
     let peer: Peer
     var albumMessages: [Message] = []
-    var coveredMedia = Set<MessageId>()
+    var coveredMedia = Set<EngineMessage.Id>()
     var recommendations: [EngineFeedRecommendation] = []
     var surface: EngineFeedSurface = .feed
 
-    func recommendation(for messageId: MessageId) -> EngineFeedRecommendation? {
+    func recommendation(for messageId: EngineMessage.Id) -> EngineFeedRecommendation? {
         return recommendations.first(where: { $0.messageId == messageId })
     }
 
-    func attribution(for messageId: MessageId) -> EngineFeedAttribution? {
+    func attribution(for messageId: EngineMessage.Id) -> EngineFeedAttribution? {
         return recommendation(for: messageId).map { EngineFeedAttribution(recommendation: $0, role: .preview) }
     }
 
-    func report(_ action: EngineFeedAction, context: any AccountContextProtocol, messageId: MessageId? = nil, durationMs: Int32? = nil, eventTime: Int32 = Int32(clamping: Int64(Date().timeIntervalSince1970))) {
+    func report(_ action: EngineFeedAction, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, durationMs: Int32? = nil, eventTime: Int32 = Int32(clamping: Int64(Date().timeIntervalSince1970))) {
         let id = messageId ?? self.messageId
         context.engine.feed.reportEvent(peerId: id.peerId, messageId: id.id, action: action, surface: surface, attribution: attribution(for: id), durationMs: durationMs, eventTime: eventTime)
     }
@@ -150,8 +150,8 @@ private func newsPreview(_ messages: [Message]) -> (message: Message, media: Med
 }
 
 private func newsPost(entry: EngineFeedEntry, resolved: NewsResolvedMessages) -> NewsPost? {
-    let items = entry.messageIds.compactMap { resolved.messages[$0] }
-    guard let first = items.first, let peer = resolved.peers[entry.peerId] ?? first.peers[first.id.peerId] ?? first.author else {
+    let items = entry.messageIds.compactMap { resolved.messages[$0]?._asMessage() }
+    guard let first = items.first, let peer = resolved.peers[entry.peerId, default: nil]?._asPeer() ?? first.peers[first.id.peerId] ?? first.author else {
         return nil
     }
     if items.contains(where: { $0.media.contains(where: { $0 is TelegramMediaAction }) }) {
@@ -170,13 +170,13 @@ func newsPosts(_ entries: [EngineFeedEntry], resolved: NewsResolvedMessages) -> 
     }
 }
 
-private func newsResolvedMessages(context: any AccountContextProtocol, ids: Signal<[MessageId], NoError>) -> Signal<NewsResolvedMessages, NoError> {
+private func newsResolvedMessages(context: any AccountContextProtocol, ids: Signal<[EngineMessage.Id], NoError>) -> Signal<NewsResolvedMessages, NoError> {
     return ids
     |> distinctUntilChanged
     |> mapToSignal { newsFeedMessages(context: context, ids: $0) }
 }
 
-private func newsForYouMessageIds(_ items: [EngineForYouItem]) -> [[MessageId]] {
+private func newsForYouMessageIds(_ items: [EngineForYouItem]) -> [[EngineMessage.Id]] {
     items.compactMap { item in
         guard case let .post(entry) = item else { return nil }
         return entry.messageIds
@@ -187,7 +187,7 @@ func newsForYouFeed(context: any AccountContextProtocol, feed: ForYouFeedContext
     let state = feed.state
     let initial = Atomic(value: firstRead)
     let messages = state |> map { newsForYouMessageIds($0.items) } |> distinctUntilChanged
-    |> mapToSignal { groups -> Signal<([[MessageId]], NewsResolvedMessages), NoError> in
+    |> mapToSignal { groups -> Signal<([[EngineMessage.Id]], NewsResolvedMessages), NoError> in
         let whole = newsFeedMessages(context: context, ids: groups.flatMap { $0 })
         guard !groups.isEmpty, initial.swap(false), groups.count > 20 else { return whole |> map { (groups, $0) } }
         let head = newsFeedMessages(context: context, ids: groups.prefix(20).flatMap { $0 }) |> take(1)
@@ -228,7 +228,7 @@ func newsAddedFeed(context: any AccountContextProtocol, feed: AddedFeedContext) 
         return state
     }
     let ids = state
-    |> map { state -> [MessageId] in
+    |> map { state -> [EngineMessage.Id] in
         return state.entries.flatMap { $0.messageIds }
     }
     return combineLatest(state, newsResolvedMessages(context: context, ids: ids))

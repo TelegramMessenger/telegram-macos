@@ -30,8 +30,8 @@ public final class EmojiesPanel {
     }
 
     public private(set) var interactions: EntertainmentInteractions?
-    public private(set) var peerId: PeerId?
-    private(set) var supergroupId: PeerId?
+    public private(set) var peerId: EnginePeer.Id?
+    private(set) var supergroupId: EnginePeer.Id?
     public private(set) var selectedItems: [EmojiesSectionRowItem.SelectedItem]
     public private(set) var externalTopic: (title: String, iconColor: Int32)?
     public var closeCurrent: (() -> Void)?
@@ -46,7 +46,7 @@ public final class EmojiesPanel {
         update(interactions, peerId: chatInteraction.peerId, supergroup: chatInteraction.peer.flatMap { $0.isSupergroup ? $0.id : nil })
     }
 
-    fileprivate func update(_ interactions: EntertainmentInteractions?, peerId: PeerId, supergroup: PeerId? = nil) {
+    fileprivate func update(_ interactions: EntertainmentInteractions?, peerId: EnginePeer.Id, supergroup: EnginePeer.Id? = nil) {
         self.interactions = interactions
         self.peerId = peerId
         self.supergroupId = supergroup
@@ -139,7 +139,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             if loadsReactionPacksFirst { view?.lazyMargin = 0.5 }
         }
     }
-    private var groupPackPeerId: PeerId??
+    private var groupPackPeerId: EnginePeer.Id??
     private var isAppearing = false
     private var isHostVisible = false
     private let groupPackPromise = Promise<(StickerPackCollectionInfo, [StickerPackItem])?>(nil)
@@ -155,7 +155,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private let glassSurface: Bool
     private let bottomInset: CGFloat
     private let dataLifecycle: EmojiesDataLifecycle
-    private let collectionsCache = Atomic(value: [ItemCollectionId: PickerEmojiData.CachedPack]())
+    private let collectionsCache = Atomic(value: [EngineItemCollectionId: PickerEmojiData.CachedPack]())
     private var statusTask: MetaDisposable?
     private weak var searchResults: EmojiSearchContext?
     private let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
@@ -172,7 +172,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private let linkedPack = Atomic(value: false)
     private var frame = EmojiesFrame()
     private var foundFrame = EmojiesFrame()
-    private var hostItems: [MediaId: EmojiesItem] = [:]
+    private var hostItems: [EngineMedia.Id: EmojiesItem] = [:]
     private var segments: Value?
     private let fileResolver = EmojiesFileResolver(capacity: 384)
     private var cachedTheme: TelegramPresentationTheme { presentation ?? theme }
@@ -219,7 +219,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             }
             screen.analyticsScreen = .chatInputEmoji
         } else if arguments.state["input"] == true || mode == .selectAvatar || mode == .backgroundIcon {
-            let peerId = arguments.state["peerId"]?.asInt.map { PeerId(Int64($0)) } ?? context.peerId
+            let peerId = arguments.state["peerId"]?.asInt.map { EnginePeer.Id(Int64($0)) } ?? context.peerId
             let interactions = EntertainmentInteractions(mode == .selectAvatar ? .stickers : .emoji, peerId: peerId)
             interactions.bindPicker(screen)
             panel.update(interactions, peerId: peerId)
@@ -327,7 +327,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         interactions?.sendEmoji(emoji, rectInWindow(elementId: elementId, call: call))
     }
 
-    private func item(_ id: MediaId) -> EmojiesItem? {
+    private func item(_ id: EngineMedia.Id) -> EmojiesItem? {
         frame.items[id] ?? foundFrame.items[id] ?? hostItems[id]
     }
 
@@ -523,7 +523,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         guard let view, let window = view.window, let root = view.layer,
               let scroll = view.firstScroll(), !frames.isEmpty else { return [:] }
         let viewport = view.rect(of: scroll)
-        var sources: [MediaId: (StickerFrame, CGRect)] = [:]
+        var sources: [EngineMedia.Id: (StickerFrame, CGRect)] = [:]
         for (source, screenFrame) in frames where sources[source.fileId] == nil {
             sources[source.fileId] = (source, view.convert(window.convertFromScreen(screenFrame), from: nil))
         }

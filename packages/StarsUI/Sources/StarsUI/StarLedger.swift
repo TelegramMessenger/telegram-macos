@@ -3,7 +3,6 @@ import Foundation
 import HiddenChats
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -98,9 +97,9 @@ extension StarsScreenContext {
         let prices = Signal<Value, NoError>.single(.null) |> then(combineLatest(queue: .mainQueue(), options, products) |> map(ledger.prices))
         let history = ledger.transactions.state |> map { $0.transactions } |> distinctUntilChanged
         let media = combineLatest(queue: .mainQueue(), history, plans.state, visibility) |> map { [weak self, context] items, subscriptions, visibility -> (LoomRecord, LoomAppDataNatives) in
-            var peers: [Peer] = [], previews: [String: TelegramMediaFile] = [:]
+            var peers: [EnginePeer] = [], previews: [String: TelegramMediaFile] = [:]
             var photos: [String: TelegramMediaWebFile] = [:], images: [String: ImageMediaReference] = [:], videos: [String: FileMediaReference] = [:]
-            if let peer, source == "gift" { peers.append(peer._asPeer()) }
+            if let peer, source == "gift" { peers.append(peer) }
             var record: LoomRecord = ["source": .string(source), "currency": .string(ton ? "ton" : "stars"),
                 "suffix": .string(suffix), "requested": .optionalInt(requested), "peerTitle": .string(peer?._asPeer().displayTitle ?? ""),
                 "giftAvatar": .string(source == "gift" ? peer?.id.avatarName ?? "" : ""),
@@ -115,7 +114,7 @@ extension StarsScreenContext {
                 let key = "\(tx.id)_\(direction)(StarsUI.Star_TransactionType.Source.\(kind))"
                 guard ledger.receipts[key] == nil else { return nil }
                 ledger.receipts[key] = tx
-                if let sender { peers.append(sender._asPeer()) }
+                if let sender { peers.append(sender) }
                 let media = "tx_media_" + key
                 let paid = Backend.bindPaidMedia(tx, media, &images, &videos)
                 let photo = "tx_photo_" + key + "_" + (tx.photo?.resource.id.stringRepresentation ?? "")
@@ -135,14 +134,14 @@ extension StarsScreenContext {
                 guard visibility.allowsActivity(from: plan.peer.id) else { return nil }
                 let key = "\(plan.peer.id.toInt64())_\(plan.id)", photo = "subscription:" + plan.id
                 ledger.plans[key] = plan.id
-                peers.append(plan.peer._asPeer())
+                peers.append(plan.peer)
                 photos[photo] = plan.photo
                 return ["key": .string(key), "avatar": .string(plan.peer.id.avatarName), "title": .string(plan.peer._asPeer().displayTitle),
                         "productPhoto": .string(plan.photo == nil ? "" : "media:" + photo), "productTitle": .string(plan.title ?? ""),
                         "cancelled": .bool(plan.flags.contains(.isCancelled)), "observedAt": .int(now),
                         "amount": .integer(plan.pricing.amount.value), "nanos": .integer(plan.pricing.amount.nanos), "renewDate": .integer(plan.untilDate)]
             })
-            return (record, LoomAppDataNatives(items: [peers, LoomAppDataImages(images, webFiles: photos, files: videos)]))
+            return (record, LoomAppDataNatives(items: [peers.map { $0._asPeer() }, LoomAppDataImages(images, webFiles: photos, files: videos)]))
         }
         let sourceData = combineLatest(queue: .mainQueue(), account.state, media, ledger.revenue.state, prices, combineLatest(ledger.enabled.get(), ledger.pending.get()))
         jobs.add(sourceData.start(next: { [weak self] state, media, revenue, prices, withdrawal in
@@ -171,7 +170,7 @@ extension StarsScreenContext {
         return jobs.dispose
     }
 
-    private static func transaction(_ tx: StarsContext.State.Transaction, _ account: PeerId, _ image: LoomRecord) -> Value {
+    private static func transaction(_ tx: StarsContext.State.Transaction, _ account: EnginePeer.Id, _ image: LoomRecord) -> Value {
         let receipt = StarReceipt.fields(tx, nil, account: account)
         var result = image
         for key in ["date", "title", "nanos", "failed", "pending", "refund", "resale", "auction", "premiumMonths", "broadcastCount", "reaction", "description"] {

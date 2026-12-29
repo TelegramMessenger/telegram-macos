@@ -259,23 +259,17 @@ public final class GalleryPageController: PageStripSource {
             }
             let isOnButton = self.publicPhotoBadge?.view.frame.contains(point) == true || self.adButton?.view.frame.contains(point) == true
             if isOnButton || self.livePhotoButton.map({ !$0.view.isHidden && $0.view.frame.contains(point) }) == true { return .invokeNext }
-            if view.recognition?.hitsControl(at: event.locationInWindow) == true {
-                return .rejected
-            }
+            if view.recognition?.hitsControl(at: event.locationInWindow) == true { return .rejected }
             if let window = view.view.hostWindow, self.view._mouseInside() {
                 let control = hitTestView is LoomAttributedText || view.hitsProgress(at: event.locationInWindow)
                 let action = self.interactionPolicy.decide("pagerClick", .double(Double(event.locationInWindow.x)), .double(Double(window.frame.width)),
                     .bool(view.recognition?.hasSelectedText == true), .bool(control),
                     .bool(hitTestView === view.recognition?.view), .bool(hasPictureInPicture))
                 switch action.asString {
-                case "edge":
-                    view.mouseUp(with: event)
-                case "clearSelection":
-                    view.recognition?.cancelSelection()
-                case "dismiss":
-                    _ = interactions.dismiss(event)
-                default:
-                    return .rejected
+                case "edge": view.mouseUp(with: event)
+                case "clearSelection": view.recognition?.cancelSelection()
+                case "dismiss": _ = interactions.dismiss(event)
+                default: return .rejected
                 }
                 return .invoked
             }
@@ -299,8 +293,7 @@ public final class GalleryPageController: PageStripSource {
         window.set(responder: { [weak self] in self?.selectedMagnifyView?.view }, with: self, priority: .high, ignoreKeys: [])
 
         window.set(.scroll, with: self, priority: .low) { [weak self] _ in
-            guard let self else { return .invoked }
-            return self.lockedTransition ? .invoked : .invokeNext
+            self?.lockedTransition == false ? .invokeNext : .invoked
         }
 
         window.set(.mouseMoved, with: self, priority: .low) { [weak self] event in
@@ -437,11 +430,8 @@ public final class GalleryPageController: PageStripSource {
     public func prev() { movePage(backward: true) }
 
     private func movePage(backward: Bool) {
-        guard !lockedTransition, !controller.arrangedObjects.isEmpty,
-              (selectedItem as? MGalleryVideoItem)?.isFullscreen != true else { return }
-        if backward ? controller.selectedIndex <= 0 : controller.selectedIndex >= controller.arrangedObjects.count - 1 {
-            boundaryReached?(backward)
-        }
+        guard !lockedTransition, !controller.arrangedObjects.isEmpty, !isFullScreen else { return }
+        if backward ? !hasPrev : !hasNext { boundaryReached?(backward) }
         let target = backward ? max(controller.selectedIndex - 1, 0) : min(controller.selectedIndex + 1, controller.arrangedObjects.count - 1)
         item(at: target).request()
         set(index: target, animated: false)
@@ -452,7 +442,7 @@ public final class GalleryPageController: PageStripSource {
     public func zoomOut() { selectedMagnifyView?.view.zoomOut() }
 
     private func gotoLastItem() {
-        guard !lockedTransition, (selectedItem as? MGalleryVideoItem)?.isFullscreen != true else { return }
+        guard !lockedTransition, !isFullScreen else { return }
         item(at: controller.arrangedObjects.count - 1).request()
         set(index: controller.arrangedObjects.count - 1, animated: true)
     }

@@ -9,19 +9,19 @@ final class SharedMediaRowTests: XCTestCase {
     private func message(_ text: String = "", _ marks: [(Range<Int>, MessageTextEntityType)] = [], consumed: Bool? = nil) -> Message {
         var attributes: [MessageAttribute] = marks.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: marks.map { MessageTextEntity(range: $0.0, type: $0.1) })]
         if let consumed { attributes.append(ConsumableContentMessageAttribute(consumed: consumed)) }
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
+        return Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
                        timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: text, attributes: attributes, media: [],
                        peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func file(_ attributes: [TelegramMediaFileAttribute], size: Int64? = nil) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                           mimeType: "", size: size, attributes: attributes, alternativeRepresentations: [])
     }
 
     private func page(_ url: String, type: String? = nil, site: String? = nil, title: String? = nil, text: String? = nil, blocks: [InstantPageBlock]? = nil) -> TelegramMediaWebpage {
-        TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(TelegramMediaWebpageLoadedContent(
+        TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 1), content: .Loaded(TelegramMediaWebpageLoadedContent(
             url: url, displayUrl: "", hash: 0, type: type, websiteName: site, title: title, text: text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false,
             image: nil, file: nil, story: nil, attributes: [], instantPage: blocks.map { InstantPage(blocks: $0, media: [:], isComplete: true, rtl: false, url: url, views: nil) })))
     }

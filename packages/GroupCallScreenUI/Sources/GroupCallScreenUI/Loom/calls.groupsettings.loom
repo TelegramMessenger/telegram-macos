@@ -16,6 +16,7 @@ meta openingState = "opening"
 meta focusState = "focused"
 requires account
 
+import counts from "telegram:counts"
 import calls
 import rtmp
 import time
@@ -57,7 +58,7 @@ func outputValue() {
     let selected = devices.selected.output ?? ""
     return find(devices.output, d => d.id == selected).title ?? l10n("CallSettings.Device.Default")
 }
-func peerStatus(p) = p.subscribers != nil ? (p.kind == "channel" ? l10n("VoiceChat.JoinAs.Channel_other", p.subscribers) : (p.kind == "group" ? l10n("VoiceChat.JoinAs.Group_other", p.subscribers) : "")) : ""
+func peerStatus(p) = p.subscribers != nil ? (p.kind == "channel" ? counts.grouped(l10n("VoiceChat.JoinAs.Channel_other", p.subscribers), p.subscribers) : (p.kind == "group" ? counts.grouped(l10n("VoiceChat.JoinAs.Group_other", p.subscribers), p.subscribers) : "")) : ""
 func canRecord() = call.canManage && call.scheduledAt == nil && call.peer != nil && call.callPeer != nil
 func recordTitle() = (call.callPeer.isChannel || call.callPeer.isGigagroup) ? l10n("VoiecChat.Settings.Record.Live.Title") : (call.hasActiveVideo ? l10n("VoiecChat.Settings.Record.Video.Title") : l10n("VoiecChat.Settings.Record.Title"))
 func longRecordingDuration(seconds) {

@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomCore
-import Postbox
 import Strings
 import TelegramCallsCore
 import TelegramCore
@@ -20,7 +19,7 @@ struct GroupCallActiveVideo: Hashable {
 }
 
 struct GroupCallVideoRequest: Equatable {
-    let peerId: PeerId
+    let peerId: EnginePeer.Id
     let endpointId: String
     let isScreencast, isLocal: Bool
     let minimum, maximum: PresentationGroupCallRequestedVideo.Quality
@@ -30,7 +29,7 @@ struct GroupCallVideoRequest: Equatable {
         guard case let .record(fields) = value, let id = fields["peerId"]?.asString.flatMap(Int64.init),
               let endpointId = fields["endpoint"]?.asString, let modes = fields["modes"]?.asList,
               let minimum = Self.quality(fields["minimum"]), let maximum = Self.quality(fields["maximum"]) else { return nil }
-        peerId = PeerId(id)
+        peerId = EnginePeer.Id(id)
         self.endpointId = endpointId
         isScreencast = fields["screencast"]?.isTruthy == true
         isLocal = fields["local"]?.isTruthy == true
@@ -59,24 +58,24 @@ struct GroupCallFacts {
     let state: PresentationGroupCallState
     let isMuted: Bool
     let members: PresentationGroupCallMembers?
-    let invited: [(peer: Peer, state: PresentationGroupCallInvitedPeer.State?)]
+    let invited: [(peer: EnginePeer, state: PresentationGroupCallInvitedPeer.State?)]
     let summary: PresentationGroupCallSummaryState?
-    let chatPeer: Peer?
-    let account: (peer: Peer, about: String?)
+    let chatPeer: EnginePeer?
+    let account: (peer: EnginePeer, about: String?)
     let activeVideos: [GroupCallActiveVideo]
     let encryptionKeyEmoji: [String]
     let messages: [GroupCallMessagesContext.Message]
     let windowIsFullscreen: Bool
 
-    var participants: [(peer: Peer, value: GroupCallParticipantsContext.Participant)] {
-        (members?.participants ?? []).compactMap { value in value.peer.map { ($0._asPeer(), value) } }
+    var participants: [(peer: EnginePeer, value: GroupCallParticipantsContext.Participant)] {
+        (members?.participants ?? []).compactMap { value in value.peer.map { ($0, value) } }
     }
 
-    var peers: [Peer] {
-        [account.peer] + participants.map(\.peer) + invited.map(\.peer) + [chatPeer].compactMap { $0 } + messages.compactMap { $0.author?._asPeer() }
+    var peers: [EnginePeer] {
+        [account.peer] + participants.map(\.peer) + invited.map(\.peer) + [chatPeer].compactMap { $0 } + messages.compactMap(\.author)
     }
 
-    func peer(_ id: PeerId) -> Peer? { peers.first { $0.id == id } }
+    func peer(_ id: EnginePeer.Id) -> EnginePeer? { peers.first { $0.id == id } }
 
     var record: LoomRecord {
         var facts: [String: Value] = [
@@ -114,7 +113,7 @@ struct GroupCallFacts {
         return LoomRecord(facts)
     }
 
-    private func participantRecord(_ peer: Peer, _ value: GroupCallParticipantsContext.Participant) -> LoomRecord {
+    private func participantRecord(_ peer: EnginePeer, _ value: GroupCallParticipantsContext.Participant) -> LoomRecord {
         var facts: [String: Value] = [
             "about": .string(value.about ?? ""),
             "joined": .int(Int(value.joinTimestamp)),
@@ -136,10 +135,10 @@ struct GroupCallFacts {
         return Self.peerRecord(peer, facts)
     }
 
-    private static func chatRecord(_ peer: Peer) -> Value {
+    private static func chatRecord(_ peer: EnginePeer) -> Value {
         .record([
             "peerId": id(peer.id),
-            "title": .string(peer.displayTitle),
+            "title": .string(peer._asPeer().displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "isCreator": .bool(peer.ownsCall),
             "isChannel": .bool(peer.isBroadcast),
@@ -156,11 +155,11 @@ struct GroupCallFacts {
     }
 
     static func messageRecord(_ message: GroupCallMessagesContext.Message) -> Value {
-        let author = message.author?._asPeer()
+        let author = message.author
         return .record([
             "id": .string("\(message.stableId)"),
             "authorId": author.map { id($0.id) } ?? .string(""),
-            "authorName": .string(author?.compactDisplayTitle ?? ""),
+            "authorName": .string(author?._asPeer().compactDisplayTitle ?? ""),
             "avatar": .string(author.map { LoomPeerAvatars.name($0.id) } ?? ""),
             "outgoing": .bool(!message.isIncoming),
             "text": .string(message.text),
@@ -169,35 +168,36 @@ struct GroupCallFacts {
         ])
     }
 
-    private static func id(_ id: PeerId) -> Value { .string("\(id.toInt64())") }
+    private static func id(_ id: EnginePeer.Id) -> Value { .string("\(id.toInt64())") }
     private static func text(_ value: String?) -> Value { value.map(Value.string) ?? .null }
 
-    private static func peerRecord(_ peer: Peer, _ extra: [String: Value]) -> LoomRecord {
+    private static func peerRecord(_ peer: EnginePeer, _ extra: [String: Value]) -> LoomRecord {
         var facts = extra
         facts["peerId"] = id(peer.id)
-        facts["title"] = .string(peer.displayTitle)
-        facts["compactTitle"] = .string(peer.compactDisplayTitle)
+        facts["title"] = .string(peer._asPeer().displayTitle)
+        facts["compactTitle"] = .string(peer._asPeer().compactDisplayTitle)
         facts["avatar"] = .string(LoomPeerAvatars.name(peer.id))
-        facts["verified"] = .bool(peer.isVerified)
-        facts["scam"] = .bool(peer.isScam)
-        facts["fake"] = .bool(peer.isFake)
-        facts["premium"] = .bool(peer.isPremium)
-        facts["hasEmojiStatus"] = .bool(peer.emojiStatus != nil)
+        facts["verified"] = .bool(peer._asPeer().isVerified)
+        facts["scam"] = .bool(peer._asPeer().isScam)
+        facts["fake"] = .bool(peer._asPeer().isFake)
+        facts["premium"] = .bool(peer._asPeer().isPremium)
+        facts["hasEmojiStatus"] = .bool(peer._asPeer().emojiStatus != nil)
         facts["isChannel"] = .bool(peer.isBroadcast)
         return LoomRecord(facts)
     }
 }
 
-private extension Peer {
+private extension EnginePeer {
     var ownsCall: Bool {
-        if case .creator? = (self as? TelegramGroup)?.role { return true }
-        return (self as? TelegramChannel)?.flags.contains(.isCreator) == true
+        if case let .legacyGroup(group) = self, case .creator = group.role { return true }
+        if case let .channel(channel) = self { return channel.flags.contains(.isCreator) }
+        return false
     }
 }
 
-extension Peer {
+extension EnginePeer {
     var isBroadcast: Bool {
-        if case .broadcast? = (self as? TelegramChannel)?.info { return true }
+        if case let .channel(channel) = self, case .broadcast = channel.info { return true }
         return false
     }
 }

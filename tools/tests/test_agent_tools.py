@@ -554,6 +554,16 @@ class TgtestTests(unittest.TestCase):
         self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
         self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
 
+    def test_multiple_names_share_discovery_and_keep_the_requested_order(self):
+        source = 'import Testing\n@Suite struct First {}\nstruct Second {}\nlet text = "class NotATest {}"'
+        other = self.add_test("Suites", "SuiteTests", source)
+        self.add_test("Unused", "UnusedTests", "final class Unrelated: XCTestCase {}")
+        with mock.patch.object(tgtest, "mask_source", wraps=tgtest.mask_source) as mask:
+            found, missing = self.locate("Second", "ExampleTests", "First", "NotATest", "Second", "Missing")
+        self.assertEqual(list(found.items()), [(other, ["Second", "First", "Second"]), (self.package, ["ExampleTests"])])
+        self.assertEqual(missing, ["NotATest", "Missing"])
+        mask.assert_called_once_with(source)
+
     @mock.patch.object(tgtest.subprocess, "call", return_value=0)
     @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, "Suite.PanelTests/testOpen"))
     def test_incomplete_report_fails_the_package_and_keeps_running(self, build, bridge):
@@ -657,8 +667,10 @@ class TgcheckTests(unittest.TestCase):
 
     def test_reads_each_targets_own_settings(self):
         targets = {t["name"]: t for t in tgcheck.targets_of(str(ROOT / "packages/TelegramTheme"))}
-        self.assertNotIn("SHARE", targets["TelegramTheme"]["defines"])
-        self.assertIn("SHARE", targets.get("TelegramThemeShare", {"defines": ["SHARE"]})["defines"])
+        for flavour in tgcheck.FLAVOURS:
+            with self.subTest(flavour=flavour):
+                self.assertNotIn("SHARE", tgcheck.swift_arguments(targets["TelegramTheme"], flavour))
+                self.assertEqual(tgcheck.swift_arguments(targets["TelegramThemeShare"], flavour), ["-D", "SHARE"])
 
     def test_a_deleted_file_still_names_its_target(self):
         deleted = "packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/RemovedFile.swift"

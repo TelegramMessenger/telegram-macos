@@ -1,28 +1,27 @@
 import Colors; import Foundation; import LoomCore; import PlatformServices
 import Strings
-import Postbox
 import TelegramCore
 
 public struct QuoteMessageIndex: Hashable {
-    public let messageId: MessageId
+    public let messageId: EngineMessage.Id
     public let index: Int
-    public init(messageId: MessageId, index: Int) { self.messageId = messageId; self.index = index }
+    public init(messageId: EngineMessage.Id, index: Int) { self.messageId = messageId; self.index = index }
 }
 
 public struct DetailsMessageIndex: Hashable {
-    public let messageId: MessageId
+    public let messageId: EngineMessage.Id
     public let index: Int
-    public init(messageId: MessageId, index: Int) { self.messageId = messageId; self.index = index }
+    public init(messageId: EngineMessage.Id, index: Int) { self.messageId = messageId; self.index = index }
 }
 
 public struct CodeSyntaxKey: Hashable {
-    public let messageId: MessageId
+    public let messageId: EngineMessage.Id
     public let range: NSRange
     public let language: String
     public let colors: [String: PlatformColor]
     public let code: String
 
-    public init(messageId: MessageId, range: NSRange, language: String, code: String = "", colors: [String: PlatformColor]) {
+    public init(messageId: EngineMessage.Id, range: NSRange, language: String, code: String = "", colors: [String: PlatformColor]) {
         self.messageId = messageId; self.range = range; self.language = language; self.colors = colors; self.code = code
     }
 

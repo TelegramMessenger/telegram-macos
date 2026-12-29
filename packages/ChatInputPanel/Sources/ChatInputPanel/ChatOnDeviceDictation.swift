@@ -1,6 +1,5 @@
 import Foundation
 import OnDeviceSpeech
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -12,7 +11,7 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
 
     private let source: ChatDictationRecordingSource
     private let account: Account
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let models = SpeechModels.shared
     private let queue = DispatchQueue(label: "org.telegram.dictation", qos: .userInitiated)
     private let cancelled = Atomic(value: false)
@@ -37,7 +36,7 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
     private var captureEnded = false, repumpScheduled = false
     private var flushing = false, finished = false
 
-    init(source: ChatDictationRecordingSource, account: Account, peerId: PeerId) {
+    init(source: ChatDictationRecordingSource, account: Account, peerId: EnginePeer.Id) {
         self.source = source
         self.account = account
         self.peerId = peerId

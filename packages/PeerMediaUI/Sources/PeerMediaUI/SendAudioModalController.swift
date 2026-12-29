@@ -14,6 +14,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramMediaImages
+import SharedMediaRows
 
 final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
     private enum Section: String { case saved, shared, search }
@@ -21,7 +22,7 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol
     private let chatInteraction: ChatInteraction
     private let browseMore = ValuePipe<String?>(), searchMore = ValuePipe<String?>()
-    private var localIds: [MediaId: Int32] = [:]
+    private var localIds: [EngineMedia.Id: Int32] = [:]
     private var sections: [Section: [String: Message]] = [:]
     private var chosen = [String: TelegramMediaFile]()
 
@@ -75,10 +76,10 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
 
     private func audio(_ id: String) -> TelegramMediaFile? { chosen[id] ?? (message(id)?.media.first as? TelegramMediaFile) }
 
-    private func localMessage(_ file: TelegramMediaFile, tags: MessageTags) -> Message {
+    private func localMessage(_ file: TelegramMediaFile, tags: EngineMessage.Tags) -> Message {
         let id = localIds[file.fileId] ?? Int32(localIds.count + 1)
         localIds[file.fileId] = id
-        let messageId = MessageId(peerId: context.peerId, namespace: Namespaces.Message.Local, id: id)
+        let messageId = EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Local, id: id)
         return Message(stableId: UInt32(id), stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: tags, globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [file], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
@@ -89,16 +90,10 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
             let id = "\(section.rawValue)_\(message.id.namespace)_\(message.id.id)_\(message.id.peerId.toInt64())"
             guard tracks[id] == nil else { return nil }
             tracks[id] = message
-            let audio: (String?, String?)? = file.attributes.compactMap {
-                if case let .Audio(_, _, title, performer, _) = $0 { return (title, performer) }
-                return nil
-            }.first
-            let size: Value = file.size.map { .int(Int($0)) } ?? .null, duration: Value = file.duration.map(Value.double) ?? .null
-            let record: LoomRecord = [
-                "id": .string(id), "title": .optionalString(audio?.0), "performer": .optionalString(audio?.1), "fileName": .optionalString(file.fileName),
-                "size": size, "duration": duration, "resource": .string(file.resource.id.stringRepresentation),
-                "artworkResource": .optionalString(peerMediaMusicArtworkResource(file)?.id.stringRepresentation),
-            ]
+            var record = SharedMediaRow.music.fields(message, file)
+            record["id"] = .string(id)
+            record["resource"] = .string(file.resource.id.stringRepresentation)
+            record["artworkResource"] = .optionalString(peerMediaMusicArtworkResource(file)?.id.stringRepresentation)
             return .record(record)
         }
         sections[section] = tracks

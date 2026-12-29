@@ -3,7 +3,6 @@ import InputDataUI
 import LocalAnimations
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -89,7 +88,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         case .foldersSetTags(let on): context.engine.peers.updateChatListFiltersDisplayTags(isEnabled: on)
         case .foldersTagsPremium, .folderEditorShowFolderTagsPremium: environment.showFolderTagsPremium()
         case .foldersRemove(let id): update { $0.filter { $0.folderId != Int32(id) } }
-        case .folderEditorOpenPeer(let id): if let id = Int64(id) { environment.openPeerInfo(PeerId(id)) }
+        case .folderEditorOpenPeer(let id): if let id = Int64(id) { environment.openPeerInfo(EnginePeer.Id(id)) }
         default: editor?.perform(request, call: call)
         }
     }

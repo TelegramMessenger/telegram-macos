@@ -29,7 +29,7 @@ extension StoryMediaSession: @retroactive PeerMediaMyStoriesPage, @retroactive P
 public extension AppHooks {
     static func installProfile() {
         PeerInfoUIHooks.addBotAsMember = { context, bot, group, added, failed in
-            let request = addBotAsMember(context: context, peer: bot, to: group)
+            let request = addBotAsMember(context: context, botId: bot.id, to: group.id)
             _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
         }
         PeerInfoUIHooks.openForum = { ForumUI.open($0, addition: $1, context: $2) }

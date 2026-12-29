@@ -38,7 +38,7 @@ struct ChatSelectionCopyHeader {
         forwardAuthor = message.forwardInfo?.authorTitle
         timestamp = message.timestamp == scheduleWhenOnlineTimestamp ? nil : TimeInterval(message.timestamp) - timeDifference
         if let attribute = message.replyAttribute, let replied = message.associatedMessages[attribute.messageId],
-           !ChatMessageEligibility.hidesReply(to: attribute, in: message, threadId: threadId) {
+           !ChatMessageEligibility.hidesReply(to: attribute, in: EngineMessage(message), threadId: threadId) {
             let quote = attribute.isQuote ? attribute.quote : nil
             let firstLine: String?
             let replyCachedData = replied.id.peerId == message.id.peerId ? cachedData : nil

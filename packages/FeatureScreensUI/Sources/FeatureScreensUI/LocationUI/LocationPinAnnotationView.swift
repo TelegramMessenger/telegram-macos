@@ -1,7 +1,6 @@
 import LoomCore
 import Foundation
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -14,16 +13,16 @@ extension PlatformCoordinate {
 
 final class LocationMapView: LoomSlotView {
     static let prefix = "location-preview:"
-    private let map: PlatformPreviewMap, changed: (Value) -> Void, initialPeer: Peer?
-    private let author: (PeerId) -> Signal<Peer?, NoError>, avatar: (Peer, CGFloat) -> Signal<LoomPixelImage?, NoError>
+    private let map: PlatformPreviewMap, changed: (Value) -> Void, initialPeer: EnginePeer?
+    private let author: (EnginePeer.Id) -> Signal<EnginePeer?, NoError>, avatar: (EnginePeer, CGFloat) -> Signal<LoomPixelImage?, NoError>
     private let authorDisposable = MetaDisposable()
-    private var resolvedAuthor: (id: PeerId, peer: Peer?)?, pin: (coordinate: PlatformCoordinate, peer: Peer?)?
+    private var resolvedAuthor: (id: EnginePeer.Id, peer: EnginePeer?)?, pin: (coordinate: PlatformCoordinate, peer: EnginePeer?)?
     private var radius: CGFloat = 0, maskSize = CGSize.zero, layout: PlatformObservation?
     private var request: (center: PlatformCoordinate, span: Double, revision: Int)?, pending: LocationMapControl.Focus?, isSettingRegion = false
 
-    init?(peer: Peer? = nil, map: PlatformPreviewMap?,
-          author: @escaping (PeerId) -> Signal<Peer?, NoError> = { _ in .never() },
-          avatar: @escaping (Peer, CGFloat) -> Signal<LoomPixelImage?, NoError> = { _, _ in .never() }, changed: @escaping (Value) -> Void) {
+    init?(peer: EnginePeer? = nil, map: PlatformPreviewMap?,
+          author: @escaping (EnginePeer.Id) -> Signal<EnginePeer?, NoError> = { _ in .never() },
+          avatar: @escaping (EnginePeer, CGFloat) -> Signal<LoomPixelImage?, NoError> = { _, _ in .never() }, changed: @escaping (Value) -> Void) {
         guard let map, let host = map.host as? LoomHost else { return nil }
         (self.map, initialPeer, self.author, self.avatar, self.changed) = (map, peer, author, avatar, changed)
         super.init(host)
@@ -69,7 +68,7 @@ final class LocationMapView: LoomSlotView {
             center = point
             span = delta
         }
-        updatePin(coordinate, Int64(pin[2]).map(PeerId.init))
+        updatePin(coordinate, Int64(pin[2]).map(EnginePeer.Id.init))
         map.setAccessibilityLabel(element.accessibilityLabel)
         map.setAppearance(isDark: theme.isDark)
         let radius = theme.colors["background"] == theme.colors["card"] ? 0 : element.cornerRadius
@@ -80,7 +79,7 @@ final class LocationMapView: LoomSlotView {
         layoutMap()
     }
 
-    private func updatePin(_ coordinate: PlatformCoordinate, _ authorId: PeerId?) {
+    private func updatePin(_ coordinate: PlatformCoordinate, _ authorId: EnginePeer.Id?) {
         if let authorId, resolvedAuthor?.id != authorId {
             resolvedAuthor = (authorId, nil)
             authorDisposable.set((author(authorId) |> deliverOnMainQueue).start(next: { [weak self] peer in
@@ -93,10 +92,10 @@ final class LocationMapView: LoomSlotView {
             authorDisposable.set(nil)
         }
         let peer = resolvedAuthor?.peer ?? initialPeer
-        if pin?.coordinate != coordinate || !arePeersEqual(pin?.peer, peer) { applyPin(coordinate, peer) }
+        if pin?.coordinate != coordinate || pin?.peer != peer { applyPin(coordinate, peer) }
     }
 
-    private func applyPin(_ coordinate: PlatformCoordinate, _ peer: Peer?) {
+    private func applyPin(_ coordinate: PlatformCoordinate, _ peer: EnginePeer?) {
         pin = (coordinate, peer)
         let artwork: PlatformMapPin.Artwork = peer.map { [avatar] peer in
             .avatar { scale, show in PlatformBlockObservation((avatar(peer, scale) |> deliverOnMainQueue).start(next: { show($0.map { PlatformImage($0) }) }).dispose) }

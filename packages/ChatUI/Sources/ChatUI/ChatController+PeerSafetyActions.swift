@@ -1,7 +1,6 @@
 import LoomCore
 import Foundation; import LoomUI; import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import LockdownDialogs
 import ChatPeerRules
@@ -13,7 +12,7 @@ extension ChatController {
     func installPeerSafetyActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
         let safety = ChatPeerSafety(context.engine) { context.setBlocked($0) }
         chatInteraction.addContact = { [weak self] in
             if let peerId = self?.chatInteraction.presentation.mainPeer?.id {
@@ -63,13 +62,13 @@ extension ChatController {
 
         chatInteraction.boostToUnrestrict = { source in
             let progress = LoomSpinnerBinding.current
-            let signal: Signal<(Peer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = context.engine.loadedChatPeer(peerId) |> mapToSignal { value in
+            let signal = context.engine.loadedChatPeer(peerId) |> mapToSignal { value in
                 return combineLatest(context.engine.peers.getChannelBoostStatus(peerId: value.id), context.engine.peers.getMyBoostStatus()) |> map {
                     (value, $0, $1)
                 }
             }
             _ = withLoomSpinner(signal |> take(1), progress: progress, window: context.window).start(next: { value in
-                if let value = value, let boosts = value.1 {
+                if let boosts = value.1 {
                     LoomScreens.present("boosts.overview", context: context, native: ["peer": value.0, "boosts": boosts, "myStatus": value.2 as Any, "source": source])
                 } else {
                     LoomAppUI.info(L.unscoped.unknownError, for: context.window)

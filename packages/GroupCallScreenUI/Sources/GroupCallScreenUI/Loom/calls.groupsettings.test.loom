@@ -186,3 +186,8 @@ test "Return without a name closes the window as before" {
     expectCall("ui.ask", count: 0)
     expectCall("ui.done", count: 1)
 }
+
+test "the number of people is grouped" {
+    expect(peerStatus(["kind": "channel", "subscribers": 12345]) == "12,345 subscribers")
+    expect(peerStatus(["kind": "group", "subscribers": 12345]) == "12,345 participants")
+}

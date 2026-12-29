@@ -1,7 +1,7 @@
 import AccountTestSupport
 import InputDataUI; import LoomCore; import LoomUI
 import LoomTelegramAPI; import NetworkPrimitives
-import Postbox; import SwiftSignalKit; @testable import TelegramCore
+import SwiftSignalKit; @testable import TelegramCore
 import TelegramEngineBackend
 import XCTest
 @testable import FeatureScreensUI
@@ -37,7 +37,7 @@ final class CommunityAdminTests: OfflinePageTestCase {
 final class CommunityLinkTests: XCTestCase {
     func testAHiddenCommunityOrChatStaysClosed() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), context = FeatureTestAccountContext()
-        context.offline = try OfflineAccount.open(at: root.path) { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in PreferencesEntry(CommunitiesState(communityIds: [testChannel(1).id])) } }.account
+        context.offline = try OfflineAccount.open(at: root.path) { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in EnginePreferencesEntry(CommunitiesState(communityIds: [testChannel(1).id])) } }.account
         let community = testChannel(1).id, chat = testChannel(2).id, ids = [community, chat].map { String($0.toInt64()) }
         for hidden in [community, chat] {
             let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .single(.init(hiddenPeerIds: [hidden], isPrivate: false) { $0 != hidden })))

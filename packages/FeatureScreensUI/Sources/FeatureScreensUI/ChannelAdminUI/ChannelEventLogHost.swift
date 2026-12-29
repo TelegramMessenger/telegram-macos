@@ -30,7 +30,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peer: EnginePeer = arguments.native("peer"),
-              let history: ChatEventLogHistoryHandle<LoomScreenConfiguration> = AppActions.perform(.chatMakeEventLogHistory(), context, peer._asPeer()) else { return nil }
+              let history: ChatEventLogHistoryHandle<LoomScreenConfiguration> = AppActions.perform(.chatMakeEventLogHistory(), context, peer) else { return nil }
         (self.context, self.peer, self.history) = (context, peer, history)
     }
 
@@ -49,7 +49,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
         guard case let .recentActionsHistory(query, flags, admins) = request.fields else { return {} }
         let log = context.engine.peers.channelAdminEventLog(peerId: peer.id), unbind = bind(call)
         self.log = log
-        let filter = ChannelAdminEventLogFilter(query: query.isEmpty ? nil : query, events: AdminLogEventsFlags(rawValue: UInt32(flags)), adminPeerIds: admins?.compactMap { Int64($0.text).map(PeerId.init) })
+        let filter = ChannelAdminEventLogFilter(query: query.isEmpty ? nil : query, events: AdminLogEventsFlags(rawValue: UInt32(flags)), adminPeerIds: admins?.compactMap { Int64($0.text).map(EnginePeer.Id.init) })
         if filter.isEmpty { log.loadMoreEntries() } else { log.setFilter(filter) }
         let disposable = (log.get() |> deliverOnMainQueue).start(next: { [weak self] result in
             guard let self, self.log === log else { return }
@@ -66,7 +66,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
         case .recentActionsLoadMore: log?.loadMoreEntries()
         case let .recentActionsMessages(ids, revealed, query, original): messages(ids.map(\.text), revealed: Set(revealed.map(\.text)), query: query, original: original)
         case .recentActionsMenu(let items): menu(.list(items), call)
-        case .recentActionsOpenPeer(let id): if let id = Int64(id), let navigation = call.ownerScreen?.navigationController { context.openProfile(PeerId(id), in: navigation) }
+        case .recentActionsOpenPeer(let id): if let id = Int64(id), let navigation = call.ownerScreen?.navigationController { context.openProfile(EnginePeer.Id(id), in: navigation) }
         case .recentActionsFocusMessage(let id): focusMessage(id, call)
         case .recentActionsPlayAudio:
             let shown = audio
@@ -90,8 +90,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
     }
 
     private func bind(_ call: LoomCall) -> () -> Void {
-        let dispose = history.bind({ id in call.send("openPeer", [.string(String(id.toInt64()))]) }, { [context] id, message in
-            let sensitive = context.isSensitive(message)
+        let dispose = history.bind({ id in call.send("openPeer", [.string(String(id.toInt64()))]) }, { [context] id, sensitive in
             let verify = context.contentConfig.canAdjustSensitiveContent && context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false)
             call.send("requestMedia", [.string(String(id)), .bool(sensitive), .bool(verify)])
         }, { [weak self] target in
@@ -108,7 +107,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
             self.avatars = avatars
             view.images = LoomMediaImages(fallback: avatars, itemForKey: { [weak self] id in
                 guard let self, case let .changePhoto(_, photo)? = self.entries[id]?.event.action else { return nil }
-                let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: Int64(id) ?? 0), representations: photo.0, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: Int64(id) ?? 0), representations: photo.0, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
                 return .init(media: image, dimensions: nil) { [account = self.context.account] scale in
                     chatMessagePhoto(account: account, imageReference: .standalone(media: image), toRepresentationSize: NSMakeSize(100, 100), scale: scale)
                 }
@@ -128,7 +127,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
         history.update(ids.compactMap { id in
             guard let entry = entries[id], let message = AdminLogItem(entry).message(original: original) else { return nil }
             let additional = MessageEntryAdditionalData(highlightFoundText: .init(query: query, isMessage: true), eventLog: entry.event, isRevealed: revealed.contains(id))
-            return .MessageEntry(message, MessageIndex(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, additional, AutoplayMediaPreferences.defaultSettings))
+            return .MessageEntry(message, EngineMessage.Index(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, additional, AutoplayMediaPreferences.defaultSettings))
         })
     }
 

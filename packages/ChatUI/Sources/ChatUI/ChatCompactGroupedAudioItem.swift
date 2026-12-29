@@ -99,7 +99,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
             list = listChrome
             comments = mediaComments
         }
-        let compactReply = bubbled ? ChatCompactReply(parent, entry: first, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: true, hasBubble: true) : list?.reply
+        let compactReply = bubbled ? ChatCompactReply(EngineMessage(parent), entry: first, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: true, hasBubble: true) : list?.reply
         var builtCaptions: [ChatCompactCaption.State] = []
         for captionEntry in captionEntries {
             guard case let .MessageEntry(message, _, _, _, _, _, _) = captionEntry,
@@ -334,7 +334,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
 
     override var height: CGFloat { geometry.height + bubbleGapDelta }
     var fullDate: String {
-        ChatMessageFullDate(parent, timeDifference: context.timeDifference,
+        ChatMessageFullDate(EngineMessage(parent), timeDifference: context.timeDifference,
                             signature: (listChrome?.channel ?? mediaChrome?.channel)?.signatureName,
                             editDate: (listChrome?.marks ?? mediaChrome?.marks)?.edit?.date).text
     }

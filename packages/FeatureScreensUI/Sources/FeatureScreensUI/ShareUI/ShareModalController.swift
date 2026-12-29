@@ -57,7 +57,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     private(set) var analyticsForwardJourney: AnalyticsForwardPickerJourney?
     private var scheduleRepeatPeriod: Int32?
     private var pickerClosed = false, success = false, deliveryResult: SharePickerResult?
-    var topicIcons: [String: TopicIcon] = [:], filtersById: [Int32: ChatListFilter] = [0: .allChats], communityChildPeerIds: [PeerId: Set<PeerId>] = [:]
+    var topicIcons: [String: TopicIcon] = [:], filtersById: [Int32: ChatListFilter] = [0: .allChats], communityChildPeerIds: [EnginePeer.Id: Set<EnginePeer.Id>] = [:]
     private let pendingAction = MetaDisposable(), copyLinkDisposable = MetaDisposable()
     private weak var mentionAnchor: LoomPresentationHost?
     private var mentionCallback: ((String, Value) -> Void)?
@@ -150,13 +150,13 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         case .shareLimitReached: share.limitReached()
         case let .shareNavigated(kind): if let navigation = Self.navigations[kind] { analyticsForwardJourney?.navigated(navigation) }
         case .shareResetPending: pendingAction.set(nil); recipientAction.reset()
-        case let .sharePremiumRequired(peerId, text, button): if let id = Int64(peerId) { requirePremium(PeerId(id), text, button) }
+        case let .sharePremiumRequired(peerId, text, button): if let id = Int64(peerId) { requirePremium(EnginePeer.Id(id), text, button) }
         case let .shareSendToAI(event, target, comment):
             guard !pickerClosed, let id = Int32(exactly: target), let content = shareAIContent(share), let deliver = ShareAITargets.send else { send(event)("failed"); break }
             deliver(context, id, content, comment)
             send(event)("done")
         case let .sharePickScheduleDate(event, peerId):
-            presentDateSelector(context: context, window: context.window, request: .schedule(PeerId(Int64(peerId) ?? 0)), selectedAt: { [weak self] date, period in self?.scheduleRepeatPeriod = period; call.send(event, [.int(Int(date.timeIntervalSince1970))]) })
+            presentDateSelector(context: context, window: context.window, request: .schedule(EnginePeer.Id(Int64(peerId) ?? 0)), selectedAt: { [weak self] date, period in self?.scheduleRepeatPeriod = period; call.send(event, [.int(Int(date.timeIntervalSince1970))]) })
         case let .shareShowEmoji(field, anchor): if let view = call.origin as? LoomView { commentAssistant?.showEmoji(in: view, field: field, anchor: anchor) }
         case let .shareTooltip(anchor, text, token): showTooltip(anchor, text, token, call)
         case let .shareUpdateMentions(event, comment, entities, selected, anchorId):
@@ -166,8 +166,8 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             let groups = Self.peerIds(selected).compactMap(avatars.peer).filter { $0.isGroup || $0.isSupergroup }
             commentAssistant?.updateMentions(state: ChatTextRecords.state(comment, .list(entities)), groupPeers: groups, in: view, anchor: anchor)
         case let .shareSelectRecipient(event, peerId, threadId, comment, entities, activation):
-            guard let id = Int64(peerId).map(PeerId.init) else { send(event)("failed"); break }
-            let select = { [weak self] (paid: [PeerId: StarsAmount], balance: Int64?) -> Void in
+            guard let id = Int64(peerId).map(EnginePeer.Id.init) else { send(event)("failed"); break }
+            let select = { [weak self] (paid: [EnginePeer.Id: StarsAmount], balance: Int64?) -> Void in
                 self?.selectRecipient(id, threadId: Int64(threadId), comment: ChatTextRecords.state(comment, .list(entities)), activation: activation, prices: paid, balance: balance, reply: send(event))
             }
             guard share is ShareDeliveryObject else { select([:], nil); break }
@@ -175,8 +175,8 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         case let .shareSubmit(event, peers, threads, comment, entities, mode, schedule, activation):
             let ids = Self.peerIds(peers), selects = share is SelectCallbackObject, now = Self.shareTimestamp(Date().timeIntervalSince1970, context.timeDifference)
             let state = ChatTextRecords.state(comment, .list(entities))
-            var threadIds: [PeerId: Int64] = [:]
-            for (peer, thread) in threads { if let peer = Int64(peer), let thread = Int64(thread.text) { threadIds[PeerId(peer)] = thread } }
+            var threadIds: [EnginePeer.Id: Int64] = [:]
+            for (peer, thread) in threads { if let peer = Int64(peer), let thread = Int64(thread.text) { threadIds[EnginePeer.Id(peer)] = thread } }
             pendingAction.set((combineLatest(queue: .mainQueue(), restrictions(ids), balance, selects ? .single([:]) : paidMessageStars(ids)) |> take(1)).start(next: { [weak self] rest, balance, paid in
                 let blocked = selects ? nil : Self.slowModeFailure(rest.0, unsentIds: rest.1, hasComment: !comment.isEmpty && (self?.outgoingMessageCount(comment: state) ?? 2) > 1, timestamp: now)
                 self?.submit(ids, threadIds: threadIds, comment: state, mode: mode, scheduleTimestamp: schedule ?? 0, activation: activation, prices: paid, blocked: blocked, channels: rest.0.map(\.0), balance: balance) { call.send(event, [$0]) }
@@ -186,7 +186,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    private static func peerIds(_ values: [Value]) -> [PeerId] { values.compactMap { Int64($0.text).map(PeerId.init) } }
+    private static func peerIds(_ values: [Value]) -> [EnginePeer.Id] { values.compactMap { Int64($0.text).map(EnginePeer.Id.init) } }
     private func outgoingMessageCount(comment: ChatTextInputState) -> Int { (share as? ShareDeliveryObject)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + (comment.inputText.isEmpty ? 0 : 1)) }
     private var balance: Signal<Int64?, NoError> { LoomAppDataAccountHooks.balance(context.starsContext) |> take(1) |> map { $0?.balance.value } }
 
@@ -202,7 +202,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         return remote.filter { $0.peer.map { hidden.showsAsStranger($0.id, addressName: $0.addressName, query: query) && canDisplaySharePeer(($0 as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? $0, share: share) } ?? false }
     }
 
-    private func requirePremium(_ peerId: PeerId, _ text: String, _ button: String) {
+    private func requirePremium(_ peerId: EnginePeer.Id, _ text: String, _ button: String) {
         guard !pickerClosed else { return }
         let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [peerId]), lifetime = actionOrigin.beginPresentation(), consumed = Atomic(value: false)
         analyticsShareJourney?.blocked(.premiumRequired); analyticsForwardJourney?.blocked(.premiumRequired)
@@ -227,14 +227,14 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    private func selectRecipient(_ pid: PeerId, threadId: Int64?, comment state: ChatTextInputState, activation: String, prices: [PeerId: StarsAmount], balance: Int64?, reply: @escaping (String) -> Void) {
+    private func selectRecipient(_ pid: EnginePeer.Id, threadId: Int64?, comment state: ChatTextInputState, activation: String, prices: [EnginePeer.Id: StarsAmount], balance: Int64?, reply: @escaping (String) -> Void) {
         guard !pickerClosed else { reply("cancelled"); return }
         share.withoutSound = false; share.scheduleDate = nil; share.scheduleRepeatPeriod = nil
         let act = Self.activations[activation]
         let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [pid])
         runRecipientAction(origin: actionOrigin, request: { [weak self] () -> Signal<PerformOutcome, String> in
             guard let self, !self.pickerClosed else { return .single(.cancelled) }
-            let run: ([PeerId: StarsAmount]) -> Signal<PerformOutcome, String> = { [weak self] paid in
+            let run: ([EnginePeer.Id: StarsAmount]) -> Signal<PerformOutcome, String> = { [weak self] paid in
                 guard let self, !self.pickerClosed else { return .single(.cancelled) }
                 return self.performShare(to: [pid], threadId: threadId, comment: state, sendPaidMessageStars: paid, analyticsContext: actionOrigin, activation: act)
             }
@@ -246,7 +246,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         }, replyStatus: reply)
     }
 
-    private func submit(_ ids: [PeerId], threadIds: [PeerId: Int64], comment state: ChatTextInputState, mode: String, scheduleTimestamp: Int, activation: String, prices: [PeerId: StarsAmount], blocked: Blocked?, channels: [TelegramChannel], balance: Int64?, reply: @escaping (Value) -> Void) {
+    private func submit(_ ids: [EnginePeer.Id], threadIds: [EnginePeer.Id: Int64], comment state: ChatTextInputState, mode: String, scheduleTimestamp: Int, activation: String, prices: [EnginePeer.Id: StarsAmount], blocked: Blocked?, channels: [TelegramChannel], balance: Int64?, reply: @escaping (Value) -> Void) {
         guard !pickerClosed else { reply(.record(["status": .string("cancelled")])); return }
         let act = Self.activations[activation]
         share.threadIds.merge(threadIds) { $1 }
@@ -280,7 +280,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         }, onNext: reply, replyStatus: { reply(.record(["status": .string($0)])) })
     }
 
-    private func confirmPayment<Outcome>(_ prices: [PeerId: StarsAmount], comment: ChatTextInputState, origin: AnalyticsContext, balance: Int64?, cancelled: Outcome, perform: @escaping ([PeerId: StarsAmount]) -> Signal<Outcome, String>) -> Signal<Outcome, String> {
+    private func confirmPayment<Outcome>(_ prices: [EnginePeer.Id: StarsAmount], comment: ChatTextInputState, origin: AnalyticsContext, balance: Int64?, cancelled: Outcome, perform: @escaping ([EnginePeer.Id: StarsAmount]) -> Signal<Outcome, String>) -> Signal<Outcome, String> {
         let perMessage = prices.values.reduce(Int64(0)) { $0 + $1.value }
         let count = outgoingMessageCount(comment: comment)
         guard perMessage > 0, count > 0 else { return perform(prices) }
@@ -307,7 +307,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             }
     }
 
-    private func performShare(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext, activation: AnalyticsForwardPickerJourney.Spec.Activation?) -> Signal<PerformOutcome, String> {
+    private func performShare(to peerIds: [EnginePeer.Id], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [EnginePeer.Id: StarsAmount], analyticsContext: AnalyticsContext, activation: AnalyticsForwardPickerJourney.Spec.Activation?) -> Signal<PerformOutcome, String> {
         if let reply = share as? ReplyForwardMessageObject, let peerId = peerIds.first {
             return reply.openReply(to: peerId, threadId: threadId, origin: analyticsContext) |> map { $0 ? .done : .restricted } |> castError(String.self)
         }

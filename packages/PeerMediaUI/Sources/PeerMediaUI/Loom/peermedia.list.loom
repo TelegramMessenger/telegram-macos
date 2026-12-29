@@ -56,6 +56,15 @@ on audioNotQueued(id) { ui.publish(["action": "startAudio", "id": id]) }
 on rowMenu(action) { ui.publish(["action": "messageAction", "id": menuRow, "choice": action]) }
 on linkMenu(action) { if action == "copy" { ui.copy(menuLink) } }
 
+func cardFill() = data.colors.background ?? "card"
+func textInk() = data.colors.text ?? "text"
+func secondaryInk() = data.colors.secondary ?? "secondary"
+func sectionInk() = data.colors.secondary ?? "listGray"
+func linkInk() = data.colors.secondary ?? "link"
+func borderInk() = data.colors.border ?? "separator"
+func accentInk() = data.colors.accent ?? "accent"
+func thumbFill(kind) = data.thumbFill ?? data.colors.fill ?? (kind == "link" ? "background" : nil)
+
 func emptyText(kind) = kind == "file" ? l10n("Peer.Media.SharedFilesEmptyList1")
     : kind == "link" ? l10n("Peer.Media.SharedLinksEmptyList")
     : kind == "music" ? l10n("Peer.Media.SharedMusicEmptyList")
@@ -74,7 +83,7 @@ func fileSizeText(size, separator) {
 func sectionTitle(row) = formatDate(row.timestamp, "yMMMM", data.locale ?? appLocale.language, data.zone)
 
 func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0), style, appLocale.language)
-func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? ".") + " • " + mediaDate(row, "medium")
+func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? appLocale.decimalSeparator ?? ".") + " • " + mediaDate(row, "medium")
 
 func formattedRow(row) {
     if row.kind == "file" { return [...row, "title": row.title ?? l10n("Media.UnknownFileName"), "subtitle": fileSubtitle(row)] }
@@ -112,13 +121,13 @@ func linkInitial(initial) = initial == nil || initial == "" ? "L" : upper(initia
 
 component MediaThumb(row) {
     ZStack {
-        if (row.kind == "music" && data.thumbFill != nil) || (row.kind == "link" && row.thumb == "") {
-            RoundedFill(color: data.thumbFill, radius: thumbnailRadius(row)) {}.frame(width: 40, height: 40)
+        if (row.kind == "music" && thumbFill(row.kind) != nil) || (row.kind == "link" && row.thumb == "") {
+            RoundedFill(color: thumbFill(row.kind), radius: thumbnailRadius(row)) {}.frame(width: 40, height: 40)
             if row.kind == "link" {
-                TintedLabel(text: linkInitial(row.initial), font: 18, ink: data.section, weight: "bold").lineLimit(1).truncation(.middle)
+                TintedLabel(text: linkInitial(row.initial), font: 18, ink: sectionInk(), weight: "bold").lineLimit(1).truncation(.middle)
                     .frame(maxWidth: 36).accessibility(role: "none")
             } else if data.note != nil {
-                Glyph(name: data.note, color: data.secondary).contentMode("fill").frame(width: data.noteWidth, height: data.noteHeight).accessibility(role: "none")
+                Glyph(name: data.note, color: secondaryInk()).contentMode("fill").frame(width: data.noteWidth, height: data.noteHeight).accessibility(role: "none")
             }
         }
         if row.thumb != "" {
@@ -154,7 +163,7 @@ component MediaThumb(row) {
 
 component FileText(row) {
     ZStack(alignment: .topLeading) {
-        TintedLabel(text: row.title, font: 13, ink: data.text, weight: "medium").lineLimit(1).padding(top: 2)
+        TintedLabel(text: row.title, font: 13, ink: textInk(), weight: "medium").lineLimit(1).padding(top: 2)
         if row.status == "local" && row.complete && canSave(row) {
             TintedLabel(text: l10n("Context.ShowInFinder"), font: 13, ink: "link")
                 .lineLimit(1).margin(top: fileCaptionTop()).id("finder_\(row.id)").onTap {
@@ -164,9 +173,9 @@ component FileText(row) {
         } else {
             HStack(spacing: row.status == "" ? 0 : 2, alignment: .top) {
                 if row.status != "" && row.status != "local" {
-                    PeerMediaFileActionIcon(fetching: row.status == "fetching", ink: data.accent, tinted: data.tinted == true).margin(top: 25).id("fileAction_" + row.id)
+                    PeerMediaFileActionIcon(fetching: row.status == "fetching", ink: accentInk(), tinted: data.tinted == true).margin(top: 25).id("fileAction_" + row.id)
                 }
-                TintedLabel(text: row.subtitle, font: 12.5, ink: data.secondary)
+                TintedLabel(text: row.subtitle, font: 12.5, ink: secondaryInk())
                     .lineLimit(1).margin(top: fileCaptionTop())
             }
         }
@@ -248,7 +257,7 @@ func pressVoice(row) {
 }
 
 component LinkPreviewText(row, spans) {
-    TintedRichLabel(spans: spans, font: 13, ink: data.text).lineLimit(3).selectable(!data.selecting && !row.copyProtected).onLink {
+    TintedRichLabel(spans: spans, font: 13, ink: textInk()).lineLimit(3).selectable(!data.selecting && !row.copyProtected).onLink {
         if !data.selecting { ui.publish(["action": "openLink", "id": row.id, "url": previewTarget(row, url)]) }
     }
 }
@@ -256,18 +265,18 @@ component LinkPreviewText(row, spans) {
 component MediaText(row) {
     if row.kind == "file" { FileText(row: row) } else if row.kind == "link" {
         VStack(spacing: 0, alignment: .leading) {
-            let spans = row.directory ? [] : row.spans ?? previewSpans(row, data.link)
-            if leadsToMessage(row) && !row.directory { TintedRichLabel(spans: spans, font: 13, ink: data.text).lineLimit(3) } else if row.directory {
+            let spans = row.directory ? [] : row.spans ?? previewSpans(row, linkInk())
+            if leadsToMessage(row) && !row.directory { TintedRichLabel(spans: spans, font: 13, ink: textInk()).lineLimit(3) } else if row.directory {
                 if row.headline != "" { TintedLabel(text: row.headline, font: 14, ink: "text", weight: "semibold").lineLimit(1).frame(height: 19) }
                 if row.snippet != "" { TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!data.selecting && !row.copyProtected).id("snippet_" + row.id) }
             } else if count(spans) > 0 && row.copyProtected {
                 LinkPreviewText(row: row, spans: spans).onMenu { menuRow = row.id; ui.menu("rowMenu", menuItems(row)) }
             } else if count(spans) > 0 { LinkPreviewText(row: row, spans: spans) }
             ZStack(alignment: .topLeading) {
-                if row.instant { PeerMediaInstantViewIcon(ink: data.secondary, tinted: data.tinted == true).margin(top: 6).id("instant_" + row.id) }
+                if row.instant { PeerMediaInstantViewIcon(ink: secondaryInk(), tinted: data.tinted == true).margin(top: 6).id("instant_" + row.id) }
                 VStack(spacing: 0, alignment: .leading) {
                     for link in row.links key link.id {
-                        TintedLabel(text: row.directory ? link.label ?? link.url : link.url, font: row.directory ? 14 : 13, ink: row.directory ? "accent" : data.link).lineLimit(1).truncation(.middle).id("link_\(row.id)_\(link.id)")
+                        TintedLabel(text: row.directory ? link.label ?? link.url : link.url, font: row.directory ? 14 : 13, ink: row.directory ? "accent" : linkInk()).lineLimit(1).truncation(.middle).id("link_\(row.id)_\(link.id)")
                             .onTap { openSharedLink(row, link)
                             }.onMenu {
                                 menuRow = row.id
@@ -282,13 +291,13 @@ component MediaText(row) {
     } else {
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 5) {
-                TintedLabel(text: row.title, font: 13, ink: data.text, weight: "medium").lineLimit(1)
-                if row.kind == "voice" && row.consumed != true { DataDot(color: data.accent).id("unheard_\(row.id)") }
+                TintedLabel(text: row.title, font: 13, ink: textInk(), weight: "medium").lineLimit(1)
+                if row.kind == "voice" && row.consumed != true { DataDot(color: accentInk()).id("unheard_\(row.id)") }
             }.padding(top: row.kind == "voice" ? 3 : (row.subtitle != "" ? 2 : 0))
             if row.subtitle != "" {
                 Spacer()
                 HStack(spacing: 2, alignment: .bottom) {
-                    TintedLabel(text: row.subtitle, font: 12, ink: data.secondary).lineLimit(1)
+                    TintedLabel(text: row.subtitle, font: 12, ink: secondaryInk()).lineLimit(1)
                 }.padding(bottom: row.kind == "voice" ? 3 : 2)
             }
         }.frame(height: 40).fillWidth()
@@ -299,13 +308,13 @@ component MediaSelection(selected) {
     ZStack {
         Icon(name: data.unselectedImage, size: 22)
         ZStack {
-            CheckDisc(fill: data.accent, mark: data.background).scale(selected ? 1 : 0.2).animation(duration: reduceMotion ? 0 : 0.3, curve: "spring")
+            CheckDisc(fill: accentInk(), mark: cardFill()).scale(selected ? 1 : 0.2).animation(duration: reduceMotion ? 0 : 0.3, curve: "spring")
         }.opacity(selected ? 1 : 0).animation(duration: reduceMotion ? 0 : 0.2, curve: "easeOut")
     }.frame(width: 22, height: 22).selected(selected).accessibility(role: "checkBox")
 }
 
 component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 : 0, bottom = rowBottom(row.position, data.plain == true) ? 20 : 0) {
-    FillCornerPlate(fill: data.background, top: top, bottom: bottom, align: "bottomLeading") {
+    FillCornerPlate(fill: cardFill(), top: top, bottom: bottom, align: "bottomLeading") {
         HStack(alignment: .top, spacing: 10) {
             MediaThumb(row: row)
             MediaText(row: row)
@@ -318,14 +327,14 @@ component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 
         }
         if rowBorder(row.position, data.plain == true, row.hasNext) {
             if row.kind == "file" {
-                ColorFill(color: data.border) {}.frame(height: data.hairline).margin(leading: data.selecting ? 100 : 64).fillWidth()
+                ColorFill(color: borderInk()) {}.frame(height: data.hairline).margin(leading: data.selecting ? 100 : 64).fillWidth()
             } else {
-                ColorFill(color: data.border) {}.frame(height: data.hairline).padding(leading: data.selecting ? 100 : 64).fillWidth()
+                ColorFill(color: borderInk()) {}.frame(height: data.hairline).padding(leading: data.selecting ? 100 : 64).fillWidth()
             }
         }
         if row.kind == "file" && row.status == "fetching" {
             HStack(spacing: 0) {
-                RoundedFill(color: data.accent, radius: 2) {}.frame(width: "\(row.progress * 100)%", height: 4).animation(duration: 0.2, curve: "linear")
+                RoundedFill(color: accentInk(), radius: 2) {}.frame(width: "\(row.progress * 100)%", height: 4).animation(duration: 0.2, curve: "linear")
                 Spacer()
             }.padding(leading: data.selecting ? 100 : 64, trailing: 14).fillWidth()
         }
@@ -404,7 +413,7 @@ ScrollView {
         List(spacing: 0) {
             for row in listRows(data.rows) key row.id {
                 if row.kind == "date" {
-                    MediaMonthHeader(text: sectionTitle(row), ink: mediaSection(data), fill: data.dateBackground, tinted: data.tinted == true).id(row.id).sticky("fixed")
+                    MediaMonthHeader(text: sectionTitle(row), ink: sectionInk(), fill: data.tinted == true ? "clear" : "background@0.8", tinted: data.tinted == true).id(row.id).sticky("fixed")
                 } else {
                     if row.kind == "unsupported" { Surface(role: "plain") {}.frame(height: 1).fillWidth().id(row.id) }
                     else {
@@ -421,9 +430,9 @@ ScrollView {
             SkeletonRows()
         } else {
             if data.ready {
-                ColorFill(color: data.emptyBackground) {
+                ColorFill(color: data.tinted == true ? "clear" : "background") {
                     Icon(name: data.emptyIcon).frame(width: data.emptyWidth, height: data.emptyHeight).offset(y: -data.emptyHeight / 2)
-                    TintedLabel(text: emptyText(data.kind), font: 15, ink: data.secondary).textAlign(.center).padding(h: 30)
+                    TintedLabel(text: emptyText(data.kind), font: 15, ink: secondaryInk()).textAlign(.center).padding(h: 30)
                     .offset(y: 25)
                 }.fillWidth().fillHeight().id("historyEmpty")
             }

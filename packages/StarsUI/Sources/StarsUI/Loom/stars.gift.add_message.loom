@@ -127,6 +127,12 @@ on send() {
 
 on pickEmoji() { ui.insertEmoji("input", "emojiButton") }
 
+on dismiss() {
+    if hasDraft() { ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK")) }
+    else { ui.done() }
+}
+on discarded() { ui.done() }
+
 ZStack(alignment: .topLeading) {
     Wallpaper(colors: ["#dbddbb", "#6ba587", "#d5d88d", "#88b884"]).fillWidth().fillHeight()
 
@@ -194,7 +200,7 @@ ZStack(alignment: .topLeading) {
     SheetIconButton(image: "theme:Icon_Pip_Close:white", tint: "#3a624c", appearance: "light")
         .margin(top: 10, leading: 10)
         .accessibility(l10n("VoiceOver.Common.Close"))
-        .onTap { ui.done() }
+        .onTap { emit("dismiss") }
         .id("dismiss")
 
     VStack(spacing: 0, alignment: .leading) {

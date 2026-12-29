@@ -2,7 +2,7 @@ import InputDataUI
 import Foundation
 import NewsRules
 import SwiftSignalKit
-import Postbox
+import TelegramCore
 import TelegramUtils
 import PlatformServices
 
@@ -57,7 +57,7 @@ extension NewsFeedModel {
         feedInteraction?.leave(post.identity, others: others)
     }
 
-    func applyScheduledFeedback(_ command: NewsPostFeedbackState.Command, post: String, channel: PeerId?, appears: Bool) -> Bool {
+    func applyScheduledFeedback(_ command: NewsPostFeedbackState.Command, post: String, channel: EnginePeer.Id?, appears: Bool) -> Bool {
         var applied = false
         updateState { state in
             applied = state.feedback.apply(command, post: post, channel: channel)
@@ -79,7 +79,7 @@ extension NewsFeedModel {
         return applied
     }
 
-    func feedbackPosts() -> [(post: String, channel: PeerId)] {
+    func feedbackPosts() -> [(post: String, channel: EnginePeer.Id)] {
         (stateValue.with { $0.forYou?.items } ?? []).compactMap { item in item.post.map { (post: $0.identity, channel: $0.peer.id) } }
     }
 
@@ -91,12 +91,12 @@ extension NewsFeedModel {
         return Set(shown.compactMap { ($0 as? NewsPostRowItem)?.post.identity })
     }
 
-    func castVote(_ vote: NewsPostVote, messageId: MessageId) {
+    func castVote(_ vote: NewsPostVote, messageId: EngineMessage.Id) {
         if vote == .dislike { pendingDislikes += 1 }
         if let request = voteQueue.cast(vote, messageId: messageId) { sendVote(request) }
     }
 
-    func sendVote(_ request: NewsPostVoteRequest<MessageId>) {
+    func sendVote(_ request: NewsPostVoteRequest<EngineMessage.Id>) {
         _ = ((request.vote == .like ? context.engine.feed.likePost(id: request.messageId) : context.engine.feed.dislikePost(id: request.messageId)) |> deliverOnMainQueue).startStandalone(next: { [weak self] accepted in
             guard let self else { return }
             let dislike = request.vote == .dislike

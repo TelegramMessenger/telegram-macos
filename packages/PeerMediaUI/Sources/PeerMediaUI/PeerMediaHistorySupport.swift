@@ -96,7 +96,7 @@ enum PeerMediaHistorySupport {
         }
     }
 
-    static func chatLocationInput(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?) -> ChatLocationInput {
+    static func chatLocationInput(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadInfo: ThreadInfo?) -> ChatLocationInput {
         threadInfo.map { context.chatLocationInput(for: .thread($0.message), contextHolder: $0.contextHolder) } ?? .peer(peerId: peerId, threadId: nil)
     }
 
@@ -144,16 +144,16 @@ enum PeerMediaHistorySupport {
 
     static func nextLocation(
         direction: PeerMediaHistoryDirection,
-        laterId: MessageIndex?,
-        earlierId: MessageIndex?,
+        laterId: EngineMessage.Index?,
+        earlierId: EngineMessage.Index?,
         holeLater: Bool,
-        anchorIndex: MessageHistoryAnchorIndex,
+        anchorIndex: EngineMessageHistoryAnchorIndex,
         currentLocation: ChatHistoryLocation?,
         count: Int = 100,
         side: TableSavingSide = .lower,
-        anchorMessageIndex: () -> MessageIndex?
+        anchorMessageIndex: () -> EngineMessage.Index?
     ) -> ChatHistoryLocation? {
-        let index: MessageHistoryAnchorIndex
+        let index: EngineMessageHistoryAnchorIndex
         if direction == .newer, laterId == nil {
             guard !holeLater, let currentLocation, !isLocationAtUpperBound(currentLocation), anchorIndex != .upperBound else { return nil }
             index = .upperBound
@@ -170,7 +170,7 @@ enum PeerMediaHistorySupport {
         Set(poll.results.voters?.filter(\.selected).map(\.opaqueIdentifier) ?? [])
     }
 
-    static func deliverPendingVoteFeedback(entries: [ChatHistoryEntry], pending: inout [MessageId: Set<Data>], rows: any PeerMediaChatRowsHost) {
+    static func deliverPendingVoteFeedback(entries: [ChatHistoryEntry], pending: inout [EngineMessage.Id: Set<Data>], rows: any PeerMediaChatRowsHost) {
         for (id, expected) in pending {
             guard let entry = entries.first(where: { $0.message?.id == id }) else {
                 pending[id] = nil
@@ -181,7 +181,8 @@ enum PeerMediaHistorySupport {
                   selectedPollOptions(in: poll) == expected else { continue }
             pending[id] = nil
             DispatchQueue.main.async { [weak rows] in
-                rows?.givePollVoteFeedback(message)
+                guard let rows, let poll = message.anyMedia as? TelegramMediaPoll else { return }
+                rows.givePollVoteFeedback(poll, for: message.id)
             }
         }
     }
@@ -197,8 +198,8 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         let chatLocation: ChatLocation
         let mode: ChatMode
         let isSavedMessages: Bool
-        let tag: MessageTags?
-        let scrollTopEvent, voteEvent, closeEvent, revealEvent, voteFailedEvent: String
+        let tag: EngineMessage.Tags?
+        let voteEvent, closeEvent, revealEvent, voteFailedEvent: String
     }
 
     private enum VoteOutcome {
@@ -209,7 +210,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     private static let rowIdPrefix = "m"
 
     let context: any AccountContextProtocol
-    let peerId: PeerId
+    let peerId: EnginePeer.Id
     let isEmbeddedInProfile: Bool
     let profileTheme: Signal<ProfileColors?, NoError>
     let analyticsContext: AnalyticsContext
@@ -219,30 +220,29 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     private let location = Promise<ChatHistoryLocation>()
     private let locationContext = Atomic<ChatLocationContextHolder?>(value: nil)
     private let subscription = MetaDisposable()
-    private var pollRequests: [MessageId: MetaDisposable] = [:]
-    private var untrackedCloseRequests: [MessageId: Disposable] = [:]
+    private var pollRequests: [EngineMessage.Id: MetaDisposable] = [:]
+    private var untrackedCloseRequests: [EngineMessage.Id: Disposable] = [:]
 
     var appearance: Appearance
     var currentLocation = PeerMediaHistorySupport.latestLocation
     var page: Page?
     var paging: PeerMediaHistoryDirection?
-    var answers: [MessageId: ChatPollStateData] = [:]
-    var revealed: Set<MessageId> = []
-    private var voteFeedback: [MessageId: Set<Data>] = [:]
+    var answers: [EngineMessage.Id: ChatPollStateData] = [:]
+    var revealed: Set<EngineMessage.Id> = []
+    private var voteFeedback: [EngineMessage.Id: Set<Data>] = [:]
     private var entries: [(id: Int, entry: ChatHistoryEntry)] = []
     private var update: ((Value) -> Void)?
-    private var lastScrollY: CGFloat = 0
     private var restoringScroll = false
     private var onSearch: (String) -> Void = { _ in }
 
     var pageSearch: () -> Bool = { false }
-    var onVoted: ((MessageId, TelegramMediaPoll) -> Void)?
+    var onVoted: ((EngineMessage.Id, TelegramMediaPoll) -> Void)?
     var subscribeExtra: ((DisposableSet) -> Void)?
     var buildPayload: ((TelegramPresentationTheme) -> ([ChatHistoryEntry], ([Value]) -> Value))?
 
     init<Context: AccountContextProtocol>(
         context: Context,
-        peerId: PeerId,
+        peerId: EnginePeer.Id,
         isEmbeddedInProfile: Bool,
         profileTheme: Signal<ProfileColors?, NoError>,
         analyticsContext: AnalyticsContext?,
@@ -323,13 +323,6 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         if !config.isSavedMessages || screen.analyticsContext == nil { screen.analyticsContext = analyticsContext }
         let send: (String, [Value]) -> Void = { [weak screen] in _ = screen?.handle($0, $1) }
         let config = self.config
-        screen.onScroll = { [weak self] y, height in
-            guard let self else { return }
-            let previousY = self.lastScrollY
-            self.lastScrollY = y
-            if !self.restoringScroll, y < previousY, y <= height { send(config.scrollTopEvent, []) }
-        }
-
         let window = (historyView?.window as? PlatformWindow) ?? context.hostWindow
         rows.attach(
             window: window,
@@ -340,9 +333,9 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
             closePoll: { [weak self] id in
                 if let row = self?.row(for: id) { send(config.closeEvent, [.int(row)]) }
             },
-            revealMedia: { [weak self] message in
-                guard let row = self?.row(for: message.id) else { return }
-                let args: [Value] = config.isSavedMessages ? [.int(row), .string(Self.messageKey(message.id))] : [.int(row)]
+            revealMedia: { [weak self] id in
+                guard let row = self?.row(for: id) else { return }
+                let args: [Value] = config.isSavedMessages ? [.int(row), .string(Self.messageKey(id))] : [.int(row)]
                 send(config.revealEvent, args)
             }
         )
@@ -359,9 +352,9 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
             }))
         }
         disposables.add((context.engine.data.subscribe(EngineItem.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStrict(next: { [weak self] peer in
-            self?.rows.updateMainPeer(peer?._asPeer())
+            self?.rows.updateMainPeer(peer)
         }))
-        let tag = config.tag.map { HistoryViewInputTag.tag($0) }
+        let tag = config.tag.map { EngineHistoryViewInputTag.tag($0) }
         let history = location.get() |> mapToSignal { [context, locationContext] location in
             chatHistoryViewForLocation(location, context: context, chatLocation: config.chatLocation, fixedCombinedReadStates: { nil }, tag: tag, chatLocationContextHolder: locationContext)
         } |> deliverOnMainQueue
@@ -377,12 +370,11 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
             self.restoringScroll = false
         }))
         publish()
-        return { [weak self, weak screen, weak window] in
+        return { [weak self, weak window] in
             disposables.dispose()
             self?.rows.detach(window: window)
             self?.historyView = nil
             self?.update = nil
-            screen?.onScroll = nil
         }
     }
 
@@ -429,11 +421,11 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         location.set(.single(next))
     }
 
-    static func messageKey(_ id: MessageId) -> String {
+    static func messageKey(_ id: EngineMessage.Id) -> String {
         "\(id.peerId.toInt64()):\(id.namespace):\(id.id)"
     }
 
-    private func row(for messageId: MessageId) -> Int? {
+    private func row(for messageId: EngineMessage.Id) -> Int? {
         entries.first { config.isSavedMessages ? $0.entry.messages.contains { $0.id == messageId } : $0.entry.message?.id == messageId }?.id
     }
 
@@ -488,7 +480,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         }))
     }
 
-    private func finishVote(_ id: MessageId) {
+    private func finishVote(_ id: EngineMessage.Id) {
         pollRequests.removeValue(forKey: id)?.dispose()
         answers[id] = nil
         publish()

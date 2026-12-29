@@ -65,31 +65,22 @@ extension ChatController {
         }
 
         chatInteraction.openPhoneNumberContextMenu = { [weak self] phoneNumber in
-            let point = context.window.pointerLocation
-            guard let view = context.window.host(at: point), let event = Platform.current.input.currentEvent else {
-                return
-            }
-            let signal = context.engine.peers.resolvePeerByPhone(phone: phoneNumber) |> deliverOnMainQueue
-            _ = signal.startStandalone(next: { [weak self, weak view] peer in
-                guard let view else {
-                    return
-                }
-                let found = peer?._asPeer()
-                let menu = Self.menuPeer(found, context: context)
-                LoomMenuHost.show("chat.phone.menu", bundle: .module, data: ["peer": menu.value], event: event, for: view, account: context, options: menu.options) { [weak self] id in
-                    switch id {
-                    case "copy":
+            guard let view = context.window.host(at: context.window.pointerLocation), let event = Platform.current.input.currentEvent else { return }
+            let (avatars, options) = Self.menuAvatars(context) { [weak self] in self?.cancel(.phoneNumber) }
+            let show: (Peer?, Bool) -> Void = { [weak self, weak view] found, loading in
+                guard let view else { return }
+                let data: [String: Value] = ["peer": Self.menuPeer(found, avatars), "loading": .bool(loading)]
+                LoomMenuHost.show("chat.phone.menu", bundle: .module, data: data, event: event, for: view, account: context, options: options) { [weak self] id in
+                    if id == "copy" {
                         Platform.current.pasteboard.copy(phoneNumber)
                         LoomAppUI.toast(L.share.linkCopied, for: context.window)
-                    case "peer":
-                        if let found {
-                            self?.chatInteraction.openInfo(found.id, true, nil, nil)
-                        }
-                    default:
-                        break
+                    } else if id == "peer", let found {
+                        self?.chatInteraction.openInfo(found.id, true, nil, nil)
                     }
                 }
-            })
+            }
+            show(nil, true)
+            self?.run(.phoneNumber, (context.engine.peers.resolvePeerByPhone(phone: phoneNumber) |> deliverOnMainQueue).start(next: { show($0?._asPeer(), false) }))
         }
 
         chatInteraction.openTonAddressContextMenu = { [weak self] address in
@@ -99,12 +90,12 @@ extension ChatController {
             |> deliverOnMainQueue).start(next: { [weak self, weak view] resolved in
                 guard let view, let resolved else { return }
                 let owner = resolved.owner?._asPeer()
-                let menu = Self.menuPeer(owner, context: context)
+                let (avatars, options) = Self.menuAvatars(context)
                 let data: [String: Value] = [
                     "walletAvailable": .bool(resolved.send != nil && context.appConfiguration.isWalletAvailable),
-                    "owner": menu.value,
+                    "owner": Self.menuPeer(owner, avatars),
                 ]
-                LoomMenuHost.show("chat.ton.menu", bundle: .module, data: data, event: event, for: view, account: context, options: menu.options) { [weak self] id in
+                LoomMenuHost.show("chat.ton.menu", bundle: .module, data: data, event: event, for: view, account: context, options: options) { [weak self] id in
                     switch id {
                     case "send":
                         resolved.send?()
@@ -127,13 +118,17 @@ extension ChatController {
         }
     }
 
-    private static func menuPeer(_ peer: Peer?, context: any AccountContextProtocol) -> (value: Value, options: LoomMenuHost.Options) {
-        var options = LoomMenuHost.Options()
-        guard let peer else { return (.null, options) }
+    private static func menuAvatars(_ context: any AccountContextProtocol, onClose: (() -> Void)? = nil) -> (any LoomPeerAvatarSource, LoomMenuHost.Options) {
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        avatars.update([peer])
+        var options = LoomMenuHost.Options()
         options.images = avatars
-        let value = Value.record(["title": .string(peer.displayTitle), "image": .string(LoomPeerAvatars.name(peer.id))])
-        return (value, options)
+        options.onClose = onClose
+        return (avatars, options)
+    }
+
+    private static func menuPeer(_ peer: Peer?, _ avatars: any LoomPeerAvatarSource) -> Value {
+        guard let peer else { return .null }
+        avatars.update([peer])
+        return .record(["title": .string(peer.displayTitle), "image": .string(LoomPeerAvatars.name(peer.id))])
     }
 }

@@ -9,7 +9,6 @@ import InputDataUI
 import Colors
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import FoundationUtils
 @testable import TelegramCallsCore
@@ -37,19 +36,19 @@ final class GroupCallCompactionTests: XCTestCase {
         _ = Self.setupOnce
     }
 
-    private func makeUser(_ id: Int64, _ first: String) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    private func makeUser(_ id: Int64, _ first: String) -> EnginePeer {
+        .user(TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
     }
 
-    private func makeParticipant(_ peer: Peer, muteState: GroupCallParticipantsContext.Participant.MuteState? = nil, volume: Int32? = nil, raiseHand: Bool = false, video: GroupCallParticipantsContext.Participant.VideoDescription? = nil, presentation: GroupCallParticipantsContext.Participant.VideoDescription? = nil, about: String? = nil, joinTimestamp: Int32 = 10) -> GroupCallParticipantsContext.Participant {
-        GroupCallParticipantsContext.Participant(id: .peer(peer.id), peer: EnginePeer(peer), ssrc: 1, videoDescription: video, presentationDescription: presentation, joinTimestamp: joinTimestamp, raiseHandRating: raiseHand ? 1 : nil, hasRaiseHand: raiseHand, activityTimestamp: nil, activityRank: nil, muteState: muteState, volume: volume, about: about, joinedVideo: true, paidStarsTotal: nil)
+    private func makeParticipant(_ peer: EnginePeer, muteState: GroupCallParticipantsContext.Participant.MuteState? = nil, volume: Int32? = nil, raiseHand: Bool = false, video: GroupCallParticipantsContext.Participant.VideoDescription? = nil, presentation: GroupCallParticipantsContext.Participant.VideoDescription? = nil, about: String? = nil, joinTimestamp: Int32 = 10) -> GroupCallParticipantsContext.Participant {
+        GroupCallParticipantsContext.Participant(id: .peer(peer.id), peer: peer, ssrc: 1, videoDescription: video, presentationDescription: presentation, joinTimestamp: joinTimestamp, raiseHandRating: raiseHand ? 1 : nil, hasRaiseHand: raiseHand, activityTimestamp: nil, activityRank: nil, muteState: muteState, volume: volume, about: about, joinedVideo: true, paidStarsTotal: nil)
     }
 
-    private func makeCallState(myPeerId: PeerId, networkState: PresentationGroupCallState.NetworkState = .connected, canManageCall: Bool = false, muteState: GroupCallParticipantsContext.Participant.MuteState? = nil, defaultMute: PresentationGroupCallState.DefaultParticipantMuteState? = nil, scheduleTimestamp: Int32? = nil, subscribed: Bool = false, isStream: Bool = false, isConference: Bool = false, title: String? = "Sync") -> PresentationGroupCallState {
+    private func makeCallState(myPeerId: EnginePeer.Id, networkState: PresentationGroupCallState.NetworkState = .connected, canManageCall: Bool = false, muteState: GroupCallParticipantsContext.Participant.MuteState? = nil, defaultMute: PresentationGroupCallState.DefaultParticipantMuteState? = nil, scheduleTimestamp: Int32? = nil, subscribed: Bool = false, isStream: Bool = false, isConference: Bool = false, title: String? = "Sync") -> PresentationGroupCallState {
         PresentationGroupCallState(myPeerId: myPeerId, networkState: networkState, canManageCall: canManageCall, adminIds: [], muteState: muteState, defaultParticipantMuteState: defaultMute, messagesEnabled: nil, recordingStartTimestamp: nil, title: title, raisedHand: false, scheduleTimestamp: scheduleTimestamp, subscribedToScheduled: subscribed, isVideoEnabled: true, isStream: isStream, isChannel: false, isConference: isConference, defaultSendAs: nil, sendPaidMessageStars: nil, sendAs: [])
     }
 
-    private func makeFacts(state: PresentationGroupCallState, participants: [GroupCallParticipantsContext.Participant] = [], speaking: Set<PeerId> = [], invited: [(Peer, PresentationGroupCallInvitedPeer.State?)] = [], chatPeer: Peer? = nil, account: Peer, activeVideos: [GroupCallActiveVideo] = []) -> GroupCallFacts {
+    private func makeFacts(state: PresentationGroupCallState, participants: [GroupCallParticipantsContext.Participant] = [], speaking: Set<EnginePeer.Id> = [], invited: [(EnginePeer, PresentationGroupCallInvitedPeer.State?)] = [], chatPeer: EnginePeer? = nil, account: EnginePeer, activeVideos: [GroupCallActiveVideo] = []) -> GroupCallFacts {
         GroupCallFacts(state: state, isMuted: true, members: .init(participants: participants, speakingParticipants: speaking, totalCount: participants.count, loadMoreToken: nil), invited: invited.map { (peer: $0.0, state: $0.1) }, summary: nil, chatPeer: chatPeer, account: (account, "Own bio"), activeVideos: activeVideos, encryptionKeyEmoji: ["a", "b", "c", "d"], messages: [], windowIsFullscreen: false)
     }
 
@@ -145,18 +144,18 @@ final class GroupCallCompactionTests: XCTestCase {
     func testInvitedPeopleCarryTheStateOfTheirInvitation() {
         let me = makeUser(1, "Me")
         let states: [PresentationGroupCallInvitedPeer.State?] = [.requesting, .ringing, .connecting, nil]
-        let invited = states.enumerated().map { (makeUser(Int64($0.offset + 2), "Guest") as Peer, $0.element) }
+        let invited = states.enumerated().map { (makeUser(Int64($0.offset + 2), "Guest"), $0.element) }
         let call = record(.record(makeFacts(state: makeCallState(myPeerId: me.id), invited: invited, account: me).record))
         XCTAssertEqual(people(call, "invited", "invite"), [.string("requesting"), .string("ringing"), .string("connecting"), .string("none")])
     }
 
     func testTheChatSaysWhoOwnsTheCallAndWhetherItIsAChannel() {
         let me = makeUser(1, "Me")
-        func group(_ role: TelegramGroupRole) -> Peer {
-            TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(50)), title: "Group", photo: [], participantCount: 3, role: role, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1)
+        func group(_ role: TelegramGroupRole) -> EnginePeer {
+            .legacyGroup(TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(50)), title: "Group", photo: [], participantCount: 3, role: role, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1))
         }
-        func channel(_ info: TelegramChannelInfo, _ flags: TelegramChannelFlags) -> Peer {
-            TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(60)), accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: info, flags: flags, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        func channel(_ info: TelegramChannelInfo, _ flags: TelegramChannelFlags) -> EnginePeer {
+            .channel(TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(60)), accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: info, flags: flags, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil))
         }
         let chats = [group(.creator(rank: nil)), group(.member), channel(.broadcast(.init(flags: [])), [.isCreator]), channel(.group(.init(flags: [])), [])]
         let records = chats.map { record(record(.record(makeFacts(state: makeCallState(myPeerId: me.id), chatPeer: $0, account: me).record))["peer"] ?? .null) }

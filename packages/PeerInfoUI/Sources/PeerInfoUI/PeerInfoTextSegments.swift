@@ -5,6 +5,7 @@ import PlatformServices; import FoundationUtils
 import InputView
 import LoomCore; import LoomUI
 import TelegramUtils
+import TelegramRust
 
 struct PeerInfoTextSegment {
     var text: String
@@ -22,15 +23,7 @@ struct PeerInfoTextSegment {
     fileprivate func continues(_ other: PeerInfoTextSegment) -> Bool {
         font == other.font && color == other.color && strike == other.strike && underline == other.underline && spoiler == other.spoiler
             && monospace == other.monospace && sticker === other.sticker && quote === other.quote && codeLanguage == other.codeLanguage
-            && Self.same(link, other.link)
-    }
-
-    private static func same(_ a: Any?, _ b: Any?) -> Bool {
-        switch (a, b) {
-        case (nil, nil): return true
-        case let (a?, b?): return (a as AnyObject) === (b as AnyObject)
-        default: return false
-        }
+            && link.map { $0 as AnyObject } === other.link.map { $0 as AnyObject }
     }
 }
 
@@ -109,43 +102,49 @@ struct PeerInfoRowText {
     }
 
     static func segments(_ caption: LoomCaptionSpans) -> [PeerInfoTextSegment] {
-        var bounds: [(start: Int, span: LoomCoreTextBackend.Label.Span)] = []
+        var layers: [SIMD4<UInt32>] = []
+        layers.reserveCapacity(caption.spans.count + caption.formats.count)
         var length = 0
-        for span in caption.spans where !span.text.isEmpty {
-            bounds.append((length, span))
-            length += span.text.utf16.count
+        for (i, span) in caption.spans.enumerated() where !span.text.isEmpty {
+            let count = span.text.utf16.count
+            guard length <= Int(UInt32.max) - count, i < Int(UInt32.max) else { return [] }
+            layers.append(SIMD4(UInt32(length), UInt32(length + count), 1, UInt32(i + 1)))
+            length += count
         }
-        var cuts = Set(bounds.map(\.start))
-        cuts.insert(length)
-        for (range, _) in caption.formats where range.location != NSNotFound {
-            cuts.insert(max(0, min(length, range.location)))
-            cuts.insert(max(0, min(length, NSMaxRange(range))))
-        }
-        let points = cuts.sorted()
-        var result: [PeerInfoTextSegment] = []
-        var index = 0
-        for (lower, upper) in zip(points, points.dropFirst()) where lower < upper {
-            while index + 1 < bounds.count && bounds[index + 1].start <= lower { index += 1 }
-            let owner = bounds[index]
-            let units = Array(owner.span.text.utf16)
-            let text = String(decoding: units[(lower - owner.start) ..< (upper - owner.start)], as: UTF16.self)
-            var segment = PeerInfoTextSegment(text: text, font: owner.span.font, color: owner.span.color.map { PlatformColor($0) }, link: owner.span.linkValue ?? owner.span.link)
-            segment.strike = owner.span.strikethrough || (owner.span.strikeStyle ?? 0) != 0
-            segment.underline = owner.span.underline || (owner.span.underlineStyle ?? 0) != 0
-            for (range, format) in caption.formats where range.location <= lower && upper <= NSMaxRange(range) {
-                switch format {
-                case .strikethrough: segment.strike = true
-                case .underline, .linkUnderline: segment.underline = true
-                case .spoiler: segment.spoiler = true
-                case .monospace: segment.monospace = true
-                case let .embedded(item): segment.sticker = item as? InlineStickerItem
-                case let .quote(data): segment.quote = data
-                case let .codeLanguage(language): segment.codeLanguage = language
-                case let .link(value): segment.link = value
-                case let .formattedDate(data): segment.link = data
-                case .bold, .italic, .textUrl, .textMention, .customEmoji: break
-                }
+        guard length > 0, caption.formats.count <= Int(UInt32.max) else { return [] }
+        for (i, entry) in caption.formats.enumerated() where entry.range.location != NSNotFound {
+            let kind: UInt32
+            switch entry.format {
+            case .strikethrough: kind = 2
+            case .underline, .linkUnderline: kind = 3
+            case .spoiler: kind = 4
+            case .monospace: kind = 5
+            case .link, .formattedDate: kind = 6
+            case .embedded: kind = 7
+            case .quote: kind = 8
+            case .codeLanguage: kind = 9
+            case .bold, .italic, .textUrl, .textMention, .customEmoji: kind = 0
             }
+            layers.append(SIMD4(UInt32(max(0, min(length, entry.range.location))), UInt32(max(0, min(length, NSMaxRange(entry.range)))), kind, UInt32(i + 1)))
+        }
+        var pieces = [UInt32](repeating: 0, count: 1 + (layers.count * 2 + 1) * 8)
+        guard telegram_profile_text_pieces(UInt64(length), layers, layers.count * 16, &pieces, pieces.count * 4) == TELEGRAM_RUST_DONE else { return [] }
+        func format(_ key: UInt32) -> LoomCaptionSpans.Format? { key == 0 ? nil : caption.formats[Int(key) - 1].format }
+        var result: [PeerInfoTextSegment] = []
+        var previous = 0, start = 0, units: [UInt16] = []
+        for offset in stride(from: 1, to: 1 + Int(pieces[0]) * 8, by: 8) {
+            let (lower, upper, index, flags) = (Int(pieces[offset]), Int(pieces[offset + 1]), Int(pieces[offset + 2]), pieces[offset + 3])
+            let owner = caption.spans[index - 1]
+            if previous != index { previous = index; start = lower; units = Array(owner.text.utf16) }
+            var segment = PeerInfoTextSegment(text: String(decoding: units[(lower - start)..<(upper - start)], as: UTF16.self),
+                font: owner.font, color: owner.color.map { PlatformColor($0) }, link: owner.linkValue ?? owner.link,
+                strike: owner.strikethrough || (owner.strikeStyle ?? 0) != 0 || flags & 1 != 0,
+                underline: owner.underline || (owner.underlineStyle ?? 0) != 0 || flags & 2 != 0,
+                spoiler: flags & 4 != 0, monospace: flags & 8 != 0)
+            if case let .link(value)? = format(pieces[offset + 4]) { segment.link = value } else if case let .formattedDate(data)? = format(pieces[offset + 4]) { segment.link = data }
+            if case let .embedded(item)? = format(pieces[offset + 5]) { segment.sticker = item as? InlineStickerItem }
+            if case let .quote(data)? = format(pieces[offset + 6]) { segment.quote = data }
+            if case let .codeLanguage(language)? = format(pieces[offset + 7]) { segment.codeLanguage = language }
             if let last = result.last, last.continues(segment) {
                 result[result.count - 1].text += segment.text
             } else {

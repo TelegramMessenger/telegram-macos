@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -17,7 +16,7 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
     private let invoice: (Bool, Int64) -> BotPaymentInvoiceSource
     private let context: any AccountContextProtocol, session = StarPurchaseSession(), images: any LoomPeerAvatarSource
 
-    public init?(context: any AccountContextProtocol, auction: GiftAuctionContext, peerId: PeerId, hideName: Bool = true, text: String = "", entities: [MessageTextEntity] = []) {
+    public init?(context: any AccountContextProtocol, auction: GiftAuctionContext, peerId: EnginePeer.Id, hideName: Bool = true, text: String = "", entities: [MessageTextEntity] = []) {
         guard let gift = auction.gift.generic else { return nil }
         (self.context, self.auction, self.gift) = (context, auction, gift)
         invoice = { update, amount in
@@ -52,19 +51,19 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case let .bidding(custom) = read.fields else { return nil }
         let gift = self.gift, account = context.account.peerId
-        func bidder(_ peer: Peer, _ amount: Int64, _ place: Int32, outbid: Bool = false) -> Value {
-            ["id": .peerKey(peer.id), "name": .string(peer.displayTitle), "avatar": .string(peer.id.avatarName),
+        func bidder(_ peer: EnginePeer, _ amount: Int64, _ place: Int32, outbid: Bool = false) -> Value {
+            ["id": .peerKey(peer.id), "name": .string(peer._asPeer().displayTitle), "avatar": .string(peer.id.avatarName),
              "amount": .int(Int(amount)), "place": .int(Int(place)), "outbid": .bool(outbid)]
         }
         var previous: Int32?
         if !custom { context.starsContext.load(force: true) }
-        let accountPeer = appearanceSignal |> map { [weak context] _ in context?.myPeer }
+        let accountPeer = appearanceSignal |> map { [weak context] _ in context?.myPeer.map(EnginePeer.init) }
         let state = combineLatest(LoomAppDataAccountHooks.balance(context.starsContext), auction.state, accountPeer) |> deliverOnMainQueue
         return state.start(next: { [weak context] stars, latest, peer in
             var record: LoomRecord = ["ready": true, "finished": false, "balance": .int(Int(stars?.balance.value ?? 0)),
                                       "giftId": .integer(gift.id), "giftTitle": .string(gift.title ?? ""), "sticker": .string(gift.file.stickerName)]
             var peers = [peer].compactMap { $0 }
-            defer { emit(LoomAppDataUpdate(.record(record), native: LoomAppDataNatives(items: [peers, [gift.file]]))) }
+            defer { emit(LoomAppDataUpdate(.record(record), native: LoomAppDataNatives(items: [peers.map { $0._asPeer() }, [gift.file]]))) }
             guard let latest else { return }
             guard case let .ongoing(_, start, _, minimum, levels, bidders, nextDrop, _, round, rounds, _, last) = latest.auctionState else {
                 record["finished"] = true
@@ -79,8 +78,8 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
             record["levels"] = .list(levels.map { ["amount": .integer($0.amount), "position": .integer($0.position), "date": .integer($0.date)] })
             record["top"] = .list(bidders.prefix(3).enumerated().map { index, peer in
                 let position = Int32(index + 1)
-                peers.append(peer._asPeer())
-                return bidder(peer._asPeer(), levels.first { $0.position == position }?.amount ?? 0, position)
+                peers.append(peer)
+                return bidder(peer, levels.first { $0.position == position }?.amount ?? 0, position)
             })
             record = record.merging(["round": .integer(round), "rounds": .integer(rounds), "dropSize": .integer(size), "start": .integer(start),
                 "giftStart": .integer(gift.auctionStartDate ?? 0), "nextDrop": .integer(nextDrop), "timeDifference": .double(context?.timeDifference ?? 0),

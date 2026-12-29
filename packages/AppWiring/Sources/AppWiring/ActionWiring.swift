@@ -104,9 +104,9 @@ public enum AppHooks {
         AppActions.register(.monetizationAdMenuItems) { chatMenuItems(for: $1.0._asMessage(), entry: nil, textLayout: nil, chatInteraction: $1.1 as! ChatInteraction, fromAdPromo: true) }
         register(.galleryCaptionLink, or: nil) { context, input in
             let (message, type, text) = input
-            if case let .FormattedDate(format, date) = type { return ChatMessageEntities.formattedDateData(format, date: date, message: message, context: context) }
+            if case let .FormattedDate(format, date) = type { return ChatMessageEntities.formattedDateData(format, date: date, messageId: message.id, context: context) }
             if case .BotCommand = type, message.peers[message.id.peerId]?.isMonoForum == true { return nil }
-            return ChatMessageEntities.linkValue(type, text: text, message: message, context: context, openInfo: { peerId, toChat, postId, action in
+            return ChatMessageEntities.linkValue(type, text: text, message: EngineMessage(message), context: context, openInfo: { peerId, toChat, postId, action in
                 toChat ? context.pushChat(peerId, focus: .init(messageId: postId), action: action, additional: true, reuse: .focus(.CenterEmpty)) : context.openProfile(peerId)
             }, botCommand: { commandText in
                 let input = ChatTextInputState(inputText: commandText)

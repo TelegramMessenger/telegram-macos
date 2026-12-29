@@ -225,7 +225,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
     public func open(_ peer: PeerId, message: MessageId?, thread: Int64?) {
         if let message, filter == "publicPosts" || filter == "myMessages",
            let match = searchMessages?.result.messages.first(where: { $0.id == message }),
-           AppActions.perform(.chatFocusHashtagSearchMessage, context, (hashtag, filter == "myMessages", match)) == true { return }
+           AppActions.perform(.chatFocusHashtagSearchMessage, context, (hashtag, filter == "myMessages", .message(match))) == true { return }
         if let thread {
             _ = (ForumUI.openTopic(thread, peerId: peer, context: context, messageId: message) |> take(1)).startStandalone()
             return

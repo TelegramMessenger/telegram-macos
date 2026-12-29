@@ -339,13 +339,13 @@ public class GroupCallRoom: LoomPageBackend {
             self?.levelSubscribers.values.forEach { $0(.record(["own": .double(Double(own)), "peers": .record(LoomRecord(peers))])) }
         }))
 
-        let invited: Signal<[(Peer, PresentationGroupCallInvitedPeer)], NoError> = session.invitedPeers |> mapToSignal { invited in
-            engine.data.get(EngineDataMap(invited.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.id) })) |> map { peers in invited.compactMap { item in peers[item.id].flatMap { $0 }.map { ($0._asPeer(), item) } } }
+        let invited: Signal<[(EnginePeer, PresentationGroupCallInvitedPeer)], NoError> = session.invitedPeers |> mapToSignal { invited in
+            engine.data.get(EngineDataMap(invited.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.id) })) |> map { peers in invited.compactMap { item in peers[item.id].flatMap { $0 }.map { ($0, item) } } }
         }
-        let account: Signal<(Peer, String?), NoError> = session.joinAsPeerIdValue |> mapToSignal { id in
-            engine.loomProfileView(peerId: id) |> mapToSignal { view -> Signal<(Peer, String?), NoError> in
+        let account: Signal<(EnginePeer, String?), NoError> = session.joinAsPeerIdValue |> mapToSignal { id in
+            engine.loomProfileView(peerId: id) |> mapToSignal { view -> Signal<(EnginePeer, String?), NoError> in
                 guard let peer = peerViewMainPeer(view) else { return .complete() }
-                return .single((peer, (view.cachedData as? CachedChannelData)?.about ?? (view.cachedData as? CachedUserData)?.about))
+                return .single((EnginePeer(peer), (view.cachedData as? CachedChannelData)?.about ?? (view.cachedData as? CachedUserData)?.about))
             }
         }
         let chat: Signal<PeerView?, NoError> = session.peerId.map { engine.loomProfileView(peerId: $0) |> map(Optional.init) } ?? .single(nil)
@@ -353,7 +353,7 @@ public class GroupCallRoom: LoomPageBackend {
         let facts = combineLatest(queue: .mainQueue(), session.state, session.isMuted, session.members, invited, session.summaryState, chat, account, screen) |> map { state, isMuted, members, invited, summary, chat, account, screen in
             GroupCallFacts(
                 state: state, isMuted: isMuted, members: members, invited: invited.map { ($0.0, $0.1.state) }, summary: summary,
-                chatPeer: chat.flatMap { peerViewMainPeer($0) }, account: account, activeVideos: screen.1,
+                chatPeer: chat.flatMap { peerViewMainPeer($0).map(EnginePeer.init) }, account: account, activeVideos: screen.1,
                 encryptionKeyEmoji: screen.3.map { callKeyEmoji(Data($0.prefix(32))) } ?? [],
                 messages: screen.2, windowIsFullscreen: screen.0
             )
@@ -411,7 +411,7 @@ private extension GroupCallAdmission.Refusal {
 }
 
 extension GroupCallSession {
-    var audience: GroupCallAudience { GroupCallAudience(isConference: isConference, isChannel: peer?.isBroadcast == true) }
+    var audience: GroupCallAudience { GroupCallAudience(isConference: isConference, isChannel: peer.map(EnginePeer.init)?.isBroadcast == true) }
     var guests: GroupCallGuests<PeerId> { GroupCallGuests(audience: audience, account: account.peerId) }
 
     public var invitationCapacity: Signal<Int, NoError> {

@@ -128,9 +128,9 @@ final class ChatTranslationContextTests: XCTestCase {
         XCTAssertTrue(loading.result.values.allSatisfy { $0 == .loading(toLang: "en") })
         let translated = try first(offline.account.postbox.combinedView(keys: [.messages(Set(visible.map(\.id)))]) |> mapToSignal { view -> Signal<[Message], NoError> in
             let stored = ((view.views.values.first as? MessagesView)?.messages.values).map(Array.init) ?? []
-            return stored.count == 3 && stored.allSatisfy { $0.hasTranslationAttribute(toLang: "en") } ? .single(stored.sorted { $0.id < $1.id }) : .complete()
+            return stored.count == 3 && stored.allSatisfy { $0.attributes.hasTranslationAttribute(toLang: "en", poll: $0.media.first as? TelegramMediaPoll) } ? .single(stored.sorted { $0.id < $1.id }) : .complete()
         }, "stored translation")
-        XCTAssertEqual(translated.map { $0.translationAttribute(toLang: "en")?.text }, ["Message 1", "Message 2", "Message 3"])
+        XCTAssertEqual(translated.map { $0.attributes.translationAttribute(toLang: "en")?.text }, ["Message 1", "Message 2", "Message 3"])
         context.translate(translated)
         try state(context, "complete") { $0.result.values.allSatisfy { $0 == .complete(toLang: "en") } }
         XCTAssertEqual(requests(1), [.init(subject: .messages([3, 2, 1]), language: "en")])
@@ -225,7 +225,7 @@ final class ChatTranslationContextTests: XCTestCase {
         wait(for: [completed], timeout: 10)
         disposable.dispose()
         XCTAssertEqual(try state(context, "summary") { !$0.summarizeResult.isEmpty }.summarizeResult, [.Key(id: message.id): .complete(toLang: "en")])
-        XCTAssertEqual(try messages(1 ... 1)[0].summarizeAttribute?.summaryForLang("en")?.text, "Fog over the harbour")
+        XCTAssertEqual(try messages(1 ... 1)[0].attributes.summarizeAttribute?.summaryForLang("en")?.text, "Fog over the harbour")
         XCTAssertEqual(server.requests, Array(repeating: .init(subject: .summary(1), language: "en"), count: 2))
     }
 

@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 public func messageReplyQuoteText(_ quote: EngineMessageReplyQuote) -> (text: String, entities: [MessageTextEntity]) {
@@ -60,7 +59,7 @@ private func replyQuoteEntityType(_ link: RichTextMeaning.Link) -> MessageTextEn
     switch link {
     case let .url(url, _): return .TextUrl(url: url)
     case .email, .phone: return link.target.map { .TextUrl(url: $0) }
-    case let .user(id): return .TextMention(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)))
+    case let .user(id): return .TextMention(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)))
     case let .date(date, format): return .FormattedDate(format: format, date: date)
     case .detectedURL: return .Url
     case .detectedEmail: return .Email

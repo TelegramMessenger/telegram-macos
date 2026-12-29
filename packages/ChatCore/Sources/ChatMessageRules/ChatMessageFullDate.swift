@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import Postbox
 import TelegramCore
 
 public struct ChatMessageFullDate {
@@ -21,7 +20,7 @@ public struct ChatMessageFullDate {
     public let cloud: Bool
     public var autoDeleteIn: String?
 
-    public init(_ message: Message, timeDifference: TimeInterval, untilOnline: UntilOnline = .none, signature: String?, editDate: Int32?, includesForward: Bool = true) {
+    public init(_ message: EngineMessage, timeDifference: TimeInterval, untilOnline: UntilOnline = .none, signature: String?, editDate: Int32?, includesForward: Bool = true) {
         let scheduledUntilOnline = message.timestamp == scheduleWhenOnlineTimestamp
         timestamp = message.timestamp
         self.timeDifference = timeDifference

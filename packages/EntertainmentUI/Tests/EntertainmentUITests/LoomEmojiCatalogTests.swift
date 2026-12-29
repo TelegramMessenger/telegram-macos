@@ -1,6 +1,5 @@
 import EmojiCatalog
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import EntertainmentUI
@@ -11,7 +10,7 @@ final class LoomEmojiCatalogTests: XCTestCase {
         if let alt { attributes.append(.CustomEmoji(isPremium: premium, isSingleColor: false, alt: alt, packReference: nil)) }
         if let sticker { attributes.append(.Sticker(displayText: sticker, packReference: nil, maskData: nil)) }
         let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: 0, size: nil, fileReference: nil, fileName: nil)
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [],
+        return TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [],
                                  videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: nil, attributes: attributes, alternativeRepresentations: [])
     }
 

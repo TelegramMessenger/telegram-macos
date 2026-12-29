@@ -3,7 +3,6 @@ import Colors
 import ChatInputText
 import TelegramCore
 import InAppSettings
-import Postbox
 import TelegramMedia; import OnDeviceSpeech
 import TelegramContext
 import TelegramTheme
@@ -15,7 +14,8 @@ import InputTextView
 import Strings
 import LoomCore; import LoomUI
 
-public func canTranscribeMessage(_ message: Message, context: any AccountContextProtocol) -> Bool {
+public func canTranscribeMessage(_ source: EngineMessage, context: any AccountContextProtocol) -> Bool {
+    let message = source._asMessage()
     guard message.id.namespace == Namespaces.Message.Cloud,
           message.id.peerId.namespace != Namespaces.Peer.SecretChat,
           message.autoclearTimeout == nil, message.voiceOrRoundVideoCaption == nil,
@@ -133,7 +133,7 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
     
     public var transcribeData: TranscribeData?
     
-    public init(showPlayer:@escaping(APController) -> Void, waveform:AudioWaveform?, duration: Double, isWebpage: Bool, resource: TelegramMediaResource, presentation: ChatMediaPresentation, media: Media, automaticDownload: Bool) {
+    public init(showPlayer:@escaping(APController) -> Void, waveform:AudioWaveform?, duration: Double, isWebpage: Bool, resource: TelegramMediaResource, presentation: ChatMediaPresentation, media: TelegramMediaFile, automaticDownload: Bool) {
         self.showPlayer = showPlayer
         self.waveform = waveform
         self.isWebpage = isWebpage

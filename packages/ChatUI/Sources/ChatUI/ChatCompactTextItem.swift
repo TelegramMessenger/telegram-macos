@@ -159,7 +159,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         self.context = context
         self.message = message
         self.historyChannelCommentButton = channelCommentButton
-        let compactReply = isPreview ? nil : ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
+        lazy var engineMessage = EngineMessage(message)
+        let compactReply = isPreview ? nil : ChatCompactReply(engineMessage, entry: entry, interaction: interaction, presentation: presentation,
                                              incoming: isIncoming, bubbled: !isList, hasBubble: !isList, includesSummary: true)
         let forward = isNewsPreview ? nil : ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: isIncoming)
         let psa = !isNewsPreview && message.forwardInfo?.psaType != nil
@@ -169,7 +170,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         self.verticalMonoforum = verticalMonoforum
         self.leftInset = ChatCompactRowGeometry.leftInset + ChatCompactRowGeometry.monoforumLeadingInset(vertical: verticalMonoforum, isIncoming: isIncoming, isList: isList)
         let delivery = ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil)
-        self.visibilityTitle = ChatCompactVisibilityBadge.title(message, incoming: isIncoming)
+        self.visibilityTitle = ChatCompactVisibilityBadge.title(message, incoming: isIncoming, welcomeEditor: interaction.mode.customChatContents?.kind == .welcomeMessages)
         let typingDraft = ChatCompactTextEntry.typingDraft(message)
         self.typingDraft = typingDraft
         self.hidesTimestamp = ChatCompactChrome.hidesTimestamp(message, mode: interaction.mode, isIncoming: isIncoming, isList: isList)
@@ -339,7 +340,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             self.rich = false
             self.textAttributeFamilies = []
         } else {
-            let spans = ChatMessageEntities.bodySpans(sourceText, entities: sourceEntities, message: message, context: context, fontSize: presentation.fontSize,
+            let spans = ChatMessageEntities.bodySpans(sourceText, entities: sourceEntities, message: engineMessage, context: context, fontSize: presentation.fontSize,
                                                       openInfo: openInfo, botCommand: interaction.sendPlainText, hashtag: interaction.hashtag, applyProxy: interaction.applyProxy,
                                                       textColor: chat.bubble(isIncoming, bubbled).text, linkColor: chat.bubble(isIncoming, bubbled).link,
                                                       monospacedCode: chat.bubble(isIncoming, bubbled).monospacedCode,
@@ -348,7 +349,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                                       emoji: LockdownContentPolicy.restricts(message) ? .dropped : .embedded(message.associatedMedia),
                                                       blocks: hasQuote ? ChatCompactTextEntry.blocks(message, entry: entry, interaction: interaction, presentation: presentation,
                                                                                                      incoming: isIncoming, bubbled: bubbled, syntax: true) : nil,
-                                                      mediaDuration: hasBlocks ? ChatMessageTimecode.mediaDuration(for: EngineMessage(message)) : nil)
+                                                      mediaDuration: hasBlocks ? ChatMessageTimecode.mediaDuration(for: engineMessage) : nil)
                 .flatMap({ spans in
                     guard message.id.peerId.namespace == Namespaces.Peer.SecretChat else { return spans }
                     let detected = linkValues(in: spans.string, type: [.Url, .Mention], context: context, openInfo: interaction.openInfo)
@@ -369,7 +370,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         self.spoilerColor = isList ? chat.bubble(isIncoming, false).text : chat.bubble(isIncoming, true).grayText
         self.spoilerRevealed = interaction.presentation.interfaceState.revealedSpoilers.contains(message.id)
         self.appUpdate = isPreview || restricted != nil ? nil
-            : ChatCompactAppUpdate(message: message, presentation: presentation, isIncoming: isIncoming, bubbled: !isList)
+            : AppUpdateMessage.text(of: message).map { ChatCompactAppUpdate(messageId: message.id, text: $0, presentation: presentation, isIncoming: isIncoming, bubbled: !isList) }
         self.highlight = entry.additionalData.highlightFoundText.flatMap { body.range(of: $0.query, options: .caseInsensitive) }.map { NSRange($0, in: body) }
         let contents = interaction.mode.customChatContents
         let assistantAnswer = !isPreview && self.richPage == nil && isIncoming && contents?.kind.isAIAssistant == true
@@ -537,7 +538,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     private var fullDateFacts: ChatMessageFullDate? {
         guard let message, dateText != nil else { return nil }
-        return ChatMessageFullDate(message, timeDifference: context.timeDifference, untilOnline: .replacesTime, signature: chrome.channel?.signatureName, editDate: edit?.date)
+        return ChatMessageFullDate(EngineMessage(message), timeDifference: context.timeDifference, untilOnline: .replacesTime, signature: chrome.channel?.signatureName, editDate: edit?.date)
     }
 
     var fullDate: String? { fullDateFacts?.text }
@@ -1019,7 +1020,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     private func expiredStoryStampDelta(right: ChatCompactRowGeometry.Right?) -> CGFloat {
-        guard hasNoBody, let right, message.map(ChatHistoryReply.isExpiredStoryMessage) == true else { return 0 }
+        guard hasNoBody, let right, let message, ChatHistoryReply.isExpiredStoryMessage(EngineMessage(message)) else { return 0 }
         return ChatCompactRowGeometry.rightFrames(right, isIncoming: isIncoming, isList: isList, leading: chrome.insets.rightLead).size.height / 2
     }
 
@@ -1048,12 +1049,12 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     private var reactionIsEligible: Bool {
-        guard let message, !ChatMessageEligibility.isUnsupported(message) else { return false }
+        guard let message, !ChatMessageEligibility.isUnsupported(EngineMessage(message)) else { return false }
         return ChatHistoryRowActions.reactionIsEligible(for: message, entry: entry, isPeerSavedMessages: chatInteraction.isPeerSavedMessages)
     }
 
     func reactionMenu() -> Signal<PlatformWindow?, NoError> {
-        guard let message, !ChatMessageEligibility.isUnsupported(message) else { return .single(nil) }
+        guard let message, !ChatMessageEligibility.isUnsupported(EngineMessage(message)) else { return .single(nil) }
         return ChatHistoryRowActions.reactionMenu(for: message, entry: entry, interaction: chatInteraction)
     }
 
@@ -1063,7 +1064,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     func allowsReply(_ message: Message) -> Bool {
-        chatInteraction.chatLocation.threadMsgId != message.id && ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId)
+        chatInteraction.chatLocation.threadMsgId != message.id && ChatMessageEligibility.allowsPrivateReply(EngineMessage(message), accountPeerId: context.peerId)
     }
 
     func allowsEdit(_ message: Message) -> Bool { isSelectable && message.activeEphemeralReplacementMessage == nil }
@@ -1073,7 +1074,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     func reactAction() -> Bool {
-        guard let message, !ChatMessageEligibility.isUnsupported(message) else { return false }
+        guard let message, !ChatMessageEligibility.isUnsupported(EngineMessage(message)) else { return false }
         return ChatHistoryRowActions.performQuickReaction(for: message, entry: entry, interaction: chatInteraction)
     }
 
@@ -1669,7 +1670,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         guard let message, chatInteraction.presentation.selectionState == nil else { return nil }
         let actions = spoilerActions + drawnActions([(webpageLayout?.action_text, "webpage:action"), (showMoreText?.text.value.string, "richtext:showMore")],
                                                     markup: markup, comments: chrome.comments) { [weak self] in self?.activate($0) ?? false }
-        guard ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId),
+        guard ChatMessageEligibility.allowsPrivateReply(EngineMessage(message), accountPeerId: context.peerId),
               chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.isLogInteraction else { return actions }
         return actions + [PlatformAccessibilityAction(L.voiceOver.messageContextReply, perform: { [weak self] in
             self?.replyAction() ?? false

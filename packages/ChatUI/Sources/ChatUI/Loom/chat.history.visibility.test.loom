@@ -1,5 +1,6 @@
 test "Only private messages and their replacements carry the audience label" {
     expect(visibilityTitle(["incoming": true, "privateMessage": false]) == nil)
+    expect(visibilityTitle(["privateMessage": true, "welcomeEditor": true]) == nil)
     expect(visibilityTitle(["replacement": true]) == "Only visible to you")
     expect(visibilityTitle(["privateMessage": true, "incoming": true]) == "Only visible to you")
     expect(visibilityTitle(["privateMessage": true, "handle": "helper", "name": "Alice"]) == "Only visible to @helper")

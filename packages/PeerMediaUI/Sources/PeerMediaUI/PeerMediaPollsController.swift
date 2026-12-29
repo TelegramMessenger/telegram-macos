@@ -2,18 +2,18 @@ import FeatureNavigation
 import AppAnalytics
 import ChatHistoryModel
 import InputDataUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 
-func pollsTab(_ context: any AccountContextProtocol, _ peerId: PeerId, _ isEmbeddedInProfile: Bool, _ profileTheme: Signal<ProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
+func pollsTab(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, _ isEmbeddedInProfile: Bool, _ profileTheme: Signal<ProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
     let driver = PeerMediaChatRowsDriver(
         context: context,
         peerId: peerId,
         isEmbeddedInProfile: isEmbeddedInProfile,
         profileTheme: profileTheme,
         analyticsContext: analyticsContext,
-        config: .init(chatLocation: .peer(peerId), mode: .history, isSavedMessages: false, tag: .polls, scrollTopEvent: "pollsScrollTop", voteEvent: "pollsVote", closeEvent: "pollsClose", revealEvent: "pollsReveal", voteFailedEvent: "pollsVoteFailed")
+        config: .init(chatLocation: .peer(peerId), mode: .history, isSavedMessages: false, tag: .polls, voteEvent: "pollsVote", closeEvent: "pollsClose", revealEvent: "pollsReveal", voteFailedEvent: "pollsVoteFailed")
     )
     driver.buildPayload = { [weak driver] presentation in
         guard let driver else { return ([], { _ in .null }) }

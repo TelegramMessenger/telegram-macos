@@ -4,7 +4,7 @@ import text
 state result = nil
 func visibilityTitle(f) {
     let recipient = (f.handle ?? "") != "" ? "@" + f.handle : f.name ?? "bot"
-    return !f.replacement && !f.privateMessage ? nil : f.incoming || f.replacement ? l10n("WelcomeMessage.OnlyVisibleToYou")
+    return f.welcomeEditor || (!f.replacement && !f.privateMessage) ? nil : f.incoming || f.replacement ? l10n("WelcomeMessage.OnlyVisibleToYou")
         : l10n("WelcomeMessage.OnlyVisibleTo", recipient)
 }
 

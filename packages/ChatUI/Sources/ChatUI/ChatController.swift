@@ -739,7 +739,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         }
         let list = genericView.loomHistoryList.list
         for row in historyMessages() {
-            guard let message = row.message, isOwnAgentMessage(message), message.text.trimmingCharacters(in: .whitespacesAndNewlines) == pending.text else { continue }
+            guard let message = row.message, isOwnAgentMessage(EngineMessage(message)), message.text.trimmingCharacters(in: .whitespacesAndNewlines) == pending.text else { continue }
             if row.view == nil { list.refreshRowView(for: row) }
             guard row.view == nil, let drawn = list.drawnGlow(for: row) else { continue }
             guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
@@ -844,7 +844,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         self.run(.failures, (context.account.pendingMessageManager.failedMessageErrorEvents(peerId: chatInteraction.peerId, isScheduled: self.mode == .scheduled)
         |> deliverOnMainQueue).start(next: { [weak self] code in
             guard let self else { return }
-            let failure = ChatSendFailure.spec(code: code, peer: self.chatInteraction.presentation.mainPeer)
+            let failure = ChatSendFailure.spec(code: code, peer: self.chatInteraction.presentation.mainPeer.map { ($0.isChannel, $0.compactDisplayTitle) })
             let text = failure?["text"]?.asString ?? code
             let title = failure?["title"]?.asString ?? ""
             if let moreInfo = failure?["more"]?.asString {
@@ -1159,8 +1159,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.loomHistoryList.pins.photos.reveal(released: true)
     }
 
-    public func focusExistingMessage(_ message: Message) -> Void {
-        let scroll: TableScrollState = .center(id: ChatHistoryEntryId.message(message), innerId: nil, animated: true, focus: .init(focus: true, string: nil), inset: 0)
+    public func focusExistingMessage(_ entryId: ChatHistoryEntryId) -> Void {
+        let scroll: TableScrollState = .center(id: entryId, innerId: nil, animated: true, focus: .init(focus: true, string: nil), inset: 0)
         genericView.history.scroll(to: scroll)
     }
 
