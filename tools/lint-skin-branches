@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+from swift_masking import mask_source
+
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tools/lint-skin-branches.baseline.json"
 
@@ -61,9 +63,10 @@ def scan():
             text = (ROOT / path).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        source = mask_source(text) if patterns is SWIFT else text
         hits = []
         for pattern, reason in patterns:
-            for match in pattern.finditer(text):
+            for match in pattern.finditer(source):
                 line = text.count("\n", 0, match.start()) + 1
                 snippet = match.group(0).strip()
                 if patterns is SWIFT:

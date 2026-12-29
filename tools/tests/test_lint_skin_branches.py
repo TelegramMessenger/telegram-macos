@@ -7,13 +7,20 @@ import unittest
 from pathlib import Path
 
 
+def copy_tool(root):
+    tools = root / "tools"
+    tools.mkdir()
+    source = Path(__file__).resolve().parents[1]
+    for name in ("lint-skin-branches", "swift_masking.py"):
+        shutil.copyfile(source / name, tools / name)
+    return tools / "lint-skin-branches"
+
+
 class SkinBranchPathsTests(unittest.TestCase):
     def test_new_sources_are_checked_before_staging_but_ignored_files_are_not(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            tool = root / "tools/lint-skin-branches"
-            tool.parent.mkdir()
-            shutil.copyfile(Path(__file__).resolve().parents[1] / tool.name, tool)
+            tool = copy_tool(root)
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             (root / ".gitignore").write_text("Generated.swift\n")
             (root / "Generated.swift").write_text("LoomSkinHost.tabBarHidden")
@@ -28,9 +35,7 @@ class SkinBranchPathsTests(unittest.TestCase):
     def test_wrapped_host_access_reports_one_line_per_branch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            tool = root / "tools/lint-skin-branches"
-            tool.parent.mkdir()
-            shutil.copyfile(Path(__file__).resolve().parents[1] / tool.name, tool)
+            tool = copy_tool(root)
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             (root / "Host.swift").write_text(
                 "let hidden = LoomSkinHost\n    .tabBarHidden\n"
@@ -46,12 +51,47 @@ class SkinBranchPathsTests(unittest.TestCase):
             self.assertIn("Host.swift:3: LoomSkinHost.chat?.header", result.stdout)
             self.assertIn("Host.swift:5: LoomSkinHost.chrome(screen:", result.stdout)
 
+    def test_swift_comments_and_literals_are_not_skin_branches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tool = copy_tool(root)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "Host.swift").write_text(
+                '// LoomSkinHost.tabBarHidden\n'
+                '/* outer /* LoomSkinHost.classicChrome */ LoomSkinHost.chat?.header */\n'
+                'let ordinary = "LoomSkinHost.deprecatedBox"\n'
+                'let raw = #"LoomSkinHost.chrome(screen: screen)"#\n'
+                'let multiline = """\nLoomSkinHost.chat?.composerPanels\n"""\n'
+                'let regex = #/LoomSkinHost.tabBarHidden/#\n'
+            )
+            result = subprocess.run([sys.executable, tool, "--ci"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("skin branches: 0 in 0 files", result.stdout)
+
+    def test_swift_interpolation_and_comments_between_tokens_are_checked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tool = copy_tool(root)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "Host.swift").write_text(
+                'let hidden = LoomSkinHost /* ignored */\n'
+                '    .tabBarHidden\n'
+                r'let ordinary = "state: \(LoomSkinHost.chat?.header)"' '\n'
+                r'let raw = #"state: \#(LoomSkinHost.chrome(screen: screen))"#' '\n'
+            )
+            (root / "Page.loom").write_text('skin.header\n')
+            result = subprocess.run([sys.executable, tool, "--ci"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("Host.swift: 3 skin branch(es)", result.stdout)
+            self.assertIn("Host.swift:1: LoomSkinHost.tabBarHidden", result.stdout)
+            self.assertIn("Host.swift:3: LoomSkinHost.chat?.header", result.stdout)
+            self.assertIn("Host.swift:4: LoomSkinHost.chrome(screen:", result.stdout)
+            self.assertIn("Page.loom:1: skin.header", result.stdout)
+
     def test_locale_encoding_does_not_hide_skin_branches(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            tool = root / "tools/lint-skin-branches"
-            tool.parent.mkdir()
-            shutil.copyfile(Path(__file__).resolve().parents[1] / tool.name, tool)
+            tool = copy_tool(root)
             (root / "page.loom").write_text('Text("История Аккаунта")\nskin.header', encoding="utf-8")
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             subprocess.run(["git", "add", "."], cwd=root, check=True)
@@ -63,9 +103,7 @@ class SkinBranchPathsTests(unittest.TestCase):
     def test_unencodable_paths_keep_the_lint_result(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            tool = root / "tools/lint-skin-branches"
-            tool.parent.mkdir()
-            shutil.copyfile(Path(__file__).resolve().parents[1] / tool.name, tool)
+            tool = copy_tool(root)
             (root / "Экран.loom").write_text("skin.header", encoding="utf-8")
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             subprocess.run(["git", "add", "."], cwd=root, check=True)
@@ -78,9 +116,7 @@ class SkinBranchPathsTests(unittest.TestCase):
     def test_git_quoting_does_not_hide_skin_branches(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            tool = root / "tools/lint-skin-branches"
-            tool.parent.mkdir()
-            shutil.copyfile(Path(__file__).resolve().parents[1] / tool.name, tool)
+            tool = copy_tool(root)
             (root / "Экран.loom").write_text("skin.header", encoding="utf-8")
             (root / "Меню.swift").write_text("LoomSkinHost.tabBarHidden", encoding="utf-8")
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
@@ -107,7 +143,8 @@ class LintSkinBranchesRegressionTests(unittest.TestCase):
         loader = importlib.machinery.SourceFileLoader("lint_skin_branches", str(tool))
         spec = importlib.util.spec_from_loader(loader.name, loader)
         mod = importlib.util.module_from_spec(spec)
-        loader.exec_module(mod)
+        with patch.object(sys, "path", [str(tool.parent), *sys.path]):
+            loader.exec_module(mod)
         return mod
 
     def _scan(self, path, source):
