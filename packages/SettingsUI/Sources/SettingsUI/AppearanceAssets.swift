@@ -428,7 +428,7 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
             previewKey = (presentation, peerKey)
             preview.update(presentation: presentation)
         }
-        let nameColors = settingsPeerColorFacts(peer: myPeer, context: context, isDark: colors.isDark)
+        let nameColors = settingsPeerColorFacts(peer: myPeer.map(EnginePeer.user), context: context, isDark: colors.isDark)
 
         #if BETA || STABLE || DEBUG
         let dock = Platform.current.application.canChangeIcon ? dockRecords(snapshot.dockIcons) : []
