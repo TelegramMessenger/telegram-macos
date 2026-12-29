@@ -78,7 +78,7 @@ test "a private channel confirmation only releases the name in the question" {
     tap("private")
     handle("done")
     expectCall("ui.confirm", args: [nil, "If you make this channel private, the name @loom_news will be removed. Anyone else will be able to take it for their public groups or channels."])
-    set(data: [...data, "addressName": "newstudio"])
+    set(data: [...data, "addressName": "newstudio", "usernames": [["username": "newstudio", "active": true, "editable": true]]])
     handle("change", args: ["data"])
     handle("saveVisibility", args: ["loom_news", ""])
     expectCall("peers.setVisibility", count: 0)
@@ -426,4 +426,44 @@ test "a removed or changed public link counts as unsaved" {
     handle("typed", args: ["old_group"])
     tap("private")
     expect(hasDraft())
+}
+
+test "the link field holds the channel's own name while a Fragment name is shown first" {
+    set(data: [...data, "addressName": "gold", "usernames": [["username": "gold", "active": true, "editable": false], ["username": "loom_news", "active": true, "editable": true]]])
+    handle("change", args: ["data"])
+    expect(username == "loom_news" && !hasDraft() && updatedAddressName() == nil)
+    handle("typed", args: ["loom_newest"])
+    handle("typed", args: ["loom_news"])
+    expect(doneEnabled() && !hasDraft() && updatedAddressName() == nil)
+}
+
+test "a channel with a Fragment name alone has an empty link field" {
+    set(data: [...data, "addressName": "gold", "usernames": [["username": "gold", "active": true, "editable": false]]])
+    handle("change", args: ["data"])
+    expect(username == "" && effective() == "public" && doneEnabled() && !hasDraft() && updatedAddressName() == nil)
+}
+
+test "making a channel private hides its Fragment names too" {
+    set(peerId: "100", data: [...data, "addressName": "gold", "usernames": [["username": "gold", "active": true, "editable": false], ["username": "silver", "active": false, "editable": false], ["username": "loom_news", "active": true, "editable": true]]])
+    handle("change", args: ["data"])
+    tap("private")
+    handle("done")
+    expectCall("ui.confirm", args: [nil, "If you make this channel private, the name @loom_news will be removed. Anyone else will be able to take it for their public groups or channels."])
+    handle("saveVisibility", args: ["loom_news", ""])
+    advance(100)
+    expectCall("peers.setUsernameActive", args: ["100", "gold", false], count: 1)
+    expectCall("peers.setUsernameActive", count: 1)
+    expectCall("peers.setVisibility", args: ["100", ["address": "", "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
+    expect(saved)
+}
+
+test "making a channel private with a Fragment name alone leaves no own name to remove" {
+    set(peerId: "100", data: [...data, "addressName": "gold", "usernames": [["username": "gold", "active": true, "editable": false]]])
+    handle("change", args: ["data"])
+    tap("private")
+    handle("done")
+    expectCall("ui.confirm", count: 0)
+    advance(100)
+    expectCall("peers.setUsernameActive", args: ["100", "gold", false], count: 1)
+    expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
 }
