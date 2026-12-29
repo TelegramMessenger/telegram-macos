@@ -5,7 +5,6 @@ import AssistantStudio
 import ColorPalette
 import ImageDecodeXPC
 import InputDataUI
-import LoomCore
 import LoomPlugins
 import LoomTelegram
 import LoomTelegramAPI
@@ -253,7 +252,7 @@ enum LoomEditorTools {
 }
 
 extension LoomScreenCatalog {
-    static func editorConfiguration(id: String, bundledURL: URL, binaryURL: URL? = nil, environment: LoomUIEnvironment, completion: LoomCompletionData, themes: [(name: String, theme: LoomTheme)] = [], state: [String: Value] = [:], account: AccountContext? = nil) -> LoomEditorConfiguration? {
+    static func editorConfiguration(id: String, bundledURL: URL, environment: LoomUIEnvironment, completion: LoomCompletionData, themes: [(name: String, theme: LoomTheme)] = [], account: AccountContext? = nil) -> LoomEditorConfiguration? {
         var context = environment.context
         var resolver = environment.resolver
         if let account {
@@ -261,7 +260,7 @@ extension LoomScreenCatalog {
             context.libraries = context.libraries.merged(with: libraries)
             resolver.libraries = resolver.libraries.merged(with: libraries)
         }
-        guard var config = LoomEditorConfiguration.bundledScreen(id: id, bundledURL: bundledURL, binaryURL: binaryURL, resolver: resolver, context: context, completion: completion, themes: themes, state: state) else { return nil }
+        guard var config = LoomEditorConfiguration.bundledScreen(id: id, bundledURL: bundledURL, resolver: resolver, context: context, completion: completion, themes: themes) else { return nil }
         if config.trust == .app {
             let source = config.source
             config.trustedSource = source

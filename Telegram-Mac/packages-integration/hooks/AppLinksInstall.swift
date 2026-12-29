@@ -1,7 +1,5 @@
 import AppWiring
 import InputDataUI
-import LoomCore
-import LoomUI
 import TelegramLinks
 import WalletContext
 import WalletUI
