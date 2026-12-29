@@ -2,7 +2,7 @@ import Foundation; import LoomUI; import PlatformServices
 import TelegramCore
 import SwiftSignalKit
 import InputDataUI
-import LoomCore
+import LoomCore; import TelegramEngineBackend
 import TelegramCallsCore
 import TelegramContext
 import TelegramScreenBackend
@@ -15,11 +15,11 @@ enum CallHistory {
         let action: Value
         switch (message.media.first as? TelegramMediaAction)?.action {
         case let .phoneCall(_, reason, _, _):
-            action = .record(["kind": .string("phone"), "discardReason": reason.map { .int(Int($0.rawValue)) } ?? .null])
+            action = .record(["kind": .string("phone"), "discardReason": .optionalInt(reason.map { $0.rawValue })])
         case let .conferenceCall(info):
             action = .record([
                 "kind": .string("conference"),
-                "duration": info.duration.map { .int(Int($0)) } ?? .null,
+                "duration": .optionalInt(info.duration),
                 "isMissed": .bool(info.flags.contains(.isMissed)),
             ])
         default:
@@ -29,14 +29,14 @@ enum CallHistory {
         if case let .phoneCall(_, _, duration, _)? = (messages.first?.media.first as? TelegramMediaAction)?.action { firstPhoneDuration = duration }
         return .record([
             "id": .string(id),
-            "peerId": .string(String(peer.id.toInt64())),
+            "peerId": .peerKey(peer.id),
             "messageIds": .list(messageIds.map(Value.string)),
             "title": .string(rawPeer.displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "incoming": .bool(message.flags.contains(.Incoming)),
             "action": action,
             "firstIncoming": messages.first.map { .bool($0.flags.contains(.Incoming)) } ?? .null,
-            "firstPhoneDuration": firstPhoneDuration.map { .int(Int($0)) } ?? .null,
+            "firstPhoneDuration": .optionalInt(firstPhoneDuration),
             "timestamp": .int(Int((messages.last ?? message).timestamp)),
             "peerName": .string(rawPeer.compactDisplayTitle),
             "isVerified": .bool(rawPeer.isVerified),
