@@ -219,6 +219,21 @@ test "a name of a new bot counts as unsaved until it is put back" {
     set(botUsername: "weather")
     expect(hasDraft())
     set(submitting: true)
+    expect(hasDraft())
+}
+
+test "a new bot stays unsaved until it is created" {
+    scenario("slow")
+    set(suggested: ["", ""])
+    handle("appear")
+    handle("primary")
+    handle("willDisappear")
+    expect(button.loading && hasDraft())
+    advance(499)
+    expect(hasDraft())
+    advance(1)
+    expectCall("peers.createBot", count: 1)
+    expectCall("ui.done", count: 0)
     expect(!hasDraft())
 }
 
