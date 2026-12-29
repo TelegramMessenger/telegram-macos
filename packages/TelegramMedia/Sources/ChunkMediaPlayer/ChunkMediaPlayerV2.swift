@@ -183,15 +183,10 @@ public final class ChunkMediaPlayerV2 {
         return isolatedDirectPlayer?.status ?? self.statusPromise.get()
     }
 
-    public var actionAtEnd: ChunkMediaPlayerActionAtEnd = .stop {
+    public var actionAtEnd: MediaPlayerActionAtEnd = .stop {
         didSet {
             guard let player = isolatedDirectPlayer else { return }
-            switch actionAtEnd {
-            case .stop: player.actionAtEnd = .stop
-            case let .loop(action): player.actionAtEnd = .loop(action)
-            case let .action(action): player.actionAtEnd = .action(action)
-            case let .loopDisablingSound(action): player.actionAtEnd = .loopDisablingSound(action)
-            }
+            player.actionAtEnd = actionAtEnd
         }
     }
 

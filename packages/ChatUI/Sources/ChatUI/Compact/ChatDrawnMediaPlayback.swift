@@ -52,16 +52,7 @@ final class ChatVideoChunkedAutoplayPlayer: ChatDrawnVideoAutoplayPlayer {
     }
 
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
-        switch value {
-        case let .loop(f):
-            player.actionAtEnd = .loop(f)
-        case let .action(f):
-            player.actionAtEnd = .action(f)
-        case let .loopDisablingSound(f):
-            player.actionAtEnd = .loopDisablingSound(f)
-        case .stop:
-            player.actionAtEnd = .stop
-        }
+        player.actionAtEnd = value
     }
 }
 
