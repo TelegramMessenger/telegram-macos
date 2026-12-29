@@ -933,14 +933,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .direct: break
         }
         switch requestAction.fields {
-        case .prepareDraft, .commitDraft:
-            guard let draft = hooks.hostObject("messages.draft", call) as? any LoomDraftSession else { return }
-            if case let .prepareDraft(event) = requestAction.fields {
-                let (id, kind) = draft.prepareDraft()
-                call.send(event, [.int(id), .string(kind)])
-            } else if case let .commitDraft(id, mode) = requestAction.fields {
-                draft.commitSend(snapshotId: id, mode: mode)
-            }
         case .playMedia:
             if case let .playMedia(session?, key?) = requestAction.fields { transfers[session]?.activate(key, play: true) }
         case .moderate:

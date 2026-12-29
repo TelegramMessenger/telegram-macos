@@ -87,7 +87,7 @@ public enum QrCard {
         LoomModals.controllers(in: window).contains { ($0 as? LoomScreenModal)?.screen.screenId == "qr.studio" }
     }
 
-    public final class Session: LoomCardSurface, LoomScreenLibrary, LoomPageBackend {
+    public final class Session: LoomScreenLibrary, LoomPageBackend {
         private enum TaskKey { case export, appearance }
         private struct SharePreferences: Codable {
             let kind: Int32, colorId: Int32?, emojiUnicode: [String], emojiFileIds: [Int64], giftId: Int64?
@@ -458,7 +458,7 @@ public enum QrCard {
             }
         }
 
-        public func observe(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
+        private func observe(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
             sendEvent = call.send
             setScreen(call.ownerScreen)
             if let pendingToast {
@@ -473,11 +473,7 @@ public enum QrCard {
             }
         }
 
-        public func badge(_ emit: @escaping (Value) -> Void) -> () -> Void {
-            pillPromise.get().start(next: emit).dispose
-        }
-
-        public func apply(_ command: LoomCardCommand, _ call: LoomCall) {
+        private func apply(_ command: LoomCardCommand, _ call: LoomCall) {
             switch command {
             case let .export(target):
                 let window = (call.origin as? PlatformHost)?.hostWindow
@@ -654,7 +650,11 @@ public enum QrCard {
 
         public func bind(_ screen: inout LoomScreenConfiguration) {
             let libraries = LoomLibraries([LoomTelegramLibraries.app])
-            LoomCardCommand.install(libraries, surface: self)
+            for name in LoomCardCommand.actions {
+                libraries.implementAction(name) { args, call in if let command = LoomCardCommand.decode(name, args) { self.apply(command, call) } }
+            }
+            libraries.implementSource("app.cardSurface") { _, call, emit in self.observe(call, emit) }
+            libraries.implementSource("app.cardBadge") { _, _, emit in self.pillPromise.get().start(next: emit).dispose }
             (screen.libraries, screen.media, screen.layers, screen.images, screen.hostTextRegistry) = (libraries, makeMedia(), makeLayers(), QrStudioImageSource(session: self), hostText)
             let phone: String? = if case let .user(user) = peer { user.phone ?? "" } else { nil }
             let channel: String? = if case .channel = peer { String(peer.id.id._internalGetInt64Value()) } else { nil }

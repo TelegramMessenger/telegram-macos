@@ -70,7 +70,7 @@ extension ColorPalette {
 }
 
 @available(macOS 12, *)
-final class EditorSession: LoomDraftSession, LoomScreenLibrary {
+final class EditorSession: LoomPageBackend, LoomScreenLibrary {
     struct SendSnapshot {
         let mode: String
         let outgoing: [RichTextOutgoingBlock]
@@ -367,7 +367,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     func attach(_ screen: LoomScreenController) {
         guard let modal = screen.hostModal else { return }
         (self.modal, self.screen) = (modal, screen)
-        _ = screen.hostObject("messages.draft") { self }
+        _ = screen.hostObject("page") { self }
         screen.analyticsContext = analyticsContext
         modal.analyticsContext = analyticsContext
         modal.onAppear = { [weak self] _ in self?.handleAppear() }
@@ -533,7 +533,16 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         }
     }
 
-    func prepareDraft() -> (Int, String) { prepareSend(silent: false, schedule: nil) }
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case let .prepareDraft(event):
+            let (id, kind) = prepareSend(silent: false, schedule: nil)
+            call.send(event, [.int(id), .string(kind)])
+        case let .commitDraft(id, mode): commitSend(snapshotId: id, mode: mode)
+        default: return false
+        }
+        return true
+    }
 
     func prepareSend(silent: Bool, schedule: ChatInteraction.Schedule?) -> (Int, String) {
         guard !isClosed, let context else { return (0, "ignore") }
