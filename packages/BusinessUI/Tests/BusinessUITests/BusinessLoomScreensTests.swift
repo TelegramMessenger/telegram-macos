@@ -17,12 +17,6 @@ final class BusinessLoomScreensTests: XCTestCase {
         XCTAssertNil(LoomScreens.controller("business.location", environment: environment, account: nil))
     }
 
-    func testQuickReplyShortcutLimitCountsCharactersNotBytes() {
-        XCTAssertTrue(BusinessCustomChats.acceptsQuickReplyShortcut(String(repeating: "\u{3042}", count: 40)))
-        XCTAssertFalse(BusinessCustomChats.acceptsQuickReplyShortcut(String(repeating: "a", count: 41)))
-        XCTAssertFalse(BusinessCustomChats.acceptsQuickReplyShortcut(""))
-    }
-
     func testSelectedMessagesExpandEachAlbumOnlyOnce() {
         struct Item { let id: Int; let group: Int? }
         let items = [Item(id: 1, group: 10), Item(id: 2, group: 10), Item(id: 3, group: 10), Item(id: 4, group: 20), Item(id: 5, group: 20), Item(id: 6, group: nil)]
@@ -33,6 +27,17 @@ final class BusinessLoomScreensTests: XCTestCase {
         XCTAssertEqual(select([2, 1, 4], album: false), [1, 2, 4])
         XCTAssertEqual(select([6, 99]), [6])
         XCTAssertEqual(select([]), [])
+    }
+
+    func testSendIntoAnExistingShortcutCompletes() {
+        let id = EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: 0, id: 7)
+        for starts in [false, true] {
+            var results: [[EngineMessage.Id?]] = [], tracked: [EngineMessage.Id] = [], completed = false
+            _ = AutomaticBusinessMessageEditor.followed(.single([nil, id]), startsShortcut: { starts }, track: { tracked.append($0) }).start(next: { results.append($0) }, completed: { completed = true })
+            XCTAssertEqual(results, [[nil, id]])
+            XCTAssertEqual(tracked, starts ? [id] : [])
+            XCTAssertTrue(completed)
+        }
     }
 
     private final class LinkServer {
@@ -87,6 +92,30 @@ final class BusinessLoomScreensTests: XCTestCase {
         XCTAssertEqual(kept.map(\.title), [nil])
         change("https://t.me/m/b", text: "Prices")
         XCTAssertEqual(kept, [])
+    }
+
+    func testEditsOfOneChatLinkTakeTurns() {
+        let old = LinkServer().link, prices = ChatTextInputState(inputText: "Prices", selectionRange: 0 ..< 0, attributes: [])
+        for namesFirst in [false, true] {
+            var kept = old, sent: [BusinessLinkChats.Link] = [], answers: [Subscriber<BusinessLinkChats.Link, AddBusinessChatLinkError>] = []
+            func edit(_ url: String, named: Bool) -> Disposable {
+                BusinessLinkChats.change(url, text: named ? nil : prices, name: named ? "Orders" : nil, in: deferred { .single([kept, .init(url: "b", message: "", entities: [], title: nil, viewCount: 0)]) }) { link in
+                    Signal { sent.append(link); answers.append($0); return EmptyDisposable }
+                }.start()
+            }
+            _ = edit(old.url, named: namesFirst)
+            let left = edit(old.url, named: true)
+            for named in [!namesFirst, true] { _ = edit(old.url, named: named) }
+            _ = edit("b", named: true)
+            left.dispose()
+            XCTAssertEqual(sent.map(\.url), [old.url, "b"])
+            kept = sent[0]
+            answers[0].putCompletion()
+            XCTAssertEqual(sent.last, .init(url: old.url, message: "Prices", entities: [], title: "Orders", viewCount: 0))
+            answers[2].putError(.generic)
+            XCTAssertEqual(sent.count, 4)
+            answers.forEach { $0.putCompletion() }
+        }
     }
 
     func testLeavingAChatLinkDropsItsRequest() {

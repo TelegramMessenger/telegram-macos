@@ -12,8 +12,6 @@ public enum BusinessCustomChats {
         LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], native: ["mode": mode, "action": action as Any], presentation: .push)
     }
 
-    public static func acceptsQuickReplyShortcut(_ shortcut: String) -> Bool { !shortcut.isEmpty && shortcut.count <= 40 }
-
     public static func openQuickReply(context: any AccountContextProtocol, shortcut: String, id: Int32?) { openEditor(context, .quickReplyMessageInput(shortcut: shortcut), shortcut: shortcut, id: id) }
     public static func openMessage(context: any AccountContextProtocol, away: Bool, shortcutId: Int32?) {
         openEditor(context, away ? .awayMessageInput : .greetingMessageInput, shortcut: away ? "away" : "hello", id: shortcutId)
@@ -30,6 +28,8 @@ public enum BusinessLinkChats {
     typealias Link = TelegramBusinessChatLinks.Link
     typealias Edit = (_ text: ChatTextInputState?, _ name: String?) -> Signal<Link, AddBusinessChatLinkError>
 
+    private static var turns: [String: Signal<Void, NoError>] = [:]
+
     private final class Request {
         let answer = MetaDisposable()
         var isRunning = false
@@ -45,10 +45,16 @@ public enum BusinessLinkChats {
     }
 
     static func change(_ url: String, text: ChatTextInputState?, name: String?, in links: Signal<[Link], NoError>, send: @escaping (Link) -> Signal<Link, AddBusinessChatLinkError>) -> Signal<Link, AddBusinessChatLinkError> {
-        links |> castError(AddBusinessChatLinkError.self) |> mapToSignal { links in
+        let edit: Signal<Link, AddBusinessChatLinkError> = links |> castError(AddBusinessChatLinkError.self) |> mapToSignal { links in
             guard let link = links.first(where: { $0.url == url }) else { return .fail(.generic) }
             let title = name ?? link.title ?? ""
             return send(Link(url: url, message: text?.inputText ?? link.message, entities: text?.messageTextEntities() ?? link.entities, title: title.isEmpty ? nil : title, viewCount: link.viewCount))
+        }
+        return Signal { subscriber in
+            let turn = turns[url] ?? .single(()), done = Promise<Void>()
+            turns[url] = done.get() |> take(1)
+            return (turn |> castError(AddBusinessChatLinkError.self) |> mapToSignal { edit } |> afterDisposed { done.set(turn) })
+                .start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
         }
     }
 

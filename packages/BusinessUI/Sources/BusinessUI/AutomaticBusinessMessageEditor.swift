@@ -67,14 +67,14 @@ final class AutomaticBusinessMessageEditor: QueuedChatEditor {
 
     func enqueueMessages(_ messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
         let threadId = shortcutId.flatMap(Int64.init), attribute = OutgoingQuickReplyMessageAttribute(shortcut: shortcut)
-        return TelegramCore.enqueueMessages(account: context.account, peerId: context.account.peerId, messages: messages.map { message in
+        return Self.followed(TelegramCore.enqueueMessages(account: context.account, peerId: context.account.peerId, messages: messages.map { message in
             message.withUpdatedThreadId(threadId).withUpdatedAttributes { $0.filter { !($0 is OutgoingQuickReplyMessageAttribute) } + [attribute] }
         })
-        |> deliverOn(queue)
-        |> beforeNext { [weak self] ids in
-            guard let self, shortcutId == nil else { return }
-            ids.compactMap { $0 }.forEach(track)
-        }
+        |> deliverOn(queue), startsShortcut: { [weak self] in self?.shortcutId == nil }, track: { [weak self] in self?.track($0) })
+    }
+
+    static func followed(_ sent: Signal<[MessageId?], NoError>, startsShortcut: @escaping () -> Bool, track: @escaping (MessageId) -> Void) -> Signal<[MessageId?], NoError> {
+        sent |> beforeNext { if startsShortcut() { $0.compactMap { $0 }.forEach(track) } }
     }
 
     private func track(_ id: MessageId) {
