@@ -617,6 +617,8 @@ def main():
     if not 0 < options.limit <= threading.TIMEOUT_MAX:
         parser.error(f"--limit must be positive and at most {threading.TIMEOUT_MAX} seconds")
     program = (options.program or default_program()).resolve()
+    if not program.parent.is_dir():
+        sys.exit(f"There is no folder beside the program: {program.parent}. Pass --program with the path printed by build.py.")
     pages = registry(program.parent)
     if options.only:
         selected = set(options.only)
