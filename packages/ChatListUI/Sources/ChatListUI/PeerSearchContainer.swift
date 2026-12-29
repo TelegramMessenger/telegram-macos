@@ -24,7 +24,7 @@ func makePeerSearchTabs(context: any AccountContextProtocol, section: LoomSectio
     })
 }
 
-func configurePeerSearchTabs(_ tabs: LoomEmbeddedScreen?, state: PeerListState) {
+func configurePeerSearchTabs(_ tabs: LoomEmbeddedScreen?, state: PeerListState, pages: [PeerListState.SelectedSearchTag]?) {
     guard state.searchState == .Focus, let tabs else { return }
     tabs.handle("configureTabs", [.record([
         "selected": .string(String(state.selectedTag.rawValue)),
@@ -35,5 +35,6 @@ func configurePeerSearchTabs(_ tabs: LoomEmbeddedScreen?, state: PeerListState) 
         "isForumLike": .bool(state.mode.isForumLike),
         "isCommunity": .bool(state.mode.isCommunity),
         "hasDownloads": .bool(state.hasDownloads),
+        "pages": pages.map { .list($0.map { .string(String($0.rawValue)) }) } ?? .null,
     ])])
 }

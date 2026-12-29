@@ -594,8 +594,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 if tag == state.selectedTag { controller.request(with: state.searchQuery) }
             }
         }
-        configurePeerSearchTabs(searchTabs, state: state)
-
+        configurePeerSearchTabs(searchTabs, state: state, pages: searchPages?.tags)
     }
 
     private var callbacks: PeerListActions?
@@ -725,7 +724,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                         ChatListSearchSession<Context>.binding(searchSection.pages.first)?.updateForumTopicIcon(Int64(id))
                     }
                 }
-                configurePeerSearchTabs(tabs, state: self.state ?? state)
+                configurePeerSearchTabs(tabs, state: self.state ?? state, pages: tags)
                 if let tabs, case let .forum(peerId) = target {
                     self.topicIconsDisposable.set(forumSearchTopicIconIDs(context: self.context, peerId: peerId).startStrict(next: { [weak tabs] fileIds in
                         tabs?.handle("receiveIcons", [.list(fileIds.map { .string(String($0)) })])
