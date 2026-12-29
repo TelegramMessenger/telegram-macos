@@ -38,16 +38,14 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["selfGift"] = .bool(peerId == context.peerId)
-        (screen.layers, screen.images) = (cards.layers(stillPolicy: .framesCount(1)), cards.images)
+        (screen.layers, screen.images) = (cards.gridLayers, cards.images)
     }
 
     public func attach(_ screen: LoomScreenController) {
         stickers = screen.stickerFiles
         screen.hostModal?.onAppear = { modal in
-            guard let view = modal.screen.loomView else { return }
-            view.claimsHitBeforeSubviews = { _ in true }
-            view.pacesHostedStartsWhileScrolling = true
-            view.prioritizesScrollFrames = true
+            GiftCardsLoom.prepareGrid(modal)
+            modal.screen.loomView?.claimsHitBeforeSubviews = { _ in true }
         }
     }
 
