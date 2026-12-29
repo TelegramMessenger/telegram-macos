@@ -167,6 +167,7 @@ component ChatInputRecordingPanelTrim(key, s, raw, position) {
         }
     }
         .frame(width: r.w, height: r.h)
+        .layoutDirection(.leftToRight)
         .margin(leading: r.x, top: r.y)
         .animation(s.m)
         .id(idp + "rec.trim")
