@@ -1552,6 +1552,35 @@ class ResourceStagingTests(unittest.TestCase):
         self.assertEqual((old / "Resources/data/PhoneCountries.txt").read_text(), "original")
 
     @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+    def test_packing_a_reused_scratch_omits_retired_resources_from_the_previous_checkout(self):
+        import package
+        old = self.checkout("first checkout", "original")
+        retired = old / "Resources/audio/sent.mp3"
+        retired.parent.mkdir()
+        retired.write_bytes(b"old sound")
+        current = self.checkout("second checkout", "updated")
+        sound = current / "Resources/audio/opening.m4a"
+        sound.parent.mkdir()
+        sound.write_bytes(b"new sound")
+        foreign = self.root / "other/Resources/audio/custom.mp3"
+        foreign.parent.mkdir(parents=True)
+        foreign.write_bytes(b"custom")
+        (self.output / foreign.name).symlink_to(foreign)
+        for moved in (False, True):
+            with self.subTest(moved=moved):
+                self.start(old)
+                self.assertTrue((self.output / retired.name).is_symlink())
+                if moved:
+                    old.rename(self.root / "moved")
+                self.start(current)
+                packed = self.root / f"packed-{moved}"
+                packed.mkdir()
+                package.copy_links(self.output, self.output.parent, packed)
+                self.assertFalse((packed / retired.name).exists())
+                self.assertEqual((packed / sound.name).read_bytes(), b"new sound")
+                self.assertEqual((packed / foreign.name).read_bytes(), b"custom")
+
+    @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
     def test_moved_checkout_replaces_dangling_resource_links(self):
         old = self.checkout("old checkout", "original")
         self.start(old)
