@@ -48,17 +48,34 @@ final class SharePriceTests: OfflinePageTestCase {
         return answer
     }
 
+    private func items(_ host: ShareHost, _ arguments: [Value]) throws -> LoomRecord {
+        let request = try XCTUnwrap(LoomReadRequest(.shareItems, arguments))
+        var answer: LoomRecord?
+        let stop = try XCTUnwrap(host.observe(request, LoomCall { _, _ in }, backend) { if case let .record(fields) = $0.value { answer = fields } })
+        defer { stop() }
+        try wait { answer != nil }
+        return answer ?? [:]
+    }
+
     private func offeredRows(_ share: ShareObject, focused: Bool) throws -> [LoomRecord] {
         let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
-        let request = try XCTUnwrap(LoomReadRequest(.shareItems, ["", .bool(focused), 0, "", "", false, false]))
-        var offered: [LoomRecord]?
-        let stop = try XCTUnwrap(host.observe(request, LoomCall { _, _ in }, backend) { update in
-            guard case let .record(fields) = update.value, case let .list(rows)? = fields["rows"] else { return }
-            offered = rows.compactMap { if case let .record(row) = $0 { return row }; return nil }
-        })
-        defer { stop(); host.close() }
-        try wait { offered != nil }
-        return try XCTUnwrap(offered)
+        defer { host.close() }
+        guard case let .list(rows)? = try items(host, ["", .bool(focused), 0, "", "", false, false, 50])["rows"] else { return [] }
+        return rows.compactMap { if case let .record(row) = $0 { return row }; return nil }
+    }
+
+    func testTheChatListSaysWhetherOlderChatsFollowIt() throws {
+        let people = (100 ..< 160).map { testUser($0) }
+        context.offline = try OfflineAccount.open(at: root.path) { transaction in
+            transaction.updatePeersInternal(people + [testUser(1)], update: { _, updated in updated })
+            for (index, person) in people.enumerated() {
+                transaction.updatePeerChatListInclusion(person.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: Int32(index + 1)))
+            }
+        }.account
+        let host = ShareHost(share: ShareLinkObject(context, link: "https://example.com"), presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
+        defer { host.close() }
+        XCTAssertEqual(try items(host, ["", false, 0, "", "", false, true, 50])["moreAfter"], 50)
+        XCTAssertEqual(try items(host, ["", false, 0, "", "", false, true, 100])["moreAfter"], 0)
     }
 
     func testEveryKindOfChooserAsksBeforeOfferingSavedMessages() throws {
@@ -183,7 +200,7 @@ final class SharePriceTests: OfflinePageTestCase {
         let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
         var listed: [String: Int] = [:], threads: [String: [String]] = [:]
         let stops = try ["", forum, direct].map { chat in
-            let request = try XCTUnwrap(LoomReadRequest(.shareItems, ["", true, 0, chat.isEmpty ? "" : "forum", .string(chat), false, false]))
+            let request = try XCTUnwrap(LoomReadRequest(.shareItems, ["", true, 0, chat.isEmpty ? "" : "forum", .string(chat), false, false, 50]))
             return try XCTUnwrap(host.observe(request, call, backend) { update in
                 guard case let .record(fields) = update.value, case let .list(rows)? = fields["rows"] else { return }
                 for case let .record(row) in rows {
