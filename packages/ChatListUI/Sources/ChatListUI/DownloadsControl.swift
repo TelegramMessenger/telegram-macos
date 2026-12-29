@@ -96,7 +96,7 @@ public final class DownloadsSummary {
                     var entry: FetchManagerEntrySummary
                     var isRemoved: Bool = false
                     var statusDisposable: Disposable?
-                    var status: MediaResourceStatus?
+                    var status: EngineMediaResource.FetchStatus?
                     
                     init(entry: FetchManagerEntrySummary) {
                         self.entry = entry
@@ -140,7 +140,7 @@ public final class DownloadsSummary {
                             }
                             
                             if context.statusDisposable == nil {
-                                context.statusDisposable = (engine.downloadResourceStatus(context.entry.resourceReference.resource)
+                                context.statusDisposable = (engine.resources.status(resource: EngineMediaResource(context.entry.resourceReference.resource))
                                 |> deliverOn(self.queue)).start(next: { [weak self, weak context] status in
                                     guard let strongSelf = self, let context = context else {
                                         return
