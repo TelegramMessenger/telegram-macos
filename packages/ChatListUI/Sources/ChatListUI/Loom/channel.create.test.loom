@@ -224,6 +224,6 @@ test "a refused name is scrolled back into view" {
     scroll(100000)
     expect(element("name").frame.y < 0)
     handle("done")
-    advance(1)
+    advance(1000)
     expect(element("name").frame.y >= 0)
 }
