@@ -23,9 +23,13 @@ extension ChatController {
             let prefersDictation = customChatContents?.prefersDictation == true && ChatVoiceTranscription.isLiveDictationEnabled && chatInteraction.voiceTranscription != nil && chatInteraction.richTextDraft == nil
             let dictate = dictationRequested || prefersDictation
             let recordingMode: RecordingStateSettings = dictate ? .voice : chatInteraction.recordingMode
-            if LoomModals.hasDialog(in: context.window) || LoomPopovers.has(in: context.window) { return }
+            if LoomModals.hasDialog(in: context.window) || LoomPopovers.has(in: context.window) {
+                return
+            }
             let canRecord = { chatInteraction.presentation.recordingState == nil && chatInteraction.presentation.state == .normal }
-            let journey = customChatContents == nil && canRecord() ? AnalyticsRecordingJourney(context: analyticsContext, kind: recordingMode == .voice ? .voice : .video, surface: .chat, initialMode: hold ? .locked : .hold, via: via, source: self?.analyticsScreen) : nil
+            let journey = customChatContents == nil && canRecord()
+                ? AnalyticsRecordingJourney(context: analyticsContext, kind: recordingMode == .voice ? .voice : .video, surface: .chat, initialMode: hold ? .locked : .hold, via: via, source: self?.analyticsScreen)
+                : nil
             if !dictate, let slowMode = chatInteraction.presentation.slowMode, slowMode.hasLocked {
                 if let last = slowMode.sendingIds.last {
                     chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty)
@@ -45,7 +49,10 @@ extension ChatController {
                 return
             }
             
-            guard canRecord() else { return Platform.current.sounds.beep() }
+            guard canRecord() else {
+                Platform.current.sounds.beep()
+                return
+            }
             if let peer = chatInteraction.presentation.peer {
                 let flags: TelegramChatBannedRightsFlags = recordingMode == .video ? .banSendInstantVideos : dictate ? .banSendText : .banSendVoice
                 if let permissionText = permissionText(from: peer, for: flags, cachedData: chatInteraction.presentation.cachedData) {
@@ -56,7 +63,9 @@ extension ChatController {
                 
                 let recordingLocation = chatInteraction.chatLocation
                 let invoke:()->Void = { [weak self, weak chatInteraction] in
-                    guard let self, let chatInteraction else { return }
+                    guard let self, let chatInteraction else {
+                        return
+                    }
                     guard chatInteraction.chatLocation == recordingLocation,
                           chatInteraction.presentation.recordingState == nil,
                           chatInteraction.presentation.state == .normal,
@@ -65,7 +74,9 @@ extension ChatController {
                         return
                     }
                     let context = chatInteraction.interactionContext, uploads = !dictate && chatInteraction.peerId.namespace != Namespaces.Peer.SecretChat
-                    let state: ChatRecordingState = recordingMode == .voice ? ChatRecordingAudioState(context: context, liveUpload: uploads, autohold: hold) : ChatRecordingVideoState(context: context, liveUpload: uploads, autohold: hold)
+                    let state: ChatRecordingState = recordingMode == .voice
+                        ? ChatRecordingAudioState(context: context, liveUpload: uploads, autohold: hold)
+                        : ChatRecordingVideoState(context: context, liveUpload: uploads, autohold: hold)
                     state.inheritAnalyticsContext(analyticsContext)
                     state.analyticsRecordingJourney = journey
                     (state as? ChatRecordingAudioState)?.startsDictation = dictate
@@ -100,7 +111,8 @@ extension ChatController {
                             checkStars()
                         } else {
                             journey?.fail(.permission)
-                            guard let spec = ChatSendPresentation.output("recordingPermission", fields: ["needsCamera": .bool(recordingMode == .video)]), case .record = spec else { return }
+                            guard let spec = ChatSendPresentation.output("recordingPermission", fields: ["needsCamera": .bool(recordingMode == .video)]),
+                                  case .record = spec else { return }
                             let analyticsPresentation = analyticsContext.beginPresentation()
                             LoomAsk.present(for: context.window, spec: spec, appName: appName, images: nil) { answer in
                                 defer { analyticsPresentation.end() }

@@ -129,10 +129,10 @@ final class DraftTests: XCTestCase {
             devices.opened.first?.playTone(seconds: 1)
             return voice
         }
-        func film() -> ChatRecordingVideoState {
+        func film(from start: Double = 0.5) -> ChatRecordingVideoState {
             let video = ChatRecordingVideoState(pipeline: VideoRecorderPipeline(path: NSTemporaryDirectory() + UUID().uuidString, liveUploading: nil) { _, _ in nil }, autohold: true)
             video.pipeline.restore([Data([7])], seconds: [2]) {}
-            video.updateTrimRange(0.5 ..< 1.5, duration: 2)
+            video.updateTrimRange(start ..< 1.5, duration: 2)
             video.isOneTime = true
             return video
         }
@@ -151,19 +151,33 @@ final class DraftTests: XCTestCase {
         XCTAssertTrue(wait { messages(context, "sent before the end") == 2 })
         end()
         XCTAssertNil(ChatRecordingState.kept(in: .peer(friend), context: context))
-        let first = film(), second = film()
-        first.isOneTime = false
-        submit(first, sentOne("kept instead"))
-        submit(second, .never())
+        let unsent = (1 ... 10).map { film(from: Double($0) / 10) }
+        submit(unsent[0], sentOne("kept instead"))
+        unsent.dropFirst().forEach { submit($0, .never()) }
         end()
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         XCTAssertEqual(messages(context, "kept instead"), 0)
-        for isOneTime in [false, true] {
+        for recording in unsent.reversed() {
             let kept = try XCTUnwrap(ChatRecordingState.kept(in: .peer(friend), context: context))
-            XCTAssertEqual(kept.isOneTime, isOneTime)
+            XCTAssertEqual(kept.pendingTrimRange, recording.pendingTrimRange)
             kept.restore()
-            XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context)?.isOneTime != isOneTime })
+            XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context)?.pendingTrimRange != recording.pendingTrimRange })
         }
+
+        _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 5) }.start()
+        submit(film(), sentOne("sent after the end"))
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        end()
+        XCTAssertNotNil(ChatRecordingState.kept(in: .peer(friend), context: context), "the message isn't stored yet")
+        XCTAssertTrue(wait { messages(context, "sent after the end") == 1 })
+        XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context) == nil }, "a sent recording leaves no copy")
+
+        var refused: [EngineMessage.Id?] = []
+        _ = (film().keptUntilSent(sentOne("refused"), in: .peer(friend), context: context) |> mapToSignal { $0[0].enqueuing(.single([nil])) }).start(next: { refused = $0 })
+        XCTAssertTrue(wait { refused.count == 1 && ChatRecordingState.kept(in: .peer(friend), context: context) != nil })
+        ChatRecordingState.kept(in: .peer(friend), context: context)?.restore()
+        XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context) == nil })
+
         interaction.update { $0.withRecordingState(film()) }
         end()
         XCTAssertNotNil(ChatRecordingState.kept(in: .peer(friend), context: context))

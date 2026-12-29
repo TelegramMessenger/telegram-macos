@@ -77,7 +77,8 @@ open class ChatRecordingState : ValueEquatable {
     fileprivate var restoration: (() -> Void)?
     public private(set) var isPreparingSubmission = false
     public let submissionState = ValuePromise<ChatRecordingSubmissionState>(.idle)
-    private var hasSubmitted = false, place: EngineMediaResource.Id?
+    private var place: EngineMediaResource.Id?
+    fileprivate private(set) var hasSubmitted = false
     public private(set) var claimedDurationLimitData = false
     private var trimOperationId: UUID?
     private let submissionDisposable = MetaDisposable()
@@ -111,60 +112,63 @@ open class ChatRecordingState : ValueEquatable {
     
     public var pendingTrimRange: Range<Double>? { isTrimmed ? trimRange : nil }
     
-    public final func keep(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) { if !hasSubmitted { store(in: chat, context: context, until: deadline) } }
-
-    private func store(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) {
-        let resources = context.engine.resources, stored = DispatchSemaphore(value: 0)
-        takeDraft { kind, recording in
-            if chat.peerId.namespace != Namespaces.Peer.SecretChat, let recording {
-                let places = Self.places(kind, chat), place = self.place ?? places.first { resources.completedResourceStoragePath(id: $0) == nil } ?? places[0]
-                self.place = place
-                resources.storeResourceData(id: place, data: recording, synchronous: true)
-            }
-            stored.signal()
-        }
-        _ = stored.wait(timeout: deadline)
+    public final func keep(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) {
+        guard !hasSubmitted, let draft = takenDraft(until: deadline) else { return }
+        place = Self.store(draft, in: chat, context: context, at: place)
     }
 
-    private static var unsent: [Int: (DispatchTime) -> Void] = [:], submissions = 0
+    final func takenDraft(until deadline: DispatchTime) -> Draft? {
+        let taken = DispatchSemaphore(value: 0), draft = Atomic<Draft?>(value: nil)
+        takeDraft {
+            _ = draft.swap($0)
+            taken.signal()
+        }
+        _ = taken.wait(timeout: deadline)
+        return draft.with { $0 }
+    }
 
-    public static func keepUnsent(until deadline: DispatchTime) {
-        unsent.sorted { $0.key < $1.key }.forEach { $0.value(deadline) }
-        unsent = [:]
+    static func store(_ draft: Draft, in chat: ChatLocation, context: any AccountContextProtocol, at place: EngineMediaResource.Id? = nil) -> EngineMediaResource.Id? {
+        guard chat.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
+        let resources = context.engine.resources
+        let place = place ?? Self.place(count(of: draft.kind, in: chat, resources), draft.kind, chat)
+        resources.storeResourceData(id: place, data: draft.recording, synchronous: true)
+        return place
     }
 
     public final func keptUntilSent(_ media: Signal<[MediaSenderContainer], NoError>, in chat: ChatLocation, context: any AccountContextProtocol) -> Signal<[MediaSenderContainer], NoError> {
-        Self.submissions += 1
-        let id = Self.submissions
-        var isReady = false
-        Self.unsent[id] = { self.store(in: chat, context: context, until: $0) }
-        return media |> deliverOnMainQueue |> filter { media in
-            isReady = !media.isEmpty
-            media.forEach { $0.isWanted = { Self.unsent.removeValue(forKey: id) != nil } }
-            return Self.unsent[id] != nil
-        } |> afterCompleted { if !isReady { Self.unsent[id] = nil } }
+        let unsent = UnsentRecording(self, in: chat, context: context)
+        return media |> deliverOnMainQueue |> mapToSignal(unsent.prepared) |> afterCompleted(unsent.finishedPreparing)
     }
 
-    fileprivate func takeDraft(_ reply: @escaping (String, Data?) -> Void) { reply("", nil) }
+    typealias Draft = (kind: String, recording: Data)
+
+    func takeDraft(_ reply: @escaping (Draft?) -> Void) { reply(nil) }
 
     fileprivate static let voice = "voice-draft_#", voiceOnce = "voice-draft_#_once", video = "video-draft_#"
 
-    private static func places(_ kind: String, _ chat: ChatLocation) -> [EngineMediaResource.Id] {
+    private static func place(_ number: Int, _ kind: String, _ chat: ChatLocation) -> EngineMediaResource.Id {
         let first = kind.replacingOccurrences(of: "#", with: "\(chat.peerId.toInt64())_\(chat.threadId ?? 0)")
-        return [.init(first)] + (1 ..< 8).map { .init("\(first)_\($0)") }
+        return EngineMediaResource.Id(number == 0 ? first : "\(first)_\(number)")
+    }
+
+    private static func count(of kind: String, in chat: ChatLocation, _ resources: TelegramEngine.Resources) -> Int {
+        (0...).first { resources.completedResourceStoragePath(id: place($0, kind, chat)) == nil } ?? 0
     }
 
     public static func kept(in chat: ChatLocation, context: any AccountContextProtocol) -> ChatRecordingState? {
         guard chat.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
         let resources = context.engine.resources
-        for (kind, id, isVideo) in [(voice, false), (voiceOnce, false), (video, true)].flatMap({ kind, isVideo in places(kind, chat).map { (kind, $0, isVideo) } }) {
-            guard let path = resources.completedResourceStoragePath(id: id),
-                  let recording = EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() else { continue }
-            let restored = { _ = resources.removeCachedResources(ids: [id], force: true).start() }
-            let state: ChatRecordingState? = isVideo ? ChatRecordingVideoState(recording, context: context, restored: restored) : ChatRecordingAudioState(recording, context: context, restored: restored)
-            if kind == voiceOnce { state?.isOneTime = true }
-            state?.isResting = true
-            if let state { return state }
+        for (kind, isVideo) in [(voice, false), (voiceOnce, false), (video, true)] {
+            for number in (0 ..< count(of: kind, in: chat, resources)).reversed() {
+                let id = place(number, kind, chat)
+                guard let path = resources.completedResourceStoragePath(id: id),
+                      let recording = EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() else { continue }
+                let restored = { _ = resources.removeCachedResources(ids: [id], force: true).start() }
+                let state: ChatRecordingState? = isVideo ? ChatRecordingVideoState(recording, context: context, restored: restored) : ChatRecordingAudioState(recording, context: context, restored: restored)
+                if kind == voiceOnce { state?.isOneTime = true }
+                state?.isResting = true
+                if let state { return state }
+            }
         }
         return nil
     }
@@ -284,7 +288,7 @@ open class ChatRecordingState : ValueEquatable {
 }
 
 public final class ChatRecordingVideoState : ChatRecordingState {
-    private struct Draft: Codable { let movies: [Data], seconds: [Double], trim: Range<Double>?, isOneTime: Bool }
+    private struct Movies: Codable { let movies: [Data], seconds: [Double], trim: Range<Double>?, isOneTime: Bool }
 
     public let pipeline: VideoRecorderPipeline
     public let previewCommands: Promise<VideoRecorderPreviewCommand> = Promise()
@@ -303,17 +307,18 @@ public final class ChatRecordingVideoState : ChatRecordingState {
     }
 
     fileprivate convenience init?(_ draft: Data, context: any AccountContextProtocol, restored: @escaping () -> Void) {
-        guard let draft = try? PropertyListDecoder().decode(Draft.self, from: draft) else { return nil }
+        guard let draft = try? PropertyListDecoder().decode(Movies.self, from: draft) else { return nil }
         self.init(context: context, liveUpload: false, autohold: true)
         isOneTime = draft.isOneTime
         updateTrimRange(draft.trim, duration: draft.seconds.reduce(0, +))
         restoration = { [pipeline] in pipeline.restore(draft.movies, seconds: draft.seconds, then: restored) }
     }
 
-    fileprivate override func takeDraft(_ reply: @escaping (String, Data?) -> Void) {
+    override func takeDraft(_ reply: @escaping (ChatRecordingState.Draft?) -> Void) {
         pipeline.take { [trim = pendingTrimRange, isOneTime] takes in
-            let draft = Draft(movies: takes.compactMap { FileManager.default.contents(atPath: $0.path) }, seconds: takes.map(\.seconds), trim: trim, isOneTime: isOneTime)
-            reply(Self.video, takes.isEmpty || draft.movies.count < takes.count ? nil : try? PropertyListEncoder().encode(draft))
+            let draft = Movies(movies: takes.compactMap { FileManager.default.contents(atPath: $0.path) }, seconds: takes.map(\.seconds), trim: trim, isOneTime: isOneTime)
+            let isWhole = !takes.isEmpty && draft.movies.count == takes.count
+            reply(isWhole ? (try? PropertyListEncoder().encode(draft)).map { (Self.video, $0) } : nil)
         }
     }
 
@@ -420,11 +425,11 @@ public final class ChatRecordingAudioState : ChatRecordingState {
         restoration = { [recorder] in recorder.perform { if $0.restore(voice) { restored() } } }
     }
 
-    fileprivate override func takeDraft(_ reply: @escaping (String, Data?) -> Void) {
-        recorder.perform { [kind = isOneTime ? Self.voiceOnce : Self.voice, range = pendingTrimRange, startsDictation] in
+    override func takeDraft(_ reply: @escaping (ChatRecordingState.Draft?) -> Void) {
+        recorder.perform { [kind = isOneTime ? Self.voiceOnce : Self.voice, range = pendingTrimRange, startsDictation, hasSubmitted] in
             let voice = startsDictation ? nil : $0.finished(range)
-            $0.discard()
-            reply(kind, voice)
+            if !hasSubmitted { $0.discard() }
+            reply(voice.map { (kind, $0) })
         }
     }
 

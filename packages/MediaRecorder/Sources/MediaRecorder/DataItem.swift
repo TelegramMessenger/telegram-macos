@@ -10,8 +10,15 @@ final class DataItem : TGDataItem {
         self.file = file
         super.init()
     }
-    override func data() -> Data! { file.data }
-    override func replaceData(_ data: Data!) -> Bool { data.map(file.replace) ?? false }
-    override func appendData(_ data: Data!) { file.append(data ?? Data()) }
+    override func data() -> Data! {
+        return file.data
+    }
+    override func replaceData(_ data: Data!) -> Bool {
+        guard let data else { return false }
+        return file.replace(with: data)
+    }
+    override func appendData(_ data: Data!) {
+        file.append(data ?? Data())
+    }
 }
 #endif
