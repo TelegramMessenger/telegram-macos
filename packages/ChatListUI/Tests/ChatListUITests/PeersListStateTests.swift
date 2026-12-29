@@ -1,6 +1,5 @@
 import XCTest
 import LoomUI; import FoundationUtils; import InputDataUI
-import Postbox
 import TelegramCore
 @testable import ChatListUI
 
@@ -11,14 +10,14 @@ final class PeersListStateTests: ChatListTestCase {
     }
 
     func testPeersListNavigationBarLeftPositionAndInputActivities() {
-        let forumPeerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
+        let forumPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
         XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: false, isFilterEmpty: true, mode: .plain, splitState: .dual), Hosts.current.controlsInset)
         XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: false, isFilterEmpty: true, mode: .plain, splitState: .minimisize), 0)
         XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: false, isFilterEmpty: true, mode: .forum(forumPeerId, true, false), splitState: .dual), 0)
         XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: true, isFilterEmpty: true, mode: .plain, splitState: .dual), Hosts.current.controlsInset)
         XCTAssertEqual(peersListNavigationBarLeftPosition(sidebar: true, isFilterEmpty: false, mode: .plain, splitState: .dual), 0)
 
-        let uid = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        let uid = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
         let user = TelegramUser(id: uid, accessHash: nil, firstName: "U", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let space = PeerActivitySpace(peerId: uid, category: .global)
         let typing: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [space: [.init(user, .typingText)]]
@@ -33,8 +32,8 @@ final class PeersListStateTests: ChatListTestCase {
 extension PeersListStateTests {
     func testMediaSearchKeepsPeerAndDirectorySearchClearsIt() {
         typealias Tag = PeerListState.SelectedSearchTag
-        let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(27))
-        let media: [(Tag, MessageTags)] = [(.photos, .photo), (.videos, .video), (.music, .music), (.links, .webPage), (.voice, .voiceOrInstantVideo), (.files, .file), (.gif, .gif)]
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(27))
+        let media: [(Tag, EngineMessage.Tags)] = [(.photos, .photo), (.videos, .video), (.music, .music), (.links, .webPage), (.voice, .voiceOrInstantVideo), (.files, .file), (.gif, .gif)]
         for (tag, mask) in media {
             XCTAssertEqual(tag.messageTags, mask)
             XCTAssertEqual(tag.searchTags(id, hashtag: nil).peerTag, id)
@@ -54,7 +53,7 @@ extension PeersListStateTests {
 extension PeersListStateTests {
     func testLocalizedShellTitles() {
         let shell = ChatListShell()
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(91))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(91))
         var state = PeerListState.initialize(false)
         func title(_ mode: PeerListMode, forum: String? = nil) -> String {
             state.mode = mode
