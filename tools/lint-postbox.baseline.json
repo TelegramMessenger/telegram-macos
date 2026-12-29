@@ -28,7 +28,7 @@
  "packages/GalleryUI": 17,
  "packages/GalleryUI:tests": 2,
  "packages/GroupCallScreenUI": 3,
- "packages/HTMLBubbles": 6,
+ "packages/HTMLBubbles": 3,
  "packages/HiddenChats": 2,
  "packages/ImageCanvasUI": 1,
  "packages/InAppSettings": 13,
