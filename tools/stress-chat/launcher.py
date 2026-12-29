@@ -27,6 +27,12 @@ MAC = sys.platform == "darwin"
 _owner = ContextVar("stress_chat_session", default=None)
 
 
+def rates(args, defaults):
+    if args.rate is not None:
+        return [args.rate]
+    return [100] if args.hard else list(defaults)
+
+
 def application(given, *, sampling=False):
     if given:
         path = Path(given).expanduser().resolve()

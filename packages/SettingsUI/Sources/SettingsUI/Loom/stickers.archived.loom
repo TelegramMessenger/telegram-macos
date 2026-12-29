@@ -10,12 +10,15 @@ import "./stickers.shared.loom"
 
 state viewportHeight = 0
 state archive = nil from stickers.archived("stickers")
+state listTimedOut = false from ui.after(listLoadDelay())
 state data = nil
 state removingIds = [:]
 state removedIds = [:]
 state removing = ""
 
 func visiblePacks(packs) = filter(packs, pack => !(pack.installed ?? false) && !(removedIds[pack.id] ?? false))
+func listLoadDelay() = archive == nil ? 20 : 0
+func archiveUnavailable() = archive == nil && listTimedOut
 
 on change(name) {
     if name == "archive" { emit("refresh") }
@@ -53,7 +56,13 @@ on removeConfirmed() {
 }
 
 if data == nil {
-    FillScreen(bottom: 0) { LoadingState().padding(bottom: 14) }
+    FillScreen(bottom: 0) {
+        if archiveUnavailable() {
+            EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info"))
+        } else {
+            LoadingState().padding(bottom: 14)
+        }
+    }
 } else {
     if data.empty {
         FillScreen(bottom: 0) { EmptyState(text: l10n("ArchivedStickers.Empty")).frame(height: viewportHeight) }

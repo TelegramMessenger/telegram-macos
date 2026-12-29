@@ -4,7 +4,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import FoundationUtils
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -82,7 +81,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     private var measuredStatus = ""
     private var loomState = ChatHeaderTitleParts.empty
 
-    private var loomCompanions: [PeerId] = []
+    private var loomCompanions: [EnginePeer.Id] = []
 
     public static var totalHeight: CGFloat {
         return bubbleHeight + topInset + bottomInset
@@ -207,7 +206,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     public func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
     }
 
-    private var peerView: PeerView?
+    private var peerView: EngineRawPeerView?
     private var story: PeerExpiringStoryListContext.State?
     private var counters: ChatTitleCounters = .init()
 
@@ -219,8 +218,8 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         }
     }
 
-    public func show(activities: [(Peer, PeerInputActivity)]) {
-        typing = ChatActivityPresentation.resolve((chatInteraction.peerId, activities), includesCompactTitle: true).map { value in
+    public func show(activities: [(EnginePeer, PeerInputActivity)]) {
+        typing = ChatActivityPresentation.resolve((chatInteraction.peerId, activities.map { ($0.0._asPeer(), $0.1) }), includesCompactTitle: true).map { value in
             .record(["text": .string(value.text), "compact": value.compactTitle.map(Value.string) ?? .null,
                      "fallback": .string(value.fallbackText), "kind": .int(value.animation.rawValue)])
         } ?? .null
@@ -352,7 +351,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         syncCluster()
     }
 
-    public func update(_ peerView: PeerView?, story: PeerExpiringStoryListContext.State?, counters: ChatTitleCounters, animated: Bool) {
+    public func update(_ peerView: EngineRawPeerView?, story: PeerExpiringStoryListContext.State?, counters: ChatTitleCounters, animated: Bool) {
         self.counters = counters
         self.peerView = peerView
         self.story = story
@@ -401,7 +400,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private func updateCompanion() {
         let custom = chatInteraction.mode.customChatContents
-        let peers: [Peer]
+        let peers: [EngineRawPeer]
         if let peer = custom?.companionPeer {
             peers = (custom?.headerAgentPeers ?? []) + [peer]
         } else {
@@ -430,7 +429,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         let mainPeer = peerViewMainPeer(peerView)
         let peerPlan = headerDocument.request("headerPeer", [
             "peer": .bool(mainPeer != nil), "custom": headerDocument.clusterActions(customActionFacts(customActions))?["hasCustom"] ?? .bool(false),
-            "history": .bool(chatInteraction.mode == .history), "report": .bool(presentation.reportMode != nil),
+            "history": .bool(chatInteraction.mode == .history),
             "saved": .bool(chatInteraction.mode.isSavedMessagesThread), "own": .bool(context.peerId == chatInteraction.peerId),
             "group": .bool(mainPeer.map { $0.isGroup || $0.isSupergroup || $0.isChannel } ?? false),
             "participants": (presentation.groupCall?.data?.participantCount).map(Value.int) ?? .null,
@@ -493,7 +492,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         let facts: LoomRecord = [
             "mode": .string(modeName), "connection": .string(connectionName), "monoforum": .bool(presentation.isMonoforum),
             "topic": .bool(presentation.threadInfo != nil && isTopicMode(presentation)), "savedPreview": .bool(savedPreview),
-            "own": .bool(own == peerView.peerId), "notes": .bool(presentation.chatLocation.threadId.map { PeerId($0) } == own),
+            "own": .bool(own == peerView.peerId), "notes": .bool(presentation.chatLocation.threadId.map { EnginePeer.Id($0) } == own),
             "peer": .string(peer.displayTitle), "replies": counters.replies.map { .int(Int($0)) } ?? .null,
             "chats": .int(presentation.chatLocation.threadId == nil ? presentation.monoforumTopics.count : 0),
             "pins": .int(presentation.pinnedMessageId?.totalCount ?? 0),
@@ -507,7 +506,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         return TitleStatus(title: plan?["title"]?.asString ?? "", status: plan?["status"]?.asString ?? "", statusInk: plan?["ink"]?.asString ?? "secondary", presence: custom == nil ? presence : nil)
     }
 
-    private func subjectFacts(_ peer: Peer, peerView: PeerView, presence: TelegramUserPresence?) -> Value {
+    private func subjectFacts(_ peer: EngineRawPeer, peerView: EngineRawPeerView, presence: TelegramUserPresence?) -> Value {
         var facts: [String: Value] = ["title": .string(peer.displayTitle)]
         if let user = peer as? TelegramUser {
             facts["kind"] = .string("user")

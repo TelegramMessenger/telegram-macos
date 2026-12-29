@@ -39,9 +39,11 @@ open class DesktopWorkspace: PlatformWorkspace {
     }
 
     package func currentBrowser(_ application: URL, lookup: (String) -> String?) -> String? {
-        guard let scheme = application.host, let current = browserApplication(scheme, lookup: lookup),
-              current == application else { return nil }
-        return current.lastPathComponent
+        guard let scheme = application.host?.lowercased(), let current = browserApplication(scheme, lookup: lookup),
+              var parts = URLComponents(url: application, resolvingAgainstBaseURL: false) else { return nil }
+        parts.scheme = parts.scheme?.lowercased()
+        parts.host = scheme
+        return parts.url == current ? current.lastPathComponent : nil
     }
 
     package static func isLocalFileURL(_ url: URL, requiresLeadingSlash: Bool = true) -> Bool {

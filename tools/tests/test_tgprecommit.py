@@ -1,6 +1,7 @@
 import importlib.machinery
 import importlib.util
 import shlex
+import shutil
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,27 @@ loader.exec_module(mod)
 
 
 class TgprecommitRegressionTests(unittest.TestCase):
+    def test_builds_keep_deleted_sources_only_for_live_targets(self):
+        with tempfile.TemporaryDirectory() as root:
+            tools = Path(root, "tools")
+            tools.mkdir()
+            shutil.copyfile(TOOL.with_name("tgcheck"), tools / "tgcheck")
+            package = Path(root, "packages/Demo")
+            (package / "Sources/Custom").mkdir(parents=True)
+            (package / "Sources/Custom/Keep.swift").touch()
+            (package / "Package.swift").write_text(
+                'let package = Package(name: "Demo", targets: [.target(name: "Live", path: "Sources/Custom")])')
+            old = "packages/Demo/Sources/Custom/Sub/Old.swift"
+            removed = "packages/Demo/Sources/Gone/Old.swift"
+            change = mod.Change("paths", None, [])
+            change.entries = [{"status": "D", "path": path} for path in (old, removed)]
+            with patch.object(sys, "path", sys.path.copy()), patch.object(mod, "HERE", str(tools)), patch.object(mod, "ROOT", root), \
+                    patch.object(mod, "MACOS", True), patch.object(mod, "run_tool") as run:
+                mod.typecheck_targets(change, mod.Report())
+                mod.check_1013(change, mod.Report())
+            self.assertEqual([[p for p in call.args[1] if p.endswith(".swift")] for call in run.call_args_list],
+                             [[old], [old]])
+
     def test_added_lines_counts_context_in_combined_hunks(self):
         diff = "@@ -1 +1,3 @@\n+a\n x\n+b\n"
         with patch.object(mod, "git", side_effect=["", diff]):

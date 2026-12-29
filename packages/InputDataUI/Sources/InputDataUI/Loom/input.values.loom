@@ -22,7 +22,7 @@ func found() {
     return filter(map(values, (v, index) => ["index": index, "title": v.title]), v => names.fits(v.title, typed))
 }
 
-on search(id, text) { query = text }
+on search(id, text) { if query != text { query = text; mark = nil } }
 
 on pick(index) {
     if !done {
@@ -55,7 +55,7 @@ PageColumn(role: "card") {
     ScrollView {
         VStack(spacing: 0) {
             if searchable() {
-                SearchRow(text: $query, id: "search")
+                SearchRow(text: $query, id: "search").onChange(of: query) { mark = nil }
                 Separator()
             }
             for v in shown key v.index {

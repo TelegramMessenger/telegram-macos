@@ -28,7 +28,7 @@ extension MediaPlayer: GalleryMediaBackend {
 extension ChunkMediaPlayerV2: GalleryMediaBackend {
     public func seek(_ timestamp: Double) { seek(timestamp: timestamp, play: nil) }
     public func seek(_ timestamp: Double, play: Bool) { seek(timestamp: timestamp, play: play) }
-    public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value.chunkAction }
+    public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value }
     public func setVolume(_ value: Float) { setVolume(volume: value) }
 }
 
@@ -63,7 +63,7 @@ final class NativeMediaPlayer: UniversalVideoContentView {
                 playerSurface: view.surface
             )
         } else {
-            let player = MediaPlayer(postbox: account.postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
+            let player = MediaPlayer(engine: TelegramEngine(account: account), userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
             player.attachPlayerView(view)
             backend = player
         }

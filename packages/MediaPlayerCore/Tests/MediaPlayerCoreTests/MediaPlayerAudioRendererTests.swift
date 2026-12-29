@@ -52,10 +52,10 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
     private func makePlayer(queue: Queue) throws -> MediaPlayerContext {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
-        let postbox = try OfflineAccount.database(at: root.path)
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
         var player: MediaPlayerContext!
         queue.sync {
-            player = MediaPlayerContext(queue: queue, playerStatus: ValuePromise(ignoreRepeated: true), postbox: postbox, userLocation: .other, userContentType: .audio, resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: false, preferSoftwareDecoding: false, playAutomatically: false, enableSound: true, baseRate: 1, volume: 0, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil, resourceSize: nil, appliesContentFilter: false)
+            player = MediaPlayerContext(queue: queue, playerStatus: ValuePromise(ignoreRepeated: true), engine: engine, userLocation: .other, userContentType: .audio, resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: false, preferSoftwareDecoding: false, playAutomatically: false, enableSound: true, baseRate: 1, volume: 0, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil, resourceSize: nil, appliesContentFilter: false)
         }
         return player
     }

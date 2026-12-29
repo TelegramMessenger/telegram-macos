@@ -78,10 +78,10 @@ on pickAction(action) {
 
 on toggleSearch() {
     searching = !searching
-    query = ""
+    emit("search", "")
 }
 
-on search(text) { query = text }
+on search(text) { if query != text { query = text; mark = nil } }
 
 on key(name, modifiers, repeated) {
     if name == "search" && (hasRequests() || searching) {

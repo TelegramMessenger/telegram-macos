@@ -51,7 +51,7 @@ final class PictureHelperTests: XCTestCase {
     private func read(_ photo: PlatformImage, failsWhenUnavailable: Bool = false) -> (text: [String], codes: [String])? {
         var found: (text: [String], codes: [String])?
         let done = expectation(description: "read")
-        let reading = TextRecognizing.recognize(photo, postbox: nil, stableId: nil, failsWhenUnavailable: failsWhenUnavailable).start(next: { result in
+        let reading = TextRecognizing.recognize(photo, engine: nil, stableId: nil, failsWhenUnavailable: failsWhenUnavailable).start(next: { result in
             if case let .finish(_, text, codes) = result { found = (text.map(\.text), codes.map(\.payload)) }
         }, error: { _ in done.fulfill() }, completed: { done.fulfill() })
         wait(for: [done], timeout: 60)

@@ -384,6 +384,13 @@ test "return in the comment sends to the recipient picked with the keyboard" {
     expectCall("share.submit", count: 1)
 }
 
+test "an empty reply belongs to the search that returned it" {
+    set(query: "old", items: ["ready": true, "scope": "", "query": "old", "rows": []])
+    expect(element("empty").exists)
+    handle("searchChanged", args: ["new"])
+    expect(!element("empty").exists)
+}
+
 test "return in the comment sends to the picked chats and adds none of the found ones" {
     handle("togglePeer", args: ["300", "Lab Group", false, ""])
     set(query: "Design", items: ["ready": true, "query": "Design", "rows": [["kind": "peer", "id": "peer:400", "peerId": "400", "title": "Design", "selectable": true]]])

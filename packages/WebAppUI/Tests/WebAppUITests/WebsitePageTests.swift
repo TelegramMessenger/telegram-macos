@@ -175,6 +175,7 @@ final class WebsitePageTests: WebPageTestCase {
         _ = view.load(PlatformWebRequest(URL(string: "https://next.example/slow")!))
         XCTAssertEqual(view.url?.host, "next.example")
         for (scheme, host, port, origin) in [("tonsite", "foundation.ton", nil, "tonsite://foundation.ton"), ("tonsite", "foundation.ton", 81, "tonsite://foundation.ton:81"), ("https", "Shop.Example", nil, "https://shop.example"),
+                                             ("TONSITE", "Foundation.TON", nil, "tonsite://foundation.ton"),
                                              ("https", "shop.example", 443, "https://shop.example"), ("http", "shop.example", 8080, "http://shop.example:8080"), ("file", "shop.example", nil, nil), ("tg", "resolve", nil, nil)] as [(String, String, Int?, String?)] {
             XCTAssertEqual(try ask(PlatformWebOrigin(scheme: scheme, host: host, port: port)), origin)
         }

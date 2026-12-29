@@ -1,0 +1,35 @@
+title "Audio: pause with the game loop"
+import audio
+import p2d
+
+state paused = false
+state score = 0
+state jumps = 0
+
+on key(code, down) {
+    if down && code == "space" && !paused { p2d.velocity("hero", 0, -720); jumps += 1 }
+    if down && code == "p" { paused = !paused }
+}
+
+on sensor(s, o) {
+    if o == "hero" && s == "coin" { score += 1; audio.playOn("coin", "builtin:coin"); p2d.place("coin", 80 + random(score, 440), 120 + random(score + 7, 120)) }
+}
+
+VStack(spacing: 10, alignment: .leading) {
+    HStack(spacing: 12) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Pause with the game").font(.title)
+            Text("Click the game first · Space jumps · P pauses. Paused audio holds its place: the music and the hum continue from there on resume").font(.caption).color(.secondary)
+        }
+        Spacer()
+        Text("\(score) coins").font(size: 20, weight: "bold").monospaced("digits").id("pause.score")
+        Button(paused ? "Resume" : "Pause") { paused = !paused }.id("pause.toggle")
+    }
+    Physics(gravity: [0, 1500], paused: paused) {
+        Rect().fill("#55607a").frame(width: 600, height: 20).offset(x: 0, y: 340).body(.static)
+        ZStack { Text("🙂").font(size: 18) }.frame(width: 32, height: 32).background("#4c8bf5").cornerRadius(8).offset(x: 280, y: 300)
+            .body(.dynamic, fixedRotation: true).sound("builtin:jump", trigger: jumps, volume: 0.7).id("hero")
+        Circle().fill("#ffd166").frame(width: 22, height: 22).offset(x: 290, y: 180).body(.kinematic, sensor: true).sound("builtin:hum", loop: true, volume: 0.25).id("coin")
+    }.frame(width: 600, height: 360).background(.surface).cornerRadius(14).clip().id("pause.physics")
+    Text(paused ? "Paused: world, sounds and music hold" : "Running").font(.caption).color(.secondary).id("pause.status")
+}.padding(20).audio(music: "builtin:music1", musicVolume: 0.5)

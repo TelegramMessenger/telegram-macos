@@ -363,7 +363,7 @@ test "the header picks its panel from raw peer, pin and request facts" {
     expect(primaryPanel(["fee": true, "peer": true, "restricted": true]) == "paid" && primaryPanel(["restricted": true, "pin": [:]]) == "none")
     expect(primaryPanel(["topic": ["closed": true, "owned": true], "channel": [:]]) == "restart" && primaryPanel(["topic": ["closed": true], "channel": [:], "pin": [:]]) == "pinned" && primaryPanel(["topic": ["closed": true, "owned": true], "channel": [:], "mode": "preview"]) == "none")
     expect(primaryPanel(["requests": 3, "requesters": 2, "pin": [:]]) == "requests" && primaryPanel(["requests": 3, "requesters": 0, "pin": [:]]) == "pinned" && primaryPanel(["requests": 3, "requesters": 2, "topic": [:]]) == "none")
-    expect(primaryPanel(["reporting": true, "promo": true, "pin": [:]]) == "none" && primaryPanel(["promo": true, "pin": [:]]) == "promo" && primaryPanel(["photo": true, "promo": true]) == "photo")
+    expect(primaryPanel(["promo": true, "pin": [:]]) == "promo" && primaryPanel(["photo": true, "promo": true]) == "photo")
     expect(primaryPanel(["status": ["flags": ["report", "add"], "addable": true]]) == "contact" && primaryPanel(["status": ["flags": ["report", "add"]]]) == "report" && primaryPanel(["status": ["flags": ["share"]], "pin": [:]]) == "share")
     expect(primaryPanel(["status": ["flags": []], "pin": [:]]) == "pinned" && primaryPanel(["status": ["flags": ["archived"]], "pin": [:]]) == "pinned")
     expect(primaryPanel(["bot": true, "status": ["flags": ["block"], "inviter": true]]) == "invitedBot" && primaryPanel(["bot": true, "blocked": true, "status": ["flags": ["block"], "inviter": true]]) == "none")
@@ -838,10 +838,10 @@ test "a skin that puts selection in the header swaps the bar for the selected-me
     set(width: 380, doc: ["on": true, "bar": true, "band": 54, "height": 62, "background": [1, 1, 1, 1], "chatTheme": false, "dark": false,
         "pill": ["shown": true, "x": 0, "y": 7, "w": 296, "h": 40, "ax": 4, "ay": 2, "aw": 0, "ah": 0],
         "cluster": ["shown": true, "x": 296, "y": 7, "w": 80, "h": 40]])
-    handle("headerSelection", args: [["selection": ["count": 2, "canDelete": true, "canForward": true, "report": false, "peerKind": "group"]]])
+    handle("headerSelection", args: [["selection": ["count": 2, "canDelete": true, "canForward": true, "peerKind": "group"]]])
     expect(!element("bar.selection").exists && element("bar.pill").exists)
     set(stripMetrics: ["headerBand": 54, "tokens": ["selectionInHeader": 1]])
-    handle("headerSelection", args: [["selection": ["count": 2, "canDelete": true, "canForward": true, "report": false, "peerKind": "group"]]])
+    handle("headerSelection", args: [["selection": ["count": 2, "canDelete": true, "canForward": true, "peerKind": "group"]]])
     expect(element("bar.selection").frame == ["x": 0.0, "y": 0.0, "width": 380.0, "height": 54.0])
     expect(element("selection.forward").exists && element("selection.delete").exists && element("selection.cancel").exists)
     expect(!element("bar.pill").exists && !element("bar.cluster").exists)
@@ -850,13 +850,10 @@ test "a skin that puts selection in the header swaps the bar for the selected-me
     expectEvent("selection", args: ["forward", ""])
     tap("selection.cancel")
     expectEvent("selection", args: ["cancel", ""])
-    handle("headerSelection", args: [["selection": ["count": 1, "canDelete": false, "canForward": false, "report": false, "peerKind": "channel"]]])
+    handle("headerSelection", args: [["selection": ["count": 1, "canDelete": false, "canForward": false, "peerKind": "channel"]]])
     expect(!element("selection.delete").exists && element("bar.pill").exists)
     handle("headerSelection", args: [["selection": ["count": 0, "canDelete": true, "canForward": true]]])
     expect(!element("bar.selectedActions").exists && headerSelectionRegion() == nil)
-    handle("headerSelection", args: [["selection": ["count": 0, "report": true, "reason": "spam"]]])
-    expect(element("bar.selectedActions").exists && headerSelectionRegion().shown)
-    expect(!element("selection.delete").exists && !element("selection.forward").exists)
     handle("headerSelection", args: [["selection": nil]])
     expect(element("bar.pill").exists && !element("selection.forward").exists)
 }
@@ -959,7 +956,7 @@ test "working dots start, cycle and stop" {
     expect(state("dots") == 0)
 }
 
-test "custom and group calls, report mode and saved profile controls" {
+test "custom and group calls and saved profile controls" {
     expect(headerPeer(["peer": true, "history": true, "canCall": true]) == ["call": true, "status": true])
     expect(!headerPeer(["peer": true, "history": true, "canCall": true, "own": true]).call)
     expect(!headerPeer(["peer": true, "history": true, "canCall": true, "deleted": true]).call)
@@ -968,7 +965,7 @@ test "custom and group calls, report mode and saved profile controls" {
     expect(!headerPeer(["peer": true, "history": true, "group": true, "participants": 1]).call)
     expect(!headerPeer(["peer": true, "history": true, "group": true, "participants": 0, "scheduled": true]).call)
     expect(!headerPeer(["peer": true, "history": true, "group": true]).call)
-    expect(headerPeer(["peer": true, "custom": true, "report": true]) == ["call": true, "status": false])
+    expect(headerPeer(["peer": true, "custom": true, "history": false, "saved": false]) == ["call": true, "status": false])
     expect(headerPeer(["peer": true, "saved": true, "own": true]).status)
     expect(!headerPeer(["peer": true, "history": true, "own": true]).status)
 }
@@ -997,8 +994,8 @@ test "plain layout filters custom actions before selecting buttons and assets" {
     expect(headerSearch(["search": false, "actionCount": headerClusterActions(cluster.plain).count]))
     expect(!headerSearch(["search": false, "actionCount": headerClusterActions(cluster.hidden).count]))
     expect(headerSearch(["search": true, "actionCount": headerClusterActions(cluster.hidden).count]))
-    expect(headerPeer(["peer": true, "report": true, "custom": headerClusterActions(cluster.plain).hasCustom]).call)
-    expect(!headerPeer(["peer": true, "report": true, "custom": headerClusterActions(cluster.hidden).hasCustom]).call)
+    expect(headerPeer(["peer": true, "custom": headerClusterActions(cluster.plain).hasCustom]).call)
+    expect(!headerPeer(["peer": true, "custom": headerClusterActions(cluster.hidden).hasCustom]).call)
     handle("headerPlan", args: [["clusterCommand": "actions", "customActions": cluster.plain]])
     expectEvent("headerResult", args: [["clusterPolicy": ["call": 1, "search": 3, "count": 2, "hasCustom": true]]], count: 1)
 }
@@ -1479,9 +1476,6 @@ test "ordinary chat opens in place and only returns from active selection" {
     expect(!returningFromSelection)
     handle("headerSelection", args: [["selection": nil]])
     expect(selectionTransition(false) == "slideBottom/0.15/easeOutCirc|slideBottom/0.15/easeOutCirc")
-    handle("headerSelection", args: [["selection": ["report": true, "count": 0]]])
-    handle("headerSelection", args: [["selection": nil]])
-    expect(!returningFromSelection)
     set(reducedMotion: true)
     expect(selectionTransition(true) == "" && selectionTransition(false) == "")
 }
@@ -1497,8 +1491,6 @@ test "send scheduled selection now is exclusive to an eligible header" {
     tap("selection.sendNow")
     expectEvent("selection", args: ["sendNow"], count: 2)
     handle("headerSelection", args: [["selection": ["count": 2, "canDelete": true, "canSendNow": false]]])
-    expect(!element("selection.sendNow").exists)
-    handle("headerSelection", args: [["selection": ["count": 1, "report": true, "canSendNow": true]]])
     expect(!element("selection.sendNow").exists)
     handle("headerSelection", args: [["selection": ["count": 0, "canSendNow": true]]])
     expect(!element("bar.selectedActions").exists)
@@ -1789,8 +1781,6 @@ test "Composer preserves editor state for a blocked chat and dictates over a rec
     expect(composerTransition(["kind": "selecting", "glass": true, "animated": true]).morphOut)
     expect(composerTransition(["kind": "selecting", "glass": true, "animated": true]).selection)
     set(stripMetrics: ["tokens": ["selectionInHeader": 1]])
-    expect(composerTransition(["kind": "reporting"]).selection && !composerTransition(["kind": "reporting"]).input)
-    expect(!composerEditor("reporting", false, false, false).editable)
     expect(composerTransition(["kind": "selecting", "animated": true]).input && !composerTransition(["kind": "selecting", "animated": true]).selection)
     expect(composerEditor("selecting", false, false, false).editable && composerContent(["kind": "selecting", "draft": 0, "minimum": 34, "measured": 50, "accessory": 0, "chips": 0, "lines": 1]).height == 50)
     set(stripMetrics: [:])
@@ -2630,7 +2620,7 @@ test "Selection uses the same permission facts for the buttons, glass slots and 
     expect(composition.attach == nil && composition.voice[0] == 548 && composition.text[3] == 40)
     expect(composition.panel.count.n == 2 && composition.panel.count.muted && !composition.panel.delete.enabled)
     expect(composition.panel.forward.enabled && composition.panel.forward.alpha == 0.3 && composition.panel.forward.iconH == 21)
-    set(composition: selectionPanel(["report": true, "count": 1], 600, 52, 12, [18, 19], [20, 21], ["duration": 0]))
+    set(composition: selectionPanel(["canDelete": true, "canForward": true, "count": 1], 600, 52, 12, [18, 19], [20, 21], ["duration": 0]))
     expect(composition.attach[0] == 12 && composition.panel.delete.enabled && composition.panel.forward.alpha == 1)
 }
 
@@ -2996,14 +2986,6 @@ test "Bar previews span the composer and clear the attach and send columns" {
     expect(composerAccessoryPlacement(["content": [0, 3, 600, 90], "bar": true], [92, 3, 464, 90], [5, 5, 456, 40], ["opacity": 1, "hidden": false, "fieldHidden": false], [5, 5, 456, 40], true).start == [0, 0, 600, 49])
     expect(composerAccessoryPlacement(["content": [0, 3, 600, 90], "bar": true], [92, 3, 464, 90], [5, 5, 456, 40], ["opacity": 1, "hidden": false, "fieldHidden": false], nil, false).frame == [0, -49, 600, 49])
     expect(composerAccessoryPlacement([:], [92, 3, 464, 90], [5, 5, 456, 40], ["opacity": 1, "hidden": false, "fieldHidden": false], nil, true).frame == [97, 8, 456, 40])
-}
-
-test "reporting requires a nonempty selection and active report mode" {
-    handle("selectionTap", args: ["report", ["count": 1, "report": true], false])
-    expectEvent("composerResult", args: [["kind": "report"]])
-    handle("selectionTap", args: ["report", ["count": 0, "report": true], true])
-    handle("selectionTap", args: ["report", ["count": 1, "report": false], true])
-    expectEvent("composerResult", args: [["kind": "none"]], count: 2)
 }
 
 test "Bar composer centers field actions on the same 44 point pitch as record" {

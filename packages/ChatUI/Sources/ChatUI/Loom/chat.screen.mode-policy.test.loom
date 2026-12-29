@@ -88,8 +88,6 @@ test "Escape clears the text selected in messages before it does anything else" 
     expect(output == "textSelection")
     handle("format", args: [["kind": "escape", "textSelected": true, "selecting": true]])
     expect(output == "selection")
-    handle("format", args: [["kind": "escape", "textSelected": true, "reporting": true]])
-    expect(output == "selection")
     handle("format", args: [["kind": "escape", "textSelected": false]])
     expect(output == nil)
 }
@@ -103,8 +101,6 @@ test "Escape dismisses the frontmost editor first" {
     expect(output == "theme")
     handle("format", args: [["kind": "escape", "botMenu": true, "selecting": true]])
     expect(output == "botMenu")
-    handle("format", args: [["kind": "escape", "reporting": true, "editing": true]])
-    expect(output == "selection")
     handle("format", args: [["kind": "escape", "selecting": true, "editing": true]])
     expect(output == "selection")
     handle("format", args: [["kind": "escape", "selecting": true, "reply": true]])

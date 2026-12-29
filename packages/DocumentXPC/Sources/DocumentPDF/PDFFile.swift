@@ -237,17 +237,13 @@ struct PDFWire {
 
     mutating func f64() -> Double? { u64().map(Double.init(bitPattern:)) }
 
-    mutating func bytes() -> [UInt8]? {
+    private mutating func slice() -> ArraySlice<UInt8>? {
         guard let count = u32().map(Int.init), count >= 0, count <= data.count - at else { return nil }
         defer { at += count }
-        return Array(data[at ..< at + count])
+        return data[at ..< at + count]
     }
-
-    mutating func string() -> String? {
-        guard let count = u32().map(Int.init), count >= 0, count <= data.count - at else { return nil }
-        defer { at += count }
-        return String(decoding: data[at ..< at + count], as: UTF8.self)
-    }
+    mutating func bytes() -> [UInt8]? { slice().map(Array.init) }
+    mutating func string() -> String? { slice().map { String(decoding: $0, as: UTF8.self) } }
 
     mutating func syncBudget(_ budget: PDFBudget) -> Bool {
         guard let left = u64(), let next = u64(), let data = u64(), let stopped = byte() else { return false }
@@ -332,8 +328,6 @@ struct PDFMatrix: Equatable {
     }
 
     func callAsFunction(_ point: PDFPoint) -> PDFPoint { PDFPoint(a * point.x + c * point.y + x, b * point.x + d * point.y + y) }
-
-    func turned(_ point: PDFPoint) -> PDFPoint { PDFPoint(a * point.x + c * point.y, b * point.x + d * point.y) }
 
     static func * (first: PDFMatrix, second: PDFMatrix) -> PDFMatrix {
         let origin = second(PDFPoint(first.x, first.y))

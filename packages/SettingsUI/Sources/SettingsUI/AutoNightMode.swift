@@ -1,30 +1,19 @@
+import FeatureNavigation
 import Foundation
 import FoundationUtils
 import LoomCore
 import LoomTelegramAPI
-import PlatformServices
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
+import TelegramTheme
+import TelegramUtils
 import ThemeSettings
 
-private func reverseGeocode(latitude: Double, longitude: Double) -> Signal<PlatformPlace?, NoError> {
-    Signal { subscriber in
-        guard let coordinate = PlatformCoordinate(latitude: latitude, longitude: longitude) else { subscriber.putNext(nil); subscriber.putCompletion(); return EmptyDisposable }
-        let request = Platform.current.geocoder.place(at: coordinate) { subscriber.putNext($0); subscriber.putCompletion() }
-        return ActionDisposable { request.cancel() }
-    }
-}
+struct AutoNightMode {
+    private static let lookup = MetaDisposable()
 
-final class LoomAppDataNight {
-    private let manager: AccountManager<TelegramAccountManagerTypes>
-    private let modeChanged: (_ system: Bool) -> Void
-    private let lookup = MetaDisposable()
-
-    init(_ manager: AccountManager<TelegramAccountManagerTypes>, modeChanged: @escaping (_ system: Bool) -> Void = { _ in }) {
-        (self.manager, self.modeChanged) = (manager, modeChanged)
-    }
-
-    deinit { lookup.dispose() }
+    let manager: AccountManager<TelegramAccountManagerTypes>
 
     static func record(_ settings: AutoNightThemePreferences, at time: Date = Date(), timeZone: TimeZone = .current) -> Value {
         var schedule: Value = .null, sun: Value = .null
@@ -43,10 +32,10 @@ final class LoomAppDataNight {
     var schedule: AppDataSignal { autoNightSettings(accountManager: manager) |> map { LoomAppDataUpdate(Self.record($0)) } }
 
     func setMode(_ mode: String) {
-        update { [modeChanged] current in
+        update { current in
             if mode == "sunrise" { return current.with(\.schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) }
             let system = mode == "system"
-            if current.systemBased != system { modeChanged(system) }
+            if current.systemBased != system { system ? sendThemeModeSystem() : sendThemeModeChange(dark: theme.colors.isDark) }
             return current.with(\.schedule, nil).with(\.systemBased, system)
         }
     }
@@ -63,39 +52,30 @@ final class LoomAppDataNight {
 
     func locate(_ call: LoomCall) {
         call.waiveTimeout()
-        let initial = autoNightSettings(accountManager: manager) |> take(1) |> castError(PlatformLocationError.self)
-        let request = (combineLatest(initial, Self.place()) |> deliverOnMainQueue).startStandalone(next: { [manager] settings, place in
+        let request = combineLatest(queue: .mainQueue(), autoNightSettings(accountManager: manager) |> take(1), Self.place()).startStandalone(next: { settings, place in
+            guard let place else { return call.fail("failed") }
             _ = updateAutoNightSettingsInteractively(accountManager: manager) { current in
                 guard let schedule = settings.schedule, current.schedule == schedule else { return current }
                 return current.with(\.schedule, place)
             }.startStandalone()
             call.reply()
-        }, error: { _ in call.fail("failed") })
-        lookup.set(ActionDisposable {
+        })
+        Self.lookup.set(ActionDisposable {
             request.dispose()
             call.fail("cancelled")
         })
     }
 
     private func update(_ change: @escaping (AutoNightThemePreferences) -> AutoNightThemePreferences) {
-        lookup.set(nil)
+        Self.lookup.set(nil)
         _ = updateAutoNightSettingsInteractively(accountManager: manager, change).startStandalone()
     }
 
-    private static func place() -> Signal<AutoNightSchedule, PlatformLocationError> {
-        Signal<PlatformLocationFix, PlatformLocationError> { subscriber in
-            let request = Platform.current.location.requestFix(accuracy: .neighborhood) { result in
-                switch result {
-                case let .success(fix):
-                    subscriber.putNext(fix)
-                    subscriber.putCompletion()
-                case let .failure(error): subscriber.putError(error)
-                }
-            }
-            return ActionDisposable { request.cancel() }
-        } |> mapToSignal { fix in
-            reverseGeocode(latitude: fix.latitude, longitude: fix.longitude) |> castError(PlatformLocationError.self) |> map {
-                AutoNightSchedule.sunrise(latitude: fix.latitude, longitude: fix.longitude, localizedGeo: $0?.city)
+    private static func place() -> Signal<AutoNightSchedule?, NoError> {
+        requestUserLocation() |> mapToSignal { result in
+            guard case let .success(fix) = result else { return .single(nil) }
+            return reverseGeocodeLocation(latitude: fix.latitude, longitude: fix.longitude) |> map {
+                .sunrise(latitude: fix.latitude, longitude: fix.longitude, localizedGeo: $0?.city)
             }
         }
     }

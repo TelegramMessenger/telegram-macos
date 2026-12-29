@@ -140,14 +140,14 @@ struct PDFLexer {
         var name: [UInt8] = []
         while at < end, !Self.isSpace(bytes[at]), !Self.isDelimiter(bytes[at]) {
             if bytes[at] == 0x23, at + 2 < end, let high = Self.hex(bytes[at + 1]), let low = Self.hex(bytes[at + 2]) {
-                name.append(high << 4 | low)
+                if name.count < Self.longestName { name.append(high << 4 | low) }
                 at += 3
             } else {
-                name.append(bytes[at])
+                if name.count < Self.longestName { name.append(bytes[at]) }
                 at += 1
             }
         }
-        return String(decoding: name.prefix(Self.longestName), as: UTF8.self)
+        return String(decoding: name, as: UTF8.self)
     }
 
     private mutating func readString() -> [UInt8] {

@@ -34,7 +34,7 @@ public final class LoomMediaPlayerLayer: LoomSlotLayer {
             if let player = self.player { player.pause(); self.surface.detachPlayer(); self.player = nil }
             guard let video else { return }
             let reference: MediaResourceReference = PeerReference(peer).map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource)
-            let player = MediaPlayer(postbox: account.postbox, userLocation: .peer(peer.id), userContentType: .avatar, reference: reference, streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
+            let player = MediaPlayer(engine: TelegramEngine(account: account), userLocation: .peer(peer.id), userContentType: .avatar, reference: reference, streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
             player.actionAtEnd = .loop(nil)
             if let time = video.startTimestamp { player.seek(timestamp: time) }
             self.player = player; player.attachPlayerSurface(self.surface)
