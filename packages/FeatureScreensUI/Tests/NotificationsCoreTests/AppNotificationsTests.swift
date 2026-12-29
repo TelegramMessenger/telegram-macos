@@ -24,6 +24,19 @@ final class AppNotificationsTests: XCTestCase {
     override class func setUp() { super.setUp(); setDefaultTheme() }
 
     override func setUpWithError() throws {
+        func settings<T>(_ engine: TelegramEngine, _ read: @escaping NotificationReadHooks.Settings<T>) -> Signal<T, NoError> {
+            engine.account.postbox.transaction { transaction in
+                let global = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
+                return read(global, { transaction.getPeerNotificationSettings(id: $0) as? TelegramPeerNotificationSettings }, { transaction.isPeerContact(peerId: $0) }, { transaction.getPeer($0) }) {
+                    transaction.getMessageHistoryThreadInfo(peerId: $0, threadId: $1)?.data.get(MessageHistoryThreadData.self)
+                }
+            }
+        }
+        NotificationReadHooks.reactions = settings
+        NotificationReadHooks.presentations = settings
+        NotificationReadHooks.unread = { engine, read in engine.account.postbox.transaction { transaction in
+            read { isReadOrDeleted($0, isUnseenReaction: $1, transaction: transaction) }
+        } }
         NotificationReadHooks.counts = { $0.account.postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]) |> map { _ in () } }
         NotificationReadHooks.message = { engine, id in engine.account.postbox.transaction { transaction in
             guard let message = transaction.getMessage(id) else { return nil }
