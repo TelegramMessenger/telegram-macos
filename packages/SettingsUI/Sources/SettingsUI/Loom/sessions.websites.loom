@@ -60,12 +60,12 @@ component Session(s, separated, busy = false) {
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
                 Avatar(image: s.avatar, size: 16).margin(top: 2)
-                Label(text: peerTitle(s), role: .title).padding(leading: 4).grow().id("name-" + s.id)
+                Label(text: peerTitle(s), role: .title).lineLimit(1).padding(leading: 4).grow()
                 Label(text: dates.messageListDateIn(s.dateActive, now, nil, nil), role: .secondary).lineLimit(1).padding(leading: 8)
             }
-            RichLabel(spans: [["text": s.domain], ["text": ", ", "tone": "secondary"], ["text": s.browser], ["text": ", ", "tone": "secondary"], ["text": s.platform]]).padding(top: 8).id("device-" + s.id)
+            RichLabel(spans: [["text": s.domain], ["text": ", ", "tone": "secondary"], ["text": s.browser], ["text": ", ", "tone": "secondary"], ["text": s.platform]]).lineLimit(1).padding(top: 8)
             HStack(spacing: 8) {
-                Label(text: s.ip + " ● " + s.region, role: .secondary).grow().id("place-" + s.id)
+                Label(text: s.ip + " ● " + s.region, role: .secondary).lineLimit(1).grow()
                 TextButton(title: l10n("WebAuthorizations.Logout"), size: 13, weight: .medium, color: "accent", loading: busy).accessibility(l10n("WebAuthorizations.Logout") + ", " + peerTitle(s), role: "button").id("logout-" + s.id).onTap { emit("logout", s.id) }
             }.margin(trailing: -4).fillWidth()
         }.padding(leading: rowInset, top: 12, trailing: rowInset, bottom: 10).fillWidth()

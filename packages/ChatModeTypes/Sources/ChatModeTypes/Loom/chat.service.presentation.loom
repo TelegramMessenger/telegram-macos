@@ -320,8 +320,7 @@ on todo(f) {
     let done = count(f.completed) > 0
     let undone = count(f.incompleted) > 0
     let marked = done ? f.completed : f.incompleted
-    let present = filter(f.items, item => contains(marked, item.id))
-    let items = f.append ? f.items : count(present) > 0 ? present : [["text": l10n("Chat.Context.Todo.TaskFallback")]]
+    let items = f.append ? f.items : filter(f.items, item => contains(marked, item.id))
     let template = todoTemplate(f.append, count(f.items), done, undone, f.byAccount)
     output = template != nil && template != "" ? assembleTodo([
         "template": template, "items": items, "author": f.author, "title": f.append ? f.title : nil

@@ -5,7 +5,6 @@
  "packages/AIAssistantUI:tests": 2,
  "packages/AppWiring": 13,
  "packages/AppWiring:tests": 9,
- "packages/AuthUI": 1,
  "packages/BusinessUI": 2,
  "packages/CallsUI": 1,
  "packages/ChatHistoryModel:tests": 1,

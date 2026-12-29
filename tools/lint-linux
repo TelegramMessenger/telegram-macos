@@ -153,7 +153,7 @@ def view(source, system):
 
 def native_swift(tool: str) -> str | None:
     if sys.platform.startswith("linux") and (toolchain := os.environ.get("LINUX_SWIFT_TOOLCHAIN")):
-        return shutil.which(os.path.join(toolchain, "usr/bin", tool))
+        return os.path.join(toolchain, "usr/bin", tool)
     return shutil.which(tool)
 
 
@@ -307,7 +307,7 @@ class Toolchain:
                 raise RuntimeError(f"Cannot check {architecture} with the native {host_architecture} Linux toolchain")
             self.swiftc = native_swift("swiftc")
             if not self.swiftc:
-                raise RuntimeError("no native Linux swiftc. Add swiftc to PATH or set LINUX_SWIFT_TOOLCHAIN to a root with an executable usr/bin/swiftc")
+                raise RuntimeError(MISSING)
             self.clang = os.path.join(os.path.dirname(os.path.realpath(self.swiftc)), "clang")
             self.clang_flags = ["-isystem", os.path.join(os.path.dirname(os.path.dirname(self.clang)), "lib/swift")]
         else:

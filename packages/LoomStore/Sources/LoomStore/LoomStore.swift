@@ -45,13 +45,11 @@ public struct LoomStoreReview: Equatable {
     public let title: String?
     public let action: String?
     public let preview: String?
-    public let confirmDelaySeconds: Int?
 
-    public init(title: String? = nil, action: String? = nil, preview: String? = nil, confirmDelaySeconds: Int? = nil) {
+    public init(title: String? = nil, action: String? = nil, preview: String? = nil) {
         self.title = title
         self.action = action
         self.preview = preview
-        self.confirmDelaySeconds = confirmDelaySeconds
     }
 
     public init?(value: Value) {
@@ -62,15 +60,11 @@ public struct LoomStoreReview: Equatable {
             return value
         }
 
-        title = text("title", limit: 120)
-        action = text("action", limit: 80)
-        preview = text("preview", limit: 4_000)
-        if case let .int(seconds)? = fields["confirmDelaySeconds"], (1...10).contains(seconds) {
-            confirmDelaySeconds = seconds
-        } else {
-            confirmDelaySeconds = nil
-        }
-        guard title != nil || action != nil || preview != nil || confirmDelaySeconds != nil else { return nil }
+        let title = text("title", limit: 120)
+        let action = text("action", limit: 80)
+        let preview = text("preview", limit: 4_000)
+        guard title != nil || action != nil || preview != nil else { return nil }
+        self.init(title: title, action: action, preview: preview)
     }
 }
 
