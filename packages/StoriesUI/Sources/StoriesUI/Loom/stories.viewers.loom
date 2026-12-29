@@ -249,4 +249,4 @@ FillScreen(bottom: 0, surface: "card") {
             }
         }
     }.loadMore(hasMore: page.loaded < page.total, token: [mode, sort, query, page.loaded])
-}
+}.onChange(of: query) { mark = nil }

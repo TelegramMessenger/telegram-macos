@@ -429,7 +429,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var canInvokeBasicActions: (delete: Bool, forward: Bool)
     public private(set) var hidePinnedMessage: Bool = false
     public private(set) var tempPinnedMaxId: EngineMessage.Id?
-    public private(set) var reportMode: ReportReasonValue?
     public private(set) var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?
     public private(set) var acknowledgedPaidMessage: Bool = false
     public private(set) var alwaysPaidMessage: Bool = false
@@ -839,7 +838,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         canInvokeBasicActions = state.canInvokeBasicActions
         hidePinnedMessage = state.hidePinnedMessage
         tempPinnedMaxId = state.tempPinnedMaxId
-        reportMode = state.reportMode
         inviteRequestsPendingPeers = state.inviteRequestsPendingPeers
         acknowledgedPaidMessage = state.acknowledgedPaidMessage
         alwaysPaidMessage = state.alwaysPaidMessage
@@ -883,7 +881,6 @@ public final class ChatPresentationInterfaceState: Equatable {
             lhs.sidebarEnabled == rhs.sidebarEnabled,
             lhs.sidebarShown == rhs.sidebarShown,
             lhs.layout == rhs.layout,
-            lhs.reportMode == rhs.reportMode,
             lhs.recording === rhs.recording,
             lhs.inputQueryResult == rhs.inputQueryResult,
             lhs.initialAction == rhs.initialAction,
@@ -1023,10 +1020,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     
     public func withUpdatedTempPinnedMaxId(_ tempPinnedMaxId: EngineMessage.Id?) -> ChatPresentationInterfaceState {
         return updating { $0.tempPinnedMaxId = tempPinnedMaxId }
-    }
-    
-    public func withUpdatedRepotMode(_ reportMode: ReportReasonValue?) -> ChatPresentationInterfaceState {
-        return updating { $0.reportMode = reportMode }
     }
     
     public func withUpdatedInviteRequestsPendingPeers(_ inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?) -> ChatPresentationInterfaceState {

@@ -1,4 +1,5 @@
 import ChatCore
+import FoundationUtils
 import InputDataUI; import ChatHistoryModel
 import AppAnalytics
 import ChatModeTypes
@@ -46,7 +47,7 @@ private func shareEnqueuePart(_ signal: Signal<[EngineMessage.Id?], NoError>, ex
 }
 
 private func shareDeliverBatch(context: any AccountContextProtocol, origin baseOrigin: AnalyticsContext, peerIds: [EnginePeer.Id], canDeliver: Bool = true, deliver: (AnalyticsContext, EnginePeer.Id) -> Signal<ShareRecipientDelivery, NoError>) -> Signal<[ShareRecipientDelivery], String> {
-    let uniquePeerIds = shareUnique(peerIds)
+    let uniquePeerIds = peerIds.uniqueElements
     let origin = uniquePeerIds.reduce(baseOrigin) { $0.restricting(peerId: $1) }
     return origin.withPresentation {
         guard canDeliver, !uniquePeerIds.isEmpty else { return .single([]) }
@@ -157,6 +158,7 @@ public final class ChatSelection: ShareChatPicker {
 
 public class ShareDeliveryObject: ShareObject {
     var analyticsRestrictedPeerIds: [EnginePeer.Id] { [] }
+    public override var messagesCount: Int { 1 }
     func outgoingMessageCount(comment: ChatTextInputState?) -> Int { messagesCount + commentCount(comment) }
     func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext { shareAnalyticsContext(context, inherited: inherited, restricting: analyticsRestrictedPeerIds) }
 
@@ -186,7 +188,6 @@ public class ShareChatContextResult: ShareDeliveryObject {
         if peerId.namespace == Namespaces.Peer.SecretChat, case .widget = preparedMessage.result.message { return false }
         return true
     }
-    public override var messagesCount: Int { 1 }
     public override var hasCaptionView: Bool { false }
     public override var multipleSelection: Bool { false }
     override func outgoingMessageCount(comment: ChatTextInputState?) -> Int { 1 }
@@ -216,7 +217,6 @@ public class ShareLinkObject: ShareDeliveryObject {
         (self.link, self.text) = (link, text)
         super.init(context, defaultSelectedIds: defaultSelectedIds)
     }
-    public override var messagesCount: Int { 1 }
     public override var hasLink: Bool { true }
     public override func shareLink() -> Signal<Bool, NoError> { .single(copyToPasteboard(link)) }
     override func outgoingMessageCount(comment: ChatTextInputState?) -> Int { Sender.textMessageCount(shareLinkText(link, comment: comment)) }
@@ -237,7 +237,6 @@ public class ShareContactObject: ShareDeliveryObject {
         self.media = TelegramMediaContact(firstName: user.firstName ?? "", lastName: user.lastName ?? "", phoneNumber: user.phone ?? "", peerId: user.id, vCardData: nil)
         super.init(context)
     }
-    public override var messagesCount: Int { 1 }
     public override func possibilityPerformTo(_ peer: EngineRawPeer) -> Bool { !excludePeerIds.contains(peer.id) && peer.canSendMessage(media: media) }
     override var analyticsRestrictedPeerIds: [EnginePeer.Id] { [user.id] }
 
@@ -308,7 +307,6 @@ public final class ShareImageObject: ShareDeliveryObject {
         attachment = png == nil ? nil : Sender.PreparedImage.attachment(for: preview)
         super.init(context, defaultSelectedIds: selected.map { [$0] } ?? [])
     }
-    public override var messagesCount: Int { 1 }
     public override var hasLink: Bool { link?.isEmpty == false }
     public override func shareLink() -> Signal<Bool, NoError> { .single(copyToPasteboard(link)) }
     public override func possibilityPerformTo(_ peer: EngineRawPeer) -> Bool { !excludePeerIds.contains(peer.id) && peer.id.namespace != Namespaces.Peer.SecretChat && peer.canSendMessage(false, media: attachment) }

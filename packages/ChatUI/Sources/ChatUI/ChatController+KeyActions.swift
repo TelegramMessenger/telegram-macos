@@ -52,7 +52,7 @@ extension ChatController {
             "textSelected": .bool(context.window.focusTarget === selectManager.focus && selectManager.marksText(in: genericView.history)),
             "transcribing": .bool(chatInteraction.voiceTranscription?.isActive == true),
             "themeEditing": .bool(state.interfaceState.themeEditing), "botMenu": .bool(state.botMenu?.revealed == true),
-            "reporting": .bool(state.reportMode != nil), "selecting": .bool(state.isSelecting),
+            "selecting": .bool(state.isSelecting),
             "editing": .bool(state.state == .editing), "requestEmpty": requestEmpty,
             "search": .bool(state.searchMode.inSearch), "recording": .bool(state.recordingState != nil),
             "reply": .bool(state.interfaceState.replyMessageId != nil), "empty": .bool(state.interfaceState.inputState.inputText.isEmpty)

@@ -312,3 +312,17 @@ test "Desktop and grouped rows show roles and custom ranks" {
     expect(contains(element("31").text, "Mod") && !contains(element("31").text, " admin"))
     expect(contains(element("32").text, "Guide"))
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(data: ["ready": true, "isChannel": false, "canAdd": false, "contacts": [], "recent": [
+        ["id": "10", "title": "Alice", "invitedAt": 1], ["id": "11", "title": "Alison", "invitedAt": 2]
+    ]], query: "al")
+    handle("change", args: ["data"])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark?.id == (measuresDirectory ? "11" : nil))
+    set(query: "")
+    set(query: "al")
+    handle("key", args: ["return"])
+    expectCall("navigate.peer", args: ["10"], count: measuresDirectory ? 1 : 0)
+}

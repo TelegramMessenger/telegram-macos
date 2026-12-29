@@ -45,12 +45,8 @@ component ChatInputSelectionCount(key, s, c) {
         .id(idp + "countText")
 }
 
-func selectionActions(s, held) = s.report == true && s.reportAction == true
-    ? [["name": "report", "title": s.count.n > 0 ? l10nPlural("Chat.Report.Selected", s.count.n) : l10n("PeerInfo.Report.SelectMessages"), "n": s.count.n, "enabled": s.count.n > 0, "label": l10n("Message.Context.Report")]]
-    : selectionButtons(s.count.n ?? 0, s.delete.enabled, s.forward.enabled && s.forward.alpha >= 1, held)
-
 component ChatInputSelectionFlat(key, s, held) {
-    ChatSelectionActions(key: key, actions: selectionActions(s, held), cancel: ["title": l10n("Navigation.Cancel"), "label": l10n("Navigation.Cancel")],
+    ChatSelectionActions(key: key, actions: selectionButtons(s.count.n ?? 0, s.delete.enabled, s.forward.enabled && s.forward.alpha >= 1, held), cancel: ["title": l10n("Navigation.Cancel"), "label": l10n("Navigation.Cancel")],
         width: s.w, height: s.h, label: s.count.text)
 }
 

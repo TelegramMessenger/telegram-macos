@@ -549,3 +549,18 @@ test "a refused search for places says so instead of the ring" {
     set(mode: "normal")
     expect(element("nearby").exists)
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    set(mode: "expanded", query: "cafe", venues: ["loading": false, "query": "cafe", "items": []], venueRows: [
+        ["id": "a", "message": "mapLocation", "title": "Cafe A", "color": "#008df2"],
+        ["id": "b", "message": "mapLocation", "title": "Cafe B", "color": "#008df2"]
+    ])
+    focus("search")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "b")
+    set(query: "")
+    set(query: "cafe")
+    handle("key", args: ["return"])
+    expectCall("locationPicker.confirm", args: ["confirmed", "a"], count: 1)
+}

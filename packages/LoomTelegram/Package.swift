@@ -45,7 +45,6 @@ let uiTests: Target = portableOnly
     : .testTarget(
         name: "LoomTelegramUITests",
         dependencies: sharedUITestDependencies + [
-            .product(name: "LoomGalleryDemos", package: "Loom"),
             .product(name: "LoomAudio", package: "Loom"),
             .product(name: "LoomCoreAnimation", package: "Loom"),
             .product(name: "LoomGeometry", package: "Loom"),

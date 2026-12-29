@@ -125,6 +125,8 @@ func foundSection(pack) {
                   "installed": pack.installed, "count": pack.count]
     return ["header": header, "height": 55, "items": premiumLast(pack.items)]
 }
+func isInstalled(id) = any(packs.installed ?? [], pack => pack.packId == id)
+func withInstallation(found) = map(found, pack => mergeRecord(pack, ["installed": isInstalled(pack.packId)]))
 func firstInstalledId() {
     let pack = first(packs.installed ?? [], p => count(eligible(p.items, packs.premiumBlocked ?? false)) > 0)
     return pack != nil ? "pack." + pack.packId : ""
@@ -231,6 +233,9 @@ func cellMenu(section, item) = mode != "common" || (item.premium && !isPremium) 
         : (section.kind == "saved" ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]] : []))
 
 on change(name) {
+    if name == "packs" && search.found != nil {
+        search = mergeRecord(search, ["found": withInstallation(search.found)])
+    }
     if name == "released" {
         if released.active {
             savedPosition = keepViewport(released.position) ? released.position : nil
@@ -315,7 +320,7 @@ on searched(requested, raw, revision) {
     if requested == generation && search != nil {
         let result = searchResult(raw)
         stickers.retainSearch(revision, searchFiles(result), map(result.found, "packId"))
-        search = mergeRecord(result, ["request": search.request])
+        search = mergeRecord(result, ["request": search.request, "found": withInstallation(result.found)])
     }
 }
 

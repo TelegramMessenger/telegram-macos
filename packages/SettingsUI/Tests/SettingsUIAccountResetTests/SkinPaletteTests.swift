@@ -112,7 +112,7 @@ final class SkinPaletteTests: XCTestCase {
             LoomSkinHost.modalCornerRadius = nil
         }
         XCTAssertFalse(LoomSkinHost.styles(screen: nil))
-        for id in ["alerts.modal", "chat.delete_group_messages", "report.reason", "payments.checkout", "modal.chrome"] {
+        for id in ["alerts.modal", "chat.delete_group_messages", "report.complicated", "payments.checkout", "modal.chrome"] {
             XCTAssertFalse(LoomSkinHost.styles(screen: id), id)
         }
         LoomSkinHost.modalCornerRadius = 8
@@ -122,7 +122,7 @@ final class SkinPaletteTests: XCTestCase {
         XCTAssertTrue(LoomSkinHost.styles(screen: "settings.root"))
         XCTAssertFalse(LoomSkinHost.styles(screen: "chat.delete_group_messages"))
         LoomSkinHost.stylesProtected = true
-        for id in ["alerts.modal", "chat.delete_group_messages", "report.reason", "settings.root"] {
+        for id in ["alerts.modal", "chat.delete_group_messages", "report.complicated", "settings.root"] {
             XCTAssertTrue(LoomSkinHost.styles(screen: id), id)
         }
         XCTAssertEqual(LoomSkinHost.cornerRadius(20, screen: "alerts.modal"), 8)
