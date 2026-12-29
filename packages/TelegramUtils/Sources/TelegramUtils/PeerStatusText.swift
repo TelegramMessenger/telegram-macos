@@ -69,6 +69,17 @@ public func stringStatus(for peerView: PeerView, context: any AccountContextProt
 func stringStatus(for peerView: PeerView, timeDifference: () -> TimeInterval, theme: PeerStatusStringTheme, onlineMemberCount: Int32? = nil, memberCount preciseMemberCount: Int32? = nil, expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {
     let mainPeer = peerViewMainPeer(peerView)
     let peer = (mainPeer as? TelegramChannel)?.isMonoForum == true ? peerViewMonoforumMainPeer(peerView) : mainPeer
+    return peerStatusLine(peer: peer, presence: peer.flatMap { peerView.peerPresences[$0.id] as? TelegramUserPresence },
+                          participantPresences: ((peerView.cachedData as? CachedGroupData)?.participants?.participants ?? []).lazy.compactMap { peerView.peerPresences[$0.peerId] as? TelegramUserPresence },
+                          memberCount: (peerView.cachedData as? CachedChannelData).flatMap { preciseMemberCount ?? $0.participantsSummary.memberCount },
+                          onlineMemberCount: onlineMemberCount, timeDifference: timeDifference, theme: theme, expanded: expanded, ignoreActivity: ignoreActivity)
+}
+
+public func stringStatus(peer: EnginePeer?, presence: EnginePeer.Presence? = nil, participantPresences: [EnginePeer.Presence] = [], memberCount: Int32? = nil, onlineMemberCount: Int32? = nil, timeDifference: TimeInterval, theme: PeerStatusStringTheme = PeerStatusStringTheme(), expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {
+    peerStatusLine(peer: peer?._asPeer(), presence: presence?._asPresence(), participantPresences: participantPresences.lazy.map { $0._asPresence() }, memberCount: memberCount, onlineMemberCount: onlineMemberCount, timeDifference: { timeDifference }, theme: theme, expanded: expanded, ignoreActivity: ignoreActivity)
+}
+
+private func peerStatusLine(peer: Peer?, presence: TelegramUserPresence?, participantPresences: some Sequence<TelegramUserPresence>, memberCount: Int32?, onlineMemberCount: Int32?, timeDifference: () -> TimeInterval, theme: PeerStatusStringTheme, expanded: Bool, ignoreActivity: Bool) -> PeerStatusStringResult {
     guard let peer else { return PeerStatusStringResult(title: "", status: "", theme: theme) }
 
     let title = peer.displayTitle
@@ -90,29 +101,20 @@ func stringStatus(for peerView: PeerView, timeDifference: () -> TimeInterval, th
         if user.botInfo != nil {
             return status(user.subscriberCount.map { L.peer.statusUsers(Int($0)).replacingOccurrences(of: "\($0)", with: $0.formattedWithSeparator) } ?? L.presence.bot)
         }
-        if let presence = peerView.peerPresences[peer.id] as? TelegramUserPresence, !ignoreActivity {
+        if let presence, !ignoreActivity {
             let (text, active, _) = userPresenceText(presence, timeDifference: timeDifference(), relativeTo: nowTimestamp(), expanded: expanded)
             return status(text, active: active, presence: presence)
         }
         return status(L.peer.statusRecently)
     }
     if let group = peer as? TelegramGroup {
-        var onlineCount = 0
-        if let participants = (peerView.cachedData as? CachedGroupData)?.participants {
-            let now = nowTimestamp()
-            for participant in participants.participants {
-                if let presence = peerView.peerPresences[participant.peerId] as? TelegramUserPresence,
-                   case .online = relativeUserPresenceStatus(presence, timeDifference: timeDifference(), relativeTo: now) {
-                    onlineCount += 1
-                }
-            }
-        }
+        let now = nowTimestamp()
+        let onlineCount = participantPresences.filter { if case .online = relativeUserPresenceStatus($0, timeDifference: timeDifference(), relativeTo: now) { true } else { false } }.count
         let count = group.participantCount
         return memberStatus(L.peer.statusMember(count).replacingOccurrences(of: "\(count)", with: count.formattedWithSeparator), onlineCount: onlineCount)
     }
     if let channel = peer as? TelegramChannel {
-        guard let cachedData = peerView.cachedData as? CachedChannelData,
-              let count = preciseMemberCount ?? cachedData.participantsSummary.memberCount else {
+        guard let count = memberCount else {
             if case .broadcast = channel.info { return status(L.peer.statusChannel) }
             return status(L.peer.statusGroup)
         }
