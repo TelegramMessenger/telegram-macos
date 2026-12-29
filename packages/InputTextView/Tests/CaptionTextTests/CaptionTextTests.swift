@@ -126,10 +126,8 @@ final class CaptionTextTests: XCTestCase {
 
     func testEmphasisCrossesSpanEdgesAndRetainsFormatting() {
         let bold = LoomFont.boldSystemFont(ofSize: 15)
-        let first = caption("a*").spans[0]
-        let second = caption("*b*").spans[0]
-        let third = caption("*c**").spans[0]
-        let value = LoomCaptionSpans(spans: [first, second, third], formats: [
+        let spans = ["a*", "*b*", "*c**"].map { Span($0, font: font, color: ink) }
+        let value = LoomCaptionSpans(spans: spans, formats: [
             (NSRange(location: 3, length: 1), .underline),
             (NSRange(location: 1, length: 2), .strikethrough),
             (NSRange(location: 6, length: 1), .underline),

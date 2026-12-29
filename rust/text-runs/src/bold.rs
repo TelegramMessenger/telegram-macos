@@ -98,17 +98,19 @@ fn moved(position: i64, gaps: &[Gap]) -> i64 {
     position - (MARKER * before) as i64 - inside
 }
 
-// Plan the surviving source pieces from native marker matches. The caller retains
-// Foundation's matching rules, Swift String slicing and all font/object metadata.
-pub fn marked_pieces(spans: &[usize], markers: &[(usize, usize)], ranges: &[Range<i64>])
-    -> Option<(Vec<(usize, usize, usize, bool)>, Vec<Mark>)>
-{
+pub fn marked_pieces(
+    spans: &[usize],
+    markers: &[(usize, usize)],
+    ranges: &[Range<i64>],
+) -> Option<(Vec<(usize, usize, usize, bool)>, Vec<Mark>)> {
     let length = spans.iter().try_fold(0usize, |n, &s| n.checked_add(s))?;
     i64::try_from(length).ok()?;
     let mut previous = 0;
     let mut removed = vec![0i64];
     for &(lo, hi) in markers {
-        if lo < previous || hi <= lo || hi > length { return None; }
+        if lo < previous || hi <= lo || hi > length {
+            return None;
+        }
         previous = hi;
         removed.push(removed.last()?.checked_add(i64::try_from(hi - lo).ok()?)?);
     }
@@ -117,16 +119,22 @@ pub fn marked_pieces(spans: &[usize], markers: &[(usize, usize)], ranges: &[Rang
         let part = markers.get(n).map_or(0, |&(lo, _)| pos.saturating_sub(lo as i64).max(0));
         pos - removed[n] - part
     };
-    let ranges = ranges.iter().enumerate().filter_map(|(source, r)| {
-        let range = moved(r.start)..moved(r.end);
-        (range.start < range.end).then_some(Mark { source, range })
-    }).collect();
+    let ranges = ranges
+        .iter()
+        .enumerate()
+        .filter_map(|(source, r)| {
+            let range = moved(r.start)..moved(r.end);
+            (range.start < range.end).then_some(Mark { source, range })
+        })
+        .collect();
     let mut pieces = Vec::new();
     let (mut at, mut m) = (0, 0);
     for (span, &size) in spans.iter().enumerate() {
         let end = at + size;
         while at < end {
-            while markers.get(m).is_some_and(|&(_, hi)| hi <= at) { m += 1; }
+            while markers.get(m).is_some_and(|&(_, hi)| hi <= at) {
+                m += 1;
+            }
             match markers.get(m) {
                 Some(&(lo, hi)) if lo <= at => at = hi.min(end),
                 _ => {

@@ -4,10 +4,6 @@ import LoomUI
 import TelegramRust
 
 public extension LoomCaptionSpans {
-    static func emphasized(_ caption: LoomCaptionSpans, font: LoomFont) -> LoomCaptionSpans {
-        emphasize(caption.spans, formats: caption.formats, font: font)
-    }
-
     static func boldMarkers(_ string: NSString) -> [NSRange] {
         var markers: [NSRange] = []
         var cursor = 0
@@ -21,22 +17,21 @@ public extension LoomCaptionSpans {
     }
 
     static func emphasized(_ spans: [LoomCoreTextBackend.Label.Span], font: LoomFont) -> [LoomCoreTextBackend.Label.Span] {
-        emphasize(spans, formats: [], font: font).spans
+        emphasized(LoomCaptionSpans(spans: spans, formats: []), font: font).spans
     }
 
-    private static func emphasize(_ spans: [LoomCoreTextBackend.Label.Span], formats: [(range: NSRange, format: LoomCaptionSpans.Format)], font: LoomFont) -> LoomCaptionSpans {
+    static func emphasized(_ caption: LoomCaptionSpans, font: LoomFont) -> LoomCaptionSpans {
+        let spans = caption.spans, formats = caption.formats
         let string = spans.map(\.text).joined() as NSString
         let markers = boldMarkers(string)
-        guard !markers.isEmpty else {
-            return .init(spans: spans, formats: formats.filter { $0.range.length > 0 })
-        }
+        guard !markers.isEmpty else { return .init(spans: spans, formats: formats.filter { $0.range.length > 0 }) }
         var input: [Int64] = [Int64(spans.count), Int64(markers.count), Int64(formats.count)]
         input += spans.map { Int64(($0.text as NSString).length) }
         for marker in markers { input += [Int64(marker.location), Int64(NSMaxRange(marker))] }
         for format in formats { input += [Int64(format.range.location), Int64(NSMaxRange(format.range))] }
         var output = [Int64](repeating: 0, count: 2 + 4 * (spans.count + markers.count + 1) + 3 * formats.count)
         let status = telegram_caption_bold_plan(0, input, input.count * 8, &output, output.count * 8)
-        precondition(status == TELEGRAM_RUST_DONE)
+        guard status == TELEGRAM_RUST_DONE else { return caption }
         var at = 2
         let pieces = (0..<Int(output[0])).map { _ -> LoomCoreTextBackend.Label.Span in
             defer { at += 4 }
