@@ -48,11 +48,12 @@ public final class PortableMediaClock: PlatformMediaClock {
         }
     }
 
-    func follow(until end: Double, position: (Double) -> Double) -> Bool {
+    func follow(until end: Double, position: (Double) -> Double?) -> Bool {
         lock.withLock {
             let estimate = running()
             let resumed = end > limit && max(reached, estimate) >= limit
-            anchor(position(estimate))
+            guard let position = position(estimate) else { return false }
+            anchor(position)
             limit = end
             return resumed
         }

@@ -4,6 +4,7 @@ public final class PortableSoundClock {
     public let clock: PortableMediaClock
     private let now: () -> Double
     private let output: PortableSoundOutput
+    private let queue: DispatchQueue
     private let lock = NSLock()
     private var sound: PortableSoundQueue?
     private var observation: PlatformObservation?
@@ -12,7 +13,7 @@ public final class PortableSoundClock {
     public init(audio: PlatformAudio, queue: DispatchQueue = DispatchQueue(label: "media.sound-clock", qos: .userInteractive),
                 interval: Double? = 0.02, now: @escaping () -> Double = { PlatformClock.now }) {
         let clock = PortableMediaClock(now: now)
-        (self.clock, self.now) = (clock, now)
+        (self.clock, self.now, self.queue) = (clock, now, queue)
         output = PortableSoundOutput(audio: audio, clock: clock, queue: queue, interval: interval, now: now)
         observation = audio.observeDefaultOutput { [weak output] in output?.reopen() }
     }
@@ -47,32 +48,41 @@ public final class PortableSoundClock {
 
     public func addSound(_ format: PlatformPCMFormat, muted: Bool, volume: Float,
                          onRoom: ((PortableSoundQueue) -> Void)? = nil) -> PortableSoundQueue? {
-        let sound = PortableSoundQueue(format, clock: clock, muted: muted, volume: volume, now: now, onRoom: onRoom)
-        sound.onGain = { [weak output] in output?.update() }
-        sound.onFlush = { [weak output] in output?.reset() }
-        let (closed, previous) = lock.withLock {
-            let previous = self.sound
-            if !isClosed { self.sound = sound }
-            return (isClosed, previous)
+        guard let next = PortableSoundQueue(format, clock: clock, muted: muted, volume: volume, now: now, onRoom: onRoom) else { return nil }
+        next.onGain = { [weak output] in output?.update() }
+        next.onFlush = { [weak output] in output?.reset() }
+        next.onFailure = { [weak self, weak next, queue] in
+            queue.async { [weak self, weak next] in
+                if let next { self?.removeSound(next) }
+            }
         }
-        guard !closed else { return nil }
-        previous?.close()
-        if clock.requestedRate > 0 { sound.hold() }
-        output.play(sound)
-        return sound
+        let (added, failed): (PortableSoundQueue?, Bool) = lock.withLock {
+            guard !isClosed else { return (nil, false) }
+            sound?.close()
+            sound = nil
+            if clock.requestedRate > 0, !next.hold() {
+                clock.setHeld(false)
+                output.play(nil)
+                return (nil, true)
+            }
+            sound = next
+            output.play(next)
+            return (next, false)
+        }
+        if failed { clock.notifyObservers() }
+        return added
     }
 
     public func removeSound(_ removed: PortableSoundQueue) {
         let found = lock.withLock {
             guard sound === removed else { return false }
             sound = nil
+            removed.close()
+            clock.setHeld(false)
+            output.play(nil)
             return true
         }
-        guard found else { return }
-        removed.close()
-        clock.setHeld(false)
-        output.play(nil)
-        clock.notifyObservers()
+        if found { clock.notifyObservers() }
     }
 
     public func tick() {
@@ -143,7 +153,7 @@ final class PortableSoundOutput {
             if output?.isRunning == true { retryAt = 0 }
             discard()
             sound?.forget()
-            if clock.requestedRate > 0 { sound?.hold() }
+            if clock.requestedRate > 0, sound?.hold() == false { return }
             apply()
         }
     }

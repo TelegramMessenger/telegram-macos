@@ -1042,6 +1042,7 @@ dependencies = [
  "loom-wire-bytes",
  "movie-file",
  "open-type",
+ "portable-sound-queue",
  "telegram-agent-markup",
  "telegram-album-grid",
  "telegram-animation-catalog",
