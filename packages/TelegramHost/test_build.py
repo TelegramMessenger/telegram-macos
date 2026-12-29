@@ -12,7 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -362,6 +362,174 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
         (self.root / "packages/Loom/Sources/Native/new.swift").unlink()
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+
+    def excluded_swift_description(self, plugin=False, resource=False):
+        self.write("packages/Loom/Package.swift", 'let fixture = ["exclude:"]')
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name != "Loom":
+                return answer
+            target = next(item for item in answer["targets"] if item["name"] == "Interface")
+            target.update(module_type="SwiftTarget", type="library")
+            name = "WindowsRecognitionService.swift"
+            target["sources"] = [source for source in target["sources"] if source != name]
+            if plugin:
+                target["target_dependencies"].append("Generator")
+                answer["targets"].append({"name": "Generator", "path": "Plugins/Generator", "type": "plugin", "module_type": "PluginTarget", "sources": ["plugin.swift"]})
+            if resource:
+                target.setdefault("resources", []).append({"path": str(folder / target["path"] / name)})
+            return answer
+        return describe
+
+    def excluded_swift_manifest(self, folder, environment):
+        return {"targets": [{"name": "Interface", "type": "regular", "exclude": ["WindowsRecognitionService.swift"]}]}
+
+    def test_swiftpm_excluded_swift_does_not_rebuild_a_helper(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", staticmethod(self.excluded_swift_manifest)):
+            self.helpers()
+            self.write(name, "two")
+            self.check()
+            self.assertEqual(self.helpers(), [])
+            self.write("packages/Loom/Sources/Interface/new.swift", "one")
+            self.assertEqual(self.helpers(), ["FilmService"])
+            (self.root / "packages/Loom/Sources/Interface/new.swift").unlink()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            (self.root / name).unlink()
+            self.assertEqual(self.helpers(), [])
+
+    def test_no_manifest_evaluation_on_warm_cache_even_after_excluded_edit(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", side_effect=self.excluded_swift_manifest) as dump:
+            self.helpers()
+            self.assertGreater(dump.call_count, 0)
+            dump.reset_mock()
+            self.check()
+            self.assertEqual(self.helpers(), [])
+            dump.assert_not_called()
+            self.write(name, "two")
+            self.assertEqual(self.helpers(), [])
+            self.assertGreater(dump.call_count, 0)
+            dump.reset_mock()
+            self.check()
+            self.assertEqual(self.helpers(), [])
+            dump.assert_not_called()
+            record = self.ready / "FilmService" / "swift-exclusions.json"
+            record.write_text('{"built": "wrong", "raw": "wrong", "filtered": "wrong"}')
+            self.write(name, "three")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+
+    def test_a_real_source_edit_builds_without_waiting_for_optional_manifest(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", side_effect=self.excluded_swift_manifest):
+            self.helpers()
+            self.write("packages/Loom/Sources/Interface/code.swift", "two")
+            started = Event()
+            def run(*command, **kwargs):
+                if "--product" in command:
+                    started.set()
+                return self.run_command(*command, **kwargs)
+            def dump(folder, environment):
+                self.assertTrue(started.wait(5), "the required build waited for an optional manifest")
+                return self.excluded_swift_manifest(folder, environment)
+            with patch.object(build, "run", side_effect=run), patch.object(LinkedSources, "dump", side_effect=dump):
+                self.assertEqual(self.helpers(), ["FilmService"])
+            self.write(name, "two")
+            self.assertEqual(self.helpers(), [])
+            self.check()
+
+    def test_a_manifest_evaluated_after_an_in_flight_excluded_edit_is_not_cached(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        edited = Event()
+        def run(*command, **kwargs):
+            if "--product" in command and "FilmService" in command:
+                self.write(name, "two")
+                edited.set()
+            return self.run_command(*command, **kwargs)
+        def manifest(folder, environment):
+            self.assertTrue(edited.wait(5))
+            result = self.excluded_swift_manifest(folder, environment)
+            result["targets"][0]["settings"] = [{"define": (self.root / name).read_text()}]
+            return result
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())):
+            with patch.object(build, "run", side_effect=run), patch.object(LinkedSources, "dump", side_effect=manifest):
+                self.helpers()
+            self.assertFalse((self.ready / "FilmService" / "swift-exclusions.json").exists())
+            with patch.object(LinkedSources, "dump", side_effect=manifest):
+                with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                    self.check()
+                self.assertEqual(self.helpers(), ["FilmService"])
+                self.check()
+
+    def test_a_plugin_can_still_observe_unlisted_swift(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        self.write("packages/Loom/Plugins/Generator/plugin.swift", "plugin")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description(plugin=True))):
+            self.helpers()
+            self.write(name, "two")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+
+    def test_a_declared_swift_resource_is_still_an_input(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description(resource=True))), \
+                patch.object(LinkedSources, "dump", staticmethod(self.excluded_swift_manifest)):
+            self.helpers()
+            self.write(name, "two")
+            self.assertEqual(self.helpers(), ["FilmService"])
+
+    def test_evaluated_manifest_can_use_an_excluded_swift_file(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        def manifest(folder, environment):
+            result = self.excluded_swift_manifest(folder, environment)
+            result["targets"][0]["settings"] = [{"define": (self.root / name).read_text()}]
+            return result
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", staticmethod(manifest)):
+            self.helpers()
+            self.write(name, "two")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), [])
+
+    def test_dependent_manifest_can_use_an_excluded_swift_file(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        def manifest(folder, environment):
+            if folder.name == "Films":
+                return {"targets": [{"name": "FilmService", "settings": [{"define": (self.root / name).read_text()}]}]}
+            return self.excluded_swift_manifest(folder, environment)
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", staticmethod(manifest)):
+            self.helpers()
+            self.write(name, "two")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), [])
+
+    def test_unavailable_evaluated_manifest_keeps_the_source_input(self):
+        name = "packages/Loom/Sources/Interface/WindowsRecognitionService.swift"
+        self.write(name, "one")
+        with patch.object(LinkedSources, "ask", staticmethod(self.excluded_swift_description())), \
+                patch.object(LinkedSources, "dump", side_effect=OSError("unavailable")):
+            self.helpers()
+            self.write(name, "two")
+            self.assertEqual(self.helpers(), ["FilmService"])
 
     def test_sources_named_by_swiftpm_count_even_when_git_ignores_them(self):
         local = "packages/Loom/Sources/Interface/build/Local Value.swift"
