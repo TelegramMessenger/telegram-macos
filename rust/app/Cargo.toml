@@ -154,3 +154,4 @@ telegram-plugin-composer = { path = "../plugin-composer" }
 
 telegram-mention-order = { path = "../mention-order" }
 portable-sound-queue = { path = "../portable-sound-queue" }
+telegram-input-context = { path = "../input-context" }

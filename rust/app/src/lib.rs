@@ -10,6 +10,7 @@ mod html_preview;
 mod image_wire;
 mod images;
 mod inflate;
+mod input_context;
 mod jpeg_writer;
 mod markdown_article;
 mod media_checks;
@@ -373,6 +374,8 @@ loom_bridge::border! {
     fill telegram_language_hypotheses = language_model::hypotheses;
     fill telegram_image_wire_decode_reply = image_wire::decode_reply;
     fill telegram_image_wire_take_reply_properties = image_wire::take_reply_properties;
+    fill telegram_input_context_query = input_context::query;
+    fill telegram_input_context_has_non_letter = input_context::has_non_letter;
 }
 
 loom_bridge::border! {

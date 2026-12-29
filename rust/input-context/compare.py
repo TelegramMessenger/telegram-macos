@@ -85,16 +85,21 @@ def build_swift():
     end = strings.index("    static var ZeroWidthJoiner")
     end = strings.index("\n}\n", end) + 3
     one_glyph = "public extension String { var isSingleEmoji: Bool { unicodeScalars.contains(where: \\.isEmoji) && unicodeScalars.count <= 2 } }\n"
-    (out / "Strings.swift").write_text("import Foundation\n" + one_glyph + strings[start:end])
-    (out / "main.swift").write_text(DRIVER)
+    swift_reference = "88ef27b30:packages/ChatCore/Sources/ChatMessageRules/"
+    for name in ("ChatInterfaceInputContext.swift", "TelegramCommandAutocomplete.swift"):
+        text = subprocess.check_output(["git", "show", swift_reference + name], cwd=crate).decode("utf-8")
+        (out / name).write_text(text, encoding="utf-8")
+    (out / "Strings.swift").write_text("import Foundation\n" + one_glyph + strings[start:end], encoding="utf-8")
+    (out / "main.swift").write_text(DRIVER, encoding="utf-8")
     flags = ["-O", "-wmo", "-package-name", "compare", "-module-cache-path", out / "modules", "-I", out]
     swiftc = os.environ.get("SWIFTC", "swiftc")
     modules = {"Strings": [out / "Strings.swift"],
-               "ChatMessageRules": [rules / "ChatInterfaceInputContext.swift", rules / "TelegramCommandAutocomplete.swift"]}
+               "ChatMessageRules": [out / "ChatInterfaceInputContext.swift", out / "TelegramCommandAutocomplete.swift"]}
     for name, sources in modules.items():
         subprocess.run([swiftc, *flags, "-parse-as-library", "-module-name", name, "-emit-module", "-emit-module-path", out / f"{name}.swiftmodule",
                         "-emit-object", "-o", out / f"{name}.o", *sources], check=True, cwd=out)
-    program = out / "swift-reference"
+    exe = ".exe" if os.name == "nt" else ""
+    program = out / ("swift-reference" + exe)
     subprocess.run([swiftc, *flags, out / "main.swift", *[out / f"{name}.o" for name in modules], "-o", program], check=True, cwd=out)
     return program
 
@@ -104,7 +109,8 @@ def build_rust():
     if args.time:
         del env["RUSTFLAGS"]
     subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "compare"], env=env, check=True)
-    return out / "target/release/examples/compare"
+    exe = ".exe" if os.name == "nt" else ""
+    return out / ("target/release/examples/compare" + exe)
 
 
 rng = random.Random(args.seed)

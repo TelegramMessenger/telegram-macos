@@ -619,4 +619,19 @@ typedef struct {
 TELEGRAM_RUST_RAW_FILL(telegram_image_wire_decode_reply);
 TELEGRAM_RUST_RAW_FILL(telegram_image_wire_take_reply_properties);
 
+typedef struct {
+    uint64_t range_start;
+    uint64_t range_end;
+    uint64_t query_start;
+    uint64_t query_end;
+    uint8_t kinds;
+    uint8_t has_result;
+    uint8_t has_query;
+    uint8_t needs_single_emoji;
+    uint8_t reserved[4];
+} TelegramInputContextResult;
+
+TELEGRAM_RUST_RAW_FILL(telegram_input_context_query);
+TELEGRAM_RUST_FILL(telegram_input_context_has_non_letter);
+
 #endif
