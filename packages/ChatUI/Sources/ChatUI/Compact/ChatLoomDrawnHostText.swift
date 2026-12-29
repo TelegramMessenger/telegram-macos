@@ -279,7 +279,7 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
         case let .avatar(peer):
             let value = peer._asPeer()
             let photo = value.smallProfileImage?.resource.id.stringRepresentation ?? ""
-            id = "\(imagePrefix)avatar:\(peer.id.toInt64()):\(photo):\(String(describing: EnginePeer(value).namePeerColor)):\(peer.displayLetters)"
+            id = "\(imagePrefix)avatar:\(peer.id.toInt64()):\(photo):\(String(describing: peer.namePeerColor)):\(peer.displayLetters)"
             source = .avatar(peer)
         case .reference, .rendered:
             return nil
@@ -358,7 +358,7 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
         case let .avatar(peer):
             guard let context else { return nil }
             let value = peer._asPeer()
-            let photo: PeerPhoto = .peer(value, value.smallProfileImage, EnginePeer(value).namePeerColor, peer.displayLetters, nil, nil)
+            let photo: PeerPhoto = .peer(value, value.smallProfileImage, peer.namePeerColor, peer.displayLetters, nil, nil)
             signal = peerAvatarImage(account: context.account, photo: photo, displayDimensions: size, scale: scale,
                                      font: .avatar(size.height / 3 + 3), genCap: true, synchronousLoad: false) |> map { $0.0 }
         case let .topic(resource):

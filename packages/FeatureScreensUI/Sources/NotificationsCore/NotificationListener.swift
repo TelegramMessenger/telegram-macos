@@ -189,7 +189,7 @@ public final class NotificationListener {
                     if notifications.isEmpty { return .complete() }
                     let photos = storyNotificationPhotos(notifications, screenLocked: isLocked) { sender in
                         let peer = sender._asPeer()
-                        return peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil), genCap: false) |> map { (peer.id, $0.0) } |> inTime(or: .single((peer.id, nil)))
+                        return peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, sender.namePeerColor, peerDisplayLetters(peer), nil, nil), genCap: false) |> map { (peer.id, $0.0) } |> inTime(or: .single((peer.id, nil)))
                     }
                     let paths = notificationSoundPaths(notifications.lazy.map(\.sound), screenLocked: isLocked,
                                                        deviceTone: inAppSettings.tone) { sound in getNotificationToneFile(account: account, sound: sound) }
