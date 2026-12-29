@@ -29,7 +29,17 @@ public struct DesktopShareEntry {
         StartupWMClass=telegram
 
         """
-        return PlatformShareEntry.write(to: folder + "/" + Self.name, for: executable, marker: marker, encoding: .utf8) {
+        return PlatformShareEntry.write(to: folder + "/" + Self.name, for: executable, marker: marker, encoding: .utf8,
+                                       identityVariants: { [$0, DesktopEntryText.path($0) ?? $0] },
+                                       isOwned: { data, identities in
+                                           let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+                                           let tryExec = lines.first { $0.hasPrefix("TryExec=") }.map { $0.dropFirst(8) }
+                                           let hasShareOption = lines.contains { line in
+                                               guard line.hasPrefix("Exec=") else { return false }
+                                               return line.dropFirst(5).split(whereSeparator: { $0 == " " || $0 == "\t" }).contains(Substring(PlatformShareEntry.option))
+                                           }
+                                           return hasShareOption && (tryExec.map { identities.contains(Data($0.utf8)) } ?? false)
+                                       }) {
             try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             return Data(entry.utf8)
         }
