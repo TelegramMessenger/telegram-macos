@@ -2238,7 +2238,7 @@ component OrderBadge(order) {
 }
 component CurrencySelector(selected) {
     ZStack(alignment: .topLeading) {
-        Rect().background(.background).cornerRadius(8, curve: "continuous")
+        Rect().background(.card).cornerRadius(8, curve: "continuous")
             .frame(width: 120, height: 26).hardEdges()
             .offset(x: selected == 0 ? 2 : 118, y: 2).animation(duration: 0.2, curve: "easeOut")
         HStack(spacing: 0) {
@@ -2247,7 +2247,7 @@ component CurrencySelector(selected) {
             SegmentBarItem(title: l10n("Edit.PostSuggestion.Currency.Ton"), selected: selected == 1, separator: false, width: 120, height: 30)
                 .onTap { emit("select", "currency", 1) }.id("ton")
         }
-    }.frame(width: 240, height: 30).cornerRadius(10)
+    }.frame(width: 240, height: 30).background(.surface).cornerRadius(10)
         .accessibility(l10n("VoiceOver.Common.Currency"), role: "tabGroup").id("currency")
 }
 component SecurityAlertText(key, bold = false) {
