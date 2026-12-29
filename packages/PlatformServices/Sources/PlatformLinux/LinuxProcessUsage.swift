@@ -27,7 +27,7 @@ public final class LinuxProcessUsage: PlatformProcessUsage {
         guard let text = text("/proc/self/stat"), let name = text.lastIndex(of: ")") else { return nil }
         let fields = text[text.index(after: name)...].split(whereSeparator: \.isWhitespace)
         guard fields.count > 12, let user = UInt64(fields[11]), let system = UInt64(fields[12]) else { return nil }
-        return (Double(user) + Double(system)) / Self.ticksPerSecond
+        return (Double(user) + Double(system)) / self.ticksPerSecond
     }
 
     public var memoryBytes: Int? {
