@@ -64,7 +64,9 @@ func durationOptions() = map(unique(map(premium.options, "months")), value => du
 func durationTitle(value) = value == 12 ? l10n("Giveaway.PaymentOptions.Year") : l10n("Giveaway.PaymentOptions.Months", value)
 func countryText() = count(countries) == 0 ? l10n("Giveaway.ReceiverType.Countries_ZeroValueHolder") : l10n("Giveaway.ReceiverType.Countries_other", count(countries))
 func canAddChannel() = count(channels) < setup.peerLimit
-func hasDraft() = setup.ready && (count(recipients) + count(countries) > 0 || count(channels) > 1 || endDate != setup.date || (additionalPrizes && trim(prize) != ""))
+func hasDraft() = setup.ready && (showWinners || receiver != "all" || mode == "stars" ||
+    (mode != "prepaid" && (quantity != 10 || months != 12)) ||
+    count(recipients) + count(countries) > 0 || count(channels) > 1 || endDate != setup.date || (additionalPrizes && trim(prize) != ""))
 func draft() = [
     "mode": mode, "quantity": prizeCount(), "months": months, "starId": selectedStars,
     "recipients": map(recipients, "id"), "channels": map(channels, "id"), "countries": map(countries, "id"),
