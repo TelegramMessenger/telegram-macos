@@ -288,3 +288,64 @@ extension TelegramEngine {
     }
     public func loomProfileView(peerId: PeerId) -> Signal<PeerView, NoError> { account.postbox.peerView(id: peerId) }
 }
+
+public typealias LoomOrderedLists = (media: [Int32: [RecentMediaItem]], reactions: [Int32: [RecentReactionItem]], gifts: [RecentStarGiftItem])
+public typealias LoomEmojiPack = (info: StickerPackCollectionInfo, first: StickerPackItem?, count: Int, items: [StickerPackItem])
+
+public func loomOrderedLists(_ views: [OrderedItemListView]) -> LoomOrderedLists {
+    var result: LoomOrderedLists = ([:], [:], [])
+    for list in views {
+        switch list.collectionId {
+        case Namespaces.OrderedItemList.CloudUniqueStarGifts: result.gifts = list.items.compactMap { $0.contents.get(RecentStarGiftItem.self) }
+        case Namespaces.OrderedItemList.CloudRecentReactions, Namespaces.OrderedItemList.CloudTopReactions, Namespaces.OrderedItemList.CloudDefaultTagReactions: result.reactions[list.collectionId] = list.items.compactMap { $0.contents.get(RecentReactionItem.self) }
+        default: result.media[list.collectionId] = list.items.compactMap { $0.contents.get(RecentMediaItem.self) }
+        }
+    }
+    return result
+}
+
+extension TelegramEngine {
+    public func loomReadStickerPackItems<T>(_ read: @escaping ((ItemCollectionId) -> [StickerPackItem]) -> T) -> Signal<T, NoError> {
+        account.postbox.transaction { transaction in read { transaction.getItemCollectionItems(collectionId: $0).compactMap { $0 as? StickerPackItem } } }
+    }
+    public func loomReadEmojiPackContents(_ id: ItemCollectionId, minimum: Int) -> Signal<[StickerPackItem], NoError> {
+        account.postbox.transaction { transaction in
+            let top = transaction.getOrderedItemListItem(collectionId: Namespaces.OrderedItemList.CloudFeaturedEmojiPacks, itemId: FeaturedStickerPackItemId(id.id).rawValue)?.contents.get(FeaturedStickerPackItem.self)?.topItems ?? []
+            return !top.isEmpty && top.count >= minimum ? top : transaction.getItemCollectionItems(collectionId: id).compactMap { $0 as? StickerPackItem }
+        }
+    }
+    public func loomReadInstalledEmoji(matching tokens: [String]) -> Signal<[StickerPackItem], NoError> {
+        account.postbox.transaction { $0.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: .any(tokens.map { ValueBoxKey($0) })).compactMap { $0 as? StickerPackItem } }
+    }
+    public func loomReadEmojiPacks(listIds: [Int32]) -> Signal<([LoomEmojiPack], LoomOrderedLists), NoError> {
+        let infos = PostboxViewKey.itemCollectionInfos(namespaces: [Namespaces.ItemCollection.CloudEmojiPacks])
+        let keys = listIds.map { PostboxViewKey.orderedItemList(id: $0) }
+        return account.postbox.combinedView(keys: [infos] + keys) |> map { view -> ([LoomEmojiPack], LoomOrderedLists) in
+            let entries = (view.views[infos] as? ItemCollectionInfosView)?.entriesByNamespace[Namespaces.ItemCollection.CloudEmojiPacks] ?? []
+            let packs = entries.compactMap { entry -> LoomEmojiPack? in
+                guard let info = entry.info as? StickerPackCollectionInfo else { return nil }
+                return (info, entry.firstItem as? StickerPackItem, Int(entry.count), [])
+            }
+            return (packs, loomOrderedLists(keys.compactMap { view.views[$0] as? OrderedItemListView }))
+        }
+    }
+    public func loomReadStickerPage(collectionIndex: Int32, collectionId: ItemCollectionId, around item: StickerPackItem, ids: Set<Int64>, count: Int) -> Signal<[Int64: TelegramMediaFile], NoError> {
+        let store = account.postbox, center = ItemCollectionViewEntryIndex(collectionIndex: collectionIndex, collectionId: collectionId, itemIndex: item.index)
+        return store.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [collectionId.namespace], aroundIndex: center, count: count + 2)
+            |> take(1) |> mapToSignal { view -> Signal<[Int64: TelegramMediaFile], NoError> in
+                var files: [Int64: TelegramMediaFile] = [:]
+                for entry in view.entries where entry.index.collectionId == collectionId {
+                    if let item = entry.item as? StickerPackItem, ids.contains(item.file.fileId.id) { files[item.file.fileId.id] = item.file._parse() }
+                }
+                if files.count == ids.count { return .single(files) }
+                return store.transaction { transaction in
+                    var result = files
+                    for case let item as StickerPackItem in transaction.getItemCollectionItems(collectionId: collectionId) {
+                        let id = item.file.fileId.id
+                        if ids.contains(id), result[id] == nil { result[id] = item.file._parse() }
+                    }
+                    return result
+                }
+            }
+    }
+}
