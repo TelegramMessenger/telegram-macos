@@ -1,7 +1,6 @@
 import Foundation
 import XCTest
 import InputDataUI
-import LoomCompiler
 import LoomCore
 import LoomTools
 @_spi(LoomDiagnostics) import LoomUI
