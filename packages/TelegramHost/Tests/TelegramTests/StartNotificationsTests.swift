@@ -3,7 +3,6 @@ import AppWiring
 import Foundation
 import LoomSignalBridge
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

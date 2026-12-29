@@ -61,8 +61,8 @@ class AccountPageTestCase: XCTestCase {
         view.runtime.perform(action: try XCTUnwrap(target?.style.onTap), on: target)
     }
 
-    func message(_ id: Int32, in chat: PeerId, thread: PeerId? = nil, _ text: String, at timestamp: Int32, flags: StoreMessageFlags = [], media: [Media] = []) -> StoreMessage {
-        StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread?.toInt64(), timestamp: timestamp, flags: flags, tags: [], globalTags: [],
+    func message(_ id: Int32, in chat: EnginePeer.Id, thread: EnginePeer.Id? = nil, _ text: String, at timestamp: Int32, flags: StoreMessageFlags = [], media: [Media] = []) -> StoreMessage {
+        StoreMessage(id: EngineMessage.Id(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread?.toInt64(), timestamp: timestamp, flags: flags, tags: [], globalTags: [],
                      localTags: [], forwardInfo: nil, authorId: thread ?? chat, text: text, attributes: [], media: media)
     }
 }
@@ -79,7 +79,7 @@ final class AccountPagesTests: AccountPageTestCase {
     }()
     private static var usual: PlatformServicing!, start: TelegramStart!, problem = "the chats are not open", shown: [ObjectIdentifier: Int] = [:]
 
-    private static func peerId(_ namespace: PeerId.Namespace, _ id: Int64) -> PeerId { PeerId(namespace: namespace, id: ._internalFromInt64Value(id)) }
+    private static func peerId(_ namespace: EnginePeer.Id.Namespace, _ id: Int64) -> EnginePeer.Id { EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(id)) }
 
     private var context: StartContext { get throws { try XCTUnwrap(StartContext.current, Self.problem) } }
 
@@ -128,7 +128,7 @@ final class AccountPagesTests: AccountPageTestCase {
 
     private func edit(_ change: @escaping (Transaction) -> Void) throws { finish(try context.account.postbox.transaction { change($0) }) }
 
-    private func hide(_ chats: [PeerId]) throws {
+    private func hide(_ chats: [EnginePeer.Id]) throws {
         let account = try context.account
         finish(HiddenChatsStorage.update(postbox: account.postbox, userId: account.peerId) { _ in HiddenChatsSettings(peerIds: chats) })
     }
@@ -159,7 +159,7 @@ final class AccountPagesTests: AccountPageTestCase {
         return try XCTUnwrap(page, "\(id): \(Self.problem)")
     }
 
-    private func text(_ id: PeerId) -> String { String(id.toInt64()) }
+    private func text(_ id: EnginePeer.Id) -> String { String(id.toInt64()) }
     private func value(_ name: String, in page: LoomScreenController) -> Value? { page.loomView?.runtime.value(of: name) }
     private func field(_ name: String, _ record: Value?) -> Value? {
         guard case let .record(fields)? = record else { return nil }
@@ -168,7 +168,7 @@ final class AccountPagesTests: AccountPageTestCase {
     private func texts(_ list: String, _ key: String, in page: LoomScreenController) -> [String] { (field(list, value("data", in: page))?.asList ?? []).map { field(key, $0)?.text ?? "" } }
 
     private func file(_ id: Int64, _ name: String) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: 4), previewRepresentations: [], videoThumbnails: [],
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: 4), previewRepresentations: [], videoThumbnails: [],
                           immediateThumbnailData: nil, mimeType: "text/plain", size: 4, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
@@ -212,7 +212,7 @@ final class AccountPagesTests: AccountPageTestCase {
 
     func testClearingTheCacheKeepsAFileThatWasNotSentYet() throws {
         let box = try context.account.postbox.mediaBox, cached = file(9_311, "Old.txt").resource, unsent = file(9_312, "New.txt"), song = file(9_313, "Song.mp3"), photo = LocalFileMediaResource(fileId: 9_314, size: 4)
-        let picture = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 1), representations: [.init(dimensions: .init(width: 1, height: 1), resource: photo, progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let picture = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 1), representations: [.init(dimensions: .init(width: 1, height: 1), resource: photo, progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         try edit { [self] in _ = $0.addMessages([message(903, in: Self.group, "", at: 1_700_000_003, flags: [.Failed], media: [unsent])], location: .UpperHistoryBlock) }
         try edit { $0.setLocalStoryState(state: CodableEntry(Stories.LocalState(items: [.init(target: .myStories, stableId: 1, timestamp: 0, media: picture, mediaAreas: [], text: "", entities: [], embeddedStickers: [], pin: false, privacy: .init(base: .everyone, additionallyIncludePeers: []), isForwardingDisabled: false, period: 86_400, randomId: 1, forwardInfo: nil, folders: [], music: song, uploadInfo: nil)]))) }
         for native in [[:], ["peerId": Self.group]] as [[String: Any]] {
@@ -530,7 +530,7 @@ final class AccountPagesTests: AccountPageTestCase {
     }
     func testAChatRemovedWhileAWindowOfOneColumnShowsAChatOffersUndoInIt() throws {
         let context = try context, window = Self.start.window, removals = PendingChatRemovals.get(context), provider = LoomToast.presentProvider
-        var notices: [ToastRequest] = [], closed = 0, hidden: Set<PeerId> = []
+        var notices: [ToastRequest] = [], closed = 0, hidden: Set<EnginePeer.Id> = []
         let watch = removals.hiddenPeerIds.start(next: { hidden = $0 })
         LoomToast.presentProvider = { request, _ in notices.append(request); return { closed += 1 } }
         defer { watch.dispose(); removals.undo(); LoomToast.presentProvider = provider; context.bindings.rootNavigation().close(animated: false); window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
@@ -573,7 +573,7 @@ final class AccountPagesTests: AccountPageTestCase {
         let context = try context, pages = context.bindings.rootNavigation(), me = context.account.peerId
         var source: Message?
         try edit { source = $0.getTopPeerMessageId(peerId: Self.alice, namespace: Namespaces.Message.Cloud).flatMap($0.getMessage) }
-        func messages(in peerId: PeerId, _ namespace: MessageId.Namespace = Namespaces.Message.Local) throws -> [Message] {
+        func messages(in peerId: EnginePeer.Id, _ namespace: EngineMessage.Id.Namespace = Namespaces.Message.Local) throws -> [Message] {
             var list: [Message] = []
             try edit { $0.withAllMessages(peerId: peerId, namespace: namespace) { list.append($0); return true } }
             return list
@@ -620,16 +620,16 @@ final class AccountPagesTests: AccountPageTestCase {
         let writableChannel = Self.peerId(Namespaces.Peer.CloudChannel, 7_770_201), supergroup = Self.peerId(Namespaces.Peer.CloudChannel, 7_770_202)
         var polls: [Message] = []
         try edit { tx in
-            let makeChannel: (PeerId, TelegramChannelInfo) -> TelegramChannel = { TelegramChannel(id: $0, accessHash: .personal($0.toInt64()), title: "Lab", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: $1, flags: [.isCreator], restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: [.canPostMessages]), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil) }
+            let makeChannel: (EnginePeer.Id, TelegramChannelInfo) -> TelegramChannel = { TelegramChannel(id: $0, accessHash: .personal($0.toInt64()), title: "Lab", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: $1, flags: [.isCreator], restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: [.canPostMessages]), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil) }
             tx.updatePeersInternal([makeChannel(writableChannel, .broadcast(.init(flags: []))), makeChannel(supergroup, .group(.init(flags: [])))]) { $1 }
             tx.updatePeerCachedData(peerIds: [Self.bob]) { _, _ in CachedUserData().withUpdatedSendPaidMessageStars(StarsAmount(value: 100, nanos: 0)) }
             let stored: [(Int32, TelegramMediaPollPublicity)] = [(921, .public), (922, .anonymous)]
-            _ = tx.addMessages(stored.map { self.message($0.0, in: Self.group, "", at: 1_700_000_000 + $0.0, media: [TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: Int64($0.0)), publicity: $0.1, kind: .poll(multipleAnswers: false), text: "Vote", textEntities: [], options: [], correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)]) }, location: .UpperHistoryBlock)
-            polls = stored.compactMap { tx.getMessage(MessageId(peerId: Self.group, namespace: Namespaces.Message.Cloud, id: $0.0)) }
+            _ = tx.addMessages(stored.map { self.message($0.0, in: Self.group, "", at: 1_700_000_000 + $0.0, media: [TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: Int64($0.0)), publicity: $0.1, kind: .poll(multipleAnswers: false), text: "Vote", textEntities: [], options: [], correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)]) }, location: .UpperHistoryBlock)
+            polls = stored.compactMap { tx.getMessage(EngineMessage.Id(peerId: Self.group, namespace: Namespaces.Message.Cloud, id: $0.0)) }
         }
         defer { try? edit { $0.updatePeerCachedData(peerIds: [Self.bob]) { _, _ in CachedUserData() } } }
         let publicPoll = try XCTUnwrap(polls.first), anonymousPoll = try XCTUnwrap(polls.dropFirst().first), backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
-        for (poll, targets, mode, schedule, expected) in [(publicPoll, [writableChannel, me], "send", 0, "error"), (publicPoll, [writableChannel, Self.bob], "send", 0, "error"), (publicPoll, [writableChannel], "silent", 0, "error"), (publicPoll, [writableChannel], "schedule", 1_900_000_000, "error"), (publicPoll, [supergroup, me], "send", 0, "done"), (anonymousPoll, [writableChannel], "schedule", 1_900_000_000, "done")] as [(Message, [PeerId], String, Int, String)] {
+        for (poll, targets, mode, schedule, expected) in [(publicPoll, [writableChannel, me], "send", 0, "error"), (publicPoll, [writableChannel, Self.bob], "send", 0, "error"), (publicPoll, [writableChannel], "silent", 0, "error"), (publicPoll, [writableChannel], "schedule", 1_900_000_000, "error"), (publicPoll, [supergroup, me], "send", 0, "done"), (anonymousPoll, [writableChannel], "schedule", 1_900_000_000, "done")] as [(Message, [EnginePeer.Id], String, Int, String)] {
             let before = try targets.map { try [messages(in: $0).count, messages(in: $0, Namespaces.Message.ScheduledLocal).count] }
             var status: String?, steps: [Bool] = []
             let host = ShareHost(share: ForwardMessagesObject(context, messages: [poll], chosen: { steps.append($0) }), presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)

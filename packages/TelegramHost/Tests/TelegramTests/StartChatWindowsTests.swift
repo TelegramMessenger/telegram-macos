@@ -38,7 +38,7 @@ class ShownWindows: LoomWindowPresenter {
 }
 
 final class StartChatWindowsTests: XCTestCase {
-    private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
+    private static let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
     private static var started: (TelegramStart, Logger)?
 
     func testAChatOpensInAWindowOfItsOwnWhereTheHostShowsMoreThanOne() throws {
@@ -64,8 +64,8 @@ final class StartChatWindowsTests: XCTestCase {
         XCTAssertTrue(StartContext.current === main)
         XCTAssertTrue(wait { presenter.shown.map(ObjectIdentifier.init) == [ObjectIdentifier(window)] && window.title.contains(" @ ") && !window.title.hasPrefix(appName) }, window.title)
         XCTAssertEqual(ChatController<StartContext>.binding(own.bindings.rootNavigation().controller)?.chatLocation.peerId, Self.friend)
-        let pages = own.bindings.rootNavigation(), message = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), whole = ChatLocation.peer(Self.friend), topic = ChatLocation.makeSaved(Self.friend, threadId: 1), inTopic = ChatMode.thread(mode: .topic(origin: message))
-        for (location, mode, target, depth) in [(whole, ChatMode.history, MessageId?.none, 1), (whole, .history, message, 1), (topic, inTopic, nil, 2), (topic, inTopic, nil, 2), (whole, .scheduled, nil, 3)] {
+        let pages = own.bindings.rootNavigation(), message = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), whole = ChatLocation.peer(Self.friend), topic = ChatLocation.makeSaved(Self.friend, threadId: 1), inTopic = ChatMode.thread(mode: .topic(origin: message))
+        for (location, mode, target, depth) in [(whole, ChatMode.history, EngineMessage.Id?.none, 1), (whole, .history, message, 1), (topic, inTopic, nil, 2), (topic, inTopic, nil, 2), (whole, .scheduled, nil, 3)] {
             var opened: LoomScreenHost?
             main.openChat(location, mode: mode, focus: .init(messageId: target)) { opened = $0 }
             XCTAssertTrue(wait { opened === pages.controller } && pages.stack.count == depth, "\(location) \(mode): \(pages.stack.count)")

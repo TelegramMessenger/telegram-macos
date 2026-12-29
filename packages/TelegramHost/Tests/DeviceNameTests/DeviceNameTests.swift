@@ -1,6 +1,5 @@
 import ApiCredentials
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
