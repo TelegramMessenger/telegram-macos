@@ -9,9 +9,9 @@ test "each network category uses the particle of its storage category" {
     expect(pieItem(["id": "photos", "count": 1, "size": "1 B"], 1).particle == "icon.storageUsage.particle.photos")
 }
 
-test "the start of the statistics follows the clock and the region of the system" {
-    set(chartParticles: false, data: ["ready": true, "since": 1766000000, "items": [["id": "messages", "incoming": 1000, "outgoing": 0]]])
-    expect(element("since").text == "Network usage since " + formatDate(1766000000, "yMMMEdjm"))
+test "the start of the statistics is written in the language of the app with the clock of the system" {
+    set(chartParticles: false, data: ["ready": true, "since": 1763380800, "items": [["id": "messages", "incoming": 1000, "outgoing": 0]]])
+    expect(element("since").text == "Network usage since Mon, Nov 17, 2025 at " + formatDate(1763380800, "time"))
 }
 
 test "Reset Statistics is offered only when there is something to reset" {

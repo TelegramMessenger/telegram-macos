@@ -56,7 +56,15 @@ func relativeTimestampIn(timestamp, now, locale, zone) {
         : formatDate(timestamp, "dateTimeSeconds", locale, zone)
 }
 
-func relativeTimestamp(timestamp, now) = relativeTimestampIn(timestamp, now, nil, nil)
+func preciseDate(timestamp) {
+    let p = dateParts(timestamp)
+    return l10n("Time.PreciseDate_m" + str(p.month), str(p.day), str(p.year), formatDate(timestamp, "jms"))
+}
+
+func relativeTimestamp(timestamp, now) {
+    let p = dateParts(timestamp)
+    return sameDay(p, dateParts(now)) ? l10n("Time.TodayAt", shortTime(p.hour, p.minute)) : preciseDate(timestamp)
+}
 
 func dateWithoutYearParts(p, locale) = l10n("Time.PreciseMediumDate_m" + str(p.month), str(p.day), shortTime(p.hour, p.minute, locale))
 
