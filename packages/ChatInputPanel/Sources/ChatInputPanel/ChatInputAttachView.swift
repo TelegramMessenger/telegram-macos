@@ -108,10 +108,7 @@ enum ChatInputAttachMenu {
 
         func guarded(_ kind: ChatAttachmentPicker, _ action: @escaping () -> Void) -> () -> Void {
             {
-                if let text = chatInteraction.presentation.attachRestrictionText(kind) {
-                    LoomAppUI.toast(text, for: context.window)
-                    return
-                }
+                guard chatInteraction.checkAttachmentPermission(kind, in: context.window) else { return }
                 action()
             }
         }

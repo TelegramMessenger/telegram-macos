@@ -762,6 +762,13 @@ public final class ChatInteraction {
     public var showRestrictionToast:(String)->Void = { _ in }
     public var removeToaster:()->Void = {}
     public var clearReactions:()->Void = {}
+    public func checkAttachmentPermission(_ kind: ChatAttachmentPicker, in window: PlatformWindow, journey: AnalyticsMediaJourney? = nil) -> Bool {
+        if presentation.canAttach(kind) { return true }
+        journey?.fail(.permission)
+        if let text = presentation.attachRestrictionText(kind) { LoomAppUI.toast(text, for: window) }
+        return false
+    }
+
     public var attachFiles:(ChatAttachmentPicker)->Void = { _ in }
     public var attachPicture:()->Void = {}
     public var updateEditingMessageMedia:([String]?, Bool) -> Void = { _, _ in}
@@ -1386,12 +1393,17 @@ public final class ChatInteraction {
             let callbackTargetMessageId = keyboardMessage.callbackTargetMessageId
             return ReplyMarkupInteractions(proccess: { [weak self] (button, progress) in
                 guard let strongSelf = self, !flags.contains(.inline) || strongSelf.allowMessageButtonAction(keyboardMessage) else { return }
-                let closeOneTimeKeyboard = { [weak strongSelf] in if flags.contains(.once) { strongSelf?.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})}) } }
+                let closeOneTimeKeyboard = { [weak strongSelf] in
+                    guard flags.contains(.once) else { return }
+                    strongSelf?.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
+                }
                 let send = { [weak strongSelf] (text: String, media: AnyMediaReference?) in
                     guard let strongSelf else { return }
                     let replyId = strongSelf.presentation.interfaceState.messageActionsState.processedSetupReplyMessageId
                     let attributes: [EngineMessage.Attribute] = strongSelf.presentation.sendPaidMessageStars.map { [PaidStarsMessageAttribute(stars: $0, postponeSending: false)] } ?? []
-                    _ = (Sender.enqueue(messages: [EnqueueMessage.message(text: text, attributes: attributes, inlineStickers: [:], mediaReference: media, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: strongSelf.context, peerId: strongSelf.peerId) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in strongSelf?.scrollToLatest(true) })
+                    _ = (Sender.enqueue(messages: [EnqueueMessage.message(text: text, attributes: attributes, inlineStickers: [:], mediaReference: media, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: strongSelf.context, peerId: strongSelf.peerId) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in
+                        strongSelf?.scrollToLatest(true)
+                    })
                 }
                 switch button.action {
                 case let .url(url):
@@ -1406,7 +1418,11 @@ public final class ChatInteraction {
                     })
                     return
                 case .requestMap:
-                    if let text = strongSelf.presentation.attachRestrictionText(.location) { LoomAppUI.toast(text, for: context.window) } else { strongSelf.showLocationPicker { send("", .standalone(media: $0)); closeOneTimeKeyboard() } }
+                    guard strongSelf.checkAttachmentPermission(.location, in: context.window) else { return }
+                    strongSelf.showLocationPicker(select: { map in
+                        send("", .standalone(media: map))
+                        closeOneTimeKeyboard()
+                    })
                     return
                 case .openWebApp:
                     strongSelf.requestMessageActionCallback(callbackTargetMessageId, true, nil)
