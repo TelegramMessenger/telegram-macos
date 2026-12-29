@@ -319,7 +319,10 @@ class Program:
             environment = {"SWIFT_BACKTRACE": "enable=no"} | {name: str(folder) for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")}
             if any(page["id"] == "poll.results" for page in pages):
                 environment["TG_OFFLINE_SEED_MESSAGES"] = "1"
-            process = subprocess.Popen([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=os.environ | environment, encoding="utf-8", errors="replace")
+            try:
+                process = subprocess.Popen([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=os.environ | environment, encoding="utf-8", errors="replace")
+            except OSError as error:
+                sys.exit(f"The program didn't start: {error}. Pass --program with the path printed by build.py.")
             try:
                 with output_lines(process.stderr) as lines:
                     opened = self.follow(process, lines, pages)
