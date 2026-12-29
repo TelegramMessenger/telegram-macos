@@ -290,7 +290,7 @@ class ReplayTests(unittest.TestCase):
                     glitches.analyze(folder, trace)
             self.assertEqual(evidence(), saved)
 
-    def test_turn_boundary(self):
+    def test_turn_and_independent_gesture_boundaries(self):
         import json
 
         def replay(frames, names=("turn-up", "turn-down")):
@@ -326,6 +326,20 @@ class ReplayTests(unittest.TestCase):
         hit, = replay(frames)
         self.assertEqual((hit["gesture"], hit["fault"]), ("turn-down", "blank history"))
 
+        frames = [sample(j) for j in range(6)]
+        frames[2].rows[2].y += 17
+        frames[2].time += 0.05
+        for frame in frames[3:]:
+            frame.time += 2
+        hits = replay(frames, ("drag", "fling-up"))
+        self.assertCountEqual([hit["fault"] for hit in hits], ["row jump", "late frame"])
+        for hit in hits:
+            self.assertEqual((hit["gesture"], hit["id"], hit["time"]), ("drag", 2, round(frames[2].time, 4)))
+            self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
+        frames[2].paced = False
+        frames[2].rows[2].y -= 17
+        frames[2].rows[2].patch = bytes([195, 18, 227, 212] * 16)
+        self.assertEqual(replay(frames, ("drag", "fling-up")), [])
         for blank in ((2,), (2, 3, 4, 5), (3,)):
             with self.subTest(blank=blank):
                 frames = [sample(j) for j in range(6)]
