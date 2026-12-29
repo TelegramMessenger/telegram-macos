@@ -11,7 +11,6 @@ meta typeFocus = "url"
 import app
 import ui
 
-state labeledFields = accountInfoLayout == 1
 state text = ""
 state url = ""
 state defaultURL = nil
@@ -19,6 +18,7 @@ state decodedDefaultURL = nil
 state givenURL = ""
 state hosts = []
 
+func labeledFields() = accountInfoLayout == 1
 func detectLink(candidate) {
     let detected = app.urlDetect(candidate)
     let normalized = detected == nil ? app.urlNormalize(candidate) : candidate
@@ -89,8 +89,8 @@ on primary() {
 }
 
 FormPage(sections: [
-    ["header": labeledFields ? nil : l10n("InputFormatter.Text.Header"), "rows": [
+    ["header": labeledFields() ? nil : l10n("InputFormatter.Text.Header"), "rows": [
         ["kind": "input", "id": "text", "value": $text, "placeholder": l10n("InputFormatter.Text.Placeholder"), "limit": 10000, "counter": true, "multiline": true]]],
-    ["header": labeledFields ? nil : l10n("InputFormatter.URL.Header"), "rows": [
+    ["header": labeledFields() ? nil : l10n("InputFormatter.URL.Header"), "rows": [
         ["kind": "input", "id": "url", "value": $url, "placeholder": l10n("InputFormatter.URL.Placeholder"), "limit": 10000, "counter": true]]]
 ])
