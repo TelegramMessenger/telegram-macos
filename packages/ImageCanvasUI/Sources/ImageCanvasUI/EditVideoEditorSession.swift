@@ -91,8 +91,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             playbackSync = VideoTrimPlaybackSync(player: player.underlyingPlayer, timeline: timeline, time: { [weak self] in
                 self?.currentTime ?? 0
             }, isActive: { [weak self] in
-                guard let self else { return false }
-                return self.presentationActive && !self.isClosing && !self.isSeeking
+                self.map { $0.isActive && !$0.isSeeking } ?? false
             })
             endObserver = player.observeDidPlayToEnd { [weak self] in self?.handlePlaybackEnd() }
         }
@@ -104,6 +103,8 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         endObserver?.cancel()
         detach()
     }
+
+    private var isActive: Bool { presentationActive && !isClosing }
 
     private var isGif: Bool {
         return data.isMuted && hasAudio
@@ -173,7 +174,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     func play() {
-        guard presentationActive, !isClosing, duration.isFinite, duration > 0 else {
+        guard isActive, duration.isFinite, duration > 0 else {
             return
         }
         let current = currentTime
@@ -208,7 +209,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     private func handlePlaybackEnd() {
-        guard presentationActive, !isClosing else { return }
+        guard isActive else { return }
         if isGif {
             seekExact(data.trimStart)
             player?.play()
@@ -278,7 +279,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     private func updateThumbnailsIfNeeded() {
-        guard presentationActive, !isClosing, duration.isFinite, duration > 0 else { return }
+        guard isActive, duration.isFinite, duration > 0 else { return }
         let path = data.originalUrl.path
         timeline.requestThumbnails(displaySize: displaySize, scale: System.backingScale) { size, count in
             videoFileScrubberThumbs(path: path, size: size, count: count)
@@ -287,18 +288,14 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     func finish() {
-        guard !isClosing else {
-            return
-        }
-        isClosing = true
-        pauseSyncingTimeline()
+        guard beginClosing() else { return }
         if !data.hasChanges(duration: duration) {
             completion(data.originalUrl, nil)
             return
         }
         let spec = self.spec(includeQuality: true)
         let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_video_\(Int64.random(in: 0 ... Int64.max)).mp4")
-        let info = PendingVideoRenderInfo(duration: data.trimEnd - data.trimStart, dimensions: EditVideoExport.outputDimensions(spec, display: displaySize), hasAudio: EditVideoExport.trimmedComposition(spec)?.hasAudio == true, frame: {
+        let info = PendingVideoRenderInfo(duration: data.trimEnd - data.trimStart, dimensions: EditVideoExport.outputDimensions(spec, display: displaySize), hasAudio: EditVideoExport.trimmedComposition(spec)?.hasAudio == true, source: spec.url.path, frame: {
             return EditVideoExport.frame(spec, maxSide: 800).flatMap { Platform.current.jpegData($0, quality: 0.6) }
         })
         let useStreamingWriter = context?.appConfiguration.data?["macos_killswitch_disable_chat_streaming_video_writer"] == nil
@@ -307,12 +304,14 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     func cancelled() {
-        guard !isClosing else {
-            return
-        }
+        if beginClosing() { onCancelled?() }
+    }
+
+    private func beginClosing() -> Bool {
+        guard !isClosing else { return false }
         isClosing = true
         pauseSyncingTimeline()
-        onCancelled?()
+        return true
     }
 
     func makeSurface() -> EditVideoEditorSurfaceView {
@@ -339,7 +338,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             self.pause()
         }
         timeline.onTrim = { [weak self] start, end, isEnd in
-            guard let self = self, self.presentationActive, !self.isClosing else {
+            guard let self = self, self.isActive else {
                 return
             }
             self.data.trimStart = start
@@ -347,7 +346,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             self.seekExact(isEnd ? end : start)
         }
         timeline.onEndTrimming = { [weak self] in
-            guard let self = self, self.presentationActive, !self.isClosing else {
+            guard let self = self, self.isActive else {
                 return
             }
             self.applyRange()
@@ -362,7 +361,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             }
         }
         timeline.onBeginSeeking = { [weak self] in
-            guard let self = self, self.presentationActive, !self.isClosing else {
+            guard let self = self, self.isActive else {
                 return
             }
             if !self.isSeeking {
@@ -372,13 +371,13 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             }
         }
         timeline.onSeek = { [weak self] position in
-            guard let self = self, self.presentationActive, !self.isClosing else {
+            guard let self = self, self.isActive else {
                 return
             }
             self.seekExact(position)
         }
         timeline.onEndSeeking = { [weak self] in
-            guard let self = self, self.presentationActive, !self.isClosing else {
+            guard let self = self, self.isActive else {
                 return
             }
             self.isSeeking = false

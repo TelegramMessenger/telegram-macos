@@ -3,12 +3,14 @@ import SwiftSignalKit
 import TelegramMediaResources
 
 public final class PendingVideoRenderInfo {
+    public let source: String?
     public let duration: Double
     public let dimensions: CGSize
     public let hasAudio: Bool
     private let state: Atomic<(frame: Data?, make: (() -> Data?)?)>
 
-    public init(duration: Double, dimensions: CGSize, hasAudio: Bool, frame: @escaping () -> Data?) {
+    public init(duration: Double, dimensions: CGSize, hasAudio: Bool, source: String? = nil, frame: @escaping () -> Data?) {
+        self.source = source
         self.duration = duration
         self.dimensions = dimensions
         self.hasAudio = hasAudio

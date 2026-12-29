@@ -93,10 +93,6 @@ func transferAttributeRows(gift unique: StarGift.UniqueGift, includeValue: Bool)
 public struct GiftPinnedInfo: Equatable {
     public var pinnedInfo: Bool
     public var reference: StarGiftReference
-    public init(pinnedInfo: Bool, reference: StarGiftReference) {
-        self.pinnedInfo = pinnedInfo
-        self.reference = reference
-    }
 }
 
 func giftAuthorMenuItems(title: String, username: String?, about: EnginePeerCachedInfoItem<String?>, avatar: ContextMenuItem?, open: @escaping () -> Void) -> [ContextMenuItem] {

@@ -35,6 +35,11 @@ final class SendWindowWiringTests: WiringTestCase {
         return modal
     }
 
+    private func makeGif(_ id: Int64) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [],
+                          videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 5_000, attributes: [.Animated], alternativeRepresentations: [])
+    }
+
     func testTheSendWindowOpensForAChatAndHasItsEmoji() throws {
         let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
         XCTAssertNotNil(LoomScreens.modal("media.preview_sender", context: context, native: ["interaction": chat]))
@@ -61,38 +66,47 @@ final class SendWindowWiringTests: WiringTestCase {
         XCTAssertEqual(chat.presentation.effectiveInput.inputText, "caption typed")
     }
 
+    func testAClosedSendWindowKeepsOnlyThePastedPictureThatWasSent() throws {
+        let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+        let pasted = (4 ... 6).map { URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_400000000\($0).png") }
+        defer { pasted.forEach { try? FileManager.default.removeItem(at: $0) } }
+        for picture in pasted { try Data([1]).write(to: picture) }
+        try open(chat, ["urls": [pasted[0]]]).screen.loomView?.handle("send", [false, "", .null, "enter"])
+        waitUntil("the first picture is sent as a file") { sentMedia == 1 }
+        let loading = try open(chat, ["appFile": makeGif(1)])
+        XCTAssertTrue(AttachmentComposer.add([pasted[1]], toWindowOf: chat))
+        (loading.screen.host() as AttachmentComposer?)?.close()
+        try XCTUnwrap(AttachmentComposer(LoomScreenArguments(account: context, native: ["interaction": chat, "urls": [pasted[2]]]))).close()
+        waitUntil("the two others are gone") { pasted.map { FileManager.default.fileExists(atPath: $0.path) } == [true, false, false] }
+    }
+
     func testAGifFromThePanelKeepsItsBytesBesideAnotherFile() throws {
         let context = try start(), box = context.account.postbox.mediaBox, film = Data((0 ..< 5_000).map { UInt8(truncatingIfNeeded: $0) })
-        let note = try folder().appendingPathComponent("note.txt"), files = FileManager.default
+        let note = try folder().appendingPathComponent("note.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000003.png"), files = FileManager.default
         try Data([1]).write(to: note)
         box.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
-        AppData.install(libraries, backend: AppData.backend { nil })
         for isProtected in [true, false] {
+            try Data([2]).write(to: pasted)
             box.encryptWrites = isProtected
-            let id = Int64.random(in: 1 ... .max), resource = LocalFileMediaResource(fileId: id)
+            let id = Int64.random(in: 1 ... .max), gif = makeGif(id), resource = gif.resource
             box.storeResourceData(resource.id, data: film, synchronous: true)
             XCTAssertEqual(MediaBoxContent.isProtected(path: try XCTUnwrap(box.completedResourcePath(resource))), isProtected)
-            let gif = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [],
-                                        videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 5_000, attributes: [.Animated], alternativeRepresentations: [])
             let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
-            let modal = try XCTUnwrap(LoomScreens.modal("media.preview_sender", context: context, native: ["interaction": chat, "appFile": gif]))
-            modal.screen.libraries = modal.screen.libraries.map(libraries.merged)
-            modal.screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 400, height: 500))
+            let modal = try open(chat, ["appFile": gif])
             let view = try XCTUnwrap(modal.screen.loomView)
             waitUntil("the window takes more files") { view.handle("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
-            view.handle("dropped", [.list([.string(note.path)])])
+            view.handle("dropped", [.list([.string(note.path), .string(pasted.path)])])
             let copies = { try files.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { $0.hasPrefix("tg_preview_\(id)_") } }
             waitUntil("the GIF is copied") { (try? copies().count) == 1 }
             XCTAssertEqual(try copies().map { files.contents(atPath: NSTemporaryDirectory() + $0) }, [film])
             (modal.screen.host() as AttachmentComposer?)?.close()
-            XCTAssertEqual(try copies(), [])
+            waitUntil("the copy and the pasted picture are gone") { (try? copies()) == [] && !files.fileExists(atPath: pasted.path) }
+            XCTAssertEqual(try Data(contentsOf: note), Data([1]))
         }
     }
 
     func testAGifLeavesTheSendWindowWithItsEffect() throws {
-        let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
-        let gif = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [],
-                                    videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 5_000, attributes: [.Animated], alternativeRepresentations: [])
+        let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), gif = makeGif(1)
         let effect = AvailableMessageEffects.MessageEffect(id: 7, isPremium: false, emoticon: "", staticIcon: nil, effectSticker: .init(gif), effectAnimation: nil)
         var sent: Int64?
         chat.sendAppFileWithContext = { _, _, _, _, _, _, _, effect, _ in sent = effect?.id }
@@ -124,6 +138,7 @@ final class SendWindowWiringTests: WiringTestCase {
         XCTAssertEqual(count(), .int(2))
         XCTAssertEqual(refused, 11)
         XCTAssertTrue(AttachmentComposer.add([large], toWindowOf: chat))
+        XCTAssertEqual([nil, modal].map { AttachmentComposer.hasPreviewSenderModal(above: $0) }, [true, false])
         waitUntil("files of an earlier paste join the window") { count() == .int(3) }
     }
 
