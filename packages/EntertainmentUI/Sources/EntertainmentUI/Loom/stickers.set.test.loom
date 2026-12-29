@@ -292,3 +292,36 @@ test "a refused rename keeps the pack title and shows an error" {
     handle("renamedPack", args: ["New Name"])
     expect(packTitle(packs[0]) == "New Name" && state("header") == "New Name")
 }
+
+test "a menu for a sticker that disappeared cannot offer to delete the remaining set" {
+    set(packs: [["id": "7", "kind": "stickers", "own": true, "installed": true, "files": [["id": "1"], ["id": "2"]]]])
+    handle("stickerMenu", args: [packs[0], packs[0].files[0]])
+    expectCall("ui.menu", count: 1)
+    set(packs: [[...packs[0], "files": [["id": "2"]]]])
+    handle("stickerAction", args: ["delete"])
+    expectCall("ui.confirm", count: 0)
+    expectCall("stickers.deleteFile", count: 0)
+}
+
+test "confirming removal of the last sticker spares a set that gained a sticker" {
+    set(packs: [["id": "7", "kind": "stickers", "own": true, "installed": true, "files": [["id": "1"]]]])
+    handle("stickerMenu", args: [packs[0], packs[0].files[0]])
+    handle("stickerAction", args: ["delete"])
+    expectCall("ui.confirm", count: 1)
+    set(packs: [[...packs[0], "files": [["id": "1"], ["id": "2"]]]])
+    handle("deletePackConfirmed")
+    expectCall("stickers.deletePack", count: 0)
+    expect(!deleting)
+    handle("packAction", args: ["delete"])
+    handle("deletePackConfirmed")
+    expectCall("stickers.deletePack", args: ["deletedPack", "7"])
+}
+
+test "confirming removal of the last sticker spares its replacement" {
+    set(packs: [["id": "7", "kind": "stickers", "own": true, "installed": true, "files": [["id": "1"]]]])
+    handle("stickerMenu", args: [packs[0], packs[0].files[0]])
+    handle("stickerAction", args: ["delete"])
+    set(packs: [[...packs[0], "files": [["id": "2"]]]])
+    handle("deletePackConfirmed")
+    expectCall("stickers.deletePack", count: 0)
+}

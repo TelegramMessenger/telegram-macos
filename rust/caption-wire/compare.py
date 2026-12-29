@@ -246,6 +246,8 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--record", type=Path, help="write cases with Swift's answers to this file")
     args = parser.parse_args()
+    if args.cases <= 0:
+        parser.error("--cases must be positive")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     crate = Path(__file__).resolve().parent

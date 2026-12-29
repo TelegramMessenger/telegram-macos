@@ -654,6 +654,37 @@ typedef struct { double x, v; } TelegramMorphSpringState;
 
 TELEGRAM_RUST_RAW_FILL(telegram_morph_plan);
 
+typedef struct { double duration, start, end, cover; } TelegramAvatarTrim;
+typedef struct { int64_t start, end, thumbnail; double key_frame; } TelegramAvatarRange;
+typedef struct { double width, height, m11, m12, m21, m22, tx, ty; } TelegramAvatarGeometry;
+typedef struct { TelegramAvatarGeometry video; double x, y, width, height, view_width, view_height; } TelegramAvatarCrop;
+typedef struct { int64_t start, end, fps; } TelegramAvatarFrames;
+typedef struct { int64_t source, ticks, timescale; double progress; } TelegramAvatarFrame;
+
+TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_range);
+TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_geometry);
+TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_crop);
+TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_frame);
+
+typedef struct {
+    uint64_t maximum_requests, maximum_bytes, maximum_failed_starts, maximum_losses_per_minute;
+    uint64_t user_requests_ahead_of_background, refuses_paused_requests;
+    double request_lifetime, startup_time, cancellation_grace, relaunch_delay, maximum_relaunch_delay, failed_start_delay, idle_time;
+    uint64_t concurrency, waiting, maximum_message_bytes;
+} TelegramIsolatedLimits;
+typedef struct {
+    uint64_t step, id, generation;
+    double now, timeout, time_limit;
+    uint64_t bytes, maximum_reply_bytes, operation, detail, kind, lane, flags;
+} TelegramIsolatedCall;
+typedef struct { uint64_t result, generation, requests, bytes; double wake; uint64_t flags, effects; } TelegramIsolatedState;
+typedef struct { uint64_t kind, id, generation, request, operation, detail, code; } TelegramIsolatedEffect;
+
+TELEGRAM_RUST_RAW_ANSWER(telegram_isolated_session_open);
+TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_step);
+TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_admit);
+TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_effects);
+
 typedef struct {
     uint32_t a;
     uint32_t b;

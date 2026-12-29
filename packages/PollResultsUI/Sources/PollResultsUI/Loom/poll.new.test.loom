@@ -148,6 +148,15 @@ test "pre-send rewrite state machine handles replacement, second tap cancel and 
     expectCall("messages.sendPoll", count: 2)
 }
 
+test "An expired closing date needs another choice" {
+    handle("fieldInput", args: ["question", "Color?", []])
+    handle("fieldInput", args: ["opt_1", "Blue", []])
+    set(limitDuration: true, deadlineDate: -1)
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 0)
+    expectCall("ui.pickDate", count: 1)
+}
+
 test "switching duration off keeps the timer and hidden results out of the send" {
     scenario("tall")
     handle("fieldInput", args: ["question", "When?", []])
@@ -485,6 +494,19 @@ test "a quiz with only an explanation counts as unsaved" {
 test "a poll with only an attachment counts as unsaved" {
     set(attachments: ["description": ["isFile": false, "image": "media:photo"]])
     expect(hasDraft())
+}
+
+test "a look at the quiz keeps several answers and answers of others" {
+    handle("toggleMultiple")
+    handle("toggleAllowAddingOptions")
+    handle("toggleQuiz")
+    expect(pollDraft().mode == "quiz" && !allowAddingOptions)
+    handle("toggleQuiz")
+    expect(pollDraft().mode == "multiple" && allowAddingOptions && !isAnonymous)
+    handle("toggleQuiz")
+    handle("toggleShowWhoVoted")
+    handle("toggleQuiz")
+    expect(!allowAddingOptions && isAnonymous)
 }
 
 test "an attachment of a hidden quiz explanation doesn't count as unsaved" {

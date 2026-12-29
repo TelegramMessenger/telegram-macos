@@ -571,3 +571,24 @@ test "a late search answer does not bring a removed pack back as added" {
         "local": ["infos": [["packId": "a", "title": "Meow", "shortName": "meow", "count": 8, "installed": true]], "entries": [["packId": "a", "file": ["id": "1", "premium": false, "token": 0]]], "entryCount": 1]], 1])
     expect(element("packAction.found.a").text == "Add")
 }
+
+test "the group tab opens its set when every sticker is already in Favorites" {
+    set(packs: ["installed": [], "group": ["packId": "1_42", "title": "Group", "avatar": "peer:42", "items": [["id": "7", "premium": false]]]])
+    tap("tab.specific")
+    expectCall("stickerPanel.scrollMedia", args: ["h.specific", "specific", scrollRequest, "scrollPositioned"])
+    set(packs: [...packs, "saved": packs.group.items])
+    handle("change", args: ["packs"])
+    expect(activeTab() == "saved" && scrollPin == nil)
+    tap("tab.specific")
+    expectCall("stickerPanel.openStickerSet", args: ["1_42"])
+    expectCall("stickerPanel.scrollMedia", count: 1)
+}
+
+test "the group tab still works when its last sticker moves to Recent" {
+    set(packs: ["installed": [], "group": ["packId": "1_42", "title": "Group", "avatar": "peer:42", "items": [["id": "7", "premium": false]]],
+        "recent": [["id": "7", "premium": false]]])
+    expect(count(resolvePacks(packs).specific) == 0)
+    tap("tab.specific")
+    expectCall("stickerPanel.openStickerSet", args: ["1_42"])
+    expectCall("stickerPanel.scrollMedia", count: 0)
+}

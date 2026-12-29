@@ -126,6 +126,13 @@ test "paste fills the task limit when CRLF or blank lines separate the lines" {
     expect(state("tasks")[2].text == "Map")
 }
 
+test "Paste reports a shortened task even when all rows fit" {
+    set(data: [...data, "taskTextLimit": 4])
+    handle("paste", args: ["task.1", "Bread\nTea"])
+    expectCall("ui.toast", args: ["Limit Reached"], count: 1)
+    expect(tasks[0].text == "Brea" && tasks[1].text == "Tea")
+}
+
 test "paste splits unicode newlines and truncates emoji by grapheme" {
     set(data: ["ready": true, "mode": "create", "title": nil, "titleEntities": [], "tasks": [], "titleLimit": 32, "taskTextLimit": 3, "taskLimit": 10, "othersCanComplete": nil, "othersCanAdd": nil, "premium": true, "focusedTaskId": nil])
     handle("paste", args: ["task.1", "😀🎉🚀✨\n  hello  "])

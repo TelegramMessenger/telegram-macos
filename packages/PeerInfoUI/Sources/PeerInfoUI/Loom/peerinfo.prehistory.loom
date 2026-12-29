@@ -18,6 +18,7 @@ state group = false
 state upgraded = nil
 state selection = nil
 state saving = false
+state visibilityWait = nil
 state bar = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -39,9 +40,12 @@ func saveFailed(err) {
 }
 
 on done() {
-    if !saving {
+    if !saving && !bar.loading {
         if selection != nil && history.visible == nil {
             bar = ["loading": true]
+            visibilityWait = after(saveReplyTimeout / 1000) {
+                if bar.loading && !saving && history.visible == nil { saveFailed("timeout") }
+            }
         } else if !hasDraft() {
             if upgraded != nil { ui.done(upgraded) } else { ui.done() }
         } else {
@@ -92,6 +96,7 @@ SettingsPage(sections: [
     Spacer().frame(height: sectionGap)
 }.onChange(of: history.visible) {
     if bar.loading && !saving && newValue != nil {
+        visibilityWait.cancel()
         bar = ["loading": false]
         emit("done")
     }

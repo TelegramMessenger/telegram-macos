@@ -13,6 +13,7 @@ developer-cli = ["loom-bridge/language-server"]
 
 [dependencies]
 telegram-app-manifest = { path = "../app-manifest" }
+telegram-avatar-video = { path = "../avatar-video" }
 loom-compiler = { path = "../../packages/Loom/rust/compiler" }
 loom-runtime = { path = "../../packages/Loom/rust/runtime" }
 loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
@@ -162,4 +163,6 @@ telegram-plugin-composer = { path = "../plugin-composer" }
 telegram-mention-order = { path = "../mention-order" }
 portable-sound-queue = { path = "../portable-sound-queue" }
 telegram-input-context = { path = "../input-context" }
+telegram-isolated-frame = { path = "../isolated-frame" }
+telegram-isolated-session = { path = "../isolated-session" }
 telegram-link-parts = { path = "../link-parts" }

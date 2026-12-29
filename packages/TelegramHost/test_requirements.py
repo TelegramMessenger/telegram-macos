@@ -222,5 +222,22 @@ class WindowsSDKTests(unittest.TestCase):
         self.assertEqual(self.probe(0, swift=None), ([], 0))
 
 
+class InterruptedLinuxCacheTests(unittest.TestCase):
+    def test_completed_and_interrupted_cache_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            output = folder / requirements.windows_arch()
+            output.mkdir()
+            (output / "stamp").write_text("complete")
+            completed = requirements.interrupted_builds([folder], "Linux")[0]
+            self.assertIn("completed build stamp", completed)
+            self.assertNotIn("remove it", completed)
+            (output / "unfinished").touch()
+            interrupted = requirements.interrupted_builds([folder], "Linux")[0]
+            self.assertIn("stopped before its end", interrupted)
+            self.assertIn("remove it", interrupted)
+            self.assertEqual(requirements.interrupted_builds([folder / "absent"], "Linux"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

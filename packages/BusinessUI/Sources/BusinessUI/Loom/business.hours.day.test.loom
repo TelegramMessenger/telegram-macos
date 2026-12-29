@@ -61,6 +61,13 @@ test "saving a long shift preserves its next-day close when only the opening tim
     expect(day.hours[0].to == 1080)
 }
 
+test "Moving the start of a whole day keeps tomorrow's close" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 540, "to": 1980]]])
+    handle("edit", args: [0])
+    handle("picked", args: [480, 540])
+    expect(day.hours[0].to == 1980)
+}
+
 test "a closing time before the opening time is on the next day" {
     set(day: ["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]])
     handle("edit", args: [0])

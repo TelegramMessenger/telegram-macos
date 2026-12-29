@@ -1,22 +1,122 @@
+import AccountTestSupport
 import FeatureNavigation
 import Foundation
 @testable import InputDataUI
-import Colors
 import LoomUI
+import PlatformTestSupport
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import PeerInfoUI
 
 final class PeerInfoAvatarUploadTests: XCTestCase {
-    func testGroupAndChannelVideoPreparationProgressAndCancellation() {
-        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
-        for arguments: PeerInfoManagedArguments<EntryTestContext> in [testGroupArgs(peerId: peer), testChannelArgs(peerId: peer)] { checkVideoProgress(arguments) }
+    private func accountContext() throws -> EntryTestContext {
+        EntryTestContext(account: try OfflineAccount.open(at: temporaryFolder().path).account)
     }
 
-    func testUserVideoPreparationSeparatesSuggestionAndUploadState() {
+    func testAPhotoUploadThatEndsOrMeetsALogoutLeavesNothingBehind() throws {
+        let context = try accountContext()
+        let arguments = testGroupArgs(context: context, peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5)))
+        arguments.followPhotoUpload()
+        var end: (() -> Void)?, disposed = false
+        arguments.trackAvatarUpload { show in
+            show(nil, 0)
+            return Signal { subscriber in
+                end = subscriber.putCompletion
+                return ActionDisposable { disposed = true }
+            }
+        }
+        XCTAssertNotNil((arguments.state as? PeerInfoManagedState)?.updatingPhotoState)
+        end?()
+        XCTAssertNil((arguments.state as? PeerInfoManagedState)?.updatingPhotoState)
+
+        let loggedOut = ValuePipe<Bool>(), upload = arguments.photoUpload
+        upload.show(nil, progress: 0)
+        disposed = false
+        upload.run(Signal { _ in ActionDisposable { disposed = true } }, loggedOut: loggedOut.signal(), failed: {})
+        loggedOut.putNext(true)
+        XCTAssertTrue(disposed)
+        XCTAssertNil((arguments.state as? PeerInfoManagedState)?.updatingPhotoState)
+
+        upload.show(nil, progress: 0)
+        upload.run(Signal { _ in
+            XCTFail("An upload must not start after logout")
+            return EmptyDisposable
+        }, loggedOut: .single(true), failed: {})
+        XCTAssertNil((arguments.state as? PeerInfoManagedState)?.updatingPhotoState)
+    }
+
+    func testGroupAndChannelVideoPreparationProgressAndCancellation() throws {
+        let context = try accountContext()
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
+        for make: () -> PeerInfoManagedArguments<EntryTestContext> in [{ testGroupArgs(context: context, peerId: peer) }, { testChannelArgs(context: context, peerId: peer) }] { checkVideoProgress(make) }
+    }
+
+    func testAVideoSuggestionWaitsForTheServerAndTellsARefusal() throws {
+        let context = try accountContext()
+        let arguments = testUserArgs(context: context, peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(55)))
+        arguments.followPhotoUpload()
+        var server: Subscriber<UpdatePeerPhotoStatus, UploadPeerPhotoError>?
+        arguments.contactUpload = Signal { subscriber in
+            server = subscriber
+            return EmptyDisposable
+        }
+        var notices: [String] = []
+        arguments.pageNotice = { kind, _ in notices.append(kind) }
+        arguments.uploadContactAvatar(.video(.single(.complete(thumb: "thumb", video: "video", keyFrame: nil))), type: .suggest)
+        server?.putNext(.progress(1))
+        XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+        XCTAssertEqual(notices, [])
+        server?.putError(.generic)
+        XCTAssertNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+        XCTAssertEqual(notices, ["error"])
+    }
+
+    func testAVideoAvatarEndsOnTheServersAnswerAndNothingHoldsItsUpload() throws {
+        let context = try accountContext()
+        for (id, type, notice) in [(57, UserInfoArgumentsSetPhotoType.suggest, "photoSuggested"), (58, .set, "photoSet")] {
+            var arguments: UserInfoArguments<EntryTestContext>! = testUserArgs(context: context, peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(id))))
+            arguments.followPhotoUpload()
+            weak var upload = type == .suggest ? arguments.suggestedPhotoUpload : arguments.photoUpload
+            arguments.contactUpload = .single(.complete([]))
+            let told = expectation(description: notice)
+            var notices: [String] = []
+            arguments.pageNotice = { kind, _ in
+                notices.append(kind)
+                told.fulfill()
+            }
+            let video = Promise<VideoAvatarState>()
+            arguments.uploadContactAvatar(.video(video.get()), type: type)
+            video.set(.single(.complete(thumb: "thumb", video: "video", keyFrame: nil)))
+            wait(for: [told], timeout: 5)
+            XCTAssertEqual(notices, [notice])
+            XCTAssertNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+            XCTAssertNil((arguments.state as? UserInfoState)?.updatingPhotoState)
+            arguments = nil
+            XCTAssertNil(upload)
+        }
+    }
+
+    func testAGroupVideoExportedBeforeTheUploadStartsIsStillShown() throws {
+        let context = try accountContext()
+        let arguments = testGroupArgs(context: context, peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(56)))
+        arguments.followPhotoUpload()
+        let shown = expectation(description: "shown")
+        shown.assertForOverFulfill = false
+        let watch = (arguments.statePromise |> deliverOnMainQueue).start(next: { state in
+            if (state as? PeerInfoManagedState)?.updatingPhotoState != nil { shown.fulfill() }
+        })
+        defer { watch.dispose() }
+        arguments.updateVideo(.single(.complete(thumb: "thumb", video: "video", keyFrame: nil)))
+        wait(for: [shown], timeout: 5)
+        arguments.photoUpload.cancel()
+    }
+
+    func testUserVideoPreparationSeparatesSuggestionAndUploadState() throws {
         let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(54))
-        let arguments = testUserArgs(peerId: peer)
+        let context = try accountContext()
+        let arguments = testUserArgs(context: context, peerId: peer)
+        arguments.followPhotoUpload()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         let suggestions = ValuePipe<VideoAvatarState>()
         arguments.uploadContactAvatar(.video(suggestions.signal()), type: .suggest)
@@ -27,7 +127,8 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         suggestions.putNext(.error)
         XCTAssertNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
         XCTAssertEqual(notices, ["error"])
-        arguments.uploadContactAvatar(.video(suggestions.signal()), type: .suggest)
+        var stopped = false
+        arguments.uploadContactAvatar(.video(suggestions.signal() |> afterDisposed { stopped = true }), type: .suggest)
         suggestions.putNext(.start(thumb: path))
 
         let prepared = expectation(description: "prepared")
@@ -47,14 +148,26 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         arguments.uploadContactAvatar(.video(uploads.signal()), type: .set)
         uploads.putNext(.start(thumb: path)); wait(for: [prepared], timeout: 5)
         uploads.putNext(.progress(0.6)); wait(for: [progressed], timeout: 5)
+        let reopened = testUserArgs(context: context, peerId: peer)
+        reopened.followPhotoUpload()
+        XCTAssertNotNil((reopened.state as? UserInfoState)?.updatingPhotoState)
         uploads.putNext(.error); wait(for: [cleared], timeout: 5)
         XCTAssertEqual(notices, ["error", "error"])
         XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+        let again = testUserArgs(context: context, peerId: peer)
+        again.followPhotoUpload()
+        let suggestion = (again.state as? UserInfoState)?.suggestingPhotoState
+        XCTAssertNotNil(suggestion)
+        again.perform("suggestPhoto", [:])
+        XCTAssertTrue(stopped)
+        XCTAssertNil((again.state as? UserInfoState)?.suggestingPhotoState)
+        XCTAssertNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
     }
 
-    func testRefusedGroupAndChannelPhotoIsReported() {
+    func testRefusedGroupAndChannelPhotoIsReported() throws {
+        let context = try accountContext()
         let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
-        for arguments: PeerInfoManagedArguments<EntryTestContext> in [testGroupArgs(peerId: peer), testChannelArgs(peerId: peer)] {
+        for arguments: PeerInfoManagedArguments<EntryTestContext> in [testGroupArgs(context: context, peerId: peer), testChannelArgs(context: context, peerId: peer)] {
             let reported = expectation(description: "reported")
             var notices: [String] = []
             arguments.pageNotice = { kind, _ in notices.append(kind); reported.fulfill() }
@@ -66,7 +179,9 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         }
     }
 
-    private func checkVideoProgress(_ arguments: PeerInfoManagedArguments<EntryTestContext>) {
+    private func checkVideoProgress(_ make: () -> PeerInfoManagedArguments<EntryTestContext>) {
+        var arguments: PeerInfoManagedArguments<EntryTestContext>! = make()
+        arguments.followPhotoUpload()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         let source = ValuePipe<VideoAvatarState>()
         let started = expectation(description: "started"); started.assertForOverFulfill = false
@@ -80,18 +195,16 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         })
         defer { watch.dispose() }
         let disposed = expectation(description: "cancelled")
-        arguments.updateVideo(Signal { subscriber in
-            let request = source.signal().start(next: { subscriber.putNext($0) })
-            return ActionDisposable { request.dispose(); disposed.fulfill() }
-        })
+        arguments.updateVideo(source.signal() |> afterDisposed { disposed.fulfill() })
         source.putNext(.start(thumb: path)); wait(for: [started], timeout: 5)
         source.putNext(.progress(0.5)); wait(for: [progressed], timeout: 5)
         XCTAssertEqual(analyticsEvents, 1)
+        arguments = make()
+        arguments.followPhotoUpload()
         let preview = (arguments.state as? PeerInfoManagedState)?.updatingPhotoState
         XCTAssertEqual(preview?.progress, 0.1)
         preview?.cancel()
         wait(for: [disposed], timeout: 5)
         XCTAssertNil((arguments.state as? PeerInfoManagedState)?.updatingPhotoState)
-        arguments.manageStep = nil
     }
 }

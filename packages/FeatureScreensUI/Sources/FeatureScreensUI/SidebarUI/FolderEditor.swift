@@ -165,7 +165,7 @@ final class FolderEditor {
             let shared = editor.context.engine.data.get(EngineDataList(data.includePeers.peers.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))))
             editor.disposables.add((combineLatest(shareFolderPremiumLimits(context: editor.context, current: filter, links: editor.draft.links), shared) |> deliverOnMainQueue).start(next: { [weak editor] limits, peers in
                 guard let editor else { return }
-                if !peers.contains(where: { $0.map { editor.environment.peerCanBeSharedInFolder($0._asPeer()) } == true }) {
+                if !peers.contains(where: { $0.map { editor.environment.peerCanBeSharedInFolder($0) } == true }) {
                     editor.showLink(filter, nil)
                 } else if limits.limitFilters || limits.limitInvites {
                     editor.draft.isCreatingLink = false

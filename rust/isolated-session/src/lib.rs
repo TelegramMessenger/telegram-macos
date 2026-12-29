@@ -1,67 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeSet, VecDeque};
-use std::sync::Arc;
-use telegram_isolated_frame::{Decoder, FrameError, Header, Kind, Refusal, encoded_head, milliseconds};
-
-pub use telegram_isolated_frame::FrameError as ProtocolError;
-use telegram_isolated_frame::MAXIMUM_PAYLOAD_BYTES;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct AttachmentCounts {
-    pub files: usize,
-    pub surfaces: usize,
-}
-
-impl AttachmentCounts {
-    pub fn is_empty(self) -> bool {
-        self.files == 0 && self.surfaces == 0
-    }
-}
-
-pub trait Attachments {
-    fn counts(&self) -> AttachmentCounts;
-}
-
-impl Attachments for () {
-    fn counts(&self) -> AttachmentCounts {
-        AttachmentCounts::default()
-    }
-}
-
-struct Body<A> {
-    bytes: Vec<u8>,
-    attachments: Option<A>,
-}
-
-pub struct Message<A>(Arc<Body<A>>);
-
-impl<A> Clone for Message<A> {
-    fn clone(&self) -> Self {
-        Self(Arc::clone(&self.0))
-    }
-}
-
-impl<A: Attachments> Message<A> {
-    pub fn new(bytes: Vec<u8>, attachments: Option<A>) -> Self {
-        Self(Arc::new(Body {
-            bytes,
-            attachments: attachments.filter(|attachment| !attachment.counts().is_empty()),
-        }))
-    }
-
-    pub fn bytes(&self) -> &[u8] {
-        &self.0.bytes
-    }
-
-    pub fn attachments(&self) -> Option<&A> {
-        self.0.attachments.as_ref()
-    }
-
-    pub fn counts(&self) -> AttachmentCounts {
-        self.attachments().map_or_else(AttachmentCounts::default, Attachments::counts)
-    }
-}
+use telegram_isolated_frame::{FrameError, Header, Kind, MAXIMUM_PAYLOAD_BYTES, milliseconds};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Priority {
@@ -71,7 +11,7 @@ pub enum Priority {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureCode {
-    MalformedInput,
+    MalformedInput = 1,
     UnsupportedInput,
     ResourceLimit,
     Cancelled,
@@ -102,7 +42,7 @@ pub enum ServiceError {
     TimeLimitExceeded,
     ConnectionLost,
     Crashed,
-    ProtocolViolation(FrameError),
+    ProtocolViolation(u32),
     InvalidReply,
     Rejected(FailureCode),
 }
@@ -114,22 +54,6 @@ pub struct Operation {
     pub time_limit: f64,
     pub lane: Option<u32>,
     pub reports_progress: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct MessageLimits {
-    pub maximum_bytes: usize,
-    pub surfaces: usize,
-}
-
-impl MessageLimits {
-    fn accepts<A: Attachments>(&self, message: &Message<A>, from_helper: bool) -> bool {
-        let counts = message.counts();
-        !message.bytes().is_empty()
-            && message.bytes().len() <= self.maximum_bytes
-            && counts.files == 0
-            && counts.surfaces <= if from_helper { self.surfaces } else { 0 }
-    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -169,36 +93,16 @@ impl Default for Limits {
     }
 }
 
-pub enum Effect<A> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
     Launch(u64),
-    Send(Message<A>, u64),
+    Send(Header, u64),
     Terminate(u64),
-    Progress(u64, f64),
-    Message(Message<A>),
-    Complete(u64, Result<Message<A>, ServiceError>),
+    Progress(u64, u32),
+    Message,
+    Complete(u64, Result<(), ServiceError>),
     Lost(u64),
-}
-
-impl<A> Effect<A> {
-    pub fn is_for_connection(&self) -> bool {
-        matches!(self, Self::Launch(_) | Self::Send(..) | Self::Terminate(_))
-    }
-}
-
-pub struct Candidate<A> {
-    generation: u64,
-    request_id: u64,
-    operation: Operation,
-    request: Message<A>,
-    reply: Message<A>,
-}
-
-impl<A> Candidate<A> {
-    pub fn generation(&self) -> u64 { self.generation }
-    pub fn request_id(&self) -> u64 { self.request_id }
-    pub fn operation(&self) -> Operation { self.operation }
-    pub fn request(&self) -> &Message<A> { &self.request }
-    pub fn reply(&self) -> &Message<A> { &self.reply }
+    DropPosts(usize),
 }
 
 enum Phase {
@@ -207,23 +111,23 @@ enum Phase {
     Ready,
 }
 
-struct Pending<A> {
+struct Pending {
     id: u64,
     operation: Operation,
-    message: Message<A>,
+    bytes: usize,
     deadline: f64,
     priority: Priority,
     was_returned: bool,
 }
 
-struct Running<A> {
+struct Running {
     frame_id: u64,
-    request: Pending<A>,
+    request: Pending,
     execution_deadline: f64,
     grace_deadline: Option<f64>,
 }
 
-impl<A> Running<A> {
+impl Running {
     fn is_draining(&self) -> bool {
         self.grace_deadline.is_some()
     }
@@ -244,18 +148,17 @@ fn min(left: f64, right: f64) -> f64 {
 const USER_SHARE: usize = 4;
 pub const CONCURRENT_REQUEST_CEILING: usize = 16;
 
-pub struct Session<A> {
+pub struct Session {
     limits: Limits,
     concurrency: usize,
     waiting: usize,
-    messages: Option<MessageLimits>,
-    posts: Vec<Message<A>>,
+    maximum_message_bytes: Option<usize>,
+    posts: Vec<usize>,
     phase: Phase,
-    running: Vec<Running<A>>,
+    running: Vec<Running>,
     user_streak: usize,
-    queue: VecDeque<Pending<A>>,
-    decoder: Decoder<A>,
-    effects: Vec<Effect<A>>,
+    queue: VecDeque<Pending>,
+    effects: Vec<Effect>,
     last_id: u64,
     last_frame_id: u64,
     failures: u32,
@@ -267,21 +170,20 @@ pub struct Session<A> {
     generation: u64,
 }
 
-impl<A: Attachments + Clone> Session<A> {
-    pub fn new(limits: Limits, concurrency: usize, waiting: usize, messages: Option<MessageLimits>) -> Self {
+impl Session {
+    pub fn new(limits: Limits, concurrency: usize, waiting: usize, maximum_message_bytes: Option<usize>) -> Self {
         let concurrency = concurrency.clamp(1, CONCURRENT_REQUEST_CEILING);
         let waiting = waiting.min(CONCURRENT_REQUEST_CEILING - concurrency);
         Self {
             limits,
             concurrency,
             waiting,
-            messages: messages.map(|mut messages| { messages.maximum_bytes = messages.maximum_bytes.min(MAXIMUM_PAYLOAD_BYTES); messages }),
+            maximum_message_bytes: maximum_message_bytes.map(|bytes| bytes.min(MAXIMUM_PAYLOAD_BYTES)),
             posts: Vec::new(),
             phase: Phase::Stopped,
             running: Vec::new(),
             user_streak: 0,
             queue: VecDeque::new(),
-            decoder: Decoder::new(),
             effects: Vec::new(),
             last_id: 0,
             last_frame_id: 0,
@@ -306,7 +208,7 @@ impl<A: Attachments + Clone> Session<A> {
     pub fn usage(&self) -> (usize, usize) {
         self.queue.iter().chain(
             self.running.iter().filter(|work| !work.is_draining()).map(|work| &work.request)
-        ).fold((0, 0), |(count, bytes), request| (count + 1, bytes + request.message.bytes().len()))
+        ).fold((0, 0), |(count, bytes), request| (count + 1, bytes + request.bytes))
     }
 
     pub fn next_wake(&self) -> Option<f64> {
@@ -333,11 +235,11 @@ impl<A: Attachments + Clone> Session<A> {
         next
     }
 
-    pub fn take_effects(&mut self) -> Vec<Effect<A>> {
-        std::mem::take(&mut self.effects)
+    pub fn effects(&self) -> usize {
+        self.effects.len()
     }
 
-    pub fn drain_effects(&mut self) -> impl Iterator<Item = Effect<A>> + '_ {
+    pub fn drain_effects(&mut self) -> impl Iterator<Item = Effect> + '_ {
         self.effects.drain(..)
     }
 
@@ -347,26 +249,26 @@ impl<A: Attachments + Clone> Session<A> {
         self.last_id
     }
 
-    pub fn submit(&mut self, operation: Operation, message: Message<A>, timeout: f64, priority: Priority, now: f64) -> u64 {
+    pub fn submit(&mut self, operation: Operation, bytes: usize, timeout: f64, priority: Priority, now: f64) -> u64 {
         self.expire(now);
         let id = if timeout <= 0.0 || timeout.is_nan() {
             self.refuse(ServiceError::DeadlineExceeded)
-        } else if operation.id == 0 || message.bytes().len() > MAXIMUM_PAYLOAD_BYTES {
+        } else if operation.id == 0 || bytes > MAXIMUM_PAYLOAD_BYTES {
             self.refuse(ServiceError::InvalidRequest)
         } else {
             let (used_count, used_bytes) = self.usage();
             let keeps_user_share = priority == Priority::Background && used_count > 0;
             let share = |cap| if keeps_user_share { cap - cap / USER_SHARE } else { cap };
             let requests = share(self.limits.maximum_requests);
-            let bytes = share(self.limits.maximum_bytes);
-            if used_count >= requests || used_bytes > bytes || message.bytes().len() > bytes - used_bytes {
+            let available = share(self.limits.maximum_bytes).checked_sub(used_bytes);
+            if used_count >= requests || available.is_none_or(|available| bytes > available) {
                 self.refuse(ServiceError::Overloaded)
             } else {
                 self.last_id += 1;
                 self.queue.push_back(Pending {
                     id: self.last_id,
                     operation,
-                    message,
+                    bytes,
                     deadline: now + min(timeout, self.limits.request_lifetime),
                     priority,
                     was_returned: false,
@@ -378,17 +280,23 @@ impl<A: Attachments + Clone> Session<A> {
         id
     }
 
-    pub fn post(&mut self, message: Message<A>, lease: u64, now: f64) {
+    pub fn post(&mut self, bytes: Option<usize>, lease: u64, now: f64) -> bool {
         self.expire(now);
-        if self.leases.contains(&lease) && self.messages.is_some_and(|limits| limits.accepts(&message, false)) {
-            let posted = self.posts.iter().map(|message| message.bytes().len()).sum::<usize>();
-            if message.bytes().len() > self.limits.maximum_bytes - posted {
+        let mut is_kept = false;
+        if self.leases.contains(&lease)
+            && let Some(limit) = self.maximum_message_bytes
+            && let Some(bytes) = bytes.filter(|&bytes| bytes <= limit)
+        {
+            let posted = self.posts.iter().sum::<usize>();
+            if bytes > self.limits.maximum_bytes - posted {
                 self.lose(ServiceError::Overloaded, Some(&[]), self.generation, now);
             } else {
-                self.posts.push(message);
+                self.posts.push(bytes);
+                is_kept = true;
             }
         }
         self.pump(now);
+        is_kept
     }
 
     pub fn refuse_message(&mut self, now: f64) {
@@ -442,97 +350,78 @@ impl<A: Attachments + Clone> Session<A> {
         self.pump(now);
     }
 
-    pub fn receive(&mut self, bytes: Vec<u8>, attachments: Option<A>, generation: u64, now: f64) {
-        self.expire(now);
-        if self.is_live(generation) {
-            self.decoder.append_message(bytes, attachments.filter(|attachment| !attachment.counts().is_empty()));
+    pub fn admit(&self, header: &Header) -> Result<(), FrameError> {
+        let is_starting = matches!(self.phase, Phase::Starting { .. });
+        if !self.is_live(header.generation) {
+            return Err(FrameError::UnexpectedFrame);
         }
-        self.pump(now);
+        if header.kind == Kind::Ready && is_starting {
+            return Ok(());
+        }
+        if header.kind == Kind::Message && !is_starting && let Some(limit) = self.maximum_message_bytes {
+            return admit_length(header.payload_bytes, limit);
+        }
+        let Some(work) = self.running.iter().find(|work| work.frame_id == header.request_id) else {
+            return Err(FrameError::UnexpectedFrame);
+        };
+        let operation = work.request.operation;
+        if header.operation != operation.id
+            || !(matches!(header.kind, Kind::Reply | Kind::Failure) || header.kind == Kind::Progress && operation.reports_progress) {
+            return Err(FrameError::UnexpectedFrame);
+        }
+        admit_length(header.payload_bytes, operation.maximum_reply_bytes)
     }
 
-    pub fn next_candidate(&mut self, generation: u64, now: f64) -> Option<Candidate<A>> {
-        while self.is_live(generation) {
-            let is_starting = matches!(self.phase, Phase::Starting { .. });
-            let running = &self.running;
-            let messages = self.messages;
-            let frame = self.decoder.next_frame(|header| {
-                if header.generation != generation {
-                    return Err(FrameError::UnexpectedFrame);
-                }
-                if header.kind == Kind::Ready && is_starting {
-                    return Ok(());
-                }
-                if header.kind == Kind::Message && !is_starting && let Some(messages) = messages {
-                    return admit_length(header.payload_bytes, messages.maximum_bytes);
-                }
-                let Some(work) = (!is_starting).then(|| running.iter().find(|work| work.frame_id == header.request_id)).flatten() else {
-                    return Err(FrameError::UnexpectedFrame);
-                };
-                let operation = work.request.operation;
-                if header.operation != operation.id
-                    || !(matches!(header.kind, Kind::Reply | Kind::Failure) || header.kind == Kind::Progress && operation.reports_progress) {
-                    return Err(FrameError::UnexpectedFrame);
-                }
-                admit_length(header.payload_bytes, operation.maximum_reply_bytes)
-            });
-            match frame {
-                Ok(None) => return None,
-                Err(Refusal::Frame(error) | Refusal::NotAdmitted(error)) => {
-                    self.lose(ServiceError::ProtocolViolation(error), None, generation, now);
-                }
-                Ok(Some(_)) if is_starting => {
-                    self.phase = Phase::Ready;
-                    self.failed_starts = 0;
-                }
-                Ok(Some(frame)) if frame.header.kind == Kind::Message => {
-                    let message = Message::new(frame.payload, frame.attachments);
-                    if self.messages.is_some_and(|limits| limits.accepts(&message, true)) {
-                        self.failures = 0;
-                        self.effects.push(Effect::Message(message));
-                    } else {
-                        self.lose(ServiceError::ProtocolViolation(FrameError::UnexpectedFrame), None, generation, now);
-                    }
-                }
-                Ok(Some(frame)) if frame.header.kind == Kind::Progress => {
-                    let Some(work) = self.running.iter().find(|work| work.frame_id == frame.header.request_id && !work.is_draining()) else { continue; };
-                    self.effects.push(Effect::Progress(work.request.id, f64::from(frame.header.detail) / 1_000_000.0));
-                }
-                Ok(Some(frame)) => {
-                    if let Some(index) = self.running.iter().position(|work| work.frame_id == frame.header.request_id) {
-                        let work = &self.running[index];
-                        if work.is_draining() {
-                            self.running.remove(index);
-                        } else if let Some(code) = FailureCode::from_raw(frame.header.detail) {
-                            self.finish(index, Err(ServiceError::Rejected(code)));
-                        } else {
-                            return Some(Candidate {
-                                generation,
-                                request_id: work.frame_id,
-                                operation: work.request.operation,
-                                request: work.request.message.clone(),
-                                reply: Message::new(frame.payload, frame.attachments),
-                            });
-                        }
-                    }
+    pub fn arrive(&mut self, kind: Kind, frame_id: u64, detail: u32, now: f64) -> Option<u64> {
+        let index = self.running.iter().position(|work| work.frame_id == frame_id);
+        match (kind, index) {
+            (Kind::Ready, _) => {
+                self.phase = Phase::Ready;
+                self.failed_starts = 0;
+            }
+            (Kind::Message, _) => {
+                self.failures = 0;
+                self.effects.push(Effect::Message);
+            }
+            (Kind::Progress, index) => {
+                let work = &self.running[index.filter(|&index| !self.running[index].is_draining())?];
+                self.effects.push(Effect::Progress(work.request.id, detail));
+            }
+            (_, Some(index)) => {
+                if self.running[index].is_draining() {
+                    self.running.remove(index);
+                } else if let Some(code) = FailureCode::from_raw(detail) {
+                    self.finish(index, Err(ServiceError::Rejected(code)));
+                } else {
+                    return Some(self.running[index].request.id);
                 }
             }
-            self.pump(now);
+            (_, None) => {}
         }
+        self.pump(now);
         None
     }
 
-    pub fn settle(&mut self, candidate: Candidate<A>, is_valid: bool, now: f64) {
+    pub fn violate(&mut self, violation: u32, now: f64) {
+        self.lose(ServiceError::ProtocolViolation(violation), None, self.generation, now);
+        self.pump(now);
+    }
+
+    pub fn settle(&mut self, generation: u64, frame_id: u64, is_valid: bool, now: f64) -> bool {
         self.expire(now);
-        if self.is_live(candidate.generation) && let Some(index) = self.running.iter().position(|work| work.frame_id == candidate.request_id) {
+        let mut is_answered = false;
+        if self.is_live(generation) && let Some(index) = self.running.iter().position(|work| work.frame_id == frame_id) {
             if !is_valid {
-                self.lose(ServiceError::InvalidReply, Some(&[candidate.request_id]), candidate.generation, now);
+                self.lose(ServiceError::InvalidReply, Some(&[frame_id]), generation, now);
             } else if self.running[index].is_draining() {
                 self.running.remove(index);
             } else {
-                self.finish(index, Ok(candidate.reply));
+                self.finish(index, Ok(()));
+                is_answered = true;
             }
         }
         self.pump(now);
+        is_answered
     }
 
     pub fn disconnect(&mut self, generation: u64, culprits: &[u64], now: f64) {
@@ -551,7 +440,7 @@ impl<A: Attachments + Clone> Session<A> {
             self.complete(self.running[index].request.id, Err(ServiceError::Unavailable));
         }
         self.fail_queue();
-        self.posts.clear();
+        self.drop_posts();
         self.stop();
     }
 
@@ -579,15 +468,15 @@ impl<A: Attachments + Clone> Session<A> {
         !self.queue.is_empty() || !self.posts.is_empty()
     }
 
-    fn is_live(&self, generation: u64) -> bool {
+    pub fn is_live(&self, generation: u64) -> bool {
         !matches!(self.phase, Phase::Stopped) && generation == self.generation
     }
 
-    fn complete(&mut self, id: u64, result: Result<Message<A>, ServiceError>) {
+    fn complete(&mut self, id: u64, result: Result<(), ServiceError>) {
         self.effects.push(Effect::Complete(id, result));
     }
 
-    fn finish(&mut self, index: usize, result: Result<Message<A>, ServiceError>) {
+    fn finish(&mut self, index: usize, result: Result<(), ServiceError>) {
         let work = self.running.remove(index);
         self.failures = 0;
         self.complete(work.request.id, result);
@@ -597,12 +486,19 @@ impl<A: Attachments + Clone> Session<A> {
         self.effects.extend(self.queue.drain(..).map(|request| Effect::Complete(request.id, Err(ServiceError::Unavailable))));
     }
 
+    fn drop_posts(&mut self) {
+        if !self.posts.is_empty() {
+            self.effects.push(Effect::DropPosts(self.posts.len()));
+            self.posts.clear();
+        }
+    }
+
     fn abandon(&mut self, index: usize, error: ServiceError, now: f64) {
         let work = &mut self.running[index];
         work.grace_deadline = Some(now + self.limits.cancellation_grace);
         let (id, frame_id, operation) = (work.request.id, work.frame_id, work.request.operation.id);
         self.complete(id, Err(error));
-        self.send(Kind::Cancel, frame_id, operation, 0, None);
+        self.send(Kind::Cancel, frame_id, operation, 0, 0, 0);
     }
 
     fn lose(&mut self, error: ServiceError, culprits: Option<&[u64]>, generation: u64, now: f64) {
@@ -628,7 +524,7 @@ impl<A: Attachments + Clone> Session<A> {
         for request in returned.into_iter().rev() {
             self.queue.push_front(request);
         }
-        self.posts.clear();
+        self.drop_posts();
         self.delay_launch(now);
         self.stop();
     }
@@ -657,7 +553,6 @@ impl<A: Attachments + Clone> Session<A> {
         self.phase = Phase::Stopped;
         self.running.clear();
         self.idle_deadline = f64::INFINITY;
-        self.decoder = Decoder::new();
         self.effects.push(Effect::Terminate(self.generation));
     }
 
@@ -722,7 +617,7 @@ impl<A: Attachments + Clone> Session<A> {
                 self.generation += 1;
                 self.phase = Phase::Starting { deadline: now + self.limits.startup_time };
                 self.effects.push(Effect::Launch(self.generation));
-                self.send(Kind::Start, 0, 0, 0, None);
+                self.send(Kind::Start, 0, 0, 0, 0, 0);
             }
             Phase::Stopped => {
                 if self.limits.refuses_paused_requests || self.cannot_start() {
@@ -731,15 +626,15 @@ impl<A: Attachments + Clone> Session<A> {
                 }
             }
             Phase::Ready => {
-                for message in std::mem::take(&mut self.posts) {
-                    self.send(Kind::Message, 0, 0, 0, Some(&message));
+                for bytes in std::mem::take(&mut self.posts) {
+                    self.send(Kind::Message, 0, 0, 0, bytes, 0);
                 }
                 self.start_clocks(now);
                 while let Some(request) = self.take_next(now) {
                     self.last_frame_id += 1;
                     let operation = request.operation;
                     let allowed = min(operation.time_limit, request.deadline - now);
-                    self.send(Kind::Request, self.last_frame_id, operation.id, milliseconds(allowed), Some(&request.message));
+                    self.send(Kind::Request, self.last_frame_id, operation.id, milliseconds(allowed), request.bytes, request.id);
                     self.running.push(Running {
                         frame_id: self.last_frame_id,
                         request,
@@ -760,11 +655,11 @@ impl<A: Attachments + Clone> Session<A> {
         }
     }
 
-    fn take_next(&mut self, now: f64) -> Option<Pending<A>> {
+    fn take_next(&mut self, now: f64) -> Option<Pending> {
         if self.running.iter().any(|work| work.grace_deadline.unwrap_or(f64::INFINITY) <= now) {
             return None;
         }
-        let is_free = |request: &Pending<A>| request.operation.lane.is_none_or(|lane| {
+        let is_free = |request: &Pending| request.operation.lane.is_none_or(|lane| {
             self.running.iter().all(|work| work.request.operation.lane != Some(lane))
         });
         if self.running.len() >= self.concurrency {
@@ -788,15 +683,9 @@ impl<A: Attachments + Clone> Session<A> {
         self.queue.remove(index)
     }
 
-    fn send(&mut self, kind: Kind, request_id: u64, operation: u32, detail: u32, message: Option<&Message<A>>) {
-        let payload = message.map_or(&[][..], Message::bytes);
-        let header = Header { kind, generation: self.generation, request_id, operation, detail, payload_bytes: payload.len() };
-        let head = encoded_head(&header, payload.len()).expect("validated application payload length");
-        let mut bytes = Vec::with_capacity(head.len() + payload.len());
-        bytes.extend_from_slice(&head);
-        bytes.extend_from_slice(payload);
-        let attachments = message.and_then(Message::attachments).cloned();
-        self.effects.push(Effect::Send(Message::new(bytes, attachments), self.generation));
+    fn send(&mut self, kind: Kind, request_id: u64, operation: u32, detail: u32, payload_bytes: usize, id: u64) {
+        let header = Header { kind, generation: self.generation, request_id, operation, detail, payload_bytes };
+        self.effects.push(Effect::Send(header, id));
     }
 }
 

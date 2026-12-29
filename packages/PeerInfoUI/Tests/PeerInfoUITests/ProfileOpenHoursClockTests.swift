@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import TelegramCore
 import XCTest
 @testable import PeerInfoUI
 

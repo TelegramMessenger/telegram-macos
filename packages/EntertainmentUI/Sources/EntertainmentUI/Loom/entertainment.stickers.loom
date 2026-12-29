@@ -254,7 +254,7 @@ on change(name) {
                 stickers.search("searched", generation, search.request, searchCategory(route), searchPreviewLimit(), searchOptions(route))
             }
         }
-    } else if name == "packs" && (selected == "saved" || selected == "recent") && count(resolvePacks(packs)[selected]) == 0 {
+    } else if name == "packs" && (selected == "saved" || selected == "recent" || selected == "specific") && count(resolvePacks(packs)[selected]) == 0 {
         selected = ""
         emit("clearScrollPin")
     } else if name == "viewport" && viewport != nil {
@@ -376,7 +376,11 @@ on selectTab(id) {
             query = ""
             search = nil
         }
-        emit("scrollToSection", id)
+        if id == "specific" && packs.group != nil && count(resolvePacks(packs).specific) == 0 {
+            stickerPanel.openStickerSet(packs.group.packId)
+        } else {
+            emit("scrollToSection", id)
+        }
     }
 }
 

@@ -309,8 +309,9 @@ def _start_locked(args, rate, profile, rows=None):
         pending = home / "running.json"
         pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
         pending.replace(STATE)
-    except Exception as error:
-        _discard_unpublished(home, process, error)
+    except BaseException as error:
+        if not STATE.is_file():
+            _discard_unpublished(home, process, error)
         raise
     return home, native, peer, pid, marker, log
 

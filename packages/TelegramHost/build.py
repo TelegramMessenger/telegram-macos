@@ -32,11 +32,12 @@ CALLS = ROOT / "core-xprojects/calls/calls.py"
 CALL_ENGINE = ROOT / "core-xprojects/calls/build"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
 RUST = [ROOT / "submodules/telegram-ios/third-party" / name for name in ("mtproto-engine/rust-toolchain.toml", "tinyasr/patches")]
-sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
+sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects"), str(ROOT / "tools/engine")]
 import stamp
 from linked import LinkedSources
 from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, load, swift_target, windows_resource
 import requirements
+from swift_environment import swift_environment
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_ENVIRONMENT = {"TELEGRAM_RUST_STANDALONE": "1"}
@@ -60,7 +61,8 @@ def run(*command, cwd=PACKAGE, output=None, **environment):
     env = os.environ | environment
     if SYSTEM == "Windows" and command[0] == "swift" and not env.get("PYTHON") and sys.executable:
         env["PYTHON"] = sys.executable
-    return subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True, stdout=output, encoding="utf-8").stdout
+    with swift_environment(command[0], env, linux=SYSTEM == "Linux") as effective_environment:
+        return subprocess.run([str(part) for part in command], cwd=cwd, env=effective_environment, check=True, stdout=output, encoding="utf-8").stdout
 
 
 def architecture():
@@ -133,7 +135,10 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
         return False
     cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
     flags = next(((key, os.environ[key]) for key in ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS") if key in os.environ), None)
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
+    scripts = [ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh"]
+    if SYSTEM == "Windows" and any(script == entry[0] for entry in HELPER_LIBRARIES):
+        scripts.append(ROOT / "core-xprojects/windows-msvc-path.sh")
+    built = stamp.digest([*scripts, *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
     if ready and cargo_ready and built and stamp.saved(folder) == [built]:
         stamped = (folder / stamp.NAME).stat().st_mtime_ns
         if all(file.stat().st_mtime_ns <= stamped for file in outputs):
