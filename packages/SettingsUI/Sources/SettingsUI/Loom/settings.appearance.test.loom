@@ -206,6 +206,18 @@ test "a confirmed reset happens once, and not when the theme is the default by t
     expectCall("themes.reset", count: 1)
 }
 
+test "More cannot share a replacement cloud theme" {
+    set(data: [...data, "ready": true, "activeParent": "dayClassic", "activeCloud": "c1", "activeSlug": "First", "linkPrefix": "https://t.me/"])
+    handle("rightButton")
+    expectCall("ui.menu", count: 1)
+    set(data: [...data, "activeCloud": "c2", "activeSlug": "Second"])
+    handle("moreMenu", args: ["share"])
+    expectCall("ui.share", count: 0)
+    handle("rightButton")
+    handle("moreMenu", args: ["share"])
+    expectCall("ui.share", args: ["https://t.me/addtheme/Second"], count: 1)
+}
+
 test "skin cards list the built-in design, every installed skin and the creation and import cards" {
     expect(element("skin_list").frame.height == 98)
     expect(element("theme.skin.builtin").text == "Built-in")

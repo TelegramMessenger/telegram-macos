@@ -41,6 +41,7 @@ state options = [emptyOption("opt_1"), emptyOption("opt_2")]
 state nextOptionId = 3
 state rightAnswer = ""
 
+state beforeQuiz = ["mode": "normal", "adding": false]
 state mode = "normal"
 state isAnonymous = true
 state allowAddingOptions = false
@@ -286,8 +287,14 @@ on quizAnchor(id) {
 on toggleQuiz() {
     let wasQuiz = mode == "quiz"
     options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": !wasQuiz && o.id == rightAnswer])
-    mode = wasQuiz ? "normal" : "quiz"
-    if !wasQuiz { allowAddingOptions = false }
+    if wasQuiz {
+        mode = beforeQuiz.mode
+        allowAddingOptions = beforeQuiz.adding && !isAnonymous
+    } else {
+        beforeQuiz = ["mode": mode, "adding": allowAddingOptions]
+        mode = "quiz"
+        allowAddingOptions = false
+    }
     button = buttonFor()
     if !wasQuiz && count(options) > 0 {
         emit("quizHint")

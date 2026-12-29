@@ -1,48 +1,35 @@
 import Foundation
+import TelegramRust
 
 struct EditedAvatarVideoGeometry {
-    let size: CGSize
-    let transform: AffineTransform
+    private let video: TelegramAvatarGeometry
+
+    var size: CGSize {
+        CGSize(width: video.width, height: video.height)
+    }
+
+    var transform: AffineTransform {
+        AffineTransform(m11: video.m11, m12: video.m12, m21: video.m21, m22: video.m22, tX: video.tx, tY: video.ty)
+    }
 
     init?(naturalSize: CGSize, transform: AffineTransform) {
-        guard naturalSize.width.isFinite, naturalSize.height.isFinite, naturalSize.width > 0, naturalSize.height > 0, [transform.m11, transform.m12, transform.m21, transform.m22, transform.tX, transform.tY].allSatisfy({ $0.isFinite }) else { return nil }
-        let corners = [CGPoint(x: 0, y: 0), CGPoint(x: naturalSize.width, y: 0), CGPoint(x: 0, y: naturalSize.height), CGPoint(x: naturalSize.width, y: naturalSize.height)].map { transform.transform($0) }
-        guard corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }), let x = corners.map(\.x).min(), let y = corners.map(\.y).min(),
-              let right = corners.map(\.x).max(), let bottom = corners.map(\.y).max() else { return nil }
-        let size = CGSize(width: right - x, height: bottom - y)
-        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return nil }
-        let determinant = transform.m11 * transform.m22 - transform.m12 * transform.m21
-        guard determinant.isFinite, determinant != 0 else { return nil }
-        self.size = size
-        var normalized = transform
-        normalized.append(AffineTransform(translationByX: -x, byY: -y))
-        self.transform = normalized
+        var input = TelegramAvatarGeometry(width: naturalSize.width, height: naturalSize.height,
+            m11: transform.m11, m12: transform.m12, m21: transform.m21, m22: transform.m22, tx: transform.tX, ty: transform.tY)
+        var output = TelegramAvatarGeometry()
+        let size = MemoryLayout<TelegramAvatarGeometry>.size
+        guard telegram_avatar_video_geometry(0, &input, size, &output, size) == TELEGRAM_RUST_DONE else { return nil }
+        video = output
     }
 
     func cropped(selection: CGRect, viewSize: CGSize) -> EditedAvatarVideoGeometry? {
-        guard viewSize.width.isFinite, viewSize.height.isFinite, viewSize.width > 0, viewSize.height > 0, selection.origin.x.isFinite, selection.origin.y.isFinite, selection.size.width.isFinite, selection.size.height.isFinite, selection.size.width > 0, selection.size.height > 0 else { return nil }
-        let scaleX = self.size.width / viewSize.width
-        let scaleY = self.size.height / viewSize.height
-        let left = selection.origin.x * scaleX
-        let top = selection.origin.y * scaleY
-        let right = left + selection.size.width * scaleX
-        let bottom = top + selection.size.height * scaleY
-        guard left.isFinite, top.isFinite, right.isFinite, bottom.isFinite else { return nil }
-        let x = max(0, left)
-        let y = max(0, top)
-        let side = min(min(right, self.size.width) - x, min(bottom, self.size.height) - y)
-        guard side > 0 else { return nil }
-        let outputSide = max(16, floor(side / 16) * 16)
-        let scale = outputSide / side
-        var transform = self.transform
-        transform.append(AffineTransform(translationByX: -x, byY: -y))
-        transform.append(AffineTransform(scaleByX: scale, byY: scale))
-        guard scale.isFinite, [transform.m11, transform.m12, transform.m21, transform.m22, transform.tX, transform.tY].allSatisfy({ $0.isFinite }) else { return nil }
-        return EditedAvatarVideoGeometry(size: CGSize(width: outputSide, height: outputSide), transform: transform)
+        var input = TelegramAvatarCrop(video: video, x: selection.origin.x, y: selection.origin.y,
+            width: selection.size.width, height: selection.size.height, view_width: viewSize.width, view_height: viewSize.height)
+        var output = TelegramAvatarGeometry()
+        let status = telegram_avatar_video_crop(0, &input, MemoryLayout<TelegramAvatarCrop>.size, &output, MemoryLayout<TelegramAvatarGeometry>.size)
+        return status == TELEGRAM_RUST_DONE ? EditedAvatarVideoGeometry(video: output) : nil
     }
 
-    private init(size: CGSize, transform: AffineTransform) {
-        self.size = size
-        self.transform = transform
+    private init(video: TelegramAvatarGeometry) {
+        self.video = video
     }
 }

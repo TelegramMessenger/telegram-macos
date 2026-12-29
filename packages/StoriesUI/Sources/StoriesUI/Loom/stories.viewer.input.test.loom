@@ -441,6 +441,20 @@ test "reply action priority preserves share, recording mode and paid send" {
     expect(composerActionKind(["live": true, "starPrice": 10, "presentationEmpty": true, "fieldEmpty": true, "price": 3]) == "starReactions")
 }
 
+test "a typed reply keeps its Send button after a click beside the field" {
+    handle("prepareField", args: [["sharable": true, "voice": true, "windowWidth": 900, "windowHeight": 700, "storyWidth": 405, "storyHeight": 720, "fieldEmpty": false, "focused": true]])
+    expect(composerField.action.key == "text")
+    handle("prepareField", args: [["sharable": true, "voice": true, "windowWidth": 900, "windowHeight": 700, "storyWidth": 405, "storyHeight": 720, "fieldEmpty": false, "focused": false]])
+    expect(composerField.action.key == "text")
+    handle("actionGesture", args: [composerField.action, "tap", "reply.action"])
+    expectEvent("send", count: 1)
+    expectEvent("shareStory", count: 0)
+    handle("prepareField", args: [["sharable": true, "voice": true, "windowWidth": 900, "windowHeight": 700, "storyWidth": 405, "storyHeight": 720, "fieldEmpty": false, "focused": false, "price": 25]])
+    expect(composerField.action.key == "paid.25")
+    handle("prepareField", args: [["sharable": true, "voice": true, "windowWidth": 900, "windowHeight": 700, "storyWidth": 405, "storyHeight": 720, "fieldEmpty": true, "focused": false]])
+    expect(composerField.action.key == "share")
+}
+
 test "reply action gestures dispatch only the permitted effects" {
     handle("actionGesture", args: [["key": "share", "forwardingDisabled": true, "canCopyLink": false], "tap", "reply.action"])
     expectEvent("copyLinkMenu", count: 0)

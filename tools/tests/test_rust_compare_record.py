@@ -8,12 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-CRATES = ("caption-wire", "morph-plan")
+CRATES = ("caption-wire", "morph-plan", "editor-geometry", "isolated-frame", "preview-ranges")
 SENTINEL = b"last verified recording\n"
 
 
 class ComparisonRecordingTests(unittest.TestCase):
-    def run_comparison(self, crate, actual):
+    def run_comparison(self, crate, actual, expected=("answer1", "answer2")):
         path = ROOT / "rust" / crate / "compare.py"
         spec = importlib.util.spec_from_file_location("comparison", path)
         module = importlib.util.module_from_spec(spec)
@@ -29,7 +29,7 @@ class ComparisonRecordingTests(unittest.TestCase):
                 patch.object(module, "case", side_effect=["case1", "case2"]),
                 patch.object(module.subprocess, "run"),
                 patch.object(module.subprocess, "check_output", return_value=""),
-                patch.object(module, "run", side_effect=[["answer1", "answer2"], actual]),
+                patch.object(module, "run", side_effect=[list(expected), list(actual)]),
                 contextlib.redirect_stdout(io.StringIO()),
                 self.assertRaises(SystemExit) as result,
             ):
@@ -45,9 +45,16 @@ class ComparisonRecordingTests(unittest.TestCase):
 
     def test_failed_comparisons_preserve_record(self):
         for crate in CRATES:
-            for actual in (["bad", "answer2"], ["answer1"], ["answer1", "answer2", "extra"]):
-                with self.subTest(crate=crate, actual=actual):
-                    code, record = self.run_comparison(crate, actual)
+            for expected, actual in (
+                (["answer1", "answer2"], ["bad", "answer2"]),
+                (["answer1", "answer2"], ["answer1"]),
+                (["answer1", "answer2"], ["answer1", "answer2", "extra"]),
+                (["answer1"], ["answer1", "answer2"]),
+                (["answer1", "answer2", "extra"], ["answer1", "answer2"]),
+                (["answer1"], ["answer1"]),
+            ):
+                with self.subTest(crate=crate, expected=expected, actual=actual):
+                    code, record = self.run_comparison(crate, actual, expected)
                     self.assertNotEqual(code, 0)
                     self.assertEqual(record, SENTINEL)
 

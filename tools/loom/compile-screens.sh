@@ -12,9 +12,16 @@ if [[ -z "${LOOM_SCREENS:-}" ]]; then
 fi
 cd "$ROOT"
 status=0
+folders_per_batch=4
+set --
 for dir in "$ROOT"/packages/*/Sources/Loom "$ROOT"/packages/*/Sources/*/Loom; do
   [[ -d "$dir" ]] || continue
   rel="${dir#"$ROOT"/packages/}"
-  "$LOOM_SCREENS" "$dir" "$OUT/$rel" "$OUT/.cache/${rel//\//_}" || status=1
+  set -- "$@" "$dir" "$OUT/$rel" "$OUT/.cache/${rel//\//_}"
+  if (( $# == 3 * folders_per_batch )); then
+    "$LOOM_SCREENS" --batch "$@" || status=1
+    set --
+  fi
 done
-exit $status
+if (( $# )); then "$LOOM_SCREENS" --batch "$@" || status=1; fi
+exit "$status"

@@ -1,5 +1,3 @@
-import Foundation
-import HLSPlayback
 import TelegramCore
 import XCTest
 @testable import HLSStreaming

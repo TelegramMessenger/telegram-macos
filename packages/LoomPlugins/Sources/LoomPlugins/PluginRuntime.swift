@@ -82,6 +82,7 @@ public final class LoomPluginRuntime {
     }
     private weak var localWriteSession: LoomPluginSession?
     private var localWrites: [LocalWrite] = []
+    private var localWritesMayAutosave = false
     private var lastPrompt: [String: TimeInterval] = [:]
     private var lastNotification: [String: Date] = [:]
     private var lastPluginNotification: Date?
@@ -621,11 +622,14 @@ public final class LoomPluginRuntime {
     }
 
     fileprivate func confirmMutation(_ session: LoomPluginSession, fields: [TelegramWritePreviewField],
-                                     review: LoomStoreReview? = nil, complete: @escaping (Bool) -> Void) {
-        guard available, !session.context.point.background, session.active, pendingPrompt == nil,
-              confirmLocalWriteWithReview != nil || confirmLocalWrite != nil,
-              localWrites.isEmpty || localWriteSession === session,
-              localWrites.count < 8,
+                                     review: LoomStoreReview? = nil, autosaves: Bool = false, complete: @escaping (Bool) -> Void) {
+        guard available, !session.context.point.background, session.active,
+              localWrites.isEmpty || localWriteSession === session else {
+            complete(false)
+            return
+        }
+        localWritesMayAutosave = autosaves && (localWrites.isEmpty || localWritesMayAutosave)
+        guard localWrites.count < 8,
               (localWrites.flatMap(\.fields) + fields).reduce(0, { $0 + $1.label.utf8.count + $1.value.utf8.count }) <= 24 * 1024
         else { complete(false); return }
         if localWrites.isEmpty {
@@ -641,6 +645,11 @@ public final class LoomPluginRuntime {
         localWrites.removeAll()
         let session = localWriteSession
         localWriteSession = nil
+        if localWritesMayAutosave, let session, session.active, available, privacyGeneration == generation,
+           !session.context.point.background, registry.record(session.id)?.storeAutosave == true {
+            for write in writes { write.complete(true) }
+            return
+        }
         guard let session, session.active, available, privacyGeneration == generation,
               let plugin = registry.record(session.id),
               runPrompt({ [weak self] done in
@@ -1953,13 +1962,8 @@ private final class PluginStoreSpace: LoomStoreSpace {
         }
         let fields = ops.compactMap(Self.preview)
         guard fields.count == ops.count else { failed(.quota, nil); return }
-        if !session.context.point.background,
-           owner.registry.record(session.id)?.storeAutosave == true,
-           ops.allSatisfy({ if case .set = $0 { return true } else { return false } }) {
-            space.apply(ops, failed: failed)
-            return
-        }
-        owner.confirmMutation(session, fields: fields, review: review) { [weak self] allowed in
+        let autosaves = ops.allSatisfy({ if case .set = $0 { return true } else { return false } })
+        owner.confirmMutation(session, fields: fields, review: review, autosaves: autosaves) { [weak self] allowed in
             guard allowed, let self, self.allowed else { failed(.unavailable, nil); return }
             self.space.apply(ops, failed: failed)
         }

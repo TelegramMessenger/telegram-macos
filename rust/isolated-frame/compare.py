@@ -193,13 +193,13 @@ def main():
     expected, actual = run(swift, text), run(rust, text)
     if len(expected) != len(cases) or len(actual) != len(cases):
         sys.exit(f"answers: {len(cases)} cases, Swift {len(expected)}, Rust {len(actual)}")
-    if args.record:
-        args.record.write_text("".join(f"{case}\t{answer}\n" for case, answer in zip(cases, expected)))
     different = [index for index, pair in enumerate(zip(expected, actual)) if pair[0] != pair[1]]
     for index in different[:3]:
         print(f"case {cases[index][:600]}\n  Swift {expected[index][:600]}\n  Rust  {actual[index][:600]}")
     frames = sum(answer.count(" frame ") for answer in expected)
     print(f"{len(cases)} cases, {frames} frames decoded, {len(different)} different")
+    if args.record and not different:
+        args.record.write_text("".join(f"{case}\t{answer}\n" for case, answer in zip(cases, expected)))
     sys.exit(1 if different else 0)
 
 
