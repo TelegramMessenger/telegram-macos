@@ -581,7 +581,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                         let width: Value = file.dimensions.map { .double(Double($0.width)) } ?? .null
                         let height: Value = file.dimensions.map { .double(Double($0.height)) } ?? .null
                         return .record([
-                            "key": .string("\(file.fileId.namespace):\(file.fileId.id)"),
+                            "key": .string(file.stickerName),
                             "width": width,
                             "height": height,
                         ])
