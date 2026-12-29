@@ -34,7 +34,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertFalse(view.hasMarkedText(), line: line)
     }
 
-    private func commit(_ string: Any, in view: DocumentCanvasSession, gives expected: String, line: UInt = #line) {
+    private func commit(_ string: String, in view: DocumentCanvasSession, gives expected: String, line: UInt = #line) {
         view.view.insertText(string, replacementRange: unspecifiedRange)
         assertSettled(view, expected, line: line)
     }
@@ -49,7 +49,6 @@ final class CanvasMarkedTextTests: AppKitTestCase {
             XCTAssertEqual(view.view.markedRange(), NSRange(location: start, length: 1))
             commit(letter, in: view, gives: letter)
             XCTAssertEqual(view.view.selectedRange(), NSRange(location: start + 1, length: 0))
-            XCTAssertFalse(view.hasMarkedText())
             XCTAssertEqual(view.view.markedRange(), unspecifiedRange)
         }
     }
@@ -216,7 +215,8 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         view.view.setMarkedText(NSAttributedString(string: "😀ab"), selectedRange: NSRange(location: 2, length: 1), replacementRange: unspecifiedRange)
         XCTAssertEqual(view.view.markedRange(), NSRange(location: start, length: 4))
         XCTAssertEqual(view.view.selectedRange(), NSRange(location: start + 2, length: 1))
-        commit(NSAttributedString(string: "ö"), in: view, gives: "😀ö")
+        view.view.insertText(NSAttributedString(string: "ö"), replacementRange: unspecifiedRange)
+        assertSettled(view, "😀ö")
         XCTAssertEqual(view.head, start + 1)
     }
 
