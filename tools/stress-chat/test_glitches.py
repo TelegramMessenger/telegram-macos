@@ -321,6 +321,16 @@ class ReplayTests(unittest.TestCase):
             for i, frame in enumerate(frames):
                 frame.time = i / 120
             self.assertEqual(replay(frames), [])
+            self.assertEqual(replay(frames, ("drag", "fling-up")), [])
+        frames = [sample(j, moving=True) for j in (0, 2, 0, 2, 4, 6)]
+        for i, frame in enumerate(frames):
+            frame.time = i / 120 + (2 if i >= 3 else 0)
+            frame.image = f"{i}.jpg"
+        hits = replay(frames, ("drag", "fling-up"))
+        self.assertEqual([hit["fault"] for hit in hits], ["reverse"])
+        hit = hits[0]
+        self.assertEqual((hit["gesture"], hit["time"]), ("drag", round(2 / 120, 4)))
+        self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
         frames = [sample(j) for j in range(6)]
         frames[3].rows.clear()
         hit, = replay(frames)
