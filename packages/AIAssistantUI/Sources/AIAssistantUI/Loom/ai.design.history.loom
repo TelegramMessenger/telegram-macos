@@ -3,13 +3,15 @@ meta presentation = "modal"
 meta closeButton = true
 meta width = 400
 
-import format
+import time
+import dates from "telegram:dates"
 import ui
 
 state history = ["title": "", "current": 0, "versions": []]
+state now = 0 from time.now(60000)
 
 func label(v) = v.version == 0 ? l10n("AIAssistant.DesignHistory.Original") : v.request != "" ? v.request : v.summary
-func detail(v) = v.version == 0 ? l10n("AIAssistant.DesignHistory.OriginalDetail") : l10n("AIAssistant.DesignHistory.Version", v.version, format.dateTime(v.date))
+func detail(v) = v.version == 0 ? l10n("AIAssistant.DesignHistory.OriginalDetail") : l10n("AIAssistant.DesignHistory.Version", v.version, dates.dayAndTime(v.date, now))
 
 on open(id) {
     for v in history.versions {

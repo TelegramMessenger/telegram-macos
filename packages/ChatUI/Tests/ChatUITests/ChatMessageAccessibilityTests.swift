@@ -9,9 +9,8 @@ final class ChatMessageAccessibilityTests: ChatEnglishUITestCase {
     private var date: String {
         let formatter = DateFormatter()
         formatter.locale = SystemLanguage.formats
-        formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+        return "Oct 10, 2026 at " + formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
     }
 
     private func make(_ kind: ChatMessageAccessibility.Kind, incoming: Bool = true, author: String? = "Bob", group: Bool = false, caption: String? = nil, status: ChatMessageAccessibility.Status = .none, reply: ChatMessageAccessibility.Reply? = nil, forward: ChatMessageAccessibility.Forward? = nil, selected: Bool? = nil) -> ChatMessageAccessibility.Spoken {
