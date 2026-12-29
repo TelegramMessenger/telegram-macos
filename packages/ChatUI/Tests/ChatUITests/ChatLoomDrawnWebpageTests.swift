@@ -1,4 +1,3 @@
-import ChatCore
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia; import OnDeviceSpeech; import MediaPlayerCore
@@ -208,6 +207,30 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(prepared > 2, isRunning, "\(label): time goes on without a report")
                 owner.end(lifetime)
             }
+        }
+    }
+
+    func testSmallPicturePreviewMirrorsWithoutOverlap() throws {
+        try cardContext { context, peer, interaction in
+            let wasRTL = LoomView.interfaceRightToLeft
+            defer { LoomView.setInterfaceRightToLeft(wasRTL) }
+            let pres = WPLayoutPresentation(text: theme.colors.text, activity: .init(main: theme.colors.accent), link: theme.colors.link, selectText: theme.colors.selectText, renderType: .bubble, pattern: nil)
+            func page(_ site: String, _ title: String, _ body: String, large: Bool = false) -> WPArticleLayout {
+                let c = TelegramMediaWebpageLoadedContent(url: "https://example.org", displayUrl: "example.org", hash: 0, type: large ? "photo" : "article", websiteName: site, title: title, text: body, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: large, imageIsVideoCover: false, image: localTestPhoto(77), file: nil, story: nil, attributes: [], instantPage: nil)
+                let wp = WPArticleLayout(with: c, context: context, chatInteraction: interaction, parent: cardMessage(chat: peer, media: []), fontSize: 13, presentation: pres, approximateSynchronousValue: true, downloadSettings: .defaultSettings, autoplayMedia: .defaultSettings, theme: theme, mayCopyText: true)
+                wp.measure(width: 314)
+                return wp
+            }
+            for (rtl, site, title, body) in [(false, "Example", "How the rig works", "Short preview text."), (true, "Example", "How the rig works", "Short preview text."), (false, "مثال", "كيف يعمل", "نص قصير عن الجهاز وعيناته."), (true, "مثال", "كيف يعمل", "نص قصير عن الجهاز وعيناته.")] {
+                LoomView.setInterfaceRightToLeft(rtl)
+                let wp = page(site, title, body), size = try XCTUnwrap(wp.imageArguments?.boundingSize)
+                let origin = ChatLoomDrawnWebpage.imageOrigin(wp, size: size), text = try XCTUnwrap(wp.textLayout), cutout = try XCTUnwrap(wp.textCutout)
+                XCTAssertEqual(origin.x, wp.contentRect.width - size.width)
+                XCTAssertEqual(rtl ? text.cutouts.topLeading : text.cutouts.topTrailing, cutout)
+                let (imgX, textX) = rtl ? (wp.size.width - wp.contentRect.minX - origin.x - size.width, wp.size.width - wp.contentRect.minX - text.layoutSize.width) : (wp.contentRect.minX + origin.x, wp.contentRect.minX)
+                XCTAssertTrue(zip(text.lines, text.glyphOrigins()).filter { $0.0.frame.minY <= cutout.height }.allSatisfy { rtl ? textX + $0.1.x >= imgX + size.width && textX + $0.1.x + $0.0.frame.width <= wp.size.width : textX + $0.1.x >= 0 && textX + $0.1.x + $0.0.frame.width <= imgX })
+            }
+            XCTAssertEqual(ChatLoomDrawnWebpage.imageOrigin(page("Example", "Big", "Caption", large: true), size: CGSize(width: 240, height: 180)).x, 0)
         }
     }
 }

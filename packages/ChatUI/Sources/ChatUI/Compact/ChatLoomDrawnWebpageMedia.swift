@@ -1,6 +1,4 @@
-import ChatMessageContent
 import PlatformServices
-import ChatCore
 import TelegramMedia; import OnDeviceSpeech
 import FoundationUtils
 import LoomCore
@@ -64,7 +62,7 @@ enum ChatLoomDrawnWebpageMedia {
         let color = layout.presentation.activity.main
         let text = whatThisLayout(color)
         let size = NSMakeSize(text.layoutSize.width + 6, text.layoutSize.height + 2)
-        let rect = CGRect(x: container.minX + line.frame.maxX + 5, y: container.minY + textOrigin.y + 1, width: size.width, height: size.height)
+        let rect = CGRect(x: container.minX + line.frame.width + 5, y: container.minY + textOrigin.y + 1, width: size.width, height: size.height)
         guard ChatLoomDrawnChrome.valid(rect),
               chrome.element(.rect("wpWhatThis", rect, color: color.withAlphaComponent(0.2), radius: rect.height / 2)) else { return false }
         guard chrome.add("wpw", text, at: rect.roundedCenter(text.layoutSize).origin) != nil else { return false }
