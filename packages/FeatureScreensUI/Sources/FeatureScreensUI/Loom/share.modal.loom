@@ -131,7 +131,7 @@ func destinationScope() = inDestination() ? last(destinations).kind + ":" + last
 func answersQuery() = inDestination() || filtersByTitle() || items.query == nil || items.query == usernames.searched(query)
 func findRow(id) = paneScope() == destinationScope() && answersQuery() ? first(listRows(), r => r.id == id) : nil
 func opening(row) = inDestination() && paneScope() != destinationScope() && row.peerId == last(destinations).peerId
-func keyboardRows() = paneScope() == destinationScope() && (inDestination() || (items.query ?? "") == usernames.searched(query)) ? listRows() : []
+func keyboardRows() = (!showFolders() || shownFolder == folderId) && paneScope() == destinationScope() && (inDestination() || (items.query ?? "") == usernames.searched(query)) ? listRows() : []
 func firstActionableRow() = first(keyboardRows(), r => r.kind != "separator")
 func pastSeparator(rows, index, delta, current) {
     let rest = delta > 0 ? slice(rows, index + 1, count(rows)) : reverse(slice(rows, 0, index))
