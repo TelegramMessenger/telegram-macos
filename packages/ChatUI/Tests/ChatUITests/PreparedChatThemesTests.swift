@@ -4,7 +4,7 @@ import ColorPalette
 import SwiftSignalKit
 import TelegramCore
 import ThemeSettings
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
+import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 @testable import TelegramTheme
 
 final class PreparedChatThemesTests: ChatPurgedImagesTestCase {

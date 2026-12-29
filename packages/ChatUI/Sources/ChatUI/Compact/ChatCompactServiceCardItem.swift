@@ -7,7 +7,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import HostedRows
-import LoomCore; import LoomUI; import PlatformServices
+import LoomUI; import PlatformServices
 import ChatModeTypes
 
 extension ChatLoomDrawnCard {

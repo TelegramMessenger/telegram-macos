@@ -1,7 +1,5 @@
 import InAppSettings
 import InputDataUI
-import LoomCore
-import LoomUI
 import TelegramCore
 import TelegramEngineBackend
 @testable import TelegramScreenBackend

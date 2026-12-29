@@ -1,6 +1,6 @@
 import LoomCore; import LoomGeometry; import Colors; import CanvasMetrics; import PhotoEditing
 import Foundation; import PlatformServices
-import TelegramCore; import LoomUI
+import TelegramCore
 import TelegramTheme
 
 public typealias EditImageCanvasColor = CanvasColor

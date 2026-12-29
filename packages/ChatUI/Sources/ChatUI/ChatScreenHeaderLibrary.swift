@@ -1,5 +1,4 @@
 import InAppSettings
-import LoomUI
 import TelegramTheme
 
 import Foundation

@@ -90,3 +90,28 @@ test "a transfer needs confirmation for the chat that now owns the gift" {
     handle("transferConfirmed")
     expectCall("themes.applyChat", args: ["gift:Long-Gift", true], count: 1)
 }
+
+test "Colorful alone can be applied without changing the theme of the chat" {
+    scenario("one")
+    expect(!element("apply").exists)
+    tap("colorful")
+    expect(element("apply").visible)
+    tap("colorful")
+    expect(!element("apply").exists)
+    tap("colorful")
+    tap("apply")
+    expectCall("themes.bubbles", args: [false], count: 1)
+    expectCall("themes.applyChat", count: 0)
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", args: [true])
+}
+
+test "A new theme is still applied together with Colorful" {
+    scenario("many")
+    tap("emoji:❤️")
+    tap("colorful")
+    tap("apply")
+    expectCall("themes.applyChat", args: ["emoji:❤️", false])
+    expectCall("themes.bubbles", count: 0)
+    expectCall("ui.done", args: [false])
+}

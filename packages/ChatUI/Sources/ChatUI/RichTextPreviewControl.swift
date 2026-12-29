@@ -1,6 +1,5 @@
 import Foundation
 import InstantPageRendering
-import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramCore

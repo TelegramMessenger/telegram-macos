@@ -1,5 +1,4 @@
 import Foundation
-import LoomUI
 import RichTextEditorCore
 
 @available(macOS 12, *)
