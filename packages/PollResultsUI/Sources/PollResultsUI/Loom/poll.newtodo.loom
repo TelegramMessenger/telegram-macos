@@ -90,7 +90,7 @@ func canSave() = data.ready && count(sentTasks()) > 0 && count(invalidFields()) 
 func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": sentTasks(), "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
 func initialOthersCanComplete() = data.othersCanComplete ?? true
 func initialOthersCanAdd() = data.othersCanAdd ?? true
-func taskContent(rows) = map(filter(rows, task => task.taskId != nil || task.text != ""), task => [task.text, task.entities ?? []])
+func taskContent(rows) = map(filter(rows, task => task.taskId != nil || task.text != ""), task => [task.taskId, task.text, task.entities ?? []])
 func hasDraft() = data.ready && (
     checklistTitle != (data.title ?? "") || titleEntities != data.titleEntities ||
     othersCanComplete != initialOthersCanComplete() ||
