@@ -124,6 +124,14 @@ test "an unchanged display value preserves its escaped question mark" {
     expectCall("ui.done", args: [["text": "Label", "url": "https://example.com/Path%3FKey"]])
 }
 
+test "padding an unchanged link keeps its escaped delimiter" {
+    scenario("escaped-delimiter")
+    handle("appear")
+    set(url: "https://example.com/Path?Key ")
+    handle("primary")
+    expectCall("app.urlDetect", args: ["https://example.com/Path%3FKey"], count: 1)
+}
+
 test "an unrecognized original URL falls back to the decoded value" {
     scenario("decode-fallback")
     handle("appear")
