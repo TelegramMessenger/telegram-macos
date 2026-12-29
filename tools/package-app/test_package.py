@@ -484,6 +484,21 @@ class LicenceTests(unittest.TestCase):
                 patch("shutil.which", return_value="dpkg"), patch("subprocess.run", dpkg):
             package.library_licences(self.output, found, own)
 
+    def test_a_licence_path_that_is_a_directory_is_reported(self) -> None:
+        directory = self.root / "LICENSE"
+        directory.mkdir()
+        with self.assertRaisesRegex(SystemExit, "cannot read licence") as failure:
+            package.licence_text(self.root, directory.name)
+        self.assertIn(str(directory), str(failure.exception))
+
+    def test_a_licence_is_read_by_name_glob_or_comment_marker(self) -> None:
+        source = self.root / "LICENSE"
+        source.write_bytes(b"licence text")
+        self.assertEqual(package.licence_text(self.root, source.name), b"licence text")
+        self.assertEqual(package.licence_text(self.root, "LIC*"), b"licence text")
+        source.write_bytes(b"marker /* embedded licence */ end")
+        self.assertEqual(package.licence_text(self.root, "LIC*#marker"), b"/* embedded licence */\n")
+
     def test_pacman_resolves_legacy_names_and_requires_the_spdx_exception(self):
         common = self.root / "spdx"
         exception = common / "exceptions/Linux-syscall-note.txt"
