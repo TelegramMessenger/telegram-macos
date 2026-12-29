@@ -4402,3 +4402,11 @@ test "A floating topic goes away together with the date" {
     advance(2000)
     expect(!element("topic-press").exists)
 }
+
+test "The button that takes the place of the input has a name for screen readers" {
+    expect(statePanelLayout(["kind": "action", "title": "Join", "accent": true], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "Join")
+    expect(statePanelLayout(["kind": "action", "title": "Join", "accent": true], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.role == "button")
+    expect(statePanelLayout(["kind": "action", "title": "Unpin All 2 Messages"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "Unpin All 2 Messages")
+    expect(statePanelLayout(["kind": "botStart", "title": "Start"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "Start")
+    expect(statePanelLayout(["kind": "restricted", "text": "Read only"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "")
+}

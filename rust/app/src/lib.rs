@@ -349,7 +349,6 @@ loom_bridge::border! {
     fill telegram_export_lock_discard = export_archive::lock_discard;
     fill telegram_export_staging_remove = export_archive::staging_remove;
 
-    fill telegram_text_paste_self_ref = text_paste::self_referential;
     fill telegram_call_paint = call_pixels::paint;
     fill telegram_call_backdrop_frame = call_pixels::backdrop_frame;
     fill telegram_call_backdrop_bitmap = call_pixels::backdrop_bitmap;

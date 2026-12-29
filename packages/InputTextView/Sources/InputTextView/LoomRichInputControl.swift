@@ -429,7 +429,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         let measurementWidth = Self.measurementWidth(field)
         let measurementWidthChanged = self.measurementWidth != measurementWidth
         self.measurementWidth = measurementWidth
-        let isDark = field["appearance"]?.asString == "dark"
+        let isDark = field["appearance"]?.asString == "dark" || (loomTheme.isDark && !theme.colors.isDark)
         let appearanceChanged = self.isDark != isDark
         if appearanceChanged {
             self.isDark = isDark

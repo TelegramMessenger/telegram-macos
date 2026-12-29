@@ -383,7 +383,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             _ = context.engine.peers.removeRecentlySearchedPeer(peerId: peer.id).start()
         }) : nil
         let openInWindow = target.isForum ? nil : openPeerInWindow(peer, chatPeerId: chatPeerId, adPeer: adPeer)
-        return searchPeerMenu(peer: peer, context: context, target: target, canPin: true, remove: remove, adPeer: adPeer, openInWindow: openInWindow)
+        return searchPeerMenu(peer: EnginePeer(peer), context: context, target: target, canPin: true, remove: remove, adPeer: adPeer, openInWindow: openInWindow)
     }
 
     private func openPeerInWindow(_ peer: Peer, chatPeerId: PeerId?, adPeer: AdPeer?) -> () -> Void {

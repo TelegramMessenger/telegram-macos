@@ -30,9 +30,9 @@ final class SearchPeerContextMenuTests: ChatListTestCase {
         let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(10))
         let messagesId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(11))
         let messages = TelegramChannel(id: messagesId, accessHash: nil, title: "Messages", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(TelegramChannelGroupInfo(flags: [])), flags: [.isMonoforum], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: channelId)
-        XCTAssertEqual(searchPeerNotificationPeerId(messages), messagesId)
+        XCTAssertEqual(searchPeerNotificationPeerId(EnginePeer(messages)), messagesId)
         let secret = TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(20)), creationDate: 0, regularPeerId: folderPeer(21).id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
-        XCTAssertEqual(searchPeerNotificationPeerId(secret), folderPeer(21).id)
+        XCTAssertEqual(searchPeerNotificationPeerId(EnginePeer(secret)), folderPeer(21).id)
 
         let peer = folderPeer(42)
         let first = AdPeer(opaqueId: Data([1, 2]), peer: .user(peer), subscribers: nil, sponsorInfo: nil, additionalInfo: nil)
@@ -51,36 +51,36 @@ final class SearchPeerContextMenuTests: ChatListTestCase {
 
     func testFolderMembershipRulesLimitsAndPinGroup() throws {
         let peer = folderPeer(), other1 = folderPeer(101).id, other2 = folderPeer(102).id
-        XCTAssertEqual(searchPeerFolderUpdate(folder(included: [other1, other2]), peer: peer, state: folderState(), limit: 2), .includeLimitReached)
-        if case let .updated(data) = searchPeerFolderUpdate(folder(included: [other1, other2]), peer: peer, state: folderState(), limit: 3) {
+        XCTAssertEqual(searchPeerFolderUpdate(folder(included: [other1, other2]), peer: EnginePeer(peer), state: folderState(), limit: 2), .includeLimitReached)
+        if case let .updated(data) = searchPeerFolderUpdate(folder(included: [other1, other2]), peer: EnginePeer(peer), state: folderState(), limit: 3) {
             XCTAssertEqual(Set(data.includePeers.peers), [other1, other2, peer.id])
         } else { XCTFail() }
-        if case let .updated(data) = searchPeerFolderUpdate(folder(included: [peer.id, other1]), peer: peer, state: folderState(), limit: 2) {
+        if case let .updated(data) = searchPeerFolderUpdate(folder(included: [peer.id, other1]), peer: EnginePeer(peer), state: folderState(), limit: 2) {
             XCTAssertEqual(data.includePeers.peers, [other1]); XCTAssertTrue(data.excludePeers.isEmpty)
         } else { XCTFail() }
 
         let contacts = folder(categories: [.contacts]), contactState = folderState(contact: true)
-        XCTAssertTrue(searchPeerFolderContains(contacts, peer: peer, state: contactState)); XCTAssertFalse(searchPeerFolderContains(contacts, peer: peer, state: folderState()))
-        if case let .updated(data) = searchPeerFolderUpdate(contacts, peer: peer, state: contactState, limit: 2) {
+        XCTAssertTrue(searchPeerFolderContains(contacts, peer: EnginePeer(peer), state: contactState)); XCTAssertFalse(searchPeerFolderContains(contacts, peer: EnginePeer(peer), state: folderState()))
+        if case let .updated(data) = searchPeerFolderUpdate(contacts, peer: EnginePeer(peer), state: contactState, limit: 2) {
             XCTAssertTrue(data.includePeers.peers.isEmpty); XCTAssertEqual(data.excludePeers, [peer.id])
-            XCTAssertFalse(searchPeerFolderContains(contacts.withUpdatedData(data), peer: peer, state: contactState))
+            XCTAssertFalse(searchPeerFolderContains(contacts.withUpdatedData(data), peer: EnginePeer(peer), state: contactState))
         } else { XCTFail() }
 
         let excludedFull = folder(categories: [.contacts], included: [other1, other2], excluded: [peer.id])
-        if case let .updated(data) = searchPeerFolderUpdate(excludedFull, peer: peer, state: contactState, limit: 2) {
+        if case let .updated(data) = searchPeerFolderUpdate(excludedFull, peer: EnginePeer(peer), state: contactState, limit: 2) {
             XCTAssertEqual(data.includePeers.peers, [other1, other2]); XCTAssertTrue(data.excludePeers.isEmpty)
         } else { XCTFail() }
 
         let excludeLimited = folder(categories: [.contacts], included: [peer.id], excluded: [other1, other2])
-        XCTAssertEqual(searchPeerFolderUpdate(excludeLimited, peer: peer, state: contactState, limit: 2), .excludeLimitReached)
+        XCTAssertEqual(searchPeerFolderUpdate(excludeLimited, peer: EnginePeer(peer), state: contactState, limit: 2), .excludeLimitReached)
 
-        if case let .updated(data) = searchPeerFolderUpdate(folder(categories: [.nonContacts], included: [peer.id]), peer: peer, state: folderState(), limit: 2) {
+        if case let .updated(data) = searchPeerFolderUpdate(folder(categories: [.nonContacts], included: [peer.id]), peer: EnginePeer(peer), state: folderState(), limit: 2) {
             XCTAssertEqual(data.excludePeers, [peer.id]); XCTAssertFalse(data.includePeers.peers.contains(peer.id))
         } else { XCTFail() }
-        if case let .updated(data) = searchPeerFolderUpdate(folder(pinned: [peer.id]), peer: peer, state: folderState(), limit: 1) {
+        if case let .updated(data) = searchPeerFolderUpdate(folder(pinned: [peer.id]), peer: EnginePeer(peer), state: folderState(), limit: 1) {
             XCTAssertTrue(data.includePeers.peers.isEmpty && data.includePeers.pinnedPeers.isEmpty)
         } else { XCTFail() }
-        if case let .updated(data) = searchPeerFolderUpdate(folder(included: [peer.id, other1], shared: true), peer: peer, state: folderState(), limit: 2) {
+        if case let .updated(data) = searchPeerFolderUpdate(folder(included: [peer.id, other1], shared: true), peer: EnginePeer(peer), state: folderState(), limit: 2) {
             XCTAssertEqual(data.includePeers.peers, [other1]); XCTAssertTrue(data.excludePeers.isEmpty)
         } else { XCTFail() }
 
@@ -92,18 +92,18 @@ final class SearchPeerContextMenuTests: ChatListTestCase {
             (folder(categories: [.nonContacts], included: [peer.id], excluded: [peer.id]), folderState(), false), (folder(categories: [.nonContacts]), folderState(groupId: nil), false),
             (folder(included: [peer.id]), folderState(groupId: nil), true), (.allChats, folderState(), false),
         ]
-        for (f, s, expected) in ruleCases { XCTAssertEqual(searchPeerFolderContains(f, peer: peer, state: s), expected) }
-        if case let .updated(data) = searchPeerFolderUpdate(folder(categories: [.nonContacts]), peer: peer, state: folderState(groupId: nil), limit: 2) {
+        for (f, s, expected) in ruleCases { XCTAssertEqual(searchPeerFolderContains(f, peer: EnginePeer(peer), state: s), expected) }
+        if case let .updated(data) = searchPeerFolderUpdate(folder(categories: [.nonContacts]), peer: EnginePeer(peer), state: folderState(groupId: nil), limit: 2) {
             XCTAssertEqual(data.includePeers.peers, [peer.id])
         } else { XCTFail() }
-        XCTAssertEqual(searchPeerFolderUpdate(.allChats, peer: peer, state: folderState(), limit: 2), .unchanged)
+        XCTAssertEqual(searchPeerFolderUpdate(.allChats, peer: EnginePeer(peer), state: folderState(), limit: 2), .unchanged)
         XCTAssertEqual(folderState(groupId: Namespaces.PeerGroup.archive).pinGroupId, Namespaces.PeerGroup.archive); XCTAssertEqual(folderState().pinGroupId, .root); XCTAssertEqual(folderState(groupId: nil).pinGroupId, .root)
     }
 
     func testRemoveFromFolderAsksTheLimitOnlyForAnExclusionAndKeepsAChatInTheFolder() {
         let peer = folderPeer(), others = [folderPeer(101).id, folderPeer(102).id]
         func removing(_ folder: ChatListFilter, _ state: SearchPeerFolderState) -> SearchPeerFolderUpdate {
-            searchPeerFolderClickUpdate(folder, peer: peer, state: state.listed, isIncluded: true, limit: 2)
+            searchPeerFolderClickUpdate(folder, peer: EnginePeer(peer), state: state.listed, isIncluded: true, limit: 2)
         }
         for (name, folder, state, excluded) in [
             ("added by hand, full exclude list", folder(categories: [.groups], included: [peer.id], excluded: others), folderState(), others),

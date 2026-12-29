@@ -125,6 +125,8 @@ component FolderEntry(f) {
     }.accessibility(f.title, role: "button", value: status)
 }
 
+func folderLabel(title, shared) = shared ? title + ", " + l10n("Folders.List.Shared") : title
+
 component FolderRow(f, last) {
     let title = f.all ? l10n("ChatList.Filter.AllChats") : f.title
     ZStack(alignment: .bottom) {
@@ -144,7 +146,7 @@ component FolderRow(f, last) {
                 }
                 RowNext().margin(bottom: 2)
             }
-        }.accessibility(title, role: "button", value: f.count > 0 ? "\(f.count)" : "")
+        }.accessibility(folderLabel(title, f.shared), role: "button", value: f.count > 0 ? "\(f.count)" : "")
         if !last { RowSeparator(inset: f.iconWidth + 10) }
     }
 }

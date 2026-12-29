@@ -94,11 +94,20 @@ fn finishing_an_answer_skips_only_complete_characters() {
     for (shown, reply, expected) in [
         ("Résumé", "Résumé done", "done"),
         ("Résumé", "Re\u{301}sume\u{301} done", "done"),
+        ("Готов", "Готово", "о"),
+        ("Café", "Cafe\u{301}Пример", "Пример"),
         ("Cafe", "Cafe\u{301} done", "Cafe\u{301} done"),
         ("one\r", "one\r\ntwo", "one\r\ntwo"),
         ("a\u{600}", "a\u{600}b", "a\u{600}b"),
+        ("a\u{600}", "a\u{600}я", "a\u{600}я"),
+        ("한", "한글", "글"),
+        ("\u{1100}", "\u{1100}\u{1161} done", "\u{1100}\u{1161} done"),
+        ("क्", "क्ष done", "क्ष done"),
         ("👩", "👩‍💻 done", "👩‍💻 done"),
+        ("👩\u{200d}", "👩‍💻 done", "👩‍💻 done"),
         ("🇩", "🇩🇪 done", "🇩🇪 done"),
+        ("🇩🇪", "🇩🇪🇫🇷", "🇫🇷"),
+        ("🇩🇪🇫", "🇩🇪🇫🇷", "🇩🇪🇫🇷"),
     ] {
         let mut answer = Answer::new(0, None, None, None, shown.to_owned());
         assert_eq!(

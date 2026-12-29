@@ -1,6 +1,8 @@
 meta background = "clear"
 meta acceptsFocus = false
 
+import timer from "telegram:timer"
+
 state failure = nil
 
 func slowmodeSeconds(code) = startsWith(code, "SLOWMODE_WAIT_") ? parseInt(substring(code, 14)) : nil
@@ -8,7 +10,7 @@ func slowmodeSeconds(code) = startsWith(code, "SLOWMODE_WAIT_") ? parseInt(subst
 func slowmode(code) {
     let seconds = slowmodeSeconds(code)
     return seconds != nil && seconds > 0
-        ? l10n("ChatSend.Failure.SlowModeWait", formatDuration(seconds, "full"))
+        ? l10n("ChatSend.Failure.SlowModeWait", timer.spelled(seconds))
         : l10n("Chat.SendMessageSlowmodeError")
 }
 
