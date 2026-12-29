@@ -85,6 +85,22 @@ test "Block caption" {
     expect(element("block").text == "**Muted**")
 }
 
+test "A long name leaves Learn More inside the bar" {
+    handle("update", args: [["h": 40, "kind": "block", "text": "Only Premium users can message **Anna**.\n[Learn More...](premium)", "w": 356]])
+    expect(element("block.1").frame.y - element("block").frame.y == 16 && element("block").frame.height == 16)
+    handle("update", args: [["h": 40, "kind": "block", "text": "Only Premium users can message **Alexandra Konstantinovna Montgomery**.\n[Learn More...](premium)", "w": 356]])
+    expect(element("block.1").frame.y - element("block").frame.y == 16 && element("block").frame.height == 16)
+    expect(element("block").frame.width <= 300)
+    expect(element("block.1").text == "[Learn More...](premium)")
+}
+
+test "A notice of one paragraph still wraps" {
+    handle("update", args: [["h": 40, "kind": "block", "text": "Muted", "w": 200]])
+    expect(element("block").frame.height == 16)
+    handle("update", args: [["h": 40, "kind": "block", "text": "You can add up to 5 welcome messages.", "w": 200]])
+    expect(element("block").frame.height == 32 && !element("block.1").exists)
+}
+
 test "Restricted caption" {
     handle("update", args: [["color": "#999999ff", "h": 40, "kind": "restricted", "text": "Read only", "w": 480]])
     expect(element("restricted").text == "Read only")
