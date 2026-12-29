@@ -1,5 +1,6 @@
 import AppAnalytics
 import Foundation
+import PlatformServices
 import TelegramCore
 import SwiftSignalKit
 import Strings
@@ -28,12 +29,12 @@ func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, analy
     }
 }
 
-/// Asks before a bot is installed. `agreed` gets the request; nothing is sent before it starts.
-func confirmWebBot(_ bot: AttachMenuBot, joins: Bool, context: any AccountContextProtocol, analyticsContext: AnalyticsContext, onEnd: (() -> Void)? = nil, agreed: @escaping (Signal<Bool, AddBotToAttachMenuError>) -> Void) {
+/// Asks in `window`, or in the main one, before a bot is installed. `agreed` gets the request; nothing is sent before it starts.
+func confirmWebBot(_ bot: AttachMenuBot, joins: Bool, context: any AccountContextProtocol, window: PlatformWindow? = nil, analyticsContext: AnalyticsContext, onEnd: (() -> Void)? = nil, agreed: @escaping (Signal<Bool, AddBotToAttachMenuError>) -> Void) {
     let data = ModalAlertData(title: L.webBot.accountDisclaimerTitle, info: L.webBot.accountDisclaimerText, description: joins ? .init(string: L.webBot.accountDesclaimerDesc(bot.shortName), onlyWhenEnabled: false) : nil,
                               ok: L.webBot.accountDisclaimerOK, options: [.init(string: L.webBot.accountDisclaimerThird, isSelected: false, mandatory: true)])
     let decision = AnalyticsDecision(context: analyticsContext, onEnd: onEnd)
-    showModalAlert(for: context.hostWindow, data: data, completion: { _ in
+    showModalAlert(for: window ?? context.hostWindow, data: data, completion: { _ in
         decision.resolve {
             // Installing loads the list of bots again, so the disclaimer is accepted after it.
             let accepted = context.engine.messages.acceptAttachMenuBotDisclaimer(botId: bot.peer.id) |> map { _ -> Bool in } |> castError(AddBotToAttachMenuError.self)

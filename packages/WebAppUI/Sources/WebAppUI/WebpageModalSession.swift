@@ -1271,7 +1271,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         guard attachMenu.item == "install", let bot else { return }
         attachMenuLookup.set((analyticsContext.preservingPresentation(context.engine.messages.getAttachMenuBot(botId: bot.id)) |> then(.fail(.generic)) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] found in
             guard let self else { return }
-            confirmWebBot(found, joins: true, context: context, analyticsContext: analyticsContext) { self.changeAttachMenu(install: true, $0) }
+            confirmWebBot(found, joins: true, context: context, window: window, analyticsContext: analyticsContext) { self.changeAttachMenu(install: true, $0) }
         }, error: { [weak self, context] _ in LoomAppUI.toast(L.unscoped.unknownError, for: self?.window ?? context.hostWindow) }))
     }
 
