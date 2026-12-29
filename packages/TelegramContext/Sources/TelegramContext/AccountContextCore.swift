@@ -193,8 +193,8 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     }
 
     private func observeConfiguration(_ initial: LaunchAppConfiguration?, _ walletAvailability: ValuePromise<Bool>?, _ changed: @escaping (AppConfiguration) -> Void) {
-        subscriptions.add(account.postbox.preferencesView(keys: [PreferencesKeys.limitsConfiguration]).start(next: { [limitConfigurationValue] view in
-            _ = limitConfigurationValue.swap(view.values[PreferencesKeys.limitsConfiguration]?.get(LimitsConfiguration.self) ?? .defaultValue)
+        subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.Limits()).start(next: { [limitConfigurationValue] limits in
+            _ = limitConfigurationValue.swap(limits._asLimits())
         }))
         let entries = account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration]) |> map { $0.values[PreferencesKeys.appConfiguration] }
         subscriptions.add(LaunchAppConfiguration.observe(entries, initial: initial, walletAvailability: walletAvailability, updateConfiguration: { [appConfigurationValue] configuration in
@@ -229,8 +229,8 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
             self?.reactionSettings = view.values[PreferencesKeys.reactionSettings]?.get(ReactionSettings.self) ?? .default
         }))
         #endif
-        subscriptions.add(postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.autoplayMedia]).start(next: { [autoplayMediaValue] view in
-            _ = autoplayMediaValue.swap(view.values[ApplicationSpecificPreferencesKeys.autoplayMedia]?.get(AutoplayMediaPreferences.self) ?? .defaultSettings)
+        subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.autoplayMedia)).start(next: { [autoplayMediaValue] entry in
+            _ = autoplayMediaValue.swap(entry?.get(AutoplayMediaPreferences.self) ?? .defaultSettings)
         }))
         subscriptions.add(InAppSettings.stickerSettings(postbox: postbox).start(next: { [stickerSettingsValue] in _ = stickerSettingsValue.swap($0) }))
 
