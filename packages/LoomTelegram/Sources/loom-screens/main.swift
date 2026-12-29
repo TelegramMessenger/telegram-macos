@@ -23,12 +23,15 @@ do {
     let identity = LoomScreenBuild.identity(tool: tool, prelude: nil) + ":" + LoomScreenBuild.digest(declarations)
     let resources = declarationsURL.deletingLastPathComponent()
     let bridge = resources.appendingPathComponent("../../../../../rust/app/build/libloom_bridge.dylib").standardizedFileURL
-    let compiler = "rust:" + identity + ":" + LoomScreenBuild.identity(tool: bridge, prelude: nil)
+    let settings = ["rust:" + identity + ":" + LoomScreenBuild.identity(tool: bridge, prelude: nil), resources.appendingPathComponent("modules").path, LoomPrelude.telegram, declarations]
+    let profile = batch ? Array(settings.joined(separator: "\0").utf8) : []
+    var session = batch ? telegram_screen_compiler_open(0, profile, profile.count).object : nil
     var status: Int32 = 0
     for i in stride(from: batch ? 2 : 1, to: arguments.count - 2, by: 3) {
         let source = URL(fileURLWithPath: arguments[i]), output = URL(fileURLWithPath: arguments[i + 1])
-        let input = Array([source.path, output.path, arguments[i + 2], compiler, resources.appendingPathComponent("modules").path, LoomPrelude.telegram, declarations].joined(separator: "\0").utf8)
-        let answer = telegram_build_screens(0, input, input.count).bytes ?? []
+        let input = Array(([source.path, output.path, arguments[i + 2]] + (session == nil ? settings : [])).joined(separator: "\0").utf8)
+        let answer = telegram_build_screens(session ?? 0, input, input.count).bytes ?? []
+        if answer.isEmpty, let handle = session { _ = loom_bridge_free(handle); session = nil }
         let message = answer.isEmpty ? "\(source.path): error: Rust screen compiler failed" : String(decoding: answer.dropFirst(), as: UTF8.self)
         guard answer.first == 1 else { logError(message); status = 1; continue }
         FileHandle.standardOutput.write(Data((message + "\n").utf8))
@@ -37,6 +40,7 @@ do {
             try LoomScreenExamples.encode(examples).write(to: output.appendingPathComponent(LoomScreenExampleFile.fileName), options: .atomic)
         } catch { logError("\(source.path): warning: screen examples were not written: \(error)") }
     }
+    if let session { _ = loom_bridge_free(session) }
     exit(status)
 } catch {
     logError("\(declarationsURL.path): error: \(error)"); exit(1)
