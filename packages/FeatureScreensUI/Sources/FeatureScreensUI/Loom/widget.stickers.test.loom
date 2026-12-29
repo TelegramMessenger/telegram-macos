@@ -24,3 +24,24 @@ test "trending opens the featured packs screen" {
     handle("link", args: ["trending"])
     expectCall("ui.open", args: ["stickers.featured", nil, "push"])
 }
+
+test "short names keep three equal buttons" {
+    expect(element("none").frame.x == 15 && element("none").frame.width == 90)
+    expect(element("installed").frame.x == 115 && element("installed").frame.width == 90)
+    expect(element("all").frame.x == 215 && element("all").frame.width == 90)
+}
+
+test "a long name takes its room from the short ones" {
+    scenario("polish")
+    expect(element("all").text == "Wszystkie zestawy" && element("all").frame.width > 130)
+    expect(element("none").frame.x == 15 && element("all").frame.x + element("all").frame.width == 305)
+    expect(element("installed").frame.x == element("none").frame.x + element("none").frame.width + 10)
+    expect(element("all").frame.x == element("installed").frame.x + element("installed").frame.width + 10)
+}
+
+test "the icons make way when three names do not fit beside them" {
+    expect(choiceRoom([31, 47, 44]) == ["icons": true, "widths": [63, 79, 76]])
+    expect(choiceRoom([37, 78, 65]) == ["icons": true, "widths": [67, 108, 95]])
+    expect(choiceRoom([53, 75, 102]) == ["icons": false, "widths": [61, 83, 110]])
+    expect(choiceRoom([90, 100, 110]) == ["icons": false, "widths": [0, 0, 0]])
+}
