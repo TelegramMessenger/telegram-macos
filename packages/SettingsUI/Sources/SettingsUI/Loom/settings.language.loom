@@ -276,4 +276,4 @@ FillScreen {
         Spacer().frame(height: 50)
         LoadingState()
     }
-}
+}.onChange(of: query) { mark = nil }
