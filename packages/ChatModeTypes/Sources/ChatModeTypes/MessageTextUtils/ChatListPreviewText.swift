@@ -11,21 +11,12 @@ import TelegramRust
 
 public struct ChatListPreviewText: Equatable {
     public enum Style: Equatable {
-        case service
-        case draft
-        case peer
+        case service, draft, peer
         case emoji(fileId: Int64, text: String, file: TelegramMediaFile?)
         case icon(String)
-        case italic
-        case mono
-        case strike
+        case italic, mono, strike
 
-        var isFont: Bool {
-            switch self {
-            case .italic, .mono: return true
-            default: return false
-            }
-        }
+        var isFont: Bool { self == .italic || self == .mono }
 
         public var isLocalEmoji: Bool {
             guard case let .emoji(_, _, file) = self else { return false }
@@ -276,7 +267,9 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
     }
 
     guard var message else { return ChatListPreviewText() }
-    if message.text.isEmpty, let key = message.groupingKey, let captioned = album.first(where: { $0.groupingKey == key && !$0.text.isEmpty }) {
+    if message.text.isEmpty, let key = message.groupingKey,
+       let captioned = album.first(where: { $0.groupingKey == key && !$0.text.isEmpty }),
+       message.restrictedText(context?.contentSettings) == nil {
         message = captioned
     }
 
@@ -313,15 +306,11 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
         return (file.isVideo && !file.isInstantVideo) || file.isGraphicFile
     }
 
-    let (pulledText, pulledJustSpoiled) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, album: album, notifications: notifications, innerSubject: innerSubject)
-    let messageText: String
-    let justSpoiled: String
-    if !applyUserName, !pulledText.isEmpty {
-        messageText = pulledText.replacingOccurrences(of: "\n", with: " ")
-        justSpoiled = pulledJustSpoiled == pulledText ? messageText : pulledJustSpoiled.replacingOccurrences(of: "\n", with: " ")
-    } else {
-        messageText = pulledText
-        justSpoiled = pulledJustSpoiled
+    var (messageText, justSpoiled) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, album: album, notifications: notifications, innerSubject: innerSubject)
+    if !applyUserName, !messageText.isEmpty {
+        let sameText = justSpoiled == messageText
+        messageText = messageText.replacingOccurrences(of: "\n", with: " ")
+        justSpoiled = sameText ? messageText : justSpoiled.replacingOccurrences(of: "\n", with: " ")
     }
 
     var result = ChatListPreviewText()
@@ -343,15 +332,11 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
                 }
             }
         }
-        if !prefix.isEmpty {
-            result = ChatListPreviewText(prefix, style: .peer)
-        }
+        if !prefix.isEmpty { result = ChatListPreviewText(prefix, style: .peer) }
         result.append(ChatListPreviewText(messageText))
         if prefix.isEmpty, !notifications {
             let label = chatListMediaLabelLength(messageText, caption: justSpoiled)
-            if label > 0 {
-                result.mark(NSRange(location: 0, length: label), .service)
-            }
+            if label > 0 { result.mark(NSRange(location: 0, length: label), .service) }
         }
         if !notifications, let list = listPreview(message.media.first, innerSubject: innerSubject) {
             result.embedEmoji(list.entities, associatedMedia: message.associatedMedia, offset: result.length - list.text.utf16.count)
@@ -408,9 +393,7 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
             }
         }
     }
-    if messageText.isEmpty {
-        result.singleLine()
-    }
+    if messageText.isEmpty { result.singleLine() }
     return result
 }
 
