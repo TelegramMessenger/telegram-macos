@@ -34,7 +34,7 @@ extension ChatCompactChrome {
             for message in messages {
                 if message.flags.contains(.Failed) { return (false, true) }
                 sending = sending || message.flags.contains(.Unsent)
-                if ChatCompactVisibilityBadge.hasPrivateNamespace(message) {
+                if ChatMessageEligibility.hasPrivateNamespace(message) {
                     let state = message.attributes.lazy.compactMap { ($0 as? EphemeralOutgoingMessageAttribute)?.state }.first
                     if state == .failed { return (false, true) }
                     sending = sending || state == .sending || message.flags.contains(.Sending)

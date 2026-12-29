@@ -170,7 +170,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         self.verticalMonoforum = verticalMonoforum
         self.leftInset = ChatCompactRowGeometry.leftInset + ChatCompactRowGeometry.monoforumLeadingInset(vertical: verticalMonoforum, isIncoming: isIncoming, isList: isList)
         let delivery = ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil)
-        self.visibilityTitle = ChatCompactVisibilityBadge.title(message, incoming: isIncoming)
+        self.visibilityTitle = ChatCompactChrome.welcomeEditor(interaction.mode) ? nil : ChatCompactVisibilityBadge.title(message, incoming: isIncoming)
         let typingDraft = ChatCompactTextEntry.typingDraft(message)
         self.typingDraft = typingDraft
         self.hidesTimestamp = ChatCompactChrome.hidesTimestamp(message, mode: interaction.mode, isIncoming: isIncoming, isList: isList)

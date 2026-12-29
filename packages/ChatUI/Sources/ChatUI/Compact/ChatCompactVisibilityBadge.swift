@@ -6,15 +6,11 @@ import TelegramCore
 import TelegramUtils
 
 enum ChatCompactVisibilityBadge {
-    static func hasPrivateNamespace(_ message: Message) -> Bool {
-        Namespaces.Message.allEphemeral.contains(message.id.namespace) || Namespaces.Message.allWelcomeMessages.contains(message.id.namespace)
-    }
-
     private static let document = ChatPresentationDocument("chat.history.visibility", bundle: .module)
 
     static func title(_ message: Message, incoming: Bool) -> String? {
         let replacement = message.activeEphemeralReplacementMessage != nil
-        let privateMessage = hasPrivateNamespace(message)
+        let privateMessage = ChatMessageEligibility.hasPrivateNamespace(message)
         guard replacement || privateMessage else { return nil }
         let recipient = message.ephemeralOutgoingAttribute.flatMap { message.peers[$0.botPeerId] }
         let facts: Value = [
