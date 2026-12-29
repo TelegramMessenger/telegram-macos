@@ -34,9 +34,9 @@ func isLoading() = data.list == nil || data.album == nil || data.list.isLoading 
 
 func isMember(id) = contains(data.albumIds ?? [], id)
 func choice(id) = find(selection, s => s.id == id)
-func isSelected(id) = choice(id) != nil ? choice(id).on : isMember(id)
-func selectedCount() = max(0, max(0, data.albumTotal ?? 0) + count(filter(selection, s => s.on && !isMember(s.id))) - count(filter(selection, s => !s.on && isMember(s.id))))
-func changes() = filter(selection, s => s.on != isMember(s.id))
+func isSelected(id) = choice(id)?.on ?? isMember(id)
+func changes() = filter(selection, s => s.on != nil && s.on != isMember(s.id))
+func selectedCount() = max(0, max(0, data.albumTotal ?? 0) + reduce(changes(), 0, (total, s) => total + (s.on ? 1 : -1)))
 func hasDraft() = !submitted && count(changes()) > 0
 func known(id) = any(data.items, s => s.id == id && s.selectable) || isMember(id)
 func selectionLimit() = max(0, albumLimit ?? data.limit ?? 1000)
@@ -58,7 +58,8 @@ on toggle(id) {
         if on && selectedCount() >= selectionLimit() {
             ui.toast(l10n("SelectStory.LimitReached"))
         } else if choice(id) != nil {
-            selection = map(selection, s => s.id == id ? ["id": id, "on": on] : s)
+            let decision = on == isMember(id) ? nil : on
+            selection = map(selection, s => s.id == id ? ["id": id, "on": decision] : s)
         } else {
             selection.append(["id": id, "on": on])
         }
