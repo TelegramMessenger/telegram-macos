@@ -40,6 +40,7 @@ state subtitle = ""
 state query = ""
 state viewportHeight = 400
 state highlighted = ""
+state recentLimit = 100
 state selected = []
 state selectedMap = [:]
 state initialized = false
@@ -124,6 +125,13 @@ on change(name) {
     }
     if name == "initData" || name == "initialPeers" {
         emit("syncInit")
+    }
+}
+
+on scrollEnd() {
+    if (list.query ?? "") == "" && count(list.items) > recentLimit - 100 {
+        recentLimit += 100
+        emit("request", ["loadMore", recentLimit])
     }
 }
 
