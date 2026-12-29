@@ -1330,7 +1330,7 @@ test "panel heights come from the skin tokens and centre the panel content" {
 test "a translate toggle morphs its title for 0.2 s only when animated on a laid out panel" {
     set(width: 380, stackWidth: 380, doc: ["on": true, "height": 36],
         stack: ["shown": true, "x": 0, "y": 0, "h": 36, "slots": [["key": "tr", "kind": "translate", "h": 36]]],
-        parts: ["tr": ["translation": ["targetKey": "Translate.Language.English", "original": nil, "translated": false], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 36, "width": 380, "resize": 0, "resizeCurve": "easeOut"]])
+        parts: ["tr": ["translation": ["targetKey": "Translate.Language.English", "originalKey": nil, "translated": false], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 36, "width": 380, "resize": 0, "resizeCurve": "easeOut"]])
     handle("translateUpdate", args: ["tr", false, true])
     expect(translateMorphKey == "")
     handle("translateUpdate", args: ["tr", true, true])
