@@ -2,7 +2,6 @@ import Foundation
 import FoundationUtils
 import TelegramCore
 import TelegramMediaResources
-import Postbox
 import SwiftSignalKit
 import TelegramTheme
 import LoomCore
@@ -12,7 +11,7 @@ import TelegramUtils
 
 public final class LoomMediaImages: LoomLayeredImageSource {
     public struct Item {
-        public let media: Media
+        public let media: EngineRawMedia
         public let dimensions: CGSize?
         public let placeholder: LoomPixelImage?
         public let usesSharedCache: Bool
@@ -21,11 +20,11 @@ public final class LoomMediaImages: LoomLayeredImageSource {
         public let cache: Cache?
 
         public struct Cache {
-            public let cached: (Media, TransformImageArguments, CGFloat) -> TransformImageResult?
-            public let store: (TransformImageResult, Media, TransformImageArguments, CGFloat) -> Void
+            public let cached: (EngineRawMedia, TransformImageArguments, CGFloat) -> TransformImageResult?
+            public let store: (TransformImageResult, EngineRawMedia, TransformImageArguments, CGFloat) -> Void
         }
 
-        public init(media: Media, dimensions: CGSize?, placeholder: LoomPixelImage? = nil, usesSharedCache: Bool = true, arguments: ((CGSize, CGFloat, LoomImageOptions) -> TransformImageArguments)? = nil, cache: Cache? = nil, signal: @escaping (CGFloat) -> Signal<ImageDataTransformation, NoError>) {
+        public init(media: EngineRawMedia, dimensions: CGSize?, placeholder: LoomPixelImage? = nil, usesSharedCache: Bool = true, arguments: ((CGSize, CGFloat, LoomImageOptions) -> TransformImageArguments)? = nil, cache: Cache? = nil, signal: @escaping (CGFloat) -> Signal<ImageDataTransformation, NoError>) {
             self.media = media
             self.dimensions = dimensions
             self.placeholder = placeholder
@@ -36,13 +35,13 @@ public final class LoomMediaImages: LoomLayeredImageSource {
         }
 
         public static func localPhoto(id: Int64, data: Data, dimensions: CGSize, placeholder: LoomPixelImage? = nil) -> Item {
-            let media = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             return Item(media: media, dimensions: dimensions, placeholder: placeholder, signal: { scale in
                 .single(LoomMediaImages.localTransformation(data: data, scale: scale))
             })
         }
 
-        public static func messageThumbnail(account: Account, message: Message, isCovered: Bool, fileName: String? = nil, autoFetchFullSize: Bool = true) -> Item? {
+        public static func messageThumbnail(account: Account, message: EngineRawMessage, isCovered: Bool, fileName: String? = nil, autoFetchFullSize: Bool = true) -> Item? {
             let media = message.anyMedia
             let representation: TelegramMediaImageRepresentation?
             if let image = media as? TelegramMediaImage {
@@ -54,7 +53,7 @@ public final class LoomMediaImages: LoomLayeredImageSource {
             }
             let placeholder = extensionImage(fileExtension: LoomMediaImages.fileExtension(fileName ?? (media as? TelegramMediaFile)?.fileName ?? ""))
             guard let representation = representation, let mediaId = media?.id else {
-                return Item(media: TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), dimensions: nil, placeholder: placeholder, usesSharedCache: false, signal: { _ in .complete() })
+                return Item(media: TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), dimensions: nil, placeholder: placeholder, usesSharedCache: false, signal: { _ in .complete() })
             }
             let image = TelegramMediaImage(imageId: mediaId, representations: [representation], immediateThumbnailData: representation.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
             let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
@@ -113,7 +112,7 @@ public final class LoomMediaImages: LoomLayeredImageSource {
         prefix + key
     }
 
-    public static func key(_ id: MessageId) -> String {
+    public static func key(_ id: EngineMessage.Id) -> String {
         "\(id.peerId.toInt64())_\(id.namespace)_\(id.id)"
     }
 
