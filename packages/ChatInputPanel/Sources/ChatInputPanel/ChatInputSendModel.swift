@@ -5,8 +5,25 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import InAppSettings
-import AppTooltips
 import ChatModeTypes
+
+enum ChatRecordingTooltip: String {
+    case voiceRecording = "app_tooltip_voice_recording_1"
+    case videoRecording = "app_tooltip_video_recording_1"
+    case pauseRecording = "app_tooltip_pause_recording_1"
+
+    func nextText() -> String? {
+        let defaults = UserDefaults.settings
+        let shownCount = defaults.integer(forKey: rawValue)
+        if self == .pauseRecording, shownCount >= 4 { return nil }
+        defaults.set(shownCount + 1, forKey: rawValue)
+        switch self {
+        case .voiceRecording: return L.app.tooltipVoiceRecord
+        case .videoRecording: return L.app.tooltipVideoRecord
+        case .pauseRecording: return L.app.tooltipPauseRecording
+        }
+    }
+}
 
 public enum ChatInputSendModel {
     static func animatesDictation(_ context: any AccountContextProtocol) -> Bool { !context.isLite(.animations) && !Platform.current.accessibility.reduceMotion }
@@ -76,9 +93,10 @@ public enum ChatInputSendModel {
     }
 
     static func showRecordModeTooltip(anchor: InteractionContentAnchor.Region) {
-        getAppTooltip(for: FastSettings.recordingState == .voice ? .voiceRecording : .videoRecording, callback: { value in
+        let tooltip: ChatRecordingTooltip = FastSettings.recordingState == .voice ? .voiceRecording : .videoRecording
+        if let value = tooltip.nextText() {
             LoomTooltip.show(at: .init(view: anchor.view, rect: anchor.rect), text: value)
-        })
+        }
     }
 
     static func menuEvent(_ event: PlatformInputEvent?, anchor: InteractionContentAnchor.Region, atPointer: Bool) -> PlatformInputEvent? {

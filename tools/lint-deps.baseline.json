@@ -68,7 +68,6 @@
     "AccountResetSupport": ["SharedCore"],
     "AgentAccessibility": ["SharedCore"],
     "AppAnalytics": ["LoomUI", "SharedCore"],
-    "AppTooltips": ["SharedCore"],
     "AssistantStudio": ["LoomCompiler", "LoomCompilerXPC", "LoomCore", "LoomPlugins", "LoomStore", "LoomTelegram", "LoomTelegramAPI", "LoomTelegramAddons", "LoomTools", "LoomUI", "LoomWidgets", "PlatformServices"],
     "AudioDecodeCore": ["LoomAudioPayload", "LoomPayloadTransport"],
     "AudioDecodeServer": ["LoomAudioPayload", "LoomPayloadTransport"],
