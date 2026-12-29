@@ -136,6 +136,7 @@
   "ChatExport -> ChatPermissions": "The rule for which chats may be exported is shared with the chat and profile menus",
   "ChatExportUI -> ChatHistoryModel": "Reads a chat's messages page by page for an export.",
   "ChatExportUI -> ChatModeTypes": "Service messages in an export use the text that the chat shows.",
+  "ChatExportUI -> TelegramEngineBackend": "Loads the rest of the chat list for an export of all chats.",
   "ChatExportUI -> TelegramMedia": "Waits for the files of an export through the shared media downloads.",
   "ChatHeaderPanels -> ChatCore": "Uses shared chat interaction, presentation state, hooks, and base media view types.",
   "ChatHeaderPanels -> NeuralActivityViews": "Renders neural typing activity indicators in the chat header title.",

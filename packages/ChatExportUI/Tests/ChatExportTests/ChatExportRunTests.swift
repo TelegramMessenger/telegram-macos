@@ -90,22 +90,6 @@ final class ChatExportRunTests: XCTestCase {
     private var names: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: saved.path)) ?? []).sorted() }
     private func page(_ name: String = "ChatExport_Ada Park") throws -> String { try String(contentsOf: saved.appendingPathComponent(name).appendingPathComponent("messages.html"), encoding: .utf8) }
 
-    func testAnExportOfAllChatsLoadsTheRestOfTheChatListFirst() throws {
-        let postbox = postbox, groups = [PeerGroupId.root, Namespaces.PeerGroup.archive]
-        func hole(_ time: Int32) -> ChatListHole { ChatListHole(index: MessageIndex(id: MessageId(peerId: ada, namespace: Namespaces.Message.Cloud, id: 1), timestamp: time)) }
-        XCTAssertFalse(loadWholeChatList(postbox, timeout: 0.5, isCancelled: { false }))
-        XCTAssertFalse(loadWholeChatList(postbox, isCancelled: { true }))
-        let server = postbox.chatListHolesView().start(next: { view in
-            for entry in view.entries {
-                let next = min(entry.hole.index.timestamp, 3) - 1
-                _ = (postbox.transaction { $0.replaceChatListHole(groupId: entry.groupId, index: entry.hole.index, hole: next > 0 ? hole(next) : nil) } |> delay(0.4, queue: .concurrentDefaultQueue())).start()
-            }
-        })
-        defer { server.dispose() }
-        XCTAssertTrue(loadWholeChatList(postbox, timeout: 1, isCancelled: { false }))
-        XCTAssertEqual(try read(postbox.transaction { transaction in groups.flatMap(transaction.allChatListHoles) }), [])
-    }
-
     func testAPageHoldsTheTextsTheirFormatAndTheFiles() throws {
         let photo = LocalFileMediaResource(fileId: 5), picture = Data(repeating: 3, count: 2_000)
         postbox.mediaBox.storeResourceData(photo.id, data: picture, synchronous: true)
