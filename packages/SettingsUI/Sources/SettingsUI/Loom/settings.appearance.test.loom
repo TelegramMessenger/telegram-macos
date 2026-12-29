@@ -427,10 +427,18 @@ test "a saved theme without a file spins until its install data is known, then i
     expect(!themeLoading(["hasFile": true, "cached": true]))
 }
 
+test "reopening Appearance in Auto restores the previous large scale" {
+    set(chosenScale: "0", manualScale: "150")
+    tap("default_scale")
+    expectCall("settings.set", args: ["app.interface_scale", "150"])
+    expect(element("interface_scale_value").text == "150%")
+}
+
 test "default scale remembers the manual percentage" {
     expect(element("default_scale").frame.y < element("interface_scale").frame.y)
     set(chosenScale: "115")
     tap("default_scale")
+    expectCall("settings.set", args: ["app.manual_interface_scale", "115"])
     expectCall("settings.set", args: ["app.interface_scale", "0"])
     expect(element("interface_scale_value").text == "Auto")
     tap("default_scale")
