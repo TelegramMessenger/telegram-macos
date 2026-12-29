@@ -165,7 +165,7 @@ test "a higher bid asks only for the Stars that are missing" {
 }
 
 test "a typed bid stays in its window while the missing Stars are bought, and Max follows the new balance" {
-    set(custom: true, customText: "6000", customMaximum: 4000, data: ["ready": true, "round": 1, "balance": 4000, "myMinimum": 700, "myBid": 0])
+    set(custom: true, customText: "6000", data: ["ready": true, "round": 1, "balance": 4000, "myMinimum": 700, "myBid": 0])
     handle("primary")
     expectCall("navigate.buyStars", args: [6000], count: 1)
     expectCall("ui.done", count: 0)
@@ -175,6 +175,16 @@ test "a typed bid stays in its window while the missing Stars are bought, and Ma
     expect(customText == "6500")
     handle("primary")
     expectCall("gifts.submitBid", args: [6500], count: 1)
+}
+
+test "Max appears after topping up an empty balance" {
+    set(custom: true, customText: "700", data: ["ready": true, "round": 1, "balance": 0, "myMinimum": 700, "myBid": 0])
+    expect(!element("max").exists)
+    handle("primary")
+    expectCall("navigate.buyStars", args: [700], count: 1)
+    set(data: ["ready": true, "round": 1, "balance": 900, "myMinimum": 700, "myBid": 0])
+    tap("max")
+    expect(customText == "900")
 }
 
 test "a bid typed while the last one is being sent stays in its window and can be placed" {

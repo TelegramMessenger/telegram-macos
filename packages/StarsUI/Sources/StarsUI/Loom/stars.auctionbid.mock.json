@@ -7,7 +7,7 @@
         },
         "gifts.submitBid": {"value": null, "delayMs": 500}
       },
-      "state": {"custom": true, "customText": "1255", "customMaximum": 4000, "customDropSize": 3},
+      "state": {"custom": true, "customText": "1255", "customDropSize": 3},
       "actions": [{"handle": "appear"}]
     },
     "acquired": {
