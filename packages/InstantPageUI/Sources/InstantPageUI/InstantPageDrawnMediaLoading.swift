@@ -1,6 +1,5 @@
 import Foundation
 import InstantPageDocument
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaImages

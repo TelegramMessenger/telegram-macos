@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageDocument
@@ -33,7 +32,7 @@ final class InstantPageRunsTests: XCTestCase {
         ]
         for (text, link, contact) in links { XCTAssertEqual(runs(text), [["text": "a b", "link": .string(link)].merging(contact ? ["contact": true] : [:]) { $1 }]) }
         for peerId in [Int64.min, -1, 0, 1 << 52, .max] { XCTAssertEqual(runs(.textMentionName(text: plain, peerId: peerId)), [["text": "a b"]]) }
-        let instant = InstantPageRuns(.url(text: plain, url: "https://example.com", webpageId: MediaId(namespace: 1, id: 2)), media: [:])
+        let instant = InstantPageRuns(.url(text: plain, url: "https://example.com", webpageId: EngineMedia.Id(namespace: 1, id: 2)), media: [:])
         XCTAssertEqual(instant.links, ["https://example.com": "1:2"])
         XCTAssertEqual(instant.runs, [["text": "a b", "link": "https://example.com", "instant": true]])
     }
@@ -50,7 +49,7 @@ final class InstantPageRunsTests: XCTestCase {
 
     func testWhatCannotBeDrawnLeavesItsTextAndAPartialMark() {
         let button = InstantPageButton(text: .plain("Open"), action: .url("https://example.com"), color: nil)
-        for (text, expected) in [(RichText.textButton(button), "Open"), (.formula(latex: "x^2"), "x^2"), (.image(id: MediaId(namespace: 0, id: 1), dimensions: PixelDimensions(width: 1, height: 1)), "")] {
+        for (text, expected) in [(RichText.textButton(button), "Open"), (.formula(latex: "x^2"), "x^2"), (.image(id: EngineMedia.Id(namespace: 0, id: 1), dimensions: PixelDimensions(width: 1, height: 1)), "")] {
             let runs = InstantPageRuns(text, media: [:])
             XCTAssertEqual(runs.plainText, expected)
             XCTAssertTrue(runs.partial)
