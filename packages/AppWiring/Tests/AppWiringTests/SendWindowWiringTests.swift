@@ -142,7 +142,8 @@ final class SendWindowWiringTests: WiringTestCase {
             AppActions.unregister(.featureFileSizeLimitExceed)
             AppActions.unregister(.featureShowFileLimit)
         }
-        let modal = try open(chat, ["urls": [note]]), view = try XCTUnwrap(modal.screen.loomView)
+        let modal = try open(chat, ["urls": [note]])
+        let view = try XCTUnwrap(modal.screen.loomView)
         let alert = LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: environment))
         waitUntil("the window takes more files") { view.handle("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
         XCTAssertTrue(LoomScreens.present(alert, for: window, style: .alert.animated(false)))

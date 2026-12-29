@@ -1036,7 +1036,9 @@ private final class PreviewSenderSession {
         if updateAttachments({ $0.set(urls) }) { analyticsMediaJourney?.step(.reorderMedia) }
     }
 
-    private func canAcceptAdditionalMedia() -> Bool { appFile.map { $0.isAnimated || $0.isVideo } ?? true }
+    private func canAcceptAdditionalMedia() -> Bool {
+        appFile.map { $0.isAnimated || $0.isVideo } ?? true
+    }
 
     private func promoteAppFileAndInsert(_ list: [URL], route: AnalyticsMediaJourney.Spec.Step) {
         guard !pendingActions.isClosed, !sent, let file = appFile, canAcceptAdditionalMedia(), !list.isEmpty else { return }
@@ -1140,10 +1142,6 @@ private final class PreviewSenderSession {
         guard let send = renderWait.takeSend(when: { !archiveReadiness.isRetrying && !senderOptionsPending && isCurrentMedia(preview) && !preview.isPreparing }) else { return }
         publishStateIfReady()
         send()
-    }
-
-    func cancelRender() {
-        renderWait.cancel?()
     }
 
     func setMode(_ name: String) {
@@ -2132,7 +2130,8 @@ private final class PreviewSenderSession {
         case let .reorderAttachments(from, to):
             if rowEntries.count == _urls.count { reorderIndex(from: from, to: to) }
         case let .openEmojiPicker(anchor): showEmoji(anchorId: anchor, call: call)
-        case .cancelMediaRender: cancelRender()
+        case .cancelMediaRender:
+            renderWait.cancel?()
         case let .openSendMenu(event, anchor, items, effects, title):
             openSendMenu(event: event, anchorId: anchor, entries: items, showEffects: effects, effectsTitle: title, call: call)
         case .clearMessageEffect: setMessageEffect(nil)
