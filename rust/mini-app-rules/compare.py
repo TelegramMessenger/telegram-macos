@@ -9,6 +9,8 @@ import sys
 import time
 from pathlib import Path
 
+from comparison import run
+
 parser = argparse.ArgumentParser(description="Give the Swift code and the Rust crate the same lines and compare the answers byte by byte.")
 parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--reference", type=Path, required=True, help="the Swift driver from the text of the request")
@@ -498,20 +500,6 @@ def recorded():
     return lines
 
 
-def run(program, lines):
-    done = []
-    at = 0
-    while at < len(lines):
-        result = subprocess.run([program], input="".join(line + "\n" for line in lines[at:]), capture_output=True, text=True)
-        output = result.stdout.split("\n")[:-1]
-        done.extend(output)
-        at += len(output)
-        if at < len(lines):
-            done.append(f"crash {result.returncode} {' '.join(result.stderr.split())[:300]}")
-            at += 1
-    return done
-
-
 HOST_KINDS = {"media", "download", "story", "originUrl", "www", "tgLink"}
 REFUSALS = {"0", "none", "reject"}
 
@@ -569,7 +557,7 @@ for start in range(0, len(lines), 5000):
     batch = lines[start:start + 5000]
     old = run(swift, batch)
     new = run(rust, batch) if rust else old
-    for text_, x, y in zip(batch, old, new):
+    for text_, x, y in zip(batch, old, new, strict=True):
         name = text_.split(" ", 1)[0]
         count = kinds.setdefault(name, [0, 0, 0])
         count[0] += 1
@@ -609,7 +597,7 @@ for text_ in one_long_key_among_many(500_000, 4000):
         start = time.monotonic()
         answers.append(run(program, [text_]))
         taken.append(time.monotonic() - start)
-    wrong = answers[0] != answers[1]
+    wrong = answers[0] != answers[1] or (rust is not None and answers[1][0].startswith("crash "))
     different += [(text_, "", "")] if wrong else []
     print(f"one very long key among many, {text_.split(' ')[0]}: Swift {taken[0]:.3f} s, Rust {taken[1]:.3f} s, {int(wrong)} differences")
 sys.exit(1 if different or crashed["rust"] else 0)
