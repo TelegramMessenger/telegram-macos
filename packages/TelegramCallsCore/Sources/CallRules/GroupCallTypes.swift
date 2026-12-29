@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 
 public extension GroupCallParticipantsContext.Participant {
@@ -12,9 +11,9 @@ public struct PresentationGroupCallSummaryState: Equatable {
     public var participantCount: Int
     public var callState: PresentationGroupCallState
     public var topParticipants: [GroupCallParticipantsContext.Participant]
-    public var activeSpeakers: Set<PeerId>
+    public var activeSpeakers: Set<EnginePeer.Id>
 
-    package init(info: GroupCallInfo?, participantCount: Int, callState: PresentationGroupCallState, topParticipants: [GroupCallParticipantsContext.Participant], activeSpeakers: Set<PeerId>) {
+    package init(info: GroupCallInfo?, participantCount: Int, callState: PresentationGroupCallState, topParticipants: [GroupCallParticipantsContext.Participant], activeSpeakers: Set<EnginePeer.Id>) {
         self.info = info
         self.participantCount = participantCount
         self.callState = callState
@@ -40,10 +39,10 @@ public struct PresentationGroupCallState: Equatable {
         case muted
     }
     
-    public var myPeerId: PeerId
+    public var myPeerId: EnginePeer.Id
     public var networkState: NetworkState
     public var canManageCall: Bool
-    public var adminIds: Set<PeerId>
+    public var adminIds: Set<EnginePeer.Id>
     public var muteState: GroupCallParticipantsContext.Participant.MuteState?
     public var defaultParticipantMuteState: DefaultParticipantMuteState?
     public var messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?
@@ -56,7 +55,7 @@ public struct PresentationGroupCallState: Equatable {
     public var isStream: Bool
     public var isChannel: Bool
     public var isConference: Bool
-    public var defaultSendAs: PeerId?
+    public var defaultSendAs: EnginePeer.Id?
     public var sendPaidMessageStars: Int64?
     
     public var sendAs:[SendAsPeer]
@@ -65,9 +64,9 @@ public struct PresentationGroupCallState: Equatable {
     
     public var sources: VideoSources = .init()
 
-    public init(myPeerId: PeerId, networkState: NetworkState, canManageCall: Bool, adminIds: Set<PeerId>, muteState: GroupCallParticipantsContext.Participant.MuteState?, defaultParticipantMuteState: DefaultParticipantMuteState?,
+    public init(myPeerId: EnginePeer.Id, networkState: NetworkState, canManageCall: Bool, adminIds: Set<EnginePeer.Id>, muteState: GroupCallParticipantsContext.Participant.MuteState?, defaultParticipantMuteState: DefaultParticipantMuteState?,
                 messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?, recordingStartTimestamp: Int32?, title: String?, raisedHand: Bool, scheduleTimestamp: Int32?, subscribedToScheduled: Bool,
-                isVideoEnabled: Bool, isStream: Bool, isChannel: Bool, isConference: Bool, defaultSendAs: PeerId?, sendPaidMessageStars: Int64?, sendAs: [SendAsPeer]) {
+                isVideoEnabled: Bool, isStream: Bool, isChannel: Bool, isConference: Bool, defaultSendAs: EnginePeer.Id?, sendPaidMessageStars: Int64?, sendAs: [SendAsPeer]) {
         self.myPeerId = myPeerId
         self.networkState = networkState
         self.canManageCall = canManageCall
@@ -92,11 +91,11 @@ public struct PresentationGroupCallState: Equatable {
 
 public struct PresentationGroupCallMembers: Equatable {
     public var participants: [GroupCallParticipantsContext.Participant]
-    public var speakingParticipants: Set<PeerId>
+    public var speakingParticipants: Set<EnginePeer.Id>
     public var totalCount: Int
     public var loadMoreToken: String?
 
-    public init(participants: [GroupCallParticipantsContext.Participant], speakingParticipants: Set<PeerId>, totalCount: Int, loadMoreToken: String?) {
+    public init(participants: [GroupCallParticipantsContext.Participant], speakingParticipants: Set<EnginePeer.Id>, totalCount: Int, loadMoreToken: String?) {
         self.participants = participants
         self.speakingParticipants = speakingParticipants
         self.totalCount = totalCount

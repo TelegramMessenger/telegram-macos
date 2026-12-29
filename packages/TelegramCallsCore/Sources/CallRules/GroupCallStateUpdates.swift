@@ -1,8 +1,7 @@
-import Postbox
 import TelegramCore
 
 package extension PresentationGroupCallState {
-    static func initialValue(myPeerId: PeerId, title: String?, scheduledTimestamp: Int32?, subscribedToScheduled: Bool, isStream: Bool, isChannel: Bool, isConference: Bool, isMuted: Bool, messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?) -> PresentationGroupCallState {
+    static func initialValue(myPeerId: EnginePeer.Id, title: String?, scheduledTimestamp: Int32?, subscribedToScheduled: Bool, isStream: Bool, isChannel: Bool, isConference: Bool, isMuted: Bool, messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?) -> PresentationGroupCallState {
         return PresentationGroupCallState(
             myPeerId: myPeerId,
             networkState: .connecting,
@@ -28,8 +27,8 @@ package extension PresentationGroupCallState {
 
     mutating func applyGroupCallState(
         _ state: GroupCallParticipantsContext.State,
-        adminIds: Set<PeerId>?,
-        accountPeerId: PeerId,
+        adminIds: Set<EnginePeer.Id>?,
+        accountPeerId: EnginePeer.Id,
         updateSubscribedToScheduled: Bool = true
     ) {
         if let adminIds {
@@ -85,7 +84,7 @@ package extension GroupCallInfo {
 }
 
 package extension [GroupCallParticipantsContext.Participant] {
-    mutating func appendStream(of chatPeer: Peer, joinTimestamp: Int32, sortAscending: Bool) {
+    mutating func appendStream(of chatPeer: EngineRawPeer, joinTimestamp: Int32, sortAscending: Bool) {
         removeAll(where: { $0.id == .peer(chatPeer.id) })
         append(GroupCallParticipantsContext.Participant(
             id: .peer(chatPeer.id),
@@ -113,7 +112,7 @@ package extension [GroupCallParticipantsContext.Participant] {
     }
 }
 
-package func groupAdminIds(_ cachedData: CachedPeerData?) -> [PeerId] {
+package func groupAdminIds(_ cachedData: EngineCachedPeerData?) -> [EnginePeer.Id] {
     ((cachedData as? CachedGroupData)?.participants?.participants ?? []).compactMap { participant in
         switch participant {
         case .creator, .admin: participant.peerId

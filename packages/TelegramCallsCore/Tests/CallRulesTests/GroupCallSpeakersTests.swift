@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -7,10 +6,10 @@ import XCTest
 final class GroupCallSpeakersTests: XCTestCase {
     private typealias Participant = GroupCallParticipantsContext.Participant
 
-    private let alice = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
-    private let bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3))
+    private let alice = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+    private let bob = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3))
 
-    private func participant(_ id: PeerId, ssrc: UInt32?, screen: UInt32? = nil, isKnown: Bool = true) -> Participant {
+    private func participant(_ id: EnginePeer.Id, ssrc: UInt32?, screen: UInt32? = nil, isKnown: Bool = true) -> Participant {
         let user = TelegramUser(id: id, accessHash: nil, firstName: "Name", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [],
                                 storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         return Participant(id: .peer(id), peer: isKnown ? .user(user) : nil, ssrc: ssrc, videoDescription: nil, presentationDescription: screen.map { .init(endpointId: "screen", ssrcGroups: [], audioSsrc: $0, isPaused: false) },
