@@ -1,8 +1,8 @@
 import Foundation
 import Colors
 import XCTest
-import Postbox
 import ColorPalette
+import TelegramCore
 @testable import PlatformServices
 @testable import ThemeSettings
 
@@ -58,7 +58,7 @@ final class PaletteCodingGoldenTests: XCTestCase {
             let json = try Self.json(item.palette)
             texts["json.\(item.id)"] = String(decoding: json, as: UTF8.self)
             digests["json.\(item.id)"] = Self.digest(json)
-            let entry = try XCTUnwrap(PreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedPalette(item.palette)))
+            let entry = try XCTUnwrap(EnginePreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedPalette(item.palette)))
             digests["postbox.\(item.id)"] = Self.digest(entry.data)
             let decoded = try JSONDecoder().decode(ColorPaletteNativeCodable.self, from: json).value
             let reencoded = try Self.json(decoded)
