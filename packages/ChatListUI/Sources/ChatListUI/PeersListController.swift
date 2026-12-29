@@ -521,7 +521,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 switch ChatListRowMenu.action(id) {
                 case "forumAction":
                     if let peer = state?.forumPeer, let action = ChatListRowMenu.argument(id)?.asString {
-                        let cached = peer.peerView.cachedData as? CachedChannelData; self?.forumAction.set(AppActions.perform(.featureForumAction, context, (peer.peer.id, (cached?.activeCall, cached?.callJoinPeerId), action)))
+                        self?.forumAction.set(AppActions.perform(.featureForumAction, context, (peer.peer.id, (peer.activeCall, peer.callJoinPeerId), action)))
                     }
                 case "forumInfo":
                     if let peerId = state?.forumPeer?.peer.id { ForumUI.openInfo(peerId, context: context) }

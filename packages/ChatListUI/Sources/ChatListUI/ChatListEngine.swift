@@ -21,9 +21,10 @@ extension TelegramEngine {
     }
 
     func chatListForum(_ id: EnginePeer.Id) -> Signal<PeerListState.ForumData?, NoError> {
-        account.postbox.peerView(id: id) |> map { view in
-            guard let peer = peerViewMainPeer(view) as? TelegramChannel, peerIsChannelForum(peer) else { return nil }
-            return .init(peer: peer, peerView: view, online: 0)
+        data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.ParticipantCount(id: id), TelegramEngine.EngineData.Item.Peer.GroupCallDescription(id: id), TelegramEngine.EngineData.Item.Peer.CallJoinAsPeerId(id: id)) |> map { peer, count, call, callJoinPeerId in
+            guard case let .channel(channel) = peer, peerIsChannelForum(channel) else { return nil }
+            let activeCall = call.map { CachedChannelData.ActiveCall(id: $0.id, accessHash: $0.accessHash, title: $0.title, scheduleTimestamp: $0.scheduleTimestamp, subscribedToScheduled: $0.subscribedToScheduled, isStream: $0.isStream) }
+            return .init(peer: channel, memberCount: count.map(Int32.init(clamping:)), activeCall: activeCall, callJoinPeerId: callJoinPeerId, online: 0)
         }
     }
 
