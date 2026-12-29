@@ -8,13 +8,11 @@ package enum LottieOperation: UInt32, CaseIterable {
     case bootstrapStatus = 8
     #endif
 
-    package func validates(_ request: Data, reply: Data? = nil) -> Bool {
-        if rawValue == 8 { return request.isEmpty }
-        var rule: UInt64 = 0
-        return withUnsafeMutablePointer(to: &rule) { output in
-            guard request.withUnsafeBytes({ telegram_lottie_request_rule(UInt64(rawValue), $0.baseAddress ?? UnsafeRawPointer(output), $0.count, output, 8) }) == TELEGRAM_RUST_DONE else { return false }
-            return reply?.withUnsafeBytes { telegram_lottie_validate_reply(UInt64(littleEndian: output.pointee), $0.baseAddress ?? UnsafeRawPointer(output), $0.count, output, 0) == TELEGRAM_RUST_DONE } ?? true
-        }
+    func validatesOpen(_ request: Data) -> Bool {
+        guard request.count >= 8, request.count <= 8 + LottieRenderLimits.maximumOptionsSize + LottieRenderLimits.maximumJSONSize else { return false }
+        let count = request.prefix(4).reduce(0) { $0 << 8 | Int($1) }, header = Array(request.dropFirst(4 + count).prefix(4))
+        var unused: UInt8 = 0
+        return telegram_lottie_open_validate(UInt64(request.count) << 32 | UInt64(count), header, header.count, &unused, 0) == TELEGRAM_RUST_DONE
     }
 }
 
@@ -129,6 +127,16 @@ package enum LottiePayload: Equatable {
         #if DEBUG
         case .bootstrapStatus:
             return .bootstrapStatus
+        #endif
+        }
+    }
+    package func acceptsReply(_ body: Data) -> Bool {
+        switch self {
+        case .open: return LottieOpenReply(body) != nil
+        case let .render(_, batch, _, target): return LottieRenderReply.duration(body, frameBytes: target == .reply ? batch.byteCount : 0) != nil
+        case .close, .warmUp: return body.isEmpty
+        #if DEBUG
+        case .bootstrapStatus: return true
         #endif
         }
     }
