@@ -1797,18 +1797,17 @@ int main(int argc, char **argv) {
             package.list_files(self.output)
         self.assertFalse((self.output / package.FILES).exists())
 
-    @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
     def test_manifest_retry_after_permission_denial_does_not_duplicate_itself(self):
-        self.installed()
+        self.put("output/Telegram")
+        self.put(f"output/lib/{package.FILES}")
+        package.list_files(self.output)
         manifest = self.output / package.FILES
         original = manifest.read_bytes()
-        manifest.chmod(0o444)
-        try:
-            with self.assertRaises(PermissionError):
-                package.list_files(self.output)
-            self.assertEqual(manifest.read_bytes(), original)
-        finally:
-            manifest.chmod(0o644)
+        self.assertCountEqual(manifest.read_text().splitlines(), [f"lib/{package.FILES}", "lib/", "Telegram", package.FILES])
+        with patch.object(Path, "replace", side_effect=PermissionError), self.assertRaises(PermissionError):
+            package.list_files(self.output)
+        self.assertEqual(manifest.read_bytes(), original)
+        self.assertEqual(list(self.output.glob(f".{package.FILES}.*")), [])
 
         package.list_files(self.output)
         self.assertEqual(manifest.read_bytes(), original)
