@@ -164,7 +164,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
         self.isFailed = state.failed
         let marked = !(incoming || interaction.isLogInteraction || state.sending || state.failed)
         if let dice = data.message.media.first as? TelegramMediaDice, let amount = dice.tonAmount, amount > 0 {
-            self.stake = TelegramTextLayout(LoomCoreTextBackend.Label(String(format: "%.2f", Double(amount) / 1_000_000_000), font: look.font, color: look.ink.cgColor), lineLimit: 1)
+            self.stake = TelegramTextLayout(LoomCoreTextBackend.Label(String(format: "%.2f", locale: SystemLanguage.formats, Double(amount) / 1_000_000_000), font: look.font, color: look.ink.cgColor), lineLimit: 1)
         } else {
             self.stake = nil
         }

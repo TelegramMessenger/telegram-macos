@@ -271,3 +271,7 @@ test "the balance shows its amount on the second line" {
     expect(element("balance").text == "Balance\n🤡 3")
     expect(element("balance").frame.height > 1.5 * element("usd").frame.height)
 }
+
+test "the returns of a stake have the decimal mark of the region" {
+    expect(diceReturnLabel(1300) == "x" + formatUnits(13, 1) && diceReturnLabel(20000) == "x20")
+}

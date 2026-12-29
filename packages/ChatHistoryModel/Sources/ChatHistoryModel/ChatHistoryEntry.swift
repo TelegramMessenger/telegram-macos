@@ -6,7 +6,7 @@ import InAppSettings
 import TelegramMedia
 import TelegramMediaImages
 import ChatModeTypes
-import FoundationUtils
+import FoundationUtils; import PlatformServices
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -679,7 +679,7 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
         for case let dice as TelegramMediaDice in message.media {
             if let gameOutcome = dice.gameOutcome {
                 if gameOutcome.tonAmount > 0 {
-                    let ton = String(format: "%.2f", Double(gameOutcome.tonAmount) / 1_000_000_000)
+                    let ton = String(format: "%.2f", locale: SystemLanguage.formats, Double(gameOutcome.tonAmount) / 1_000_000_000)
                     let text = (message.author.map { $0.id != accountPeerId } ?? false)
                         ? L.chatHistory.diceWonOther(message.author!.compactDisplayTitle, ton)
                         : L.chatHistory.diceWonYou(ton)

@@ -1,4 +1,4 @@
-import Colors; import FoundationUtils
+import Colors; import FoundationUtils; import PlatformServices
 import TelegramCore
 import TelegramTheme
 import TelegramContext
@@ -15,13 +15,13 @@ extension StarGift.UniqueGift.Attribute.Rarity {
         switch self {
         case let .permille(value):
             if value == 0 {
-                return "<0.1%"
+                return "<" + String(format: "%.1f%%", locale: SystemLanguage.formats, 0.1)
             }
             let percent = Double(value) / 10.0
             if percent.truncatingRemainder(dividingBy: 1) == 0 {
                 return "\(Int(percent))%"
             } else {
-                return String(format: "%.1f%%", percent)
+                return String(format: "%.1f%%", locale: SystemLanguage.formats, percent)
             }
         case .rare:
             return L.gift.uniqueRarityRare
