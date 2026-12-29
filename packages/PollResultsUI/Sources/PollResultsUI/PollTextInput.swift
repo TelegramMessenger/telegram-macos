@@ -1,7 +1,6 @@
 import Foundation
 import InputView
 import PlatformServices
-import Postbox
 import TelegramCore
 
 public func copyPollText(_ text: String, entities: [MessageTextEntity]) {

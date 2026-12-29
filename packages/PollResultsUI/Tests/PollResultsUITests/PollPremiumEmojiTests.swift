@@ -1,17 +1,16 @@
 import XCTest
 import Foundation
-import Postbox
 import TelegramCore
 import InputView
 import InputDataUI
 @testable import PollResultsUI
 
 final class PollPremiumEmojiTests: XCTestCase {
-    private let accountPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let accountPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
     private func file(_ id: Int64 = 10, premium: Bool = true, custom: Bool = true, namespace: Int32 = Namespaces.Media.CloudFile) -> TelegramMediaFile {
         return TelegramMediaFile(
-            fileId: MediaId(namespace: namespace, id: id),
+            fileId: EngineMedia.Id(namespace: namespace, id: id),
             partialReference: nil,
             resource: LocalFileMediaResource(fileId: id),
             previewRepresentations: [],
