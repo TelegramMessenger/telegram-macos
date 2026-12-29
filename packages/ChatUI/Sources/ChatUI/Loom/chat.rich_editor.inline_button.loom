@@ -30,7 +30,8 @@ state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 
 func fields() = [label, actionKind, actionKind == "copyText" ? actionText : trim(actionText), profileId, style]
-func hasDraft() = opened != nil && fields() != opened
+func parkedDraft(kind) = kind != actionKind && (kind == "userProfile" ? (actionDrafts[kind][1] ?? "") != "" : (actionDrafts[kind][0] ?? "") != "")
+func hasDraft() = opened != nil && (fields() != opened || any(keys(actionDrafts), kind => parkedDraft(kind)))
 func hasActionText() = actionKind == "url" || actionKind == "copyText"
 func actionTitleKey() = actionKind == "url" ? "RichTextEditor.WindowController.ActionURL" : (actionKind == "copyText" ? "RichTextEditor.WindowController.ActionCopyText" : (actionKind == "userProfile" ? "RichTextEditor.WindowController.ActionUserProfile" : "RichTextEditor.ButtonActionNotEditable"))
 func displayProfileName() {

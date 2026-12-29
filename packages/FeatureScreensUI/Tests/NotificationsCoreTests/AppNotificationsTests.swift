@@ -2,7 +2,6 @@ import AccountTestSupport
 import HiddenChats
 import InAppSettings
 import Localization
-import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit

@@ -120,16 +120,7 @@ func canShare() = data.entryCanShare && data.galleryCanShare && !ad()
 func canZoomIn() = data.zoom == nil || data.zoom.value < data.zoom.max
 func canZoomOut() = data.zoom == nil || data.zoom.value > data.zoom.min
 func shortName(name) = count(name) > 30 ? substring(name, 0, 27) + "..." : name
-func clock(seconds) {
-    let parts = dateParts(seconds)
-    return shortTime(parts.hour, parts.minute)
-}
-func dayAndTime(seconds) {
-    let day = dates.dayDiff(dateParts(seconds), dateParts(floor(now)))
-    return day == 0 ? l10n("Time.TodayAt", clock(seconds)) : day == -1 ? l10n("Time.YesterdayAt", clock(seconds))
-        : day == 1 ? l10n("Time.TomorrowAt", clock(seconds)) : dates.fullDate(seconds)
-}
-func authorDate(peer) = peer.timestamp == nil ? peer.date ?? "" : peer.timestamp == 0 ? "" : dayAndTime(peer.timestamp - (peer.timeDifference ?? 0))
+func authorDate(peer) = peer.timestamp == nil ? peer.date ?? "" : peer.timestamp == 0 ? "" : dates.dayAndTime(peer.timestamp - (peer.timeDifference ?? 0), now)
 func mediaTitle(entry, index, total) {
     let name = entry.media.fileName ?? ""
     let multiple = total > 1 && index != nil && index >= 0 && index < total

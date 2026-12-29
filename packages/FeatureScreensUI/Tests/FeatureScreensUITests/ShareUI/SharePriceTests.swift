@@ -124,7 +124,7 @@ final class SharePriceTests: OfflinePageTestCase {
         let filters: [ChatSelection.Filter] = [.folder, .topic(["users"]), .button(.users), .chats(["users"], canWrite: false), .chats(["users", "bots"], canWrite: false)]
         for hide in [false, true] {
             if hide {
-                _ = HiddenChatsStorage.update(postbox: account.postbox, userId: account.peerId) { $0.adding([hidden.id]) }.start()
+                _ = HiddenChatsStorage.update(engine: context.engine, userId: account.peerId) { $0.adding([hidden.id]) }.start()
                 try wait { visibility.current.hiddenPeerIds.contains(hidden.id) }
             }
             for filter in filters {

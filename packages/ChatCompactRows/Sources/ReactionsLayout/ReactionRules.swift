@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import LoomUI
 
 public struct ReactionMetrics {
     public let reactionSize: CGSize
