@@ -1,4 +1,4 @@
-import InAppSettings; import Foundation; import LoomUI; import PlatformServices
+import InAppSettings; import Foundation; import PlatformServices
 import LoomCore
 import LoomTools
 import InputDataUI

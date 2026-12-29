@@ -1,7 +1,7 @@
 #if !APP_STORE
 import Foundation
 import AssistantStudio
-import LoomUI; import PlatformServices
+import PlatformServices
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore

@@ -8,7 +8,6 @@ typealias Window = PortableWindow
 import UITestSupport
 @_exported import Colors
 @_exported import FoundationUtils
-import LoomCore
 import LoomUI
 import PlatformServices
 import Strings
