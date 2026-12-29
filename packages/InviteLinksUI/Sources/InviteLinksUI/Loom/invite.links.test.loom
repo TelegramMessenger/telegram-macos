@@ -70,6 +70,15 @@ test "exhausted links expire and revoked links only summarize usage" {
     expect(expired(["expires": now]))
 }
 
+test "a link that asks an admin says so while it works" {
+    expect(usage(["url": "https://t.me/+Ask", "revoked": false, "approval": true, "joined": 0]) == "no one joined • approval required")
+    expect(usage(["url": "https://t.me/+Ask", "revoked": false, "approval": true, "joined": 5, "requested": 2]) == "5 joined, 2 requests • approval required")
+    expect(usage(["url": "https://t.me/+Ask", "revoked": false, "approval": true, "joined": 0, "expires": floor(now) + 90000]) == "no one joined • expires in 2 days • approval required")
+    expect(usage(["url": "https://t.me/+Ask", "revoked": false, "approval": true, "joined": 0, "expires": floor(now) - 1]) == "no one joined • expired")
+    expect(usage(["url": "https://t.me/+Ask", "revoked": true, "approval": true, "joined": 0]) == "no one joined")
+    expect(usage(["url": "https://t.me/+Ask", "revoked": false, "approval": false, "joined": 0]) == "no one joined")
+}
+
 test "a channel opened without the flag still gets the channel QR code" {
     scenario("channelEmpty")
     handle("linkAction", args: [["url": "https://t.me/+Chan", "action": "qr"]])
