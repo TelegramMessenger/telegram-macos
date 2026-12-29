@@ -171,3 +171,10 @@ test "a bid with a fraction says so and waits until it is a whole number" {
     handle("primary")
     expectCall("gifts.submitBid", args: [1255], count: 1)
 }
+
+test "the balance, the lowest bid and the gifts left are written like the bids below them" {
+    set(data: ["round": 1, "rounds": 4, "dropSize": 500, "balance": 12500, "minimum": 1500, "myMinimum": 1500, "myBid": 0, "accountPeer": "7", "top": []])
+    expect(contains(element("balance").text, formatNumber(12500)))
+    expect(contains(element("bidControls").text, formatNumber(1500)))
+    expect(giftsLeft() == 2000 && contains(element("bidControls").text, formatNumber(2000)))
+}

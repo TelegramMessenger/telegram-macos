@@ -1404,7 +1404,7 @@ component OnchainOfferFundsError() {
 }
 component StarReactionSendButton(value, inlineStar) {
     ButtonFrame {
-        RichLabel(spans: inlineStar, role: .textMedium, tone: .onAccent).textAlign(.center).padding(h: infoInset)
+        RichLabel(spans: inlineStar, role: .textMedium, tone: .onAccent).textAlign(.center).padding(h: infoInset).id("send-text")
     }.fillWidth().frame(height: 40).justify(.center).pixelCenter("round").background(.accent)
         .cornerRadius(20, curve: "continuous").pressScale(1.03)
         .accessibility(l10n("Stars.ReactScreen.Send_other", "", value), role: "button")
@@ -1414,7 +1414,7 @@ component StarReactionShowMeLabel() {
     Text(l10n("Stars.ReactScreen.ShowMeInTop")).font(.body)
 }
 component StarReactionInfo(sentAmount, details) {
-    Text(sentAmount != nil ? l10n("Stars.ReactScreen.SentValue_other", sentAmount) : l10n("Stars.ReactScreen.Info", details.targetTitle ?? ""))
+    Text(sentAmount != nil ? replace(l10n("Stars.ReactScreen.SentValue_other", sentAmount), str(sentAmount), formatNumber(sentAmount)) : l10n("Stars.ReactScreen.Info", details.targetTitle ?? ""))
         .font(.body).textAlign(.center).markdown("medium").disabled(true).padding(h: infoInset).fillWidth().id("info")
 }
 component GiftCraftFlash(tint, modalW, mh, pageFlash) {
