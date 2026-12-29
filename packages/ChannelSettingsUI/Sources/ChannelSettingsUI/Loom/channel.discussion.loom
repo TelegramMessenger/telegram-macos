@@ -26,6 +26,7 @@ state loadFailed = false
 state query = ""
 state bar = ["image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true]
 state updating = false
+state openingGroup = false
 state linking = ""
 state unlinkTarget = ""
 state pendingGroup = ""
@@ -98,8 +99,11 @@ on key(name, modifiers, repeated) {
     }
 }
 
+on reappear() { openingGroup = false }
+
 on open(id) {
-    if id == "create" && isChannel && linked.id == "" && showCreate() {
+    if id == "create" && !openingGroup && isChannel && linked.id == "" && showCreate() {
+        openingGroup = true
         peers.createDiscussionGroup("groupCreated", l10n("Channel.DiscussionGroup.DefaultTitle", peerTitle))
     } else if id == "unlink" && linked.id != "" && (!isChannel || canUnlink()) {
         emit("askUnlink")
@@ -242,7 +246,7 @@ InfoColumn(bottom: 20, ready: linked != nil, blocks: [
                                     RowTitle(text: l10n("DiscussionController.Channel.Empty.CreateGroup"), color: "accent").padding(leading: 17)
                                     Spacer()
                                     if linking == "create" { RowSpinner() }
-                                }.busy(linking == "create")
+                                }.busy(openingGroup || linking == "create")
                                 if hasGroups { RowSeparator(inset: 52) }
                                 if !hasGroups { Spacer().frame(height: 1) }
                             }
