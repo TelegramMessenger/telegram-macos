@@ -1058,6 +1058,7 @@ dependencies = [
  "telegram-call-pixels",
  "telegram-canvas-strokes",
  "telegram-caption-offsets",
+ "telegram-caption-wire",
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
