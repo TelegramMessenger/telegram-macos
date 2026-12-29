@@ -61,7 +61,7 @@ func usageProgress(u) = u == nil ? 0 : min(1, max(0.03, u / 100))
 func selectedBytes() = sum(filter(data.categories, c => !contains(unselected, c.id)), "bytes")
 func rowBytes(k, o) = k == "other" ? otherBytes(o) : bytes(k)
 func percentText(size, total) = size / total * 100 < 0.1 ? "<" + amounts.percent(0.001, 1) : amounts.percent(size / total, 1)
-func clearTitle(size) = size > 0 && count(unselected) == 0 ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Selected.ClearDisabled")
+func clearTitle(size) = data.peer == "" && size > 0 && count(unselected) == 0 ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Selected.ClearDisabled")
 
 func keepText(t) = t < 604800 ? l10n("Timer.Days_other", max(1, floor(t / 86400))) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
 func keepMenu(category, exceptions) {
@@ -141,7 +141,7 @@ on clearAll() {
     let ids = map(filter(data.categories, c => !contains(unselected, c.id)), "id")
     if size > 0 && count(ids) > 0 {
         pending = ["kind": "all", "size": size, "ids": ids, "all": count(filter(unselected, k => k != "other")) == 0]
-        ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
+        ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), data.peer == "" && pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
     }
 }
 on clearAllConfirmed() {
