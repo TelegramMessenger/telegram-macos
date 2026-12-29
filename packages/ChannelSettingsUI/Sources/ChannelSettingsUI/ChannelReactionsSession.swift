@@ -65,12 +65,23 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
     }
 
     func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-        guard case let .channelBoosts(key) = read.fields, opening.id == "channel.reactions",
-              context.account === backend.engine.account, key == String(peerId.toInt64()) else { return nil }
-        let status = context.engine.peers.getChannelBoostStatus(peerId: peerId) |> map { LoomAppDataUpdate(["status": $0?.loomBoostStatus ?? .null]) }
-        let request = (backend.visible(peerId, status) |> deliverOnMainQueue).start(next: emit)
-        boostRequest.set(request)
-        return request.dispose
+        switch read.fields {
+        case .availableReactions:
+            return (backend.engine.stickers.availableReactions() |> deliverOnMainQueue).start(next: { available in
+                guard let available else { return emit(LoomAppDataUpdate(.null)) }
+                let items: [Value] = available.reactions.map {
+                    let (id, reaction) = $0.value.loomReaction
+                    return ["id": .string(id), "title": .string($0.title), "isEnabled": .bool($0.isEnabled), "isPremium": .bool($0.isPremium), "fileId": .string(String($0.activateAnimation.fileId.id)), "reaction": reaction]
+                }
+                emit(LoomAppDataUpdate(.list(items), native: available.reactions.map { $0.activateAnimation._parse() }))
+            }).dispose
+        case let .channelBoosts(key) where opening.id == "channel.reactions" && context.account === backend.engine.account && key == String(peerId.toInt64()):
+            let status = context.engine.peers.getChannelBoostStatus(peerId: peerId) |> map { LoomAppDataUpdate(["status": $0?.loomBoostStatus ?? .null]) }
+            let request = (backend.visible(peerId, status) |> deliverOnMainQueue).start(next: emit)
+            boostRequest.set(request)
+            return request.dispose
+        default: return nil
+        }
     }
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
