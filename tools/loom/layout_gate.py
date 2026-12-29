@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from native_bash import wrapper_command
 
 BASELINE = ROOT / "tools/loom/layout-baseline.json"
+SCREEN_SIDECARS = (".mock.json", ".mock.loom", ".test.loom", ".budget.json")
 
 
 def git(*args):
@@ -28,10 +29,10 @@ def changed_screens(base):
         if b"/Loom/" not in raw or not raw.startswith(b"packages/"):
             continue
         name = os.fsdecode(raw)
-        for suffix in [".mock.json", ".mock.loom", ".test.loom", ".budget.json", ".loom"]:
+        for suffix in (*SCREEN_SIDECARS, ".loom"):
             if name.endswith(suffix):
                 screen = ROOT / (name[:-len(suffix)] + ".loom")
-                if screen.is_file() and (screen.with_suffix(".mock.json").exists() or screen.with_suffix(".mock.loom").exists() or screen.with_suffix(".test.loom").exists()):
+                if screen.is_file() and any(screen.with_suffix(ext).exists() for ext in SCREEN_SIDECARS):
                     paths.add(screen)
                 break
     return sorted(paths)
