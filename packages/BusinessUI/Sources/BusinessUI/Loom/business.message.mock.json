@@ -41,6 +41,7 @@
       }
     },
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "pickChats": {"libraries": {"ui.pickChats": {"sequence": [{"value": ["300"], "delayMs": 25}, {"value": null}, {"value": []}]}}},
     "greeting": {
       "libraries": {
         "business.message": {

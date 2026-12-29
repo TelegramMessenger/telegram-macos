@@ -89,3 +89,17 @@ test "Cancel keeps the saved tone" {
     expectCall("ui.ask", count: 1)
     expectCall("notifications.removeTone", count: 0)
 }
+
+test "sound capacity replaces the upload hint when all slots are used" {
+    set(sounds: ["ready": true, "tone": "default", "cloud": nil, "maxSavedCount": 2])
+    expect(!element("capacity").exists)
+    set(sounds: ["ready": true, "tone": "default", "cloud": [["id": "cloud.1", "fileName": "Bell.mp3"], ["id": "cloud.2", "fileName": "Rain.mp3"]], "maxSavedCount": 2])
+    expect(element("capacity").text == "Limit Reached · 2 / 2")
+    expect(!element("upload").exists)
+    handle("open", args: ["upload"])
+    expectCall("ui.toast", args: ["Limit Reached"], count: 1)
+    expectCall("notifications.uploadTone", count: 0)
+    set(sounds: ["ready": true, "tone": "default", "cloud": [["id": "cloud.1", "fileName": "Bell.mp3"]], "maxSavedCount": 2])
+    expect(!element("capacity").exists)
+    expect(element("upload").exists)
+}

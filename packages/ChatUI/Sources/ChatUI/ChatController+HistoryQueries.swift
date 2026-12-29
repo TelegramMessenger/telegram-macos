@@ -5,12 +5,6 @@ import ChatHistoryModel
 import ChatModeTypes
 import TelegramContext
 
-private func startedPromise<T>(_ signal: Signal<T, NoError>) -> Promise<T> {
-    let promise = Promise<T>()
-    promise.set(signal)
-    return promise
-}
-
 extension ChatController {
     public func preloadOpeningComments() -> Signal<Bool, NoError>? {
         let location = chatLocation
@@ -18,11 +12,11 @@ extension ChatController {
               case .automatic = thread.initialAnchor, openingFocusTarget == nil else { return nil }
         let context = self.context
         let locationInput = context.chatLocationInput(for: location, contextHolder: chatLocationContextHolder)
-        let updates = context.account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(
+        let history = Promise<ChatHistoryViewResult>()
+        history.set(context.account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(
             locationInput, count: Self.initialHistoryCount, tag: nil, orderStatistics: [],
             additionalData: chatHistoryAdditionalData(location, mode: mode)
-        ) |> deliverOn(queue)
-        let history = startedPromise(updates)
+        ) |> deliverOn(queue))
         commentsOpeningView = history.get()
         return chatHistoryViewForLocation(
             .Initial(count: Self.initialHistoryCount, scrollPosition: nil), context: context, chatLocation: location,

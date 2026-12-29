@@ -132,3 +132,35 @@ test "Cancel closes without a question after the crop and the cut were put back"
     expectCall("ui.confirm", count: 0)
     expectCall("ui.done", args: [nil], count: 1)
 }
+
+test "Playback loops at the left trim even after starting from the cover" {
+    set(rangeStart: 0.25, rangeEnd: 0.75, still: 0.5)
+    handle("play", args: [0.5])
+    handle("playbackEnded")
+    expectCall("ui.request", args: [["playback", 0.25, 0.75, 0.25, true]], count: 1)
+}
+
+test "The shortest selection can loop again at the end of the video" {
+    set(videoDuration: 4, rangeStart: 0.75, rangeEnd: 1)
+    handle("playbackEnded")
+    handle("playbackEnded")
+    expectCall("ui.request", args: [["playback", 0.75, 1, 0.75, true]], count: 2)
+}
+
+test "Playback ending while a cover loads waits for its own preview" {
+    set(previewRequest: 2, preview: "loading", paused: true, seeking: true, resumeAfterPreview: true, playhead: 0.3, still: 0.4)
+    handle("playbackEnded")
+    handle("previewDone", args: [1, false])
+    expectCall("ui.request", count: 0)
+    expect(preview == "loading" && paused)
+    handle("previewDone", args: [2, false])
+    expect(preview == "none" && !paused)
+    expectCall("ui.request", args: [["playback", 0.1, 0.7, 0.3, true]], count: 1)
+}
+
+test "A late playback end cannot reopen a discarded clip" {
+    handle("discard")
+    handle("playbackEnded")
+    expectCall("ui.request", args: [["stop"]], count: 1)
+    expectCall("ui.request", count: 1)
+}

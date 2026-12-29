@@ -458,7 +458,7 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
             guard let participants else { return .record(["items": .list([]), "hasMore": false, "nextOffset": .null]) }
             let needle = query?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
             var matched: [Value] = []
-            for (participant, rawPeer, rawPresence) in participants {
+            for (participant, peer, seen) in participants {
                 let role: String, rank: String?, joinedAt: Int?
                 switch participant {
                 case let .creator(_, r): (role, rank, joinedAt) = ("creator", r, nil)
@@ -466,16 +466,16 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
                 case let .member(_, _, at, r): (role, rank, joinedAt) = ("member", r, Int(at))
                 }
                 if filter == "admins" && role != "creator" && role != "admin" { continue }
-                if filter == "bots", let user = rawPeer as? TelegramUser, user.botInfo == nil { continue }
+                if filter == "bots", case let .user(user) = peer, user.botInfo == nil { continue }
                 if filter == "restricted" || filter == "banned" { continue }
-                let peerRecord = project(EnginePeer(rawPeer))
+                let peerRecord = project(peer)
                 guard peerRecord != .null else { continue }
                 if !needle.isEmpty {
                     let title: String = if case let .record(fields) = peerRecord { (fields["title"]?.asString ?? "").lowercased() } else { "" }
-                    let username = (EnginePeer(rawPeer).addressName ?? "").lowercased()
+                    let username = (peer.addressName ?? "").lowercased()
                     if !title.contains(needle) && !username.contains(needle) { continue }
                 }
-                let presence = rawPresence.map(projectRawPresence) ?? .null
+                let presence = seen.map(projectPresence) ?? .null
                 matched.append(TelegramReadRecords.member(peer: peerRecord, role: role, rank: rank, joinedAt: joinedAt, presence: presence))
             }
             let start = min(Int(offset), matched.count), end = min(start + Int(count), matched.count), page = Array(matched[start..<end])

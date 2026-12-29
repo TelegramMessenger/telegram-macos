@@ -1,7 +1,6 @@
 import AccountTestSupport
 import Foundation
 import HLSPlayback
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -46,7 +45,7 @@ final class TimingProbe {
 
 class GalleryPlayerTestCase: XCTestCase {
     private static let environment: Void = {
-        TempBox.initializeShared(basePath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path, processType: "tests", launchSpecificId: 1)
+        EngineTempBox.initializeShared(basePath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path, processType: "tests", launchSpecificId: 1)
     }()
 
     let probe = TimingProbe()
@@ -62,7 +61,7 @@ class GalleryPlayerTestCase: XCTestCase {
     override func tearDown() {
         engine = nil
         AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 
@@ -98,6 +97,6 @@ class GalleryPlayerTestCase: XCTestCase {
     func settle(_ seconds: Double = 0.1) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
     private func makeFile(_ id: Int64, mimeType: String, size: Int64? = nil, attributes: [TelegramMediaFileAttribute], alternatives: [TelegramMediaFile] = []) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: size), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: size, attributes: attributes, alternativeRepresentations: alternatives)
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: size), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: size, attributes: attributes, alternativeRepresentations: alternatives)
     }
 }

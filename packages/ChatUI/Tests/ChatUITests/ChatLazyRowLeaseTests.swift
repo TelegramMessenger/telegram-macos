@@ -1,11 +1,10 @@
 import Foundation
-import InlineStickerLayer
 import XCTest
 import ChatHistoryModel
 import ColorPalette
 import LoomCore
 import LoomUI
-import Postbox
+import TelegramCore
 import TelegramTheme
 import HostedRows
 import Colors; import FoundationUtils
@@ -69,8 +68,8 @@ extension ChatLoomTextBubbleTests {
         let base = owner.rowItem
         var leased: [(key: Int, item: HostedRowItem?)] = []
         owner.rowItem = { let item = base?($0); leased.append(($0, item)); return item }
-        let peerId = PeerId(namespace: PeerId.Namespace._internalFromInt32Value(0), id: ._internalFromInt64Value(1))
-        let entry = ChatHistoryEntry.UnreadEntry(MessageIndex(id: MessageId(peerId: peerId, namespace: 0, id: 10), timestamp: 100), .bubble, TelegramTheme.theme, .init(nil, .init()))
+        let peerId = EnginePeer.Id(namespace: EnginePeer.Id.Namespace._internalFromInt32Value(0), id: ._internalFromInt64Value(1))
+        let entry = ChatHistoryEntry.UnreadEntry(EngineMessage.Index(id: EngineMessage.Id(peerId: peerId, namespace: 0, id: 10), timestamp: 100), .bubble, TelegramTheme.theme, .init(nil, .init()))
         let item1 = try XCTUnwrap(ChatLoomUnreadRowItem(NSMakeSize(320, 32), entry: entry, presentation: TelegramTheme.theme, text: "Unread 1"))
         let item2 = try XCTUnwrap(ChatLoomUnreadRowItem(NSMakeSize(320, 32), entry: entry, presentation: TelegramTheme.theme, text: "Unread 2"))
         let item3 = try XCTUnwrap(ChatLoomUnreadRowItem(NSMakeSize(320, 32), entry: entry, presentation: TelegramTheme.theme, text: "Unread 3"))

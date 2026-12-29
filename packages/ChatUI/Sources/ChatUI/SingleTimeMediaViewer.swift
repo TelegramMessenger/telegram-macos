@@ -10,6 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import FoundationUtils
 import TelegramCore
+import TelegramEngineBackend
 import Postbox
 import TelegramMedia; import OnDeviceSpeech
 import TelegramContext
@@ -20,6 +21,40 @@ func videoData(for media: TelegramMediaFile, resource: EngineMediaResource.Resou
     return (media.resource as? LocalFileReferenceMediaResource).flatMap { AVGifData.dataFrom($0.localFilePath) }
 }
 
+final class SingleTimeMedia: LoomPageBackend {
+    private let message: Message, file: TelegramMediaFile?, player: LoomResourcePlayback, dissolve: (AnyObject?, String, String) -> Void
+
+    init(_ message: Message, _ file: TelegramMediaFile?, _ player: LoomResourcePlayback, dissolve: @escaping (AnyObject?, String, String) -> Void) {
+        (self.message, self.file, self.player, self.dissolve) = (message, file, player, dissolve)
+    }
+
+    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        switch read.operation {
+        case .mediaInfo:
+            let account = backend.engine.account.peerId, flags = file?.attributes.compactMap { if case let .Audio(voice, _, _, _, _) = $0 { Value.bool(voice) } else { nil } }
+            emit(LoomAppDataUpdate(["audioVoiceFlags": .list(flags ?? []), "incoming": .bool(message.effectivelyIncoming(account)), "own": .bool(message.author?.id == account),
+                                    "supergroup": .bool(message.peers[message.id.peerId]?.isSupergroup == true), "authorized": .bool(file != nil && player.allowsConsumption)]))
+            return {}
+        case .mediaExists:
+            let stored = backend.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: message.id)) |> deliverOnMainQueue
+            return stored.start(next: { emit(LoomAppDataUpdate(.bool($0 != nil))) }).dispose
+        default: return nil
+        }
+    }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case .playMedia: player.play()
+        case .consumeMedia: if player.allowsConsumption { _ = backend.engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).startStandalone() }
+        case .stopMedia: player.stop()
+        case .releaseMedia: player.releasePlayback()
+        case let .dissolveMedia(element, excluded): dissolve(call.origin, element, excluded)
+        default: return false
+        }
+        return true
+    }
+}
+
 func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
     let file = message.anyMedia as? TelegramMediaFile
@@ -27,10 +62,12 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
         let resources = Promise<URL?>()
         var video: (layer: LoomHostedLayer, surface: LoomHostLayer, stop: () -> Void)?
         let allowed = { file.map { lockdownFileRule($0, scope: .extended) != .never } ?? true }
-        let player = LoomResourcePlayback(allowed: allowed, start: { resource, publish in
+        let player = LoomResourcePlayback(allowed: allowed, start: { publish in
             guard let file else { return {} }
             let postbox = context.account.postbox, playing = postbox.mediaBox.keepResource(id: file.resource.id).start()
-            resources.set(Signal { subscriber in ActionDisposable(action: resource(subscriber.putNext)) })
+            resources.set(context.engine.resources.data(resource: EngineMediaResource(file.resource)) |> map { data in
+                (data.isComplete ? data.storagePath : (file.resource as? LocalFileReferenceMediaResource)?.localFilePath).map { URL(fileURLWithPath: $0) }
+            })
             let audio = APSingleResourceController(context: context, wrapper: .init(resource: file.resource, name: "", performer: "", duration: file.duration, id: 0), streamable: false)
             let resumes = APController.current(context)?.pause() == true
             audio.start()
@@ -53,7 +90,8 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                 playing.dispose()
                 _ = postbox.removeExpiredMedia().startStandalone()
             }
-        }, dissolve: { origin, id, excluded in
+        })
+        let page = SingleTimeMedia(message, file, player) { origin, id, excluded in
             guard !isLite(.animations), let view = origin as? LoomView, let window = view.hostWindow,
                   let media = view.element(withId: id) else { return }
             let rect = view.rect(of: media).intersection(view.bounds)
@@ -67,7 +105,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                 return view.snapshotPicture(in: rect)
             }
             if let image { _ = ApplyDustAnimation(in: window, frame: view.convert(rect, to: nil), image: image) }
-        })
+        }
         let layers: LoomHostedLayerFactory = { element in
             guard let file, allowed(), !player.released else { return nil }
             if element.style.image == "viewOnce:video" {
@@ -93,8 +131,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
         guard let modal = LoomScreens.make(.bundled(id: "chat.view_once", bundle: .module), environment: environment, account: context,
                                            state: state, layers: layers) as? LoomScreenModal else { return }
         _ = modal.screen.hostObject("playback.media") { player }
-        _ = modal.screen.hostObject("media.message") { message }
-        if let file { _ = modal.screen.hostObject("media.file") { file } }
+        _ = modal.screen.hostObject("page") { page }
         LoomScreens.present(modal, for: context.window, style: .background)
     }
     guard let file else { return present() }

@@ -68,26 +68,11 @@ public func messageNotificationSettings(_ message: EngineMessage, topic: Telegra
 public struct StoryNotificationPresentation { public let hideSender: Bool, sound: PeerMessageSound }
 
 public func storyNotificationPresentation(peerSettings: PeerStoryNotificationSettings, globalSettings: PeerStoryNotificationSettings, isTopPeer: Bool) -> StoryNotificationPresentation? {
-    let enabled: Bool
-    switch peerSettings.mute {
-    case .muted: enabled = false
-    case .unmuted: enabled = true
-    case .default:
-        switch globalSettings.mute {
-        case .muted: enabled = false
-        case .unmuted: enabled = true
-        case .default: enabled = isTopPeer
-        }
-    }
-    guard enabled else { return nil }
-    let hideSender: Bool
-    switch peerSettings.hideSender {
-    case .hide: hideSender = true
-    case .show: hideSender = false
-    case .default: hideSender = globalSettings.hideSender == .hide
-    }
+    let mute = peerSettings.mute == .default ? globalSettings.mute : peerSettings.mute
+    guard mute == .unmuted || (mute == .default && isTopPeer) else { return nil }
+    let sender = peerSettings.hideSender == .default ? globalSettings.hideSender : peerSettings.hideSender
     let sound = peerSettings.sound != .default ? peerSettings.sound : effectiveCategorySound(globalSettings.sound)
-    return StoryNotificationPresentation(hideSender: hideSender, sound: sound)
+    return StoryNotificationPresentation(hideSender: sender == .hide, sound: sound)
 }
 
 func splitMessageNotificationText(_ text: String) -> (text: String, subtitle: String?) {

@@ -1,5 +1,7 @@
 import peers
 import ui
+import time
+import "telegram:refusals"
 
 title "PeerInfo.PreHistory"
 requires account, peerId
@@ -29,6 +31,13 @@ on open(id) {
     }
 }
 
+func saveFailed(err) {
+    saving = false
+    bar = ["loading": false]
+    if group && upgraded == nil && err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
+    else { ui.info(l10n("UnknownError")) }
+}
+
 on done() {
     if !saving {
         if selection != nil && history.visible == nil {
@@ -41,7 +50,8 @@ on done() {
                 if group {
                     bar = ["loading": true]
                     if upgraded == nil { upgraded = await peers.upgradeGroup(peerId) }
-                    await peers.setHistoryVisible(upgraded, selection)
+                    let reply = await race(peers.setHistoryVisible(upgraded, selection), time.sleep(saveReplyTimeout))
+                    if !saveReplyOutcome(reply).saved { saveFailed(reply); return }
                     ui.done(upgraded)
                 } else if history.linked == true {
                     let answer = await ui.ask(["title": nil, "text": l10n("PreHistory.Confirm.Unlink", history.title ?? "")])
@@ -49,22 +59,21 @@ on done() {
                     if answer.ok && history.canUnlink == true {
                         bar = ["loading": true]
                         await peers.unlinkDiscussion(peerId)
-                        await peers.setHistoryVisible(peerId, selection)
+                        let reply = await race(peers.setHistoryVisible(peerId, selection), time.sleep(saveReplyTimeout))
+                        if !saveReplyOutcome(reply).saved { saveFailed(reply); return }
                         ui.done()
                     } else {
                         saving = false
                     }
                 } else {
                     bar = ["loading": true]
-                    await peers.setHistoryVisible(peerId, selection)
+                    let reply = await race(peers.setHistoryVisible(peerId, selection), time.sleep(saveReplyTimeout))
+                    if !saveReplyOutcome(reply).saved { saveFailed(reply); return }
                     ui.done()
                 }
             } catch err {
                 if err != "cancelled" {
-                    saving = false
-                    bar = ["loading": false]
-                    if group && upgraded == nil && err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
-                    else { ui.info(l10n("UnknownError")) }
+                    saveFailed(err)
                 }
             }
         }

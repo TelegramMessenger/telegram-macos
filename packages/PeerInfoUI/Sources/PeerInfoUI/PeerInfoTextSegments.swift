@@ -1,5 +1,5 @@
 import ChatCore; import ChatModeTypes
-import InlineStickerLayer
+import InlineText
 import Foundation; import InputTextView
 import PlatformServices; import FoundationUtils
 import InputView

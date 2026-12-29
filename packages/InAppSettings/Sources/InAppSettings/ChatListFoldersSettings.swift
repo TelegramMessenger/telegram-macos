@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -15,9 +14,7 @@ public struct ChatListFoldersSettings: Codable, SettingsRecord {
 
     public var sidebar: Bool
     public var interacted: Bool
-    public static var defaultValue: ChatListFoldersSettings {
-        return ChatListFoldersSettings(sidebar: false, interacted: false)
-    }
+    public static let defaultValue = ChatListFoldersSettings(sidebar: false, interacted: false)
 }
 
 extension ChatListFoldersSettings {
@@ -36,12 +33,15 @@ extension ChatListFoldersSettings {
     }
 }
 
-public func chatListFolderSettings(_ postbox: Postbox) -> Signal<ChatListFoldersSettings, NoError> {
-    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.chatListSettings, default: ChatListFoldersSettings.defaultValue)
+public func chatListFolderSettings(_ engine: TelegramEngine) -> Signal<ChatListFoldersSettings, NoError> {
+    return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.chatListSettings))
+    |> map { $0?.get(ChatListFoldersSettings.self) ?? ChatListFoldersSettings.defaultValue }
 }
 
-public func updateChatListFolderSettings(_ postbox: Postbox, _ f: @escaping(ChatListFoldersSettings) -> ChatListFoldersSettings) -> Signal<Never, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.chatListSettings, default: .defaultValue, f) |> ignoreValues
+public func updateChatListFolderSettings(_ engine: TelegramEngine, _ f: @escaping(ChatListFoldersSettings) -> ChatListFoldersSettings) -> Signal<Never, NoError> {
+    return engine.preferences.update(id: ApplicationSpecificPreferencesKeys.chatListSettings) {
+        EnginePreferencesEntry(f($0?.get(ChatListFoldersSettings.self) ?? .defaultValue))
+    }
 }
 
 public struct ChatListFolders : Equatable {
@@ -62,7 +62,7 @@ public struct ChatListFolders : Equatable {
 public func chatListFilterPreferences(engine: TelegramEngine) -> Signal<ChatListFolders, NoError> {
     let showTags = engine.data.subscribe(TelegramEngine.EngineData.Item.ChatList.FiltersDisplayTags())
 
-    return combineLatest(engine.peers.updatedChatListFilters(), chatListFolderSettings(engine.account.postbox), showTags) |> map {
+    return combineLatest(engine.peers.updatedChatListFilters(), chatListFolderSettings(engine), showTags) |> map {
         return ChatListFolders(list: $0, sidebar: $1.sidebar, showTags: $2)
     }
 }

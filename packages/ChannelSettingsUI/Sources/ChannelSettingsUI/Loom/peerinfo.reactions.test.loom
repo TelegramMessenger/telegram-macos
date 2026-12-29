@@ -115,6 +115,7 @@ test "changed group reactions count as unsaved until they are saved" {
     tap("all")
     expect(hasDraft())
     handle("done")
+    advance(1)
     expectCall("navigate.back", count: 1)
     expect(!hasDraft())
 }
@@ -142,4 +143,25 @@ test "reactions that are saved at once never count as unsaved" {
     tap("👍")
     expectCall("peers.setReactions", count: 1)
     expect(!hasDraft())
+}
+
+
+test "group reactions recovers at the save deadline" {
+    scenario("saveDeadline")
+    handle("open", args: ["none"])
+    handle("done")
+    advance(29999)
+    expect(saving && saveState.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!saving && saveState.enabled && hasDraft() && chatChoice() == "none")
+    expectCall("ui.info", count: 1)
+    expectCall("navigate.back", count: 0)
+    handle("done")
+    advance(0)
+    expectCall("peers.setReactions", args: ["100", ["allowed": "empty"]], count: 2)
+    expectCall("navigate.back", count: 1)
+    advance(15000)
+    expectCall("ui.info", count: 1)
+    expectCall("navigate.back", count: 1)
 }

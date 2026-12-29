@@ -42,6 +42,7 @@ state hovered = ""
 state countdown = ""
 state storyLoading = ""
 state tokens = [:]
+state appLocale = nil from app.locale()
 
 func isAllLoading(list) = count(list) > 0 && all(list, r => r.kind == "loading")
 func hasLocalRows(list) = any(list, r => r.rowSource == "local" || r.rowSource == "saved" || r.kind == "topic")
@@ -512,7 +513,7 @@ component SearchStart() {
 }
 
 component SearchShimmer() {
-    let height = max(0, viewportHeight - sum(results, item => item.kind == "loading" ? 0 : item.height))
+    let height = max(0, viewportHeight - sum(results, item => item.kind != "loading" ? item.height : item.source != nil ? headerHeight() : 0))
     let width = max(0, viewportWidth - 2)
     ChatSearchLoadingColumn {
         for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] {
@@ -539,38 +540,47 @@ component PostSearchApproval(row) {
     }.frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
 }
 
+func headerHeight() = tokens.searchSectionHeight ?? 20
+
+component SectionHeader(row, height) {
+    let button = separatorButton(row)
+    ChatListSearchSectionBar(height: height, title: sectionTitle(row.section ?? ""), smooth: smoothText, language: appLocale.language ?? "") {
+        Spacer()
+        if button != "" {
+            HStack(spacing: 0) {
+                ChatListText(text: button, role: .section, smooth: smoothText).lineLimit(1)
+                if row.dropdown ?? false { Icon(name: "theme:Icon_Small_Chevron_Down:text", size: 8).margin(leading: 2) }
+            }.padding(top: 5, bottom: 4).margin(top: -5, bottom: -4).pressOpacity(1).onTap {
+                if row.dropdown ?? false {
+                    ui.menu("messageSourcePick", sourceItems(row))
+                } else if row.buttonState == "short" || row.buttonState == "all" {
+                    if raw != nil {
+                        emit("toggleReveal", row.section ?? "")
+                    } else {
+                        emit("revealSection", row.id, row.token, row.section ?? "")
+                    }
+                } else {
+                    emit("separator", row.id, row.token)
+                }
+            }
+                .accessibility(button, role: "button").id(row.id + ".button")
+        }
+    }
+}
+
 component SearchContent(row, active, lit) {
     if row.kind == "peer" || row.kind == "message" || row.kind == "topic" { ResultRow(row, active, lit) }
     else if row.kind == "popular" { Popular(row) }
     else if row.kind == "separator" {
-        let button = separatorButton(row)
-        ChatListSearchSectionBar(height: row.height, title: sectionTitle(row.section ?? ""), smooth: smoothText) {
-            Spacer()
-            if button != "" {
-                HStack(spacing: 0) {
-                    ChatListText(text: button, role: .section, smooth: smoothText).lineLimit(1)
-                    if row.dropdown ?? false { Icon(name: "theme:Icon_Small_Chevron_Down:text", size: 8).margin(leading: 2) }
-                }.padding(top: 5, bottom: 4).margin(top: -5, bottom: -4).pressOpacity(1).onTap {
-                    if row.dropdown ?? false {
-                        ui.menu("messageSourcePick", sourceItems(row))
-                    } else if row.buttonState == "short" || row.buttonState == "all" {
-                        if raw != nil {
-                            emit("toggleReveal", row.section ?? "")
-                        } else {
-                            emit("revealSection", row.id, row.token, row.section ?? "")
-                        }
-                    } else {
-                        emit("separator", row.id, row.token)
-                    }
-                }
-                    .accessibility(button, role: "button").id(row.id + ".button")
-            }
-        }.id(row.id)
+        SectionHeader(row, row.height).id(row.id)
     } else if row.kind == "loading" {
-        if connection?.state == "waitingForNetwork" || connection?.state == "connecting" {
-            let key = connection.state == "waitingForNetwork" ? "ConnectionStatus.WaitingForNetwork" : connection.proxy ? "ConnectionStatus.ConnectingToProxy" : "ConnectionStatus.Connecting"
-            EmptyState(text: l10n(key)).frame(height: 70).fillWidth().id("loading")
-        } else { SearchShimmer() }
+        VStack(spacing: 0) {
+            if row.source != nil { SectionHeader(row, headerHeight()).id("loading.header") }
+            if connection?.state == "waitingForNetwork" || connection?.state == "connecting" {
+                let key = connection.state == "waitingForNetwork" ? "ConnectionStatus.WaitingForNetwork" : connection.proxy ? "ConnectionStatus.ConnectingToProxy" : "ConnectionStatus.Connecting"
+                EmptyState(text: l10n(key)).frame(height: 70).fillWidth().id("loading")
+            } else { SearchShimmer() }
+        }
     } else if (row.sticker ?? "") != "" {
         let text = presentEmptyList(row)
         ZStack(alignment: .top) {
@@ -585,7 +595,7 @@ component SearchContent(row, active, lit) {
     } else if row.kind == "approve" {
         PostSearchApproval(row)
     } else if row.kind == "empty" {
-        ZStack { SearchEmpty(query: row.query) }.frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
+        ZStack { SearchEmpty(query: row.query) }.frame(height: max(row.height, viewportHeight - sum(results, item => item.kind == "empty" ? 0 : item.height))).fillWidth().id(row.id)
     } else if row.kind == "disclaimer" {
         Label(text: row.title, role: .note, tone: .secondary).textAlign(.center).markdown("medium").padding(h: 10)
             .frame(height: row.height).fillWidth().id(row.id).onTap { emit("disclaimer", row.id, row.token) }.accessibility(row.title, role: "button")

@@ -26,22 +26,6 @@ func sharedMediaSensitivity(_ context: any AccountContextProtocol, _ emit: @esca
         emit(LoomAppDataUpdate(["enabled": .bool($0.sensitiveContentEnabled), "canAdjust": .bool($0.canAdjustSensitiveContent)]))
     }).dispose
 }
-
-
-func listTab(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, _ threadInfo: ThreadInfo?, _ tags: EngineMessage.Tags, _ chatInteraction: ChatInteraction, _ profileTheme: Signal<ProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
-    let search = PeerMediaSearch()
-    let list = PeerMediaListSource(context: context, peerId: peerId, threadInfo: threadInfo, tags: tags, interaction: chatInteraction, search: search, profileTheme: profileTheme, analyticsContext: analyticsContext)
-    return LoomScreenConfiguration(state: ["session": .string("shared")], layers: list.videoLayer, images: list.presentation.images, configure: {
-        guard let screen = $0 as? LoomScreenController else { return }
-        screen.isEmbeddedPage = true
-        screen.scrollElasticity = .none
-        _ = screen.hostObject("page") { list }
-        _ = screen.hostObject("peermedia.search") { search }
-        list.screen = screen
-        screen.onPublish = list.publishAction
-    })
-}
-
 struct PeerMediaRowResourceState: Equatable {
     var status: EngineMediaResourceStatus?
     var complete = false
@@ -55,51 +39,63 @@ struct PeerMediaRowResourceState: Equatable {
     }
 }
 
-final class PeerMediaListSource: LoomPageBackend {
-    weak var screen: LoomScreenController?
+final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
+    private lazy var presentation = PeerMediaListPresentation(context: context, tags: tags, images: images)
+
+    func configuration() -> LoomScreenConfiguration {
+        configuration(layers: videoLayer, publish: publishAction)
+    }
 
     static func shouldPublishHistory(_ view: EngineRawMessageHistoryView) -> Bool {
         !view.isLoading || !view.entries.isEmpty
     }
 
-    func publishAction(_ value: Value) {
-        guard case let .record(fields) = value, let action = fields["action"]?.asString else { return }
-        let key = fields["id"]?.text ?? ""
+    private func publishAction(_ action: String, _ key: String, _ fields: LoomRecord) {
+        guard let message = indexed[key] else { return }
+        if action == "messageAction", let choice = fields["choice"]?.asString {
+            switch choice {
+            case "save", "finder":
+                guard !PeerMediaListPresentation.copyProtected(message, cachedData: chatInteraction.presentation.cachedData),
+                      let file = message.anyMedia as? TelegramMediaFile else { return }
+                if choice == "save" {
+                    saveAs(file, context: context, message: message)
+                } else if resources[key]?.state.complete == true {
+                    showInFinder(file, account: context.account)
+                }
+            default:
+                messageAction(choice, on: message, grid: false)
+            }
+            return
+        }
+        guard !chatInteraction.presentation.isSelecting else { return }
         switch action {
-        case "preview": preview(key)
-        case "startAudio": startAudio(key)
-        case "openLink": if let url = fields["url"]?.asString { openLink(key, url: url) }
-        case "instant": instant(key)
-        case "messageAction": if let choice = fields["choice"]?.asString { messageAction(key, action: choice) }
-        default: break
+        case "preview":
+            guard resources[key]?.state.status == .Local, let file = message.file else { return }
+            presentSharedGallery(message, file: file.isGraphicFile && lockdownFileRule(file) == .allow ? nil : file)
+        case "startAudio":
+            startAudio(message)
+        case "openLink":
+            guard let url = fields["url"]?.asString else { return }
+            if SharedMediaRow.links(message.shownText).contains(where: { $0.url == url }) {
+                presentation.chatLink(url, interface: chatInteraction).open()
+            } else {
+                presentation.previewLink(url, webpage: message.anyMedia as? TelegramMediaWebpage, interface: chatInteraction)?.open()
+            }
+        case "instant":
+            guard let webpage = message.anyMedia as? TelegramMediaWebpage, SharedMediaRow.hasInstantPage(webpage), let url = webpage.content.url else { return }
+            AppActions.perform(.featureOpenInstantView, context, (url, webpage, nil))
+        default:
+            break
         }
     }
 
-    let context: any AccountContextProtocol
-    let peerId: EnginePeer.Id
-    let threadInfo: ThreadInfo?
-    let tags: EngineMessage.Tags
-    let interaction: ChatInteraction
-    let search: PeerMediaSearch
-    let presentation: PeerMediaListPresentation
-    private let profileTheme: Signal<ProfileColors?, NoError>
-    private let analyticsContext: AnalyticsContext
-
     private let count = ValuePromise<Int>(ignoreRepeated: true)
-    private let searchMore = ValuePipe<Void>()
-    private var update: ((Value) -> Void)?
-    private weak var view: LoomView?
-    private var galleryContent: InteractionContentViewProtocol?
-    private var data = PeerMediaUpdate()
-    private var searchState = SearchState(state: .None, request: nil)
+    private var data: PeerMediaUpdate?
     private var requestedCount = 0
     private var waitingForHistory = false
-    private var rows: [String: EngineRawMessage] = [:]
-    private var items: [EngineRawMessage] = []
     private var resources: [String: RowResource] = [:]
     private var themeOverride: ProfileColors?
     private var presentedTheme = theme
-    private var loaded = false
     private var onStage = false
     private var autoScanScheduled = false
     private var publishScheduled = false
@@ -119,55 +115,29 @@ final class PeerMediaListSource: LoomPageBackend {
         }
     }
 
-    init(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadInfo: ThreadInfo?, tags: EngineMessage.Tags, interaction: ChatInteraction, search: PeerMediaSearch, profileTheme: Signal<ProfileColors?, NoError>, analyticsContext: AnalyticsContext) {
-        self.context = context
-        self.peerId = peerId
-        self.threadInfo = threadInfo
-        self.tags = tags
-        self.interaction = interaction
-        self.search = search
-        self.profileTheme = profileTheme
-        self.analyticsContext = analyticsContext
-        presentation = PeerMediaListPresentation(context: context, tags: tags)
-    }
-
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-        switch read.fields {
-        case .sharedMedia:
-            return subscribe(profileTheme: profileTheme, analyticsContext: analyticsContext, update: { emit(LoomAppDataUpdate($0)) })
-        default:
-            return nil
-        }
+        guard case .sharedMedia = read.fields else { return nil }
+        return subscribe { emit(LoomAppDataUpdate($0)) }
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
         case .pageSharedMedia(_, let provider):
             page(provider)
-            return true
         case .fetchSharedMedia(_, let item):
             fetch(item, automatic: false)
-            return true
         case .cancelSharedMedia(_, let item, let delete):
             cancel(item, deleteUnsent: delete)
-            return true
         default:
             return false
         }
+        return true
     }
 
-    private var location: EngineChatLocationInput { PeerMediaHistorySupport.chatLocationInput(context: context, peerId: peerId, threadInfo: threadInfo) }
     private var mode: ChatMode { PeerMediaHistorySupport.chatMode(threadInfo: threadInfo) }
-    private var provider: String { searchState.request.isEmpty ? "history" : "search" }
 
-    func subscribe(profileTheme: Signal<ProfileColors?, NoError>, analyticsContext: AnalyticsContext, update: @escaping (Value) -> Void) -> () -> Void {
-        self.update = update
-        view = screen?.loomView
-        let previousSizeChange = view?.onFrameSizeChange
-        view?.onFrameSizeChange = { [weak self] previous, current in
-            if let self, previous.width != current.width { search.measure(view, messages: rows) }
-            previousSizeChange?(previous, current)
-        }
+    private func subscribe(update: @escaping (Value) -> Void) -> () -> Void {
+        let detach = attach(update)
         let disposables = DisposableSet()
         if let view, let screen = LoomScreenController.owner(of: view) {
             screen.analyticsContext = analyticsContext
@@ -183,38 +153,33 @@ final class PeerMediaListSource: LoomPageBackend {
                 }))
             }
         }
-        disposables.add((interaction.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] _ in self?.schedulePublish() }))
+        disposables.add((chatInteraction.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] _ in self?.schedulePublish() }))
         disposables.add((combineLatest(appearanceSignal, profileTheme) |> deliverOnMainQueue).start(next: { [weak self] appearance, profile in
             guard let self else { return }
             presentedTheme = appearance.presentation
             themeOverride = profile
             publish()
         }))
-        let chatLocationInput = location
-        let updates: Signal<(PeerMediaUpdate, PeerMediaListBatch?), NoError> = (search.search.get() |> deliverOnMainQueue)
+        let chatLocationInput = self.chatLocationInput
+        let updates: Signal<PeerMediaUpdate, NoError> = (page.search.get() |> deliverOnMainQueue)
             |> mapToSignal { [weak self] state in
                 guard let self else { return .complete() }
                 if searchState != state { waitingForHistory = false }
                 searchState = state
                 if !state.request.isEmpty {
-                    let context = self.context
-                    let target: SearchMessagesLocation = .peer(peerId: peerId, fromId: nil, tags: tags, reactions: nil, threadId: threadInfo?.message.threadId, minDate: nil, maxDate: nil)
-                    let results = peerMediaSearchMessages(loadMore: searchMore.signal()) { cursor in
-                        context.engine.messages.searchMessages(location: target, query: state.request, state: cursor)
-                    }
-                    return results |> deliverOnMainQueue |> map { messages in
-                        (PeerMediaUpdate(messages: messages ?? [], updateType: messages == nil ? .loading : .search, searchState: state, contentSettings: context.contentSettings), nil)
+                    return searchMessages(state.request, photos: false) |> map { [context, tags] messages in
+                        PeerMediaUpdate(messages, tags: tags, searchState: state, contentSettings: context.contentSettings, timeDifference: context.timeDifference)
                     }
                 }
                 return history(state, location: chatLocationInput) |> deliverOnMainQueue
             }
-        disposables.add(updates.start(next: { [weak self] in self?.receive($0.0, batch: $0.1) }))
+        disposables.add(updates.start(next: { [weak self] in self?.receive($0) }))
         return { [weak self, weak view] in
             if let view, let screen = LoomScreenController.owner(of: view), self?.tags == .voiceOrInstantVideo {
                 screen.onScroll = nil
                 screen.onStateUpdate = nil
             }
-            view?.onFrameSizeChange = previousSizeChange
+            detach()
             disposables.dispose()
             self?.updateCleanup()
         }
@@ -223,17 +188,15 @@ final class PeerMediaListSource: LoomPageBackend {
     private func updateCleanup() {
         update = nil
         resources.removeAll()
-        rows.removeAll()
-        items.removeAll()
+        indexed.removeAll()
         view = nil
         galleryContent = nil
-        data = PeerMediaUpdate()
+        data = nil
         waitingForHistory = false
-        loaded = false
         onStage = false
     }
 
-    private func history(_ state: SearchState, location: EngineChatLocationInput) -> Signal<(PeerMediaUpdate, PeerMediaListBatch?), NoError> {
+    private func history(_ state: SearchState, location: EngineChatLocationInput) -> Signal<PeerMediaUpdate, NoError> {
         let context = self.context
         let peerId = self.peerId
         let tags = self.tags
@@ -246,45 +209,42 @@ final class PeerMediaListSource: LoomPageBackend {
             guard case let .HistoryView(view, _, _, _) = update else { return true }
             return PeerMediaListSource.shouldPublishHistory(view)
         }
-        |> map { view, settings -> (PeerMediaUpdate, PeerMediaListBatch?) in
+        |> map { view, settings in
             switch view {
             case .Loading:
-                return (PeerMediaUpdate(searchState: state, contentSettings: context.contentSettings), nil)
+                return PeerMediaUpdate(nil, tags: tags, searchState: state, contentSettings: context.contentSettings, timeDifference: timeDifference)
             case let .HistoryView(view, _, _, _):
-                let update = PeerMediaUpdate(messages: view.entries.map(\.message), updateType: .history, earlierId: view.earlierId, automaticDownload: settings, searchState: state, contentSettings: context.contentSettings)
-                return (update, PeerMediaListBatch(update, tags: tags, timeDifference: timeDifference))
+                return PeerMediaUpdate(view.entries.map(\.message), tags: tags, searchState: state, contentSettings: context.contentSettings,
+                    timeDifference: timeDifference, earlierId: view.earlierId, automaticDownload: settings)
             }
         }
     }
 
-    private func receive(_ next: PeerMediaUpdate, batch prepared: PeerMediaListBatch?) {
-        let changedSearch = !loaded || self.data.searchState != next.searchState
-        loaded = true
-        if provider == "history", next.updateType != .loading { waitingForHistory = false }
-        if provider == "history", waitingForHistory, next.updateType == .loading { return }
-        search.measure(view, messages: rows)
-        self.data = next
-        let batch = prepared ?? PeerMediaListBatch(next, tags: tags, timeDifference: context.timeDifference)
-        items = batch.items
-        rows = batch.messages
-        view?.set("mediaIndex", batch.index)
+    private func receive(_ next: PeerMediaUpdate) {
+        let changedSearch = data?.searchState != next.searchState
+        if waitingForHistory, searchState.request.isEmpty {
+            guard !next.loading else { return }
+            waitingForHistory = false
+        }
+        page.measure(view, messages: indexed)
+        data = next
+        indexed = next.messages
         observeResources()
-        search.publish(MediaSearchState(state: next.searchState, animated: changedSearch, isLoading: next.updateType == .loading))
+        page.publish(MediaSearchState(state: next.searchState, animated: changedSearch, isLoading: next.loading))
         publish()
     }
 
     func page(_ provider: String) {
-        let batch = max(1, view?.value(of: "batch")?.asInt ?? 1)
         if provider == "history", requestedCount == 0 {
             requestedCount = batch
             count.set(requestedCount)
             return
         }
-        guard self.provider == provider, loaded, data.updateType != .loading else { return }
+        guard let data, !data.loading else { return }
         switch provider {
-        case "search":
-            searchMore.putNext(())
-        case "history":
+        case "search" where !searchState.request.isEmpty:
+            searchLoadMore.putNext(())
+        case "history" where searchState.request.isEmpty:
             guard !waitingForHistory, data.earlierId != nil else { return }
             waitingForHistory = true
             requestedCount += batch
@@ -295,8 +255,8 @@ final class PeerMediaListSource: LoomPageBackend {
     }
 
     private func observeResources() {
-        resources = resources.filter { key, resource in rows[key]?.file?.resource.id.stringRepresentation == resource.resourceId }
-        for (key, message) in rows {
+        resources = resources.filter { key, resource in indexed[key]?.file?.resource.id.stringRepresentation == resource.resourceId }
+        for (key, message) in indexed {
             guard let file = message.file, tags != .webPage, resources[key] == nil else { continue }
             let resource = RowResource(file.resource.id.stringRepresentation)
             resources[key] = resource
@@ -320,8 +280,8 @@ final class PeerMediaListSource: LoomPageBackend {
             let viewport = view.rect(of: scroll)
             scroll.forEachDescendant { element in
                 let key = element.style.id
-                guard let message = self.rows[key], let resource = self.resources[key], !resource.autoRequested,
-                      view.rect(of: element).intersects(viewport), self.data.automaticDownload.isDownloable(message) else { return }
+                guard let message = self.indexed[key], let resource = self.resources[key], !resource.autoRequested,
+                      view.rect(of: element).intersects(viewport), self.data?.automaticDownload.isDownloable(message) == true else { return }
                 resource.autoRequested = true
                 self.fetch(key, automatic: true)
             }
@@ -337,7 +297,7 @@ final class PeerMediaListSource: LoomPageBackend {
     }
 
     func videoLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
-        guard let target = Self.instantVideoTarget(element.image, rows: rows, hasVideo: { resources[$0]?.state.videoPath != nil }) else { return nil }
+        guard let target = Self.instantVideoTarget(element.image, rows: indexed, hasVideo: { resources[$0]?.state.videoPath != nil }) else { return nil }
         return GifPreviewPlaybackLayer(account: context.account, reference: .message(message: MessageReference(target.message), media: target.file), playbackVisibleAncestorID: target.key)
     }
 
@@ -352,21 +312,9 @@ final class PeerMediaListSource: LoomPageBackend {
     }
 
     private func publish() {
-        guard loaded else { return }
-        update?(presentation.record(
-            messages: items,
-            status: { self.resources[$0]?.state.status },
-            complete: { self.resources[$0]?.state.complete == true },
-            hasVideo: { self.resources[$0]?.state.videoPath != nil },
-            onStage: onStage,
-            interface: interaction,
-            theme: presentedTheme,
-            profile: themeOverride,
-            ready: loaded,
-            loading: data.updateType == .loading,
-            provider: provider,
-            search: searchState
-        ))
+        guard let data else { return }
+        update?(presentation.record(data, resource: { self.resources[$0]?.state }, onStage: onStage,
+            interface: chatInteraction, theme: presentedTheme, profile: themeOverride, query: searchState.request))
     }
 
     private func isUnsent(_ flags: EngineMessage.Flags) -> Bool {
@@ -375,15 +323,15 @@ final class PeerMediaListSource: LoomPageBackend {
 
     func fetch(_ key: String, automatic: Bool) {
         guard (tags == .file || tags == .voiceOrInstantVideo),
-              let message = rows[key], let file = message.file, let resource = resources[key] else { return }
+              let message = indexed[key], let file = message.file, let resource = resources[key] else { return }
         if !automatic {
-            guard case .Remote? = resource.state.status, !interaction.presentation.isSelecting else { return }
+            guard case .Remote? = resource.state.status, !chatInteraction.presentation.isSelecting else { return }
         }
         resource.fetch.set(messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: .init(message), file: file, userInitiated: tags == .file && !automatic).start())
     }
 
     func cancel(_ key: String, deleteUnsent: Bool) {
-        guard !interaction.presentation.isSelecting, let message = rows[key], let file = message.file,
+        guard !chatInteraction.presentation.isSelecting, let message = indexed[key], let file = message.file,
               let resource = resources[key], let status = resource.state.status else { return }
         switch status {
         case .Fetching, .Paused:
@@ -397,77 +345,16 @@ final class PeerMediaListSource: LoomPageBackend {
         }
     }
 
-    func preview(_ key: String) {
-        guard !interaction.presentation.isSelecting, resources[key]?.state.status == .Local,
-              let message = rows[key], let file = message.file else { return }
-        let content = screen?.interactionContent { stableId in
-            if let id = stableId.base as? ChatHistoryEntryId, case let .message(message) = id {
-                return "thumb_" + LoomMediaImages.key(message.id)
-            }
-            if let id = stableId.base as? PeerMediaSharedEntryStableId, case let .messageId(messageId) = id {
-                return "thumb_" + LoomMediaImages.key(messageId)
-            }
-            return nil
+    private func startAudio(_ message: EngineRawMessage) {
+        guard let file = message.file else { return }
+        if message.containsSecretMedia, !message.id.peerId.isSecretChat {
+            chatInteraction.focusSharedMessage(message.id, highlight: false)
+            return
         }
-        galleryContent = content
-        if file.isGraphicFile, lockdownFileRule(file) == .allow {
-            context.openGallery(.message(message, type: .history, mode: mode, location: threadInfo.map { .thread($0.message) } ?? interaction.chatLocation,
-                                         holder: threadInfo?.contextHolder, cachedData: interaction.presentation.cachedData), from: content, interactions: GalleryMessageInteractions { [weak self] message in
-                self?.focus(message.id, gallery: true)
-            })
-        } else {
-            context.openGallery(.file(file, message), from: content)
-        }
-    }
-
-    func startAudio(_ key: String) {
-        guard !interaction.presentation.isSelecting, let message = rows[key], let file = message.file else { return }
-        if message.containsSecretMedia, !message.id.peerId.isSecretChat { return focus(message.id, gallery: false) }
         let controller: APController = file.isMusic
-            ? APChatMusicController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate, messages: [])
-            : APChatController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate, voice: true)
-        interaction.inlineAudioPlayer(controller)
+            ? APChatMusicController(context: context, chatLocationInput: chatLocationInput, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate, messages: [])
+            : APChatController(context: context, chatLocationInput: chatLocationInput, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate, voice: true)
+        chatInteraction.inlineAudioPlayer(controller)
         controller.start()
-    }
-
-    func openLink(_ key: String, url: String) {
-        guard !interaction.presentation.isSelecting, let message = rows[key] else { return }
-        if SharedMediaRow.links(message.shownText).contains(where: { $0.url == url }) {
-            presentation.chatLink(url, interface: interaction).open()
-        } else {
-            presentation.previewLink(url, webpage: message.anyMedia as? TelegramMediaWebpage, interface: interaction)?.open()
-        }
-    }
-
-    func instant(_ key: String) {
-        guard !interaction.presentation.isSelecting, let message = rows[key],
-              let webpage = message.anyMedia as? TelegramMediaWebpage, SharedMediaRow.hasInstantPage(webpage), let url = webpage.content.url else { return }
-        AppActions.perform(.featureOpenInstantView, context, (url, webpage, nil))
-    }
-
-    func messageAction(_ key: String, action: String) {
-        guard let message = rows[key] else { return }
-        switch action {
-        case "save", "finder":
-            guard !PeerMediaListPresentation.copyProtected(message, cachedData: interaction.presentation.cachedData), let file = message.anyMedia as? TelegramMediaFile else { return }
-            if action == "save" { saveAs(file, context: context, message: message) }
-            else if resources[key]?.state.complete == true { showInFinder(file, account: context.account) }
-        case "select":
-            interaction.update { $0.withToggledSelectedMessage(message.id) }
-        case "forward":
-            if canForwardMessage(message, chatInteraction: interaction) { interaction.forwardMessages([message]) }
-        case "goto":
-            focus(message.id, gallery: false)
-        case "delete":
-            if canDeleteMessage(message, account: context.account, chatLocation: interaction.chatLocation, mode: .history), !isRichSharedMediaItem(message) {
-                interaction.deleteMessages([message.id], nil)
-            }
-        default:
-            break
-        }
-    }
-
-    private func focus(_ id: EngineMessage.Id, gallery: Bool) {
-        interaction.focusMessageId(nil, .init(messageId: id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: gallery), inset: 0))
     }
 }

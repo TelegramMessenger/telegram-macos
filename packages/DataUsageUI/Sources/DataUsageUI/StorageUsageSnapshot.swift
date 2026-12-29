@@ -1,27 +1,26 @@
 import Foundation
 import InAppSettings
-import Postbox
 import TelegramCore
 
 struct StorageUsageSnapshot {
     var cacheSettings: CacheStorageSettings = .defaultSettings
-    var exceptions: [Peer] = []
+    var exceptions: [EngineRawPeer] = []
     var allStats: AllStorageUsageStats?
     var stats: StorageUsageStats?
     var msgSizes: [EngineMessage.Id: Int64] = [:]
     var appearanceHash: Int = 0
     var totalDeviceBytes: UInt64 = 0
-    var peerId: PeerId?
+    var peerId: EnginePeer.Id?
     var cleared = false
-    var ignorePeerIds: Set<PeerId> = []
+    var ignorePeerIds: Set<EnginePeer.Id> = []
     var ignoreMsgIds: Set<EngineMessage.Id> = []
-    var isVisible: (PeerId) -> Bool = { _ in true }
+    var isVisible: (EnginePeer.Id) -> Bool = { _ in true }
     var rawMessages: [EngineMessage.Id: EngineMessage] = [:]
     var selectedMessages: Set<EngineMessage.Id> = []
-    var selectedPeers: Set<PeerId> = []
+    var selectedPeers: Set<EnginePeer.Id> = []
     var editing = false
 
-    mutating func toggle(_ id: PeerId) {
+    mutating func toggle(_ id: EnginePeer.Id) {
         guard !ignorePeerIds.contains(id), let stats = allStats?.peers[id]?.stats else { return }
         if selectedPeers.remove(id) != nil { selectedMessages.subtract(Self.msgIds(stats)) } else {
             selectedPeers.insert(id)
@@ -30,16 +29,16 @@ struct StorageUsageSnapshot {
         editing = true
     }
 
-    func lists(_ id: MessageId) -> Bool { !cleared && isShown(id) && rawMessages[id] != nil && msgSizes[id] != nil }
+    func lists(_ id: EngineMessage.Id) -> Bool { !cleared && isShown(id) && rawMessages[id] != nil && msgSizes[id] != nil }
 
-    mutating func clearPeer(_ id: PeerId) {
+    mutating func clearPeer(_ id: EnginePeer.Id) {
         ignorePeerIds.insert(id)
         selectedPeers.remove(id)
         selectedMessages = selectedMessages.filter { $0.peerId != id }
         ignoreMsgIds.formUnion(allStats?.peers[id].map { Self.msgIds($0.stats) } ?? [])
     }
 
-    mutating func clearMessage(_ id: MessageId) {
+    mutating func clearMessage(_ id: EngineMessage.Id) {
         ignoreMsgIds.insert(id)
         selectedMessages.remove(id)
     }
@@ -59,11 +58,11 @@ struct StorageUsageSnapshot {
     private func isShown(_ id: EngineMessage.Id) -> Bool { !ignoreMsgIds.contains(id) && isVisible(id.peerId) }
     private func message(_ id: EngineMessage.Id) -> EngineMessage? { rawMessages[id].flatMap { isShown(id) ? $0 : nil } }
     var messages: [EngineMessage.Id: EngineMessage] { rawMessages.filter { isShown($0.key) } }
-    var peer: Peer? { peerId.flatMap { allStats?.peers[$0]?.peer._asPeer() } }
-    var peers: [PeerId: AllStorageUsageStats.PeerStats] {
+    var peer: EngineRawPeer? { peerId.flatMap { allStats?.peers[$0]?.peer._asPeer() } }
+    var peers: [EnginePeer.Id: AllStorageUsageStats.PeerStats] {
         (allStats?.peers ?? [:]).filter { !ignorePeerIds.contains($0.key) && isVisible($0.key) }
     }
-    static func collection(of media: Media?) -> String? {
+    static func collection(of media: EngineRawMedia?) -> String? {
         if media is TelegramMediaImage { return "media" }
         guard let file = media as? TelegramMediaFile else { return nil }
         switch MediaResourceUserContentType(file: file) {
@@ -81,7 +80,7 @@ struct StorageUsageSnapshot {
     }
     var selectedSize: Int64? {
         guard let allStats else { return nil }
-        var size: Int64 = 0, ignore: Set<MessageId> = []
+        var size: Int64 = 0, ignore: Set<EngineMessage.Id> = []
         for stats in selectedPeers.compactMap({ allStats.peers[$0]?.stats }) {
             let sizes = Self.msgSizes(stats)
             size += Self.totalCount(stats) - sizes.reduce(0) { selectedMessages.contains($1.key) ? $0 : $0 + $1.value }

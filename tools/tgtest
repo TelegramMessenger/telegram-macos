@@ -263,18 +263,22 @@ def serial_skips_only(selected, log_path, swift_report):
 def report_coverage(filters, listing, results):
     discovered = set(listing.splitlines())
     discovered.update(SOURCE_SUFFIX.sub("", specifier) for specifier in listing.splitlines())
-    covered, executed = set(), set()
+    covered, executed, reported = set(), set(), set()
+    selected_xctest = {specifier for specifier in listing.splitlines()
+                       if re.fullmatch(r"[^./\s]+(?:\.[^./\s]+)+/[^/().\s]+", specifier)
+                       and any(re.search(pattern, specifier) for pattern in filters.values())}
     for case_class, case_name, _, skipped in results:
         if not case_class or not case_name:
             continue
         specifiers = {case_class + "/" + case_name, swift_specifier(case_class, case_name)}
         matched = specifiers & discovered
+        reported.update(matched)
         for selection, pattern in filters.items():
             if any(re.search(pattern, specifier) for specifier in matched):
                 covered.add(selection)
                 if not skipped:
                     executed.add(selection)
-    return covered, executed
+    return covered, executed, sorted(selected_xctest - reported)
 
 
 def passes_alone(package, case_class, case_name, swift, retry_path):
@@ -368,10 +372,13 @@ def run_package(package, classes, workers, serial, retry, scratch):
     if filters:
         if ambiguous:
             return False
-        covered, executed = report_coverage(filters, listing, results)
+        covered, executed, missing_xctest = report_coverage(filters, listing, results)
         missing = [selection for selection in filters if selection not in covered]
         if missing:
             print("%s: no reported tests for %s" % (name, ", ".join(missing)))
+            return False
+        if missing_xctest:
+            print("%s: no reported XCTest results for %s" % (name, ", ".join(missing_xctest)))
             return False
         skipped_only = [selection for selection in filters if selection not in executed]
         if skipped_only:

@@ -2,7 +2,6 @@ import ImageDecodeXPC
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import LoomUI; import Colors
 import RangeSet
 import FoundationUtils
@@ -10,14 +9,13 @@ import TelegramMediaResources
 import TelegramUtils
 import TelegramTheme
 
-private func chatMessageVideoDatas(postbox: Postbox, fileReference: FileMediaReference, synchronousLoad: Bool) -> Signal<ImageRenderData, NoError> {
-    
-    
-    let representation: CachedMediaResourceRepresentation = CachedScaledVideoFirstFrameRepresentation(size: CGSize(width: 160.0, height: 160.0))
+private func chatMessageVideoDatas(account: Account, fileReference: FileMediaReference, synchronousLoad: Bool) -> Signal<ImageRenderData, NoError> {
+    let resources = TelegramEngine(account: account).resources
+    let representation: EngineMediaResourceRepresentation = CachedScaledVideoFirstFrameRepresentation(size: CGSize(width: 160.0, height: 160.0))
     let resource = fileReference.media.resource
-    let fetchedFullSize = postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: false, fetch: true, attemptSynchronously: synchronousLoad)
+    let fetchedFullSize = resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: representation, complete: false, attemptSynchronously: synchronousLoad) |> map { $0.mediaResourceData }
     
-    let maybeFullSize = postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: false, fetch: false, attemptSynchronously: synchronousLoad)
+    let maybeFullSize = resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: representation, complete: false, fetch: false, attemptSynchronously: synchronousLoad) |> map { $0.mediaResourceData }
     
     let signal = maybeFullSize
         |> take(1)
@@ -28,9 +26,9 @@ private func chatMessageVideoDatas(postbox: Postbox, fileReference: FileMediaRef
                 return .single(ImageRenderData(nil, loadedData, true, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: loadedData)))
             } else {
                 let decodedThumbnailData = fileReference.media.immediateThumbnailData.flatMap(decodeTinyThumbnail)
-                let fetchedThumbnail: Signal<FetchResourceSourceType, NoError>
+                let fetchedThumbnail: Signal<EngineFetchResourceSourceType, NoError>
                 if let smallestRepresentation = firstImageRepresentation(fileReference.media.previewRepresentations) {
-                    fetchedThumbnail = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(smallestRepresentation.resource), statsCategory: .image) |> `catch` { _ in return .complete() }
+                    fetchedThumbnail = resources.fetch(reference: fileReference.resourceReference(smallestRepresentation.resource), userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, statsCategory: .image) |> `catch` { _ in return .complete() }
                 } else {
                     fetchedThumbnail = .complete()
                 }
@@ -43,9 +41,9 @@ private func chatMessageVideoDatas(postbox: Postbox, fileReference: FileMediaRef
                     let fetchedDisposable = fetchedThumbnail.start()
                     var thumbnailDisposable: Disposable? = nil
                     if let smallestRepresentation = firstImageRepresentation(fileReference.media.previewRepresentations) {
-                        thumbnailDisposable = postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad).start(next: { next in
-                            let data = next.complete ? next.read() : nil
-                            subscriber.putNext(ImageRenderData(next.complete ? data : decodedThumbnailData, nil, !next.complete, thumbnailIdentity: mediaDecodeIdentity(smallestRepresentation.resource, data: data)))
+                        thumbnailDisposable = resources.data(resource: EngineMediaResource(smallestRepresentation.resource), attemptSynchronously: synchronousLoad).start(next: { next in
+                            let data = next.isComplete ? next.read() : nil
+                            subscriber.putNext(ImageRenderData(next.isComplete ? data : decodedThumbnailData, nil, !next.isComplete, thumbnailIdentity: mediaDecodeIdentity(smallestRepresentation.resource, data: data)))
                         }, error: subscriber.putError, completed: subscriber.putCompletion)
                     } else if decodedThumbnailData == nil {
                         subscriber.putNext(ImageRenderData(nil, nil, true))
@@ -92,11 +90,12 @@ private func chatSecretMessageVideoData(account: Account, fileReference: FileMed
     if let smallestRepresentation = firstImageRepresentation(fileReference.media.previewRepresentations) {
         let thumbnailResource = smallestRepresentation.resource
         
-        let fetchedThumbnail = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(thumbnailResource), statsCategory: .video)
+        let resources = TelegramEngine(account: account).resources
+        let fetchedThumbnail = resources.fetch(reference: fileReference.resourceReference(thumbnailResource), userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, statsCategory: .video)
         
-        return account.postbox.mediaBox.resourceData(thumbnailResource, attemptSynchronously: synchronousLoad)
+        return resources.data(resource: EngineMediaResource(thumbnailResource), attemptSynchronously: synchronousLoad)
             |> whileFetching(fetchedThumbnail)
-            |> map { ImageRenderData($0.size == 0 ? nil : $0.read(), nil, true) }
+            |> map { ImageRenderData($0.availableSize == 0 ? nil : $0.read(), nil, true) }
     } else {
         return .single(ImageRenderData(nil, nil, false))
     }
@@ -117,7 +116,7 @@ func drawChatSecretMessageVideo(arguments: TransformImageArguments, data: ImageR
 }
 
 public func chatMessageVideoThumbnail(account: Account, fileReference: FileMediaReference, scale: CGFloat, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    let signal = chatMessageVideoDatas(postbox: account.postbox, fileReference: fileReference, synchronousLoad: synchronousLoad)
+    let signal = chatMessageVideoDatas(account: account, fileReference: fileReference, synchronousLoad: synchronousLoad)
     
     return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
@@ -151,7 +150,7 @@ public func mediaGridMessageVideo(account: Account, fileReference: FileMediaRefe
         }
     }
     
-    let signal = chatMessageVideoDatas(postbox: account.postbox, fileReference: fileReference, synchronousLoad: synchronousLoad)
+    let signal = chatMessageVideoDatas(account: account, fileReference: fileReference, synchronousLoad: synchronousLoad)
     
     return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { arguments, data, completion in

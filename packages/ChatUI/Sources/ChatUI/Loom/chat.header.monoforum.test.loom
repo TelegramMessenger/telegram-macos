@@ -105,6 +105,27 @@ test "a pinned gap retains the same movable slice" {
     expectCall("chats.setPinnedTopics", args: ["101", [19, 12]])
 }
 
+test "pin reorder reports a late refusal without overwriting a newer move" {
+    scenario("pinReorderReplies")
+    move("mf.1", to: 1)
+    expectCall("chats.setPinnedTopics", args: ["100", [12, 1]], count: 1)
+    advance(400)
+    expectCall("ui.info", count: 0)
+    move("mf.1", to: 1)
+    expectCall("chats.setPinnedTopics", args: ["100", [1, 12]], count: 1)
+    advance(100)
+    expectCall("ui.info", count: 0)
+    advance(1000)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(pinnedOrder.ids == [1, 12])
+    move("mf.1", to: 1)
+    advance(100)
+    move("mf.1", to: 1)
+    advance(100)
+    expectCall("chats.setPinnedTopics", count: 4)
+    expectCall("ui.info", count: 1)
+}
+
 test "RTL preserves mixed-direction titles and logical action indices" {
     scenario("rtl")
     expect(element("mf.4").text == "🤡   Long mixed-direction name שלום and مرحبا with a very long ending 1")

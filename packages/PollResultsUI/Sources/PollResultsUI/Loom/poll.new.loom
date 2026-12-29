@@ -74,7 +74,14 @@ func longFields() = (tooLong("question", trim(question)) ? ["question"] : [])
     + (tooLong("description", description) ? ["description"] : [])
     + map(filter(options, o => tooLong(o.id, trim(o.text))), "id")
     + (mode == "quiz" && tooLong("explanation", explanation) ? ["explanation"] : [])
-func hasDraft() = question != "" || description != "" || (mode == "quiz" && explanation != "") || any(options, o => o.text != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
+func settingsChanged() = !isAddOption() && (
+    mode != (preset.isQuiz == true ? "quiz" : "normal") || !isAnonymous || allowAddingOptions
+    || allowRevoting || shuffleOptions || limitDuration
+    || (preset.isChannel && (restrictToSubscribers || limitByCountry))
+    || (mode == "quiz" && hasSelectedQuizOption())
+)
+func hasDraft() = settingsChanged() || question != "" || description != "" || (mode == "quiz" && explanation != "")
+    || any(options, o => o.text != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
 
 func canSubmit() = count(longFields()) == 0 && (isAddOption()
     ? (count(options) > 0 && trim(options[count(options) - 1].text) != "")
@@ -137,9 +144,12 @@ func applyRewrite(draft, replacement) = replacement == nil
         "options": rewriteOptions(draft.options, replacement.options)
     ])
 
-func previewType(media) = media.type == nil || (media.type == "file" && !media.hasFilePreview)
-    ? (media.hasThumbnail ? "thumb" : "icon")
-    : (media.isLocation == true ? "location" : media.type)
+func previewType(media) = media.isSticker == true ? "sticker"
+    : media.isVideo == true ? "video"
+    : media.isLocation == true ? "location"
+    : media.isFile == false ? "other"
+    : media.hasFilePreview == true ? "file"
+    : media.hasThumbnail == true ? "thumb" : "icon"
 
 func previewLabel(type) = l10n([
     "sticker": "VoiceOver.Common.Sticker",

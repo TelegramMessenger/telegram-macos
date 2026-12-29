@@ -30,7 +30,7 @@ let deps = [
 ]
 let notificationDeps = ["ApiCredentials", "ChatModeTypes", "HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"]
 let testDeps = [
-    "AppAnalytics", "ChatCore", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "InputView", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "PlatformServices",
+    "AppAnalytics", "ChatCore", "ChatModeTypes", "FeatureNavigation", "HiddenChats", "InputDataUI", "InputView", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "PlatformServices",
     "SharedCore", "TelegramContext", "TelegramMedia", "TelegramTheme",
 ]
 let macPackages = portableOnly ? [] : ["LoomAppKit", "PlatformMac"]

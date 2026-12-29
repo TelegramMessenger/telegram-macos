@@ -1,5 +1,4 @@
 import EmojiCatalog
-import InlineStickerLayer
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit

@@ -1,11 +1,10 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import HLSPlayback
 
 public final class HLSNativePlaylistLoader {
-    private let mediaBox: MediaBox
+    private let engine: TelegramEngine
     private let userLocation: MediaResourceUserLocation
     private let files: [HLSNativeQualityFile]
     private let startLevel: Int
@@ -25,8 +24,8 @@ public final class HLSNativePlaylistLoader {
     public var onPlaylistRejected: ((_ level: Int) -> Void)?
     public var onLog: ((String) -> Void)?
 
-    public init(mediaBox: MediaBox, userLocation: MediaResourceUserLocation, files: [HLSNativeQualityFile], startLevel: Int) {
-        self.mediaBox = mediaBox
+    public init(engine: TelegramEngine, userLocation: MediaResourceUserLocation, files: [HLSNativeQualityFile], startLevel: Int) {
+        self.engine = engine
         self.userLocation = userLocation
         self.files = files
         self.startLevel = startLevel
@@ -41,14 +40,14 @@ public final class HLSNativePlaylistLoader {
         let ordered = self.files.filter({ $0.level == self.startLevel }) + self.files.filter({ $0.level != self.startLevel })
         for file in ordered {
             let level = file.level
-            self.dataDisposables.add((self.mediaBox.resourceData(file.playlistFile.media.resource)
+            self.dataDisposables.add((self.engine.resources.data(resource: EngineMediaResource(file.playlistFile.media.resource))
             |> deliverOnMainQueue).startStrict(next: { [weak self] data in
                 guard let self, !self.isCancelled else {
                     return
                 }
-                if data.complete {
+                if data.isComplete {
                     self.fetchDisposables.removeValue(forKey: level)?.dispose()
-                    self.parse(level: level, file: file, path: data.storagePath)
+                    self.parse(level: level, file: file, resource: data)
                 } else {
                     self.reportUnavailable(level: level)
                     self.fetch(file: file)
@@ -72,11 +71,10 @@ public final class HLSNativePlaylistLoader {
             return
         }
         let playlistFile = file.playlistFile
-        self.fetchDisposables[level] = (fetchedMediaResource(
-            mediaBox: self.mediaBox,
+        self.fetchDisposables[level] = (self.engine.resources.fetch(
+            reference: playlistFile.resourceReference(playlistFile.media.resource),
             userLocation: self.userLocation,
             userContentType: MediaResourceUserContentType(file: playlistFile.media),
-            reference: playlistFile.resourceReference(playlistFile.media.resource),
             preferBackgroundReferenceRevalidation: true,
             continueInBackground: true
         )
@@ -122,11 +120,11 @@ public final class HLSNativePlaylistLoader {
         self.onPlaylistRejected?(level)
     }
 
-    private func parse(level: Int, file: HLSNativeQualityFile, path: String) {
+    private func parse(level: Int, file: HLSNativeQualityFile, resource: EngineMediaResource.ResourceData) {
         if self.delivered.contains(level) || self.rejected.contains(level) {
             return
         }
-        guard let data = MediaBoxContent.read(path: path), let text = String(data: data, encoding: .utf8) else {
+        guard let data = resource.read(), let text = String(data: data, encoding: .utf8) else {
             self.onLog?("playlist unreadable level=\(level)")
             self.reject(level: level)
             return

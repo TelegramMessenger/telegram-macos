@@ -5,7 +5,6 @@ import Foundation
 import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import RangeSet
 import LoomCore
 import LoomGeometry
@@ -85,7 +84,7 @@ public final class SVideoController {
     private let frameStepDisposable = MetaDisposable()
     private let isProtected: Bool
     private let isControlsLimited: Bool
-    private let message: Message?
+    private let message: EngineRawMessage?
     private let partDisposable = MetaDisposable()
     private let mediaPlaybackStateDisposable = MetaDisposable()
     private var adContext: AdMessagesHistoryContext?
@@ -107,7 +106,7 @@ public final class SVideoController {
 
     func setPipMode(_ isPipMode: Bool) { view.setPipMode(isPipMode) }
 
-    public init(context: any AccountContextProtocol, reference: FileMediaReference, message: Message?, isProtected: Bool = false, isControlsLimited: Bool = false) {
+    public init(context: any AccountContextProtocol, reference: FileMediaReference, message: EngineRawMessage?, isProtected: Bool = false, isControlsLimited: Bool = false) {
         self.reference = reference
         self.isProtected = isProtected
         self.isControlsLimited = isControlsLimited
@@ -306,9 +305,9 @@ public final class SVideoController {
         }
 
         #if DEBUG
-        let fromUser1 = TelegramUser(id: PeerId(1), accessHash: nil, firstName: L.appearanceSettings.chatPreviewUserName1, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        let fromUser2 = TelegramUser(id: PeerId(2), accessHash: nil, firstName: L.appearanceSettings.chatPreviewUserName2, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        let message = Message(stableId: 2, stableVersion: 0, id: MessageId(peerId: fromUser1.id, namespace: 0, id: 1), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: 60 * 22 + 60 * 60 * 18, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: fromUser1, text: "10.3.0 - [FirebaseAnalytics][I-ACS002002] Measurement timer scheduled to fire in approx. (s): -0.0616508722305297910.3.0 - [FirebaseAnalytics][I-ACS002002] Measurement timer scheduled to fire in approx. (s): -0.06165087223052979", attributes: [AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "https://t.me/durov", buttonText: "Please", sponsorInfo: "Durov Corp.", additionalInfo: "", canReport: true, hasContentMedia: false, minDisplayDuration: 10, maxDisplayDuration: 20)], media: [], peers: SimpleDictionary([fromUser2.id: fromUser2, fromUser1.id: fromUser1]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let fromUser1 = TelegramUser(id: EnginePeer.Id(1), accessHash: nil, firstName: L.appearanceSettings.chatPreviewUserName1, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let fromUser2 = TelegramUser(id: EnginePeer.Id(2), accessHash: nil, firstName: L.appearanceSettings.chatPreviewUserName2, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let message = EngineRawMessage(stableId: 2, stableVersion: 0, id: EngineMessage.Id(peerId: fromUser1.id, namespace: 0, id: 1), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: 60 * 22 + 60 * 60 * 18, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: fromUser1, text: "10.3.0 - [FirebaseAnalytics][I-ACS002002] Measurement timer scheduled to fire in approx. (s): -0.0616508722305297910.3.0 - [FirebaseAnalytics][I-ACS002002] Measurement timer scheduled to fire in approx. (s): -0.06165087223052979", attributes: [AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "https://t.me/durov", buttonText: "Please", sponsorInfo: "Durov Corp.", additionalInfo: "", canReport: true, hasContentMedia: false, minDisplayDuration: 10, maxDisplayDuration: 20)], media: [], peers: EngineSimpleDictionary([fromUser2.id: fromUser2, fromUser1.id: fromUser1]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         window.setGalleryKeyHandler({ [weak self] _ in
             self?.runAdMessages([message], betweenDelay: 15)
             return .invoked
@@ -342,10 +341,10 @@ public final class SVideoController {
 
     public func unhideControlsIfNeeded() { sendControls("controlsReveal") }
 
-    private func runAdMessages(_ messages: [Message], betweenDelay: Int32?) {
+    private func runAdMessages(_ messages: [EngineRawMessage], betweenDelay: Int32?) {
         guard let first = messages.first else { return }
         let context = self.context
-        var advance: ((Message) -> Void)?
+        var advance: ((EngineRawMessage) -> Void)?
         let arguments = SVideoAdsArguments(removeAd: { [weak self] current, all, intime in
             guard intime else { advance?(current); return }
             guard let window = self?.window else { return }
@@ -387,7 +386,7 @@ public final class SVideoController {
         bind(player: mediaPlayer)
 
         if !mediaPlayer.isAdaptive, !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) {
-            partDisposable.set(preloadVideoPrefix(postbox: account.postbox, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0).start())
+            partDisposable.set(preloadVideoPrefix(engine: context.engine, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0).start())
         }
 
         if let message, let peer = message.peers[message.id.peerId], peer.isChannel {

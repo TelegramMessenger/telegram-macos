@@ -106,8 +106,7 @@ final class ExternalLinkTargetTests: XCTestCase {
             XCTAssertEqual(target.idnASCIIHost, "xn--bcher-kva.example", input)
         }
         XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget("https://%CD%B8.example", isEmail: { _ in false })).idnASCIIHost, "\u{378}.example")
-        let target = try XCTUnwrap(ExternalLinkTarget("https://example.org", isEmail: { _ in false }))
-        XCTAssertNil(target.idnASCIIHost)
+        XCTAssertNil(try XCTUnwrap(ExternalLinkTarget("https://example.org", isEmail: { _ in false })).idnASCIIHost)
     }
 
     func testAppStoreRewriteOnlyChangesTheURLUsedForOpening() throws {
@@ -116,8 +115,9 @@ final class ExternalLinkTargetTests: XCTestCase {
         XCTAssertEqual(target.url.absoluteString, input)
         XCTAssertEqual(target.displayURL, input)
         XCTAssertEqual(target.openURL.absoluteString, "itms://itunes.apple.com/us/app/example/id123")
-        let regional = try XCTUnwrap(ExternalLinkTarget("https://geo.itunes.apple.com/us/app/id123", isEmail: { _ in false }))
-        XCTAssertEqual(regional.openURL.absoluteString, "itms://itunes.apple.com/us/app/id123")
+        for rewritten in ["https://geo.itunes.apple.com/us/app/id123", "https://ITUNES.APPLE.COM/us/app/id123", "https://GEO.ITUNES.APPLE.COM/us/app/id123", "https://itunes.apple.com@geo.itunes.apple.com/us/app/id123", "https://itunes.apple.com:pass@geo.itunes.apple.com/us/app/id123"] {
+            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(rewritten, isEmail: { _ in false })).openURL.absoluteString, "itms://itunes.apple.com/us/app/id123", rewritten)
+        }
         for other in ["https://example.org", "https://example.org/itunes.apple.com/page", "https://web.archive.org/web/2015/https://itunes.apple.com/us/app/id123", "https://example.org/?q=itunes.apple.com", "https://itunes.apple.com.example.org/page", "https://itunes.apple.com@example.org/page", "https://notitunes.apple.com/page"] {
             let target = try XCTUnwrap(ExternalLinkTarget(other, isEmail: { _ in false }))
             XCTAssertEqual(target.openURL, target.url, other)

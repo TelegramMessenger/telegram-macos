@@ -3,7 +3,6 @@ import HostedRows
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -16,7 +15,7 @@ public protocol SelectColorGiftCards: AnyObject {
 }
 
 public enum SelectColorHooks {
-    public typealias ChatPreviewItem = (CGFloat, any AccountContextProtocol, Message, TelegramPresentationTheme, _ gradient: @escaping () -> CGRect) -> HostedRowItem
+    public typealias ChatPreviewItem = (CGFloat, any AccountContextProtocol, EngineMessage, TelegramPresentationTheme, _ gradient: @escaping () -> CGRect) -> HostedRowItem
     public typealias BuyGiftHeader = (StarGift.UniqueGift, EnginePeer, any AccountContextProtocol, Bool, CurrencyAmount.Currency) -> ModalAlertData.LoomRegion
 
     public static var makeChatPreviewItem: ChatPreviewItem!

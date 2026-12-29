@@ -8,7 +8,7 @@ import TelegramCore
 import XCTest
 @testable import FeatureScreensUI
 
-final class LocationMapEventsTests: XCTestCase {
+final class LocationMapEventsTests: FeaturePageTestCase {
     private final class FakeMap: PlatformPreviewMap {
         let surface = LoomHostView()
         var host: PlatformHost { surface }
@@ -29,11 +29,6 @@ final class LocationMapEventsTests: XCTestCase {
     }
 
     private let map = FakeMap()
-
-    override func setUp() {
-        super.setUp()
-        FeatureScreensTestTheme.install()
-    }
 
     private func update(_ control: LocationMapView, _ source: String, theme: LoomTheme = .dark, animated: Bool = true) throws {
         let document = try LoomCompiler.compile("state source = \"\"\nMedia(source).cornerRadius(20).accessibility(\"Location\", role: \"image\")")

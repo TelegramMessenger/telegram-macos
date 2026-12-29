@@ -189,7 +189,8 @@ on chooseUsername() {
     let address = itemData.address
     let username = usernameName()
     assigning = true
-    let targets = await payments.usernameTargets(username)
+    var targets = nil
+    try { targets = await payments.usernameTargets(username) } catch err { if err == "cancelled" { return } }
     assigning = false
     if itemData.address != address || !canAssignUsername() { ui.done(); return }
     if targets == nil {

@@ -1,7 +1,6 @@
 import XCTest
 import FoundationUtils; import Colors
 import LocalAnimations
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomTelegram

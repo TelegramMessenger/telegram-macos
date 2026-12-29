@@ -29,9 +29,17 @@ public struct SaveMediaDestination {
     }
 
     public func copy(from path: String) throws {
+        try write { try MediaBoxContent.copyItem(atPath: path, toPath: $0.path) }
+    }
+
+    public func write(_ data: Data) throws {
+        try write { try data.write(to: $0, options: .withoutOverwriting) }
+    }
+
+    private func write(_ stage: (URL) throws -> Void) throws {
         let files = Platform.current.regularFiles
         try files.withStagedFile(for: self.url) { staged in
-            try MediaBoxContent.copyItem(atPath: path, toPath: staged.path)
+            try stage(staged)
             guard self.attributes == (try SaveMediaDestination.attributes(at: self.url)) else {
                 throw CocoaError(.fileWriteFileExists)
             }

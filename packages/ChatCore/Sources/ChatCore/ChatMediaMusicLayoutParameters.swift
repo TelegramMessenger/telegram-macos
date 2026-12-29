@@ -4,7 +4,7 @@ import InAppSettings
 import TelegramTheme
 import TelegramUtils
 import TelegramMedia
-import InlineStickerLayer
+import InlineText
 import InputTextView
 import LoomUI
 

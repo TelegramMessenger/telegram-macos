@@ -16,6 +16,25 @@ test "the header slot placement picks the box role only for a list in a box" {
     expect(state("placement") == 3)
 }
 
+test "in the Desktop skin a search in a box shows its cross from the first letter on" {
+    set(width: 300, height: 30, placement: 3, facts: ["focused": true, "clearW": 12, "clearH": 12])
+    expect(!element("search-clear").exists)
+    handle("searchPointerDown", args: [284, 15])
+    expect(!state("clearPressed"))
+    handle("searchPointerUp", args: [284, 15])
+    expectEvent("searchFocus", count: 1)
+    expectEvent("searchClear", count: 0)
+    set(facts: ["focused": true, "hasText": true, "clearW": 12, "clearH": 12])
+    expect(element("search-clear").exists && element("search-clear").visible)
+    handle("searchPointerDown", args: [284, 15])
+    handle("searchPointerUp", args: [284, 15])
+    expectEvent("searchClear", count: 1)
+    set(placement: 1, facts: ["focused": true, "clearW": 12, "clearH": 12])
+    expect(element("search-clear").exists && element("search-clear").visible)
+    set(placement: 4)
+    expect(searchRole(4) == "box" && element("search-clear").visible)
+}
+
 test "clear requires press and release within the padded hit target" {
     set(width: 200, height: 30, facts: ["focused": true, "clearW": 12, "clearH": 12])
     handle("searchPointerDown", args: [175, 15])

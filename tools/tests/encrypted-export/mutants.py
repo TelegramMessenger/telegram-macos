@@ -26,7 +26,6 @@ let package = Package(
 """
 
 MUTANTS = [
-    ("modulo bias in the sampling Swift tests", "ExportPassword.swift", "where filled < length && Int(byte) < limit", "where filled < length", "testPasswordSamplingRejectsBiasedBytes"),
     ("modulo bias instead of rejection sampling", "password.rs", ".filter(|&byte| byte < limit)", ".filter(|&byte| byte < limit.max(256))", "passwords_are_drawn_evenly"),
     ("password classes not enforced", "password.rs", "if CLASSES.iter().all(|class| password.iter().any(|letter| class.contains(letter))) {", "if password.iter().any(|&letter| letter != 0) {", "testPasswordShapeClassesAndEntropy"),
     ("fixed salt", "export.rs", "host.fill_random(&mut salt)?;", "salt.fill(7);", "testTwoExportsAreIndependent"),

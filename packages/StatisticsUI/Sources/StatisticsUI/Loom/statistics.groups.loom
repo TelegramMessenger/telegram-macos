@@ -15,17 +15,52 @@ import numbers from "telegram:counts"
 import dates from "telegram:dates"
 
 state peerId = ""
-state data = nil from stats.group(peerId)
+state data = nil from stats.group(statisticsActive ? peerId : "0")
 state inks = nil from theme.components([.text, .green, .red])
 state rankings = nil
 state members = [] from peers.get(rankingPeerIds(rankings))
 state expanded = ["posters": false, "admins": false, "inviters": false]
 
-on change(name) {
-    if name == "data" {
-        rankings = data == nil ? nil : ["posters": data.posters, "admins": data.admins, "inviters": data.inviters]
+state statisticsActive = true
+state statisticsFailed = false
+state statisticsDeadline = nil
+state lastStatistics = nil
+
+func displayedStatistics(failed, value, previous) = hasStatistics(value) ? value : previous ?? (failed ? nil : value)
+
+func startStatisticsDeadline() {
+    if statisticsDeadline != nil || statisticsFailed || hasStatistics(data) { return }
+    statisticsDeadline = after(20) {
+        statisticsDeadline = nil
+        statisticsFailed = !hasStatistics(data)
     }
 }
+
+on appear() { startStatisticsDeadline() }
+
+on retryStatistics() {
+    if !statisticsFailed { return }
+    statisticsFailed = false
+    statisticsActive = false
+    after(0.05) { statisticsActive = true }
+    startStatisticsDeadline()
+}
+
+on change(name) {
+    if name != "data" || !statisticsActive { return }
+    if hasStatistics(data) {
+        lastStatistics = data
+        statisticsFailed = false
+        statisticsDeadline.cancel()
+        statisticsDeadline = nil
+    } else {
+        startStatisticsDeadline()
+    }
+    let current = displayedStatistics(statisticsFailed, data, lastStatistics)
+    rankings = current == nil ? nil : ["posters": current.posters, "admins": current.admins, "inviters": current.inviters]
+}
+
+func hasStatistics(value) = value.dates != nil
 
 func rankedPosters(stats) = filter(stats.posters, member => member.hasTitle && member.messageCount > 0)
 func rankedAdmins(stats) = filter(stats.admins, member => member.hasTitle && (member.deletedCount > 0 || member.kickedCount > 0 || member.bannedCount > 0))
@@ -141,20 +176,20 @@ component Ranking(id, title, dates, entries, peers) {
     }
 }
 
-FillScreen(bottom: 0) {
-    if data != nil {
+component StatisticsContent(current) {
+    if current != nil {
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .leading) {
-                let loading = data.dates == nil
-                let dates = loading ? "" : periodRange(data.dates)
+                let loading = current.dates == nil
+                let dates = loading ? "" : periodRange(current.dates)
                 Spacer().frame(height: sectionGap)
                 if loading {
                     Header(text: l10n("Stats.GroupOverview"))
                 } else {
                     DatedHeader(text: l10n("Stats.GroupOverview"), dates: dates)
                 }
-                StatisticsOverview(overview: groupOverview(data, loading)).id("overview")
-                for graph in groupGraphs(data.charts, loading) key graph.id { ChartSection(graph: graph, chart: data.charts[graph.id]) }
+                StatisticsOverview(overview: groupOverview(current, loading)).id("overview")
+                for graph in groupGraphs(current.charts, loading) key graph.id { ChartSection(graph: graph, chart: current.charts[graph.id]) }
                 if !loading && count(members) > 0 {
                     let peerIndex = groupBy(members, "id")
                     let posters = known(rankedPosters(rankings), peerIndex)
@@ -173,5 +208,20 @@ FillScreen(bottom: 0) {
                 if !loading { SectionGap() }
             }.frame(width: "infinity", maxWidth: 640)
         }.fillWidth().pixelCenter()
+    }
+}
+
+ZStack {
+    let current = displayedStatistics(statisticsFailed, data, lastStatistics)
+    if current == nil {
+        PageLayer {
+            if statisticsFailed { StatisticsLoadError().fillHeight() }
+            else { LoadingState() }
+        }.fillHeight()
+    } else {
+        FillScreen(bottom: 0) {
+            if statisticsFailed { StatisticsLoadError().frame(height: 120) }
+            StatisticsContent(current: current)
+        }
     }
 }

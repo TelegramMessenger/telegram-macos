@@ -118,6 +118,16 @@ test "only badged assistants get the avatar overlay" {
     expect(element("ai:8").frame.y - element("ai:7").frame.y == 48)
 }
 
+test "a tap cannot forward to the previous query" {
+    set(isForward: true, multipleSelection: false, query: "Ada", items: ["ready": true, "scope": "", "query": "Ada", "rows": [["kind": "peer", "id": "peer:5", "peerId": "5", "title": "Ada"]]])
+    handle("searchChanged", args: ["Ben"])
+    handle("pick", args: ["peer:5"])
+    expectCall("share.selectRecipient", count: 0)
+    handle("searchChanged", args: ["Ada"])
+    handle("pick", args: ["peer:5"])
+    expectCall("share.selectRecipient", count: 1)
+}
+
 test "the auto-delete picker words each row's timer and the apply button" {
     scenario("autoremove")
     expect(rowStatus(items.rows[0]) == "auto-delete after 2 days")
@@ -248,6 +258,17 @@ test "Return in a new folder opens its first chat even when the previous mark is
     handle("change", args: ["items"])
     handle("returnPressed")
     expectCall("share.selectRecipient", args: ["recipientDone", "100", "", "", [], "returnKey"], count: 1)
+}
+
+test "Return waits for the newly selected folder" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    key("end")
+    tap("tab.folders.1")
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 0)
+    handle("change", args: ["items"])
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 1)
 }
 
 test "the first available folder replaces a stale selection" {
@@ -585,4 +606,14 @@ test "chats ticked to forward or share are not asked about" {
     handle("close")
     expectCall("ui.confirm", count: 0)
     expectCall("ui.done", args: [false])
+}
+
+test "a bought username says when and for how much it was bought" {
+    scenario("collectible")
+    expect(contains(element("share_collectible").text, "@durov"))
+    expect(contains(element("share_collectible").text, "11/20/22") || contains(element("share_collectible").text, "20/11/22"))
+    expect(contains(element("share_collectible").text, "1,000.0001") && !contains(element("share_collectible").text, "1,000.00019"))
+    expect(contains(element("share_collectible").text, "(~$2,000)."))
+    tap("share_collectible")
+    expectCall("navigate.link", args: ["https://fragment.com/username/durov"])
 }

@@ -1,6 +1,6 @@
 import Foundation
 import ChatHistoryModel
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import SwiftSignalKit
 import TelegramCore

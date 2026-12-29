@@ -110,7 +110,7 @@ enum LinuxRunningApplication {
 
     private static func desktopName(_ id: String, _ shell: LinuxProcessShell) -> String? {
         let locale = shell.messagesLocale.split(separator: "@", maxSplits: 1)
-        let country = locale.first?.prefix { $0 != "." } ?? "", modifier = locale.count > 1 ? "@" + locale[1] : ""
+        let country = locale.first?.prefix { $0 != "." } ?? "", modifier = locale.count > 1 ? "@" + locale[1].prefix { $0 != "." } : ""
         let keys = [country, country.prefix { $0 != "_" }].flatMap { ["Name[\($0)\(modifier)]", "Name[\($0)]"] } + ["Name"]
         for directory in shell.applicationDirectories {
             if let data = shell.readFile(directory + "/" + id + ".desktop") {

@@ -105,10 +105,9 @@ if portableOnly {
     #else
     let pixels: [Target.Dependency] = [], pixelPackages: [Package.Dependency] = []
     #endif
-    package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"]), .library(name: "LoomSignalBridge", targets: ["LoomSignalBridge"])]
+    package.products = [.library(name: "SharedCore", targets: ["SharedCore"]), .library(name: "LoomSignalBridge", targets: ["LoomSignalBridge"])]
     package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig"), .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")] + portableModules.map { .package(name: $0, path: "../" + $0) } + pixelPackages
     package.targets = [
-        .target(name: "TGUIKit", dependencies: [.product(name: "LoomUI", package: "Loom", condition: mac)]),
         .target(
             name: "LoomSignalBridge",
             dependencies: ["LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } + ["Colors", "IdentifiedEquatable", "Strings"].map { .product(name: $0, package: "Strings") }

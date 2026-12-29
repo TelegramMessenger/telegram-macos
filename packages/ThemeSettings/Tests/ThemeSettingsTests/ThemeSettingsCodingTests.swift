@@ -1,6 +1,5 @@
 import XCTest
 import InAppSettings
-import Postbox
 import ColorPalette
 import PlatformServices
 import TelegramCore
@@ -40,7 +39,7 @@ final class ThemeSettingsCodingTests: XCTestCase {
         XCTAssertEqual(exported(.gradient(nil, [], nil)), .none)
     }
 
-    private let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil,
+    private let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 1), partialReference: nil,
                                          resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [],
                                          videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png",
                                          size: nil, attributes: [], alternativeRepresentations: [])
@@ -79,7 +78,7 @@ final class ThemeSettingsCodingTests: XCTestCase {
     }
 
     private func roundTrip<T: Codable>(_ settings: T) -> T? {
-        return PreferencesEntry(settings)?.get(T.self)
+        return EnginePreferencesEntry(settings)?.get(T.self)
     }
 
     func testOptionalObjectsKeepExplicitNullAndStoredBytes() throws {
@@ -91,7 +90,7 @@ final class ThemeSettingsCodingTests: XCTestCase {
                 for key in keys {
                     XCTAssertTrue(present ? json[key] is [String: Any] : json[key] is NSNull, key)
                 }
-                XCTAssertEqual(PreferencesEntry(try XCTUnwrap(roundTrip(value))), PreferencesEntry(value))
+                XCTAssertEqual(EnginePreferencesEntry(try XCTUnwrap(roundTrip(value))), EnginePreferencesEntry(value))
             }
             try check(wallpaper, ["c"])
             try check(ThemeWallpaper(wallpaper: .color(1), associated: present ? wallpaper : nil), ["aw"])
@@ -141,7 +140,7 @@ final class ThemeSettingsCodingTests: XCTestCase {
     func testThemeEntryIsReusedUntilASavedAccentChanges() throws {
         var nightTheme: DefaultTheme?
         XCTAssertNil(ThemePaletteSettings.updatedEntry(nil, nightTheme: &nightTheme) { $0 })
-        let entry = try XCTUnwrap(PreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(16)))
+        let entry = try XCTUnwrap(EnginePreferencesEntry(ThemePaletteSettings.defaultTheme.withUpdatedFontSize(16)))
         XCTAssertIdentical(ThemePaletteSettings.updatedEntry(entry, nightTheme: &nightTheme) { $0.withUpdatedFontSize(16) }, entry)
         let accent = PaletteAccentColor(PlatformColor(0xff5500))
         let changed = ThemePaletteSettings.updatedEntry(entry, nightTheme: &nightTheme) { $0.saveDefaultAccent(color: accent) }
@@ -178,7 +177,7 @@ final class ThemeSettingsCodingTests: XCTestCase {
     private func stored(_ current: ThemePaletteSettings, _ change: (ThemePaletteSettings) -> ThemePaletteSettings) throws -> ThemePaletteSettings {
         initializeAccountManagement()
         var nightTheme: DefaultTheme?
-        let entry = ThemePaletteSettings.updatedEntry(PreferencesEntry(current), nightTheme: &nightTheme, change)
+        let entry = ThemePaletteSettings.updatedEntry(EnginePreferencesEntry(current), nightTheme: &nightTheme, change)
         return try XCTUnwrap(entry?.get(ThemePaletteSettings.self))
     }
 
@@ -250,7 +249,7 @@ final class ThemeSettingsCodingTests: XCTestCase {
                 try container.encode(enabled, forKey: Key(stringValue: "monochromeContent")!)
             }
         }
-        let plain = PreferencesEntry(ThemePaletteSettings.defaultTheme)!.get(ThemePaletteSettings.self)!
+        let plain = EnginePreferencesEntry(ThemePaletteSettings.defaultTheme)!.get(ThemePaletteSettings.self)!
         XCTAssertEqual(plain.contentFilter, .none)
         XCTAssertEqual(plain.fontFamily, .system)
         func legacy(_ enabled: Bool) throws -> ThemePaletteSettings {
@@ -267,7 +266,7 @@ final class ThemeSettingsCodingTests: XCTestCase {
     func testANightModeUpdateStartsWithTheDefaultAndKeepsTheOtherParts() {
         initializeAccountManagement()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) } }
+        defer { AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) } }
         let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}))
         let initial = AutoNightThemePreferences.defaultSettings
         let night = initial.with(\.schedule, .timeSensitive(from: 21, to: 8))
@@ -277,11 +276,11 @@ final class ThemeSettingsCodingTests: XCTestCase {
         for (change, expected) in steps {
             _ = updateAutoNightSettingsInteractively(accountManager: accounts, change).start()
             let read = expectation(description: "read")
-            var stored: PreferencesEntry?
+            var stored: EnginePreferencesEntry?
             let request = accounts.transaction { $0.getSharedData(ApplicationSharedPreferencesKeys.autoNight) }.start(next: { stored = $0 }, completed: { read.fulfill() })
             wait(for: [read], timeout: 10)
             request.dispose()
-            XCTAssertEqual(stored, PreferencesEntry(expected))
+            XCTAssertEqual(stored, EnginePreferencesEntry(expected))
         }
     }
 }

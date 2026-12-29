@@ -12,6 +12,8 @@ func integer(value, separator) {
 
 func trimFraction(digits) = endsWith(digits, "0") ? trimFraction(substring(digits, 0, count(digits) - 1)) : digits
 
+func fourPlaces(amount) = regexExtract(amount, "^[^.]*(\\..{0,3}[^0.])?") ?? amount
+
 func gramAmount(nanotons, decimalSeparator, groupingSeparator, precision) {
     let amount = str(nanotons)
     let negative = startsWith(amount, "-")

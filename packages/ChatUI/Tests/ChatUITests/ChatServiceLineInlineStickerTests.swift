@@ -1,6 +1,6 @@
 import Foundation
 import ChatModeTypes
-import InlineStickerLayer
+import InlineText
 import LocalAnimations
 import LockdownMode
 import TelegramCore

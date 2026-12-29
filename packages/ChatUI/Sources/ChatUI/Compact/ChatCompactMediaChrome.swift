@@ -1,13 +1,13 @@
 import Foundation
 import ChatCore
 import HostedRows; import PlatformServices
-import Postbox
+import Localization
 import TelegramCore
 import TelegramContext
 import TelegramTheme
 
 protocol ChatCompactMediaChromeRow: ChatFloatingAvatarRow, ChatCompactVerifiedRow {
-    var parent: Message { get }
+    var parent: EngineRawMessage { get }
     var listChrome: ChatCompactChrome.List? { get }
     var mediaChrome: ChatCompactChrome.Layout? { get }
     var chromeBubble: CGRect { get }
@@ -29,7 +29,7 @@ extension ChatCompactChrome {
         var clock: ChatLoomDrawnRowChrome.Clock?
         var failed: ChatLoomTextBubble.Check?
 
-        static func state(_ messages: [Message], updating: Bool) -> (sending: Bool, failed: Bool) {
+        static func state(_ messages: [EngineRawMessage], updating: Bool) -> (sending: Bool, failed: Bool) {
             var sending = updating
             for message in messages {
                 if message.flags.contains(.Failed) { return (false, true) }
@@ -71,7 +71,7 @@ extension ChatCompactChrome {
 }
 
 extension ChatHistoryMessageRow {
-    var hiddenSpoiler: MessageId? {
+    var hiddenSpoiler: EngineMessage.Id? {
         guard let message = (self as? ChatCompactMediaItem)?.captionMessage ?? message, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id) else { return nil }
         func hidden(_ entities: [MessageTextEntity]) -> Bool { entities.contains { $0.type == .Spoiler } }
         if let poll = message.media.first as? TelegramMediaPoll, hidden(poll.textEntities) || poll.options.contains(where: { hidden($0.entities) }) { return message.id }
@@ -80,34 +80,37 @@ extension ChatHistoryMessageRow {
 
     var spoilerActions: [PlatformAccessibilityAction] {
         hiddenSpoiler.map { id in [PlatformAccessibilityAction(L.textView.transformSpoiler) { [weak chatInteraction] in
-            chatInteraction?.revealSpoiler(id)
-            return chatInteraction != nil
+            chatInteraction?.revealSpoiler(id) != nil
         }] } ?? []
     }
 
-    func drawnActions(_ buttons: [(String?, String)] = [], markup: ChatCompactChrome.Markup?, comments: ChatCompactChrome.Comments?, press: @escaping (String) -> Bool) -> [PlatformAccessibilityAction] {
+    func drawnActions(_ buttons: [(String?, String)] = [], markup: ChatCompactChrome.Markup?, comments: ChatCompactChrome.Comments?, reservingMenu: Bool = true, press: @escaping (String) -> Bool) -> [PlatformAccessibilityAction] {
         guard chatInteraction.mode != .preview, chatInteraction.presentation.selectionState == nil else { return [] }
+        lazy var menuTitle = L.voiceOver.messageContextOpenMessageMenu
+        func actionName(_ title: String) -> String {
+            guard reservingMenu, title == menuTitle else { return title }
+            return "\(translate(key: "RichTextEditor.ButtonEditorTitle", [])) — \(title)"
+        }
         let keys = (markup?.rows ?? []).enumerated().flatMap { row, buttons in buttons.enumerated().map { (Optional($0.element.source.button.title.fixed), "markup:\(row):\($0.offset)") } }
-        let actions = (buttons + keys).compactMap { title, anchor in title.map { PlatformAccessibilityAction($0) { press(anchor) } } }
-        return actions + (comments.map { comments in [PlatformAccessibilityAction(comments.text) { [weak chatInteraction] in
-            guard let chatInteraction else { return false }
+        let actions = (buttons + keys).compactMap { title, anchor in title.map { PlatformAccessibilityAction(actionName($0)) { press(anchor) } } }
+        return actions + (comments.map { comments in [PlatformAccessibilityAction(actionName(comments.text)) { [weak chatInteraction] in
             ChatCompactChrome.openComments(comments, interaction: chatInteraction)
-            return true
         }] } ?? [])
     }
-}
 
-extension ChatCompactMediaChromeRow where Self: HostedRowItem {
-    func menuAndReplyActions(checkPrivateReply: Bool = true) -> [PlatformAccessibilityAction]? {
-        guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = spoilerActions + drawnActions(markup: markup, comments: comments) { [weak self] in self?.activate($0) ?? false } + [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
-            guard let self else { return false }
-            if let view { return view.accessibilityPerformShowMenu() }
-            guard let list = (chatHistory?.surface as? ChatLoomHistoryListHost)?.list,
-                  let key = list.drawnKey(for: self), list.item(for: key) === self else { return false }
-            return list.interaction.native?.showMenu(key: key) ?? false
-        }]
-        if chatInteraction.presentation.canReplyInRestrictedMode, !checkPrivateReply || ChatMessageEligibility.allowsPrivateReply(EngineMessage(parent), accountPeerId: context.peerId) {
+    func messageActions(_ drawn: [PlatformAccessibilityAction], canReply: (EngineRawMessage) -> Bool) -> [PlatformAccessibilityAction]? {
+        guard let message, chatInteraction.presentation.selectionState == nil else { return nil }
+        var actions = spoilerActions + drawn
+        if canOpenChatMenu(for: message, interaction: chatInteraction) {
+            actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
+                guard let self else { return false }
+                if let view { return view.accessibilityPerformShowMenu() }
+                guard let list = (chatHistory?.surface as? ChatLoomHistoryListHost)?.list,
+                      let key = list.drawnKey(for: self), list.item(for: key) === self else { return false }
+                return list.interaction.native?.showMenu(key: key) ?? false
+            })
+        }
+        if chatInteraction.presentation.canReplyInRestrictedMode, canReply(message) {
             actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
                 self?.historyRowActions.reply() ?? false
             })
@@ -117,7 +120,12 @@ extension ChatCompactMediaChromeRow where Self: HostedRowItem {
 }
 
 extension ChatCompactMediaChromeRow {
-    var firstMessage: Message? { parent }
+    func menuAndReplyActions(checkPrivateReply: Bool = true) -> [PlatformAccessibilityAction]? {
+        let actions = drawnActions(markup: markup, comments: comments) { [weak self] in self?.activate($0) ?? false }
+        return messageActions(actions) { !checkPrivateReply || ChatMessageEligibility.allowsPrivateReply(EngineMessage($0), accountPeerId: context.peerId) }
+    }
+
+    var firstMessage: EngineRawMessage? { parent }
     var historyChannelCommentButton: Bool? { nil }
     var forwardHeader: ChatCompactForward.Header? { nil }
     var mediaHeader: ChatCompactChrome.Header? { mediaChrome?.header }
@@ -133,12 +141,10 @@ extension ChatCompactMediaChromeRow {
     }
 
     func openCompactComments() -> Bool {
-        guard let comments else { return false }
         ChatCompactChrome.openComments(comments, interaction: chatInteraction)
-        return true
     }
-    var compactVerification: Peer? { mediaHeader?.verification }
-    var peer: Peer? { listChrome?.peer ?? mediaChrome?.peer }
+    var compactVerification: EngineRawPeer? { mediaHeader?.verification }
+    var peer: EngineRawPeer? { listChrome?.peer ?? mediaChrome?.peer }
     var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (mediaChrome?.monoforumInset ?? listChrome?.leadingInset ?? 0) }
     var nameHide: String? { nil }
     var canHasFloatingPhoto: Bool {

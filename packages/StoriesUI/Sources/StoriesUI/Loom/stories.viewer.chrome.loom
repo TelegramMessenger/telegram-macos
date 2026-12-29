@@ -566,13 +566,16 @@ component WeatherArea(a) {
 }
 
 component Areas() {
-    for a in slice(areas.items, 0, 64) key a.id {
-        if a.kind == "reaction" {
-            ReactionArea(a: a)
-        } else {
-            WeatherArea(a: a)
+    ZStack(alignment: .topLeading) {
+        for a in slice(areas.items, 0, 64) key a.id {
+            if a.kind == "reaction" {
+                ReactionArea(a: a)
+            } else {
+                WeatherArea(a: a)
+            }
         }
-    }
+    }.frame(width: width, height: height)
+        .layoutDirection(.leftToRight)
 }
 
 component CaptionRepost() {

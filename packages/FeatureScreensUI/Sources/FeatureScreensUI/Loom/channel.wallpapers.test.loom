@@ -17,6 +17,20 @@ test "a group reads its own custom wallpaper level" {
     expectCall("account.config", args: ["group_custom_wallpaper_level_min"])
 }
 
+test "a tile selected during import wins over the late picture" {
+    set(data: [...data, "boostLevel": 20])
+    tap("choose")
+    expectCall("channelWallpapers.importFile", count: 1)
+    tap("theme-A")
+    expect(selectedId() == "theme-A")
+    handle("imported", args: ["applied", ["id": "imported"]])
+    expect(selectedId() == "theme-A" && !customEdited)
+    expectCall("channelWallpapers.cancelImport", count: 1)
+    tap("choose")
+    handle("imported", args: ["applied", ["id": "imported"]])
+    expect(selectedId() == "imported")
+}
+
 test "Apply waits for the wallpapers so it cannot clear the current one" {
     set(data: ["ready": true, "loaded": false, "tiles": [], "custom": nil, "installedTheme": ""])
     handle("appear")

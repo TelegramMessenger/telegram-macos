@@ -10,14 +10,14 @@ final class DirectPlaybackTests: XCTestCase {
     private func withResource(size: Int64 = 0, _ body: (ChunkMediaPlayerV2.SourceDescription.ResourceDescription) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let postbox = try OfflineAccount.database(at: root.path)
-        try body(.init(postbox: postbox, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, fetchAutomatically: false))
+        let account = try OfflineAccount.open(at: root.path).account
+        try body(.init(account: account, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, fetchAutomatically: false))
     }
 
     func testAnEmptyVoiceMessageDoesNotBlockTheQueueOrRepeat() throws {
         try withResource { res in
-            res.postbox.mediaBox.storeResourceData(res.reference.resource.id, data: Data(), synchronous: true)
-            let player = MediaPlayer(postbox: res.postbox, userLocation: .other, userContentType: .audio, reference: res.reference,
+            res.account.postbox.mediaBox.storeResourceData(res.reference.resource.id, data: Data(), synchronous: true)
+            let player = MediaPlayer(postbox: res.account.postbox, userLocation: .other, userContentType: .audio, reference: res.reference,
                                      streamable: false, video: false, preferSoftwareDecoding: true, enableSound: true, fetchAutomatically: false, appliesContentFilter: false)
             let received = expectation(description: "The empty media file is rejected")
             var failure: MediaPlayerStatus?, ordinaryPause: MediaPlayerStatus?

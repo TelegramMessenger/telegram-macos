@@ -51,8 +51,6 @@ protocol ChatHistoryHost: AnyObject {
 }
 
 final class ChatHistoryLoader {
-    typealias OpeningView = Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
-
     private(set) var machine: ChatHistoryMachine
     private let context: any AccountContextProtocol
     private let mode: ChatMode
@@ -67,14 +65,14 @@ final class ChatHistoryLoader {
     private let edge = MetaDisposable()
     private var request: Disposable?
     private var preload: Disposable?
-    private var openingView: OpeningView?
+    private var openingView: ChatHistoryViewSignal?
     private var landing: Subscriber<Void, NoError>?
     private var isProjecting = false
     private var appliedAt: Double?
     private let isClosed = Atomic(value: false)
 
     init(context: any AccountContextProtocol, interaction: ChatInteraction, holder: Atomic<ChatLocationContextHolder?>, queue: Queue, size: Atomic<CGSize>,
-         plainLayout: Bool, openingView: OpeningView?, host: ChatHistoryHost) {
+         plainLayout: Bool, openingView: ChatHistoryViewSignal?, host: ChatHistoryHost) {
         self.context = context
         self.holder = holder
         self.queue = queue
@@ -201,9 +199,20 @@ final class ChatHistoryLoader {
         let context = self.context, floor = self.floor, cache = context.diceCache, contents = mode.customChatContents
         let hiddenChats = HiddenChatsContext.context(for: context.account)
         let main = floor != nil && mode == .history && input.chatLocation.threadId == nil ? hiddenChats.mainMessages(peerId: peerId) : .single([])
+        let account = context.account, count = input.content.count, tag = input.tag
+        let data = chatHistoryAdditionalData(input.chatLocation, mode: mode)
+        let reads: ChatHistoryReads = (
+            interest: { account.viewTracker.aroundMessageOfInterestHistoryViewForLocation($0, count: count, tag: tag, additionalData: data) },
+            message: { location, id, ignore, cached in
+                account.viewTracker.aroundIdMessageHistoryViewForLocation(location, count: count, ignoreRelatedChats: ignore, messageId: id, tag: tag, additionalData: data, includeAnchorWhileLoading: cached)
+            },
+            window: { location, index, anchor, ignore, states, ids in
+                account.viewTracker.aroundMessageHistoryViewForLocation(location, index: index, anchorIndex: anchor, count: count, ignoreRelatedChats: ignore, fixedCombinedReadStates: states, tag: tag, additionalData: data, keepingMessageIdsUnderHoles: ids)
+            }
+        )
         let updates = chatHistoryViewForLocation(
             input.content, context: context, chatLocation: input.chatLocation, fixedCombinedReadStates: nil, tag: input.tag, mode: mode,
-            additionalData: chatHistoryAdditionalData(input.chatLocation, mode: mode), chatLocationContextHolder: holder,
+            reads: reads, chatLocationContextHolder: holder,
             keptMessageIds: input.keptMessageIds, initialThreadView: openingView
         )
         openingView = nil

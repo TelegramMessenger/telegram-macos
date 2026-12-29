@@ -203,7 +203,7 @@ component GiftActionTile(id, icon, title, label, glass = true, tint = nil, fill 
 }
 component StarsSliderTrack(knobX, colors, knobId, width = 320) {
     ZStack(alignment: .leading) {
-        Rect().background(.background).cornerRadius(15, curve: "continuous")
+        Rect().background(.surface).cornerRadius(15, curve: "continuous")
         if count(colors) > 1 {
             Rect().frame(width: knobX + 28, height: 30).gradient(colors: colors, angle: -17).cornerRadius(15)
         } else {
@@ -240,7 +240,7 @@ component StarsAmountPlate(width, tail, tint, height) {
     Rect().gradient(colors: tint == nil ? ["#ffac04", "#ffca35"] : [tint, tint], angle: -17)
         .frame(width: width, height: height)
         .mask { Path(outline).contentMode("original").fill("#ffffff").frame(width: width, height: height) }
-        .value(tail).hitThrough().accessibility(role: "none")
+        .flipsForRightToLeft().value(tail).hitThrough().accessibility(role: "none")
 }
 component StarsAmountBubble(width, tail, tint, inset, badgeId) {
     ZStack {

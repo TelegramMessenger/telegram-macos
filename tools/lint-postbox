@@ -20,9 +20,9 @@ from swift_masking import mask_source
 from checkout_links import checkout_links
 
 ROOT = Path(__file__).resolve().parents[1]
-IMPORT = re.compile(r"(?:^|;)[ \t]*(?:@\w+(?:\([^)]*\)[ \t]*|[ \t]+)|(?:public|package|internal|private|fileprivate)[ \t]+)*"
+IMPORT = re.compile(r"(?:^|;)[ \t\v\f\u00a0]*(?:@\w+(?:\([^)]*\)[ \t\v\f\u00a0]*|[ \t\v\f\u00a0]+)|(?:public|package|internal|private|fileprivate)[ \t\v\f\u00a0]+)*"
                     r"import\b\s*(?:(?:typealias|struct|class|enum|protocol|let|var|func)\b\s*)?"
-                    r"(?:Postbox|`Postbox`)(?=[ \t]*(?:[.;]|$))", re.M)
+                    r"(?:Postbox|`Postbox`)(?=[ \t\v\f\u00a0]*(?:[.;]|$))", re.M)
 
 
 def imports_postbox(text):

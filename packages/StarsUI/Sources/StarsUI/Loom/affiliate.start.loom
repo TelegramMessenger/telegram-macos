@@ -32,6 +32,7 @@ func commission() = data.commission ?? (data.hasProgram ? minPosition() : positi
 func permille() = floor(lowest() + commission() * (highest() - lowest()) / 1000)
 func durationCaption() = upper(affiliateDuration(data.duration))
 func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(app.now()) ? source.program.endDate : nil
+func running() = data.hasProgram && !data.ending && pendingEnd() == nil
 func accepted(program, wanted) = wanted.commission == nil ? program == nil || program.endDate != nil :
     program != nil && program.commission == wanted.commission && program.months == wanted.months && program.endDate == nil
 func prepare(p) = ["ready": true, "minCommission": p == nil ? 0 : p.commission, "duration": p == nil ? 3 : p.months ?? affiliateLifetime(),
@@ -42,9 +43,9 @@ on change(name) {
         prepared = true
         data = prepare(source.program)
     }
-    if name == "data" { bar = ["title": data.hasProgram ? "Affiliate.Update" : "Affiliate.Start", "enabled": !saving, "loading": saving] } }
-on update(id, value) { if id == "commission" { data["commission"] = max(minPosition(), floor(value * 1000)) } }
-on select(id, index) { if id == "duration" { data["duration"] = max(data.minDuration, durations()[index]) } }
+    if name == "data" || name == "source" { bar = ["title": running() ? "Affiliate.Update" : "Affiliate.Start", "enabled": !saving, "loading": saving] } }
+on update(id, value) { if id == "commission" && pendingEnd() == nil { data["commission"] = max(minPosition(), floor(value * 1000)) } }
+on select(id, index) { if id == "duration" && pendingEnd() == nil { data["duration"] = max(data.minDuration, durations()[index]) } }
 on done() {
     if saving { return }
     if pendingEnd() != nil {
@@ -52,7 +53,7 @@ on done() {
     } else {
         pending = ["commission": permille(), "months": data.duration]
         ui.confirmTable("applyConfirmed", l10n("AffiliateSetup.AlertApply.Title"), l10n("AffiliateSetup.AlertApply.Text"),
-            l10n(data.hasProgram ? "AffiliateSetup.Update" : "AffiliateSetup.Start"), l10n("Modal.Cancel"), [
+            l10n(running() ? "AffiliateSetup.Update" : "AffiliateSetup.Start"), l10n("Modal.Cancel"), [
                 ["label": l10n("AffiliateSetup.AlertApply.SectionCommission"), "value": affiliateCommission(pending.commission)],
                 ["label": l10n("AffiliateSetup.AlertApply.SectionDuration"), "value": affiliateDuration(pending.months)]])
     }

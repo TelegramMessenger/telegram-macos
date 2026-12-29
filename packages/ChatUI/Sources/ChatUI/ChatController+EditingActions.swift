@@ -1,5 +1,6 @@
 import Foundation
 import TelegramCore
+import TelegramEngineBackend
 import Postbox
 import SwiftSignalKit
 import ChatHistoryModel
@@ -13,7 +14,7 @@ import TelegramUtils
 extension ChatController {
     func followRefusedEdits(_ page: LoomScreenController) {
         guard mode != .preview else { return }
-        RefusedEdits.shared.restore(context.peerId, from: context.account.postbox)
+        RefusedEdits.shared.restore(context.peerId, from: context.engine.loomWriteRestoredEdits)
         let isFree = combineLatest(page.viewOnStage, chatCoveringModalSignal(context)) |> map { $0 && !$1 }
         let editIsClosed = chatInteraction.presentationUpdates |> map { $0.value.interfaceState.editState == nil } |> distinctUntilChanged
         show(combineLatest(queue: .mainQueue(), isFree, RefusedEdits.shared.changes, editIsClosed)) { chat, update in
@@ -70,7 +71,7 @@ extension ChatController {
             let process:()->Void = { [weak self] in
                 if let message = message {
                     let refused = RefusedEdits.shared.take(message.id, account: context.peerId)
-                    if refused != nil { RefusedEdits.shared.forget(message.id, in: context.account.postbox) }
+                    if refused != nil { RefusedEdits.shared.forget(message.id, in: context.engine) }
                     self?.chatInteraction.update {
                         $0.updatedInterfaceState { current in
                             var state = current.withEditMessage(message)

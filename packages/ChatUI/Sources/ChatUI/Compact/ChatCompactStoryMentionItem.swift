@@ -1,8 +1,7 @@
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import ChatCore
 import ChatHistoryModel
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -18,7 +17,7 @@ final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
     let story: TelegramMediaStory
     let storyItem: Stories.StoredItem
     let peer: PeerReference
-    let author: Peer
+    let author: EngineRawPeer
     let isLoading: Bool
     let info: TelegramTextLayout
     let ring: Ring?
@@ -33,7 +32,7 @@ final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
         return readMaxId < item.id && isIncoming ? .unseen : .seen
     }
 
-    static func isLoading(_ message: Message, story: TelegramMediaStory, context: any AccountContextProtocol) -> Bool {
+    static func isLoading(_ message: EngineRawMessage, story: TelegramMediaStory, context: any AccountContextProtocol) -> Bool {
         message.associatedStories[story.storyId] == nil && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
     }
 
@@ -63,8 +62,8 @@ final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
                                            peer: peer, author: author, isLoading: loading, info: info, ring: ring, channelCommentButton: channelCommentButton)
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
-                 story: TelegramMediaStory, storyItem: Stories.StoredItem, peer: PeerReference, author: Peer, isLoading: Bool, info: TelegramTextLayout, ring: Ring?,
+    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: EngineRawMessage,
+                 story: TelegramMediaStory, storyItem: Stories.StoredItem, peer: PeerReference, author: EngineRawPeer, isLoading: Bool, info: TelegramTextLayout, ring: Ring?,
                  channelCommentButton: Bool?) {
         self.story = story
         self.storyItem = storyItem

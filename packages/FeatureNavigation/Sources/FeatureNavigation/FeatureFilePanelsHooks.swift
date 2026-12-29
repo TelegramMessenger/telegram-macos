@@ -61,9 +61,13 @@ public enum FeatureFilePanelsHooks {
         }
     }
 
-    public static func savePanel(file: String, ext: String, for window: PlatformWindow, defaultName: String? = nil,
+    public enum SaveContents {
+        case file(String), data(Data)
+    }
+
+    public static func savePanel(_ contents: SaveContents, as name: String, for window: PlatformWindow,
                                  analyticsContext: AnalyticsContext? = nil, completion: ((String?) -> Void)? = nil) {
-        save(file, as: defaultName ?? "\(savedFileDate()).\(ext)", host: .above(window: window), for: window, analyticsContext) { saved in
+        save(contents, as: name, host: .above(window: window), for: window, analyticsContext) { saved in
             completion?(saved)
             guard let saved else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showSavedPathSuccess(saved) }
@@ -71,17 +75,23 @@ public enum FeatureFilePanelsHooks {
     }
 
     public static func savePanel(file: String, named: String, for window: PlatformWindow, completion: @escaping (String) -> Void) {
-        save(file, as: named, host: .sheet(window: window), for: window, nil) { if let saved = $0 { completion(saved) } }
+        save(.file(file), as: named, host: .sheet(window: window), for: window, nil) { if let saved = $0 { completion(saved) } }
     }
 
-    private static func save(_ file: String, as name: String, host: PlatformPanelHost, for window: PlatformWindow, _ analyticsContext: AnalyticsContext?,
+    private static func save(_ contents: SaveContents, as name: String, host: PlatformPanelHost, for window: PlatformWindow, _ analyticsContext: AnalyticsContext?,
                              completion: @escaping (String?) -> Void) {
         askWhereToSave(PlatformSavePanelRequest(nameFieldStringValue: name), host: host, for: window, analyticsContext) { response in
-            guard let path = response.value?.path else { return completion(nil) }
+            guard let url = response.value else { return completion(nil) }
             DispatchQueue.global(qos: .userInitiated).async {
-                let saved = file == path || (try? SaveMediaDestination(url: URL(fileURLWithPath: path)).copy(from: file)) != nil
+                let saved = (try? { () throws -> Void in
+                    switch contents {
+                    case let .file(path):
+                        if path != url.path { try SaveMediaDestination(url: url).copy(from: path) }
+                    case let .data(data): try SaveMediaDestination(url: url).write(data)
+                    }
+                }()) != nil
                 DispatchQueue.main.async {
-                    completion(saved ? path : nil)
+                    completion(saved ? url.path : nil)
                     if !saved { LoomAppUI.toast(L.unscoped.unknownError, for: window) }
                 }
             }

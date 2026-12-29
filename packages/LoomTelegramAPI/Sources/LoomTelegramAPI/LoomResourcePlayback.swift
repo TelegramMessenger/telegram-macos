@@ -1,7 +1,7 @@
 import Foundation
 import LoomCore
 
-public final class LoomResourcePlayback: LoomMediaPlayback {
+public final class LoomResourcePlayback: LoomPlaybackSlot {
     public enum Event {
         case ready(Double)
         case playing(Double, Double)
@@ -21,21 +21,18 @@ public final class LoomResourcePlayback: LoomMediaPlayback {
         }
     }
 
-    public typealias Resource = (@escaping (URL?) -> Void) -> () -> Void
-    public typealias Start = (@escaping Resource, @escaping (Event) -> Void) -> () -> Void
+    public typealias Start = (@escaping (Event) -> Void) -> () -> Void
     private let allowed: () -> Bool
     private let start: Start
-    private let capture: (AnyObject?, String, String) -> Void
     private var observers: [UUID: (Value) -> Void] = [:]
     private var current: Value = .null
     private var started = false
     public private(set) var released = false
     private var cancel: (() -> Void)?
 
-    public init(allowed: @escaping () -> Bool, start: @escaping Start, dissolve: @escaping (AnyObject?, String, String) -> Void) {
+    public init(allowed: @escaping () -> Bool, start: @escaping Start) {
         self.allowed = allowed
         self.start = start
-        self.capture = dissolve
     }
 
     public var allowsConsumption: Bool { allowed() }
@@ -54,10 +51,10 @@ public final class LoomResourcePlayback: LoomMediaPlayback {
         for update in observers.values { update(value) }
     }
 
-    public func play(resource: @escaping Resource) {
+    public func play() {
         guard !started, !released, allowed() else { return }
         started = true
-        let stop = start(resource) { [weak self] event in
+        let stop = start { [weak self] event in
             guard let self, !self.released else { return }
             self.publish(event)
         }
@@ -76,10 +73,6 @@ public final class LoomResourcePlayback: LoomMediaPlayback {
         released = true
         cancel?()
         cancel = nil
-    }
-
-    public func dissolve(_ origin: AnyObject?, element: String, excluding: String) {
-        capture(origin, element, excluding)
     }
 
     deinit { releasePlayback() }

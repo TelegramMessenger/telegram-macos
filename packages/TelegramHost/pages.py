@@ -190,6 +190,8 @@ def request(page, source):
     given = {name: chat if peer is None else peer for name, peer in PEERS.items() if name in slots or name in ("peerId", "fromPeerId", "recipient")}
     if screen == "poll.results":
         given["messageId"] = 11
+    if screen == "chat.switcher":
+        given["ids"] = [str(USER), str(GROUP), str(CHANNEL)]
     if screen == "statistics.message":
         given["postId"] = f"message:{chat}:0:2"
     if screen == "monetization.revenue":
@@ -291,6 +293,7 @@ class Program:
     def __init__(self, path, theme, pages, limit, interrupted=None):
         self.path, self.theme, self.pages, self.limit = path, theme, pages, limit
         self.results, self.facts, self.folder = {}, {}, ""
+        self.click_failures = {}
         self.interrupted = interrupted or threading.Event()
 
     def run(self):
@@ -316,7 +319,10 @@ class Program:
             environment = {"SWIFT_BACKTRACE": "enable=no"} | {name: str(folder) for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")}
             if any(page["id"] == "poll.results" for page in pages):
                 environment["TG_OFFLINE_SEED_MESSAGES"] = "1"
-            process = subprocess.Popen([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=os.environ | environment, encoding="utf-8", errors="replace")
+            try:
+                process = subprocess.Popen([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=os.environ | environment, encoding="utf-8", errors="replace")
+            except OSError as error:
+                sys.exit(f"The program didn't start: {error}. Pass --program with the path printed by build.py.")
             try:
                 with output_lines(process.stderr) as lines:
                     opened = self.follow(process, lines, pages)
@@ -390,6 +396,8 @@ class Program:
             elif mark[1] == "opens":
                 deadline = time.monotonic() + self.limit
                 key = (mark[2], *pages[opened]["click"]) if pages and "click" in pages[opened] else mark[2]
+                if isinstance(key, tuple) and self.results.get(key, {}).get("end") in ("crashes", "hangs"):
+                    self.click_failures.setdefault(key, self.results[key]["end"])
                 page = self.results[key] = {"end": "opened", "log": PageLog(), "actions": set()}
                 opened += 1
             elif mark[1] in ("refused", "closed"):
@@ -581,6 +589,7 @@ def answer(result, *, discovery=False):
 def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
     wanted = {theme: [page | {"click": []} for page in pages] for theme in ("day", "night")}
     answers = defaultdict(dict)
+    failures = set()
     for screen, conflict in (conflicts or {}).items():
         answers[(screen,)] = dict.fromkeys(wanted, "unavailable: " + conflict)
     with ThreadPoolExecutor(jobs) as pool:
@@ -595,9 +604,15 @@ def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
                     key = (page["id"], *path)
                     result = run.results[key]
                     controls = result.get("controls", [])
-                    response = answer(result, discovery=not path)
-                    if response is not None:
+                    failure = run.click_failures.get(key)
+                    if result["end"] in ("crashes", "hangs"):
+                        failure = failure or result["end"]
+                    response = failure or answer(result, discovery=not path)
+                    visit = (key, run.theme)
+                    if response is not None and visit not in failures:
                         answers[key][run.theme] = response
+                        if failure:
+                            failures.add(visit)
                     if controls and len(path) < 2:
                         wanted[run.theme].extend(page | {"click": path + [name]} for name in controls)
 

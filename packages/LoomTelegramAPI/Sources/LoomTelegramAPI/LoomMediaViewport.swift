@@ -5,7 +5,7 @@ public enum LoomMediaCommand {
     case send(String, String, Bool, Bool), premium(String), openSet(String), openMediaSet(String)
     case favoriteLimit, createSticker, drag(String, Bool), pin(String), peek
 
-    static func decode(_ name: String, _ args: [Value]) -> Self? {
+    public static func decode(_ name: String, _ args: [Value]) -> Self? {
         var decoder = AppDataDecoder(args)
         func key(_ value: Value) -> String? {
             guard let key = value.asString, key.utf8.count <= 1024 else { return nil }
@@ -42,30 +42,4 @@ public enum LoomMediaCommand {
 
     public static let actions = ["stickerPanel.mediaVisibility", "stickerPanel.scrollMedia", "stickerPanel.mediaToTop", "stickerPanel.restoreMedia", "stickerPanel.sendSticker",
         "stickerPanel.previewPremiumSticker", "stickerPanel.openStickerSet", "stickerPanel.openMediaSet", "stickerPanel.favoriteLimit", "stickerPanel.createSticker", "stickerPanel.dragMedia", "stickerPanel.pinMedia", "ui.peekMedia"]
-
-    public static func install(_ libraries: LoomLibraries, host: any LoomMediaViewport) {
-        for name in actions {
-            libraries.implementAction(name) { args, call in
-                if let command = decode(name, args) { host.perform(command, call) }
-            }
-        }
-        libraries.implementSource("stickerPanel.mediaReleased") { _, _, emit in
-            host.observeRelease { active, key, offset in
-                let position: Value = key.map { ["key": $0, "offset": .double(offset)] } ?? .null
-                emit(active ? ["active": true, "position": position] : ["active": false])
-            }
-        }
-        libraries.implementSource("stickerPanel.mediaViewport") { args, call, emit in
-            guard args.count == 2, case let .bool(includeOffset)? = args.last else { return {} }
-            let position = host.viewport(call, scrolled: call.previous?.first != args.first)
-            emit(position.map { ["key": $0.0, "offset": includeOffset ? .double($0.1) : .null] } ?? .null)
-            return {}
-        }
-    }
-}
-
-public protocol LoomMediaViewport: AnyObject {
-    func observeRelease(_ update: @escaping (Bool, Value?, Double) -> Void) -> () -> Void
-    func viewport(_ call: LoomCall, scrolled: Bool) -> (Value, Double)?
-    func perform(_ command: LoomMediaCommand, _ call: LoomCall)
 }

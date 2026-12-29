@@ -10,14 +10,13 @@ final class PositionCostTests: XCTestCase {
 
     private func assertRowLayout(_ rows: [RowSpec], in engine: PositionEngine, file: StaticString = #filePath, line: UInt = #line) -> Px {
         XCTAssertEqual(engine.rowCount, rows.count, file: file, line: line)
-        var top: Px = 0
+        var top: Px = 0, layout: [[Px]] = []
         for (index, row) in rows.enumerated() {
-            XCTAssertEqual(engine.geometry.index(of: row.key), index, file: file, line: line)
             XCTAssertEqual(engine.topPx(of: row.key), top, file: file, line: line)
-            XCTAssertEqual(engine.geometry.heightPx(of: row.key), row.heightPx, file: file, line: line)
+            if top + row.heightPx > 0 { layout.append([row.key.raw, Px(index), top, row.heightPx]) }
             top += row.heightPx
         }
-        XCTAssertEqual(engine.geometry.totalPx, top, file: file, line: line)
+        XCTAssertEqual(engine.rows.map { [$0.key.raw, Px($0.index), $0.topPx, $0.heightPx] }, layout, file: file, line: line)
         return top
     }
 
@@ -68,7 +67,7 @@ final class PositionCostTests: XCTestCase {
                 var expected = original.filter { !members.contains($0.key) }
                 expected.insert(merged, at: 21)
                 _ = assertRowLayout(expected, in: driver.engine)
-                for key in members where key != survivor { XCTAssertNil(driver.engine.geometry.index(of: key)) }
+                for key in members where key != survivor { XCTAssertNil(driver.engine.topPx(of: key)) }
             }
         }
     }
@@ -147,7 +146,7 @@ final class PositionCostTests: XCTestCase {
                 XCTAssertEqual(res.mode, ref.mode); XCTAssertEqual(res.navigation, ref.navigation)
                 XCTAssertEqual(res.highlights, ref.highlights); XCTAssertEqual(res.cancelledTimers, ref.cancelledTimers)
                 XCTAssertEqual(res.holdRelease, ref.holdRelease); XCTAssertEqual(new.engine.rowCount, old.engine.rowCount)
-                XCTAssertEqual(new.engine.geometry.totalPx, old.engine.geometry.totalPx)
+                XCTAssertEqual(new.engine.rows, old.engine.rows)
             }
         }
     }
@@ -179,7 +178,7 @@ final class PositionCostTests: XCTestCase {
             XCTAssertEqual(decision.highlights, [.clear(key: keys[1], id: reverse ? live : fading), .clear(key: keys[4], id: reverse ? fading : live)])
             let cancelled: [TimerKind] = [.highlightFadeEnd(fading), .highlightEnd(live)]
             XCTAssertEqual(decision.cancelledTimers, reverse ? Array(cancelled.reversed()) : cancelled)
-            XCTAssertEqual(driver.engine.geometry.index(of: window[35].key), 29)
+            XCTAssertEqual(driver.engine.rows.first { $0.key == window[35].key }?.index, 29)
         }
     }
 
@@ -195,7 +194,7 @@ final class PositionCostTests: XCTestCase {
                 let result = driver.apply(PositionTransaction(ops: [.insert(page, at: .start)], cause: .pageOlder))
                 XCTAssertEqual(driver.engine.rowCount, history.count - index)
                 XCTAssertEqual(driver.engine.topPx(of: target)! - result.offsetPx, screenY)
-                XCTAssertEqual(driver.engine.geometry.index(of: history[index].key), 0)
+                XCTAssertEqual(driver.engine.rows.first { $0.key == history[index].key }?.index, 0)
             }
         }
     }

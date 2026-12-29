@@ -9,8 +9,9 @@
     ]
   },
   "scenarios": {
+    "saveDeadline": {"libraries": {"peers.setReactions": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}, "state": {"peer": "100"}},
     "loading": {"state": {"catalog": null}},
-    "some": {"state": {"allowed": {"chat": "some", "ids": ["👍", "custom:5"]}}},
+    "some": {"state": {"allowed": {"chat": "some", "ids": ["👍", "custom:5"]}}, "libraries": {"peers.setReactions": {"value": null, "delayMs": 1}}},
     "slow": {"state": {"peer": "100"}, "libraries": {"peers.setReactions": {"sequence": [{"error": "failed", "delayMs": 500}, {"value": null, "delayMs": 500}]}}},
     "none": {"state": {"allowed": {"chat": "none", "ids": []}}},
     "channel": {"state": {"mode": "channel", "allowed": {"chat": "some", "ids": ["❤"]}}},

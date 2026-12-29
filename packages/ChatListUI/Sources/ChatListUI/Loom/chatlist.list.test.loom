@@ -615,6 +615,28 @@ test "forum rail avatars stay in the exposed column and topics retain individual
     expectCall("app.activateRow", args: ["topic", "open"])
 }
 
+test "a skin's forum row keeps its topics and its message on their own lines" {
+    set(tokens: ["chatRowHeight": 62, "chatRowForumHeight": 80, "chatRowTitleTop": 10, "chatRowTextTop": 34, "chatRowTopicPitch": 21])
+    set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "forum", "kind": "chat", "chatType": "group", "title": "Lab", "avatar": "peer:1", "topicIcon": "", "date": "12:04", "badge": "2", "typing": "", "tags": [], "text": [], "forum": true, "topics": true,
+        "chips": [["text": "Design\nEve: ready"]], "chipsActive": [["text": "Design\nEve: ready"]], "chipsBlock": true, "chipsTop": 5, "chipsWidth": 223,
+        "chipsBlockPlate": ["lines": [[0, 60, 22], [17, 120, 22]], "width": 120, "height": 39, "hitHeight": 46, "label": "Design"]]]])
+    expect(element("forum").frame.height == 80)
+    expect(element("topic-plate-forum").frame.y == element("forum").frame.y + 29 && element("topic-plate-forum").frame.height == 43)
+    tap("topic-preview-forum")
+    expectCall("app.activateRow", args: ["forum", "topic"])
+}
+
+test "a skin that gives a forum row only its height keeps the built-in topic lines" {
+    set(tokens: ["chatRowHeight": 62, "chatRowForumHeight": 80, "chatRowTitleTop": 10, "chatRowTextTop": 34])
+    set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "forum", "kind": "chat", "chatType": "group", "title": "Lab", "avatar": "peer:1", "topicIcon": "", "date": "12:04", "badge": "2", "typing": "", "tags": [], "text": [], "forum": true, "topics": true,
+        "chips": [["text": "Design\nEve: ready"]], "chipsActive": [["text": "Design\nEve: ready"]], "chipsBlock": true, "chipsTop": 5, "chipsWidth": 223,
+        "chipsBlockPlate": ["lines": [[0, 60, 22], [17, 120, 22]], "width": 120, "height": 39, "hitHeight": 46, "label": "Design"]]]])
+    expect(element("forum").frame.height == 80)
+    expect(element("topic-plate-forum").frame.y == element("forum").frame.y + 37 && element("topic-plate-forum").frame.height == 39)
+    tap("topic-preview-forum")
+    expectCall("app.activateRow", args: ["forum", "topic"])
+}
+
 test "the rows on the screen take the narrow form and the wide form again without new rows" {
     set(viewportWidth: 320, rows: ["head": [
         ["id": "archive", "kind": "archive", "collapsed": true, "title": "Archived Chats", "date": "", "text": [], "ring": "", "peers": [], "stories": [], "swipe": nil]

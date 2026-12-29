@@ -18,6 +18,20 @@ test "a new link counts as unsaved until it is created" {
     expect(!hasDraft())
 }
 
+test "an oversized link name stays editable and the exact limit is accepted" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], name: "")
+    handle("appear")
+    type("title", "abcdefghijklmnopqrstuvwxyz0123𐐀Z")
+    expect(name == "abcdefghijklmnopqrstuvwxyz0123𐐀Z" && hasDraft())
+    handle("submit", args: ["title"])
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("peers.createInviteLink", count: 0)
+    expect(name == "abcdefghijklmnopqrstuvwxyz0123𐐀Z" && hasDraft() && !saving)
+    set(name: "abcdefghijklmnopqrstuvwxyz0123𐐀")
+    handle("primary")
+    expectCall("peers.createInviteLink", args: ["100", ["title": "abcdefghijklmnopqrstuvwxyz0123𐐀", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
+}
+
 test "an opened link counts as unsaved once it is changed, also when it has expired" {
     set(clock: 1000000, invite: ["url": "t.me/+a", "title": "Friends", "approval": false, "expires": 900000, "limit": 10, "joined": 3])
     handle("appear")

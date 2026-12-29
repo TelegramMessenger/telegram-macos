@@ -1,6 +1,6 @@
 
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 
 public enum InstantPageThemeType: Int32 {
     case light = 0
@@ -16,10 +16,10 @@ public struct InstantViewAppearance: Codable, SettingsRecord, Equatable {
     }
 }
 
-public func updateInstantViewAppearanceSettingsInteractively(postbox: Postbox, _ f: @escaping (InstantViewAppearance) -> InstantViewAppearance) -> Signal<Void, NoError> {
-    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.instantViewAppearance, default: .defaultSettings, f)
+public func updateInstantViewAppearanceSettingsInteractively(engine: TelegramEngine, _ f: @escaping (InstantViewAppearance) -> InstantViewAppearance) -> Signal<Void, NoError> {
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.instantViewAppearance, default: .defaultSettings, f)
 }
 
-public func ivAppearance(postbox: Postbox) -> Signal<InstantViewAppearance, NoError> {
-    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.instantViewAppearance, default: InstantViewAppearance.defaultSettings)
+public func ivAppearance(engine: TelegramEngine) -> Signal<InstantViewAppearance, NoError> {
+    return engine.observeSetting(ApplicationSpecificPreferencesKeys.instantViewAppearance, default: InstantViewAppearance.defaultSettings)
 }

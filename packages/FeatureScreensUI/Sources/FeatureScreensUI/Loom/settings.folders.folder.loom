@@ -59,6 +59,7 @@ state showAllInclude = false
 state showAllExclude = false
 state hoveredAvatar = ""
 state deletingLink = ""
+state linkDeletionPending = false
 
 func selectedCategories(peers) = filter(peers, "id")
 
@@ -277,7 +278,7 @@ on linkMenu(pick) {
     if hasInviteLink(url) {
         if pick[0] == "copy" {
             ui.copy(url, l10n("Share.Link.Copied"))
-        } else {
+        } else if !linkDeletionPending {
             deletingLink = url
             ui.confirm("deleteLinkConfirmed", nil, l10n("ChatList.Filter.InviteLink.Delete.Confirm"), l10n("ChatList.Filter.InviteLink.Delete"))
         }
@@ -287,12 +288,14 @@ on linkMenu(pick) {
 on deleteLinkConfirmed() {
     let target = deletingLink
     deletingLink = ""
-    if target != "" && hasInviteLink(target) {
+    if !linkDeletionPending && target != "" && hasInviteLink(target) {
+        linkDeletionPending = true
         folderEditor.deleteLink("deleteLinkResult", target)
     }
 }
 
 on deleteLinkResult(ok) {
+    linkDeletionPending = false
     if !ok { ui.info(l10n("UnknownError")) }
 }
 
@@ -508,7 +511,7 @@ SettingsPage(ready: data.ready, sections: [
                                     ui.menu("linkMenu", [
                                         featureMenuEntry(l10n("Context.Copy"), ["copy", link.url], "menu_copy"),
                                         featureMenuSep(),
-                                        featureMenuDanger(l10n("ChatList.Filter.InviteLink.Delete"), ["delete", link.url], "menu_delete")
+                                        [...featureMenuDanger(l10n("ChatList.Filter.InviteLink.Delete"), ["delete", link.url], "menu_delete"), "enabled": !linkDeletionPending]
                                     ])
                                 }
                             if i < count(data.inviteLinks) - 1 { RowSeparator(inset: 52) }

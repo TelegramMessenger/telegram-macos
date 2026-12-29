@@ -317,9 +317,7 @@ private func storyReactions(context: any AccountContextProtocol, peerId: EngineP
 private func storyReactionsValues(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<(PlatformWindow, LoomView)?, NoError> {
     let builtin = context.reactions.stateValue
     let reactions: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
-        let items = view.orderedItemListsViews
-            .last(where: { $0.collectionId == Namespaces.OrderedItemList.CloudTopReactions })?
-            .items.compactMap { $0.contents.get(RecentReactionItem.self) } ?? []
+        let items = Reactions.recentItems(view.lists.last { $0.0 == Namespaces.OrderedItemList.CloudTopReactions })
         return items.filter { value in
             if context.isPremium { return true }
             if case .custom = value.content { return false }
