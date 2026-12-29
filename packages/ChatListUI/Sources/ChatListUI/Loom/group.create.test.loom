@@ -44,6 +44,21 @@ test "a group's name loses the spaces around it" {
     expectCall("peers.createGroup", args: ["Friends", peerIds, timeout(), "", requiresForum, supergroup || requiresForum], count: 1)
 }
 
+test "an oversized group name stays editable and the exact limit is accepted" {
+    set(name: "", opened: "")
+    type("name", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩‍🚀Z")
+    expect(name == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩‍🚀Z" && hasDraft())
+    expect(element("nameCounter").exists && element("nameCounter").text == "-1")
+    handle("done")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("peers.createGroup", count: 0)
+    expect(name == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩‍🚀Z" && hasDraft() && !creating)
+    set(name: " aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩‍🚀 ")
+    expect(!element("nameCounter").exists)
+    handle("done")
+    expectCall("peers.createGroup", args: [trim(name), peerIds, timeout(), "", requiresForum, supergroup || requiresForum], count: 1)
+}
+
 test "a new group gets the auto-delete time that the page shows" {
     set(name: "Friends", requiresUsername: false, privacy: ["available": true, "timeout": 86400])
     handle("done")
