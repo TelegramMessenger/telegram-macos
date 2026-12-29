@@ -42,7 +42,7 @@ test "storage rows write their date in the tab's style" {
     set(tab: "files")
     expect(dateLabel(["timestamp": 1_766_000_000]) == formatDate(1_766_000_000, "shortDateTime"))
     set(tab: "media")
-    expect(dateLabel(["timestamp": 1_766_000_000]) == "Dec 17, 2025 at " + shortTime(dateParts(1_766_000_000).hour, dateParts(1_766_000_000).minute))
+    expect(dateLabel(["timestamp": 1_766_000_000]) == "Dec " + str(dateParts(1_766_000_000).day) + ", 2025 at " + shortTime(dateParts(1_766_000_000).hour, dateParts(1_766_000_000).minute))
     expect(dateLabel(["timestamp": 1_766_000_000]) != formatDate(1_766_000_000, "shortDateTime"))
 }
 

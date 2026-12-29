@@ -297,7 +297,7 @@ test "the author date is written in the words of the app and the clock of the sy
     set(now: 1763294400)
     expect(element("date").text == "tomorrow at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763640000)
-    expect(element("date").text == "Nov 17, 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
+    expect(element("date").text == "Nov " + str(dateParts(1763380800).day) + ", 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }
 
 test "the author date is German with Telegram in German" {
@@ -305,7 +305,7 @@ test "the author date is German with Telegram in German" {
     set(now: 1763380800)
     expect(authorDate(["timestamp": 1763380800]) == "heute um " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763640000)
-    expect(authorDate(["timestamp": 1763380800]) == "17. Nov 2025 um " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
+    expect(authorDate(["timestamp": 1763380800]) == str(dateParts(1763380800).day) + ". Nov 2025 um " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }
 
 test "the author date is Russian with Telegram in Russian" {
@@ -313,7 +313,7 @@ test "the author date is Russian with Telegram in Russian" {
     set(now: 1763467200)
     expect(authorDate(["timestamp": 1763380800]) == "вчера в " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763640000)
-    expect(authorDate(["timestamp": 1763380800]) == "17 ноя. 2025 в " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
+    expect(authorDate(["timestamp": 1763380800]) == str(dateParts(1763380800).day) + " ноя. 2025 в " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }
 
 test "an older profile photo keeps its date without a message link" {

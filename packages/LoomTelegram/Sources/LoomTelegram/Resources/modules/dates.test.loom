@@ -168,6 +168,6 @@ test "a day next to today is named and any other is written in full" {
     expect(dayAndTime(1763380800, 1763294400) == "tomorrow at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     expect(dayAndTime(1763380800, 1763380800) == "today at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     expect(dayAndTime(1763380800, 1763467200) == "yesterday at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
-    expect(dayAndTime(1763380800, 1763640000) == "Nov 17, 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
-    expect(dayAndTime(1763380800, 1763121600) == "Nov 17, 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
+    expect(dayAndTime(1763380800, 1763640000) == "Nov " + str(dateParts(1763380800).day) + ", 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
+    expect(dayAndTime(1763380800, 1763121600) == "Nov " + str(dateParts(1763380800).day) + ", 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }

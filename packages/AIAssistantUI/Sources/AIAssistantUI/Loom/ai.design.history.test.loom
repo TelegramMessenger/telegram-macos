@@ -2,5 +2,5 @@ test "a version is dated in the words of the app" {
     set(now: 1765890000)
     expect(detail(["version": 1, "date": 1765803600]) == l10n("AIAssistant.DesignHistory.Version", 1, "yesterday at " + shortTime(dateParts(1765803600).hour, dateParts(1765803600).minute)))
     set(now: 1766062800)
-    expect(detail(["version": 1, "date": 1765803600]) == l10n("AIAssistant.DesignHistory.Version", 1, "Dec 15, 2025 at " + shortTime(dateParts(1765803600).hour, dateParts(1765803600).minute)))
+    expect(detail(["version": 1, "date": 1765803600]) == l10n("AIAssistant.DesignHistory.Version", 1, "Dec " + str(dateParts(1765803600).day) + ", 2025 at " + shortTime(dateParts(1765803600).hour, dateParts(1765803600).minute)))
 }

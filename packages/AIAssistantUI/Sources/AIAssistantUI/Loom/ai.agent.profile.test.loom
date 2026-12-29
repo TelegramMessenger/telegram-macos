@@ -131,13 +131,14 @@ test "speed opens its menu and a new speed is saved" {
 }
 
 test "routine rows pick their symbol, next run text and separator inset in the document" {
+    set(now: 1798000000)
     expect(routineIcon(["kind": "hook"]) == "symbol:bolt:15:accent:row")
     expect(routineIcon(["kind": "watch"]) == "symbol:bell:15:accent:row")
     expect(routineIcon(["kind": "schedule"]) == "symbol:clock:15:accent:row")
     expect(routineNextRun(["kind": "schedule", "everyMinutes": 60, "nextRun": 1798534800]) == nil)
     expect(routineNextRun(["kind": "schedule", "everyMinutes": 1440]) == nil)
     expect(routineNextRun(["kind": "schedule", "everyMinutes": 2880, "nextRun": 1798534800]) == formatDate(1798534800, "time"))
-    expect(routineNextRun(["kind": "schedule", "everyMinutes": 0, "nextRun": 1798534800]) == "Dec 29, 2026 at " + shortTime(dateParts(1798534800).hour, dateParts(1798534800).minute))
+    expect(routineNextRun(["kind": "schedule", "everyMinutes": 0, "nextRun": 1798534800]) == "Dec " + str(dateParts(1798534800).day) + ", 2026 at " + shortTime(dateParts(1798534800).hour, dateParts(1798534800).minute))
     set(now: 1798448400)
     expect(routineNextRun(["kind": "schedule", "everyMinutes": 0, "nextRun": 1798534800]) == "tomorrow at " + shortTime(dateParts(1798534800).hour, dateParts(1798534800).minute))
     expect(routineSeparatorInset(["kind": "hook"]) == (imageSize("symbol:bolt:15:accent:row") ?? [16])[0] + 10)

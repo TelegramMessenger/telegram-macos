@@ -30,5 +30,5 @@ test "the next run is written in the words of the app" {
     set(now: 1765861200)
     expect(nextRunText() == "today at " + shortTime(dateParts(1765861200).hour, dateParts(1765861200).minute))
     set(now: 1765602000)
-    expect(nextRunText() == "Dec 16, 2025 at " + shortTime(dateParts(1765861200).hour, dateParts(1765861200).minute))
+    expect(nextRunText() == "Dec " + str(dateParts(1765861200).day) + ", 2025 at " + shortTime(dateParts(1765861200).hour, dateParts(1765861200).minute))
 }

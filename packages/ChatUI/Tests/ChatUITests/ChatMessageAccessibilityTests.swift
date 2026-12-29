@@ -4,7 +4,7 @@ import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatUI
 
 final class ChatMessageAccessibilityTests: ChatEnglishUITestCase {
-    private let timestamp: Int32 = 1_791_626_400
+    private let timestamp = Int32(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 10, day: 10, hour: 10))!.timeIntervalSince1970)
 
     private var date: String {
         let formatter = DateFormatter()
