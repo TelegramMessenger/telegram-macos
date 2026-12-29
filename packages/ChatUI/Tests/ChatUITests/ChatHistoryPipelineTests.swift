@@ -92,13 +92,24 @@ extension ChatHistoryMediaModeTests {
             guard restored.count == 2, case let .initial(id, offset)? = restored[0].1, id == AnyHashable(target.stableId), offset == 42 else { return XCTFail() }
             XCTAssertEqual(restored[0].0.inserted.count + restored[1].0.inserted.count, entries.count)
 
+            let bottomBatch = ChatHistoryRowBuilder(from: nil, to: fullView, change: .init(type: .Initial(fadeIn: false)), opens: true, size: CGSize(width: 460, height: 500), interaction: interaction).build()
+            guard bottomBatch.opening == nil, let bottomNext = bottomBatch.next, bottomBatch.transition.inserted.count < entries.count else { return XCTFail() }
+            guard let bottomRem = bottomNext(), case .remainder? = bottomRem.opening, bottomRem.next == nil else { return XCTFail() }
+            XCTAssertEqual(bottomBatch.transition.inserted.count + bottomRem.transition.inserted.count, entries.count)
+            var cancelled = false
+            let cancelBatch = ChatHistoryRowBuilder(from: nil, to: fullView, change: .init(type: .Initial(fadeIn: false)), opens: true, size: CGSize(width: 460, height: 500), interaction: interaction, isCancelled: { cancelled }).build()
+            cancelled = true
+            XCTAssertNil(cancelBatch.next?())
+
             for pos in [TableScrollState.top(id: target.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0), .center(id: target.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0)] {
                 let res = collectTransitions(from: nil, to: fullView, interaction: interaction, scrollPosition: .scroll(pos), reason: .Initial(fadeIn: false))
-                XCTAssertEqual(res.count, 2); XCTAssertEqual(res[0].0.inserted.count + res[1].0.inserted.count, entries.count)
+                guard res.count == 2, case .remainder? = res[1].1 else { return XCTFail() }
+                XCTAssertEqual(res[0].0.inserted.count + res[1].0.inserted.count, entries.count)
             }
             let shortEntries = Array(entries.prefix(3)) + [.bottom(theme)]
             let shortTop = collectTransitions(from: nil, to: makeHistoryView(shortEntries, interaction: interaction), interaction: interaction, scrollPosition: .scroll(.top(id: shortEntries[1].stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0)), reason: .Initial(fadeIn: false))
-            XCTAssertEqual(shortTop.count, 2); XCTAssertEqual(shortTop[0].0.inserted.count + shortTop[1].0.inserted.count, shortEntries.count)
+            XCTAssertEqual(shortTop.count, 1)
+            XCTAssertEqual(shortTop[0].0.inserted.count, shortEntries.count)
 
             func build(_ count: Int, summarize: Int? = nil, suffix: String = "", version: UInt32 = 0) -> [ChatHistoryEntry] {
                 (1...count).map { i in msgEntry(Int32(i), text: "Msg \(i)\(suffix)", timestamp: 1_800_000_000 + Int32(i), version: version, data: summarize == i ? .init(nil, .init(summarize: .complete(toLang: "en"))) : .init()) }
@@ -112,6 +123,96 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(split.map(\.0.updated.count), [12, 13])
             XCTAssertEqual(collectTransitions(from: fromBase, to: makeHistoryView(base + [.bottom(theme)], interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic)).first?.0.state, .saveVisible(.lower, false))
             XCTAssertEqual(collectTransitions(from: fromBase, to: makeHistoryView(base + [.topThreadInset(20, base[0].index, .bubble)], interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic)).first?.0.state, .none(liveUpdate: true))
+        }
+    }
+
+    func testOpeningLoaderYieldsBeforeRemainderAndCancelsOnClose() throws {
+        final class DeferredHost: ChatHistoryHost {
+            var historyPlace = ChatHistoryMachine.Place()
+            var visibleHistoryRows = NSRange(location: 0, length: 0)
+            var steps: [ChatHistoryStep] = []
+            var pending: (() -> Void)?
+            var cancelled = 0
+            func applyHistory(_ step: ChatHistoryStep) { steps.append(step) }
+            func performHistory(_ effect: ChatHistoryMachine.Effect) {}
+            func afterHistoryFrame(_ work: @escaping () -> Void) -> () -> Void {
+                pending = work
+                return { [weak self] in
+                    self?.pending = nil
+                    self?.cancelled += 1
+                }
+            }
+        }
+        try cardContext { context, peer, interaction in
+            let messages = (1 ... 30 as ClosedRange<Int32>).map { id in
+                let msg = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id, flags: [.Incoming], author: peer, text: "Line \(id)", peers: SimpleDictionary([peer.id: peer]))
+                return MessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+            }
+            let view = MessageHistoryView(tag: nil, namespaces: .all, entries: messages, holeEarlier: false, holeLater: false, isLoading: false)
+            func makeLoader(_ host: DeferredHost) -> ChatHistoryLoader {
+                let loader = ChatHistoryLoader(context: context, interaction: interaction, holder: Atomic(value: nil), queue: Queue(name: "test.opening.yield"), size: Atomic(value: CGSize(width: 460, height: 400)), plainLayout: false, openingView: nil, answers: { _ in .never() }, host: host)
+                let input = ChatHistoryLocationInput(content: .Initial(count: 30, scrollPosition: nil), chatLocation: .peer(peer.id), tag: nil, id: 1)
+                loader.send(.show(input.content, input.chatLocation, tag: nil))
+                loader.send(.answered(ChatHistoryAnswer(input: input, serial: 1, change: .init(type: .Initial(fadeIn: false)), window: ChatHistoryWindow(view, readIndex: nil), view: view), .init()))
+                var state = ChatControllerState()
+                state.followsEverySource = true
+                loader.show(state)
+                return loader
+            }
+            func wait(_ done: () -> Bool) -> Bool {
+                let limit = Date(timeIntervalSinceNow: 5)
+                while !done(), Date() < limit { _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005)) }
+                return done()
+            }
+            let host = DeferredHost(), loader = makeLoader(host)
+            XCTAssertTrue(wait { host.steps.count == 1 && host.pending != nil })
+            _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+            XCTAssertTrue(host.steps.count == 1 && host.steps[0].transition.inserted.count < 30)
+            host.pending?()
+            XCTAssertTrue(wait { host.steps.count == 2 })
+            guard case .remainder? = host.steps[1].opening, host.steps[1].isLast else { return XCTFail() }
+            let total = host.steps[1].view.filteredEntries.count
+            XCTAssertTrue(total >= 30 && host.steps[0].transition.inserted.count < total)
+            XCTAssertEqual(host.steps[0].transition.inserted.count + host.steps[1].transition.inserted.count, total)
+            loader.close()
+
+            let abortedHost = DeferredHost(), aborted = makeLoader(abortedHost)
+            XCTAssertTrue(wait { abortedHost.steps.count == 1 && abortedHost.pending != nil })
+            aborted.close()
+            XCTAssertTrue(abortedHost.cancelled == 1 && abortedHost.pending == nil)
+            _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+            XCTAssertEqual(abortedHost.steps.count, 1)
+
+            func makeView(_ range: ClosedRange<Int32>, tag: HistoryViewInputTag? = nil) -> MessageHistoryView {
+                let entries = range.map { id in
+                    let msg = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id, flags: [.Incoming], author: peer, text: "Item \(id)", peers: SimpleDictionary([peer.id: peer]))
+                    return MessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+                }
+                return MessageHistoryView(tag: tag, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
+            }
+            for switchToTag in [false, true] {
+                let switchHost = DeferredHost(), switcher = makeLoader(switchHost)
+                XCTAssertTrue(wait { switchHost.steps.count == 1 && switchHost.pending != nil })
+                let shownIds = switchHost.steps[0].transition.inserted.map(\.1.stableId)
+                let staleWork = switchHost.pending
+                let thread = ChatReplyThreadMessage(peerId: peer.id, threadId: 99, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
+                let nextView = makeView(101 ... 108, tag: switchToTag ? .tag(.photoOrVideo) : nil)
+                switcher.send(.show(.Initial(count: 30, scrollPosition: nil), switchToTag ? .peer(peer.id) : .thread(thread), tag: switchToTag ? .tag(.photoOrVideo) : nil))
+                XCTAssertEqual(switchHost.cancelled, 1)
+                staleWork?()
+                let nextInput = try XCTUnwrap(switcher.machine.request)
+                switcher.send(.answered(ChatHistoryAnswer(input: nextInput, serial: 1, change: .init(type: .Initial(fadeIn: false)), window: ChatHistoryWindow(nextView, readIndex: nil), view: nextView), .init()))
+                XCTAssertTrue(wait { switchHost.steps.count == 2 })
+                var rows = shownIds
+                let step = switchHost.steps[1]
+                for index in step.transition.deleted.sorted(by: >) { rows.remove(at: index) }
+                for (index, item) in step.transition.inserted { rows.insert(item.stableId, at: index) }
+                for (index, item) in step.transition.updated { rows[index] = item.stableId }
+                XCTAssertEqual(rows, step.view.filteredEntries.reversed().map(\.stableId))
+                XCTAssertEqual(step.transition.deleted.count, Set(shownIds).subtracting(step.view.filteredEntries.map(\.stableId)).count)
+                XCTAssertGreaterThan(step.transition.deleted.count, 0)
+                switcher.close()
+            }
         }
     }
 

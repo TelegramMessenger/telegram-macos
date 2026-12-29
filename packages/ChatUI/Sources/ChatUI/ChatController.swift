@@ -1212,10 +1212,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         let retiredHistoryView = self.historyView
         self.historyView = processedView
-        if let retiredHistoryView, retiredHistoryView !== processedView {
+        let sameView = retiredHistoryView === processedView
+        if let retiredHistoryView, !sameView {
             chatRetiredHistoryQueue.async { withExtendedLifetime(retiredHistoryView) {} }
         }
         self.genericView.history.notifyScrollHandlers()
+        if case .remainder? = openingPosition, sameView, wasEmpty == genericView.history.isEmpty, !mode.isThreadMode { return }
 
         let originalView = processedView.originalView
         let presented = chatInteraction.presentation

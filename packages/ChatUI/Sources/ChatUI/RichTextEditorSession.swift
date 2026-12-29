@@ -546,24 +546,23 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
 
     func prepareSend(silent: Bool, schedule: ChatInteraction.Schedule?) -> (Int, String) {
         guard !isClosed, let context else { return (0, "ignore") }
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
-        defer { analyticsPresentation.end() }
-        let outgoing = editor.canvas.outgoingBlocks()
-        let content = richTextOutgoingHasContent(outgoing)
-        let composed: ComposedRichMessage = content ? composeRichMessage(from: outgoing, media: mediaFileCache.media) : .empty
-        let rich: Bool
-        if case .rich = composed { rich = true } else { rich = false }
-        let fallback = rich && isSecretChat && secretChatRichTextFallback(from: outgoing) != nil
-        guard let kind = ChatSendPresentation.output("editorSend", fields: [
-            "editing": .bool(isEditing), "content": .bool(content), "rich": .bool(rich),
-            "secret": .bool(isSecretChat), "fallback": .bool(fallback), "premium": .bool(context.isPremium)
-        ])?.asString else { return (0, "ignore") }
-        guard content, kind != "secretEmpty" else { return (0, kind) }
-        let id = nextSnapshotId
-        nextSnapshotId += 1
-        snapshots[id] = SendSnapshot(mode: kind == "needsPremium" ? "stripFormatting" : kind, outgoing: outgoing, composed: composed, silent: silent, schedule: schedule)
-        return (id, kind)
+        return withChatPresentation(context, context.peerId, inherited: analyticsContext) { _ in
+            let outgoing = editor.canvas.outgoingBlocks()
+            let content = richTextOutgoingHasContent(outgoing)
+            let composed: ComposedRichMessage = content ? composeRichMessage(from: outgoing, media: mediaFileCache.media) : .empty
+            let rich: Bool
+            if case .rich = composed { rich = true } else { rich = false }
+            let fallback = rich && isSecretChat && secretChatRichTextFallback(from: outgoing) != nil
+            guard let kind = ChatSendPresentation.output("editorSend", fields: [
+                "editing": .bool(isEditing), "content": .bool(content), "rich": .bool(rich),
+                "secret": .bool(isSecretChat), "fallback": .bool(fallback), "premium": .bool(context.isPremium)
+            ])?.asString else { return (0, "ignore") }
+            guard content, kind != "secretEmpty" else { return (0, kind) }
+            let id = nextSnapshotId
+            nextSnapshotId += 1
+            snapshots[id] = SendSnapshot(mode: kind == "needsPremium" ? "stripFormatting" : kind, outgoing: outgoing, composed: composed, silent: silent, schedule: schedule)
+            return (id, kind)
+        }
     }
 
     func showSendMenu(elementId: String, in view: LoomView, onSelected: @escaping (Int, String) -> Void) {
@@ -573,23 +572,22 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
 
     private func makeSendMenuItems(onSelected: @escaping (Int, String) -> Void) -> [ContextMenuItem]? {
         guard !isClosed, !isEditing, let chat, let context else { return nil }
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
-        defer { analyticsPresentation.end() }
-        let outgoing = editor.canvas.outgoingBlocks()
-        let media = mediaFileCache.media
-        let action = ChatDeferredSendAction { [weak self] in
-            guard let self, !self.isClosed, self.editor.canvas.outgoingBlocks() == outgoing else { return false }
-            return self.mediaFileCache.media == media
-        }
-        guard let menu = sendMessageMenuFacts(chatInteraction: chat, analyticsContext: chat.captureAnalyticsContext(inherited: origin), send: { [weak self, weak chat] silent, schedule in
-            guard let self, let chat, action.takeIfCurrent() else { return }
-            chat.captureAnalyticsContext(inherited: self.analyticsContext).withChatPresentation {
-                let (id, kind) = self.prepareSend(silent: silent, schedule: schedule)
-                onSelected(id, kind)
+        return withChatPresentation(context, context.peerId, inherited: analyticsContext) { origin in
+            let outgoing = editor.canvas.outgoingBlocks()
+            let media = mediaFileCache.media
+            let action = ChatDeferredSendAction { [weak self] in
+                guard let self, !self.isClosed, self.editor.canvas.outgoingBlocks() == outgoing else { return false }
+                return self.mediaFileCache.media == media
             }
-        }) else { return nil }
-        return chatSendMenuItems(facts: menu.facts, actions: menu.actions)
+            guard let menu = sendMessageMenuFacts(chatInteraction: chat, analyticsContext: chat.captureAnalyticsContext(inherited: origin), send: { [weak self, weak chat] silent, schedule in
+                guard let self, let chat, action.takeIfCurrent() else { return }
+                chat.captureAnalyticsContext(inherited: self.analyticsContext).withChatPresentation {
+                    let (id, kind) = self.prepareSend(silent: silent, schedule: schedule)
+                    onSelected(id, kind)
+                }
+            }) else { return nil }
+            return chatSendMenuItems(facts: menu.facts, actions: menu.actions)
+        }
     }
 
     func commitSend(snapshotId: Int, mode: String) {

@@ -78,7 +78,6 @@ public final class ChatHistoryPositionBridge {
     private var focuses: [IntentId: Focus] = [:]
     private var glideToken = 0
     public private(set) var glide: Glide?
-    private var frameNumber: Int64 = 0
     public private(set) var tracking: UserInputKind?
     public private(set) var depth = 0
     private(set) var slackChanged = false
@@ -476,7 +475,6 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func snapshot() -> Snapshot {
-        frameNumber += 1
         let offsets = loomOffsets()
         let engineOffset = engine.offsetPx
         let modelOffset = offsets?.model ?? engineOffset
@@ -495,7 +493,6 @@ public final class ChatHistoryPositionBridge {
                 }
             }
         }
-        let input: InputPhase = tracking.map { .tracking($0) } ?? .idle
         return Snapshot(time: PositionTime(seconds: PlatformClock.now), modelOffsetPx: modelOffset,
                         presentedOffsetPx: presented, top: top, isVisible: model.container.window != nil)
     }

@@ -795,10 +795,7 @@ struct ChatLoomVisualBubble {
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
             var pictures: [LoomPixelImage] = []
-            if let backdrop {
-                guard let pair = backdrop.images else { return .unsupported }
-                pictures += [pair.fill, pair.mask]
-            }
+            guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }
             let markStart = pictures.count
             pictures += extras.marks.map(\.image)
             let pinIndices = cells.map { cell in cell.pin.map { pictures.place($0.image) } }
