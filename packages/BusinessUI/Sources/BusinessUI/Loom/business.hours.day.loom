@@ -29,7 +29,7 @@ on edit(id) {
 }
 on picked(from, to) {
     let previous = find(day.hours, h => h.id == editing)
-    let end = to <= from || (previous.to - previous.from > 1440 && to == previous.to % 1440) ? to + 1440 : to
+    let end = to <= from || (previous.to - previous.from >= 1440 && to == previous.to % 1440) ? to + 1440 : to
     let intervals = map(day.hours, h => h.id == editing ? ["id": h.id, "from": from, "to": end] : h)
     day["hours"] = sortBy(intervals, "from")
     ui.publish(day)

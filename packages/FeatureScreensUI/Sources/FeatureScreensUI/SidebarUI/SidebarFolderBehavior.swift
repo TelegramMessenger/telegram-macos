@@ -1,6 +1,5 @@
 import HiddenChats
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -51,7 +50,7 @@ func sidebarMenuAddingPeers(_ data: ChatListFilterData, peerIds: [EnginePeer.Id]
 extension SidebarUIEnvironment {
     func pickFolderPeers(_ data: ChatListFilterData, context: any AccountContextProtocol, categories: [ChatListFilterPeerCategories] = [], include: Bool = true, picked: @escaping (@escaping (ChatListFilterData) -> ChatListFilterData) -> Signal<Never, NoError>) {
         let hidden = HiddenChatsContext.context(for: context.account), limit = context.limit(.folderChats), existing = include ? data.includePeers.peers : data.excludePeers
-        let shown = existing.filter(hidden.current.allowsActivity(from:)), offered: [Peer] = categories.map(TelegramFilterCategory.init(category:))
+        let shown = existing.filter(hidden.current.allowsActivity(from:)), offered = categories.map(TelegramFilterCategory.init(category:))
         let selected = categories.filter(data.allCategories.contains).map { TelegramFilterCategory(category: $0).id }
         selectPeers(defaultSelectedIds: Set(shown + selected), categories: include && data.isShared ? [] : offered, limit: max(limit - (existing.count - shown.count), 1),
                     limitReachedText: include ? L.chatList.filterIncludeLimitReachedNew(limit) : L.chatList.filterExcludeLimitReachedNew(limit)) { ids in
@@ -64,8 +63,8 @@ extension SidebarUIEnvironment {
     }
 }
 
-func visibleFolderPredicates(_ environment: SidebarUIEnvironment, account: Account) -> Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError> {
-    combineLatest(environment.filterPredicates, HiddenChatsContext.context(for: account).visibility) |> map { predicate, visibility in
-        { predicate(visibility.isPrivate ? $0 : visibility.apply(to: $0)) }
+func visibleFolders(_ environment: SidebarUIEnvironment, account: Account) -> Signal<(categories: [EnginePeer.Id: ChatListFilterPeerCategories], shown: (ChatListFilter?) -> ChatListFilter?), NoError> {
+    combineLatest(environment.communityCategories, HiddenChatsContext.context(for: account).visibility) |> map { categories, visibility in
+        (categories, { visibility.isPrivate ? $0 : visibility.apply(to: $0) })
     }
 }

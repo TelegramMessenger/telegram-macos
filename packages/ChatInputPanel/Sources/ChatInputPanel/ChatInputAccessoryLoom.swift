@@ -10,7 +10,6 @@ import LocalAnimations
 import LoomCore
 import ChatHistoryModel
 
-
 final class ChatInputAccessoryPreview: ChatAccessoryModel {
     enum Content {
         case edit(EngineRawMessage)
@@ -106,9 +105,10 @@ final class ChatInputAccessoryResolution {
             guard panel == "reply", let replied = interface.replyMessage else { return true }
             return !replied.isCopyProtected(cachedData: replied.id.peerId == peer.id ? state.cachedData : nil)
         }
+        let cancelEdit: () -> Void = { [weak chatInteraction] in chatInteraction?.cancelEditing(userInitiated: true) }
         if panel == "suggestPost", let data = interface.suggestPost {
             model = ChatInputAccessoryPreview(.suggest(data), context: context)
-            dismiss = { update { $0.withUpdatedSuggestPost(nil).withoutEditMessage() } }
+            dismiss = data.mode == .new ? { update { $0.withUpdatedSuggestPost(nil) } } : cancelEdit
             tap = { [weak chatInteraction] in chatInteraction?.editPostSuggestion(data) }
         } else if panel == "urlPreview", let (url, page) = state.urlPreview {
             model = ChatInputAccessoryPreview(.link(page, url), context: context)
@@ -131,7 +131,7 @@ final class ChatInputAccessoryResolution {
         } else if panel == "edit", let edit = interface.editState {
             model = ChatInputAccessoryPreview(.edit(edit.message), context: context)
             editLoading = edit.loadingState
-            dismiss = { [weak chatInteraction] in chatInteraction?.cancelEditing(userInitiated: true) }
+            dismiss = cancelEdit
             menu = ["kind": "edit", "media": .bool(!edit.message.media.isEmpty), "inverted": .bool(edit.invertMedia), "added": .bool(edit.addedMedia)]
             pick = { [menu] id in
                 let change = ChatInputRootPlanner.shared.resolve("accessoryPick", [menu, .string(id), .null], document: nil)

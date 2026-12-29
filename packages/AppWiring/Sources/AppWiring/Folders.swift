@@ -29,11 +29,7 @@ public extension AppAccountContext {
     func sharingLimits(current: ChatListFilter, links: [ExportedChatFolderLink]?) -> Signal<(limitFilters: Bool, limitInvites: Bool), NoError> { shareFolderPremiumLimits(context: self, current: current, links: links) }
     func showComposeMenu() { mainShell?.showComposeMenu() }
 
-    var filterPredicates: Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError> {
-        communityFilterCategories(account: account) |> map { categories in
-            { filter in chatListFilterPredicate(for: filter, communityCategories: categories) }
-        }
-    }
+    var communityCategories: Signal<[PeerId: ChatListFilterPeerCategories], NoError> { communityFilterCategories(account: account) }
     func navigateToFilter(_ id: Int32) { mainShell?.selectChatFilter(id) }
     func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget {
         ChatListFolderDropTarget(context: self, view: view, scrollId: "folders.list", horizontal: false, targets: targets, appearance: appearance, selectionFrame: selectionFrame)
@@ -44,9 +40,9 @@ public extension AppAccountContext {
     func openSharedFolderLink(filter: ChatListFilter, link: ExportedChatFolderLink?, updated: @escaping (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void) {
         LoomScreens.present("folder.sharelink", context: self, native: ["filter": filter, "link": link as Any, "updated": updated], window: window)
     }
-    func peerCanBeSharedInFolder(_ peer: Peer) -> Bool { ChatListUI.peerCanBeSharedInFolder(EnginePeer(peer)) }
+    func peerCanBeSharedInFolder(_ peer: EnginePeer) -> Bool { ChatListUI.peerCanBeSharedInFolder(peer) }
     func showFolderTagsPremium() { showPremium(.folder_tags, features: true) }
-    func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
+    func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [TelegramFilterCategory], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
         let items = categories.map { ShareAdditionItem(peer: $0, status: "") }
         let additional = items.isEmpty ? nil : ShareAdditionItems(items: items, topSeparator: L.chatList.addTopSeparator, bottomSeparator: L.chatList.addBottomSeparator)
         LoomScreens.present("share.modal", context: self, native: ["share": ChatSelection(self, .folder, selected: defaultSelectedIds, additional: additional, limit: limit, limitText: limitReachedText) { ids, _ in callback(ids) }], window: window)

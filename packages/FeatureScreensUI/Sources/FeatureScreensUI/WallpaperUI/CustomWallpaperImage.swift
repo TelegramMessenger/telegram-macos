@@ -5,7 +5,6 @@ import ThemeSettings
 import Foundation
 import ImageDecodeXPC
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramUtils
 
@@ -58,9 +57,9 @@ final class WallpaperImport {
             }))
         }
     }
-    func cache(_ wallpaper: TelegramWallpaper?, postbox: Postbox, completion: @escaping () -> Void) {
+    func cache(_ wallpaper: TelegramWallpaper?, account: Account, completion: @escaping () -> Void) {
         guard let wallpaper else { return completion() }
-        let current = revision, cached = moveWallpaperToCache(postbox: postbox, wallpaper: .init(wallpaper))
+        let current = revision, cached = moveWallpaperToCache(postbox: account.postbox, wallpaper: .init(wallpaper))
         work.set((cached |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in if self?.revision == current { completion() } }))
     }
 }

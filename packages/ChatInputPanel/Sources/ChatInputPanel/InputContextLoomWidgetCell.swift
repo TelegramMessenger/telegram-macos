@@ -15,9 +15,8 @@ final class InputContextLoomWidgetCell: LoomSlotView {
     init?(widget: TelegramMediaWidget, reportedHeight: CGFloat?, viewport: @escaping () -> CGSize?, reported: @escaping (CGFloat) -> Void) {
         self.viewport = viewport
         self.reportedHeight = reportedHeight
-        let state = HTMLWidgetStore.preview(widget: widget, locale: appCurrentLanguage.languageCode)
-        let appearance = HTMLBubbleStyle.appearance(theme: theme, incoming: false)
-        guard let preview = HTMLPassivePreview(state: state, appearance: appearance) else { return nil }
+        guard let preview = HTMLPassivePreview(state: HTMLWidgetStore.preview(widget: widget, locale: appCurrentLanguage.languageCode),
+                                               appearance: HTMLBubbleStyle.appearance(theme: theme, incoming: false)) else { return nil }
         self.preview = preview
         super.init(preview.view)
         if widget.height == 0 {

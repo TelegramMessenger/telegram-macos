@@ -95,6 +95,16 @@ test "the sender row describes the channel or account that posts the story" {
     expect(contains(element("sender").text, "personal account"))
 }
 
+test "Switching senders restores only that sender’s albums" {
+    scenario("choosing")
+    set(account: ["self": "me", "senders": [["id": "me"], ["id": "chan"]]], albumPeer: "me", albums: ["peer": "me", "items": [["id": "7", "title": "Trips"]]])
+    handle("toggleAlbum", args: ["7"])
+    handle("setSender", args: ["chan"])
+    expect(pickedAlbums == [])
+    handle("setSender", args: ["me"])
+    expect(pickedAlbums == ["7"])
+}
+
 test "A profile story targets its channel without replacing the default posting identity" {
     set(mode: "create", initialSender: "chan", saved: ["preferences": ["sendAs": "me"]], account: ["self": "me", "captionLimit": 200, "senders": [["id": "me"], ["id": "chan"]]], ready: false)
     handle("initialize")
