@@ -3,7 +3,6 @@ import Foundation; import InputDataUI
 import Strings
 import LockdownMode
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

@@ -7,7 +7,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import Strings
-import Postbox
 
 final class InstantViewPage: BrowserPage {
     private let session: any BrowserInstantViewSession

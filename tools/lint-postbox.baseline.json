@@ -121,6 +121,6 @@
  "packages/UniqueGiftBackground:tests": 1,
  "packages/WalletUI": 21,
  "packages/WalletUI:tests": 6,
- "packages/WebAppUI": 18,
- "packages/WebAppUI:tests": 11
+ "packages/WebAppUI": 12,
+ "packages/WebAppUI:tests": 5
 }
