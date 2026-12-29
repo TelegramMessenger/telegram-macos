@@ -39,7 +39,7 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
                   let message = self?.message(String(id)),
                   let file = message.media.first as? TelegramMediaFile,
                   let resource = peerMediaMusicArtworkResource(file) else { return .single(nil) }
-            let reference = peerMediaMusicArtworkReference(file, message: message, resource: resource)
+            let reference = peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource)
             return .single(LoomMessageImages.file(account: context.account, reference: reference, scale: scale))
         }
         screen.images = images
