@@ -1,6 +1,7 @@
 import contextlib
 import importlib.util
 import io
+import runpy
 import sys
 import tempfile
 import unittest
@@ -42,6 +43,34 @@ class ComparisonRecordingTests(unittest.TestCase):
                 code, record = self.run_comparison(crate, ["answer1", "answer2"])
                 self.assertEqual(code, 0)
                 self.assertEqual(record, b"case1\tanswer1\ncase2\tanswer2\n")
+
+    def test_nonpositive_cases_stop_before_build_or_recording(self):
+        for crate in CRATES:
+            path = ROOT / "rust" / crate / "compare.py"
+            for count in (0, -1):
+                for recording in (False, True):
+                    with (
+                        self.subTest(crate=crate, count=count, recording=recording),
+                        tempfile.TemporaryDirectory() as directory,
+                    ):
+                        out = Path(directory) / "out"
+                        record = Path(directory) / "record.tsv"
+                        record.write_bytes(SENTINEL)
+                        args = [str(path), str(out), "--cases", str(count)]
+                        if recording:
+                            args.extend(["--record", str(record)])
+                        with (
+                            patch.object(sys, "argv", args),
+                            patch("subprocess.run", side_effect=AssertionError("unexpected build")),
+                            patch("subprocess.check_output", side_effect=AssertionError("unexpected source lookup")),
+                            contextlib.redirect_stderr(io.StringIO()) as errors,
+                            self.assertRaises(SystemExit) as result,
+                        ):
+                            runpy.run_path(str(path), run_name="__main__")
+                        self.assertEqual(result.exception.code, 2)
+                        self.assertIn("--cases must be positive", errors.getvalue())
+                        self.assertFalse(out.exists())
+                        self.assertEqual(record.read_bytes(), SENTINEL)
 
     def test_failed_comparisons_preserve_record(self):
         for crate in CRATES:
