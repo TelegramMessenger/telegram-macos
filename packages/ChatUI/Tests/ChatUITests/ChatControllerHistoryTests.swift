@@ -138,7 +138,7 @@ final class OpenChat {
     var chat: ChatController<LoomMediaTestContext> { ChatController<LoomMediaTestContext>.binding(page)! }
     var presented: ChatController<LoomMediaTestContext>? { ChatController<LoomMediaTestContext>.binding(navigation.controller) }
     var history: ChatLoomHistoryModel { chat.chatHistory }
-    var lookingUpDate: Bool { (Mirror(reflecting: chat.tasks).descendant("disposables") as? [ChatTask: Disposable])?[.date] != nil }
+    func isWaiting(for task: ChatTask) -> Bool { (Mirror(reflecting: chat.tasks).descendant("disposables") as? [ChatTask: Disposable])?[task] != nil }
     var state: ChatPresentationInterfaceState { chat.chatInteraction.presentation }
 
     @discardableResult func reach(within seconds: TimeInterval = 10, _ done: () -> Bool) -> Bool {
@@ -771,16 +771,16 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNotNil(view.earlierId)
         let first = try XCTUnwrap(view.entries.first?.message.timestamp)
         chat.chat.chatInteraction.jumpToDate(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(first))))
-        XCTAssertTrue(chat.lookingUpDate)
+        XCTAssertTrue(chat.isWaiting(for: .date))
     }
 
     func testJumpToDateSearchesInsideATopic() throws {
         let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all)
         chat.seed([forum, boris], (1 ... 60).map { message($0, in: forum, from: boris, thread: 2) })
         chat.open(forum, topic: 2, mode: .thread(mode: .topic(origin: MessageId(peerId: forum.id, namespace: cloud, id: 2))))
-        XCTAssertFalse(chat.lookingUpDate)
+        XCTAssertFalse(chat.isWaiting(for: .date))
         chat.chat.chatInteraction.jumpToDate(Date(timeIntervalSince1970: 1_790_000_600))
-        XCTAssertTrue(chat.lookingUpDate)
+        XCTAssertTrue(chat.isWaiting(for: .date))
     }
 
     func testChatKeepsTheUnreadDividerWhileReading() throws {
@@ -927,6 +927,8 @@ extension ChatHistoryMediaModeTests {
         chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 300)) })
         chat.open(anna, mode: .pinned)
         XCTAssertEqual(chat.text, "")
+        chat.chat.chatInteraction.requestMessageActionCallback(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 300), false, nil)
+        XCTAssertTrue(chat.isWaiting(for: .buttonCallback))
         chat.close()
         XCTAssertEqual(chat.savedText(in: anna), "typed")
         XCTAssertNotNil(ChatUnfinishedEdits.state(in: .init(account: chat.context.peerId, peer: anna.id, thread: nil), of: chat.context.account.postbox))
