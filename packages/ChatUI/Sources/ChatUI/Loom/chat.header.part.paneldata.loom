@@ -120,7 +120,7 @@ func headerPendingData(p) {
 func headerTranslateTitle(p) =
     p.translation == nil ? p.text
     : p.translation.targetKey == nil ? ""
-    : p.translation.translated ? l10n("Chat.Translate.ShowOriginal") + (p.translation.original == nil ? "" : " (" + p.translation.original + ")")
+    : p.translation.translated ? l10n("Chat.Translate.ShowOriginal") + (p.translation.originalKey == nil ? "" : " (" + l10n(p.translation.originalKey) + ")")
     : l10n("Chat.Translate.To", l10n(p.translation.targetKey))
 
 func headerBotManagerStopSize(p) = text.measure(l10n(p.isPaused ? "Chat.BotManager.Start" : "Chat.BotManager.Stop"), ["size": 13, "weight": "medium"])

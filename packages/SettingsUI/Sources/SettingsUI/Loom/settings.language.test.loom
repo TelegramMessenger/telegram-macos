@@ -109,3 +109,14 @@ test "the arrows and return choose a language that was found" {
     handle("key", args: ["return"])
     expectCall("language.apply", args: ["ka"], count: 1)
 }
+
+test "Do Not Translate lists the translated names in the order of these names" {
+    set(data: [...data, "baseLanguage": "xx", "ignoredCodes": [], "translationLanguages": [
+        ["language": "Castilian", "codes": ["es"], "localizationKey": "Translate.Language.Spanish"],
+        ["language": "High German", "codes": ["de"], "localizationKey": "Translate.Language.German"]
+    ]])
+    expect(ignoreMenu()[0].title == "German" && ignoreMenu()[1].title == "Spanish")
+    set(data: [...data, "ignoredCodes": ["es", "de"]])
+    expect(ignoreMenu()[0].title == "German" && ignoreMenu()[1].title == "Spanish")
+    expect(ignoredLanguages()[0].codes == ["de"] && ignoredLanguages()[1].codes == ["es"])
+}
