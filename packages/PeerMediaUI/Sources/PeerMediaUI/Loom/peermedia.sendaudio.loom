@@ -33,7 +33,7 @@ state browse = ["saved": [], "shared": nil, "savedLoading": true] from messages.
 state results = nil from messages.searchAudio(source, query)
 state playback = nil from media.audio()
 
-func hasDraft() = comment != ""
+func hasDraft() = count(picks) > 0 || comment != ""
 func searching() = query != ""
 func captionLimit() = limits != nil ? limits.current.captionLength : 1024
 func waiting() = searching() && (results.query != query || results.tracks == nil)
@@ -85,7 +85,17 @@ on loadMore(id) {
         messages.loadAudio(source, searching())
     }
 }
-on filesSelected(paths) { if count(paths) > 0 { ui.done(["paths": paths]) } }
+on dismiss(result) {
+    if hasDraft() {
+        let discard = await ui.confirm(l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
+        if !discard {
+            if comment != "" { ui.focus("caption") }
+            return
+        }
+    }
+    ui.done(result)
+}
+on filesSelected(paths) { if count(paths) > 0 { emit("dismiss", ["paths": paths]) } }
 func pickOf(track) = find(pickedTracks, picked => picked.resource == track.resource && contains(picks, picked.id))?.id
 func chosen(track) = pickOf(track) != nil
 func toggled(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : count(ids) < 100 ? ids + [id] : ids
@@ -202,7 +212,7 @@ if mediaSendDialog == 1 {
         HStack(spacing: 0) {
             Label(text: l10n("PeerMedia.Music"), role: .coverName)
             Spacer()
-            SheetIconButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { ui.done(nil) }
+            SheetIconButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { emit("dismiss", nil) }
         }.padding(leading: 24, trailing: 10).fillWidth().frame(height: 48)
         AudioSearchInput(text: $query).id("search").onChange(of: query) { collapseChats() }.margin(h: 17)
         Separator().fillWidth()
@@ -256,7 +266,7 @@ if mediaSendDialog == 1 {
         }
         HStack(spacing: 6) {
             Spacer()
-            ActionButton(title: l10n("Modal.Cancel"), variant: .dialog).id("cancel").onTap { ui.done(nil) }
+            ActionButton(title: l10n("Modal.Cancel"), variant: .dialog).id("cancel").onTap { emit("dismiss", nil) }
             if count(picks) > 0 {
                 ActionButton(title: l10n("Modal.Send"), variant: .dialog).id("send").onTap { emit("submitMusic", false) }
                     .onMenu { ui.menu("submitMusic", [["title": l10n("Chat.Send.WithoutSound"), "id": true, "icon": "menu_mute"]]) }
