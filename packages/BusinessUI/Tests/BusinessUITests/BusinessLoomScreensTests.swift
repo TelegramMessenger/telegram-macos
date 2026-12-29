@@ -49,7 +49,7 @@ final class BusinessLoomScreensTests: XCTestCase {
 
     private final class LinkServer {
         var asked: [(text: String, name: String)] = [], answers: [Subscriber<TelegramBusinessChatLinks.Link, AddBusinessChatLinkError>] = []
-        var newName = "", saved = 0, refused = 0, closed = 0, cancelled = 0
+        var nameResult = Value.null, saved = 0, refused = 0, closed = 0, cancelled = 0
         let link = TelegramBusinessChatLinks.Link(url: "https://t.me/m/a", message: "Hello", entities: [], title: "Shop", viewCount: 0)
 
         func open() -> ChatCustomLinkContent {
@@ -59,7 +59,7 @@ final class BusinessLoomScreensTests: XCTestCase {
                     self.answers.append(subscriber)
                     return ActionDisposable { self.cancelled += 1 }
                 }
-            }, askName: { _, answer in answer(self.newName) }, saved: { self.saved += 1 }, refused: { self.refused += 1 })
+            }, askName: { _, answer in answer(self.nameResult) }, saved: { self.saved += 1 }, refused: { self.refused += 1 })
         }
 
         func save(_ text: String, in contents: ChatCustomLinkContent) {
@@ -93,14 +93,16 @@ final class BusinessLoomScreensTests: XCTestCase {
         XCTAssertEqual([server.saved, server.refused, server.closed], [0, 0, 0])
     }
 
-    func testARefusedNameOfAChatLinkGoesBack() {
-        let server = LinkServer(), contents = server.open()
-        server.newName = "Orders"
-        contents.editName?()
-        XCTAssertEqual(contents.name, "Orders")
-        XCTAssertEqual(server.asked.map(\.name), ["Orders"])
-        server.answers[0].putError(.generic)
-        XCTAssertEqual(contents.name, "Shop")
-        XCTAssertEqual(server.refused, 1)
+    func testAChatLinkChangesNameOnlyForSubmittedTextAndRollsBackOnRefusal() {
+        for (value, names) in [(Value.null, []), (.string(""), [""]), (.string("Orders"), ["Orders"])] {
+            let server = LinkServer(), contents = server.open()
+            server.nameResult = value
+            contents.editName?()
+            XCTAssertEqual(contents.name, names.first ?? "Shop", "\(value)")
+            XCTAssertEqual(server.asked.map(\.name), names, "\(value)")
+            server.answers.first?.putError(.generic)
+            XCTAssertEqual(contents.name, "Shop")
+            XCTAssertEqual(server.refused, names.count)
+        }
     }
 }
