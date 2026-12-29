@@ -2,7 +2,6 @@ import AccountTestSupport
 import Foundation
 @testable import InputDataUI
 import NetworkPrimitives
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -18,7 +17,7 @@ final class ChatWallpaperRequestTests: XCTestCase {
     func testARefusedWallpaperIsTakenBack() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(7))
         let user = TelegramUser(id: id, accessHash: .personal(1), firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let account = try OfflineAccount.open(at: root.path, server: RefusingServer()) {
             $0.updatePeersInternal([user]) { $1 }

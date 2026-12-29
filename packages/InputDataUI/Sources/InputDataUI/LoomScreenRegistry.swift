@@ -4,7 +4,6 @@ import PlatformServices; import Colors
 import TelegramTheme
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -27,7 +26,7 @@ public struct LoomScreenArguments {
 
     public var context: (any AccountContextProtocol)? { account as? any AccountContextProtocol }
     public func native<T>(_ key: String, as _: T.Type = T.self) -> T? { native[key] as? T }
-    public func peer(_ slot: String = "peerId") -> PeerId? { native(slot) ?? state[slot].flatMap(PeerId.init(loomArgument:)) }
+    public func peer(_ slot: String = "peerId") -> EnginePeer.Id? { native(slot) ?? state[slot].flatMap(EnginePeer.Id.init(loomArgument:)) }
 }
 
 public struct LoomScreenConfiguration {
@@ -140,7 +139,7 @@ public extension LoomScreens {
     }
 
     private static func analyticsContext(for screen: LoomScreenController, account: AnyObject?, inherited: AnalyticsContext?) -> AnalyticsContext? {
-        guard let slot = screen.meta["analyticsPeer"]?.asString, let context = account as? any AccountContextProtocol, let peerId = screen.slotValue(slot).flatMap(PeerId.init(loomArgument:)) else { return inherited }
+        guard let slot = screen.meta["analyticsPeer"]?.asString, let context = account as? any AccountContextProtocol, let peerId = screen.slotValue(slot).flatMap(EnginePeer.Id.init(loomArgument:)) else { return inherited }
         return Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited ?? Analytics.shared.unresolvedContext())
     }
 
