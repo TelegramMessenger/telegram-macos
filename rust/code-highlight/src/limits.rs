@@ -34,17 +34,25 @@ pub fn normalized_language(language: &str) -> Option<String> {
     Some(if label.is_some() { format!("diff-{grammar}") } else { grammar.to_owned() })
 }
 
-pub fn decode(reply: &[u8], code: &str) -> Option<Vec<Span>> {
+fn rows(reply: &[u8], code: &str) -> Option<impl ExactSizeIterator<Item = Option<Span>>> {
     let (rows, []) = reply.as_chunks::<12>() else { return None };
     if reply.len() > MAXIMUM_REPLY_BYTES || code.len() > MAXIMUM_CODE_BYTES {
         return None;
     }
     let word = |row: &[u8; 12], place: usize| u32::from_le_bytes([row[place], row[place + 1], row[place + 2], row[place + 3]]);
-    let spans = rows.iter().map(|row| {
+    Some(rows.iter().map(move |row| {
         let (start, length) = (word(row, 0) as usize, word(row, 4) as usize);
         Some(Span { range: start..start.checked_add(length)?, kind: TokenKind::from_raw(word(row, 8))? })
-    });
-    let spans: Vec<Span> = spans.collect::<Option<_>>()?;
+    }))
+}
+
+pub fn check_reply(reply: &[u8], code: &str) -> bool {
+    let Some(spans) = rows(reply, code) else { return false };
+    are_valid_ranges(code, spans.map(|span| span.map_or(0..0, |span| span.range)))
+}
+
+pub fn decode(reply: &[u8], code: &str) -> Option<Vec<Span>> {
+    let spans: Vec<Span> = rows(reply, code)?.collect::<Option<_>>()?;
     are_valid_ranges(code, spans.iter().map(|span| span.range.clone())).then_some(spans)
 }
 
@@ -52,9 +60,13 @@ pub fn are_valid_ranges(code: &str, ranges: impl ExactSizeIterator<Item = Range<
     if ranges.len() > MAXIMUM_SPANS {
         return false;
     }
+    let ascii = code.is_ascii();
     let mut characters = code.chars();
     let mut reached = 0;
     let mut reach = |end: usize| {
+        if ascii {
+            return end <= code.len();
+        }
         while reached < end {
             let Some(character) = characters.next() else { return false };
             reached += character.len_utf16();
