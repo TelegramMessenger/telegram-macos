@@ -206,7 +206,7 @@ extension ChatHistoryMediaModeTests {
             .list(items: [.text(text, nil, nil), .text(text, nil, true)], ordered: true),
             .table(title: .empty, rows: [.init(cells: [cell, cell]), .init(cells: [cell, cell])], bordered: true, striped: false, compact: false), .paragraph(.empty)
         ], media: [:], isComplete: true, rtl: false, url: "", views: nil)), photos = richTextOutgoing(from: editableMediaPage()), message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1)
-        for (editing, draft) in [(message, (photos.blocks + sent.blocks, photos.media)), (message, nil), (nil, nil)] as [(Message?, (blocks: [RichTextOutgoingBlock], media: [String: Media])?)] {
+        for (editing, draft) in [(message, (photos.blocks + sent.blocks, photos.media)), (message, nil), (nil, nil)] as [(Message?, (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia])?)] {
             let session = EditorSession(context: context, initialDocument: nil, initialDraft: draft, editing: editing), canvas = session.editor.canvas
             let modal = try XCTUnwrap(LoomScreens.modal("chat.rich_editor", environment: LoomUIEnvironment { ui }, account: context, state: ["isEditing": .bool(session.isEditing)], native: ["session": session]))
             _ = modal.screen.view

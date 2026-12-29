@@ -2,7 +2,6 @@ import ChatCore
 import Foundation
 import TelegramCore
 import TelegramRust
-import Postbox
 import RichTextEditorCore
 import RichTextEditorViews
 import InputView
@@ -22,7 +21,7 @@ func buttonAction(from action: ReplyMarkupButtonAction) -> ButtonAction {
     case let .openUserProfile(peerId): return .userProfile(peerId: peerId.toInt64())
     case .callback, .urlAuth, .openWebView, .switchInline, .openWebApp, .payment,
          .text, .requestPhone, .requestMap, .setupPoll, .requestPeer:
-        let encoder = PostboxEncoder()
+        let encoder = EnginePostboxEncoder()
         action.encode(encoder)
         return .unsupported(kind: unsupportedActionKind, payload: encoder.makeData().base64EncodedString())
     }
@@ -33,12 +32,12 @@ public func replyMarkupButtonAction(from action: ButtonAction) -> ReplyMarkupBut
     case let .url(url): return .url(url)
     case let .copyText(payload): return .copyText(payload: payload)
     case let .userProfile(peerId):
-        let peerId = PeerId(peerId)
+        let peerId = EnginePeer.Id(peerId)
         return peerId.namespace == Namespaces.Peer.CloudUser ? .openUserProfile(peerId: peerId) : .disabled
     case .disabled: return .disabled
     case let .unsupported(kind, payload):
         guard kind == unsupportedActionKind, let data = Data(base64Encoded: payload), !data.isEmpty else { return .disabled }
-        return ReplyMarkupButtonAction(decoder: PostboxDecoder(buffer: MemoryBuffer(data: data)))
+        return ReplyMarkupButtonAction(decoder: EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: data)))
     }
 }
 
@@ -58,8 +57,8 @@ func instantPageRowAlignment(from alignment: ButtonRowAlignment) -> InstantPageB
     InstantPageButtonRowAlignment(rawValue: alignment.rawValue) ?? .justify
 }
 
-public func richTextDocument(from message: Message) -> Document {
-    if let rich = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first {
+public func richTextDocument(from message: EngineMessage) -> Document {
+    if let rich = message.richText {
         return richTextDocument(from: rich.instantPage)
     }
     let entities = message.attributes.compactMap { $0 as? TextEntitiesMessageAttribute }.first?.entities ?? []
@@ -333,23 +332,23 @@ private func richTextCoreBlockHasContent(_ block: Block) -> Bool {
     }
 }
 
-public func richTextOutgoing(from page: InstantPage) -> (blocks: [RichTextOutgoingBlock], media: [String: Media]) {
+public func richTextOutgoing(from page: InstantPage) -> (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia]) {
     var out: [RichTextOutgoingBlock] = []
-    var mediaMap: [String: Media] = [:]
-    func register(_ media: Media) -> String {
+    var mediaMap: [String: EngineMedia] = [:]
+    func register(_ media: EngineMedia) -> String {
         let id = "reopen-\(mediaMap.count + 1)"
         mediaMap[id] = media
         return id
     }
-    func emitMedia(_ kind: String, _ block: InstantPageBlock, caption: InstantPageCaption, spoiler: Bool = false) {
-        guard let media = page.attachedMedia(block).first else { return }
+    func emitMedia(_ kind: String, _ media: EngineMedia?, caption: InstantPageCaption, spoiler: Bool = false) {
+        guard let media else { return }
         out.append(.media(kind: kind, mediaID: register(media), caption: runs(from: caption.text), spoiler: spoiler))
     }
     func emitGroup(_ kind: String, items: [InstantPageBlock], caption: InstantPageCaption) {
         let items: [(String, Bool)] = items.compactMap { item in
             switch item {
-            case let .image(_, _, _, _, spoiler), let .video(_, _, _, _, spoiler):
-                return page.attachedMedia(item).first.map { (register($0), spoiler) }
+            case let .image(id, _, _, _, spoiler), let .video(id, _, _, _, spoiler):
+                return page.media[id].map { (register($0), spoiler) }
             default: return nil
             }
         }
@@ -358,11 +357,11 @@ public func richTextOutgoing(from page: InstantPage) -> (blocks: [RichTextOutgoi
     }
     func append(_ block: InstantPageBlock) {
         switch block {
-        case let .image(_, caption, _, _, spoiler): emitMedia("image", block, caption: caption, spoiler: spoiler)
-        case let .video(_, caption, _, _, spoiler): emitMedia("video", block, caption: caption, spoiler: spoiler)
-        case let .audio(_, caption): emitMedia("audio", block, caption: caption)
-        case let .document(_, caption): emitMedia("file", block, caption: caption)
-        case let .map(_, _, _, _, caption): emitMedia("map", block, caption: caption)
+        case let .image(id, caption, _, _, spoiler): emitMedia("image", page.media[id], caption: caption, spoiler: spoiler)
+        case let .video(id, caption, _, _, spoiler): emitMedia("video", page.media[id], caption: caption, spoiler: spoiler)
+        case let .audio(id, caption): emitMedia("audio", page.media[id], caption: caption)
+        case let .document(id, caption): emitMedia("file", page.media[id], caption: caption)
+        case let .map(_, _, _, _, caption): emitMedia("map", page.attachedMedia(block).first.map(EngineMedia.init), caption: caption)
         case let .collage(items, caption): emitGroup("collage", items: items, caption: caption)
         case let .slideshow(items, caption): emitGroup("slideshow", items: items, caption: caption)
         case let .details(title, blocks, expanded):
@@ -375,7 +374,7 @@ public func richTextOutgoing(from page: InstantPage) -> (blocks: [RichTextOutgoi
     return (out, mediaMap)
 }
 
-public func composeRichMessage(from blocks: [RichTextOutgoingBlock], media: [String: Media]) -> ComposedRichMessage {
+public func composeRichMessage(from blocks: [RichTextOutgoingBlock], media: [String: EngineMedia]) -> ComposedRichMessage {
     let normalized = normalizedBlocks(blocks, media: media)
     guard !normalized.isEmpty else { return .empty }
     if documentNeedsRichLayout(normalized) { return .rich(instantPage: buildInstantPage(from: normalized, media: media)) }
@@ -383,7 +382,7 @@ public func composeRichMessage(from blocks: [RichTextOutgoingBlock], media: [Str
     return message.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .empty : .plain(text: message.text, entities: message.entities)
 }
 
-public func richTextInstantPage(from blocks: [RichTextOutgoingBlock], media: [String: Media]) -> InstantPage? {
+public func richTextInstantPage(from blocks: [RichTextOutgoingBlock], media: [String: EngineMedia]) -> InstantPage? {
     let normalized = normalizedBlocks(blocks, media: media)
     return normalized.isEmpty ? nil : buildInstantPage(from: normalized, media: media)
 }
@@ -406,7 +405,7 @@ public func richTextPlainPreview(from page: InstantPage) -> (text: String, entit
     return secretChatRichTextFallback(from: blocks, keepsButtons: true) ?? ("", [])
 }
 
-private func normalizedBlocks(_ blocks: [RichTextOutgoingBlock], media: [String: Media]) -> [RichTextOutgoingBlock] {
+private func normalizedBlocks(_ blocks: [RichTextOutgoingBlock], media: [String: EngineMedia]) -> [RichTextOutgoingBlock] {
     var out: [RichTextOutgoingBlock] = []
     for block in blocks {
         switch block {
@@ -505,13 +504,13 @@ private func pullQuoteAuthorRuns(fromCaption caption: RichText) -> [TextRun] {
     runs(from: caption).map { var r = $0; r.attributes.bold = false; r.attributes.italic = false; return r }
 }
 
-private func buildInstantPage(from blocks: [RichTextOutgoingBlock], media: [String: Media]) -> InstantPage {
-    var pageMedia: [MediaId: Media] = [:]
+private func buildInstantPage(from blocks: [RichTextOutgoingBlock], media: [String: EngineMedia]) -> InstantPage {
+    var pageMedia: [EngineMedia.Id: EngineMedia] = [:]
     let pageBlocks = buildPageBlocks(from: blocks, media: media, pageMedia: &pageMedia)
-    return InstantPage(blocks: pageBlocks, media: pageMedia.mapValues(EngineMedia.init), isComplete: true, rtl: false, url: "", views: nil)
+    return InstantPage(blocks: pageBlocks, media: pageMedia, isComplete: true, rtl: false, url: "", views: nil)
 }
 
-private func buildPageBlocks(from blocks: [RichTextOutgoingBlock], media: [String: Media], pageMedia: inout [MediaId: Media]) -> [InstantPageBlock] {
+private func buildPageBlocks(from blocks: [RichTextOutgoingBlock], media: [String: EngineMedia], pageMedia: inout [EngineMedia.Id: EngineMedia]) -> [InstantPageBlock] {
     var pageBlocks: [InstantPageBlock] = []
     var index = 0
     while index < blocks.count {
@@ -543,7 +542,7 @@ private func buildPageBlocks(from blocks: [RichTextOutgoingBlock], media: [Strin
             }
         case let .mediaGroup(kind, mediaIDs, caption, spoilers):
             let items = mediaIDs.enumerated().compactMap { i, mid in
-                let kind = (media[mid] as? TelegramMediaFile)?.isVideo == true ? "video" : "image"
+                let kind = if case let .file(file)? = media[mid], file.isVideo { "video" } else { "image" }
                 return singleMediaBlock(kind: kind, media: media[mid], caption: instantCaption([]),
                                         spoiler: i < spoilers.count ? spoilers[i] : false, pageMedia: &pageMedia)
             }
@@ -557,19 +556,19 @@ private func buildPageBlocks(from blocks: [RichTextOutgoingBlock], media: [Strin
     return pageBlocks
 }
 
-private func singleMediaBlock(kind: String, media: Media?, caption: InstantPageCaption, spoiler: Bool, pageMedia: inout [MediaId: Media]) -> InstantPageBlock? {
+private func singleMediaBlock(kind: String, media: EngineMedia?, caption: InstantPageCaption, spoiler: Bool, pageMedia: inout [EngineMedia.Id: EngineMedia]) -> InstantPageBlock? {
     guard let media else { return nil }
     if kind == "map" {
-        guard let map = media as? TelegramMediaMap else { return nil }
+        guard case let .geo(map) = media else { return nil }
         return .map(latitude: map.latitude, longitude: map.longitude, zoom: 15, dimensions: PixelDimensions(width: 640, height: 320), caption: caption)
     }
     guard let id = media.id else { return nil }
     let block: InstantPageBlock
-    switch kind {
-    case "image": block = .image(id: id, caption: caption, url: nil, webpageId: nil, spoiler: spoiler)
-    case "video": block = .video(id: id, caption: caption, autoplay: false, loop: false, spoiler: spoiler)
-    case "audio": block = .audio(id: id, caption: caption)
-    case "file" where media is TelegramMediaFile: block = .document(id: id, caption: caption)
+    switch (kind, media) {
+    case ("image", _): block = .image(id: id, caption: caption, url: nil, webpageId: nil, spoiler: spoiler)
+    case ("video", _): block = .video(id: id, caption: caption, autoplay: false, loop: false, spoiler: spoiler)
+    case ("audio", _): block = .audio(id: id, caption: caption)
+    case ("file", .file): block = .document(id: id, caption: caption)
     default: return nil
     }
     pageMedia[id] = media
