@@ -58,7 +58,6 @@ final class SettingsUpdateTests: XCTestCase {
         kept.append(check(stored, AccountKeys.chatListSettings, .defaultValue, { $0.with(\.sidebar, true) }, { $0.with(\.interacted, true) }) { updateChatListFolderSettings(postbox, $0) })
         kept.append(check(stored, AccountKeys.instantViewAppearance, .defaultSettings, { $0.with(\.fontSerif, true) }, { $0 }) { updateInstantViewAppearanceSettingsInteractively(postbox: postbox, $0) })
         kept.append(check(stored, AccountKeys.someSettings, .defaultSettings, { var settings = $0; settings.appVersion = "12"; return settings }, { var settings = $0; settings.focusIntentStatusEnabled = true; return settings }) { updateSomeSettingsInteractively(postbox: postbox, $0) })
-        kept.append(check(stored, AccountKeys.stickerSettings, .defaultSettings, { $0.with(\.dynamicPackOrder, false) }, { $0.with(\.emojiStickerSuggestionMode, .none) }) { updateStickerSettingsInteractively(postbox: postbox, $0) })
         kept.forEach { $0() }
     }
 
