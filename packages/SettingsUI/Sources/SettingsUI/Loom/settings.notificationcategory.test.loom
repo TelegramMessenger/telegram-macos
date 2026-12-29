@@ -16,6 +16,17 @@ test "taps reach the same calls" {
     expectEvent("toggle", count: 0)
 }
 
+test "the account itself is not offered as an exception" {
+    set(me: ["id": "1"], settings: ["ready": true, "loaded": true, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "muteUntil": 0, "mute": "unmuted", "tone": "default", "previews": "default"]], "automatic": []])
+    tap("addException")
+    expectCall("ui.pickPeer", args: ["exceptionPicked", "Add an Exception", ["contacts", "remote", "bots"], ["101", "1"]], count: 1)
+    handle("deleteAll")
+    expectCall("notifications.removeExceptions", args: ["privateChats", ["101"]], count: 1)
+    set(stories: true, category: "stories", settings: [...settings, "category": "stories", "exceptions": []])
+    tap("addException")
+    expectCall("ui.pickPeer", args: ["exceptionPicked", "Add an Exception", ["contacts", "remote"], ["1"]], count: 1)
+}
+
 test "the bar title names the category" {
     set(settings: ["ready": true, "loaded": true, "category": "channels", "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "exceptions": [], "automatic": []])
     handle("change", args: ["settings"])
