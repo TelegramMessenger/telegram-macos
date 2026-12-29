@@ -98,7 +98,7 @@ public final class AnalyticsStickerJourney: AnalyticsRetryFlowJourney {
     }
 
     public func blocked(_ reason: Spec.LastBlocker) {
-        step(when: { stage != nil && stage != .submitting }, .blocked) { $0.set(lastBlocker: reason) }
+        step(when: { stage != nil && stage != .submitting }, .blocked) { flow?.set(lastBlocker: reason) }
     }
 
     public func fail(_ reason: Spec.LastBlocker) {

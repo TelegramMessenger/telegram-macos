@@ -114,7 +114,7 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
     public func blocked(_ reason: Spec.LastBlocker) {
         step(when: { stage == .editing }, .blocked) {
             retryPending = true
-            $0.set(lastBlocker: reason)
+            flow?.set(lastBlocker: reason)
         }
     }
 

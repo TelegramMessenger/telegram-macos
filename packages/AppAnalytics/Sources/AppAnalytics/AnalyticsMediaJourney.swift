@@ -89,7 +89,7 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
     }
 
     public func blocked(_ reason: Spec.LastBlocker) {
-        step(when: { isEditable }, .blocked) { $0.set(lastBlocker: reason) }
+        step(when: { isEditable }, .blocked) { flow?.set(lastBlocker: reason) }
     }
 
     public func retry() {

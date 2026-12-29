@@ -254,7 +254,7 @@ private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, r
     #endif
 }
 
-private func storedThumbnail<Failure>(type: String, quality: Float, failure: Failure? = nil, _ make: @escaping () -> LoomPixelImage?) -> Signal<CachedMediaResourceRepresentationResult, Failure> {
+private func storedThumbnail<Failure>(type: String, quality: Float, failure: Failure? = nil, on pool: ThreadPool = cacheThreadPool, _ make: @escaping () -> LoomPixelImage?) -> Signal<CachedMediaResourceRepresentationResult, Failure> {
     Signal { subscriber in
         if let path = make().flatMap({ writeCachedImageFile($0, type: type, quality: quality) }) {
             subscriber.putNext(.temporaryPath(path))
@@ -263,7 +263,7 @@ private func storedThumbnail<Failure>(type: String, quality: Float, failure: Fai
         }
         subscriber.putCompletion()
         return EmptyDisposable
-    } |> runOn(cacheThreadPool)
+    } |> runOn(pool)
 }
 
 private func fetchCachedAnimatedStickerRepresentation(account: Account, resource: MediaResource, representation: CachedAnimatedStickerRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
@@ -404,45 +404,25 @@ private func fetchCachedBlurredWallpaperRepresentation(resourceData: EngineMedia
 }
 
 private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation: CachedSlotMachineRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    return Signal { subscriber in
+    return storedThumbnail(type: "public.png", quality: 0.4, on: lottieThreadPool) {
         var images: [LoomPixelImage] = []
         for (data, frame) in data {
-            guard let renderer = LottieRemoteHooks.makeRenderer(data) else {
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
+            guard let renderer = LottieRemoteHooks.makeRenderer(data) else { return nil }
             let targetFrame = Int32.max == frame ? max(0, renderer.endFrame() - 1) : frame
-            guard let image = renderLottieFrameImage(renderer: renderer, frame: targetFrame, size: representation.size, scale: 2.0) else {
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
+            guard let image = renderLottieFrameImage(renderer: renderer, frame: targetFrame, size: representation.size, scale: 2.0) else { return nil }
             images.append(image)
         }
-        guard representation.size.width > 0, representation.size.height > 0,
-              let colorImage = drawnImage(images, size: CGSize(width: representation.size.width * 2, height: representation.size.height * 2), scale: 1.0) else {
-            subscriber.putCompletion()
-            return EmptyDisposable
-        }
-        if let path = writeCachedImageFile(colorImage, type: "public.png", quality: 0.4) {
-            subscriber.putNext(.temporaryPath(path))
-        }
-        subscriber.putCompletion()
-        return ActionDisposable {}
-    } |> runOn(lottieThreadPool)
+        guard representation.size.width > 0, representation.size.height > 0 else { return nil }
+        return drawnImage(images, size: CGSize(width: representation.size.width * 2, height: representation.size.height * 2), scale: 1.0)
+    }
 }
 
 private func fetchCachedDiceRepresentation(data: Data, representation: CachedDiceRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    return Signal { subscriber in
-        if !data.isEmpty,
-           let renderer = LottieRemoteHooks.makeRenderer(data),
-           let colorImage = renderLottieFrameImage(renderer: renderer, frame: representation.value == diceIdle ? 0 : max(0, renderer.endFrame() - 1), size: representation.size, scale: 2.0) {
-            if let path = writeCachedImageFile(colorImage, type: "public.png", quality: 0.4) {
-                subscriber.putNext(.temporaryPath(path))
-            }
-        }
-        subscriber.putCompletion()
-        return ActionDisposable {}
-    } |> runOn(lottieThreadPool)
+    return storedThumbnail(type: "public.png", quality: 0.4, on: lottieThreadPool) {
+        guard !data.isEmpty, let renderer = LottieRemoteHooks.makeRenderer(data) else { return nil }
+        let frame = representation.value == diceIdle ? 0 : max(0, renderer.endFrame() - 1)
+        return renderLottieFrameImage(renderer: renderer, frame: frame, size: representation.size, scale: 2.0)
+    }
 }
 
 public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512, height: 512)) -> Signal<String?, NoError> {

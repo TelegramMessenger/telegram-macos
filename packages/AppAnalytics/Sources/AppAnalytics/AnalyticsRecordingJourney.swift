@@ -53,7 +53,7 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     public func started() { transition(from: .attempt, to: .recording, step: .start) }
 
     public func lock() {
-        step(when: { stage == .recording && !locked }, .lock) { _ in locked = true }
+        step(when: { stage == .recording && !locked }, .lock) { locked = true }
     }
 
     public func paused() {
@@ -64,7 +64,7 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     }
 
     public func previewReady() {
-        step(when: { stage == .paused && !reviewed }, .review) { _ in reviewed = true }
+        step(when: { stage == .paused && !reviewed }, .review) { reviewed = true }
     }
 
     public func trimChanged(changed: @autoclosure () -> Bool, committed: Bool) {
@@ -94,7 +94,7 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     public func setOneTime(_ value: Bool) {
         step(when: { (stage == .recording || stage == .paused) && oneTime != value }, value ? .oneTimeOn : .oneTimeOff) {
             oneTime = value
-            $0.set(oneTime: value)
+            flow?.set(oneTime: value)
         }
     }
 
@@ -116,7 +116,7 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     }
 
     public func blocked(_ reason: Spec.LastBlocker) {
-        step(when: { isInteractive }, .blocked) { $0.set(lastBlocker: reason) }
+        step(when: { isInteractive }, .blocked) { flow?.set(lastBlocker: reason) }
     }
 
     public func fail(_ reason: Spec.LastBlocker) {
@@ -259,18 +259,9 @@ public final class AnalyticsRecordingRequest {
     }
 
     public func observingPreparation<Value, Failure>(_ signal: Signal<Value, Failure>) -> Signal<Value, Failure> {
-        return Signal { subscriber in
+        deferred {
             let delivered = Atomic(value: false)
-            let disposable = signal.start(next: { value in
-                _ = delivered.swap(true)
-                subscriber.putNext(value)
-            }, error: { error in
-                subscriber.putError(error)
-            }, completed: {
-                subscriber.putCompletion()
-            })
-            return ActionDisposable {
-                disposable.dispose()
+            return signal |> beforeNext { _ in delivered.swap(true) } |> afterDisposed {
                 if !delivered.with({ $0 }) { self.end() }
             }
         }

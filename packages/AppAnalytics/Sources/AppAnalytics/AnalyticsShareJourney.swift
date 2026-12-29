@@ -50,7 +50,7 @@ public final class AnalyticsShareJourney: AnalyticsRetryFlowJourney {
     public func blocked(_ reason: Spec.LastBlocker) {
         step(when: { stage == .picker }, .blocked) {
             retryPending = true
-            $0.set(lastBlocker: reason)
+            flow?.set(lastBlocker: reason)
         }
     }
 
@@ -62,7 +62,7 @@ public final class AnalyticsShareJourney: AnalyticsRetryFlowJourney {
     }
 
     public func paymentConfirmationOpened() {
-        step(when: { stage == .picker && !confirmationOpen }, .openPaymentConfirmation) { _ in confirmationOpen = true }
+        step(when: { stage == .picker && !confirmationOpen }, .openPaymentConfirmation) { confirmationOpen = true }
     }
 
     public func paymentConfirmationResolved(confirmed: Bool) {
