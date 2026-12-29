@@ -410,7 +410,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
             }
         case .editSticker(let inputEvent, _, let inputOperation, let inputFile):
             let previous = pack.files[inputFile]
-            guard Value.string(inputOperation) != "replace" || previous != nil else { return }
+            guard inputOperation != "replace" || previous != nil else { return }
             let emojis = pack.items.first { $0.file.fileId == previous?.fileId }?.getStringRepresentationsOfIndexKeys() ?? []
             pick(call, inputOperation, emojis) { input in
                 func status(_ value: Value) { call.send(inputEvent, [Value.string(inputOperation), value, Value.string(inputFile)]) }

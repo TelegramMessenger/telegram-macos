@@ -472,13 +472,10 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
 }
 
 extension EntertainmentPanel {
-    struct ShellSettings: Encodable {
-        let floating: Bool
-        let liquidGlass: Bool
-        let blurEnabled: Bool
-        let liteBlur: Bool
+    struct ShellSettings {
+        let floating, liquidGlass, blurEnabled, liteBlur: Bool
 
-        var value: Value { (try? LoomValueEncoder.encode(self)) ?? .null }
+        var value: Value { ["floating": .bool(floating), "liquidGlass": .bool(liquidGlass), "blurEnabled": .bool(blurEnabled), "liteBlur": .bool(liteBlur)] }
     }
 
     static let pagePrefix = "entertainment.page:"

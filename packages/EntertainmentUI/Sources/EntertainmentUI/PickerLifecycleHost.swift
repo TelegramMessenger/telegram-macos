@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomCore
-import LoomUI
 @_exported import PickerLifecycle
 import SwiftSignalKit
 import TelegramCore
@@ -18,7 +17,7 @@ extension StickerViewport {
 extension EntertainmentSectionsLifecycle {
     private static let document = pickerDocument("pager.lifecycle")
 
-    convenience init(controllers: [LoomScreenHost], selected: Int) {
+    convenience init(controllers: [LoomScreenController], selected: Int) {
         self.init(document: Self.document, count: controllers.count, selected: selected) { callback, index, animated in
             switch callback {
             case .willAppear: controllers[index].viewWillAppear(animated)

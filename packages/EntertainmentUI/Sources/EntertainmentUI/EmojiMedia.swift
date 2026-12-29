@@ -8,7 +8,6 @@ import InputDataUI
 import InputView
 import LoomCore
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -207,10 +206,7 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
 
     private func choose(_ call: LoomCall, _ file: TelegramMediaFile, _ gift: StarGift.UniqueGift?, _ timeout: Int32?, _ tile: String) -> String? {
         guard pending == nil else { return nil }
-        var rect: CGRect?
-        if selected != nil, let view = call.origin as? LoomView, let window = view.window, let element = view.element(id: tile + ".media") {
-            rect = context.window.convertFromScreen(window.convertToScreen(view.convert(view.rect(of: element), to: nil)))
-        }
+        let rect = selected != nil ? EmojiesLoomSession.elementRectInWindow(tile + ".media", call: call, target: context.window, requireHostWindow: true) : nil
         let token = UUID().uuidString
         pending = (token, file, gift, timeout, rect)
         return token
