@@ -15,7 +15,7 @@ public func accountBadgeCount(_ account: Account, sharedContext: any SharedAccou
     let manager = sharedContext.accountManager
     return accounts |> mapToSignal { accounts -> Signal<Int32, NoError> in
         guard !accounts.isEmpty else { return .single(0) }
-        let counts = combineLatest(accounts.map { renderedTotalUnreadCount(accountManager: manager, postbox: $0.postbox) })
+        let counts = combineLatest(accounts.map { renderedTotalUnreadCount(accountManager: manager, engine: TelegramEngine(account: $0)) })
         let exclusions = combineLatest(accounts.map { account in
             excludedPeerIds(account: account) |> distinctUntilChanged |> mapToSignal { excludedUnreadCounts(account: account, peerIds: $0) }
         })

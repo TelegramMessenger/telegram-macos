@@ -48,6 +48,52 @@
           "bestQuality": 2
         }
       }
+    },
+    "rtl": {
+      "direction": "rtl",
+      "state": {
+        "scrubber": {
+          "w": 688,
+          "h": 48,
+          "stripY": 4,
+          "stripH": 40,
+          "thumbs": {
+            "count": 0,
+            "width": 688,
+            "generation": 0
+          },
+          "wave": [],
+          "frame": true,
+          "frameX": 166,
+          "frameW": 522,
+          "framePath": "M9 0 H513 C517.971 0 522 4.029 522 9 V31 C522 35.971 517.971 40 513 40 H9 C4.029 40 0 35.971 0 31 V9 C0 4.029 4.029 0 9 0 Z M13 1.5 H509 C510.105 1.5 511 2.395 511 3.5 V36.5 C511 37.605 510.105 38.5 509 38.5 H13 C11.895 38.5 11 37.605 11 36.5 V3.5 C11 2.395 11.895 1.5 13 1.5 Z",
+          "color": "#f8d74a",
+          "curtainLeftW": 177,
+          "curtainRightX": 677,
+          "curtainRightW": 11,
+          "gripLeftX": 4.5,
+          "gripRightX": 515.5,
+          "gripY": 14,
+          "handleLeftX": 160,
+          "handleRightX": 670,
+          "handleW": 24,
+          "playhead": {
+            "x": 177,
+            "y": 0,
+            "h": 48,
+            "hidden": false,
+            "moving": false,
+            "from": 177,
+            "duration": 0,
+            "run": 0,
+            "hold": 0
+          },
+          "collapsed": false,
+          "enabled": true,
+          "canTrim": true,
+          "value": 2.5
+        }
+      }
     }
   }
 }

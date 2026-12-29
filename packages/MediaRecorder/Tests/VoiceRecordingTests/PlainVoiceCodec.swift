@@ -23,8 +23,7 @@ final class PlainVoiceCodec: VoiceCodec {
 
     func samples(_ path: String) -> [Int16]? {
         guard let data = FileManager.default.contents(atPath: path), data.first == UInt8(ascii: "V") else { return nil }
-        let bytes = [UInt8](data.dropFirst())
-        return (0 ..< bytes.count / 2).map { Int16(bitPattern: UInt16(bytes[2 * $0]) | UInt16(bytes[2 * $0 + 1]) << 8) }
+        return pcm16Samples([UInt8](data.dropFirst()))
     }
 }
 
@@ -92,9 +91,11 @@ class VoiceRecordingTestCase: XCTestCase {
     override func setUpWithError() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
-    func recorder(_ name: String, devices: HeadlessCaptureDevices = HeadlessCaptureDevices(), upload: VoiceUpload? = nil) -> VoiceRecorder {
-        VoiceRecorder(path: path(name), queue: .main, codec: codec, devices: devices, upload: upload, reportLevel: { self.levels.append($0) }, reportState: { self.states.append($0) })
+    func recorder(_ name: String, codec: VoiceCodec? = nil, devices: HeadlessCaptureDevices = HeadlessCaptureDevices(), upload: VoiceUpload? = nil) -> VoiceRecorder {
+        VoiceRecorder(path: path(name), queue: .main, codec: codec ?? self.codec, devices: devices, upload: upload, reportLevel: { self.levels.append($0) }, reportState: { self.states.append($0) })
     }
 
+    func ramp(_ count: Int) -> [Int16] { (0 ..< count).map { Int16(truncatingIfNeeded: $0) } }
+    func bytes(_ samples: [Int16]) -> [UInt8] { [UInt8](recorderPCM16Data(samples)) }
     func path(_ name: String) -> String { folder.appendingPathComponent(name).path }
 }

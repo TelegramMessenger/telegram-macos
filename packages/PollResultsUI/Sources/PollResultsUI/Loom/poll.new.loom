@@ -144,9 +144,12 @@ func applyRewrite(draft, replacement) = replacement == nil
         "options": rewriteOptions(draft.options, replacement.options)
     ])
 
-func previewType(media) = media.type == nil || (media.type == "file" && !media.hasFilePreview)
-    ? (media.hasThumbnail ? "thumb" : "icon")
-    : (media.isLocation == true ? "location" : media.type)
+func previewType(media) = media.isSticker == true ? "sticker"
+    : media.isVideo == true ? "video"
+    : media.isLocation == true ? "location"
+    : media.isFile == false ? "other"
+    : media.hasFilePreview == true ? "file"
+    : media.hasThumbnail == true ? "thumb" : "icon"
 
 func previewLabel(type) = l10n([
     "sticker": "VoiceOver.Common.Sticker",

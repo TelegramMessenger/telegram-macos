@@ -106,7 +106,7 @@ public final class VideoRecorderPipeline {
 
     func take(_ reply: @escaping ([VideoMessageMachine.Take]) -> Void) {
         Self.queue.async {
-            guard self.restored == nil, ![.stopping, .finished, .stopped, .failed].contains(self.machine.phase) else { return reply([]) }
+            guard self.restored == nil, ![.stopped, .failed].contains(self.machine.phase) else { return reply([]) }
             self.taken = reply
             self.handle(.pause)
         }
@@ -183,6 +183,7 @@ public final class VideoRecorderPipeline {
         guard !machine.isEnding, let taken else { return }
         self.taken = nil
         taken(machine.completed < VideoMessageMachine.shortest ? [] : machine.result.map { [$0] } ?? machine.segments)
+        guard machine.phase != .finished else { return }
         handle(.cancel)
         machine.files.forEach(removeFile(at:))
     }

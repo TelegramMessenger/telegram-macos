@@ -20,7 +20,6 @@ import TelegramUtils
 public protocol AppAccountContext: AccountContextProtocol, DiceCacheContextProviding, LoomUIContextProviding, SidebarUIEnvironment, FolderSharingUIEnvironment, LoomAppDataAccountProviding {
     var loomStore: LoomStore { get }
     var layout: SplitViewState { get set }
-    var visibleRecentlyPeerUsed: [EnginePeer.Id] { get }
     var bindings: AccountContextBindings { get set }
     var autologinToken: String? { get }
 }

@@ -173,7 +173,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             guard share is ShareDeliveryObject else { select([:], nil); break }
             pendingAction.set((combineLatest(queue: .mainQueue(), paidMessageStars([id]), balance) |> take(1)).start(next: { select($0, $1) }))
         case let .shareSubmit(event, peers, threads, comment, entities, mode, schedule, activation):
-            let ids = Self.peerIds(peers), selects = share is SelectCallbackObject, now = Self.shareTimestamp(Date().timeIntervalSince1970, context.timeDifference)
+            let ids = Self.peerIds(peers), selects = share is ChatSelection, now = Self.shareTimestamp(Date().timeIntervalSince1970, context.timeDifference)
             let state = ChatTextRecords.state(comment, .list(entities))
             var threadIds: [EnginePeer.Id: Int64] = [:]
             for (peer, thread) in threads { if let peer = Int64(peer), let thread = Int64(thread.text) { threadIds[EnginePeer.Id(peer)] = thread } }
@@ -187,7 +187,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     private static func peerIds(_ values: [Value]) -> [EnginePeer.Id] { values.compactMap { Int64($0.text).map(EnginePeer.Id.init) } }
-    private func outgoingMessageCount(comment: ChatTextInputState) -> Int { (share as? ShareDeliveryObject)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + (comment.inputText.isEmpty ? 0 : 1)) }
+    private func outgoingMessageCount(comment: ChatTextInputState) -> Int { (share as? ShareDeliveryObject)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + commentCount(comment)) }
     private var balance: Signal<Int64?, NoError> { LoomAppDataAccountHooks.balance(context.starsContext) |> take(1) |> map { $0?.balance.value } }
 
     func display(_ peer: Peer, rendered: RenderedPeer? = nil, presence: PeerStatusStringResult? = nil, autoDeletion: Int32? = nil) -> (title: String, tokenTitle: String, status: String, statusActive: Bool, isForum: Bool, countsTowardLimit: Bool) {

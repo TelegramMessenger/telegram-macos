@@ -30,6 +30,14 @@ test "editing a duplicate enables Return once and a second submit cannot repeat 
     expectCall("ui.done", args: ["Aurora"], count: 1)
 }
 
+test "Escape leaves a changed name to the modal discard check" {
+    handle("appear")
+    type("text", "Orchard")
+    key("escape")
+    expectCall("navigate.back", count: 0)
+    expectCall("ui.pass", count: 1)
+}
+
 test "overlong input is blocked and an accepted initial value enables the button" {
     scenario("over")
     handle("appear")

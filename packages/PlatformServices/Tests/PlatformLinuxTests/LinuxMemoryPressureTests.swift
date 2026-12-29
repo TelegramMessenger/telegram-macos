@@ -24,22 +24,23 @@ final class LinuxMemoryPressureTests: XCTestCase {
 
     override func setUp() { observe() }
 
-    private func observe(withPortal: Bool = true) {
+    private func observe(withPortal: Bool = true, system: String? = "0.00", onTimer: (() -> Void)? = nil, trigger: @escaping (@escaping () -> Void) -> PlatformObservation? = { _ in nil }) {
         observation = nil
         levels = []
         files = [
             "/proc/self/cgroup": "0::/user.slice/app-telegram.scope\n",
             "/proc/meminfo": "MemTotal:       16000000 kB\nMemFree:          200000 kB\nMemAvailable:    1000000 kB\n",
-            Self.system: stall(some: "0.00", full: "0.00"),
             Self.app: stall(some: "0.00", full: "0.00"),
         ]
+        files[Self.system] = system.map { stall(some: $0, full: "0.00") }
         observation = LinuxMemoryPressure(bus: withPortal ? bus : nil, readFile: { [unowned self] path in
             self.reads.append(path)
             return self.files[path].map { Data($0.utf8) }
         }, clock: { [unowned self] in self.now }, timer: { [unowned self] _, action in
+            onTimer?()
             self.poll = action
             return PlatformBlockObservation { self.poll = nil }
-        }, trigger: { _ in nil }).observe(on: queue) { [unowned self] in self.levels.append($0) }
+        }, trigger: trigger).observe(on: queue) { [unowned self] in self.levels.append($0) }
     }
 
     private func stall(some: String, full: String) -> String {
@@ -87,9 +88,8 @@ final class LinuxMemoryPressureTests: XCTestCase {
     }
 
     func testLocalLimitEventsWithoutStallFiles() {
-        observe(withPortal: false)
+        observe(withPortal: false, system: nil)
         files[Self.app] = nil
-        files[Self.system] = nil
         files["/proc/meminfo"] = "MemTotal: 16000 kB\nMemAvailable: 15000 kB\n"
         let path = "/sys/fs/cgroup/user.slice/app-telegram.scope/memory.events.local"
         let baseline = "high 12\nmax 3\noom 2\noom_kill 1\n"
@@ -103,8 +103,7 @@ final class LinuxMemoryPressureTests: XCTestCase {
     }
 
     func testSharedLimitsAboveTheAppWithoutStallFiles() {
-        observe(withPortal: false)
-        files[Self.system] = nil
+        observe(withPortal: false, system: nil)
         files["/proc/self/cgroup"] = "0::/user.slice/session/chat\n"
         files["/proc/meminfo"] = "MemTotal: 16000 kB\nMemAvailable: 15000 kB\n"
         let parent = "/sys/fs/cgroup/user.slice/session/memory.events.local"
@@ -120,8 +119,7 @@ final class LinuxMemoryPressureTests: XCTestCase {
         let leaf = "35 31 0:34 /user.slice/session/chat /run/chat ro - cgroup2 cgroup2 rw\n"
         let parent = "36 31 0:34 /user.slice /run/groups ro - cgroup2 cgroup2 rw\n"
         for mounts in [leaf + parent, parent + leaf] {
-            observe(withPortal: false)
-            files[Self.system] = nil
+            observe(withPortal: false, system: nil)
             files["/proc/self/cgroup"] = "0::/user.slice/session/chat\n"
             files["/proc/self/mountinfo"] = mounts
             files["/run/chat/memory.events.local"] = "high 0\noom 0\n"
@@ -179,8 +177,7 @@ final class LinuxMemoryPressureTests: XCTestCase {
     }
 
     func testLegacyMemoryControllerWithoutStalls() {
-        observe(withPortal: false)
-        files[Self.system] = nil
+        observe(withPortal: false, system: nil)
         files["/proc/self/cgroup"] = "5:memory:/user.slice/chat:1\n"
         files["/proc/self/mountinfo"] = "42 31 0:37 /user.slice/chat:1 /sys/fs/cgroup/memory ro master:26 - cgroup cgroup rw,memory\n"
         let base = "/sys/fs/cgroup/memory/memory."
@@ -372,27 +369,22 @@ final class LinuxMemoryPressureTests: XCTestCase {
 
     func testATriggerReadsTheFilesAndTheTimerOnlyRunsWhileShort() {
         var fire: (() -> Void)?, ticks = 0
-        var timer: (() -> Void)?
-        files[Self.system] = stall(some: "20.00", full: "0.00")
-        let memory = LinuxMemoryPressure(bus: nil, readFile: { [unowned self] in self.files[$0].map { Data($0.utf8) } }, clock: { [unowned self] in self.now },
-                                         timer: { _, action in ticks += 1; timer = action; return PlatformBlockObservation { timer = nil } },
-                                         trigger: { fire = $0; return PlatformBlockObservation { fire = nil } })
-        var seen: [PlatformMemoryPressureLevel] = []
-        let watch = memory.observe(on: queue) { seen.append($0) }
-        XCTAssertEqual(queue.sync { seen }, [.warning])
-        XCTAssertNotNil(timer)
-        files[Self.system] = stall(some: "0.00", full: "0.00")
-        now += 10
-        timer?()
-        XCTAssertNil(timer)
+        observe(withPortal: false, system: "20.00", onTimer: { ticks += 1 }) {
+            fire = $0
+            return PlatformBlockObservation { fire = nil }
+        }
+        XCTAssertEqual(reported(), [.warning])
+        XCTAssertNotNil(poll)
+        XCTAssertEqual(read(stall(some: "0.00", full: "0.00")), [.warning])
+        XCTAssertNil(poll)
         XCTAssertNotNil(fire)
         files[Self.system] = stall(some: "20.00", full: "20.00")
         fire?()
-        XCTAssertEqual(queue.sync { seen }, [.warning, .critical])
-        XCTAssertNotNil(timer)
-        watch.cancel()
+        XCTAssertEqual(reported(), [.warning, .critical])
+        XCTAssertNotNil(poll)
+        observation?.cancel()
         XCTAssertNil(fire)
-        XCTAssertNil(timer)
+        XCTAssertNil(poll)
         XCTAssertGreaterThan(ticks, 0)
     }
 
@@ -400,12 +392,16 @@ final class LinuxMemoryPressureTests: XCTestCase {
     func testTheStallTriggerFailsQuietlyAndDoesNotLeakDescriptors() throws {
         XCTAssertNil(LinuxPressureTrigger(path: "/nonexistent/memory.pressure", fire: {}))
         XCTAssertNil(LinuxPressureTrigger(path: "/proc/self/status", fire: {}))
-        let before = try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").count
+        let fds = { try Set(FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").compactMap(Int32.init).filter { fcntl($0, F_GETFD) >= 0 }) }
+        let before = try fds()
         guard let trigger = LinuxPressureTrigger(path: "/proc/pressure/memory", fire: {}) else { throw XCTSkip("no PSI here") }
+        let opened = try fds().subtracting(before)
+        XCTAssertGreaterThanOrEqual(opened.count, 3)
+        for fd in opened { XCTAssertEqual(fcntl(fd, F_GETFD) & FD_CLOEXEC, FD_CLOEXEC) }
         trigger.cancel()
         let end = Date().addingTimeInterval(2)
-        while try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").count > before, Date() < end { usleep(10_000) }
-        XCTAssertLessThanOrEqual(try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").count, before)
+        while try fds().count > before.count, Date() < end { usleep(10_000) }
+        XCTAssertLessThanOrEqual(try fds().count, before.count)
     }
     #endif
 }

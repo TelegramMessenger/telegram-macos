@@ -29,14 +29,16 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
     func endInlinePlayer(animated: Bool) { endedAudio += 1 }
 }
 
-class OfflinePageTestCase: XCTestCase {
-    let context = FeatureTestAccountContext()
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-
+class FeaturePageTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         FeatureScreensTestTheme.install()
     }
+}
+
+class OfflinePageTestCase: FeaturePageTestCase {
+    let context = FeatureTestAccountContext()
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     override func tearDown() {
         OfflineAccount.removeAccountDirectory(root)

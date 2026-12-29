@@ -4,6 +4,9 @@ scenario "default" {
     height(700)
     state(width: 400, height: 700)
 }
+scenario "premiumAccount" {
+    library("account.isPremium", true)
+}
 scenario "downloaded" {
     library("media.save", ["value": "downloaded"])
 }
