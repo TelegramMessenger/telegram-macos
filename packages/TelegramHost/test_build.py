@@ -739,6 +739,54 @@ class BuildTests(unittest.TestCase):
         self.shared_windows_build()
         self.check_ready_programs()
 
+    def test_windows_empty_cached_helper_does_not_replace_a_working_copy(self):
+        self.shared_windows_build()
+        self.build_program()
+        installed = self.output / "FilmService.exe"
+        cached = self.ready / "FilmService/FilmService.exe"
+        before = installed.read_bytes()
+        cached.write_bytes(b"")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        self.assertEqual(installed.read_bytes(), before)
+        self.assertEqual(self.build_program(), ["cargo", "FilmService"])
+        self.assertTrue(cached.stat().st_size)
+        self.assertEqual(installed.read_bytes(), cached.read_bytes())
+        self.assertEqual(self.build_program("--only-app"), [])
+
+    def test_windows_empty_installed_helper_is_restored_even_on_a_record_hit(self):
+        self.shared_windows_build()
+        installed = self.output / "FilmService.exe"
+        before = installed.read_bytes()
+        installed.write_bytes(b"")
+        with patch.object(build.unchanged, "program", return_value=str(self.output / "Telegram.exe")):
+            self.assertEqual(self.build_program("--only-app"), ["cargo"])
+            self.assertEqual(installed.read_bytes(), before)
+            self.assertEqual(self.build_program("--only-app"), [])
+
+    def test_windows_empty_build_product_is_neither_reused_nor_published(self):
+        self.shared_windows_build()
+        product = self.root / "shared/bin/FilmService.exe"
+        cached = self.ready / "FilmService/FilmService.exe"
+        installed = self.output / "FilmService.exe"
+        before = installed.read_bytes()
+        self.write("packages/Films/Sources/FilmService/code.swift", "changed")
+        product.write_bytes(b"")
+        run = build.run
+
+        def empty_build(*command, **options):
+            if "--product" in command:
+                self.assertFalse(product.exists())
+                product.touch()
+                return
+            return run(*command, **options)
+
+        with patch.object(build, "run", empty_build), self.assertRaisesRegex(SystemExit, "FilmService.exe"):
+            self.helpers()
+        self.assertEqual(cached.read_bytes(), before)
+        self.assertEqual(installed.read_bytes(), before)
+
     def test_a_helper_without_a_fingerprint_keeps_the_app_from_skipping_the_next_build(self):
         (self.root / "core-xprojects/films/build/x64/stamp").unlink()
         self.build_program()
