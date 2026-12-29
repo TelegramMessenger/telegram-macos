@@ -130,10 +130,9 @@ enum DesktopClipboardFormat {
                 let bytes = [UInt8](data)
                 return telegram_clipboard_latin1(0, bytes, bytes.count).bytes.map { String(decoding: $0, as: UTF8.self) }
             }
-            guard data.count.isMultiple(of: 2) else { return nil }
-            var end = data.endIndex
-            while end > data.startIndex, data[end - 1] == 0, data[end - 2] == 0 { end -= 2 }
-            return String(data: data[..<end], encoding: encoding)
+            let bytes = [UInt8](data)
+            let order: UInt64 = encoding == .utf16LittleEndian ? 1 : (encoding == .utf16BigEndian ? 2 : 0)
+            return telegram_clipboard_utf16(order, bytes, bytes.count).bytes.map { String(decoding: $0, as: UTF8.self) }
         }
         let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
         return String(data: data[..<end], encoding: .utf8)

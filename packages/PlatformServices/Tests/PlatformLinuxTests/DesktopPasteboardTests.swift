@@ -97,6 +97,21 @@ final class DesktopPasteboardTests: XCTestCase {
         }
     }
 
+    func testUTF16ClipboardKeepsInteriorZerosAndRefusesUnpairedSurrogates() {
+        let cases: [(String, Data, String?)] = [
+            ("utf-16le", Data([65, 0, 0, 0, 66, 0, 0, 0]), "A\0B"),
+            ("utf-16be", Data([0, 65, 0, 0, 0, 66, 0, 0]), "A\0B"),
+            ("utf-16", Data([0xFF, 0xFE, 0x3D, 0xD8, 0, 0xDE, 0, 0]), "😀"),
+            ("utf-16le", Data([0, 0xD8]), nil),
+            ("utf-16be", Data([0xDC, 0]), nil),
+        ]
+        for (charset, data, expected) in cases {
+            clipboard.copyElsewhere(["text/plain;charset=\(charset)": data, "text/html;charset=\(charset)": data])
+            XCTAssertEqual(pasteboard.string(forType: .string), expected)
+            XCTAssertEqual(pasteboard.data(forType: .html), expected.map { Data($0.utf8) })
+        }
+    }
+
     func testClipboardPrefersUTF8AndSkipsIncompleteUTF16() {
         clipboard.copyElsewhere(["text/plain;charset=utf-16le": Data([65, 0]), "UTF8_STRING": Data("B".utf8)])
         XCTAssertEqual(pasteboard.string(forType: .string), "B")
