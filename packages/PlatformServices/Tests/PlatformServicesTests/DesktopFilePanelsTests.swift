@@ -15,13 +15,13 @@ final class DesktopFilePanelsTests: XCTestCase {
         }
     }
 
+    private func record(_ prefix: String = "") -> (PlatformPanelResult<String>) -> Void {
+        { [self] result in results.append(prefix + describe(result) { $0 }) }
+    }
+
     func testCancelWhilePresentingSkipsStart() {
         let registry = makeRegistry()
-        _ = registry.present(host: .modal, willPresent: { $0.cancel() }, completion: { [self] (result: PlatformPanelResult<String>) in
-            results.append(describe(result) { $0 })
-        }) { _ in
-            started += 1
-        }
+        _ = registry.present(host: .modal, willPresent: { $0.cancel() }, completion: record()) { _ in started += 1 }
         XCTAssertEqual(results, ["cancelled"])
         XCTAssertEqual(started, 0)
     }
@@ -30,14 +30,10 @@ final class DesktopFilePanelsTests: XCTestCase {
         var registry: DesktopFilePanelRegistry? = makeRegistry()
         let window = FakeCloseableWindow()
         var modalPanel: DesktopFilePanel<String>?
-        _ = registry?.present(host: .sheet(window: window), willPresent: nil, completion: { [self] (result: PlatformPanelResult<String>) in
-            results.append("sheet:" + describe(result) { $0 })
-        }) { panel in
+        _ = registry?.present(host: .sheet(window: window), willPresent: nil, completion: record("sheet:")) { panel in
             panel.setCancelHandler { [self] in cancelled += 1 }
         }
-        _ = registry?.present(host: .modal, willPresent: nil, completion: { [self] (result: PlatformPanelResult<String>) in
-            results.append("modal:" + describe(result) { $0 })
-        }) { panel in
+        _ = registry?.present(host: .modal, willPresent: nil, completion: record("modal:")) { panel in
             modalPanel = panel
             panel.setCancelHandler { [self] in cancelled += 1 }
         }
@@ -55,9 +51,7 @@ final class DesktopFilePanelsTests: XCTestCase {
     func testDeferredCancelHandlerRunsWhenCancelledEarlyAndSkipsAfterCompletion() {
         let registry = makeRegistry()
         var earlyPanel: DesktopFilePanel<String>?
-        let p1 = registry.present(host: .modal, willPresent: nil, completion: { [self] (result: PlatformPanelResult<String>) in
-            results.append(describe(result) { $0 })
-        }) { earlyPanel = $0 }
+        let p1 = registry.present(host: .modal, willPresent: nil, completion: record()) { earlyPanel = $0 }
         p1.cancel()
         p1.cancel()
         earlyPanel?.setCancelHandler { [self] in cancelled += 1 }
@@ -65,9 +59,7 @@ final class DesktopFilePanelsTests: XCTestCase {
         XCTAssertEqual(cancelled, 1)
 
         var donePanel: DesktopFilePanel<String>?
-        _ = registry.present(host: .modal, willPresent: nil, completion: { [self] (result: PlatformPanelResult<String>) in
-            results.append(describe(result) { $0 })
-        }) { panel in
+        _ = registry.present(host: .modal, willPresent: nil, completion: record()) { panel in
             donePanel = panel
             panel.complete(.chosen("sync"))
             panel.setCancelHandler { [self] in cancelled += 1 }
