@@ -142,8 +142,12 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(link, "t.me/+AbCdEf")
         XCTAssertEqual(hash, "AbCdEf")
         assertExternal("https://Example.com/T.me/Alice", "https://Not-T.me/Alice", "Example.com/?to=T.me/Alice", "https://user:T.ME@Example.com:443/path", "https://Alice.T.Me@Example.com:443/path")
-        for value in ["https://Alice.T.Me:443", "https://Alice.T.Me:443/path", "https://user:PASS@Alice.T.Me:443/path"] {
-            assertPeer(value, username: "Alice")
+        assertPeer("https://Alice.T.Me:443", username: "Alice")
+        assertPeer("https://Alice.T.Me:443/42", username: "Alice", post: 42)
+        assertPeer("https://www.T.Me:443/Alice/42", username: "Alice", post: 42)
+        assertPeer("https://somebot.T.Me:443?start=ref", username: "somebot", action: .start(parameter: "ref", behavior: .none))
+        for value in ["https://Alice.T.Me:443/path", "https://user:PASS@Alice.T.Me:443/path"] {
+            assertPeer(value, username: "Alice", action: .makeWebview(appname: "path", command: nil))
         }
         let loweredPortCases = [
             ("https://T.ME:443/alice", "https://t.me:443/alice"),

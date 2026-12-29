@@ -100,27 +100,23 @@ private func isSubdomainUsername(_ name: String) -> Bool {
     name.utf8.count > 1 && !reservedSubdomains.contains(name.lowercased())
 }
 
-private func rewriteTelegramSubdomain(_ url: NSString, normalized: NSString) -> NSString {
-    guard url.range(of: ".t.me").location != NSNotFound, var subdomain = URL(string: normalized as String), subdomain.scheme != "tonsite" else {
-        return normalized
+private func rewriteTelegramSubdomain(_ url: NSString) -> NSString {
+    guard url.range(of: ".t.me").location != NSNotFound, var subdomain = URL(string: url as String), subdomain.scheme != "tonsite" else {
+        return url
     }
+    let string = url as String
+    let start = subdomain.scheme == nil ? string.startIndex : string.range(of: "://")?.upperBound ?? string.startIndex
     if subdomain.scheme == nil, let domain = URL(string: "https://" + subdomain.path) {
         subdomain = domain
     }
-    guard let host = subdomain.host else { return normalized }
+    guard let host = subdomain.host else { return url }
     let parts = host.components(separatedBy: ".")
-    guard parts.count == 3, parts[1] == "t", parts[2] == "me" else { return normalized }
+    guard parts.count == 3, parts[1] == "t", parts[2] == "me" else { return url }
     let isMainSite = parts[0].lowercased() == "www"
-    guard isMainSite || isSubdomainUsername(parts[0]) else { return normalized }
-    var rewritten = isMainSite ? "https://t.me" : "https://t.me/\(parts[0])"
-    for (needle, prefix) in [(host + "/?", "?"), (host + "/", "/"), (host + "?", "?")] {
-        let range = url.range(of: needle)
-        if range.location != NSNotFound {
-            rewritten += prefix + url.substring(with: NSMakeRange(NSMaxRange(range), url.length - NSMaxRange(range)))
-            break
-        }
-    }
-    return rewritten.nsstring
+    guard isMainSite || isSubdomainUsername(parts[0]) else { return url }
+    let rewritten = isMainSite ? "https://t.me" : "https://t.me/\(parts[0])"
+    let suffix = string[start...].drop(while: { $0 != "/" && $0 != "?" && $0 != "#" })
+    return (rewritten + (suffix.hasPrefix("/?") ? suffix.dropFirst() : suffix)) as NSString
 }
 
 private func parseTonSite(_ initialURL: URL?, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
@@ -200,7 +196,7 @@ private func parseTelegramLink(_ link: String, webPath: String? = nil, options: 
 
 public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = InAppLinkParsingOptions()) -> ParsedInAppLink {
     let url = lowercaseTelegramHost(completeTelegramScheme(normalizeURLScheme(url)))
-    let value = rewriteTelegramSubdomain(url, normalized: url)
+    let value = rewriteTelegramSubdomain(url)
     let urlString = value as String
 
     let components = URLComponents(string: urlString.contains("://") ? urlString : "https://" + urlString)
