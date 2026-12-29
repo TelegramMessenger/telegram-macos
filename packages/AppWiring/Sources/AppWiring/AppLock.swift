@@ -89,8 +89,10 @@ public final class AppLock {
         }))
         subscriptions.add((accountManager.accessChallengeData() |> deliverOnMainQueue).start(next: { [weak self] in self?.hasPasscode = $0.data != .none }))
         idleLimit.set(combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager)) |> map { $0.data.isLockable ? $1.timeout : nil })
-        trigger.installIdleTrigger(idleCheck(.single(()) |> delay(10, queue: .concurrentDefaultQueue()) |> restart))
-        trigger.trigger(idleCheck(.single(())))
+        trigger.installIdleTrigger(Self.idleTrigger(timeout: idleLimit.get(), isLocked: changes.get() |> map(\.isPasscodeLocked), ticks: {
+            .single(()) |> delay(10, queue: .concurrentDefaultQueue()) |> restart
+        }))
+        trigger.trigger(idleLimit.get() |> take(1) |> deliverOnMainQueue |> map { $0.map { Int64($0) < Int64(Platform.current.input.idleTime) } ?? false })
     }
 
     private func leave(_ absence: PlatformWorkspaceEvent) {
@@ -110,10 +112,13 @@ public final class AppLock {
         if attempts > 1 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.awaitUnlock(attempts: attempts - 1) } }
     }
 
-    private func idleCheck(_ ticks: Signal<Void, NoError>) -> Signal<Bool, NoError> {
-        ticks |> mapToSignal { [idleLimit] in idleLimit.get() |> take(1) } |> deliverOnMainQueue
-            |> filter { [weak self] _ in self?.state.isPasscodeLocked == false }
-            |> map { $0.map { Int64($0) < Int64(Platform.current.input.idleTime) } ?? false }
+    static func idleTrigger(timeout: Signal<Int32?, NoError>, isLocked: Signal<Bool, NoError>, ticks: @escaping () -> Signal<Void, NoError>,
+                            idleTime: @escaping () -> TimeInterval = { Platform.current.input.idleTime }) -> Signal<Bool, NoError> {
+        combineLatest(queue: .mainQueue(), timeout |> distinctUntilChanged, isLocked |> distinctUntilChanged)
+            |> mapToSignal { timeout, locked -> Signal<Bool, NoError> in
+                guard let timeout, !locked else { return .never() }
+                return ticks() |> deliverOnMainQueue |> map { Int64(timeout) < Int64(idleTime()) }
+            }
     }
 
     func update(_ change: (inout AppLockState) -> Void) {

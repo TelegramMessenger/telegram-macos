@@ -7,7 +7,6 @@ import TelegramCore
 import Foundation
 import LoomAppKit; import PlatformMac
 import AppAnalytics
-import AppWiring
 import Quartz
 import NetworkPrimitives
 import MTProtoRustEngine
@@ -110,6 +109,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private var analyticsForegroundStart: TimeInterval?
     private(set) var appEncryption: AppEncryptionParameters!
     private var memoryPressureMonitor: MemoryPressureMonitor?
+    private var renderingVisibility: RenderingVisibility?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -145,6 +145,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         LaunchTimelineRecorder.shared.observe(window: window)
         #endif
         memoryPressureMonitor = MemoryPressureMonitor()
+        renderingVisibility = RenderingVisibility()
         ImageDecodeClient.synchronousQueue.async {
             migrateWallpapersToEightBitChannels()
         }
@@ -1050,18 +1051,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         Analytics.shared.send(AnalyticsEvents.appForeground())
     }
 
-    func applicationDidHide(_ notification: Notification) {
-        updateRenderingVisibility()
-    }
-
-    func applicationDidUnhide(_ notification: Notification) {
-        updateRenderingVisibility()
-    }
-
-    func applicationDidChangeOcclusionState(_ notification: Notification) {
-        updateRenderingVisibility()
-    }
-
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         updateDisplayColorSpace()
     }
@@ -1073,12 +1062,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         setDisplayColorSpace(windowColorSpace)
         setDisplayColorSpace(screenColorSpace, target: .viewer)
         setIconColorSpace(windowColorSpace)
-    }
-
-    private func updateRenderingVisibility() {
-        let visible = !Platform.current.application.isHidden && Platform.current.application.isVisible
-        LoomScreenFrames.shared.isForeground = visible
-        setLottieRenderingSuspended(!visible)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

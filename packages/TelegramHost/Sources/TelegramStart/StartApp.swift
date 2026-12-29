@@ -46,7 +46,7 @@ final class StartApp {
     private let stamp = AppStamp()
     private let signInDissolve = SignInDissolve()
     private let screenSigner: LoomOverrideSigner
-    private var memory: MemoryPressureMonitor?, presence: AccountPresence?
+    private var memory: MemoryPressureMonitor?, presence: AccountPresence?, renderingVisibility: RenderingVisibility?
     private lazy var spotlights = SpotlightAccounts(isLocked: { [shared] in shared.lock.refusesChanges })
     private lazy var searchRequests = SpotlightRequests(context: { [weak self] in self?.context })
     private var signIn: SignIn?, session: StartContext?
@@ -197,6 +197,7 @@ final class StartApp {
             searchRequests.open($0)
         }
         memory = MemoryPressureMonitor(accounts: { [weak shared] in shared })
+        renderingVisibility = RenderingVisibility()
         accounts.start()
         Queue.concurrentBackgroundQueue().async { [path = folder.url.path, warn] in
             if !recordProfileDataFormat(rootPath: path) { warn("The format of the data in \(path) can't be recorded") }
