@@ -98,7 +98,6 @@ public extension TelegramEngine {
         _ = account.postbox.transaction { [messages] in messages.deleteMessages(transaction: $0, ids: [id]) }.start()
     }
     func enableSensitiveMedia() { _ = updateRemoteContentSettingsConfiguration(postbox: account.postbox, network: account.network, sensitiveContentEnabled: true).start() }
-    func profileMessages(_ ids: [MessageId]) -> Signal<[Message], NoError> { account.postbox.messagesAtIds(ids) }
     func hasSavedMessages() -> Signal<Bool, NoError> {
         storedView(.savedMessagesIndex(peerId: account.peerId), \MessageHistorySavedMessagesIndexView.items, default: []) |> map { !$0.isEmpty }
     }
