@@ -4,7 +4,7 @@ meta width = 340
 meta height = 300
 meta returnKey = "send"
 meta acceptsFocus = false
-meta tokens = ["fieldCaret": "#ebf5ff", "fieldSurface": "clear", "fieldSelection": "#17456b", "fieldText": "white", "fieldLink": "#ebf5ff", "fieldPlaceholder": "white"]
+meta tokens = ["fieldCaret": "#ebf5ff", "fieldSurface": "clear", "fieldSelection": "#17456b", "fieldLink": "#ebf5ff", "fieldPlaceholder": "white"]
 meta analytics = "gifts.purchase_message"
 requires account
 
@@ -48,6 +48,7 @@ state look = nil from app.theme()
 state accentInk = [0, 0, 1, 1] from theme.components(.accent)
 
 let inputInset = 10
+let fieldInset = 5
 
 func paddedHeight(height) = max(height + 12, 36)
 func capsuleHeight(input) = paddedHeight(input.textHeight)
@@ -209,8 +210,10 @@ ZStack(alignment: .topLeading) {
             RichFieldInput(placeholder: l10n("StarGift.AddMessage.InputPlaceholder"), value: draft.messageText ?? "",
                            options: ["entities": draft.messageEntities ?? [], "measurementWidth": "available", "selectOnShake": false],
                            limit: 0, id: "input")
-                .fillWidth().frame(height: draft.input.textHeight, minHeight: 18, maxHeight: 120)
+                .color("white").fillWidth()
+                .frame(height: draft.input.textHeight + fieldInset * 2, minHeight: 18 + fieldInset * 2, maxHeight: 120 + fieldInset * 2)
                 .margin(leading: 14, trailing: draft.input.emojiWidth + 46, top: inputTop(draft.input))
+                .offsetY(-fieldInset)
                 .onChange { emit("edit", newValue.text ?? newValue, newValue.entities ?? []) }
                 .onTap { emit("send") }
             ZStack(alignment: .bottomTrailing) {
