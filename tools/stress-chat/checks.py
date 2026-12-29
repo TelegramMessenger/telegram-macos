@@ -83,6 +83,10 @@ def scroll(d):
     bottom(p)
 
 
+def station_one_label(p, sender):
+    return next((e for e in p.children(sender) if e.id.startswith("senderName-") and e.text == "Station 1"), None)
+
+
 def hosted(d):
     p = d.page
     field = p.need("chat.input.text")
@@ -98,7 +102,7 @@ def hosted(d):
     stickers = [r for r in p.rows if lo.bottom <= r.frame[1] < hi.frame[1]]
     require(any(e.kind == "media" and e.frame[2] >= 80 for r in stickers for e in p.children(r)), "sticker host missing")
     sender = row(p, "Probe 123")
-    name = next((e for e in p.children(sender) if e.id.startswith("senderName-") and e.text == "Station 1"), None)
+    name = station_one_label(p, sender)
     require(name, "sender name missing")
     x, y, w, _ = name.frame
     require(any(e.kind == "media" and 10 <= e.frame[2] <= 28 and abs(e.frame[0] - x - w) < 8
@@ -281,9 +285,14 @@ def forward(d):
     d.press("peer:7770001")
     d.expect(lambda p: p.find(SAVED) and not p.find("peer:7770001"), "forward did not reach Saved Messages", 5)
     d.press(SAVED)
-    p = d.expect(lambda p: p.find("title|title") and p.find("title|title").text == "Saved Messages" and p.messages(LAST),
-                 "forwarded probe missing in destination")
-    row(p, LAST)
+
+    def forwarded(p):
+        title = p.find("title|title")
+        # Only the forwarded probe belongs in Saved Messages. The title can change before the rows.
+        return (title and title.text == "Saved Messages" and p.markers() == [COUNT]
+                and p.messages(LAST) == [p.rows[-1]] and station_one_label(p, p.rows[-1]))
+
+    d.expect(forwarded, f"missing forward of {LAST} from Station 1 in Saved Messages")
 
 
 def deleted(p, targets):
