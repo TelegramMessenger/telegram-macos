@@ -32,7 +32,7 @@ func found(list) {
     let typed = names.typed(query)
     return filter(list, pack => matches(pack, typed))
 }
-func foundPacks() = (trim(query) == "" ? [] : found(packs.saved)) + found(packs.official)
+func foundPacks() = found(packs.saved) + found(packs.official)
 func findTranslationLanguage(code) {
     let exact = find(data.translationLanguages, language => contains(language.codes, code))
     let prefix = first(split(code, "-"))
