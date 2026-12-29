@@ -69,8 +69,19 @@ func cardLabels(f) {
             "picture": picture, "height": 10 + picture + 10 + (f.text != nil ? 10 : 0) + footer + 10]
 }
 
+func sharingLabels(f) = [
+    "buttons": [button("reject", l10n("Chat.Service.Offer.Reject")), button("accept", l10n("Chat.Service.Offer.Accept"))],
+    "buttonWidth": 95, "ink": f.blur ? "white" : "underSelectedColor", "picture": 0, "height": 34
+]
+
 on labels(f) {
-    layout = f.kind == "offer" ? offerLabels(f) : cardLabels(f)
+    layout = f.kind == "offer" ? offerLabels(f) : f.kind == "copyProtection" ? sharingLabels(f) : cardLabels(f)
+}
+
+on answered(disabled, requested) {
+    layout = requested
+        ? disabled ? l10n("ChatService.CopyProtection.SharingWillBeDisabled") : l10n("ChatService.CopyProtection.SharingWillBeEnabled")
+        : disabled ? l10n("ChatService.CopyProtection.SharingDisabledToast") : l10n("ChatService.CopyProtection.SharingEnabledToast")
 }
 
 func proceeds(f) = price(f, floor(f.value * f.commission / 1000))
@@ -122,6 +133,9 @@ on place(f) {
     let textY = picture.y + picture.h + 10
     if f.kind == "offer" {
         layout = usable(f.info) && count(filter(f.buttons, s => !usable(s))) == 0 ? offerPlace(f, picture, textY) : nil
+    } else if f.kind == "copyProtection" {
+        layout = count(filter(f.buttons, s => !usable(s))) == 0
+            ? ["picture": picture, "buttons": map(f.buttons, (s, i) => offerButton(f, s, i, 4))] : nil
     } else if f.kind == "wallpaper" && f.upload != nil {
         layout = usable(f.upload) ? [
             "picture": picture, "text": centered(f.upload, f.width, textY),

@@ -1,5 +1,5 @@
 import HostedRows
-import ChatModeTypes; import TelegramContext; import TelegramCore
+import ChatModeTypes; import InputDataUI; import TelegramContext; import TelegramCore
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
@@ -9,11 +9,11 @@ extension ChatHistoryMediaModeTests {
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
-    private func makeActionItem(_ action: TelegramMediaActionType, incoming: Bool, bubble: Bool = true, from id: Int64 = 2, attributes: [MessageAttribute] = [], in context: MediaModeTestContext) -> ChatCompactActionCardItem? {
+    private func makeActionItem(_ action: TelegramMediaActionType, incoming: Bool, bubble: Bool = true, from id: Int64 = 2, attributes: [MessageAttribute] = [], timestamp: Int32 = 1_800_000_000, in context: MediaModeTestContext) -> ChatCompactActionCardItem? {
         let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name: "Alice")
         let author: Peer = incoming ? peer : user(context.peerId, name: "Me")
         var peers: [PeerId: Peer] = [peer.id: peer]; peers[author.id] = author
-        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: timestamp,
                                       flags: incoming ? [.Incoming] : [], author: author, attributes: attributes, media: [TelegramMediaAction(action: action)],
                                       peers: SimpleDictionary(peers))
         let entry = ChatHistoryEntry.MessageEntry(msg, msg.index, true, bubble ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
@@ -157,6 +157,36 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(try XCTUnwrap(try chain(.accepting)).buttonTitles, [:])
             XCTAssertNil(try chain([], from: 2))
             XCTAssertNil(try chain([.buyer, .accepted], reply: true))
+        }
+    }
+
+    func testASharingRequestIsAnsweredWithItsOwnValueAndMessage() throws {
+        applyMacEnglishStrings()
+        try withContext { context in
+            let (window, ask, now) = (context.playbackWindow, LoomAsk.presentProvider, context.timestamp)
+            defer { (context.playbackWindow, LoomAsk.presentProvider, OfflineRequests.received) = (window, ask, nil) }
+            func request(_ disables: Bool = true, incoming: Bool = true, expired: Bool = false, sent: Int32 = 0) -> ChatCompactActionCardItem? {
+                makeActionItem(.copyProtectionRequest(hasExpired: expired, previousValue: !disables, newValue: disables), incoming: incoming, timestamp: now + sent, in: context)
+            }
+            for closed in [request(incoming: false), request(expired: true), request(sent: -86_500)] { XCTAssertNil(closed) }
+            context.playbackWindow = UITestBootstrap.window()
+            let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
+            _ = context.account.postbox.transaction { $0.updatePeersInternal([peer]) { $1 } }.start()
+            let on = Data([0xB5, 0x75, 0x72, 0x99, 1, 0, 0, 0]), off = Data([0x37, 0x97, 0x79, 0xBC, 1, 0, 0, 0])
+            for (disables, region, answer) in [(true, "accept", on), (true, "reject", off), (false, "accept", off), (false, "reject", on)] {
+                let item = try XCTUnwrap(request(disables)), refused = expectation(description: "\(disables) \(region)")
+                XCTAssertEqual(try XCTUnwrap(item.drawnCard(width: 460)).regions.map(\.name), ["reject", "accept"])
+                XCTAssertEqual(item.buttonTitles, ["reject": "Reject", "accept": "Accept"])
+                XCTAssertEqual(item.pill?.label.value.string, "Alice would like to \(disables ? "disable" : "enable") sharing")
+                LoomAsk.presentProvider = { _, _, _, _, _, _, _, _ in refused.fulfill() }
+                OfflineRequests.received = { sent in
+                    guard String(describing: sent.metadata).contains("toggleNoForwards") else { return }
+                    XCTAssertEqual(sent.payload.suffix(8), answer)
+                    sent.completed(.failure(.init(error: .init(errorCode: 400, errorDescription: "MESSAGE_ID_INVALID"), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+                }
+                XCTAssertTrue(item.perform(region) && !item.perform(region))
+                wait(for: [refused], timeout: 5)
+            }
         }
     }
 

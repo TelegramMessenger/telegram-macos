@@ -1,6 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomCore
+import TelegramContext
 import TelegramCore
 import TelegramUtils
 
@@ -47,5 +48,19 @@ public enum ChatServicePresentation {
             return text("creatorChanged", common.merging(["pending": .bool(change.kind == .pending), "target": .string(names([change.targetPeerId]))]) { $1 })
         default: return nil
         }
+    }
+
+    public static func sharing(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, context: (any AccountContextProtocol)?) -> LoomRecord? {
+        var facts: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount)]
+        if case let .copyProtectionRequest(expired, _, disabled) = action {
+            facts["disabled"] = .bool(disabled)
+            facts["expired"] = .bool(expired)
+            facts["period"] = .int(Int(context?.appConfiguration.getGeneralValue("no_forwards_request_expire_period", orElse: 86400) ?? 86400))
+            facts["timestamp"] = .int(Int(message.timestamp))
+            facts["now"] = .int(Int(context?.timestamp ?? Int32(Date().timeIntervalSince1970)))
+        } else if case let .copyProtectionToggle(_, disabled) = action {
+            facts["disabled"] = .bool(disabled)
+        }
+        return record("copyProtection", facts)
     }
 }
