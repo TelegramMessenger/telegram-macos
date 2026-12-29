@@ -295,7 +295,7 @@ final class StoryRevealModelTests: XCTestCase {
 
     func testSpringsAreCriticallyDampedBoundedAndQuick() {
         for (from, target, velocity) in [(CGFloat(0.3), CGFloat(1), 0.0), (1, 0, 0), (0.6, 1, 8.0), (0.4, 0, -10.0), (0.45, 1, -3.0)] {
-            let spring = StoryRevealSpring(omega: target > from ? StoryRevealSpring.omegaReveal : StoryRevealSpring.omegaCollapse, target: target, from: from, velocity: velocity, start: self.time)
+            let spring = StoryRevealSpring(omega: target > from ? 19.0 : 22.0, target: target, from: from, velocity: velocity, start: self.time)
             var previous = from, settledAt: Double? = nil, t = self.time
             while t < self.time + 1.5 {
                 t += 1.0 / 240.0
