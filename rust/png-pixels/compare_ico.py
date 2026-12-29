@@ -1,8 +1,10 @@
 import argparse
+import filecmp
 import os
 import random
 import struct
 import subprocess
+import sys
 import time
 import zlib
 from pathlib import Path
@@ -339,17 +341,32 @@ def build(folder, icon_rev, png_rev):
     env["RUSTFLAGS"] = (env.get("RUSTFLAGS", "") + " -C overflow-checks=on").strip()
     subprocess.run(
         [
-            "cargo", "build", "--release", "--locked", "--example", "compare",
+            "cargo", "build", "--release", "--locked", "--example", "compare_ico",
             "--manifest-path", CRATE.parent / "Cargo.toml",
-            "-p", "telegram-ico-pixels", "--target-dir", folder / "target",
+            "-p", "telegram-png-pixels", "--target-dir", folder / "target",
         ],
         env=env,
         check=True,
     )
-    return swift, folder / "target/release/examples" / ("compare" + EXE)
+    return swift, folder / "target/release/examples" / ("compare_ico" + EXE)
+
+
+def rss_timer():
+    if sys.platform != "linux":
+        return []
+    timer = ["/usr/bin/time", "-f", "%M"]
+    try:
+        probe = subprocess.run([*timer, sys.executable, "-I", "-S", "-c", "pass"], capture_output=True)
+    except OSError:
+        return []
+    return timer if probe.returncode == 0 and probe.stderr.strip().isdigit() else []
 
 
 def bench(folder, swift, rust):
+    def peak(samples):
+        return f"{max(samples):.2f}" if samples else "n/a"
+
+    timer = rss_timer()
     rng = random.Random(4493)
     workloads = [
         ("16x16 32-bit DIB", pack_ico([(16, 16, 32, make_dib(16, 16, 32, rng))]), 4000),
@@ -376,17 +393,22 @@ def bench(folder, swift, rust):
         case_path = folder / "bench.bin"
         case_path.write_bytes(blob)
         s_times, r_times, s_rss, r_rss = [], [], [], []
-        for _ in range(5):
+        for repeat in range(1, 6):
             for binary, times, rsses, outname in ((swift, s_times, s_rss, "bs.out"), (rust, r_times, r_rss, "br.out")):
+                output = folder / outname
+                output.unlink(missing_ok=True)
                 t0 = time.perf_counter()
-                proc = subprocess.run(["/usr/bin/time", "-f", "%M", str(binary), str(case_path), str(folder / outname)], capture_output=True, text=True, check=True)
+                proc = subprocess.run([*timer, binary, case_path, output], capture_output=True, text=True, check=True)
                 dt = (time.perf_counter() - t0) * 1000.0
                 times.append(dt)
-                rsses.append(int(proc.stderr.strip().splitlines()[-1]) / 1024.0)
-        assert (folder / "bs.out").read_bytes() == (folder / "br.out").read_bytes(), f"mismatch on {label}"
+                if timer:
+                    rsses.append(int(proc.stderr.strip().splitlines()[-1]) / 1024.0)
+            filecmp.clear_cache()
+            if not filecmp.cmp(folder / "bs.out", folder / "br.out", shallow=False):
+                raise SystemExit(f"mismatch on {label}, repeat {repeat}")
         s_med = sorted(s_times)[2]
         r_med = sorted(r_times)[2]
-        print(f"| {label} | {reps} | {s_med:.2f} | {r_med:.2f} | {s_med / r_med:.2f}x | {max(s_rss):.2f} | {max(r_rss):.2f} |")
+        print(f"| {label} | {reps} | {s_med:.2f} | {r_med:.2f} | {s_med / r_med:.2f}x | {peak(s_rss)} | {peak(r_rss)} |")
 
 
 def main():

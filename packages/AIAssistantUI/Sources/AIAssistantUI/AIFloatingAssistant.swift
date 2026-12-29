@@ -166,7 +166,13 @@ public final class AIFloatingAssistant {
         return true
     }
 
-    public static func messageShortcuts(context: any AccountContextProtocol, peer: Peer, quote: AIAssistantRecord.Quote) -> [ChatCustomActionChip] {
+    static func messageShortcuts(context: any AccountContextProtocol, message: Message) -> [ChatCustomActionChip]? {
+        guard AIAssistantService.shared.currentConnection.isOnline, let peer = message.peers[message.id.peerId], !AIAssistantProtectedChat.isProtected(message.id.peerId) else { return nil }
+        var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !message.media.isEmpty {
+            text = text.isEmpty ? "[media]" : "\(text) [with media]"
+        }
+        let quote = AIAssistantRecord.Quote(peer: message.id.peerId.toInt64(), namespace: message.id.namespace, id: message.id.id, chat: peer.displayTitle, author: message.author?.displayTitle ?? peer.displayTitle, text: text)
         let shortcuts = AIAssistantChats.shared(context: context).shortcuts
         let scope = AIShortcutStore.scope(peer: peer.id.toInt64(), conversation: 0)
         let chips = shortcuts.store.chips(in: scope, hasChat: true).filter { $0.kind == .pinned }.prefix(AIAssistantShortcuts.messageChipLimit).map { chip in

@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import LoomUI; import FoundationUtils; import Colors
@@ -41,7 +40,7 @@ final class MediaDecodeIdentityTests: XCTestCase {
     }
 
     func testDifferentResourcesRepresentationsAndSizesNeverCollide() {
-        let resources: [MediaResource] = [
+        let resources: [EngineRawMediaResource] = [
             CloudDocumentMediaResource(datacenterId: 2, fileId: 42, accessHash: 1, size: 1024, fileReference: nil, fileName: nil),
             CloudDocumentMediaResource(datacenterId: 2, fileId: 43, accessHash: 1, size: 1024, fileReference: nil, fileName: nil),
             CloudDocumentSizeMediaResource(datacenterId: 2, documentId: 42, accessHash: 1, sizeSpec: "m", fileReference: nil),
@@ -51,7 +50,7 @@ final class MediaDecodeIdentityTests: XCTestCase {
             CloudPeerPhotoSizeMediaResource(datacenterId: 2, photoId: 42, sizeSpec: .small, volumeId: nil, localId: nil),
             CloudStickerPackThumbnailMediaResource(datacenterId: 2, thumbVersion: 42, volumeId: nil, localId: nil)
         ]
-        let representations: [CachedMediaResourceRepresentation?] = [nil, CachedStickerAJpegRepresentation(size: nil), CachedStickerAJpegRepresentation(size: CGSize(width: 120, height: 120))]
+        let representations: [EngineRawCachedMediaResourceRepresentation?] = [nil, CachedStickerAJpegRepresentation(size: nil), CachedStickerAJpegRepresentation(size: CGSize(width: 120, height: 120))]
         var seen = Set<String>()
         for resource in resources {
             for representation in representations {
@@ -66,10 +65,10 @@ final class MediaDecodeIdentityTests: XCTestCase {
     }
 
     func testAPictureShowsItsThumbnailUntilTheFullSizeIsThere() throws {
-        let path = NSTemporaryDirectory() + UUID().uuidString, resource = LocalFileMediaResource(fileId: 1), fullSize = ValuePromise<MediaResourceData>(ignoreRepeated: false)
+        let path = NSTemporaryDirectory() + UUID().uuidString, resource = LocalFileMediaResource(fileId: 1), fullSize = ValuePromise<EngineRawMediaResourceData>(ignoreRepeated: false)
         try data.write(to: URL(fileURLWithPath: path))
         defer { try? FileManager.default.removeItem(atPath: path) }
-        let waiting = MediaResourceData(path: path, offset: 0, size: 0, complete: false), done = MediaResourceData(path: path, offset: 0, size: 1024, complete: true)
+        let waiting = EngineRawMediaResourceData(path: path, offset: 0, size: 0, complete: false), done = EngineRawMediaResourceData(path: path, offset: 0, size: 1024, complete: true)
         var shown: [[Data?]] = [], fetches = 0
         func show() -> Disposable {
             pictureData(fullSize.get(), of: resource, as: nil, fetching: Signal<Void, NoError> { _ in fetches += 1; return EmptyDisposable }, thumbnail: .single((Data([1]), nil)))
@@ -102,7 +101,7 @@ final class MediaDecodeIdentityTests: XCTestCase {
     func testRepresentationDimensionsTruncateOnlyInTheCacheKey() {
         let fraction = CGSize(width: 12.5, height: 9.75)
         let whole = CGSize(width: 12, height: 9)
-        let cases: [(String, (CGSize) -> CachedMediaResourceRepresentation)] = [
+        let cases: [(String, (CGSize) -> EngineRawCachedMediaResourceRepresentation)] = [
             ("sticker-v3-png-12x9", { CachedStickerAJpegRepresentation(size: $0) }),
             ("scaled-image-12x9", CachedScaledImageRepresentation.init),
             ("scaled-frame-12x9", CachedScaledVideoFirstFrameRepresentation.init),

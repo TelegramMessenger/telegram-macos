@@ -35,7 +35,7 @@ extension ChatLoomHistoryList {
     }
 
     func drawnDust(for item: HostedRowItem, _ apply: (CGRect, LoomPixelImage) -> Bool) {
-        guard let root = loomView, let target = drawnTarget(for: item), let row = realizedRowElement(key: target.key) else { return }
+        guard let root = loomView, let target = drawnTarget(for: item), let row = realizedRowElement(key: target.key, forMotion: true) else { return }
         let backing = LoomElementBacking(row, in: root, withHosted: true)
         guard let shown = backing.displayed(in: drawnContentFrame(target).frame), apply(root.convert(shown.frame, to: nil), shown.image) else { return }
         backing.hide()

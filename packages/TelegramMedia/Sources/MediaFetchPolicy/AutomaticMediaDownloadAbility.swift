@@ -1,14 +1,13 @@
 import TelegramMediaImages
 import Foundation
 import TelegramCore
-import Postbox
 import TelegramTheme
 import InAppSettings
 import PlatformServices
 
 public extension AutomaticMediaDownloadSettings {
     
-    func isDownloable(_ message: Message, index: Int? = nil) -> Bool {
+    func isDownloable(_ message: EngineRawMessage, index: Int? = nil) -> Bool {
         
         if !automaticDownload {
             return false
@@ -18,7 +17,7 @@ public extension AutomaticMediaDownloadSettings {
         }
         
         
-        func ability(_ category: AutomaticMediaDownloadCategoryPeers, _ peer: Peer) -> Bool {
+        func ability(_ category: AutomaticMediaDownloadCategoryPeers, _ peer: EngineRawPeer) -> Bool {
             if peer.isGroup || peer.isSupergroup {
                 return category.groupChats
             } else if peer.isChannel {
@@ -28,7 +27,7 @@ public extension AutomaticMediaDownloadSettings {
             }
         }
         
-        func checkFile(_ media: TelegramMediaFile, _ peer: Peer, _ categories: AutomaticMediaDownloadCategories) -> Bool {
+        func checkFile(_ media: TelegramMediaFile, _ peer: EngineRawPeer, _ categories: AutomaticMediaDownloadCategories) -> Bool {
             if media.fileId.namespace == Namespaces.Media.LocalFile { return false }
             let size = Int64(media.size ?? 0)
             

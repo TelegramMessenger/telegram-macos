@@ -14,6 +14,7 @@ import boosts
 import navigate
 import text
 import ui
+import counts from "telegram:counts"
 import "telegram:boosts"
 
 state status = ["level": 0, "count": 0, "floor": 0, "next": nil, "boosted": false, "slots": []]
@@ -65,7 +66,7 @@ func titleForStatus() =
     l10n(group() ? "ChannelBoost.HelpUpgradeGroup" : "ChannelBoost.HelpUpgradeChannel")
 
 func remaining() = max(0, status.next - status.count)
-func more() = l10n("ChannelBoost.MoreBoosts_other", remaining())
+func more() = counts.grouped(l10n("ChannelBoost.MoreBoosts_other", remaining()), remaining())
 func reached() = l10n(group() ? "ChannelBoost.BoostedChannelReachedLevel.Group" : "ChannelBoost.BoostedChannelReachedLevel.Channel", str(status.level))
 func featureText() = [
     "nameColor": "ChannelBoost.EnableColorsText",
@@ -165,7 +166,7 @@ on accept() {
 }
 
 component BoostMeter(width, fraction) {
-    let count = str(status.count)
+    let count = formatNumber(status.count)
     let level = l10n("ChannelBoost.Level", str(status.level))
     let fillWidth = width * fraction
     BoostLevelBar(width: width, fraction: fraction, count: count, badgeWidth: counterBadgeWidth(count), level: level,

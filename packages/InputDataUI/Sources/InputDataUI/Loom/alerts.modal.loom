@@ -78,7 +78,11 @@ func alertLayoutWidth(content) = text.size(content, ["size": 13])[0] + 10
 func alertButtonWidth(title) = text.size(title, ["size": 13, "weight": "medium"])[0] + 10
 func alertOptionWidth(option) = alertLayoutWidth(markdownSpans(option.text, "text", ["weight": "bold"], "ext:"))
 
-func alertModalWidth(d) = alertMeasuredWidth(d, alertWidth, alertOptionsWidth)
+func alertDrawsCancel(d, shows) = shows == 0 && d.confirm.isThird == true && d.stacksButtons != true
+func alertButtonsWidth(titles) = reduce(titles, 42, (sum, title) => sum + ceil(text.size(title, ["size": 14, "weight": "semibold"])[0]) + 30)
+
+func alertModalWidth(d) = max(alertMeasuredWidth(d, alertWidth, alertOptionsWidth),
+    alertDrawsCancel(d, appNameShown) ? alertButtonsWidth([d.confirm.text, l10n("Modal.Cancel"), d.ok ?? ""]) : 0)
 
 func alertMeasuredWidth(d, minimum, optionsCap) {
     let ok = alertButtonWidth(d.ok ?? "") + 40

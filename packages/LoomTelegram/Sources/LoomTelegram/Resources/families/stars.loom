@@ -1494,7 +1494,7 @@ component AffiliateLinkHero(participants) {
         if participants > 0 {
             HStack(spacing: 4) {
                 Icon(name: "theme:Icon_Affiliate_PersonSmall:accentText")
-                Label(text: str(participants), role: .headline, tone: .onAccent).padding(top: 1, bottom: 1)
+                Label(text: formatNumber(participants), role: .headline, tone: .onAccent).padding(top: 1, bottom: 1)
             }.padding(h: 6).frame(height: 20).pixelCenter("round").background(.green)
                 .cornerRadius(10, curve: "continuous").border(.card, 2).offsetY(70).id("participants")
         }

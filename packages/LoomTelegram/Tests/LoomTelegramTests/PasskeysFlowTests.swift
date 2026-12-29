@@ -24,7 +24,7 @@ final class PasskeysFlowTests: XCTestCase {
         .record(["id": .string(id), "name": .string(name), "date": .string("Oct 27, 2024 at 3:00 PM"), "emojiId": emojiId.map(Value.int) ?? .null])
     }
 
-    private func screen(_ calls: Calls, items: [Value] = []) throws -> LoomRuntime {
+    private func screen(_ calls: Calls, items: [Value] = []) throws -> LoomRustSession {
         let file = featureLoomFile("SettingsUI/Sources/SettingsUI/Loom/settings.privacy.passkeys.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("passkeys.initial") { _, _, update in
@@ -56,13 +56,13 @@ final class PasskeysFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["button"], .string("Passkeys.CreatePasskey"))
         XCTAssertEqual(document.meta["buttonEnabled"], .string("createEnabled"))
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
     }
 
-    private func elements(_ runtime: LoomRuntime, matching match: (Element) -> Bool) -> [Element] {
+    private func elements(_ runtime: LoomRustSession, matching match: (Element) -> Bool) -> [Element] {
         _ = runtime.flush()
         runtime.realizeFixtureRows()
         var found: [Element] = []
@@ -74,18 +74,18 @@ final class PasskeysFlowTests: XCTestCase {
         return found
     }
 
-    private func openDeleteMenu(_ runtime: LoomRuntime, id: String) throws {
+    private func openDeleteMenu(_ runtime: LoomRustSession, id: String) throws {
         let row = try XCTUnwrap(elements(runtime) { $0.style.id == id }.first)
         XCTAssertNil(row.style.onTap)
         runtime.perform(action: try XCTUnwrap(row.style.onMenu), on: row)
     }
 
-    private func primary(_ runtime: LoomRuntime) {
+    private func primary(_ runtime: LoomRustSession) {
         XCTAssertTrue(runtime.handle("primary"))
         _ = runtime.flush()
     }
 
-    private func settle(_ runtime: LoomRuntime, _ deliver: () -> Void) {
+    private func settle(_ runtime: LoomRustSession, _ deliver: () -> Void) {
         let delivered = XCTestExpectation(description: "Delete settled")
         deliver()
         DispatchQueue.main.async { delivered.fulfill() }
@@ -93,7 +93,7 @@ final class PasskeysFlowTests: XCTestCase {
         _ = runtime.flush()
     }
 
-    private func pendingRow(_ runtime: LoomRuntime, id: String) -> Bool {
+    private func pendingRow(_ runtime: LoomRustSession, id: String) -> Bool {
         guard let row = elements(runtime, matching: { $0.style.id == id }).first else { return false }
         var spinner = false
         func visit(_ element: Element) {
@@ -180,7 +180,7 @@ final class PasskeysFlowTests: XCTestCase {
         XCTAssertEqual(calls.confirmations, [[.string("deleteConfirmed"), .string("Passkeys.DeleteTitle"), .string("Passkeys.DeleteConfirmation"), .string("Passkeys.Delete"), .bool(true), .string("Modal.Cancel")]])
         XCTAssertTrue(calls.deletions.isEmpty)
 
-        let outcomes: [(LoomRuntime) -> Void] = [
+        let outcomes: [(LoomRustSession) -> Void] = [
             { runtime in self.settle(runtime) { calls.deleteReply?(.bool(false)) } },
             { runtime in self.settle(runtime) { calls.deleteFailure?(.string("network")) } },
             { runtime in self.settle(runtime) { calls.deleteFailure?(.string("cancelled")) } },

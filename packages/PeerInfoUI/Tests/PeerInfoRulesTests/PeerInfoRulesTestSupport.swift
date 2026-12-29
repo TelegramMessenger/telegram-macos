@@ -16,12 +16,12 @@ enum ProfileDocument {
         try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")
     }
 
-    static func runtime(_ name: String, state: [String: Value] = [:]) throws -> LoomRuntime {
+    static func runtime(_ name: String, state: [String: Value] = [:]) throws -> LoomRustSession {
         let libraries = LoomTelegramLibraries.registry()
         let document = try LoomCompiler.compile(source(name), prelude: LoomPrelude.telegram, libraries: libraries, modules: { path, _ in
             LoomModuleSource(id: path, text: try source(String(path.dropFirst(2))))
         })
-        return LoomRuntime(document: document, initialState: state, libraries: libraries, trust: .app)
+        return LoomRustSession(document: document, initialState: state, libraries: libraries, trust: .app)
     }
 
     static func navigation() throws -> PeerMediaNavigation<Tab> {

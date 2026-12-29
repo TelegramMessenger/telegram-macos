@@ -53,7 +53,7 @@ extension ChatLoomHistoryServiceItem {
             LoomAppUI.toast(L.chat.serviceItemWalletUnavailable, for: context.window)
             return
         }
-        hooks.showWalletTransaction(context, wallet, data, message.timestamp, decryptComment, .region(morphRegion))
+        wallet.showTransaction(context: context, data: data, timestamp: message.timestamp, decrypt: decryptComment, source: .region(morphRegion))
     }
 }
 

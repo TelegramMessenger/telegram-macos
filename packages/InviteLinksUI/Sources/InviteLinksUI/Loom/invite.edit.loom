@@ -21,6 +21,7 @@ import time
 import ui
 import amounts from "telegram:amounts"
 import timer from "telegram:timer"
+import "telegram:refusals"
 
 state peerId = ""
 state invite = nil
@@ -48,6 +49,7 @@ state button = ["title": "EditInvitation.OK.Create"]
 state canSave = false
 state chat = nil from peers.peer(peerId)
 state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
+state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
 state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
 
@@ -80,7 +82,7 @@ func countSteps() = sort(unique([1, 10, 50, 100, never(), tempCount ?? uses, use
 func periodTitle(v) = v == never() ? "∞" : v == "custom" ? l10n("NewPoll.Custom") : timer.periodTitle(v)
 func countTitle(v) = v == never() ? "∞" : formatCompactNumber(v)
 func countText(v) = v == never() ? l10n("EditInvitation.Unlimited") : format.number(v)
-func usdText(amount) = l10n("Premium.Period.Price", "~$" + amounts.dollars(amount * 0.013))
+func usdText(amount) = l10n("Premium.Period.Price", "~$" + amounts.starsInDollars(amount, withdrawRate))
 func expiryText() = formatDate(expiresAt(), "dateTime", appLocale.language) ?? ""
 func buttonState() = ["title": isEditing ? "EditInvitation.OK.Save" : "EditInvitation.OK.Create", "loading": saving]
 
@@ -195,6 +197,15 @@ on link(url) { navigate.link(url) }
 
 on submit(id) { emit("primary") }
 
+on editSaveDeadline() {
+    if !saving { return }
+    try { await time.sleep(saveReplyTimeout) } catch _ { return }
+    time.cancelAwaits()
+    saving = false
+    button = buttonState()
+    if visible { ui.info(l10n("UnknownError")) }
+}
+
 on primary() {
     if visible && chat != nil && !saved && !saving {
         if feeOn && !isEditing && feeAmount() <= 0 {
@@ -211,12 +222,16 @@ on primary() {
                 let spec = isEditing ? edits(appr, cnt) : creation(appr, cnt)
                 var result = nil
                 if !isEditing { result = await peers.createInviteLink(peerId, spec) }
-                else if hasEdits(spec) { result = await peers.editInviteLink(peerId, invite.url, spec) }
+                else if hasEdits(spec) {
+                    emit("editSaveDeadline")
+                    result = await peers.editInviteLink(peerId, invite.url, spec)
+                }
                 saved = true
                 if visible { ui.done(result) }
             } catch err {
                 if visible && err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
+            if isEditing { time.cancelAwaits() }
             saving = false
             button = buttonState()
         }

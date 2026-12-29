@@ -92,3 +92,9 @@ test "a new name or permission counts as unsaved, also while it is being saved" 
     set(saving: true)
     expect(hasDraft())
 }
+
+test "pending requests and removed users have a thousands separator" {
+    set(communityId: "9", data: ["community": ["id": "9", "title": "Community"], "cached": ["links": [], "adminsCount": 3, "pendingRequests": 1234, "kickedCount": 5678]])
+    expect(contains(element("pending").text, formatNumber(1234)) && contains(element("removed").text, formatNumber(5678)))
+    expect(count(formatNumber(1234)) > 4)
+}

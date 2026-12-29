@@ -4,6 +4,7 @@ import "./peer.info.pill.content.loom"
 import "./peer.info.identity.loom"
 import "./peer.info.header-palette.loom"
 import "./peer.info.header-geometry.loom"
+import casing from "telegram:casing"
 
 func headerActionId(button, index) = "\(index):\(button.animation)"
 func headerActionShape(id) = "peerHeader:action:" + id + ":shape"
@@ -17,7 +18,7 @@ func headerActionCaption(d, title, button, tile) = tile || title == "" ? [button
 func headerActionButton(d, button, index) {
     let tile = d.tileFill != nil
     let circle = 54
-    let title = tile ? button.label : lower(button.label)
+    let title = tile ? button.label : casing.small(button.label, d.language)
     let caption = headerActionCaption(d, title, button, tile)
     let icon = imageSize(button.icon) ?? [0, 0]
     return [...button,
@@ -295,7 +296,7 @@ component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, bu
                         let x = d.leading ?? (floor(((row.width - row.blockWidth) / 2) * row.scale) / row.scale
                                 + round((row.blockWidth - width) / 2))
                         let top = row.top + (row.profile ? row.actionsY : row.bodyHeight - d.h - row.topicBottom)
-                        HeaderActions(d: [...d, "menuMotion": menuMotion], width: width, visible: overlays, busy: busy, pending: pending).margin(leading: x, top: top)
+                        HeaderActions(d: [...d, "menuMotion": menuMotion, "language": row.language], width: width, visible: overlays, busy: busy, pending: pending).margin(leading: x, top: top)
                     }
                     if avatar != nil && avatar.live != nil && avatar.expanded != true {
                         HeaderLiveBadge(d: avatar, backing: row.scale)

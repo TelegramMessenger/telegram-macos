@@ -32,9 +32,7 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         Platform.current.notifications.setCategories([PlatformNotificationCategory(identifier: "reply", reply: reply)])
     }
 
-    public func deliver(_ notification: PlatformNotificationRequest) {
-        whenAuthorized { [weak self] in self?.post(notification) }
-    }
+    public func deliver(_ notification: PlatformNotificationRequest) { whenAuthorized { [weak self] in self?.post(notification) } }
 
     public func whenAuthorized(_ deliver: @escaping () -> Void) {
         Platform.current.notifications.authorizationStatus { [weak self, locks = DeliveredNotifications.locks] status in
@@ -48,16 +46,19 @@ public final class AppNotifications: PlatformNotificationsDelegate {
     }
 
     public func post(_ notification: PlatformNotificationRequest) {
-        DeliveredNotifications.posted.putNext(notification.userInfo)
         let notifications = Platform.current.notifications
+        func send(_ request: PlatformNotificationRequest) {
+            DeliveredNotifications.posted.putNext((request.identifier, request.userInfo, false))
+            notifications.post(request, completion: nil)
+        }
         guard let sound = notification.soundName, sound != PlatformNotificationRequest.defaultSoundName, notifications.isSupported else {
-            return notifications.post(notification, completion: nil)
+            return send(notification)
         }
         notifications.soundsEnabled { [host, locks = DeliveredNotifications.locks] enabled in
             guard locks == DeliveredNotifications.locks else { return }
             var notification = notification
             notification.soundName = enabled ? host.sound(sound) : nil
-            notifications.post(notification, completion: nil)
+            send(notification)
         }
     }
 

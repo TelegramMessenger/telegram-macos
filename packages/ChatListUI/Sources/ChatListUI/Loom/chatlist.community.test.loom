@@ -479,3 +479,10 @@ test "the arrows walk from the found chats to the messages and return opens the 
     key("return")
     expectCall("navigate.communityChat", args: ["107", 11, 0, nil], count: 1)
 }
+
+test "pending requests in the list of a community have a thousands separator" {
+    set(data: ["title": "Community", "ready": true, "selected": nil, "frozen": false, "compact": false, "isCreator": true, "hasAdminRights": false, "bansLinkManagement": true,
+        "linkedCount": 0, "linkedLimit": 100, "pending": 1234, "collapsed": true, "folders": ["hasFilters": false, "sidebar": false], "items": []])
+    handle("change", args: ["data"])
+    expect(contains(element("pending").text, formatNumber(1234)) && count(formatNumber(1234)) > 4)
+}

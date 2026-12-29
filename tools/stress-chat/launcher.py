@@ -70,8 +70,6 @@ def opened(root, peer):
 
 def process_command(pid):
     if os.name == "nt":
-        # A failed CIM query or an unreadable command line is not evidence that
-        # the process has exited. Keep the session state so stop can be retried.
         script = ("$ErrorActionPreference = 'Stop'; "
                   f"$process = Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}'; "
                   "if ($null -ne $process) { "
@@ -82,7 +80,6 @@ def process_command(pid):
         cmd = ["ps", "-ww", "-p", str(pid), "-o", "command="]
     result = subprocess.run(cmd, text=True, errors="replace", capture_output=True, timeout=15)
     if result.returncode:
-        # ps exits 1 with no selected processes (on both Linux and macOS).
         if os.name != "nt" and result.returncode == 1 and not (result.stdout.strip() or result.stderr.strip()):
             return ""
         detail = result.stderr.strip() or f"exit status {result.returncode}"
@@ -333,7 +330,12 @@ def _new_profile():
 
 
 def launch(args, rate, rows=None):
-    return _launch(args, rate, _new_profile(), rows)
+    profile = _new_profile()
+    try:
+        return _launch(args, rate, profile, rows)
+    except BaseException:
+        stop(profile)
+        raise
 
 
 @contextmanager

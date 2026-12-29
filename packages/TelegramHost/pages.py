@@ -213,7 +213,6 @@ def clean(line):
     line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
     line = re.sub(r"^\d{4}-\d\d-\d\d[ T][\d:.+Z-]+\s*", "", line)
     line = re.sub(r"^\S+\[\d+(?::[0-9a-fx]+)?\]:?\s*", "", line)
-    # Strip a known checkout prefix before cleaning path words; it may contain spaces.
     root = str(ROOT)
     if " " in root:
         for prefix in (root, ROOT.as_posix()):
@@ -428,7 +427,7 @@ def reason(page, header, source, code, needed=None):
         absent = [name for name in header.get("requires", []) if name != "account" and name not in sample["state"]]
         missing = absent or (needed() if needed else code.natives(header, source))
         return "no: needs " + names(missing) + " from its caller" if missing else "no: its library refuses the sample account"
-    return "yes"
+    return "yes" if "kinds" in page else "incomplete: missing page-shown"
 
 
 def shows(page):
@@ -538,7 +537,8 @@ def table(pages, sources, runs, facts, code):
     summaries = counts.items() if separate else [(" and ".join(runs), next(iter(counts.values())))]
     head = []
     for theme, count in summaries:
-        head += [f"{len(pages)} pages, by {theme}: {count['yes']} opened, {count['no']} not opened, {count['crashes']} crashed, {count['hangs']} hung. "
+        incomplete = f", {count['incomplete']} incomplete" if count['incomplete'] else ""
+        head += [f"{len(pages)} pages, by {theme}: {count['yes']} opened, {count['no']} not opened, {count['crashes']} crashed, {count['hangs']} hung{incomplete}. "
                  f"Of the opened ones {count['missing']} call functions that are not available, {count['empty']} are empty although they ask for data, and {count['part']} are parts that show nothing without their caller.", ""]
     head += ["| Library that is not in the program | Its pages |", "|---|---|"]
     head += [f"| `{library}` | {some(used)} |" for library, used in sorted(absent.items(), key=lambda item: (-len(item[1]), item[0]))]

@@ -9,7 +9,6 @@ import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import PlatformServices
 import TelegramContext
@@ -55,7 +54,7 @@ final class PeerMediaSearch: PeerMediaSearchable {
         search.set(value |> deliverOnMainQueue |> beforeNext { [weak self] in self?.isFocused = $0.state == .Focus })
     }
 
-    func measure(_ view: LoomView?, messages: [String: Message]) {
+    func measure(_ view: LoomView?, messages: [String: EngineRawMessage]) {
         struct Frame: Encodable { let id: String; let x, y, height: Double }
         struct Viewport: LoomEncodableRecord { let y, top, height: Double; let items: [Frame] }
         guard let view, !messages.isEmpty, let scroll = view.firstScroll() else { return }
@@ -80,7 +79,7 @@ enum PeerMediaHistorySupport {
         .Navigation(index: .upperBound, anchorIndex: .upperBound, count: 100, side: .upper)
     }
 
-    static func samePeer(_ lhs: Peer?, _ rhs: Peer?) -> Bool {
+    static func samePeer(_ lhs: EngineRawPeer?, _ rhs: EngineRawPeer?) -> Bool {
         switch (lhs, rhs) {
         case (nil, nil): return true
         case let (l?, r?): return l === r || l.isEqual(r)
@@ -88,7 +87,7 @@ enum PeerMediaHistorySupport {
         }
     }
 
-    static func sameCachedData(_ lhs: CachedPeerData?, _ rhs: CachedPeerData?) -> Bool {
+    static func sameCachedData(_ lhs: EngineCachedPeerData?, _ rhs: EngineCachedPeerData?) -> Bool {
         switch (lhs, rhs) {
         case (nil, nil): return true
         case let (l?, r?): return l === r || l.isEqual(to: r)
@@ -96,7 +95,7 @@ enum PeerMediaHistorySupport {
         }
     }
 
-    static func chatLocationInput(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadInfo: ThreadInfo?) -> ChatLocationInput {
+    static func chatLocationInput(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadInfo: ThreadInfo?) -> EngineChatLocationInput {
         threadInfo.map { context.chatLocationInput(for: .thread($0.message), contextHolder: $0.contextHolder) } ?? .peer(peerId: peerId, threadId: nil)
     }
 
@@ -190,7 +189,7 @@ enum PeerMediaHistorySupport {
 
 final class PeerMediaChatRowsDriver: LoomPageBackend {
     struct Page {
-        let history: MessageHistoryView
+        let history: EngineRawMessageHistoryView
         let initialData: ChatHistoryCombinedInitialData
     }
 

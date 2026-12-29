@@ -68,7 +68,10 @@ class App(apps.App):
         found = []
         for line in output("ps", "-axo", "pid=,comm=").splitlines():
             pid, _, path = line.strip().partition(" ")
-            if path.strip().startswith(prefix) and int(pid) != self.pid:
+            path = path.strip()
+            if path.startswith(prefix) and int(pid) != self.pid:
+                if path == prefix + "Contents/MacOS/Telegram":
+                    sys.exit(f"{NAMES[self.side]}: another instance (pid {pid}) is running from {self.bundle}. Quit it before comparing")
                 found.append(int(pid))
         return found
 
@@ -314,6 +317,8 @@ def watch(app, other, scene, options, picture):
     steps, refresh = make(options), 1000 / app.seen["hz"]
     reply = app.ask("play", steps=steps, watch=strip(options) | {"rate": app.seen["hz"] * 4, "seconds": options.seconds}, picture=str(picture))
     tick, frames = reply["tick"] * 1e3, reply["frames"]
+    if len(frames) < 2:
+        return {"frames": None, "gone": f"{NAMES[app.side]}: too few pictures to measure changes in this scene. Check window capture."}
     if len({frame[2] for frame in frames}) < 2:
         return {"frames": 0, "gone": f"{NAMES[app.side]}: nothing changes in this scene, so it shows no cost of the same work. See {picture.name}"}
     changes = []
@@ -342,7 +347,7 @@ ROWS = [("app_cpu", "app: processor time, ms"), ("server_cpu", "WindowServer: pr
         ("hidden_cpu", "WindowServer with both windows hidden: ms of processor time a second")]
 
 
-def table(scene, runs, rows):
+def table(scene, runs, rows, *, comparable=True):
     lines = [f"\n### {scene}: {SCENES[scene][2]}\n\nLoad {os.getloadavg()[0]:.0f}.\n", "| | Core Animation | gpui | gpui to Core Animation |", "|---|---|---|---|"]
     for name, title in rows:
         middle, cells = [], []
@@ -350,11 +355,11 @@ def table(scene, runs, rows):
             values = [run[name] for run in runs[side] if run.get(name) is not None]
             if not values:
                 middle.append(None)
-                cells.append(f"not measured, the load is above {QUIET}" if name in TIMES and runs[side] else "not measured")
+                cells.append(f"not measured, the load is above {QUIET}" if name in TIMES and any(name in run for run in runs[side]) else "not measured")
                 continue
             middle.append(statistics.median(values))
             cells.append(f"{middle[-1]:.1f} ({min(values):.1f} to {max(values):.1f})")
-        ratio = f"{middle[1] / middle[0]:.2f}x" if None not in middle and middle[0] > 0 else ""
+        ratio = f"{middle[1] / middle[0]:.2f}x" if comparable and None not in middle and middle[0] > 0 else ""
         lines.append(f"| {title} | {cells[0]} | {cells[1]} | {ratio} |")
     return "\n".join(lines)
 
@@ -400,11 +405,15 @@ def compare(scenes, both, probe, folder, options):
             for side in SIDES if SCENES[scene][1] else ():
                 if all(watched.get("silent") for watched in seen[side]):
                     seen[side][0]["gone"] = f"{NAMES[side]}: the first input of this scene doesn't change the picture within 0.7 s, so the numbers aren't for the same work. See {scene}-{side}.png"
+                if any("gone" in watched for watched in seen[side]):
+                    continue
                 pictures = statistics.median(watched["frames"] for watched in seen[side])
                 for cost in runs[side] if pictures else ():
                     cost |= {f"{name}_each": cost[name] / pictures for name in ("app_instructions", "total_instructions", "app_cycles", "total_cycles")}
-            report.append(table(scene, runs, ROWS) + ("\n" + table(scene, seen, FRAMES).split("|---|---|---|---|\n")[1] if SCENES[scene][1] else "")
-                          + "".join(f"\n\n**{note}**" for note in sorted({run["gone"] for side in SIDES for run in seen[side] if "gone" in run})))
+            notes = sorted({run["gone"] for side in SIDES for run in seen[side] if "gone" in run})
+            report.append(table(scene, runs, ROWS, comparable=not notes)
+                          + ("\n" + table(scene, seen, FRAMES, comparable=not notes).split("|---|---|---|---|\n")[1] if SCENES[scene][1] else "")
+                          + "".join(f"\n\n**{note}**" for note in notes))
             print(report[-1], flush=True)
         return report, everything
     finally:

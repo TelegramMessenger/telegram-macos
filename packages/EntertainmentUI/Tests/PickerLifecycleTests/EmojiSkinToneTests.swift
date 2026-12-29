@@ -4,7 +4,7 @@ import XCTest
 final class EmojiSkinToneTests: XCTestCase {
     func testThePanelOffersEverySkinToneOfUnicode() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../Strings/Tests/StringsTests/Fixtures/skin-tones.txt")
-        let runtime = LoomRuntime(document: try PickerDocument.compiled("emoji.glyphs", adding: """
+        let runtime = LoomRustSession(document: try PickerDocument.compiled("emoji.glyphs", adding: """
 
             state wrong = ["not run"]
             on compare(reference) {

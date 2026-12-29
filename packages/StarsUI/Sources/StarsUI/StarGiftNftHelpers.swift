@@ -1,4 +1,5 @@
 import Colors; import FoundationUtils
+import PlatformServices
 import TelegramCore
 import TelegramTheme
 import TelegramContext
@@ -14,15 +15,9 @@ extension StarGift.UniqueGift.Attribute.Rarity {
     public var badgeText: String {
         switch self {
         case let .permille(value):
-            if value == 0 {
-                return "<0.1%"
-            }
-            let percent = Double(value) / 10.0
-            if percent.truncatingRemainder(dividingBy: 1) == 0 {
-                return "\(Int(percent))%"
-            } else {
-                return String(format: "%.1f%%", percent)
-            }
+            let isWhole = value > 0 && value % 10 == 0
+            let percent = String(format: isWhole ? "%.0f%%" : "%.1f%%", locale: SystemLanguage.formats, Double(max(value, 1)) / 10)
+            return value == 0 ? "<" + percent : percent
         case .rare:
             return L.gift.uniqueRarityRare
         case .epic:

@@ -1,10 +1,9 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 private struct PeerMediaSearchPaginationState {
     var cursor: SearchMessagesState?
-    var messages: [Message] = []
+    var messages: [EngineRawMessage] = []
 
     mutating func apply(_ page: (SearchMessagesResult, SearchMessagesState)) -> Bool {
         cursor = page.1
@@ -13,7 +12,7 @@ private struct PeerMediaSearchPaginationState {
     }
 }
 
-public func peerMediaSearchMessages(loadMore: Signal<Void, NoError>, request: @escaping (SearchMessagesState?) -> Signal<(SearchMessagesResult, SearchMessagesState), NoError>) -> Signal<[Message]?, NoError> {
+public func peerMediaSearchMessages(loadMore: Signal<Void, NoError>, request: @escaping (SearchMessagesState?) -> Signal<(SearchMessagesResult, SearchMessagesState), NoError>) -> Signal<[EngineRawMessage]?, NoError> {
     peerMediaPaginate(
         loadMore: loadMore,
         initialState: PeerMediaSearchPaginationState(),

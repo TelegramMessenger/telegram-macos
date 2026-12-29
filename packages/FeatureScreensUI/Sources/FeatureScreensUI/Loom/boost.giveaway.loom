@@ -390,11 +390,11 @@ Screen {
             SectionGap()
             Header(text: l10n("Giveaway.ReceiverType.Title"))
             Card {
-                Choice(id: "all", title: l10n("Giveaway.ReceiverType.All"), detail: countryText(), selected: receiver == "all")
+                Choice(id: "all", title: l10n(setup.group ? "Giveaway.ReceiverType.All.Group" : "Giveaway.ReceiverType.All"), detail: countryText(), selected: receiver == "all")
                 RowSeparator(inset: 38)
-                Choice(id: "new", title: l10n("Giveaway.ReceiverType.New"), detail: countryText(), selected: receiver == "new")
+                Choice(id: "new", title: l10n(setup.group ? "Giveaway.ReceiverType.New.Group" : "Giveaway.ReceiverType.New"), detail: countryText(), selected: receiver == "new")
             }
-            Footer(text: l10n("Giveaway.ReceiverType.Info"))
+            Footer(text: l10n(setup.group ? "Giveaway.ReceiverType.Info.Group" : "Giveaway.ReceiverType.Info")).id("receivers")
 
             SectionGap()
             Header(text: l10n("Giveaway.Date.Title"))

@@ -515,3 +515,59 @@ final class LoomAudioObserver: APDelegate {
         update(.record(timestamped))
     }
 }
+
+public enum AppServiceLog {
+    private struct Window {
+        var start: TimeInterval
+        var count = 0
+        var suppressed = 0
+    }
+
+    private static let rateLock = NSLock(), pendingLock = NSLock()
+    private static let limit = 30, period: TimeInterval = 60
+    private static var windows: [String: Window] = [:]
+    private static var pending: [(String, String)]? = []
+
+    public static func write(_ tag: String, _ text: String) {
+        pendingLock.lock()
+        if let count = pending?.count {
+            if count < 200 { pending?.append((tag, text)) }
+            pendingLock.unlock()
+            return
+        }
+        pendingLock.unlock()
+        Logger.shared.log(tag, text)
+    }
+
+    public static func loggerReady() {
+        pendingLock.lock()
+        let items = pending
+        pending = nil
+        pendingLock.unlock()
+        for (tag, text) in items ?? [] { Logger.shared.log(tag, text) }
+    }
+
+    public static func limited(_ tag: String) -> (String) -> Void {
+        { text in logLimited(tag, text) }
+    }
+
+    private static func logLimited(_ tag: String, _ text: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        rateLock.lock()
+        var window = windows[tag] ?? Window(start: now)
+        var suppressedBefore = 0
+        if now - window.start >= period {
+            suppressedBefore = window.suppressed
+            window = Window(start: now)
+        }
+        let allowed = window.count < limit
+        if allowed { window.count += 1 } else { window.suppressed += 1 }
+        windows[tag] = window
+        rateLock.unlock()
+        guard allowed else { return }
+        if suppressedBefore > 0 {
+            write(tag, "suppressed \(suppressedBefore) lines in the previous \(Int(period)) s")
+        }
+        write(tag, text)
+    }
+}

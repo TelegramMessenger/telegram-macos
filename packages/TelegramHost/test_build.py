@@ -1552,6 +1552,35 @@ class ResourceStagingTests(unittest.TestCase):
         self.assertEqual((old / "Resources/data/PhoneCountries.txt").read_text(), "original")
 
     @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+    def test_packing_a_reused_scratch_omits_retired_resources_from_the_previous_checkout(self):
+        import package
+        old = self.checkout("first checkout", "original")
+        retired = old / "Resources/audio/sent.mp3"
+        retired.parent.mkdir()
+        retired.write_bytes(b"old sound")
+        current = self.checkout("second checkout", "updated")
+        sound = current / "Resources/audio/opening.m4a"
+        sound.parent.mkdir()
+        sound.write_bytes(b"new sound")
+        foreign = self.root / "other/Resources/audio/custom.mp3"
+        foreign.parent.mkdir(parents=True)
+        foreign.write_bytes(b"custom")
+        (self.output / foreign.name).symlink_to(foreign)
+        for moved in (False, True):
+            with self.subTest(moved=moved):
+                self.start(old)
+                self.assertTrue((self.output / retired.name).is_symlink())
+                if moved:
+                    old.rename(self.root / "moved")
+                self.start(current)
+                packed = self.root / f"packed-{moved}"
+                packed.mkdir()
+                package.copy_links(self.output, self.output.parent, packed)
+                self.assertFalse((packed / retired.name).exists())
+                self.assertEqual((packed / sound.name).read_bytes(), b"new sound")
+                self.assertEqual((packed / foreign.name).read_bytes(), b"custom")
+
+    @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
     def test_moved_checkout_replaces_dangling_resource_links(self):
         old = self.checkout("old checkout", "original")
         self.start(old)
@@ -2077,8 +2106,10 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "quotes and backslashes in directory names")
     def test_escaped_engine_checkout_paths(self):
+        with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "tools/engine"), *sys.path]):
+            import stage
         manifest = self.engine / "Package.swift"
-        for name in (r"Release\new", r'Проект \"next"'):
+        for name in (r"Release\new", r'Проект \"next"', "a\tb\nc", r"literal\u{a}", "a\u0085b\u2028c"):
             with self.subTest(name=name), patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer):
                 checkout = self.root / name
                 self.write(checkout / "packages/Loom/Devkit/gpui/Cargo.toml")
@@ -2088,8 +2119,8 @@ class FfmpegPreflightTests(unittest.TestCase):
                     self.write(checkout / path)
                 services = checkout / "packages/PlatformServices"
                 services.mkdir()
-                literal = json.dumps(services.as_posix(), ensure_ascii=False)
-                manifest.write_text(f"let servicesPackage = {literal}\n", encoding="utf-8")
+                with patch.object(stage, "SERVICES", services):
+                    manifest.write_text(stage.manifest(), encoding="utf-8")
                 requirements.check(checkout, "Darwin", self.engine, [], [])
                 with self.assertRaises(SystemExit) as stopped:
                     requirements.check(self.root, "Darwin", self.engine, [], [])
