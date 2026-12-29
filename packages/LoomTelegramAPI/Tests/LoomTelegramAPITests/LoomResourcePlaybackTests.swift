@@ -8,20 +8,19 @@ final class LoomResourcePlaybackTests: XCTestCase {
         var emit: ((LoomResourcePlayback.Event) -> Void)?
         var started = 0, stopped = 0
         var allowed = false
-        let playback = LoomResourcePlayback(allowed: { allowed }, start: { _, notify in
+        let playback = LoomResourcePlayback(allowed: { allowed }, start: { notify in
             started += 1
             emit = notify
             notify(.ready(75))
             return { stopped += 1 }
-        }, dissolve: { _, _, _ in })
+        })
         var updates: [Value] = []
         let cancel = playback.observePlayback { updates.append($0) }
-        let resource: LoomResourcePlayback.Resource = { _ in {} }
-        playback.play(resource: resource)
+        playback.play()
         XCTAssertEqual(started, 0)
         allowed = true
-        playback.play(resource: resource)
-        playback.play(resource: resource)
+        playback.play()
+        playback.play()
         XCTAssertEqual(started, 1)
         XCTAssertEqual(updates.last, ["phase": "ready", "current": .double(0), "duration": .double(75), "time": .null])
         emit?(.playing(13, 75))
@@ -35,7 +34,7 @@ final class LoomResourcePlaybackTests: XCTestCase {
         emit?(.finished)
         playback.stop()
         playback.releasePlayback()
-        playback.play(resource: resource)
+        playback.play()
         emit?(.playing(22, 75))
         cancel()
         XCTAssertEqual(started, 1)
@@ -47,14 +46,14 @@ final class LoomResourcePlaybackTests: XCTestCase {
 
     func testReleaseDuringSynchronousStartCancelsReturnedSubscription() {
         var stopped = 0
-        let playback = LoomResourcePlayback(allowed: { true }, start: { _, notify in
+        let playback = LoomResourcePlayback(allowed: { true }, start: { notify in
             notify(.finished)
             return { stopped += 1 }
-        }, dissolve: { _, _, _ in })
+        })
         let cancel = playback.observePlayback { [weak playback] value in
             if value != .null { playback?.releasePlayback() }
         }
-        playback.play { _ in {} }
+        playback.play()
         cancel()
         XCTAssertEqual(stopped, 1)
     }

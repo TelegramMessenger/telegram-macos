@@ -187,28 +187,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let source = transfers[session] else { emit(.record([:])); return {} }
             return source.observe(engine, keys, emit)
         }
-        if read == .mediaInfo {
-            guard let message = hooks.hostObject("media.message", call) as? Message else { emit(.null); return {} }
-            let file = hooks.hostObject("media.file", call) as? TelegramMediaFile
-            let player = hooks.hostObject("playback.media", call) as? any LoomMediaPlayback
-            let account = engine.account.peerId
-            let group: Bool
-            if let channel = message.peers[message.id.peerId] as? TelegramChannel, case .group = channel.info { group = true } else { group = false }
-            let flags = file?.attributes.compactMap { attribute -> Value? in
-                if case let .Audio(voice, _, _, _, _) = attribute { return .bool(voice) }
-                return nil
-            } ?? []
-            emit(["audioVoiceFlags": .list(flags), "incoming": .bool(message.effectivelyIncoming(account)),
-                  "supergroup": .bool(group), "own": .bool(message.author?.id == account),
-                  "authorized": .bool(file != nil && player?.allowsConsumption == true)])
-            return {}
-        }
-        if read == .mediaExists {
-            guard let message = hooks.hostObject("media.message", call) as? Message else { emit(false); return {} }
-            let stream = engine.data.subscribe(EngineItem.Messages.Message(id: message.id)) |> deliverOnMainQueue
-            let subscription = stream.startStrict(next: { emit(.bool($0 != nil)) })
-            return { subscription.dispose() }
-        }
         if read == .workspace { return workspace(call)?.observeWorkspace(emit) ?? {} }
         if let cancel = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, { emit($0.value) }) { return cancel }
         if let key = read.hostKey { return hooks.host(key, call)?.observe(requestRead, call: call, update: emit) ?? {} }
@@ -1054,32 +1032,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             } else if case let .commitDraft(id, mode) = requestAction.fields {
                 draft.commitSend(snapshotId: id, mode: mode)
             }
-        case .consumeMedia, .playMedia, .stopMedia, .releaseMedia, .dissolveMedia:
-            if case let .playMedia(session?, key?) = requestAction.fields {
-                transfers[session]?.activate(key, play: true)
-                return
-            }
-            guard let player = hooks.hostObject("playback.media", call) as? any LoomMediaPlayback else { return }
-            switch requestAction.fields {
-            case .consumeMedia:
-                guard player.allowsConsumption, let message = hooks.hostObject("media.message", call) as? Message else { return }
-                _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).startStandalone()
-            case .playMedia:
-                let file = hooks.hostObject("media.file", call) as? TelegramMediaFile
-                player.play { [weak self, weak player] receive in
-                    guard let self, let file, player?.allowsConsumption == true else { return {} }
-                    let stream = self.engine.resources.data(resource: EngineMediaResource(file.resource))
-                    let subscription = stream.startStrict(next: { data in
-                        let path = data.isComplete ? data.storagePath : (file.resource as? LocalFileReferenceMediaResource)?.localFilePath
-                        receive(path.map { URL(fileURLWithPath: $0) })
-                    })
-                    return { subscription.dispose() }
-                }
-            case .stopMedia: player.stop()
-            case .releaseMedia: player.releasePlayback()
-            case .dissolveMedia(let element, let excluding): player.dissolve(call.origin, element: element, excluding: excluding)
-            default: break
-            }
+        case .playMedia:
+            if case let .playMedia(session?, key?) = requestAction.fields { transfers[session]?.activate(key, play: true) }
         case .moderate:
             call.send("applied", ["cancelled"])
         case .finishFeeException(let inputToken, let inputConfirmed, let inputRefund):
