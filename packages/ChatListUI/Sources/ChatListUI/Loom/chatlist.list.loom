@@ -1182,7 +1182,7 @@ func sessionLayout(labels, width, scale) {
 
 func sessionLayoutFor(row) {
     let labels = ["title": l10n("NewSessionReview.Item.Title"), "info": l10n("NewSessionReview.Item.Text", row.device, row.location),
-                            "accept": l10n("NewSession.ItsMe"), "revoke": l10n("NewSession.IsntMe")]
+                            "accept": markdown.plain(l10n("NewSession.ItsMe")), "revoke": markdown.plain(l10n("NewSession.IsntMe"))]
     return viewportWidth > 40 ? sessionLayout(labels, cardSpan(), smoothText ? 1 : 2) : nil
 }
 
@@ -1212,8 +1212,8 @@ component ChatListSessionFallback(row) {
             Label(text: l10n("NewSessionReview.Item.Title"), role: .listMedium).textAlign(.center).fillWidth().padding(h: 10).margin(top: 10)
             Label(text: l10n("NewSessionReview.Item.Text", row.device, row.location), role: .text, tone: .secondary).textAlign(.center).fillWidth().padding(h: 10).margin(top: 4)
             HStack(spacing: 0) {
-                HStack(spacing: 0) { TextButton(title: l10n("NewSession.ItsMe"), size: 13, weight: "medium", color: "accent", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, true) } }.justify(.center).pixelCenter("floor").fillWidth()
-                HStack(spacing: 0) { TextButton(title: l10n("NewSession.IsntMe"), size: 13, weight: "medium", color: "red", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, false) } }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: markdown.plain(l10n("NewSession.ItsMe")), size: 13, weight: "medium", color: "accent", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, true) } }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: markdown.plain(l10n("NewSession.IsntMe")), size: 13, weight: "medium", color: "red", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, false) } }.justify(.center).pixelCenter("floor").fillWidth()
             }.fillWidth().margin(top: 10)
             Spacer()
         }.margin(leading: 5, top: 5, trailing: 5, bottom: 5).fillWidth().fillHeight()

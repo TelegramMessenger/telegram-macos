@@ -121,7 +121,7 @@ func transactionDescription(m) = m.messageCount != nil && m.commission != nil
     : m.premiumMonths != nil ? plainDescription(l10n("Stars.Transaction.PremiumFor", m.premiumMonths), "text")
     : m.gift.upgraded || m.uniqueNumber != nil ? nil
     : m.purpose == "unavailableGift" ? plainDescription(l10n("Gift.SoldOut.Error"), "red")
-    : count(m.media) > 0 ? plainDescription(mediaText(m.media), "text")
+    : count(m.media) > 0 ? plainDescription(markdown.plain(mediaText(m.media)), "text")
     : m.broadcastCount != nil ? plainDescription(replace(l10n("Star.Transaction.BroadcastMessages_other", m.broadcastCount), str(m.broadcastCount), groupedTransactionNumber(m.broadcastCount)), "text")
     : m.description != nil ? plainDescription(m.description, "text")
     : m.purpose != "payment" ? giftDescription(m) : nil

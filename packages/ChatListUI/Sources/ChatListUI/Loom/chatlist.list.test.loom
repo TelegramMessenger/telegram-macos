@@ -471,6 +471,14 @@ test "a login that could not be ended is not called prevented" {
     expect(!reviewing)
 }
 
+test "bold marks of a translation are not shown on the buttons of a new login" {
+    scenario("malay")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    expect(element("login-accept").text == "Ya, ini adalah saya" && element("login-revoke").text == "Tidak, ini bukan saya!")
+    set(viewportWidth: 0)
+    expect(contains(element("login").text, "Ya, ini adalah saya Tidak, ini bukan saya!"))
+}
+
 test "a review that fails in another way says so" {
     scenario("reviewFails")
     handle("reviewLogin", args: [["reviewId": "-42"], true])

@@ -1,0 +1,4 @@
+test "the media of Saved Messages are counted without the bold marks of a translation" {
+    scenario("arabic")
+    expect(mediaLabel(10, 5) == "5 صورة" && mediaLabel(11, 5) == "5 مقطع مرئي")
+}

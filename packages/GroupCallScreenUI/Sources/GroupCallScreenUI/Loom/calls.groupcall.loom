@@ -1142,7 +1142,7 @@ component NoStreamView() {
             .margin(top: centerY - (didTimeOut ? 34 : 15)).animation(duration: 0.2, curve: "easeOut").id("no-stream-spinner")
         if errorText != "" {
             ZStack(alignment: didTimeOut ? .top : .center) {
-                EmptyState(text: errorText, variant: .notice).frame(maxWidth: 300)
+                EmptyState(text: errorText, variant: .notice).markdown().frame(maxWidth: 300)
                     .margin(top: didTimeOut ? centerY + 4 : 0)
                     .opacity(didTimeOut ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
                     .accessibility(role: didTimeOut ? "staticText" : "none").id("no-stream-error")

@@ -148,7 +148,7 @@ FillScreen(bottom: 0) {
             }.offset(x: 1)
         }
         if info != "" {
-            Label(text: info, role: .primary).textAlign(.center).frame(maxWidth: 260).id("info").margin(top: 15)
+            Label(text: info, role: .primary).markdown().textAlign(.center).frame(maxWidth: 260).id("info").margin(top: 15)
         }
         if action != "" {
             TextButton(title: action, weight: "medium", scale: 1.03).offset(x: 1).id("action").onTap { ui.done("action") }.margin(top: info != "" ? 10 : 15)

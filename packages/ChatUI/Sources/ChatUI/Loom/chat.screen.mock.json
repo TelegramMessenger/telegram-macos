@@ -56,6 +56,24 @@
         }
       }
     },
+    "stars-german": {
+      "strings": {
+        "ChatReaction.Undo.Reacted_other": "Du hast mit **%d** Sternen reagiert."
+      },
+      "state": {
+        "area": {
+          "w": 700,
+          "top": 62,
+          "overflow": 0
+        },
+        "star": {
+          "id": 2,
+          "key": "a",
+          "count": 2,
+          "accent": "#2481CCFF"
+        }
+      }
+    },
     "stars-increment": {
       "state": {
         "area": {

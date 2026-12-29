@@ -115,7 +115,7 @@ on primary() {
 }
 
 component Description(text) {
-    Label(text, role: .footnote).padding(h: infoInset, top: 4, bottom: 2).fillWidth()
+    Label(text, role: .footnote).markdown().padding(h: infoInset, top: 4, bottom: 2).fillWidth()
 }
 
 ZStack(alignment: .topLeading) {
