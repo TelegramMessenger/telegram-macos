@@ -172,7 +172,7 @@ test "a failed name save cannot enable Done while a photo is uploading" {
     expect(!bar.enabled && !bar.loading)
     set(profile: ["firstName": "Ada", "lastName": "Lovelace", "uploadProgress": nil])
     handle("change", args: ["profile"])
-    expect(bar.enabled && lastName == "Byron")
+    expect(bar.enabled && lastName == "Byron" && hasDraft())
 }
 
 test "a name changed elsewhere replaces an untouched field and keeps a typed one" {
@@ -310,11 +310,20 @@ test "a new name or bio counts as unsaved until it is put back" {
     expect(hasDraft())
 }
 
+test "the submitted name stays unsaved until Telegram answers" {
+    scenario("savingName")
+    set(lastName: "Byron")
+    handle("done")
+    expect(bar.loading && hasDraft())
+    advance(500)
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}
+
 test "a name typed while the save runs is still unsaved" {
     scenario("savingName")
     set(lastName: "Byron")
     handle("done")
-    expect(!hasDraft())
     set(lastName: "Byrons")
     expect(hasDraft())
 }
