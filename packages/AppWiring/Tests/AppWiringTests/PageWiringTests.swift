@@ -519,7 +519,7 @@ final class PageWiringTests: WiringTestCase {
         let todo = try XCTUnwrap(sent.first as? TelegramMediaTodo)
         XCTAssertEqual([todo.text] + todo.items.map(\.text), ["Trip", "Pack"])
         XCTAssertEqual(todo.flags, .othersCanAppend)
-        XCTAssertNotNil(LoomScreens.modal("chat.export", context: context, native: ["peer": wiringUser(context.peerId, "Anna")]))
+        XCTAssertNotNil(LoomScreens.modal("chat.export", context: context, native: ["peer": EnginePeer(wiringUser(context.peerId, "Anna"))]))
         let invoice = TelegramMediaInvoice(title: "Shoes", description: "", photo: nil, receiptMessageId: nil, currency: "USD", totalAmount: 1, startParam: "", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: 0)
         let receipt = try XCTUnwrap(LoomScreens.modal("payments.receipt", context: context, native: ["peerId": context.peerId, "invoice": invoice]))
         XCTAssertEqual(receipt.screen.slotValue("invoiceTitle"), "Shoes")
