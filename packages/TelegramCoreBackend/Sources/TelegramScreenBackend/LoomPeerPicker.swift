@@ -4,7 +4,7 @@ import InputDataUI
 import Localization
 import LoomCore
 import FoundationUtils
-import LoomTelegram
+import LoomTelegram; import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import Postbox
@@ -45,7 +45,7 @@ private enum PickerItem {
     case botRequestEmpty(Value, create: () -> Void)
 }
 
-final class PeerPickerSession: LoomBoundLibrary {
+final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol
     let source: PeerPickerSource
     let limit: Int32
@@ -93,6 +93,13 @@ final class PeerPickerSession: LoomBoundLibrary {
 
     func finish(_ result: Value) { if let picked, let ids = Self.peerIds(from: result) { picked(ids) } }
     func close() { closed?() }
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .cachePeers(inputIds) = write.fields else { return false }
+        let cached = cachedPeers.with { $0 }
+        let peers = inputIds.compactMap { backend.peerId($0.text) }.compactMap { cached[$0] }.filter { $0 is TelegramUser || $0 is TelegramGroup || $0 is TelegramChannel || $0 is TelegramSecretChat || $0 is TelegramCommunity }
+        if peers.isEmpty { call.reply(.null) } else { backend.complete(call, context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: peers, update: { _, updated in updated }) }) }
+        return true
+    }
 
     deinit {
         entriesDisposable.dispose()
