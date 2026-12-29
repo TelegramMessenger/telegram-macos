@@ -894,3 +894,24 @@ test "a loading story ring turns only on the pressed row when results share a to
     set(storyLoading: "")
     expect(!ringLoading(state("results")[0]) && !ringLoading(state("results")[1]))
 }
+
+test "local messages stay above the connection notice until the search gets a reply" {
+    set(connection: ["state": "waitingForNetwork"], viewportHeight: 600)
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "album", "accountPeerId": "1", "loading": true,
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]]])
+    expect(results[1].id == "message.10.0.1" && !element("empty").exists)
+    expect(contains(element("loading").text, "Waiting For Network"))
+    set(connection: ["state": "connecting", "proxy": true])
+    expect(contains(element("loading").text, "Connecting To Proxy"))
+    set(connection: nil)
+    expect(results[1].id == "message.10.0.1" && element("loading").exists && !element("empty").exists)
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "album", "accountPeerId": "1", "loading": false]])
+    expect(!element("loading").exists && contains(element("empty").text, "No Results Found"))
+}
+
+test "local messages from a previous query disappear while the next search waits" {
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "album", "accountPeerId": "1", "loading": true,
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]], true])
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "needle", "accountPeerId": "1", "loading": true], true])
+    expectEvent("evalResult", args: [false, [["id": "loading", "token": 0, "height": 350, "kind": "loading"]]])
+}

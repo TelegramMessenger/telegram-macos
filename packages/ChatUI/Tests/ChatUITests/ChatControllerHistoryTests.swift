@@ -572,6 +572,20 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.shown.contains(21), "\(chat.shown)")
     }
 
+    func testOfflineSearchFindsStoredMessagesWithoutFinishingTheRequest() throws {
+        let chat = try openAnna([message(1, in: anna, text: "Album"), message(2, in: anna, text: "other"), message(3, in: anna, text: "my album")])
+        chat.context.account.network.mockConnectionStatus = .waitingForNetwork
+        let search = ChatScreenHeaderLibrary.search(chat.chat.chatInteraction)
+        var ids: [Int32] = []
+        let read = (search.searchRequest("album", nil, nil, []) |> take(1) |> deliverOnMainQueue).start(next: { messages, cursor, total in
+            ids = messages.map { $0.id.id }
+            XCTAssertNil(cursor)
+            XCTAssertEqual(total, 2)
+        })
+        defer { read.dispose() }
+        XCTAssertTrue(chat.reach { ids == [3, 1] })
+    }
+
     func testASearchOpenedDuringTheSlideKeepsTheCaret() throws {
         let chat = try openAnna(45), profile = LoomScreenHost()
         let beside = LoomView(document: try LoomCompiler.compile("state text = \"\"\nTextField(\"\", text: $text).id(\"field\")"), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app)
