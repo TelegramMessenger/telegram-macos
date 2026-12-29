@@ -294,7 +294,9 @@ def run(program, data, count, *arguments):
     output = subprocess.run([program, *arguments], input=data, capture_output=True, check=True).stdout.decode()
     if not output.endswith("\n"):
         raise SystemExit(f"{program}: missing final newline in replies")
-    replies = output.splitlines()
+    replies = output.replace("\r\n", "\n")[:-1].split("\n")
+    if any(not line.strip() or "\r" in line for line in replies):
+        raise SystemExit(f"{program}: malformed reply")
     if len(replies) != count:
         raise SystemExit(f"{program}: expected {count} replies, got {len(replies)}")
     return replies
@@ -374,7 +376,7 @@ def main():
                            for program in (swift, rust)]
                 print(f"| written: {label} | {medians[0]:.1f} ns | {medians[1]:.1f} ns |")
         if options.record:
-            options.record.write_text("\n".join(recording) + "\n")
+            options.record.write_bytes(("\n".join(recording) + "\n").encode())
             print(f"recorded {len(recording)} Swift answers")
         raise SystemExit(1 if failed else 0)
 

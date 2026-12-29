@@ -86,10 +86,12 @@ def inputs():
 def main():
     cases = list(inputs())
     def run(cmd):
-        output = subprocess.check_output(cmd, cwd=HERE, input="\n".join(cases)+"\n", text=True)
+        output = subprocess.check_output(cmd, cwd=HERE, input=("\n".join(cases) + "\n").encode()).decode()
         if not output.endswith("\n"):
             sys.exit(f"{cmd[0]}: missing final newline in replies")
-        replies = output.splitlines()
+        replies = output.replace("\r\n", "\n")[:-1].split("\n")
+        if any(not line.strip() or "\r" in line for line in replies):
+            sys.exit(f"{cmd[0]}: malformed reply")
         if len(replies) != len(cases):
             sys.exit(f"{cmd[0]}: expected {len(cases)} replies, got {len(replies)}")
         return replies
@@ -110,7 +112,7 @@ def main():
     if diff:
         sys.exit(1)
     if "--record" in sys.argv:
-        (HERE / "tests/swift.txt").write_text("".join(f"{c} => {a}\n" for c,a in zip(cases[:360], expected)))
+        (HERE / "tests/swift.txt").write_bytes("".join(f"{c} => {a}\n" for c,a in zip(cases[:360], expected)).encode())
 
 if __name__ == "__main__":
     main()

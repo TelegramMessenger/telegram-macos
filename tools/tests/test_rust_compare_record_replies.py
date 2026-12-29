@@ -53,6 +53,10 @@ class RecordingRepliesTests(unittest.TestCase):
                     output += b"extra\n"
                 elif fault == phase + "-unterminated":
                     output = output[:-1]
+                elif fault == phase + "-bare-cr":
+                    output = output.replace(b"\n", b"\r", 1)
+                elif fault == phase + "-blank":
+                    output = b"\nclose\n"
                 elif fault == "swift-crlf" and phase in ("read-swift", "write-swift", "record"):
                     output = output.replace(b"\n", b"\r\n")
                 elif fault == phase + "-mismatch":
@@ -94,7 +98,13 @@ class RecordingRepliesTests(unittest.TestCase):
                     output = output.split("\n", 1)[0] + "\n"
                 elif fault == side + "-extra":
                     output += "extra\n"
-                return output
+                elif fault == side + "-bare-cr":
+                    output = output[:-1] + "\r"
+                elif fault == side + "-blank":
+                    output = output[1:]
+                elif fault == "swift-crlf" and side == "swift":
+                    output = output.replace("\n", "\r\n")
+                return output.encode()
 
             with patch.object(sys, "argv", [str(script), "--record"]), patch.object(subprocess, "run", side_effect=run), patch.object(subprocess, "check_output", side_effect=answers), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 try:
@@ -113,17 +123,17 @@ class RecordingRepliesTests(unittest.TestCase):
         code, fixture, _ = self.run_media("swift-crlf")
         self.assertEqual(code, 0)
         self.assertEqual(fixture, b"1|61|warmUp\n2|62|close\n")
-        # A complete independent Swift oracle is still writable when Rust disagrees.
         code, fixture, _ = self.run_media("read-rust-mismatch")
         self.assertEqual(code, 1)
         self.assertEqual(fixture, b"1|61|warmUp\n2|62|close\n")
-        code, fixture, _ = self.run_news("")
-        self.assertEqual(code, 0)
-        self.assertEqual(fixture, b"one => a\ntwo => b\nthree order => c\n")
+        for fault in ("", "swift-crlf"):
+            code, fixture, _ = self.run_news(fault)
+            self.assertEqual(code, 0)
+            self.assertEqual(fixture, b"one => a\ntwo => b\nthree order => c\n")
 
     def test_media_incomplete_frames_keep_existing_record(self):
         for phase in ("read-swift", "read-rust", "write-swift", "write-rust", "record"):
-            for kind in ("short", "extra", "unterminated"):
+            for kind in ("short", "extra", "unterminated", "bare-cr", "blank"):
                 with self.subTest(phase=phase, kind=kind):
                     code, fixture, _ = self.run_media(phase + "-" + kind)
                     self.assertNotEqual(code, 0)
@@ -144,7 +154,7 @@ class RecordingRepliesTests(unittest.TestCase):
 
     def test_news_checks_each_stream_before_transforming(self):
         for side in ("swift", "rust"):
-            for kind in ("short", "extra", "unterminated"):
+            for kind in ("short", "extra", "unterminated", "bare-cr", "blank"):
                 with self.subTest(side=side, kind=kind):
                     code, fixture, calls = self.run_news(side + "-" + kind)
                     self.assertNotEqual(code, 0)
