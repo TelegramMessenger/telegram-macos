@@ -52,6 +52,11 @@ test "saved messages leads the search results when its name starts with the quer
     expect(count(listItems()) == 2 && listItems()[0].id == "3")
 }
 
+test "Pasting Saved Messages tolerates surrounding whitespace" {
+    expect(savedMatch(" Saved Messages "))
+    expect(!savedMatch("   "))
+}
+
 test "status marks follow the peer's badges" {
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil,
         "peers": [["id": "5", "peerId": "5", "title": "Scam", "avatar": "", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": true, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": true],
