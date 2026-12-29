@@ -449,6 +449,86 @@ if os.environ["MEASURE_TEST_TARGET"] == "outer":
                 self.fail(f"Timed out while waiting for {path.name}")
             time.sleep(0.01)
 
+    def windows_break(self, original, external=None):
+        import _winapi
+
+        probe = self.root / "Probe.swift"
+        probe.write_bytes(original)
+        driver = self.root / "packages/TelegramHost/build.py"
+        driver.write_text("""import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+signal.signal(signal.SIGBREAK, signal.SIG_IGN)
+if "worker" in sys.argv:
+    import msvcrt
+
+    # Undo must not even read the probe while this worker holds the byte lock.
+    with open("Probe.swift", "rb") as probe:
+        if not Path("external").exists():
+            msvcrt.locking(probe.fileno(), msvcrt.LK_NBLCK, 1)
+        Path("pids").write_text(f"{os.getppid()} {os.getpid()}")
+        Path("ready").touch()
+        deadline = time.monotonic() + 12
+        while not Path("release").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+else:
+    subprocess.run([sys.executable, __file__, "worker"], timeout=15)
+""", encoding="utf-8")
+        command = [sys.executable, "-B", str(self.script), "body", "--site", "Probe.swift",
+                   "func probe() {", "--engine", str(self.root), "--out", str(self.out)]
+        if external is not None:
+            (self.root / "external").touch()
+        process = subprocess.Popen(command, cwd=self.root, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        handles = []
+        try:
+            self.wait_for_marker(self.root / "ready")
+            with probe.open("rb") as source:
+                source.seek(1)
+                self.assertIn(b"_ = 0", source.read())
+            for pid in (self.root / "pids").read_text().split():
+                handles.append(_winapi.OpenProcess(0x100000, False, int(pid)))  # SYNCHRONIZE
+            self.assertEqual(len(handles), 2)
+            if external is not None:
+                probe.write_bytes(external)
+            process.send_signal(signal.CTRL_BREAK_EVENT)
+            stdout, stderr = process.communicate(timeout=6)
+            with self.subTest("builder and worker exited"):
+                self.assertEqual([_winapi.WaitForSingleObject(h, 0) for h in handles],
+                                 [_winapi.WAIT_OBJECT_0] * 2)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate(timeout=3)
+            (self.root / "release").touch()
+            for handle in handles:
+                _winapi.WaitForSingleObject(handle, 3000)
+                _winapi.CloseHandle(handle)
+            (self.root / "release").unlink()
+
+        self.assertEqual(probe.read_bytes(), original if external is None else external)
+        self.assertFalse((self.out / "results.jsonl").exists())
+        if external is None:
+            self.assertEqual(process.returncode, 128 + signal.SIGBREAK, stdout + stderr)
+        else:
+            self.assertEqual(process.returncode, 1, stderr)
+            self.assertIn("Skipping undo", stderr)
+
+    @unittest.skipUnless(os.name == "nt", "uses Windows console process groups")
+    def test_break_stops_build_tree_and_restores(self):
+        for original in (b"func probe() {\r\n}\r\n", b"func probe() {\n}\n"):
+            with self.subTest(original=original):
+                self.windows_break(original)
+            (self.root / "ready").unlink(missing_ok=True)
+
+    @unittest.skipUnless(os.name == "nt", "uses Windows console process groups")
+    def test_break_keeps_external_save(self):
+        self.windows_break(b"func probe() {\r\n}\r\n", b"// external save\r\n")
+
     def start_cancellable_measurement(self, ignore_sigterm=False, with_worker=False):
         probe = self.root / "Probe.swift"
         original = b"func probe() {\r\n}\r\n"
