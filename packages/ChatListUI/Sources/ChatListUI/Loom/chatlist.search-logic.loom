@@ -346,15 +346,17 @@ export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
     let inMsgs = raw.messages ?? []
     let rawMsgs = target == "forum" ? filter(inMsgs, m => m.hasThreadInfo ?? false) : inMsgs
     let msgSource = target == "common" ? (raw.messagesSource ?? "allChats") : ""
-    let msgSection = count(rawMsgs) == 0 ? [] : [
+    let narrowed = !publicPosts && !myMessages && msgSource != "" && msgSource != "allChats"
+    let loading = raw.loading ?? false
+    let msgSection = count(rawMsgs) == 0 && (!narrowed || loading) ? [] : [
         (publicPosts || myMessages)
             ? makeSeparatorRow("messages", 20000, "showAsMessages", "")
             : makeSeparatorRow("messages", 20000, "", msgSource)
     ] + map(rawMsgs, m => makeMessageRow(m, query, raw.appearance))
 
     let body = concatLists(concatLists(concatLists(concatLists(storyRows, localSection), globalSection), hashtagSection), msgSection)
-    let loading = raw.loading ?? false
-    let assembled = count(body) == 0 ? (loading ? [makeLoadingRow()] : [makeEmptySearchRow(query)]) : (loading ? body + [makeLoadingRow()] : body)
+    let loadingRow = narrowed && count(rawMsgs) == 0 ? mergeRecord(makeLoadingRow(), ["section": "messages", "source": msgSource, "dropdown": true]) : makeLoadingRow()
+    let assembled = loading ? body + [loadingRow] : count(rawMsgs) == 0 && (narrowed || count(body) == 0) ? body + [makeEmptySearchRow(query)] : body
     return filterHiddenRows(assembled, vis, query)
 }
 

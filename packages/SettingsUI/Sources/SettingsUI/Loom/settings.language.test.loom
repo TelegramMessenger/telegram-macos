@@ -141,3 +141,31 @@ test "Do Not Translate lists the translated names in the order of these names" {
     expect(ignoreMenu()[0].title == "German" && ignoreMenu()[1].title == "Spanish")
     expect(ignoredLanguages()[0].codes == ["de"] && ignoredLanguages()[1].codes == ["es"])
 }
+
+test "editing a language search clears its keyboard choice" {
+    set(packs: ["saved": [], "official": [
+        ["code": "de", "title": "German", "localized": "Deutsch"],
+        ["code": "ka", "title": "Georgian", "localized": "Georgian"]
+    ]])
+    focus("search")
+    type("search", "ge")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "ka")
+
+    set(query: "")
+    expect(mark == nil)
+    type("search", "ge")
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["de"], count: 1)
+
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "ka")
+    set(query: "ger")
+    expect(mark == nil)
+    set(query: "ge")
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["de"], count: 2)
+    expectCall("language.apply", args: ["ka"], count: 0)
+}

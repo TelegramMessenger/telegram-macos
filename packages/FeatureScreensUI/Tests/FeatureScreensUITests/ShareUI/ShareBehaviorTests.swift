@@ -121,6 +121,8 @@ final class ShareBehaviorTests: OfflinePageTestCase {
 
         let link = ShareLinkObject(context, link: "https://t.me/hello%20world", text: " hi ")
         XCTAssertTrue(link.hasLink && link.messagesCount == 1 && link.outgoingMessageCount(comment: nil) == 1 && shareAIContent(link) == .text("hi\nhttps://t.me/hello%20world"))
+        XCTAssertEqual(ShareContactObject(context, user: u).outgoingMessageCount(comment: .init(inputText: String(repeating: "note ", count: 1000))), 3)
+        XCTAssertEqual(link.outgoingMessageCount(comment: .init(inputText: String(repeating: "note ", count: 1000))), 3)
         for url in ["https://example.com/a%20b", "https://example.com/?q=a%26b%2Bc&next=1", "https://example.com/100%"] {
             XCTAssertEqual(ShareLinkObject(context, link: url).link, url)
         }
@@ -175,7 +177,7 @@ final class ShareBehaviorTests: OfflinePageTestCase {
         Platform.install(Platform.headless(pasteboard: board))
         defer { Platform.install(previous) }
         let user = testUser(2, accessHash: .personal(1)), channel = testChannel(4, accessHash: .personal(2), broadcast: true, username: "news")
-        try open(server) { $0.updatePeersInternal([testUser(1), user, channel], update: { _, u in u }) }
+        try open(server, peers: [testUser(1), user, channel])
         let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
         let info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)
         var hosts: [ShareHost] = []

@@ -201,7 +201,7 @@ extension ChatListLoomRows {
         init(_ media: LoomHostedArtwork, size: CGSize) {
             self.media = media
             super.init()
-            media.layer.frame = CGRect(origin: CGPoint(x: -5, y: 0), size: size)
+            media.layer.frame = CGRect(origin: CGPoint(x: -CGFloat(LoomSkinHost.tokens["chatRowTopicIconShift"] ?? 5), y: 0), size: size)
             layer.addSublayer(media.layer)
         }
 

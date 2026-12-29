@@ -92,13 +92,10 @@ func destructItems(kind, clearsChannel) =
     : kind == "publicGroup" ? [danger(l10n("ChatList.Context.LeaveGroup"), "menu_delete", ["delete"])]
     : []
 
-func muteItem(m) {
-    let sound = [...entry(l10n("ChatList.Context.Sound"), "menu_music", nil), "items": soundItems(m.sound, m.cloudSounds)]
-    if messageMenuLayout == 1 {
-        return m.muted ? muteToggle(true) : [...muteToggle(false), "items": [sound] + filter(muteItems([]), item => item.separator != true)]
-    }
-    return [...muteToggle(m.muted), "items": !m.muted ? muteItems([sound]) : [sound]]
-}
+func muteChoices(sound) = messageMenuLayout == 1 ? [sound] + filter(muteItems([]), item => item.separator != true) : muteItems([sound])
+
+func muteItem(m) = m.muted ? muteToggle(true)
+    : [...muteToggle(false), "items": muteChoices([...entry(l10n("ChatList.Context.Sound"), "menu_music", nil), "items": soundItems(m.sound, m.cloudSounds)])]
 
 func archiveExpanded(m) = !m.root && !m.minimised && !m.saved && m.hideStatus != nil ? m.hideStatus == "collapsed" : nil
 
