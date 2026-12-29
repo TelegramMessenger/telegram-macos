@@ -30,6 +30,15 @@ test "folder placement and appearance dispatch separate preferences" {
     expectCall("settings.set", args: ["app.folder_tabs", "icons"])
 }
 
+test "a stale menu cannot share a folder that is private now" {
+    set(data: [...data, "filters": [["id": "2", "all": false, "title": "People", "shared": true, "count": 2]]])
+    handle("menu", args: ["2"])
+    expectCall("ui.menu", count: 1)
+    set(data: [...data, "filters": [[...data.filters[0], "shared": false]]])
+    handle("folderMenu", args: [["share", "2"]])
+    expectCall("folders.share", count: 0)
+}
+
 test "All Chats does not take a folder slot with Premium" {
     set(limits: ["premium": true, "current": ["folders": 4], "max": ["folders": 4]])
     expect(element("add").exists)
