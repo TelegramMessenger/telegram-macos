@@ -214,6 +214,7 @@ func matchedSearchItems(items, faq) {
 }
 
 func searchRows() = searchItems(results) + (accountInfoLayout == 1 && results.recentIds != nil ? results.faq ?? [] : [])
+func searchFoundNothing() = results != nil && trim(query) != "" && count(searchRows()) == 0
 
 func searchItems(result) = result.recentIds == nil ? matchedSearchItems(result.items ?? [], result.faq) : recentSearchItems(result.items, recentOrder)
 
@@ -887,9 +888,7 @@ component SearchDirectory() {
         ScrollView {
             List(spacing: 0, alignment: .leading) {
                 if recent > 0 { Header(text: l10n("SettingsSearch.Recent")) }
-                if count(items) == 0 && trim(query) != "" && results != nil {
-                    SearchEmpty(query: query).id("search_empty")
-                }
+                if searchFoundNothing() { SearchEmpty(query: query).id("search_empty") }
                 for item, i in items key item.id {
                     let title = searchText(item.title)
                     let desc = join(searchPath(item), " > ")
@@ -919,8 +918,12 @@ component SearchResults() {
     ZStack(alignment: .top) {
         VStack(spacing: 0) {
             Spacer()
-            Label(text: l10n("SettingsSearch.EmptyItem"), role: .rowValue).textAlign(.center).padding(h: 30, top: 1).fillWidth()
-                .accessibility(role: !hasItems ? "staticText" : "none")
+            if searchFoundNothing() {
+                SearchEmpty(query: query).frame(height: 96).id("search_empty")
+            } else {
+                Label(text: l10n("SettingsSearch.EmptyItem"), role: .rowValue).textAlign(.center).padding(h: 30, top: 1).fillWidth()
+                    .accessibility(role: !hasItems ? "staticText" : "none").id("search_hint")
+            }
             Spacer()
         }.fillWidth().fillHeight().opacity(!hasItems ? 1 : 0).offset(y: !hasItems ? 0 : 25)
             .animation(duration: animated ? 0.2 : 0, curve: "easeOut")
