@@ -1,20 +1,19 @@
 import Foundation
 import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatTranslation
 
 final class OutgoingChatTranslationTests: XCTestCase {
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+    private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
     private let english = "This message is already written in English."
     private let russian = "Привет, как твои дела?"
 
-    private func message(_ text: String, incoming: Bool = false, attributes: [MessageAttribute] = [], media: [Media] = [], stableVersion: UInt32 = 0) -> Message {
-        return Message(stableId: 1, stableVersion: stableVersion, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: text, attributes: attributes, media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func message(_ text: String, incoming: Bool = false, attributes: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = [], stableVersion: UInt32 = 0) -> EngineRawMessage {
+        return EngineRawMessage(stableId: 1, stableVersion: stableVersion, id: EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: text, attributes: attributes, media: media, peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    private func state(_ message: Message, to: String = "en") -> ChatLiveTranslateContext.State {
+    private func state(_ message: EngineRawMessage, to: String = "en") -> ChatLiveTranslateContext.State {
         var state = ChatLiveTranslateContext.State.default
         state.canTranslate = true
         state.translate = true
@@ -59,7 +58,7 @@ final class OutgoingChatTranslationTests: XCTestCase {
     }
 
     func testCaptionUsesSameEligibilityAndPresentationGate() {
-        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let caption = message(english, media: [image])
         XCTAssertFalse(canTranslateChatMessage(caption, accountPeerId: accountId, toLang: "en"))
         XCTAssertNil(state(caption).translationResult(for: caption, accountPeerId: accountId))
@@ -67,7 +66,7 @@ final class OutgoingChatTranslationTests: XCTestCase {
     }
 
     func testTranscriptionUsesItsOwnTextAndSuppressesCachedResult() {
-        func transcription(_ text: String, pending: Bool = false) -> Message {
+        func transcription(_ text: String, pending: Bool = false) -> EngineRawMessage {
             return message("", attributes: [AudioTranscriptionMessageAttribute(id: 1, text: text, isPending: pending, didRate: false, error: nil)])
         }
         let target = transcription(english)
@@ -83,7 +82,7 @@ final class OutgoingChatTranslationTests: XCTestCase {
 
     func testChecksTextBeyondFirstSampleAndNestedRichContent() {
         XCTAssertTrue(canTranslateChatMessage(message(String(repeating: english + " ", count: 10) + russian), accountPeerId: accountId, toLang: "en"))
-        func rich(_ body: String) -> Message {
+        func rich(_ body: String) -> EngineRawMessage {
             let page = InstantPage(blocks: [.details(title: .plain(english), blocks: [.paragraph(.plain(body))], expanded: false)], media: [:], isComplete: true, rtl: false, url: "", views: nil)
             return message("", attributes: [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)])
         }
@@ -92,10 +91,10 @@ final class OutgoingChatTranslationTests: XCTestCase {
     }
 
     func testQuizSolutionIsPartOfEligibilityAndSourceIdentity() {
-        func quiz(_ solution: String) -> Message {
+        func quiz(_ solution: String) -> EngineRawMessage {
             let options = [TelegramMediaPollOption(text: english, entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)]
             let results = TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: .init(text: solution, entities: []), hasUnseenVotes: nil, canViewStats: false)
-            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .quiz(multipleAnswers: false),
+            let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .quiz(multipleAnswers: false),
                                          text: english, textEntities: [], options: options, correctAnswers: [Data([1])], results: results,
                                          isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
             return message("", media: [poll])
@@ -160,7 +159,7 @@ final class OutgoingChatTranslationTests: XCTestCase {
     }
 
     func testUnsupportedTargetsSuppressCachedCaptionsAndTranscriptions() {
-        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         for target in ["sr", "be", "az", "uz", "et", "tl"] {
             let translation = TranslationMessageAttribute(text: "Old translation", entities: [], toLang: target)
             let caption = message(english, attributes: [translation], media: [image])
@@ -324,13 +323,13 @@ final class OutgoingChatTranslationTests: XCTestCase {
 
     func testSelectTranslationBatchHandlesOversizedMessageAndCapsAt20() {
         let hugeText = String(repeating: "a", count: 30_000)
-        let huge = Message(stableId: 99, stableVersion: 0, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 99), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: hugeText, attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let huge = EngineRawMessage(stableId: 99, stableVersion: 0, id: EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 99), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: hugeText, attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let hugeBatch = selectTranslationBatch(queued: [QueuedMessage(huge)], existing: [:], toLang: "en")
         XCTAssertEqual(hugeBatch, [huge.id])
 
-        var queued: [Message] = []
+        var queued: [EngineRawMessage] = []
         for i in 1 ... 25 {
-            queued.append(Message(stableId: UInt32(i), stableVersion: 0, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: Int32(i)), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "msg \(i)", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]))
+            queued.append(EngineRawMessage(stableId: UInt32(i), stableVersion: 0, id: EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Cloud, id: Int32(i)), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "msg \(i)", attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]))
         }
         let batch = selectTranslationBatch(queued: queued.map(QueuedMessage.init), existing: [:], toLang: "en")
         XCTAssertEqual(batch.count, 20)

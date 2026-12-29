@@ -1,10 +1,9 @@
-import Postbox
 import TelegramCore
 @testable import TelegramEngineBackend
 import XCTest
 
 final class PeerAvatarRulesTests: XCTestCase {
-    private func same(_ lhs: Peer, _ rhs: Peer, rounds: Bool = false, known: Set<PeerId> = []) -> Bool {
+    private func same(_ lhs: EngineRawPeer, _ rhs: EngineRawPeer, rounds: Bool = false, known: Set<EnginePeer.Id> = []) -> Bool {
         PeerAvatarRules(roundsForumAvatars: rounds, isSynthetic: { _ in false }, letters: { $0.displayLetters }).looksSame(lhs, rhs) { known.contains($0) }
     }
 

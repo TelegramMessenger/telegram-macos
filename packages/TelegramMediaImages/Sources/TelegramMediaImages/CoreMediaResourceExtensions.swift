@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import TelegramTheme
 import TelegramMediaResources
 
@@ -16,7 +15,7 @@ public extension TelegramMediaFile {
     }
 }
 
-public func mediaResource(from media:Media?) -> TelegramMediaResource? {
+public func mediaResource(from media:EngineRawMedia?) -> TelegramMediaResource? {
     if let media = media as? TelegramMediaFile {
         return media.resource
     } else if let media = media as? TelegramMediaImage {

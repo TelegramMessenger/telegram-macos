@@ -7,6 +7,8 @@ import "./news.settings.parts.loom"
 state folders = []
 state selected = []
 state picked = nil
+state revision = 0
+state accepted = nil
 
 func chosen() = picked ?? selected
 
@@ -21,16 +23,26 @@ on open(id) {
 }
 
 on save(ids) {
+    revision = revision + 1
+    let request = revision
     picked = ids
     try {
         await newsSettings.setFolders(ids)
-        selected = ids
+        emit("foldersAnswered", request, ids, nil)
     } catch err {
-        if err != "cancelled" {
-            picked = nil
-            ui.info(l10n("UnknownError"))
-        }
+        emit("foldersAnswered", request, ids, err)
     }
+}
+
+on foldersAnswered(request, ids, error) {
+    if error == nil && request > (accepted.revision ?? 0) {
+        accepted = ["revision": request, "ids": ids]
+    }
+    if request == revision {
+        picked = nil
+        if error != nil && error != "cancelled" { ui.info(l10n("UnknownError")) }
+    }
+    if picked == nil && accepted != nil { selected = accepted.ids }
 }
 
 FormPage(sections: [

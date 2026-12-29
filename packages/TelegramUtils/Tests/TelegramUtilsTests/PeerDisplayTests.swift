@@ -1,11 +1,10 @@
 import PeerDisplayName
-import Postbox
 import TelegramCore
 import XCTest
 @testable import TelegramUtils
 
 final class PeerDisplayTests: XCTestCase {
-    private let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
+    private let group = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
 
     func testDisplayLettersUseTheFirstGraphemeOfEachAvailableName() {
         XCTAssertEqual([("ßeta", "👩🏽‍🚀Name"), ("Alice", ""), (nil as String?, "Example")].map { peerDisplayLetters(user(firstName: $0.0, lastName: $0.1)) }, [["SS", "👩🏽‍🚀"], ["A"], ["E"]])
@@ -28,7 +27,7 @@ final class PeerDisplayTests: XCTestCase {
 
     func testOnlyNumbersThatAPeerIdKeepsAreTaken() {
         let kept: [Int64] = [Int64(Int32.min), 0, 1, 4294967296, 0x00ffffffffffffff], refused: [Int64] = [.min, Int64(Int32.min) - 1, 0x0100000000000000, .max]
-        XCTAssertEqual((kept + refused).compactMap { PeerId._optionalInternalFromInt64Value($0)?._internalGetInt64Value() }, kept)
+        XCTAssertEqual((kept + refused).compactMap { EnginePeer.Id._optionalInternalFromInt64Value($0)?._internalGetInt64Value() }, kept)
     }
 
     func testOnlyAChannelWithTheForumFlagIsAChannelForum() {
@@ -49,7 +48,7 @@ final class PeerDisplayTests: XCTestCase {
             (nil, nil, "1555", "", TelegramUtils.L.peer.deletedUser),
         ]
         for (first, last, phone, raw, displayed) in samples {
-            let peer: Peer = user(firstName: first, lastName: last, phone: phone)
+            let peer: EngineRawPeer = user(firstName: first, lastName: last, phone: phone)
             XCTAssertEqual(peer.rawDisplayTitle, raw, "\(String(describing: first)) \(String(describing: last)) \(String(describing: phone))")
             XCTAssertEqual(peer.displayTitle, displayed, "\(String(describing: first)) \(String(describing: last)) \(String(describing: phone))")
             XCTAssertEqual(PeerDisplayRule.title(peer), displayed)
@@ -66,7 +65,7 @@ final class PeerDisplayTests: XCTestCase {
         XCTAssertEqual(PeerDisplayRule.title(channel(title: "News", flags: [])), "News")
         XCTAssertEqual(PeerDisplayRule.title(channel(title: "", flags: [])), " ")
         XCTAssertEqual(PeerDisplayRule.raw(channel(title: "", flags: [])), "")
-        let secret = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6)), accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
+        let secret = TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6)), accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
         XCTAssertEqual(PeerDisplayRule.title(secret), " ")
         XCTAssertEqual(secret.displayTitle, " ")
     }
@@ -91,7 +90,7 @@ final class PeerDisplayTests: XCTestCase {
             (nil, nil, nil, TelegramUtils.L.peer.deletedUser),
         ]
         for (first, last, phone, compact) in samples {
-            let peer: Peer = user(firstName: first, lastName: last, phone: phone)
+            let peer: EngineRawPeer = user(firstName: first, lastName: last, phone: phone)
             XCTAssertEqual(peer.compactDisplayTitle, compact)
             XCTAssertEqual(PeerDisplayRule.compact(peer), compact)
         }
@@ -121,7 +120,7 @@ final class PeerDisplayTests: XCTestCase {
         let ada = user(firstName: "Ada", lastName: nil, id: 1)
         let bob = user(firstName: "Bob", lastName: nil, id: 2)
         let missing = user(firstName: "Cy", lastName: nil, id: 3)
-        let dict = SimpleDictionary<PeerId, Peer>([ada.id: ada, bob.id: bob])
+        let dict = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([ada.id: ada, bob.id: bob])
         XCTAssertEqual(peerCompactDisplayTitles([ada.id, bob.id, missing.id], dict), "Ada, Bob")
         XCTAssertEqual(peerCompactDisplayTitles([ada.id, bob.id, ada.id], dict), "Ada, Bob, Ada")
     }
@@ -135,7 +134,7 @@ final class PeerDisplayTests: XCTestCase {
         XCTAssertEqual(inGroup.text, TelegramUtils.L.peer.activityChatRecordingAudio(ann.compactDisplayTitle))
         XCTAssertEqual(inGroup.fallbackText, direct.text)
         XCTAssertNil(ChatActivityPresentation.resolve((group, []), includesCompactTitle: true))
-        let two = (group, [(ann, PeerInputActivity.recordingVoice), (ann, .recordingVoice)] as [(Peer, PeerInputActivity)])
+        let two = (group, [(ann, PeerInputActivity.recordingVoice), (ann, .recordingVoice)] as [(EngineRawPeer, PeerInputActivity)])
         XCTAssertNil(ChatActivityPresentation.resolve(two)?.compactTitle)
         XCTAssertEqual(ChatActivityPresentation.resolve(two, includesCompactTitle: true)?.compactTitle, TelegramUtils.L.peer.activityChatMultiRecordingAudio1(ann.compactDisplayTitle, 1))
     }
@@ -166,7 +165,7 @@ final class PeerDisplayTests: XCTestCase {
     }
 
     private func user(firstName: String?, lastName: String?, botInfo: BotUserInfo? = nil, phone: String? = nil, id: Int64 = 1) -> TelegramUser {
-        return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)),
+        return TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)),
                             accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: phone,
                             photo: [], botInfo: botInfo, restrictionInfo: nil, flags: [], emojiStatus: nil,
                             usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
@@ -174,7 +173,7 @@ final class PeerDisplayTests: XCTestCase {
     }
 
     private func channel(title: String = "Channel", flags: TelegramChannelFlags) -> TelegramChannel {
-        return TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1)),
+        return TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1)),
                                accessHash: nil, title: title, username: nil, photo: [], creationDate: 0, version: 0,
                                participationStatus: .member, info: .group(.init(flags: [])), flags: flags,
                                restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil,

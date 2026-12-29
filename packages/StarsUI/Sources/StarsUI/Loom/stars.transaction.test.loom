@@ -291,3 +291,15 @@ test "the value of a gift, the price it sells for and the description write one 
     expect(contains(state("tx").descSpans[0].text, " " + where(state("tx").rows, "id", "value")[0].right + " "))
     expect(contains(where(state("tx").rows, "id", "value")[0].badgeText, " " + where(state("tx").rows, "id", "value")[0].right + " "))
 }
+
+test "a commission in a receipt has the decimal mark of the region" {
+    set(model: ["purpose": "payment", "txId": "", "commission": 25, "peer": ["id": "5", "compact": "Bot", "internalId": "5"], "value": 10])
+    handle("change", args: ["model"])
+    expect(state("tx").title == formatNumber(2.5) + "% commission")
+    set(model: ["purpose": "payment", "txId": "", "commission": 25, "peer": ["id": "5", "compact": "Bot", "internalId": "5"], "starrefPeer": ["id": "6", "compact": "App"], "value": 10])
+    handle("change", args: ["model"])
+    expect(count(where(state("tx").rows, "right", formatNumber(2.5) + "%")) == 1)
+    set(model: ["purpose": "payment", "txId": "", "messageCount": 3, "commission": 145])
+    handle("change", args: ["model"])
+    expect(state("tx").descSpans[1] == ["text": formatNumber(85.5) + "%", "weight": "medium"])
+}

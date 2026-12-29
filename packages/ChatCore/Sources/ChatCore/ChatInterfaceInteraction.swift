@@ -1,10 +1,10 @@
 import InstantPageRendering
-import Postbox
 import TelegramCore
 import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import ChatInputText
 import TelegramScreenBackend
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -48,7 +48,7 @@ extension SavedDraft {
 
 public struct ChatMediaReplacementRequest {
     fileprivate let id: UUID
-    fileprivate let messageId: MessageId
+    fileprivate let messageId: EngineMessage.Id
     fileprivate let journey: AnalyticsMediaEditJourney?
     fileprivate let token: Int?
 }
@@ -146,20 +146,20 @@ public final class ChatInteraction {
     
     public var isMonoforum: Bool { presentation.isMonoforum }
     
-    public func threadInfo(_ peerId: PeerId, holder: Atomic<ChatLocationContextHolder?>) -> ThreadInfo? {
+    public func threadInfo(_ peerId: EnginePeer.Id, holder: Atomic<ChatLocationContextHolder?>) -> ThreadInfo? {
         guard (self.presentation.isTopicMode && peerId == self.peerId) || mode.isSavedMessagesThread || self.presentation.monoforumState != nil,
-              case let .thread(data) = chatLocation, data.threadId != Message.newTopicThreadId else { return nil }
+              case let .thread(data) = chatLocation, data.threadId != EngineRawMessage.newTopicThreadId else { return nil }
         return .init(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, contextHolder: holder)
     }
     
     public var mode: ChatMode { presentation.chatMode }
-    public var peerId: PeerId { chatLocation.peerId }
+    public var peerId: EnginePeer.Id { chatLocation.peerId }
     
     public var activitySpace: PeerActivitySpace {
         return .init(peerId: peerId, category: mode.activityCategory(chatLocation.threadId))
     }
     
-    public var peer: Peer? { presentation.peer }
+    public var peer: EngineRawPeer? { presentation.peer }
     
     public let context: any AccountContextProtocol
     public let compactListHeaders = ChatCompactListHeaderCache()
@@ -173,12 +173,12 @@ public final class ChatInteraction {
     public let bottomInset = Atomic(value: CGFloat(ChatPresentationDocument.historyHeader.initial("initialBottomInset")?.asInt ?? 0))
     public let readingSpace: Atomic<CGFloat> = Atomic(value: 0)
     public var inheritedAnalyticsContext: AnalyticsContext?
-    public var reportFeedEvent: ((MessageId, EngineFeedAction) -> Void)?
-    public var feedEventDestination: ((MessageId) -> ((EngineFeedAction) -> Void)?)?
+    public var reportFeedEvent: ((EngineMessage.Id, EngineFeedAction) -> Void)?
+    public var feedEventDestination: ((EngineMessage.Id) -> ((EngineFeedAction) -> Void)?)?
 
-    private var messageWaits: [MessageId: MetaDisposable] = [:]
+    private var messageWaits: [EngineMessage.Id: MetaDisposable] = [:]
 
-    public func messageWait<T, E>(_ signal: Signal<T, E>, on messageId: MessageId, progress current: LoomSpinnerBinding? = LoomSpinnerBinding.current) -> Signal<T, E>? {
+    public func messageWait<T, E>(_ signal: Signal<T, E>, on messageId: EngineMessage.Id, progress current: LoomSpinnerBinding? = LoomSpinnerBinding.current) -> Signal<T, E>? {
         guard messageWaits[messageId] == nil else { return nil }
         let progress = current ?? messageProgress(messageId)
         let waiting = withLoomSpinner(signal, progress: progress, window: context.window, delay: LoomSpinnerBinding.control)
@@ -212,7 +212,7 @@ public final class ChatInteraction {
         works.forEach { $0.dispose() }
     }
 
-    public func processMessageLink(_ link: Any, messageId: MessageId) {
+    public func processMessageLink(_ link: Any, messageId: EngineMessage.Id) {
         let destination = self.feedEventDestination?(messageId) ?? self.reportFeedEvent.map { report in
             { action in report(messageId, action) }
         }
@@ -234,7 +234,7 @@ public final class ChatInteraction {
     private let composerForwardPreparation = ChatForwardSendPreparation()
     private let quickForwardAction = ChatQuickForwardAction()
 
-    public func quickForward(_ object: ChatHistoryForwardMessagesObject, peerId: PeerId, threadId: Int64?, analyticsContext: AnalyticsContext, action: ChatDeferredSendAction) {
+    public func quickForward(_ object: ChatHistoryForwardMessagesObject, peerId: EnginePeer.Id, threadId: Int64?, analyticsContext: AnalyticsContext, action: ChatDeferredSendAction) {
         quickForwardAction.start(context: context, peerId: peerId, threadId: threadId, analyticsContext: analyticsContext, isCurrent: { action.takeIfCurrent() }, request: {
             object.chatHistoryPerformObserved(to: peerId, threadId: threadId)
         })
@@ -320,7 +320,7 @@ public final class ChatInteraction {
         if let token = request.token { request.journey?.failedReplacement(token, reason: reason) }
     }
 
-    public func applyMediaReplacement(_ media: Media, request: ChatMediaReplacementRequest?, editedData: OpaqueEditedImageData? = nil) {
+    public func applyMediaReplacement(_ media: EngineRawMedia, request: ChatMediaReplacementRequest?, editedData: OpaqueEditedImageData? = nil) {
         guard let request, isCurrentMediaReplacement(request) else { return }
         mediaReplacementId = nil
         update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedMedia(media, editedData: editedData) } } }
@@ -363,7 +363,7 @@ public final class ChatInteraction {
         mediaEditJourney?.blocked(reason)
     }
 
-    public func captureAnalyticsContext(sourcePeerId: PeerId? = nil) -> AnalyticsContext {
+    public func captureAnalyticsContext(sourcePeerId: EnginePeer.Id? = nil) -> AnalyticsContext {
         let revision = composerAnalyticsScopes.with { $0.revision }
         let context = Analytics.shared.captureContext(engine: interactionContext.engine, peerId: peerId, inherited: inheritedAnalyticsContext)
         let restricted = restrictComposerAnalyticsContext(context)
@@ -397,7 +397,7 @@ public final class ChatInteraction {
             context = context.restricting(peerId: messageId.peerId)
         }
         if !forwardIds.isEmpty {
-            var resolvedIds = Set<MessageId>()
+            var resolvedIds = Set<EngineMessage.Id>()
             for message in interfaceState.forwardMessages {
                 guard !message.containsSecretMedia else { return Analytics.shared.unresolvedContext() }
                 context = context.restricting(peerId: message.id.peerId)
@@ -455,9 +455,8 @@ public final class ChatInteraction {
     private var givenDraft: ChatTextInputState?
     private weak var heir: ChatInteraction?
     private var drafts = DraftSaves(stored: SavedDraft())
-    private let recordingSubmissions = DisposableSet()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
-    private var isStartingBot = false
+    private var isStartingBot = false, pendingReplies: [UUID: EngineMessageReplySubject] = [:]
     private let requestSessionId:MetaDisposable = MetaDisposable()
     public let editDisposable = MetaDisposable()
     
@@ -492,11 +491,11 @@ public final class ChatInteraction {
     }
 
     public func submitRecording(_ media: Signal<[MediaSenderContainer], NoError>, analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
-        recordingSubmissions.add((media |> deliverOnMainQueue).start(next: { [weak self, recordingSchedule] media in
-            guard let self else { request?.end(); return }
-            self.sendRecordingMediaObserved(media, analyticsContext: analyticsContext, request: request, schedule: recordingSchedule)
-        }))
+        let schedule = recordingSchedule, id = UUID()
         recordingSchedule = nil
+        let send = pendingRecordingSend?() ?? { [weak self] in self?.sendRecordingMediaObserved($0, analyticsContext: $1, request: $2, schedule: $3) ?? $2?.end() }
+        pendingReplies[id] = presentation.interfaceState.replyMessageId
+        _ = (media |> deliverOnMainQueue).start(next: { send($0, analyticsContext, request, schedule) }, completed: { [weak self] in self?.pendingReplies[id] = nil })
     }
     
     private let _presentation: Atomic<ChatPresentationInterfaceState>
@@ -583,11 +582,11 @@ public final class ChatInteraction {
         }
     }
     
-    public var setupReplyMessage: (Message?, EngineMessageReplySubject?) -> Void = { _, _ in}
-    public var deleteMessages: ([MessageId], (() -> ModalMorphRegion?)?) -> Void = {_, _ in }
-    public var forwardMessages: ([Message]) -> Void = {_ in}
-    public var presentForwardingPicker: (([Message], AnalyticsContext, AnalyticsFlows.ChatForwardPicker.EntryPoint?, AnalyticsForwardPickerJourney?) -> Void)?
-    public func forwardMessagesObserved(_ messages: [Message], analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint? = nil, journey: AnalyticsForwardPickerJourney? = nil) {
+    public var setupReplyMessage: (EngineRawMessage?, EngineMessageReplySubject?) -> Void = { _, _ in}
+    public var deleteMessages: ([EngineMessage.Id], (() -> ModalMorphRegion?)?) -> Void = {_, _ in }
+    public var forwardMessages: ([EngineRawMessage]) -> Void = {_ in}
+    public var presentForwardingPicker: (([EngineRawMessage], AnalyticsContext, AnalyticsFlows.ChatForwardPicker.EntryPoint?, AnalyticsForwardPickerJourney?) -> Void)?
+    public func forwardMessagesObserved(_ messages: [EngineRawMessage], analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint? = nil, journey: AnalyticsForwardPickerJourney? = nil) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext).restricting(messages: messages)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -599,7 +598,7 @@ public final class ChatInteraction {
         if entry == nil { journey?.discard() } else { journey?.restrict(to: origin) }
         presentForwardingPicker(messages, origin, entry, entry == nil ? nil : journey)
     }
-    public var reportMessages:(ReportReasonValue, [MessageId]) -> Void = { _, _ in }
+    public var reportMessages:(ReportReasonValue, [EngineMessage.Id]) -> Void = { _, _ in }
     public var sendMessage: (Bool, Schedule?, AvailableMessageEffects.MessageEffect?) -> Void = { _, _, _ in }
     public private(set) var appliedAIEditorDraft: ChatTextInputState?
 
@@ -611,7 +610,7 @@ public final class ChatInteraction {
         if send { sendMessage(false, nil, presentation.messageEffect) }
     }
 
-    public var alwaysUseAIEditorPeerId: PeerId? {
+    public var alwaysUseAIEditorPeerId: EnginePeer.Id? {
         switch mode {
         case .history, .thread, .scheduled:
             return peerId.namespace == Namespaces.Peer.SecretChat ? nil : peerId
@@ -631,8 +630,8 @@ public final class ChatInteraction {
     }
     public var sendPlainText: (String) -> Void = {_ in}
     
-    public var focusMessageId: (MessageId?, ChatFocusTarget, TableScrollState) -> Void = { _, _, _  in}
-    public var focusPinnedMessageId: (MessageId) -> Void = { _ in}
+    public var focusMessageId: (EngineMessage.Id?, ChatFocusTarget, TableScrollState) -> Void = { _, _, _  in}
+    public var focusPinnedMessageId: (EngineMessage.Id) -> Void = { _ in}
     public var sendMedia:([MediaSenderContainer]) -> Void = {_ in}
     public var sendMediaWithJourney: (([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?) -> Void)?
     public var recordingSchedule: Schedule?
@@ -641,7 +640,9 @@ public final class ChatInteraction {
         guard mode == .scheduled else { return action(nil) }
         showDateSelector(context: context, mode: .schedule(peerId), analyticsContext: captureAnalyticsContext(), selectedAt: { action(Schedule(date: $0, repeatPeriod: $1)) })
     }
-    public var sendRecordingMediaWithAnalytics: (([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?, Schedule?) -> Void)?
+    public typealias RecordingSend = ([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?, Schedule?) -> Void
+    public var sendRecordingMediaWithAnalytics: RecordingSend?
+    public var pendingRecordingSend: (() -> RecordingSend)?
     public func sendRecordingMediaObserved(_ media: [MediaSenderContainer], analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?, schedule: Schedule? = nil) {
         let origin = captureAnalyticsContext(inherited: analyticsContext)
         request?.restrict(to: origin)
@@ -661,18 +662,18 @@ public final class ChatInteraction {
         sendMedia(media)
     }
     public var sendCreatedStickerWithAnalytics: ((TelegramMediaFile, AnalyticsContext, AnalyticsStickerSendRequest?) -> Void)?
-    public var sendAppFile:(TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?) -> Void = { _,_, _, _, _, _, _ in}
-    public var sendAppFileWithContext: ((TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsContext) -> Void)?
-    public func sendAppFileObserved(_ file: TelegramMediaFile, _ silent: Bool, _ query: String?, _ scheduled: Bool, _ collectionId: ItemCollectionId?, _ caption: ChatTextInputState?, _ schedule: Schedule?, effect: AvailableMessageEffects.MessageEffect? = nil, analyticsContext: AnalyticsContext) {
+    public var sendAppFile:(TelegramMediaFile, Bool, String?, Bool, EngineItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?) -> Void = { _,_, _, _, _, _, _ in}
+    public var sendAppFileWithContext: ((TelegramMediaFile, Bool, String?, Bool, EngineItemCollectionId?, ChatTextInputState?, Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsContext) -> Void)?
+    public func sendAppFileObserved(_ file: TelegramMediaFile, _ silent: Bool, _ query: String?, _ scheduled: Bool, _ collectionId: EngineItemCollectionId?, _ caption: ChatTextInputState?, _ schedule: Schedule?, effect: AvailableMessageEffects.MessageEffect? = nil, analyticsContext: AnalyticsContext) {
         let origin = captureAnalyticsContext(inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         if let sendAppFileWithContext { return sendAppFileWithContext(file, silent, query, scheduled, collectionId, caption, schedule, effect, origin) }
         sendAppFile(file, silent, query, scheduled, collectionId, caption, schedule)
     }
-    public var sendMedias:([Media], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool) -> Void = {_,_,_,_,_,_,_,_, _ in}
-    public var sendMediasWithAnalytics: (([Media], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool, AnalyticsMediaSubmission?, Int, Set<Int>) -> Void)?
-    public func sendMediasObserved(_ medias: [Media], _ caption: ChatTextInputState, _ collage: Bool, _ additionalText: ChatTextInputState?, _ silent: Bool, _ schedule: Schedule?, _ spoiler: Bool, _ effect: AvailableMessageEffects.MessageEffect?, _ leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int, spoilerIndices: Set<Int> = []) {
+    public var sendMedias:([EngineRawMedia], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool) -> Void = {_,_,_,_,_,_,_,_, _ in}
+    public var sendMediasWithAnalytics: (([EngineRawMedia], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool, AnalyticsMediaSubmission?, Int, Set<Int>) -> Void)?
+    public func sendMediasObserved(_ medias: [EngineRawMedia], _ caption: ChatTextInputState, _ collage: Bool, _ additionalText: ChatTextInputState?, _ silent: Bool, _ schedule: Schedule?, _ spoiler: Bool, _ effect: AvailableMessageEffects.MessageEffect?, _ leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int, spoilerIndices: Set<Int> = []) {
         let origin = captureAnalyticsContext(inherited: submission?.context ?? Analytics.shared.unresolvedContext())
         submission?.restrict(to: origin)
         let presentation = origin.beginPresentation()
@@ -682,9 +683,9 @@ public final class ChatInteraction {
         sendMedias(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText)
     }
     public var focusInputField:()->Void = {}
-    public var openInfo:(PeerId, Bool, MessageId?, ChatInitialAction?) -> Void = {_,_,_,_  in}
-    public var openInfoWithAnalytics: ((PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void)?
-    public func openInfoObserved(_ peerId: PeerId, _ toChat: Bool, _ postId: MessageId?, _ action: ChatInitialAction?, analyticsContext: AnalyticsContext) {
+    public var openInfo:(EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void = {_,_,_,_  in}
+    public var openInfoWithAnalytics: ((EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?, AnalyticsContext) -> Void)?
+    public func openInfoObserved(_ peerId: EnginePeer.Id, _ toChat: Bool, _ postId: EngineMessage.Id?, _ action: ChatInitialAction?, analyticsContext: AnalyticsContext) {
         let inherited = Analytics.shared.captureContext(engine: interactionContext.engine, peerId: peerId, inherited: analyticsContext)
         let current = captureAnalyticsContext(inherited: inherited)
         let origin = inherited.isExcluded ? inherited : current
@@ -696,20 +697,20 @@ public final class ChatInteraction {
             openInfo(peerId, toChat, postId, action)
         }
     }
-    public func openInfoFromMessage(_ peerId: PeerId, _ toChat: Bool, _ postId: MessageId?, _ action: ChatInitialAction?, message: Message?) {
+    public func openInfoFromMessage(_ peerId: EnginePeer.Id, _ toChat: Bool, _ postId: EngineMessage.Id?, _ action: ChatInitialAction?, message: EngineRawMessage?) {
         let origin = message.flatMap { $0.containsSecretMedia ? nil : captureAnalyticsContext(sourcePeerId: $0.id.peerId) } ?? Analytics.shared.unresolvedContext()
         openInfoObserved(peerId, toChat, postId, action, analyticsContext: origin)
     }
-    public var beginEditingMessage:(Message?) -> Void = {_ in}
-    public var requestMessageActionCallback:(MessageId, Bool, (requiresPassword: Bool, data: MemoryBuffer)?) -> Void = {_,_,_  in}
+    public var beginEditingMessage:(EngineRawMessage?) -> Void = {_ in}
+    public var requestMessageActionCallback:(EngineMessage.Id, Bool, (requiresPassword: Bool, data: EngineMemoryBuffer)?) -> Void = {_,_,_  in}
     public var inlineAudioPlayer:(APController) -> Void = {_ in}
-    public var movePeerToInput:(Peer) -> Void = {_ in}
+    public var movePeerToInput:(EngineRawPeer) -> Void = {_ in}
     public var sendInlineResult:(ChatContextResultCollection,ChatContextResult) -> Void = {_,_  in}
     public var scrollToLatest:(Bool)->Void = {_ in}
-    public var shareSelfContact:(MessageId?)->Void = {_ in}
+    public var shareSelfContact:(EngineMessage.Id?)->Void = {_ in}
     public var modalSearch:(String)->Void = {_ in }
     public var sendCommand:(ChatInputCommand)->Void = {_ in }
-    public var switchInlinePeer:(PeerId, ChatInitialAction)->Void = {_,_  in}
+    public var switchInlinePeer:(EnginePeer.Id, ChatInitialAction)->Void = {_,_  in}
     public var presentPreviewSender:([URL], Bool, Updated_ChatTextInputState?, AnalyticsContext)->Void = {_,_,_,_ in}
     public var presentPreviewSenderWithJourney: (([URL], Bool, Updated_ChatTextInputState?, AnalyticsContext, AnalyticsMediaJourney?) -> Void)?
     public func showPreviewSender(_ urls: [URL], _ asMedia: Bool, _ caption: Updated_ChatTextInputState?, analyticsContext: AnalyticsContext? = nil, journey: AnalyticsMediaJourney? = nil, taken: (([URL]) -> Bool)? = nil) {
@@ -741,7 +742,7 @@ public final class ChatInteraction {
     public var joinChannel:()->Void = {}
     public var returnGroup:()->Void = {}
     public var unblock:()->Void = {}
-    public var updatePinned:(MessageId, Bool, Bool, Bool)->Void = {_,_,_,_ in}
+    public var updatePinned:(EngineMessage.Id, Bool, Bool, Bool)->Void = {_,_,_,_ in}
     public var reportBotInvitationSpam: () -> Void = {}
     public var reportSpamAndClose:()->Void = {}
     public var dismissPeerStatusOptions:()->Void = {}
@@ -769,11 +770,11 @@ public final class ChatInteraction {
     public var updateEditingMessageMedia:([String]?, Bool) -> Void = { _, _ in}
     public var editEditingMessagePhoto:(TelegramMediaImage) -> Void = { _ in}
     public var updateSearchRequest: (SearchMessagesResultState)->Void = { _ in }
-    public var searchPeerMessages: (Peer) -> Void = { _ in }
-    public var vote:(MessageId, [Data], Bool) -> Void = { _, _, _ in }
-    public var closePoll:(MessageId) -> Void = { _ in }
-    public var addPollOption: (MessageId, TelegramMediaPollOption, @escaping (Bool) -> Void) -> Void = { _, _, _ in }
-    public var deletePollOption:(MessageId, Data) -> Void = { _, _ in }
+    public var searchPeerMessages: (EngineRawPeer) -> Void = { _ in }
+    public var vote:(EngineMessage.Id, [Data], Bool) -> Void = { _, _, _ in }
+    public var closePoll:(EngineMessage.Id) -> Void = { _ in }
+    public var addPollOption: (EngineMessage.Id, TelegramMediaPollOption, @escaping (Bool) -> Void) -> Void = { _, _, _ in }
+    public var deletePollOption:(EngineMessage.Id, Data) -> Void = { _, _ in }
     public var addContact:()->Void = {}
     public var blockContact: ()->Void = {}
     public var openScheduledMessages: ()->Void = {}
@@ -793,54 +794,54 @@ public final class ChatInteraction {
     
     public var back:()->Void = { }
     
-    public var openPinnedMessages: (MessageId)->Void = { _ in }
+    public var openPinnedMessages: (EngineMessage.Id)->Void = { _ in }
     public var unpinAllMessages: ()->Void = {}
     public weak var pinnedMessagesOpener: ChatInterfaceController?
 
     public var showsPinnedMessageSource: Bool { mode == .pinned && pinnedMessagesOpener != nil }
 
-    public func showPinnedMessage(_ id: MessageId) {
+    public func showPinnedMessage(_ id: EngineMessage.Id) {
         guard mode == .pinned, let opener = pinnedMessagesOpener else { return }
         opener.navigationController?.back()
         opener.chatInteraction.focusMessageId(nil, .init(messageId: id, string: nil), .CenterEmpty)
     }
 
     public var scrollToTheFirst: () -> Void = {}
-    public var openReplyThread:(MessageId, Bool, Bool, ReplyThreadMode)->Void = {  _, _, _, _ in }
+    public var openReplyThread:(EngineMessage.Id, Bool, Bool, ReplyThreadMode)->Void = {  _, _, _, _ in }
     
     public enum TranscriptTap { case button, expand, fold }
-    public var transcribeAudio: (Message, TranscriptTap) -> Void = { _, _ in }
+    public var transcribeAudio: (EngineRawMessage, TranscriptTap) -> Void = { _, _ in }
     public var joinGroupCall:(CachedChannelData.ActiveCall, String?)->Void = { _, _ in }
     
-    public var runEmojiScreenEffect:(String, Message, Bool, Bool)->Void = { _, _, _, _ in }
-    public var runPremiumScreenEffect:(Message, Bool, Bool)->Void = { _, _, _ in }
-    public var runReactionEffect:(MessageReaction.Reaction, MessageId, Bool)->Void = { _, _, _ in }
+    public var runEmojiScreenEffect:(String, EngineRawMessage, Bool, Bool)->Void = { _, _, _, _ in }
+    public var runPremiumScreenEffect:(EngineRawMessage, Bool, Bool)->Void = { _, _, _ in }
+    public var runReactionEffect:(MessageReaction.Reaction, EngineMessage.Id, Bool)->Void = { _, _, _ in }
     
-    public var toggleSendAs: (PeerId)->Void = { _ in }
+    public var toggleSendAs: (EnginePeer.Id)->Void = { _ in }
     
     public var showDeleterSetup: () -> String? = { nil }
     
     public var showEmojiUseTooltip:()->Void = { }
     public var restartTopic: ()->Void = { }
     public var openSetPeerAvatar: ()->Void = { }
-    public var revealMedia:(Message)->Void = { _ in }
+    public var revealMedia:(EngineRawMessage)->Void = { _ in }
     public var toggleTranslate:()->Void = { }
     public var hideTranslation:()->Void = { }
-    public var openChatPeerStories: (MessageId, PeerId, ((Signal<Never, NoError>)->Void)?)->Void = { _, _, _ in }
+    public var openChatPeerStories: (EngineMessage.Id, EnginePeer.Id, ((Signal<Never, NoError>)->Void)?)->Void = { _, _, _ in }
     public var doNotTranslate:(String)->Void = { _ in }
     public var translateTo:(String)->Void = { _ in }
     public var setTranslateTone:(TranslationTone)->Void = { _ in }
     public var enableTranslatePaywall:()->Void = { }
-    public var summarize:(Message)->Void = { _ in }
-    public var clearSummarize:(MessageId)->Void = { _ in }
+    public var summarize:(EngineRawMessage)->Void = { _ in }
+    public var clearSummarize:(EngineMessage.Id)->Void = { _ in }
     public var openPendingRequests:()->Void = { }
-    public var dismissPendingRequests:([PeerId])->Void = { _ in }
+    public var dismissPendingRequests:([EnginePeer.Id])->Void = { _ in }
     public var setupChatThemes:()->Void = { }
     public var closeChatThemes:()->Void = { }
     public var appendAttributedText:(Updated_ChatTextInputState)->Void = { _ in }
-    public var setLocationTag:(HistoryViewInputTag?)->Void = { _ in }
-    public var revealFactCheck:(MessageId)->Void = { _ in }
-    public var togglePollSolution:(MessageId)->Void = { _ in }
+    public var setLocationTag:(EngineHistoryViewInputTag?)->Void = { _ in }
+    public var revealFactCheck:(EngineMessage.Id)->Void = { _ in }
+    public var togglePollSolution:(EngineMessage.Id)->Void = { _ in }
 
     public var hashtag:(String)->Void = { _ in }
     
@@ -851,13 +852,13 @@ public final class ChatInteraction {
     public var canAnimateUpdates:()->Bool = { true }
     
     public var boostToUnrestrict:(BoostChannelSource)->Void = { _ in }
-    public var messageProgress: (MessageId) -> LoomSpinnerBinding? = { _ in nil }
+    public var messageProgress: (EngineMessage.Id) -> LoomSpinnerBinding? = { _ in nil }
     
     public var toggleUnderMouseMessage:()->Void = { }
     
-    public var showStory: (MessageId, StoryId, AnalyticsContext?) -> Void = { _, _, _ in }
-    public func openStory(_ messageId: MessageId, _ storyId: StoryId) { showStory(messageId, storyId, nil) }
-    public func openStoryObserved(_ messageId: MessageId, _ storyId: StoryId, analyticsContext: AnalyticsContext) {
+    public var showStory: (EngineMessage.Id, EngineStoryId, AnalyticsContext?) -> Void = { _, _, _ in }
+    public func openStory(_ messageId: EngineMessage.Id, _ storyId: EngineStoryId) { showStory(messageId, storyId, nil) }
+    public func openStoryObserved(_ messageId: EngineMessage.Id, _ storyId: EngineStoryId, analyticsContext: AnalyticsContext) {
         let inherited = Analytics.shared.captureContext(engine: interactionContext.engine, peerId: messageId.peerId, inherited: analyticsContext).restricting(peerId: storyId.peerId)
         let current = captureAnalyticsContext(inherited: inherited)
         let origin = inherited.isExcluded ? inherited : current
@@ -874,9 +875,9 @@ public final class ChatInteraction {
     public var openTonAddressContextMenu: (String)->Void = { _ in }
     
     public var toggleQuote: (QuoteMessageIndex)->Void = { _ in }
-    public var spoilerRevealed: (MessageId)->Void = { _ in }
+    public var spoilerRevealed: (EngineMessage.Id)->Void = { _ in }
 
-    public func revealSpoiler(_ messageId: MessageId) {
+    public func revealSpoiler(_ messageId: EngineMessage.Id) {
         update { $0.updatedInterfaceState { $0.withRevealedSpoiler(messageId) } }
         spoilerRevealed(messageId)
     }
@@ -884,7 +885,7 @@ public final class ChatInteraction {
 
     public var markAdAsSeen:(Data)->Void = { _ in }
     
-    public var openMonoforum:(PeerId)->Void = { peerId in }
+    public var openMonoforum:(EnginePeer.Id)->Void = { peerId in }
     public var toggleMonoforumState:()->Void = { }
     public var monoforumMenuItems: (EngineChatList.Item?) -> [ContextMenuItem] = { _ in [] }
 
@@ -894,9 +895,9 @@ public final class ChatInteraction {
 
     public var updateChatLocationThread:(Int64?)->Void = { _ in }
     
-    public var appendTask:(Message)->Void = { _ in }
+    public var appendTask:(EngineRawMessage)->Void = { _ in }
     
-    public func chatLocationInput(_ message: Message) -> ChatLocationInput {
+    public func chatLocationInput(_ message: EngineRawMessage) -> EngineChatLocationInput {
         if mode.isThreadMode, chatLocation.threadMsgId == message.id {
             return context.chatLocationInput(for: .peer(message.id.peerId), contextHolder: contextHolder())
         } else {
@@ -1097,7 +1098,7 @@ public final class ChatInteraction {
         update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "@" + addressName + " ")) }
     }
     
-    public func canSendScheduledMessage(_ message: Message, allowPaid: Bool = false) -> Bool {
+    public func canSendScheduledMessage(_ message: EngineRawMessage, allowPaid: Bool = false) -> Bool {
         guard mode == .scheduled, !context.isFrozen, let peer = presentation.peer else { return false }
         return message.id.peerId == peer.id && message.id.namespace == Namespaces.Message.ScheduledCloud
             && message.flags.intersection([.Failed, .Unsent, .Sending]).isEmpty
@@ -1106,7 +1107,7 @@ public final class ChatInteraction {
             && peer.canSendMessage(media: message.media.first, threadData: presentation.threadInfo, cachedData: presentation.cachedData)
     }
 
-    public func selectionMessages(_ ids: Set<MessageId>, allowPaid: Bool = false) -> Signal<([Message], Bool), NoError> {
+    public func selectionMessages(_ ids: Set<EngineMessage.Id>, allowPaid: Bool = false) -> Signal<([EngineRawMessage], Bool), NoError> {
         let messages = getMessages(Array(ids), false)
         guard mode == .scheduled, !ids.isEmpty else { return messages |> map { ($0, false) } }
         return combineLatest(messages, context.account.pendingUpdateMessageManager.updatingMessageMedia) |> deliverOnMainQueue
@@ -1116,7 +1117,7 @@ public final class ChatInteraction {
         }
     }
 
-    public func sendScheduledNow(targets: Set<MessageId>? = nil, single: Bool = false, confirmed: Bool = false) {
+    public func sendScheduledNow(targets: Set<EngineMessage.Id>? = nil, single: Bool = false, confirmed: Bool = false) {
         let selection = presentation.selectionState?.selectedIds
         guard mode == .scheduled, presentation.reportMode == nil, targets == nil || selection == nil,
               let ids = targets ?? selection, !ids.isEmpty, !single || targets?.count == 1 else { return }
@@ -1348,7 +1349,7 @@ public final class ChatInteraction {
         }
     }
     
-    public func loadAndOpenInlineWebview(botId: PeerId, url: String) {
+    public func loadAndOpenInlineWebview(botId: EnginePeer.Id, url: String) {
         _ = (context.engine.loadedChatPeer(botId) |> deliverOnMainQueue).start(next: { [weak self] peer in
             self?.openWebview(bot: peer, buttonText: "", url: url, simple: true, inline: true)
         })
@@ -1357,7 +1358,7 @@ public final class ChatInteraction {
     
     public func openEditReplies() { LoomScreens.open("business.quickreplies", context: context, presentation: .push) }
     
-    func openWebview(bot:Peer, buttonText: String, url: String, simple: Bool, inline: Bool) {
+    func openWebview(bot:EngineRawPeer, buttonText: String, url: String, simple: Bool, inline: Bool) {
         let tab: ChatBrowserTab
         if simple {
             tab = .simple(bot: .init(bot), url: url, buttonText: buttonText, source: inline ? .inline(startParam: nil) : .generic)
@@ -1368,21 +1369,21 @@ public final class ChatInteraction {
         ChatNavigationHooks.openBrowserTab(context, tab, nil)
     }
     
-    func allowMessageButtonAction(_ message: Message) -> Bool {
+    func allowMessageButtonAction(_ message: EngineRawMessage) -> Bool {
         let isSuspicious = presentation.peerStatus?.peerStatusSettings?.flags.isDisjoint(with: .suspiciousPeer) == false
         return !message.flags.contains(.Incoming) || presentation.peer?.isUser != true || !isSuspicious
     }
 
-    public func processBotKeyboard(with keyboardMessage:Message) ->ReplyMarkupInteractions {
+    public func processBotKeyboard(with keyboardMessage:EngineRawMessage) ->ReplyMarkupInteractions {
         return messageButtonInteractions(with: keyboardMessage, flags: keyboardMessage.replyMarkup?.flags)
     }
 
-    public func processRichTextButton(_ button: ReplyMarkupButton, in message: Message) {
+    public func processRichTextButton(_ button: ReplyMarkupButton, in message: EngineRawMessage) {
         guard !isLogInteraction else { return }
         messageButtonInteractions(with: message, flags: [.inline]).proccess(button, { _ in })
     }
 
-    private func messageButtonInteractions(with keyboardMessage: Message, flags: ReplyMarkupMessageFlags?) -> ReplyMarkupInteractions {
+    private func messageButtonInteractions(with keyboardMessage: EngineRawMessage, flags: ReplyMarkupMessageFlags?) -> ReplyMarkupInteractions {
         if let flags, !isLogInteraction {
             let context = self.context
             let threadId = self.chatLocation.threadId
@@ -1397,7 +1398,7 @@ public final class ChatInteraction {
                     confirmChatPaidMessages(strongSelf, count: count, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { [weak strongSelf] in
                         guard let strongSelf else { return }
                         let replyId = strongSelf.presentation.interfaceState.messageActionsState.processedSetupReplyMessageId
-                        let attributes: [MessageAttribute] = strongSelf.presentation.sendPaidMessageStars.map { [PaidStarsMessageAttribute(stars: $0, postponeSending: false)] } ?? []
+                        let attributes: [EngineMessage.Attribute] = strongSelf.presentation.sendPaidMessageStars.map { [PaidStarsMessageAttribute(stars: $0, postponeSending: false)] } ?? []
                         _ = (Sender.enqueue(messages: [EnqueueMessage.message(text: button.title, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: strongSelf.context, peerId: strongSelf.peerId) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in
                             strongSelf?.scrollToLatest(true)
                         })
@@ -1581,7 +1582,7 @@ public final class ChatInteraction {
         }
     }
 
-    private func takeDraft(of peerId: PeerId, threadId: Int64? = nil, unless known: String? = nil, then: @escaping () -> Void = {}) {
+    private func takeDraft(of peerId: EnginePeer.Id, threadId: Int64? = nil, unless known: String? = nil, then: @escaping () -> Void = {}) {
         leftDrafts.add((context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId) |> deliverOnMainQueue).start(next: { [weak self] stored in
             guard let self, let left = stored?.synchronizeableInputState, left.text != known else { return }
             self.takeDraft(ChatInterfaceState().withUpdatedSynchronizeableInputState(left).inputState)
@@ -1682,6 +1683,7 @@ public final class ChatInteraction {
     }
 
     private func finishSession() {
+        if let reply = presentation.interfaceState.replyMessageId, pendingReplies.values.contains(reply) { update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } } }
         if isRestored, storesDraft { saveState() }
         cancelMessageWaits()
         composerUpdates.dispose()
@@ -1690,7 +1692,6 @@ public final class ChatInteraction {
         forwardSelection.reset()
         quickForwardAction.reset()
 
-        recordingSubmissions.dispose()
         startBotDisposable.dispose()
         requestSessionId.dispose()
         editDisposable.dispose()
@@ -1708,7 +1709,7 @@ public final class ChatInteraction {
         focusMessageId = { _, _, _ in }
         sendMedia = { _ in }
         sendMediaWithJourney = nil
-        sendRecordingMediaWithAnalytics = nil
+        (sendRecordingMediaWithAnalytics, pendingRecordingSend) = (nil, nil)
         sendCreatedStickerWithAnalytics = nil
         sendAppFileWithContext = nil
         sendAppFile = { _, _, _, _, _, _, _ in }
@@ -1728,24 +1729,26 @@ public final class ChatInteraction {
         messageProgress = { _ in nil }
     }
 
-    public func getMessages(_ messageIds: [MessageId], _ album: Bool) -> Signal<[Message], NoError> {
+    public func getMessages(_ messageIds: [EngineMessage.Id], _ album: Bool) -> Signal<[EngineRawMessage], NoError> {
         mode.customChatContents?.messagesAtIds(messageIds, album: album) ?? context.engine.chatMessages(messageIds, album: album)
     }
 }
 
 extension TelegramEngine {
-    public func chatMessages(_ ids: [MessageId], album: Bool = false) -> Signal<[Message], NoError> {
+    public func chatMessages(_ ids: [EngineMessage.Id], album: Bool = false) -> Signal<[EngineRawMessage], NoError> {
         if album {
-            return account.postbox.transaction { transaction in
-                ids.flatMap { id in transaction.getMessageGroup(id) ?? [transaction.getMessage(id)].compactMap { $0 } }
-            }
+            return combineLatest(ids.map { data.get(EngineData.Item.Messages.MessageGroup(id: $0)) }) |> map { $0.flatMap { $0.map { $0._asMessage() } } }
         }
         return data.get(EngineData.Item.Messages.Messages(ids: Set(ids))) |> map { messages in
             ids.compactMap { messages[$0]?._asMessage() }
         }
     }
 
-    public func loadedChatPeer(_ id: PeerId) -> Signal<Peer, NoError> {
+    public func chatLiveEdge(peerId: EnginePeer.Id, above newest: EngineMessage.Index) -> Signal<[EngineRawMessageHistoryEntry], NoError> {
+        loomReadLiveEdge(peerId: peerId, above: newest)
+    }
+
+    public func loadedChatPeer(_ id: EnginePeer.Id) -> Signal<EngineRawPeer, NoError> {
         data.get(EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { peer in
             guard let peer else { return .never() }
             return .single(peer._asPeer())

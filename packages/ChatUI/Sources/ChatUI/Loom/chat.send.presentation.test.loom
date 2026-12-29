@@ -150,3 +150,12 @@ test "Send Now asks only after checking slow mode and uses the full selection co
     handle("format", args: [["kind": "scheduledSend", "processing": true, "groups": [nil]]])
     expect(output.title == "Wait!" && count(output.ask) > 0 && output.ok == "Send Anyway" && output.send != true)
 }
+
+test "a caption over the limit names the characters to remove" {
+    handle("format", args: [["kind": "captionLimit", "length": 1025, "limit": 1024, "premium": false, "premiumBlocked": false]])
+    expect(state("output").text == "Your message is too long to be saved. Please remove 1 character.")
+    handle("format", args: [["kind": "captionLimit", "length": 1026, "limit": 1024, "premium": false, "premiumBlocked": false]])
+    expect(state("output").text == "Your message is too long to be saved. Please remove 2 characters.")
+    handle("format", args: [["kind": "captionLimit", "length": 2928, "limit": 1024, "premium": false, "premiumBlocked": false]])
+    expect(state("output").text == "Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters.")
+}

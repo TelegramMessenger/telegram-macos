@@ -2,7 +2,6 @@ import Foundation
 import PreviewRanges
 import TelegramContext
 import TelegramCore
-import Postbox
 import LoomCore
 import TelegramUtils
 import TelegramTheme
@@ -11,21 +10,12 @@ import TelegramRust
 
 public struct ChatListPreviewText: Equatable {
     public enum Style: Equatable {
-        case service
-        case draft
-        case peer
+        case service, draft, peer
         case emoji(fileId: Int64, text: String, file: TelegramMediaFile?)
         case icon(String)
-        case italic
-        case mono
-        case strike
+        case italic, mono, strike
 
-        var isFont: Bool {
-            switch self {
-            case .italic, .mono: return true
-            default: return false
-            }
-        }
+        var isFont: Bool { self == .italic || self == .mono }
 
         public var isLocalEmoji: Bool {
             guard case let .emoji(_, _, file) = self else { return false }
@@ -173,7 +163,7 @@ public struct ChatListPreviewText: Equatable {
     }
 
     @discardableResult
-    public mutating func embedEmoji(_ entities: [MessageTextEntity], associatedMedia: [MediaId: Media], ignoreSpoiler: Bool = false, offset: Int = 0) -> [MessageTextEntity] {
+    public mutating func embedEmoji(_ entities: [MessageTextEntity], associatedMedia: [EngineMedia.Id: EngineRawMedia], ignoreSpoiler: Bool = false, offset: Int = 0) -> [MessageTextEntity] {
         let emojis = entities.compactMap { entity -> (range: Range<Int>, fileId: Int64)? in
             guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
             return (entity.range, fileId)
@@ -185,7 +175,7 @@ public struct ChatListPreviewText: Equatable {
         let shown = emojis.filter { !spoilers.intersects(integersIn: positive($0.range)) }.sorted { $0.range.lowerBound > $1.range.lowerBound }
         let edits = edit(shown.map { (NSRange(location: $0.range.lowerBound + offset, length: $0.range.count), Self.clown) }, adding: { index, original in
             let fileId = shown[index].fileId
-            return .emoji(fileId: fileId, text: original, file: associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile)
+            return .emoji(fileId: fileId, text: original, file: associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile)
         })
         guard let edits else { return entities }
         return entities.compactMap { entity in
@@ -242,11 +232,11 @@ extension String {
     }
 }
 
-public func chatListPreviewText(context: any AccountContextProtocol, for message: Message?, album: [Message] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+public func chatListPreviewText(context: any AccountContextProtocol, for message: EngineRawMessage?, album: [EngineRawMessage] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
     chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, album: album, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
 }
 
-public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, for message: Message?, album: [Message] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any AccountContextProtocol)? = nil, for message: EngineRawMessage?, album: [EngineRawMessage] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
     if let draft, !draft.text.isEmpty {
         var result = ChatListPreviewText("\(L.chatList.draft) ", style: .draft)
         result.append(ChatListPreviewText(draft: draft))
@@ -275,7 +265,12 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
         }
     }
 
-    guard let message else { return ChatListPreviewText() }
+    guard var message else { return ChatListPreviewText() }
+    if message.text.isEmpty, let key = message.groupingKey,
+       let captioned = album.first(where: { $0.groupingKey == key && !$0.text.isEmpty }),
+       message.restrictedText(context?.contentSettings) == nil {
+        message = captioned
+    }
 
     if let reason = message.restrictedText(context?.contentSettings) {
         var result = ChatListPreviewText(reason)
@@ -310,15 +305,11 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
         return (file.isVideo && !file.isInstantVideo) || file.isGraphicFile
     }
 
-    let (pulledText, pulledJustSpoiled) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, album: album, notifications: notifications, innerSubject: innerSubject)
-    let messageText: String
-    let justSpoiled: String
-    if !applyUserName, !pulledText.isEmpty {
-        messageText = pulledText.replacingOccurrences(of: "\n", with: " ")
-        justSpoiled = pulledJustSpoiled == pulledText ? messageText : pulledJustSpoiled.replacingOccurrences(of: "\n", with: " ")
-    } else {
-        messageText = pulledText
-        justSpoiled = pulledJustSpoiled
+    var (messageText, justSpoiled) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, album: album, notifications: notifications, innerSubject: innerSubject)
+    if !applyUserName, !messageText.isEmpty {
+        let sameText = justSpoiled == messageText
+        messageText = messageText.replacingOccurrences(of: "\n", with: " ")
+        justSpoiled = sameText ? messageText : justSpoiled.replacingOccurrences(of: "\n", with: " ")
     }
 
     var result = ChatListPreviewText()
@@ -340,15 +331,11 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
                 }
             }
         }
-        if !prefix.isEmpty {
-            result = ChatListPreviewText(prefix, style: .peer)
-        }
+        if !prefix.isEmpty { result = ChatListPreviewText(prefix, style: .peer) }
         result.append(ChatListPreviewText(messageText))
         if prefix.isEmpty, !notifications {
             let label = chatListMediaLabelLength(messageText, caption: justSpoiled)
-            if label > 0 {
-                result.mark(NSRange(location: 0, length: label), .service)
-            }
+            if label > 0 { result.mark(NSRange(location: 0, length: label), .service) }
         }
         if !notifications, let list = listPreview(message.media.first, innerSubject: innerSubject) {
             result.embedEmoji(list.entities, associatedMedia: message.associatedMedia, offset: result.length - list.text.utf16.count)
@@ -405,9 +392,7 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
             }
         }
     }
-    if messageText.isEmpty {
-        result.singleLine()
-    }
+    if messageText.isEmpty { result.singleLine() }
     return result
 }
 

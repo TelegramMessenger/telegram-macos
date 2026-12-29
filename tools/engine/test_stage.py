@@ -367,6 +367,12 @@ class PatchTests(FolderTests):
 class SaveTests(FolderTests):
     ONE = SECTION.replace(b"one.swift", b"Sources/one.swift")
 
+    def setUp(self):
+        super().setUp()
+        for side in ("base", "tree"):
+            for part in stage.EDITED:
+                (self.root / side / part).mkdir(parents=True)
+
     def save(self, recorded):
         target = self.put("engine.patch", recorded)
         with patch.object(stage, "PATCH", target), patch.object(stage, "REPO", self.root), contextlib.redirect_stdout(io.StringIO()):
@@ -588,6 +594,42 @@ class EngineTests(FolderTests):
         with self.assertRaisesRegex(SystemExit, "no staged engine"):
             self.stage(arguments=("--save",))
         self.assertFalse((self.root / "out").exists())
+
+    def test_saving_refuses_incomplete_source_listings_and_preserves_the_patch(self):
+        self.stage(*self.NAMES)
+        added = self.put("out/Sources/TelegramCore/Extra/New.swift", CHANGED)
+        self.stage(arguments=("--save",))
+        target = self.root / "engine.patch"
+        recorded = target.read_bytes()
+        scan = os.scandir
+
+        def guarded(path):
+            if path == blocked:
+                raise PermissionError(f"cannot read {path}")
+            return scan(path)
+
+        for folder in ("Sources/TelegramCore/Extra", "engine/crates", "cache/base/Sources/TelegramCore", "cache/base/engine/crates"):
+            blocked = str(files.extended((self.root / "out" / folder).resolve()))
+            with self.subTest(folder=folder), patch("os.scandir", guarded):
+                with self.assertRaisesRegex(SystemExit, "cannot read") as caught:
+                    self.stage(arguments=("--save",), recorded=recorded)
+                self.assertIn(blocked, str(caught.exception))
+                self.assertEqual(target.read_bytes(), recorded)
+        self.stage(arguments=("--save",), recorded=recorded)
+        self.stage(*self.NAMES, recorded=target.read_bytes())
+        self.assertEqual(added.read_bytes(), CHANGED)
+
+    def test_saving_refuses_missing_source_roots(self):
+        self.stage(*self.NAMES)
+        for folder in ("cache/base/Sources", "cache/base/engine", "engine"):
+            root = self.root / "out" / folder
+            moved = root.rename(self.root / "missing")
+            with self.subTest(folder=folder):
+                with self.assertRaises(SystemExit) as caught:
+                    self.stage(arguments=("--save",))
+                self.assertIn(str(files.extended(root.resolve())), str(caught.exception))
+                self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+            moved.rename(root)
 
     def test_failed_patch_leaves_the_previous_engine_and_its_base_together(self):
         self.stage(*self.NAMES)

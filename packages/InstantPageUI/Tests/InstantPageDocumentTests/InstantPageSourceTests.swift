@@ -1,7 +1,6 @@
 import Foundation
 import InstantPageCore
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramMediaResources
 import XCTest
@@ -13,21 +12,21 @@ extension Value {
 
 final class InstantPageSourceTests: XCTestCase {
     private let none = InstantPageCaption(text: .empty, credit: .empty)
-    private let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
-    private let missing = MediaId(namespace: 5, id: 404)
+    private let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil))
+    private let missing = EngineMedia.Id(namespace: 5, id: 404)
 
     private func image(_ id: Int64, sizes: [(Int32, Int32)] = [(90, 60), (1280, 720)]) -> TelegramMediaImage {
-        TelegramMediaImage(imageId: MediaId(namespace: 1, id: id), representations: sizes.enumerated().map { index, size in
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: 1, id: id), representations: sizes.enumerated().map { index, size in
             TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: size.0, height: size.1), resource: LocalFileMediaResource(fileId: id * 10 + Int64(index)), progressiveSizes: [], immediateThumbnailData: nil)
         }, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
     private func file(_ id: Int64, _ mimeType: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: 2, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attributes, alternativeRepresentations: [])
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: 2, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attributes, alternativeRepresentations: [])
     }
 
     private func source(_ blocks: [InstantPageBlock], images: [TelegramMediaImage] = [], files: [TelegramMediaFile] = [], rtl: Bool = false) -> InstantPageSource {
-        var media: [MediaId: EngineMedia] = [:]
+        var media: [EngineMedia.Id: EngineMedia] = [:]
         for image in images { media[image.imageId] = .image(image) }
         for file in files { media[file.fileId] = .file(file) }
         return InstantPageSource(page: InstantPage(blocks: blocks, media: media, isComplete: true, rtl: rtl, url: "https://example.com/article", views: nil), webPage: webpage)
@@ -164,7 +163,7 @@ final class InstantPageSourceTests: XCTestCase {
     func testImagesOpenTheGalleryAndMissingOnesLeaveThePagePartial() {
         let photo = image(1), bare = image(2, sizes: [])
         let source = source([
-            .cover(.image(id: photo.imageId, caption: InstantPageCaption(text: .plain("caption"), credit: .plain("credit")), url: "https://example.com/photo", webpageId: MediaId(namespace: 3, id: 9), spoiler: false)),
+            .cover(.image(id: photo.imageId, caption: InstantPageCaption(text: .plain("caption"), credit: .plain("credit")), url: "https://example.com/photo", webpageId: EngineMedia.Id(namespace: 3, id: 9), spoiler: false)),
             .image(id: missing, caption: none, url: nil, webpageId: nil, spoiler: false), .image(id: bare.imageId, caption: none, url: nil, webpageId: nil, spoiler: false),
             .paragraph(.plain("after")),
         ], images: [photo, bare])
@@ -177,14 +176,14 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(row["tile"], .record(["key": "image_0", "kind": "photo", "image": "media:image_0", "gif": .null, "index": 0]))
         XCTAssertEqual(rows(source)[1]["upper"], "cover")
         XCTAssertEqual(source.drawn["image_0"]?.role, .photo)
-        XCTAssertEqual(source.gallery.map(\.url), [InstantPageUrlItem(url: "https://example.com/photo", webpageId: MediaId(namespace: 3, id: 9))])
+        XCTAssertEqual(source.gallery.map(\.url), [InstantPageUrlItem(url: "https://example.com/photo", webpageId: EngineMedia.Id(namespace: 3, id: 9))])
         XCTAssertEqual(source.gallery.first?.caption, .plain("caption"))
         XCTAssertEqual(partial(source), true)
     }
 
     func testVideosNeedAFileAndASize() {
         let sized = file(1, "video/mp4", [.ImageSize(size: PixelDimensions(width: 640, height: 360))]), bare = file(2, "video/mp4", [])
-        func video(_ id: MediaId) -> InstantPageBlock { .video(id: id, caption: none, autoplay: false, loop: false, spoiler: false) }
+        func video(_ id: EngineMedia.Id) -> InstantPageBlock { .video(id: id, caption: none, autoplay: false, loop: false, spoiler: false) }
         let single = source([video(sized.fileId), video(bare.fileId), video(missing)], files: [sized, bare])
         XCTAssertEqual(kinds(single), ["media"])
         XCTAssertEqual(rows(single)[0]["size"], .list([640.0, 360.0]))
@@ -227,7 +226,7 @@ final class InstantPageSourceTests: XCTestCase {
         let drawn = try XCTUnwrap(source.drawn["map_0"])
         XCTAssertEqual(drawn.role, .map)
         XCTAssertFalse(drawn.fetches || drawn.observesStatus || drawn.showsPlay)
-        let resource = try XCTUnwrap(drawn.statusResource as? MapSnapshotMediaResource)
+        let resource = try XCTUnwrap(drawn.statusResource?._asResource() as? MapSnapshotMediaResource)
         XCTAssertEqual([resource.width, resource.height, resource.zoom], [600, 300, 12])
         XCTAssertTrue(source.gallery.isEmpty)
     }
@@ -253,7 +252,7 @@ final class InstantPageSourceTests: XCTestCase {
 
     func testAPostShowsItsAuthorBlocksAndCaption() {
         let avatar = image(1)
-        func post(_ author: String, _ avatarId: MediaId?, _ caption: InstantPageCaption) -> InstantPageBlock {
+        func post(_ author: String, _ avatarId: EngineMedia.Id?, _ caption: InstantPageCaption) -> InstantPageBlock {
             .postEmbed(url: "", webpageId: nil, avatarId: avatarId, author: author, date: 5, blocks: [.paragraph(.plain("post"))], caption: caption)
         }
         let source = source([post("Author", avatar.imageId, InstantPageCaption(text: .plain("text"), credit: .plain("credit"))), post("", avatar.imageId, none), post("Author", missing, none)], images: [avatar])
@@ -272,8 +271,8 @@ final class InstantPageSourceTests: XCTestCase {
 
     func testRelatedArticlesKeepTheirOrderAcrossBlocks() {
         let photo = image(1)
-        let full = InstantPageRelatedArticle(url: "https://example.com/a", webpageId: MediaId(namespace: 4, id: 6), title: "A", description: "About", photoId: photo.imageId, author: "Author", date: 9)
-        let bare = InstantPageRelatedArticle(url: "", webpageId: MediaId(namespace: 0, id: 0), title: nil, description: nil, photoId: missing, author: nil, date: nil)
+        let full = InstantPageRelatedArticle(url: "https://example.com/a", webpageId: EngineMedia.Id(namespace: 4, id: 6), title: "A", description: "About", photoId: photo.imageId, author: "Author", date: 9)
+        let bare = InstantPageRelatedArticle(url: "", webpageId: EngineMedia.Id(namespace: 0, id: 0), title: nil, description: nil, photoId: missing, author: nil, date: nil)
         let source = source([.relatedArticles(title: .plain("More"), articles: [full, bare]), .relatedArticles(title: .empty, articles: [bare])], images: [photo])
         let rows = rows(source)
         XCTAssertEqual(kinds(source), ["relatedHeader", "relatedArticle", "relatedArticle", "relatedHeader", "relatedArticle"])
@@ -289,7 +288,7 @@ final class InstantPageSourceTests: XCTestCase {
 
     func testATableKeepsItsRowsLinksAndAnchorsForTheLayout() {
         func cell(_ text: RichText?) -> InstantPageTableCell { InstantPageTableCell(text: text, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1) }
-        let link = RichText.url(text: .plain("link"), url: "https://example.com/cell", webpageId: MediaId(namespace: 1, id: 2))
+        let link = RichText.url(text: .plain("link"), url: "https://example.com/cell", webpageId: EngineMedia.Id(namespace: 1, id: 2))
         let source = source([
             .table(title: .plain("Table"), rows: [InstantPageTableRow(cells: [cell(link), cell(nil)]), InstantPageTableRow(cells: [cell(.anchor(text: .plain("x"), name: "cell"))])], bordered: true, striped: false, compact: false),
             .table(title: .empty, rows: [], bordered: false, striped: true, compact: false),
@@ -317,12 +316,12 @@ final class InstantPageSourceTests: XCTestCase {
         let preview = image(7)
         let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: preview, file: nil, story: nil, attributes: [], instantPage: nil)
         let page = InstantPage(blocks: [.image(id: preview.imageId, caption: none, url: nil, webpageId: nil, spoiler: false)], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        XCTAssertEqual(InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(content))).drawn.count, 1)
+        XCTAssertEqual(InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 1), content: .Loaded(content))).drawn.count, 1)
         XCTAssertTrue(InstantPageSource(page: page, webPage: webpage).drawn.isEmpty)
     }
 
     func testTheFirstBlockDecidesWhichArticleALinkOpens() {
-        func link(_ id: Int64) -> InstantPageBlock { .paragraph(.url(text: .plain("link"), url: "https://example.com", webpageId: MediaId(namespace: 1, id: id))) }
+        func link(_ id: Int64) -> InstantPageBlock { .paragraph(.url(text: .plain("link"), url: "https://example.com", webpageId: EngineMedia.Id(namespace: 1, id: id))) }
         XCTAssertEqual(source([link(1), link(2)]).links, ["https://example.com": "1:1"])
     }
 
@@ -335,13 +334,13 @@ final class InstantPageSourceTests: XCTestCase {
 
     func testACoverWatchesItsLastSizeAndAPhotoItsLargest() {
         let picture = image(1, sizes: [(1280, 720), (90, 60)])
-        func watched(_ role: InstantPageDrawnMedia.Role) -> MediaResourceId? { InstantPageDrawnMedia(role: role, image: picture, webpage: webpage).statusResource?.id }
-        XCTAssertEqual(watched(.cover), picture.representations[1].resource.id)
-        XCTAssertEqual(watched(.photo), picture.representations[0].resource.id)
+        func watched(_ role: InstantPageDrawnMedia.Role) -> EngineMediaResource.Id? { InstantPageDrawnMedia(role: role, image: picture, webpage: webpage).statusResource?.id }
+        XCTAssertEqual(watched(.cover), EngineMediaResource.Id(picture.representations[1].resource.id))
+        XCTAssertEqual(watched(.photo), EngineMediaResource.Id(picture.representations[0].resource.id))
     }
 
     func testIdentifiersOfMediaRoundTripAndRefuseBrokenText() {
-        for id in [MediaId(namespace: 0, id: 0), MediaId(namespace: -3, id: .min), MediaId(namespace: .max, id: .max)] {
+        for id in [EngineMedia.Id(namespace: 0, id: 0), EngineMedia.Id(namespace: -3, id: .min), EngineMedia.Id(namespace: .max, id: .max)] {
             XCTAssertEqual(ArticleIdentifiers.decodeMediaId(ArticleIdentifiers.encodeMediaId(id)), id)
         }
         XCTAssertEqual(ArticleIdentifiers.encodeMediaId(nil), "")

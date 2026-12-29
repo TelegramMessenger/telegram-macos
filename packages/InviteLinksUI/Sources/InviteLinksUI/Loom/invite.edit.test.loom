@@ -69,12 +69,12 @@ test "the monthly fee survives switching it off and back on" {
     expectCall("peers.createInviteLink", args: ["100", ["title": "Friends", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": feeAmount()]], count: 1)
 }
 
-test "approval hides the limits and saves unlimited uses" {
+test "approval hides the usage limit and saves unlimited uses" {
     set(chat: ["id": "100", "username": ""])
     expect(element("expiry").exists)
     expect(element("count").exists)
     tap("approval")
-    expect(!element("expiry").exists)
+    expect(element("expiry").exists)
     expect(!element("count").exists)
     handle("primary")
     expectCall("ui.done", count: 1)
@@ -111,6 +111,7 @@ test "an existing link starts from its record and saves only what changed" {
     handle("prepare")
     expect(isEditing)
     expect(expires == 86399)
+    expect(expiresAt() == 1765886400)
     expect(uses == 6)
     expect(name == "VIP")
     expect(edits(false, 6) == ["title": nil, "expireDate": nil, "usageLimit": nil, "requestNeeded": nil])
@@ -231,7 +232,8 @@ test "the expiry counts from the press and not from the last tick of the clock" 
     expectCall("peers.createInviteLink", args: ["100", ["title": nil, "expireDate": 1765803600, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
     set(clock: 1765799950)
     handle("datePicked", args: [1765807200])
-    expect(expires == 7200)
+    expect(tempDate == 7200)
+    expect(expiresAt() == 1765807200)
 }
 
 test "a custom expiry stays at the chosen time until the link is saved" {
@@ -250,8 +252,10 @@ test "the saved expiry stays fixed and reselecting it is not an edit" {
     set(clock: 1765800300.4)
     expect(expiresAt() == 1765886400)
     handle("datePicked", args: [1765886400])
+    expect(!hasDraft())
     expect(edits(false, never()).expireDate == nil)
     handle("datePicked", args: [1765886700])
+    expect(hasDraft())
     expect(edits(false, never()).expireDate == 1765886700)
 }
 
@@ -293,9 +297,9 @@ test "a day that is running out leaves the hour and the week on the slider" {
 test "an own date and an own count get a step and take none away" {
     set(clock: 1765800000)
     handle("datePicked", args: [1766664000])
-    expect(periodSteps() == [3600, 86400, 604800, 864000, never()] && periodTitle(864000) == "10 days")
+    expect(periodSteps() == [3600, 86400, week(), "custom", never()] && expiresAt() == 1766664000)
     handle("select", args: ["period", 0])
-    expect(periodSteps() == [3600, 86400, 604800, 864000, never()])
+    expect(periodSteps() == [3600, 86400, week(), "custom", never()])
     handle("countPicked", args: [97])
     expect(countSteps() == [1, 10, 50, 97, 100, never()])
     handle("select", args: ["uses", 2])
@@ -309,4 +313,38 @@ test "the row shows a typed number of users in full" {
     expect(countText(uses) == formatNumber(2500))
     handle("countPicked", args: [nil])
     expect(countText(uses) == l10n("EditInvitation.Unlimited"))
+}
+
+test "an exact expiry near one week leaves the relative week selectable" {
+    set(clock: 1765800000)
+    handle("datePicked", args: [1766406000])
+    expect(periodSteps()[2] == week())
+    expect(periodTitle(periodSteps()[3]) == "Custom")
+    handle("select", args: ["period", 2])
+    expect(expiresAt() == 1766404800)
+    handle("select", args: ["period", 3])
+    expect(expiresAt() == 1766406000)
+}
+
+test "an approved link keeps its exact expiry editable and omits its usage limit" {
+    set(chat: ["id": "100", "username": ""], name: "")
+    handle("datePicked", args: [1766406000])
+    handle("countPicked", args: [7])
+    tap("approval")
+    expect(element("expiry").exists && !element("count").exists)
+    tap("expiry")
+    expectCall("ui.pickDate", args: ["datePicked", 1766406000, "Expiry Date", "Save"], count: 1)
+    handle("datePicked", args: [1766406600])
+    handle("primary")
+    expectCall("peers.createInviteLink", args: [peerId, ["title": nil, "expireDate": 1766406600, "usageLimit": nil, "requestNeeded": true, "stars": nil]], count: 1)
+}
+
+test "a date exactly one week ahead does not pin the relative week" {
+    handle("datePicked", args: [1766404800])
+    expect(periodSteps() == [3600, 86400, week(), "custom", never()])
+    set(clock: 1765800300)
+    handle("select", args: ["period", 2])
+    expect(creation(false, never()).expireDate == 1766405100)
+    handle("select", args: ["period", 3])
+    expect(creation(false, never()).expireDate == 1766404800)
 }

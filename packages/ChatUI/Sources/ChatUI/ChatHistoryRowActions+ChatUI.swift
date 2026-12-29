@@ -488,19 +488,19 @@ extension ChatHistoryRowActions {
 
     private static func resolveReactionList(builtin: AvailableReactions?, peerAllowed: PeerAllowedReactions?, reactions: [RecentReactionItem], maxLimit: Int32?, starsAllowed: Bool?, peer: Peer, message: Message, messageReactions: [MessageReaction]?, isTags: Bool, context: any AccountContextProtocol, selected: Set<MessageReaction.Reaction>) -> ([ContextReaction], Bool) {
         let enabled = builtin?.enabled ?? []
-        let allowedKind: Value
-        let allowed: [MessageReaction.Reaction]
-        switch peerAllowed {
-        case .all?: (allowedKind, allowed) = (.string("all"), [])
-        case let .limited(reactions)?: (allowedKind, allowed) = (.string("limited"), reactions)
-        case .empty?: (allowedKind, allowed) = (.string("empty"), [])
-        case nil: (allowedKind, allowed) = (.null, [])
+        let (allowedKind, allowed): (Value, [MessageReaction.Reaction]) = switch peerAllowed {
+        case .all?: (.string("all"), [])
+        case let .limited(reactions)?: (.string("limited"), reactions)
+        case .empty?: (.string("empty"), [])
+        case nil: (.null, [])
         }
         let uniqueLimit = maxLimit.map(Int.init) ?? (context.appConfiguration.data?["reactions_uniq_max"] as? Double).map(Int.init)
         let raw: Value = .record([
             "tags": .bool(isTags), "channel": .bool(peer.isChannel), "premium": .bool(context.isPremium), "catalog": .bool(builtin != nil),
             "stars": .bool(starsAllowed == true), "allowedKind": allowedKind, "limit": uniqueLimit.map(Value.int) ?? .null,
-            "enabled": reactionRecords(enabled.map(\.value), source: "enabled"), "recent": reactionRecords(reactions.map(recentReaction), source: "recent"),
+            "enabled": .list(enabled.enumerated().map { index, item in
+                .record(reactionRecord(item.value, source: "enabled", index: index).merging(["premium": .bool(item.isPremium)]))
+            }), "recent": reactionRecords(reactions.map(recentReaction), source: "recent"),
             "allowed": reactionRecords(allowed, source: "allowed"), "onMessage": messageReactions.map { reactionRecords($0.map(\.value), source: "message") } ?? .null,
         ])
         guard case let .record(plan)? = reactionPresentation("palette", [raw]) else { return ([], false) }

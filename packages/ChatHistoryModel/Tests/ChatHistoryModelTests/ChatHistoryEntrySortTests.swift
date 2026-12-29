@@ -1,14 +1,13 @@
 import Foundation; import LoomUI
 import UITestSupport
 import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatHistoryModel
 
 final class ChatHistoryEntrySortTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(41))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(41))
     private func entry(_ value: Int32, timestamp: Int32, kind: Int) -> ChatHistoryEntry {
-        let index = MessageIndex(id: MessageId(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: value), timestamp: timestamp)
+        let index = EngineMessage.Index(id: EngineMessage.Id(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: value), timestamp: timestamp)
         switch kind {
         case 0: return .topThreadInset(CGFloat(value), index, .list)
         case 1: return .commentsHeader(true, index, .list)
@@ -46,8 +45,8 @@ final class ChatHistoryEntrySortTests: XCTestCase {
     }
 
     func testAnimatedEmojiCandidateKeySkipsAsciiAndMatchesEmoji() {
-        func makeMsg(_ id: Int32, _ text: String) -> Message {
-            Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000 + id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: text, attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        func makeMsg(_ id: Int32, _ text: String) -> EngineRawMessage {
+            EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000 + id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: text, attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         }
         XCTAssertNil(animatedEmojiStickerCandidateKey(makeMsg(1, "")))
         XCTAssertNil(animatedEmojiStickerCandidateKey(makeMsg(2, "ok")))
@@ -59,18 +58,18 @@ final class ChatHistoryEntrySortTests: XCTestCase {
 
     func testMessageEntriesPreservesUnreadOrderAndPerMessageAdditionalData() {
         TestTheme.once
-        var history: [MessageHistoryEntry] = []
+        var history: [EngineRawMessageHistoryEntry] = []
         for i in 1 ... 30 {
-            let id = MessageId(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: Int32(i))
+            let id = EngineMessage.Id(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: Int32(i))
             let ts: Int32 = 1_704_067_200 + Int32(i) * 60
-            let msg = Message(stableId: UInt32(i), stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: ts, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: i % 2 == 0 ? "ok" : "message \(i)", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-            history.append(MessageHistoryEntry(message: msg, isRead: i <= 15, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false)))
+            let msg = EngineRawMessage(stableId: UInt32(i), stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: ts, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: i % 2 == 0 ? "ok" : "message \(i)", attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            history.append(EngineRawMessageHistoryEntry(message: msg, isRead: i <= 15, location: nil, monthLocation: nil, attributes: EngineRawMutableMessageHistoryEntryAttributes(authorIsContact: false)))
         }
         let m1 = history[0].message.id
         let m2 = history[1].message.id
         let m3 = history[2].message.id
         let m4 = history[3].message.id
-        let unreadIndex = MessageIndex(history[14].message)
+        let unreadIndex = EngineMessage.Index(history[14].message)
         let entries = messageEntries(
             history,
             maxReadIndex: unreadIndex,
@@ -91,7 +90,7 @@ final class ChatHistoryEntrySortTests: XCTestCase {
             return false
         }
         XCTAssertNotNil(unreadPos)
-        let byId = Dictionary(uniqueKeysWithValues: entries.compactMap { entry -> (MessageId, MessageEntryAdditionalData)? in
+        let byId = Dictionary(uniqueKeysWithValues: entries.compactMap { entry -> (EngineMessage.Id, MessageEntryAdditionalData)? in
             guard let msg = entry.message else { return nil }
             return (msg.id, entry.additionalData)
         })

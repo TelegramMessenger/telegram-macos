@@ -1,5 +1,4 @@
 import CurrencyFormat
-import Postbox
 import TelegramCore
 
 public enum StarGiftOnchainOfferDecision {
@@ -10,10 +9,10 @@ public enum StarGiftOnchainOfferDecision {
 
 public struct StarGiftOnchainOfferCard {
     public let offer: StarGiftOnchainOffer
-    public let messageId: MessageId
-    private let replyMessageId: MessageId?
+    public let messageId: EngineMessage.Id
+    private let replyMessageId: EngineMessage.Id?
 
-    public var originalMessageId: MessageId? {
+    public var originalMessageId: EngineMessage.Id? {
         guard !offer.flags.intersection([.accepted, .declined, .expired, .cancelled]).isEmpty,
               let replyMessageId, replyMessageId.peerId == messageId.peerId,
               replyMessageId.namespace == messageId.namespace, replyMessageId.id > 0,
@@ -23,7 +22,7 @@ public struct StarGiftOnchainOfferCard {
         return replyMessageId
     }
 
-    public init?(message: Message) {
+    public init?(message: EngineRawMessage) {
         let peerId = message.id.peerId
         guard message.id.namespace == Namespaces.Message.Cloud, message.id.id > 0,
               peerId.namespace == Namespaces.Peer.CloudUser, peerId.id._internalGetInt64Value() == 777000,

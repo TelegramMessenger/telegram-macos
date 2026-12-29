@@ -1005,7 +1005,6 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
     private let layers = NSHashTable<ChatLoomVisualPlayerLayer>.weakObjects()
     private var ticking: Set<Int> = []
     private var ticker: Foundation.Timer?
-    private var timerOrigins: [Int: (item: ObjectIdentifier, time: Double, start: Double)] = [:]
     private(set) var regions: [Int: [ChatLoomVisualBubble.Region]] = [:]
 
     init(owner: ChatLoomDrawnRows?) {
@@ -1087,12 +1086,9 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
     func playerChanged(_ source: String, status: MediaPlayerStatus) {
         let isFirst = playerStatuses.updateValue(status, forKey: source) == nil
         if isBadgeRunning(source) { startTicker() }
-        guard let key = playerKeys[source], isBadgeStale(source) else { return }
-        if isFirst {
-            schedule(key)
-            return
-        }
-        guard playerThrottled.insert(key).inserted else { return }
+        guard let key = playerKeys[source], playerBadges[source] != nil else { return }
+        if isFirst, isBadgeStale(source) { schedule(key) }
+        guard !isFirst, playerThrottled.insert(key).inserted else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.playerInterval) { [weak self] in
             guard let self, self.playerThrottled.remove(key) != nil,
                   self.playerKeys.contains(where: { $0.value == key && self.isBadgeStale($0.key) }) else { return }
@@ -1127,15 +1123,6 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
 
     func isPlaying(_ source: String) -> Bool {
         playing.contains(source)
-    }
-
-    func timerOrigin(_ key: Int, item: ObjectIdentifier, start: Double) -> (time: Double, start: Double) {
-        if let current = timerOrigins[key], current.item == item {
-            return (current.time, current.start)
-        }
-        let origin = (item: item, time: CFAbsoluteTimeGetCurrent(), start: start)
-        timerOrigins[key] = origin
-        return (origin.time, origin.start)
     }
 
     func tick(_ key: Int) {
@@ -1193,7 +1180,6 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
             playerBadges[source] = nil
             playing.remove(source)
         }
-        timerOrigins = timerOrigins.filter { live.contains($0.key) }
         for (stale, names) in namesByKey where !live.contains(stale) {
             for name in names { specs[name] = nil }
             namesByKey[stale] = nil

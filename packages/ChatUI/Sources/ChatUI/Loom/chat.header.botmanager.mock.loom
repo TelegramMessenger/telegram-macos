@@ -5,6 +5,10 @@ scenario "default" {
 scenario "revoke" {
     state(width: 380, panel: ["chatId": "7", "avatar": "peer:7", "title": "Casey Bot", "isPaused": false, "canReply": true, "setupWidth": 24, "setupHeight": 24, "backingScale": 2])
     library("ui.menu", ["value": "revoke"])
+    library("ui.ask", ["sequence": [
+        ["delayMs": 100, "value": ["button": "cancel", "ok": false, "checked": false]],
+        ["delayMs": 100, "value": ["button": "ok", "ok": true, "checked": false]],
+    ]])
 }
 
 scenario "closed" {

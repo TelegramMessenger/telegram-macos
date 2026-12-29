@@ -24,7 +24,7 @@ pub use export::{
     remove_partial_if_stale, required_space, write, write_noting,
 };
 pub use files::{
-    Lock, code as error_code, create as create_file, make_folder, open as open_file, regular_size, remove_folder,
+    code as error_code, create as create_file, make_folder, open as open_file, regular_size, remove_folder,
     rename_to_a_new_name,
 };
 pub use index::page_html;

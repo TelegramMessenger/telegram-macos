@@ -1,3 +1,23 @@
+test "replace leaves a shortcut reassigned during the question alone" {
+    set(stored: ["overrides": [["id": "global_search", "key": "cmd+E"]], "custom": [], "commands": []])
+    tap("quick_search")
+    set(pressed: ["key": "cmd+E"])
+    handle("change", args: ["pressed"])
+    expectCall("ui.confirm", count: 1)
+    set(stored: [...stored, "overrides": [["id": "global_search", "key": "cmd+J"]]])
+    handle("replaceConfirmed")
+    expectCall("app.setShortcuts", count: 0)
+}
+
+test "swap cannot give away a newer shortcut" {
+    set(stored: ["overrides": [["id": "global_search", "key": "cmd+K"], ["id": "quick_search", "key": "shift+cmd+F"]], "custom": [], "commands": []])
+    tap("reset:quick_search")
+    expectCall("ui.choose", count: 1)
+    set(stored: [...stored, "overrides": [["id": "global_search", "key": "cmd+K"], ["id": "quick_search", "key": "cmd+J"]]])
+    handle("conflictChosen", args: [1])
+    expectCall("app.setShortcuts", count: 0)
+}
+
 test "replacing a shared key clears both the call and main shortcuts" {
     set(stored: ["overrides": [["id": "global_search", "key": "cmd+E"]], "custom": [], "commands": []])
     tap("quick_search")

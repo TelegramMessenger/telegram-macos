@@ -312,9 +312,7 @@ extension ChatHistoryMediaModeTests {
         ChatUIHooks.showPreviewSender = { _, _, _, _, _, _, validate, _ in current = validate }
         weak var left = chat.chat
         let interaction = chat.chat.chatInteraction
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try Data([0]).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
+        let file = try smallFile()
         interaction.presentPreviewSenderWithJourney?([file], true, nil, interaction.captureAnalyticsContext(), nil)
         for _ in 1 ... 2 {
             let box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
@@ -392,6 +390,38 @@ extension ChatHistoryMediaModeTests {
         XCTAssertFalse(chat.reach(within: 1) { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
         LoomDocumentModal.presented.forEach { $0.close() }
         XCTAssertTrue(chat.reach { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
+    }
+
+    func testARecordingGoesToItsChatAndTakesOnlyItsOwnReply() throws {
+        let replied = MessageId(peerId: anna.id, namespace: cloud, id: 6), other = MessageId(peerId: anna.id, namespace: cloud, id: 7)
+        for (leaves, next) in [(true, nil), (true, other), (false, nil), (false, other)] as [(Bool, MessageId?)] {
+            let chat = try openAnna(30), media = Promise<[MediaSenderContainer]>(), file = try smallFile()
+            weak var left = chat.chat
+            chat.type("abc", replyingTo: replied, in: anna)
+            chat.chat.chatInteraction.submitRecording(media.get(), analyticsContext: chat.chat.chatInteraction.captureAnalyticsContext(), request: nil)
+            if let next { chat.type("abc", replyingTo: next, in: anna) }
+            if leaves { chat.close() }
+            XCTAssertTrue(chat.reach { !leaves || left == nil })
+            media.set(.single([MediaSenderContainer(path: file.path, isFile: true)]))
+            XCTAssertTrue(chat.reach { chat.write { $0.getTopPeerMessageIndex(peerId: anna.id, namespace: Namespaces.Message.Local) } != nil })
+            if leaves { chat.open(anna) } else { chat.assertReachesAndSettles { chat.sent.count == 1 && chat.chat.nextTransaction.with { $0 == nil } } }
+            XCTAssertEqual(chat.sent.map { $0.attributes.lazy.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first }, [replied])
+            XCTAssertEqual(chat.text, "abc")
+            XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, next)
+        }
+    }
+
+    func testARecordingThatIsNotSentKeepsTheReply() throws {
+        let replied = MessageId(peerId: anna.id, namespace: cloud, id: 6), chat = try openAnna(30), interaction = chat.chat.chatInteraction
+        chat.type("", replyingTo: replied, in: anna)
+        for nothing in [.single([]), .complete()] as [Signal<[MediaSenderContainer], NoError>] {
+            interaction.submitRecording(nothing, analyticsContext: interaction.captureAnalyticsContext(), request: nil)
+            chat.settle()
+            XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, replied)
+        }
+        chat.close()
+        chat.open(anna)
+        XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, replied)
     }
 
     func testAHiddenChatEndsAtOnceWhenItIsLeftWithABoxOpen() throws {
@@ -1015,10 +1045,15 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(inserted(), before)
     }
 
-    private func contactAndFileSends(_ schedule: ChatInteraction.Schedule? = nil) throws -> [(keepsReply: Bool, send: (ChatInteraction) -> Void)] {
+    private func smallFile() throws -> URL {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data([0]).write(to: file)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        return file
+    }
+
+    private func contactAndFileSends(_ schedule: ChatInteraction.Schedule? = nil) throws -> [(keepsReply: Bool, send: (ChatInteraction) -> Void)] {
+        let file = try smallFile()
         return [(true, { $0.shareSelfContact(nil) }), (false, { $0.sendRecordingMediaObserved([MediaSenderContainer(path: file.path, isFile: true)], analyticsContext: $0.captureAnalyticsContext(), request: nil, schedule: schedule) })]
     }
 

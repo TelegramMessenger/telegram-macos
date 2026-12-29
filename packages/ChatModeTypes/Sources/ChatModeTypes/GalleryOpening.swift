@@ -2,35 +2,34 @@ import AppAnalytics
 import IdentifiedEquatable
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
 public enum GalleryAppearType: Equatable {
-    case alone, history, directory(MessageTags), profile(PeerId), secret, recentDownloaded, messages([Message])
+    case alone, history, directory(EngineMessage.Tags), profile(EnginePeer.Id), secret, recentDownloaded, messages([EngineRawMessage])
 }
 
 public protocol GalleryContentInteractions: AnyObject {
     var timeCodeInitializer: Double? { get }
-    var showMessage: (Message) -> Void { get }
+    var showMessage: (EngineRawMessage) -> Void { get }
     func remove_timeCodeInitializer()
 }
 
 public final class GalleryMessageInteractions: GalleryContentInteractions {
     public let timeCodeInitializer: Double? = nil
-    public let showMessage: (Message) -> Void
-    public init(showMessage: @escaping (Message) -> Void) { self.showMessage = showMessage }
+    public let showMessage: (EngineRawMessage) -> Void
+    public init(showMessage: @escaping (EngineRawMessage) -> Void) { self.showMessage = showMessage }
     public func remove_timeCodeInitializer() {}
 }
 
 public struct GalleryInstantMedia: ValueEquatable {
     public let index: Int
-    public let media: Media
+    public let media: EngineRawMedia
     public let webpage: TelegramMediaWebpage
     public var pageId: AnyHashable?
 
-    public init(index: Int, media: Media, webpage: TelegramMediaWebpage) {
+    public init(index: Int, media: EngineRawMedia, webpage: TelegramMediaWebpage) {
         (self.index, self.media, self.webpage) = (index, media, webpage)
     }
 
@@ -40,16 +39,16 @@ public struct GalleryInstantMedia: ValueEquatable {
 }
 
 public enum GalleryOpening {
-    case message(Message, type: GalleryAppearType = .alone, reversed: Bool = false, mode: ChatMode? = nil, location: ChatLocation? = nil,
-                 holder: Atomic<ChatLocationContextHolder?>? = nil, cachedData: CachedPeerData? = nil, analyticsContext: AnalyticsContext? = nil)
-    case media([Media], index: Int = 0, parent: Message, closed: ((Int32) -> Void)? = nil)
-    case photos(PeerId, stableId: AnyHashable)
-    case instant([GalleryInstantMedia], index: Int, stableId: AnyHashable? = nil, parent: Message? = nil)
-    case file(TelegramMediaFile, Message)
+    case message(EngineRawMessage, type: GalleryAppearType = .alone, reversed: Bool = false, mode: ChatMode? = nil, location: ChatLocation? = nil,
+                 holder: Atomic<ChatLocationContextHolder?>? = nil, cachedData: EngineCachedPeerData? = nil, analyticsContext: AnalyticsContext? = nil)
+    case media([EngineRawMedia], index: Int = 0, parent: EngineRawMessage, closed: ((Int32) -> Void)? = nil)
+    case photos(EnginePeer.Id, stableId: AnyHashable)
+    case instant([GalleryInstantMedia], index: Int, stableId: AnyHashable? = nil, parent: EngineRawMessage? = nil)
+    case file(TelegramMediaFile, EngineRawMessage)
 }
 
 public extension AppAction {
-    static var moderateGroupMessages: AppAction<([Message], PlatformWindow, () -> Void), Bool> { .init("chat.moderateGroupMessages") }
+    static var moderateGroupMessages: AppAction<([EngineRawMessage], PlatformWindow, () -> Void), Bool> { .init("chat.moderateGroupMessages") }
     static var galleryOpen: AppAction<(GalleryOpening, InteractionContentViewProtocol?, (any GalleryContentInteractions)?), Void> { .init("gallery.open") }
 }
 

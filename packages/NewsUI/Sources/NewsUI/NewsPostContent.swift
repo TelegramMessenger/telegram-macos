@@ -2,7 +2,6 @@ import LoomCore
 import LoomUI
 import NewsRules
 import PlatformServices
-import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
@@ -146,7 +145,7 @@ final class NewsDrawnPostRegistration {
 final class NewsPostContentCache {
     static let slowContent: CFTimeInterval = 0.004
 
-    static func translated(_ source: EngineMessage, to language: String?) -> Message {
+    static func translated(_ source: EngineMessage, to language: String?) -> EngineRawMessage {
         let message = source._asMessage()
         guard let language, let translation = message.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == language }) as? TranslationMessageAttribute, !translation.text.isEmpty else {
             return message
@@ -232,12 +231,12 @@ final class NewsPostContentCache {
         return (body, preview, entry)
     }
 
-    static func bodyMessage(_ message: Message) -> Message {
+    static func bodyMessage(_ message: EngineRawMessage) -> EngineRawMessage {
         message.withUpdatedMedia([]).withUpdatedAttributes(bodyAttributes(message.attributes))
     }
 
-    static func bodyAttributes(_ attributes: [MessageAttribute]) -> [MessageAttribute] {
-        attributes.compactMap { attribute -> MessageAttribute? in
+    static func bodyAttributes(_ attributes: [EngineMessage.Attribute]) -> [EngineMessage.Attribute] {
+        attributes.compactMap { attribute -> EngineMessage.Attribute? in
             if let entities = attribute as? TextEntitiesMessageAttribute {
                 return TextEntitiesMessageAttribute(entities: entities.entities.filter { drawsInBody($0.type) })
             }

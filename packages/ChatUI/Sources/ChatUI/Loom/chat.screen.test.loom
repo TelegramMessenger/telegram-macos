@@ -1330,7 +1330,7 @@ test "panel heights come from the skin tokens and centre the panel content" {
 test "a translate toggle morphs its title for 0.2 s only when animated on a laid out panel" {
     set(width: 380, stackWidth: 380, doc: ["on": true, "height": 36],
         stack: ["shown": true, "x": 0, "y": 0, "h": 36, "slots": [["key": "tr", "kind": "translate", "h": 36]]],
-        parts: ["tr": ["translation": ["targetKey": "Translate.Language.English", "original": nil, "translated": false], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 36, "width": 380, "resize": 0, "resizeCurve": "easeOut"]])
+        parts: ["tr": ["translation": ["targetKey": "Translate.Language.English", "originalKey": nil, "translated": false], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 36, "width": 380, "resize": 0, "resizeCurve": "easeOut"]])
     handle("translateUpdate", args: ["tr", false, true])
     expect(translateMorphKey == "")
     handle("translateUpdate", args: ["tr", true, true])
@@ -4425,4 +4425,11 @@ test "The button that takes the place of the input has a name for screen readers
     expect(statePanelLayout(["kind": "action", "title": "Unpin All 2 Messages"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "Unpin All 2 Messages")
     expect(statePanelLayout(["kind": "botStart", "title": "Start"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "Start")
     expect(statePanelLayout(["kind": "restricted", "text": "Read only"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "")
+}
+
+test "a message over the limit names the characters to remove" {
+    handle("returnKey", args: [["length": 4098, "limit": 4096, "premium": true, "sendShortcut": true]])
+    expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove 2 characters."]])
+    handle("returnKey", args: [["length": 6000, "limit": 4096, "premium": true, "sendShortcut": true]])
+    expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters."]])
 }

@@ -35,6 +35,47 @@ class LiteralTests(unittest.TestCase):
         self.assertTrue(self.value("cr\r").startswith("jsonParse("))
         self.assertTrue(self.value("\x01").startswith("jsonParse("))
 
+    def test_prepend_does_not_swallow_escapes_or_the_closing_quote(self):
+        for marker in ("\u0600", "\u06dd", "\u070f", "\u0d4e", "\U00011f02"):
+            for suffix in ("\n", "\t", '"', "\\", ""):
+                text = marker + suffix
+                with self.subTest(text=text):
+                    self.assertEqual(self.value(text), "jsonParse(" + json.dumps(json.dumps(text)) + ")")
+        self.assertEqual(self.value("\u0600123"), '"\u0600123"')
+
+    def test_marks_after_a_newline_or_tab_keep_the_control_character(self):
+        for text in ("\n\u0e33", "\t\u0eb3", "\n\uff9e", "\t\U000e0020", "\n\u0897"):
+            self.assertTrue(self.value(text).startswith("jsonParse("))
+        self.assertEqual(self.value({"\U0001fae9": [3.0]}), '["\U0001fae9": [3.0]]')
+
+    def test_record_keys_that_require_expressions_round_trip_as_json(self):
+        for key in ("\u0600\n", "\u0301x", "line 1\r\nline 2", "\x00", "\u200d", "\ufeff\r"):
+            record = {key: {"values": [True, None, 3.25, 2 ** 63 - 1]}}
+            with self.subTest(key=key):
+                expression = self.value(record)
+                self.assertTrue(expression.startswith("jsonParse("), expression)
+                self.assertEqual(json.loads(json.loads(expression.removeprefix("jsonParse(")[:-1])), record)
+
+    def test_exceptional_keys_keep_sibling_literals_and_leading_bom(self):
+        record = {"\r": 1, "\u0301": 2, "ordinary": [3.0]}
+        self.assertEqual(self.value(record), r'[...jsonParse("{\"\\r\":1,\"\\u0301\":2}"), "ordinary": [3.0]]')
+        for record in ({"\r": 1, "\ufeffa": 2}, {"\r": {"title": "\ufeffa"}, "ok": 2}):
+            self.assertTrue(self.value(record).startswith("jsonParse("))
+
+    def test_json_fallback_respects_loom_limits(self):
+        for value in ({"\r": [0] * 8190}, "\r" + "a" * 65532):
+            self.assertTrue(self.value(value).startswith("jsonParse("))
+        nested = 1
+        for _ in range(24):
+            nested = [nested]
+        for value in ({"\r": nested}, {"\r": [0] * 8191}, "\r" + "a" * 65533):
+            with self.assertRaisesRegex(converter.FixtureError, "case:.*jsonParse"):
+                self.value(value)
+        wide = {"\r": 1, **{str(i): i for i in range(255)}}
+        self.assertTrue(self.value(wide).startswith("[...jsonParse("))
+        wide["extra"] = 2
+        self.assertTrue(self.value(wide).startswith("jsonParse("))
+
     def test_numbers(self):
         self.assertEqual(self.value(3), "3")
         self.assertEqual(self.value(-7), "-7")
@@ -214,6 +255,17 @@ class CommandTests(unittest.TestCase):
             result = self.run_script("--out", str(path), stdin=data)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("\U0001f600", path.read_text(encoding="utf-8"))
+
+    def test_lossy_record_fallback_keeps_the_existing_tests(self):
+        path = self.output_file("original\n")
+        for record in ({"\r": [3.0]}, {"\r": -0.0}, {"\r": 2 ** 63}, {"\r": {"\ud800": 1}},
+                       {"\r": "\udfff"}, {"\r": "\ufeffa", "ordinary": [3.0]}, {"é\r": 1, "e\u0301\r": 2}):
+            with self.subTest(record=record):
+                data = '{"fn":"f","result":1}\n' + json.dumps({"fn": "f", "result": record})
+                result = self.run_script("--out", path, stdin=data)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("stdin:2", result.stderr)
+                self.assertEqual(Path(path).read_text(encoding="utf-8"), "original\n")
 
     def test_reads_cases_among_other_lines(self):
         lines = "Test Case started\n" + json.dumps({"fn": "f", "args": [1], "result": "1"}) + "\n{\"other\": 1}\n"

@@ -1020,22 +1020,20 @@ final class AccountMediaTests: XCTestCase {
         }
         XCTAssertNil(VideoRecorderModal.current)
 
-        let first = VideoRecorderModal.present(context, state, { _ in }, { _, _ in }, { resets += 1 })
+        let first = VideoRecorderModal.present(context, state, { _, _ in }, { resets += 1 })
         XCTAssertNotNil(first)
         XCTAssertTrue(VideoRecorderModal.current === first)
         XCTAssertTrue(values["recording"] as? ChatRecordingVideoState === state)
-        XCTAssertNotNil(values["send"])
-        XCTAssertNotNil(values["sendRecorded"])
+        XCTAssertNotNil(values["submit"])
 
         finish?("stopped")
         XCTAssertEqual(resets, 0)
         finish?("cancelled")
         XCTAssertEqual(resets, 1)
 
-        let second = VideoRecorderModal.present(context, state, { _ in }, nil, {})
+        let second = VideoRecorderModal.present(context, state, { _, _ in }, {})
         XCTAssertTrue(VideoRecorderModal.current === second)
         XCTAssertFalse(first === second)
-        XCTAssertNil(values["sendRecorded"])
     }
 
     func testAPublicShareInTheStatisticsOpensItsPostOrItsStory() throws {

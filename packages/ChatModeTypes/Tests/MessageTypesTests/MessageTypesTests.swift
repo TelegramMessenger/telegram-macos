@@ -1,29 +1,28 @@
 import Foundation
-import Postbox
 import TelegramCore
 import XCTest
 @testable import MessageTypes
 
 final class MessageTypesTests: XCTestCase {
-    private let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    private let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 
-    private func message(_ id: Int32, stableId: UInt32 = 7, media: [Media] = [], attributes: [MessageAttribute] = []) -> Message {
-        Message(stableId: stableId, stableVersion: 0, id: MessageId(peerId: PeerId(1), namespace: 0, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Text", attributes: attributes, media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func message(_ id: Int32, stableId: UInt32 = 7, media: [EngineRawMedia] = [], attributes: [EngineMessage.Attribute] = []) -> EngineRawMessage {
+        EngineRawMessage(stableId: stableId, stableVersion: 0, id: EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: 0, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Text", attributes: attributes, media: media, peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func file(_ mimeType: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attributes, alternativeRepresentations: [])
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 2), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attributes, alternativeRepresentations: [])
     }
 
     func testEverySharedMediaTabTakesItsOwnMedia() {
         let video = { (flags: TelegramMediaVideoFlags) in TelegramMediaFileAttribute.Video(duration: 1, size: PixelDimensions(width: 2, height: 2), flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil) }
-        let page = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 3), content: .Pending(0, nil))
-        let samples: [(String, Media)] = [
+        let page = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 3), content: .Pending(0, nil))
+        let samples: [(String, EngineRawMedia)] = [
             ("photo", photo), ("video", file("video/mp4", [video([])])), ("round", file("video/mp4", [video([.instantRoundVideo])])), ("gif", file("video/mp4", [video([]), .Animated])),
             ("song", file("audio/mpeg", [.Audio(isVoice: false, duration: 1, title: "A", performer: "B", waveform: nil)])), ("voice", file("audio/ogg", [.Audio(isVoice: true, duration: 1, title: nil, performer: nil, waveform: nil)])),
             ("file", file("text/plain", [.FileName(fileName: "a.txt")])), ("link", page),
         ]
-        let expected: [(MessageTags, [String])] = [
+        let expected: [(EngineMessage.Tags, [String])] = [
             (.photoOrVideo, ["photo", "video"]), (.gif, ["gif"]), (.music, ["song"]), (.voiceOrInstantVideo, ["round", "voice"]), (.file, ["file"]), (.webPage, ["link"]),
         ]
         for (tag, names) in expected {
@@ -65,9 +64,9 @@ final class MessageTypesTests: XCTestCase {
     }
 
     func testATopicIsNamedByItsFirstMessage() {
-        XCTAssertNil(makeThreadReplySubject(peerId: PeerId(1), threadId: 5, isMonoforum: true))
-        XCTAssertNil(makeThreadReplySubject(peerId: PeerId(1), threadId: nil, isMonoforum: false))
-        XCTAssertNil(makeThreadReplySubject(peerId: PeerId(1), threadId: Message.newTopicThreadId, isMonoforum: false))
-        XCTAssertEqual(makeThreadReplySubject(peerId: PeerId(1), threadId: 5, isMonoforum: false)?.messageId, MessageId(peerId: PeerId(1), namespace: Namespaces.Message.Cloud, id: 5))
+        XCTAssertNil(makeThreadReplySubject(peerId: EnginePeer.Id(1), threadId: 5, isMonoforum: true))
+        XCTAssertNil(makeThreadReplySubject(peerId: EnginePeer.Id(1), threadId: nil, isMonoforum: false))
+        XCTAssertNil(makeThreadReplySubject(peerId: EnginePeer.Id(1), threadId: EngineRawMessage.newTopicThreadId, isMonoforum: false))
+        XCTAssertEqual(makeThreadReplySubject(peerId: EnginePeer.Id(1), threadId: 5, isMonoforum: false)?.messageId, EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: Namespaces.Message.Cloud, id: 5))
     }
 }

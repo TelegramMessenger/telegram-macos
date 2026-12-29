@@ -9,10 +9,7 @@ final class PlatformVerifiedSecretsTests: XCTestCase {
     private func inBackground<T>(_ body: @escaping () throws -> T) throws -> T {
         var result: Result<T, Error>?
         let done = expectation(description: "done")
-        DispatchQueue.global().async {
-            result = Result { try body() }
-            done.fulfill()
-        }
+        DispatchQueue.global().async { result = Result { try body() }; done.fulfill() }
         wait(for: [done], timeout: 5)
         return try XCTUnwrap(result).get()
     }
@@ -72,18 +69,34 @@ final class PlatformVerifiedSecretsTests: XCTestCase {
         XCTAssertEqual(verification.reasons, [])
         XCTAssertEqual(stored.reads, 0)
     }
+
+    func testStopAskingDoesNotWaitForAPrompt() throws {
+        try secrets.save(Data([1]), service: "s", account: "a")
+        let started = expectation(description: "started"), stopped = expectation(description: "stopped"), done = expectation(description: "done")
+        var reply: (() -> Void)?
+        verification.deliver = { send in reply = send; started.fulfill() }
+        let reader = secrets.makeReader(reason: "open")
+        DispatchQueue.global().async { XCTAssertEqual(try? reader.read(service: "s", account: "a", store: .current), Data([1])); done.fulfill() }
+        wait(for: [started], timeout: 5)
+        DispatchQueue.global().async { reader.stopAsking(); stopped.fulfill() }
+        let waited = XCTWaiter.wait(for: [stopped], timeout: 1)
+        reply?()
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(waited, .completed)
+    }
 }
 
 private final class CountingVerification: PlatformUserVerification {
     let biometry = PlatformBiometry(kind: .fingerprint, isAvailable: true)
     var answer = Result<Void, PlatformUserVerificationError>.success(())
     var reasons: [String] = []
+    var deliver: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
 
     func verify(_ method: PlatformUserVerificationMethod, reason: String, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) -> PlatformObservation {
         XCTAssertEqual(method, .biometrics)
         reasons.append(reason)
         let answer = self.answer
-        DispatchQueue.main.async { completion(answer) }
+        deliver { completion(answer) }
         return PlatformBlockObservation {}
     }
 }
@@ -93,21 +106,16 @@ private final class StoredSecrets: PlatformSecrets {
     var reads = 0
 
     func services(prefix: String) throws -> [String] { values.keys.filter { $0.hasPrefix(prefix) } }
-
     func accounts(service: String) throws -> [String] { values[service, default: [:]].keys.sorted() }
-
     func read(service: String, account: String) throws -> Data? {
         reads += 1
         return values[service]?[account]
     }
-
     func add(_ secret: Data, service: String, account: String) throws { values[service, default: [:]][account] = secret }
-
     func replace(_ secret: Data, service: String, account: String) throws -> Bool {
         guard values[service]?[account] != nil else { return false }
         values[service]?[account] = secret
         return true
     }
-
     func remove(service: String, account: String) throws { values[service]?[account] = nil }
 }

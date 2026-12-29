@@ -20,16 +20,28 @@ def git(root, *args):
     ], text=True).strip()
 
 
+def copy_tgcheck(root):
+    tools = Path(__file__).resolve().parents[1]
+    (root / "tools/loom").mkdir(parents=True)
+    for path in ("tgcheck", "native_bash.py", "loom/layout_gate.py"):
+        shutil.copyfile(tools / path, root / "tools" / path)
+
+
 class OptionTests(unittest.TestCase):
     def test_equals_options_reach_layout_and_target_checks(self):
         main = tgcheck["main"]
         target = {"path": "packages/Demo"}
-        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
-                patch.dict(main.__globals__, changed_files=lambda base: ["Demo.swift"],
+        changes = Mock(return_value=["Demo.swift"])
+        no_common_ancestor = subprocess.CompletedProcess([], 1, b"")
+        layout = subprocess.CompletedProcess([], 0)
+        with patch.object(subprocess, "run", side_effect=[no_common_ancestor, layout]) as run, \
+                patch.dict(main.__globals__, changed_files=changes,
                            resolve=lambda arg, get_targets: ([target], None) if arg == "Demo.swift" else ([], "missing"),
                            typecheck=lambda target, dd, *args: (0 if dd == "build=a" else 2, [])):
             self.assertEqual(main(["--changed", "--base=origin/loom", "--dd=build=a"]), 0)
+            self.assertEqual(run.call_args_list[0].args[0][-3:], ["merge-base", "origin/loom", "HEAD"])
             self.assertEqual(run.call_args.args[0][-2:], ["--base", "origin/loom"])
+            changes.assert_called_once_with("origin/loom")
 
     def test_other_drive_reports_the_argument_and_continues(self):
         main = tgcheck["main"]
@@ -258,6 +270,35 @@ class SourceTests(unittest.TestCase):
 
 
 class ChangedFilesTests(unittest.TestCase):
+    def test_upstream_only_changes_do_not_trigger_layout_or_swift_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-q")
+            screen = root / "packages/Demo/Loom/demo.loom"
+            screen.parent.mkdir(parents=True)
+            screen.write_text('Text("Demo")\n')
+            budget = screen.with_suffix(".budget.json")
+            budget.write_text('{"firstFrameMs": 50}\n')
+            git(root, "add", "packages")
+            git(root, "commit", "-qm", "Base")
+            budget.write_text('{"firstFrameMs": 40}\n')
+            (root / "Upstream.swift").touch()
+            git(root, "add", ".")
+            git(root, "commit", "-qm", "Upstream")
+            upstream = git(root, "rev-parse", "HEAD")
+            git(root, "checkout", "-q", "--detach", "HEAD~")
+            copy_tgcheck(root)
+            git(root, "add", "tools")
+            git(root, "commit", "-qm", "Topic")
+            command = [sys.executable, "-B", "tools/tgcheck", "--changed", "--base"]
+            result = subprocess.run(command + [upstream], cwd=root, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(b"no changed Swift files", result.stdout)
+            invalid = subprocess.run(command + ["missing-revision"], cwd=root, capture_output=True)
+            self.assertNotEqual(invalid.returncode, 0)
+            self.assertIn(b"missing-revision", invalid.stderr)
+            self.assertNotIn(b"no changed Swift files", invalid.stdout)
+
     def test_changed_sources_select_linked_targets_once_per_package(self):
         main = tgcheck["main"]
         with tempfile.TemporaryDirectory() as directory:
@@ -335,10 +376,7 @@ class ChangedFilesTests(unittest.TestCase):
             pin = git(root, "rev-parse", "HEAD")
             git(root, "update-index", "--add", "--cacheinfo", "160000", pin, "tools/agent-harness")
             git(root, "commit", "-qm", "Pin unavailable commit")
-            tools = Path(__file__).resolve().parents[1]
-            (root / "tools/loom").mkdir()
-            for path in ("tgcheck", "native_bash.py", "loom/layout_gate.py"):
-                shutil.copyfile(tools / path, root / "tools" / path)
+            copy_tgcheck(root)
             command = [sys.executable, "-B", "tools/tgcheck", "--changed", "--base"]
             before = subprocess.run(command + ["HEAD~"], cwd=root, capture_output=True)
             self.assertEqual(before.returncode, 0, before.stderr)

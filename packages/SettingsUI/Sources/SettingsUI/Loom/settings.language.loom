@@ -6,6 +6,7 @@ meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 meta autoFocus = false
 
+import app
 import time
 import language
 import navigate
@@ -49,9 +50,12 @@ func ignoredTranslations() {
     return map(data.ignoredCodes, code => byCode[code] == nil ? findTranslationLanguage(code) : first(byCode[code]))
 }
 
+func translatedName(language) = l10n(language.localizationKey)
+func alphabetical() = map(app.localizedOrder(map(data.translationLanguages, language => translatedName(language)), false), i => data.translationLanguages[i])
+
 func ignoredLanguages() {
-    let ignored = filter(ignoredTranslations(), language => language != nil)
-    return count(ignored) > 0 ? sortBy(ignored, "language") : baseTranslationLanguage()
+    let ignored = map(filter(ignoredTranslations(), language => language != nil), "language")
+    return count(ignored) > 0 ? filter(alphabetical(), language => contains(ignored, language.language)) : baseTranslationLanguage()
 }
 
 // With nothing saved the interface language is only shown as ignored: there is nothing to uncheck
@@ -60,15 +64,15 @@ func impliedCode() = any(ignoredTranslations(), language => language != nil) ? n
 func ignoreMenu() {
     let implied = impliedCode()
     let ignoredNames = map(ignoredLanguages(), "language")
-    let alphabetical = sortBy(data.translationLanguages, "language")
-    let checked = filter(alphabetical, language => contains(ignoredNames, language.language))
-    let unchecked = filter(alphabetical, language => !contains(ignoredNames, language.language))
+    let languages = alphabetical()
+    let checked = filter(languages, language => contains(ignoredNames, language.language))
+    let unchecked = filter(languages, language => !contains(ignoredNames, language.language))
     let ordered = checked + unchecked
     let baseLanguage = findTranslationLanguage(data.baseLanguage)
     let base = findIndex(ordered, language => language == baseLanguage)
-    let languages = base == -1 ? ordered : [ordered[base]] + removeAt(ordered, base)
-    return map(filter(languages, language => first(language.codes) != nil), language =>
-        ["title": language.language, "id": first(language.codes), "enabled": first(language.codes) != implied, "icon": contains(ignoredNames, language.language) ? "menu_check_selected" : ""])
+    let shown = base == -1 ? ordered : [ordered[base]] + removeAt(ordered, base)
+    return map(filter(shown, language => first(language.codes) != nil), language =>
+        ["title": translatedName(language), "id": first(language.codes), "enabled": first(language.codes) != implied, "icon": contains(ignoredNames, language.language) ? "menu_check_selected" : ""])
 }
 
 func firstPacksByCode(groups, codes) = map(codes, code => first(groups[code]))

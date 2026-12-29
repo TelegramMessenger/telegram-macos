@@ -50,6 +50,7 @@ public final class LoomMenuHost: ContextMenuSource {
         public var trailingAnchor: CGPoint?
         public weak var glassSource: LoomView?
         public var glassAnchor: String?
+        public var glassFrame: CGRect?
         public var images: LoomImageSource?
         public var topWindow: PlatformWindow?, sideWindow: PlatformWindow?
         public var onShow: (() -> Void)?, onClose: (() -> Void)?
@@ -99,13 +100,9 @@ public final class LoomMenuHost: ContextMenuSource {
         }
     }
 
-    public static func rows(_ id: String, bundle: Bundle, data: Value, handler: String = "menu") -> Value {
-        evaluate(id, bundle: bundle, handler: handler, arguments: [data], slot: "items") ?? .list([])
-    }
+    public static func rows(_ id: String, bundle: Bundle, data: Value, handler: String = "menu") -> Value { evaluate(id, bundle: bundle, handler: handler, arguments: [data], slot: "items") ?? .list([]) }
 
-    public static func evaluate(_ id: String, bundle: Bundle, handler: String, arguments: [Value], slot: String = "result") -> Value? {
-        runtime(id, bundle: bundle)?.run(handler, arguments, reading: slot)
-    }
+    public static func evaluate(_ id: String, bundle: Bundle, handler: String, arguments: [Value], slot: String = "result") -> Value? { runtime(id, bundle: bundle)?.run(handler, arguments, reading: slot) }
 
     public static func items(_ id: String, bundle: Bundle, data: Value, handler: String = "menu", custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> [ContextMenuItem] {
         items(rows(id, bundle: bundle, data: data, handler: handler), custom: custom, pick: pick)
