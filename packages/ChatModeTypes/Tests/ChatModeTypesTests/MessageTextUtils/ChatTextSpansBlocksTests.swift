@@ -33,4 +33,12 @@ final class ChatTextSpansBlocksTests: XCTestCase {
         ])
     }
 
+    func testParagraphPlacementKeepsMappedQuoteAndBold() throws {
+        let text = "a\nx\nb"
+        let blocks = ChatTextSpans.Blocks(quote: .init(main: PlatformColor(0x00ff00)), code: PlatformColor(0x996633), pre: PlatformColor(0x996633), isDark: false)
+        let entities = [MessageTextEntity(range: 1..<4, type: .BlockQuote(isCollapsed: false)), MessageTextEntity(range: 0..<5, type: .Bold)]
+        let result = try XCTUnwrap(ChatTextSpans.quoting(text, entities: entities, blocks: blocks))
+        XCTAssertEqual(result.string, text)
+        XCTAssertEqual(result.entities, [MessageTextEntity(range: 2..<3, type: .BlockQuote(isCollapsed: false)), MessageTextEntity(range: 0..<5, type: .Bold)])
+    }
 }
