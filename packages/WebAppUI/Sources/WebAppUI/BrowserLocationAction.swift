@@ -9,9 +9,7 @@ import FeatureNavigation
 import InputDataUI
 
 final class BrowserLocationAction {
-    private enum Phase {
-        case permissions, prompt, saving, location, validating, finished
-    }
+    private enum Phase { case permissions, prompt, saving, location, validating, finished }
 
     private final class Request: BrowserBotRequest<Phase, ([String: Any], UserLocationRequestResult?) -> Void> {
         private func finish(_ data: [String: Any], error: UserLocationRequestResult? = nil) {

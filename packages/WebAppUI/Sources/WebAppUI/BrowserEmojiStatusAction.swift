@@ -11,9 +11,7 @@ final class BrowserEmojiStatusAction {
     typealias Failure = MiniAppEmojiStatusParameters.Failure
     typealias Parameters = MiniAppEmojiStatusParameters
 
-    private enum Phase {
-        case loading, prompt, applying, settings, finished
-    }
+    private enum Phase { case loading, prompt, applying, settings, finished }
 
     private final class Request: BrowserBotRequest<Phase, (Failure?) -> Void> {
         private let parameters: Parameters

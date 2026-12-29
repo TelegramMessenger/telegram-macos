@@ -1258,17 +1258,16 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         })
     }
 
-    /// The page stays open until Telegram accepts the answer. A page that the person closes first does not take the answer back.
     private func sendAnswer(_ body: String, of request: WebpageModalRequestData) {
         guard !isSendingAnswer else { return }
         isSendingAnswer = true
         _ = (services.send(request.bot.id, request.buttonText, body) |> deliverOnMainQueue).start(error: { [weak self, weak context] _ in
-            guard let self else {
-                if let context { LoomAppUI.toast(L.unscoped.unknownError, for: context.hostWindow) }
-                return
+            self?.isSendingAnswer = false
+            if let window = self?.window {
+                LoomAppUI.info(L.unscoped.unknownError, title: request.bot.displayTitle, plain: true, for: window)
+            } else if let context {
+                LoomAppUI.toast(L.unscoped.unknownError, for: context.hostWindow)
             }
-            self.isSendingAnswer = false
-            if let window = self.window { LoomAppUI.info(L.unscoped.unknownError, title: request.bot.displayTitle, plain: true, for: window) }
         }, completed: { [weak self] in
             guard let self else { return }
             self.isSendingAnswer = false

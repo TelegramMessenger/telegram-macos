@@ -8,9 +8,7 @@ import TelegramUtils
 import InputDataUI; import FeatureNavigation
 
 final class BrowserEmojiPermissionAction {
-    private enum Phase {
-        case permissions, prompt, saving, granting, finished
-    }
+    private enum Phase { case permissions, prompt, saving, granting, finished }
 
     private final class Request: BrowserBotRequest<Phase, (String) -> Void> {
         private func finish(_ status: String, newlyAllowed: Bool = false, openPremium: Bool = false) {
