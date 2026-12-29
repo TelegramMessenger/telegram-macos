@@ -441,7 +441,7 @@ final class EditImageCanvasArea {
             layer.position = rect.origin
             (captions.nativeContent as? LoomPlatformLayer)?.addSublayer(layer)
         }
-        input.redraw()
+        input.redraw(afterEdit: false)
     }
 
     private func stopEditor() {

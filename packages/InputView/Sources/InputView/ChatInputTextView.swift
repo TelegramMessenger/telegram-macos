@@ -120,7 +120,6 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     private var spoilerPresentation: EditableSpoilerPresentation?
     private var tokenViews: [Int: EditableInputToken] = [:]
 
-
     public var defaultTextContainerInset: NSEdgeInsets = NSEdgeInsets() {
         didSet {
             if !NSEdgeInsetsEqual(defaultTextContainerInset, oldValue) {
@@ -607,8 +606,7 @@ extension ChatInputTextView {
     public func editorDidProcessEditing(_ range: NSRange) {
         storageVersion &+= 1
         checkedLength = min(checkedLength, range.location)
-        loomMeasurement = nil
-        spoilerLayoutOrigin = nil
+        editorLayoutInvalidated()
         if insertedText != nil { needsOverlayLayout = true }
     }
 
@@ -622,18 +620,16 @@ extension ChatInputTextView {
         self.updateTextElements(duringInsertion: insertedText != nil)
     }
 
-    public func updateTextContainerInset() {
-        self.updateTextContainerInset(after: {})
-    }
+    public func updateTextContainerInset() { updateTextContainerInset(after: nil) }
 
-    fileprivate func updateTextContainerInset(after edit: () -> Void) {
-        let wasDeferred = self.defersOverlayLayout
-        self.defersOverlayLayout = true
-        edit()
-        self.layout.complete()
-        self.defersOverlayLayout = wasDeferred
-        self.textView.redraw()
-        self.updateTextElements()
+    private func updateTextContainerInset(after edit: (() -> Void)?) {
+        let wasDeferred = defersOverlayLayout
+        defersOverlayLayout = true
+        edit?()
+        layout.complete()
+        defersOverlayLayout = wasDeferred
+        textView.redraw(afterEdit: edit != nil)
+        updateTextElements()
     }
 
     var insets: NSEdgeInsets {
