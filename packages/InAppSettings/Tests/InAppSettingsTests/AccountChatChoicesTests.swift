@@ -1,10 +1,10 @@
 import Foundation
 import InAppSettings
-import Postbox
+import TelegramCore
 import XCTest
 
 final class AccountChatChoicesTests: XCTestCase {
-    private let channel = PeerId(18_492_360), work = PeerId(18_492_361), home = PeerId(18_492_362)
+    private let channel = EnginePeer.Id(18_492_360), work = EnginePeer.Id(18_492_361), home = EnginePeer.Id(18_492_362)
 
     private var keys: [String] {
         ["\(channel)_m_muted", "\(channel)_monoforum_state", "pendingRequests2_\(channel)"].flatMap { name in
@@ -21,14 +21,14 @@ final class AccountChatChoicesTests: XCTestCase {
     func testWhatOneAccountChoseAboutAChatLeavesTheOtherAsItWas() {
         FastSettings.toggleChannelMessagesMuted(channel, account: work)
         FastSettings.setMonoforumState(channel, account: work, state: .horizontal)
-        FastSettings.dismissPendingRequests([PeerId(1)], for: channel, account: work)
+        FastSettings.dismissPendingRequests([EnginePeer.Id(1)], for: channel, account: work)
 
         XCTAssertTrue(FastSettings.isChannelMessagesMuted(channel, account: work))
         XCTAssertFalse(FastSettings.isChannelMessagesMuted(channel, account: home))
         XCTAssertEqual(FastSettings.monoforumState(channel, account: work), .horizontal)
         XCTAssertNotEqual(FastSettings.monoforumState(channel, account: home), .horizontal)
-        XCTAssertFalse(FastSettings.canBeShownPendingRequests([PeerId(1)], for: channel, account: work))
-        XCTAssertTrue(FastSettings.canBeShownPendingRequests([PeerId(1)], for: channel, account: home))
+        XCTAssertFalse(FastSettings.canBeShownPendingRequests([EnginePeer.Id(1)], for: channel, account: work))
+        XCTAssertTrue(FastSettings.canBeShownPendingRequests([EnginePeer.Id(1)], for: channel, account: home))
     }
 
     func testAChoiceStoredBeforeGoesToOneAccountAndItsOldKeyGoes() {
