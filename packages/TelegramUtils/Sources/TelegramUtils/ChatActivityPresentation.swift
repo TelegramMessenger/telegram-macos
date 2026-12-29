@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 
 public enum ChatActivityAnimation: Int { case none, text, uploading, recording, choosingSticker }
@@ -6,7 +5,7 @@ public enum ChatActivityAnimation: Int { case none, text, uploading, recording, 
 public struct ChatActivityPresentation {
     public let animation: ChatActivityAnimation, text: String, compactTitle: String?, fallbackText: String
 
-    public static func resolve(_ activities: (PeerId, [(Peer, PeerInputActivity)]), includesCompactTitle: Bool = false) -> Self? {
+    public static func resolve(_ activities: (EnginePeer.Id, [(EngineRawPeer, PeerInputActivity)]), includesCompactTitle: Bool = false) -> Self? {
         guard let firstActivity = activities.1.first?.1 else { return nil }
         if activities.1.count == 1 {
             let isDirect = activities.0.namespace == Namespaces.Peer.CloudUser || activities.0.namespace == Namespaces.Peer.SecretChat

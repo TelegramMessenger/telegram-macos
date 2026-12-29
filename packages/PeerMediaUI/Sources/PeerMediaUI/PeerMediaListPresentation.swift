@@ -8,7 +8,6 @@ import LoomCore
 import LoomUI
 import ChatModeTypes
 import PlatformServices
-import Postbox
 import SharedMediaRows
 import SwiftSignalKit
 import Colors
@@ -25,15 +24,15 @@ final class PeerMediaListPresentation {
     private let tags: EngineMessage.Tags
     private var artwork = ArtworkChanges<LoomMediaImages.Item>()
     private var chromeCache = PeerMediaListChromeCache()
-    private var lastPeer: Peer?
-    private var lastCachedData: CachedPeerData?
+    private var lastPeer: EngineRawPeer?
+    private var lastCachedData: EngineCachedPeerData?
     private var rowsRevision = 0
     private var rowCache: [String: CachedRow] = [:]
 
     private struct RowSignature: Equatable {
         let stableId: UInt32
         let stableVersion: UInt32
-        let status: MediaResourceStatus?
+        let status: EngineMediaResourceStatus?
         let complete: Bool
         let hasVideo: Bool
         let selected: Bool
@@ -93,7 +92,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(messages: [Message], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
+    func record(messages: [EngineRawMessage], status: (String) -> EngineMediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -145,11 +144,11 @@ final class PeerMediaListPresentation {
         return value
     }
 
-    static func copyProtected(_ message: Message, cachedData: CachedPeerData?) -> Bool {
+    static func copyProtected(_ message: EngineRawMessage, cachedData: EngineCachedPeerData?) -> Bool {
         message.containsSecretMedia || message.isCopyProtected(cachedData: cachedData)
     }
 
-    private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?) -> [String: Value] {
+    private func row(_ message: EngineRawMessage, id: String, status: EngineMediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?) -> [String: Value] {
         let file = message.anyMedia as? TelegramMediaFile
         var fields: [String: Value] = [
             "id": .string(id),
@@ -216,7 +215,7 @@ final class PeerMediaListPresentation {
         return fields
     }
 
-    private func linkRow(_ message: Message, id: String, interface: ChatInteraction) -> [String: Value] {
+    private func linkRow(_ message: EngineRawMessage, id: String, interface: ChatInteraction) -> [String: Value] {
         let row = SharedMediaRow.covered(message.shownText, webpage: message.anyMedia as? TelegramMediaWebpage,
                                          firstPage: message.media.lazy.compactMap { $0 as? TelegramMediaWebpage }.first)
         var fields = SharedMediaRow.linkFields(row, webURL: { url in

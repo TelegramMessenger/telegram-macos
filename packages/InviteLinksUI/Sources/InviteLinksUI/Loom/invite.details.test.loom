@@ -534,3 +534,9 @@ test "large numbers of people are grouped" {
     expect(subscribersText("12345 $", 12345) == "12345 $ / month x 12,345")
     expect(contains(element("usageLimit").text, "99,999 people can join via this link"))
 }
+
+test "the monthly income follows the rate of the server" {
+    expect(monthlyRevenue(200, ["stars": "500", "nanos": 0]) == "~$" + formatNumber(1300))
+    set(withdrawRate: 1000)
+    expect(monthlyRevenue(200, ["stars": "500", "nanos": 0]) == "~$" + formatNumber(1000))
+}

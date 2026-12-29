@@ -1,6 +1,5 @@
 import Foundation
 import FoundationUtils
-import Postbox
 import TelegramCore
 
 private func cacheDimensions(_ size: CGSize) -> String {
@@ -10,8 +9,8 @@ private func cacheDimensions(_ size: CGSize) -> String {
 private protocol EquatableCachedRepresentation: EngineMediaResourceRepresentation, Equatable {}
 
 extension EquatableCachedRepresentation {
-    public var keepDuration: CachedMediaRepresentationKeepDuration { .general }
-    public func isEqual(to other: CachedMediaResourceRepresentation) -> Bool {
+    public var keepDuration: EngineCachedMediaRepresentationKeepDuration { .general }
+    public func isEqual(to other: EngineRawCachedMediaResourceRepresentation) -> Bool {
         (other as? Self) == self
     }
 }

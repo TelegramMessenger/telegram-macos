@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -42,7 +41,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
 
     func addToCommunity() { pushLoomScreen("community.intro", state: ["peerId": .int(Int(peerId.toInt64()))]) }
 
-    func removeFromCommunity(_ communityId: PeerId) {
+    func removeFromCommunity(_ communityId: EnginePeer.Id) {
         let context = self.context, peerId = self.peerId, notice = self.notice
         LoomAppUI.ask(isBroadcastInfo ? L.peerInfo.removeChannelConfirm : L.groupInfo.removeGroupFromCommunityConfirm, title: isBroadcastInfo ? L.peerInfo.removeChannelCommunity : L.groupInfo.removeGroupFromCommunity, ok: L.groupInfo.remove, for: context.window) { answer in
             guard answer.ok else { return }
@@ -110,7 +109,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
 
     func updateAvatarPreview(_ update: (PeerInfoUpdatingPhotoState?) -> PeerInfoUpdatingPhotoState?) { updateState { $0.updatingPhotoState = update($0.updatingPhotoState) } }
 
-    override func hasEdits(mainPeer: Peer?, cachedData: CachedPeerData?) -> Bool {
+    override func hasEdits(mainPeer: EngineRawPeer?, cachedData: EngineCachedPeerData?) -> Bool {
         peerInfoManagedChanges((state as? PeerInfoManagedState)?.editingState, opened: opened, peer: mainPeer, cachedData: cachedData, includesBasicGroups: !isBroadcastInfo).changed
     }
 
@@ -137,7 +136,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         }
     }
 
-    override func updateEditable(_ editable: Bool, mainPeer: Peer?, cachedData: CachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
+    override func updateEditable(_ editable: Bool, mainPeer: EngineRawPeer?, cachedData: EngineCachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
         if editable {
             guard let peer = mainPeer else { return true }
             let channel = isBroadcastInfo || peer.isSupergroup ? cachedData as? CachedChannelData : nil
@@ -179,7 +178,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
     }
 }
 
-func peerInfoManagedChanges(_ draft: PeerInfoManagedEditingState?, opened: LoomRecord = [:], peer: Peer?, cachedData: CachedPeerData?, includesBasicGroups: Bool) -> (title: String?, description: String?, invalid: Bool, changed: Bool) {
+func peerInfoManagedChanges(_ draft: PeerInfoManagedEditingState?, opened: LoomRecord = [:], peer: EngineRawPeer?, cachedData: EngineCachedPeerData?, includesBasicGroups: Bool) -> (title: String?, description: String?, invalid: Bool, changed: Bool) {
     guard let draft, let peer, peer is TelegramChannel || (includesBasicGroups && peer is TelegramGroup) else { return (nil, nil, false, false) }
     let currentDescription = (cachedData as? CachedChannelData)?.about ?? (cachedData as? CachedGroupData)?.about
     let changes = PeerInfoStructure.record("managedChanges", [

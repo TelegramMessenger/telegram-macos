@@ -83,7 +83,7 @@ func info() {
     let share = "\(commission)%"
     let cents = shareCents(commission)
     return groupedCharges ? (stars() == 0 ? nil : l10n("ChannelMessages.ChannelShare", share, amounts.dollars(cents / 100)))
-        : stars() > 0 ? l10n("ChannelMessages.Paid.Info", share, amounts.dollars(stars() * 0.013 * (commission / 100))) : l10n("ChannelMessages.Paid.Info.Zero", share)
+        : stars() > 0 ? l10n("ChannelMessages.Paid.Info", share, amounts.starsInDollars(stars() * (commission / 100), withdrawRate)) : l10n("ChannelMessages.Paid.Info.Zero", share)
 }
 
 on update(id, value) {

@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import CallRules
@@ -7,15 +6,15 @@ final class GroupCallStateUpdatesTests: XCTestCase {
     typealias Participant = GroupCallParticipantsContext.Participant
     typealias State = GroupCallParticipantsContext.State
 
-    private let me = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private let admin = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
-    private let chat = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
+    private let me = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let admin = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+    private let chat = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
 
     private func value(isMuted: Bool = true) -> PresentationGroupCallState {
         .initialValue(myPeerId: me, title: "Old", scheduledTimestamp: 50, subscribedToScheduled: true, isStream: false, isChannel: true, isConference: false, isMuted: isMuted, messagesEnabled: nil)
     }
 
-    private func state(adminIds: Set<PeerId> = [], isCreator: Bool = false, isMuted: Bool = true, canChange: Bool = true) -> State {
+    private func state(adminIds: Set<EnginePeer.Id> = [], isCreator: Bool = false, isMuted: Bool = true, canChange: Bool = true) -> State {
         State(participants: [], nextParticipantsFetchOffset: nil, adminIds: adminIds, isCreator: isCreator, defaultParticipantsAreMuted: .init(isMuted: isMuted, canChange: canChange),
               messagesAreEnabled: .init(isEnabled: true, canChange: false, sendPaidMessagesStars: 7), sortAscending: false, recordingStartTimestamp: 60, title: "New", scheduleTimestamp: 70, subscribedToScheduled: false,
               totalCount: 9, isVideoEnabled: true, unmutedVideoLimit: 30, isStream: true, sendPaidMessagesStars: 7, defaultSendAs: chat, version: 1)
@@ -26,7 +25,7 @@ final class GroupCallStateUpdatesTests: XCTestCase {
                       defaultParticipantsAreMuted: defaultMute, messagesAreEnabled: nil, isVideoEnabled: false, unmutedVideoLimit: 0, isStream: false, isCreator: true, defaultSendAs: nil)
     }
 
-    private func participant(_ id: PeerId, joined: Int32) -> Participant {
+    private func participant(_ id: EnginePeer.Id, joined: Int32) -> Participant {
         Participant(id: .peer(id), peer: nil, ssrc: 1, videoDescription: nil, presentationDescription: nil, joinTimestamp: joined, raiseHandRating: nil, hasRaiseHand: false,
                     activityTimestamp: nil, activityRank: nil, muteState: nil, volume: nil, about: nil, joinedVideo: false, paidStarsTotal: nil)
     }
@@ -41,7 +40,7 @@ final class GroupCallStateUpdatesTests: XCTestCase {
     }
 
     func testOnlyACreatorOrAnAdminManagesTheCall() {
-        let cases: [(state: State, admins: Set<PeerId>?, manages: Bool)] = [
+        let cases: [(state: State, admins: Set<EnginePeer.Id>?, manages: Bool)] = [
             (state(), nil, false),
             (state(isCreator: true), [], true),
             (state(adminIds: [me]), nil, true),

@@ -1,7 +1,6 @@
 import CallEngine
 import CallRules
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -112,8 +111,8 @@ public final class OngoingCallContext {
     private let contextState = Promise<OngoingCallContextState?>(nil)
     private let receptionPromise = Promise<Int32?>(4)
     private let audioLevelPromise = ValuePromise<Float>(0.0, ignoreRepeated: true)
-    private let tempLogFile = TempBox.shared.tempFile(fileName: "CallLog.txt")
-    private let tempStatsLogFile = TempBox.shared.tempFile(fileName: "CallStats.json")
+    private let tempLogFile = EngineTempBox.shared.tempFile(fileName: "CallLog.txt")
+    private let tempStatsLogFile = EngineTempBox.shared.tempFile(fileName: "CallStats.json")
     private var didReportCallAsVideo = false
     private var signalingDataDisposable: Disposable?
 

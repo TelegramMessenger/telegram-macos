@@ -1,0 +1,1 @@
+func small(text, language) = startsWith(language ?? "", "de") ? text : lower(text)

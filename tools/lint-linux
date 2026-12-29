@@ -562,6 +562,20 @@ def uses_kernel_headers(path):
         return re.search(r"^\s*#\s*include\s*<linux/", handle.read(), re.M) is not None
 
 
+def check_checkout(root):
+    if not os.path.lexists(os.path.join(root, ".git")):
+        return
+    result = subprocess.run(["git", "-C", root, "ls-files", "-t", "-z", "--",
+                             "packages", BASELINE, ALLOW], capture_output=True)
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode("utf-8", "replace").strip() or "git ls-files failed")
+    omitted = [os.fsdecode(entry[2:]) for entry in result.stdout.split(b"\0")
+               if entry.startswith(b"S ") and not os.path.lexists(os.path.join(root, os.fsdecode(entry[2:])))]
+    if omitted:
+        raise RuntimeError(f"sparse checkout omits {len(omitted)} package inputs (first: {omitted[0]}). "
+                           "Use a complete package checkout to check or update the Linux baseline.")
+
+
 def load_baseline(root):
     try:
         with open(os.path.join(root, BASELINE), encoding="utf-8") as handle:
@@ -627,6 +641,7 @@ def main(argv):
     root = os.path.realpath(args.root)
     started = time.time()
     try:
+        check_checkout(root)
         recorded = load_baseline(root)
         mac, libraries = load_allowed(root)
         toolchain = Toolchain(args.arch)
