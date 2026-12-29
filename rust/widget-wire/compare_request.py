@@ -90,7 +90,11 @@ def run():
         subprocess.run([str(tmp/"swift"), str(corpus),str(swift_out)],check=True)
         subprocess.run([str(tmp/"target/release/examples/compare_request"),str(corpus),str(rust_out)],check=True)
         def digest(path):
-            with path.open("rb") as f: return hashlib.file_digest(f, "sha256").hexdigest()
+            checksum = hashlib.sha256()
+            with path.open("rb") as stream:
+                while block := stream.read(1024 * 1024):
+                    checksum.update(block)
+            return checksum.hexdigest()
         expected = "293edca26c9da15ca8121937165d2b35e4e713646689e0e8dbacb2dbb825ebe5"
         if digest(swift_out) != expected or digest(rust_out) != expected:
             raise SystemExit("Widget request comparison failed")
