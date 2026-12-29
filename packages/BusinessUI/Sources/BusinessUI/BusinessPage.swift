@@ -101,11 +101,11 @@ extension BusinessPage {
         let saved: Signal<(Value, Int32?), NoError> = away
             ? opening(data.get(Item.BusinessAwayMessage(id: me))) |> map { ($0.map(Self.away) ?? .null, $0?.shortcutId) }
             : opening(data.get(Item.BusinessGreetingMessage(id: me))) |> map { ($0.map(Self.greeting) ?? .null, $0?.shortcutId) }
-        return combineLatest(queue: .mainQueue(), saved, context.engine.accountData.shortcutMessageList(onlyRemote: false), data.subscribe(Item.Peer(id: me))) |> map { [weak self] saved, list, peer in
-            self?.avatars?.update([peer?._asPeer()].compactMap { $0 })
+        return combineLatest(queue: .mainQueue(), saved, context.engine.accountData.shortcutMessageList(onlyRemote: false), data.subscribe(Item.Peer(id: me), Item.BusinessHours(id: me))) |> map { [weak self] saved, list, live in
+            self?.avatars?.update([live.0?._asPeer()].compactMap { $0 })
             let item = list.items.first { saved.1 != nil && $0.id == saved.1 } ?? list.items.first { names.contains($0.shortcut) }
-            return ["saved": saved.0, "shortcut": item.map { item in
-                let shown: LoomRecord = ["avatar": .string(LoomPeerAvatars.name(me)), "title": .string(peer?._asPeer().displayTitle ?? ""), "count": .int(item.totalCount)]
+            return ["saved": saved.0, "hasHours": .bool(live.1 != nil), "shortcut": item.map { item in
+                let shown: LoomRecord = ["avatar": .string(LoomPeerAvatars.name(me)), "title": .string(live.0?._asPeer().displayTitle ?? ""), "count": .int(item.totalCount)]
                 return .record(Self.shortcut(item, context).merging(shown))
             } ?? .null]
         }

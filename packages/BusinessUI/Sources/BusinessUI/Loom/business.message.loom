@@ -252,7 +252,7 @@ SettingsPage(sections: [
     ["id": "message", "header": upper(l10n(messageKey() + ".Title")), "hidden": off()],
     ["header": l10n("Business.Message.Schedule.Title"), "hidden": off() || !away(), "rows": [
         ["kind": "check", "id": "schedule_always", "title": l10n("Business.Message.Schedule.AlwaysSend"), "on": draft.schedule == "always"],
-        ["kind": "check", "id": "schedule_outside", "title": l10n("Business.Message.Schedule.OutsideHours"), "on": draft.schedule == "outside"],
+        ["kind": "check", "id": "schedule_outside", "title": l10n("Business.Message.Schedule.OutsideHours"), "on": draft.schedule == "outside", "hidden": data.hasHours == false && !contains([draft.schedule, savedState().schedule], "outside")],
         ["kind": "check", "id": "schedule_custom", "title": l10n("Business.Message.Schedule.Custom"), "on": draft.schedule == "custom"]]],
     ["footer": l10n("Business.Away.OnlyOffline.Info"), "hidden": off() || !away(), "rows": [
         ["kind": "switch", "id": "only_offline", "title": l10n("Business.Away.OnlyOffline"), "on": draft.offline]]],
