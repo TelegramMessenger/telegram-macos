@@ -14,32 +14,31 @@ public final class ChatPaidMediaPurchase {
 
     public func open(context: any AccountContextProtocol, messageId: EngineMessage.Id, image: TelegramMediaImage, photoCount: Int, videoCount: Int, analyticsContext: AnalyticsContext, progress: LoomSpinnerBinding? = nil) {
         guard !active.swap(true) else { return }
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        let pending = MetaDisposable()
-        request.set(pending)
-        var receivedInvoice = false
-        let invoice = context.engine.payments.fetchBotPaymentInvoice(source: .message(messageId)) |> take(1) |> deliverOnMainQueue
-        let signal = withLoomSpinner(invoice, progress: progress, window: context.window) |> afterDisposed { [weak self] in
-            Queue.mainQueue().async { if !receivedInvoice { _ = self?.active.swap(false) } }
-        }
-        pending.set(origin.preservingPresentation(signal).start(next: { [weak self] invoice in
-            guard let self else { return }
-            receivedInvoice = true
-            guard let controller = LoomScreens.modal("stars.purchase", context: context, state: ["photoCount": .int(photoCount), "videoCount": .int(videoCount)], native: ["invoice": invoice, "source": BotPaymentInvoiceSource.message(messageId), "image": image, "analyticsContext": origin]) else {
-                _ = self.active.swap(false)
-                return
+        withChatPresentation(context, messageId.peerId, inherited: analyticsContext) { origin in
+            let pending = MetaDisposable()
+            request.set(pending)
+            var receivedInvoice = false
+            let invoice = context.engine.payments.fetchBotPaymentInvoice(source: .message(messageId)) |> take(1) |> deliverOnMainQueue
+            let signal = withLoomSpinner(invoice, progress: progress, window: context.window) |> afterDisposed { [weak self] in
+                Queue.mainQueue().async { if !receivedInvoice { _ = self?.active.swap(false) } }
             }
-            controller.adoptAnalyticsPresentation(origin) { [weak self] in _ = self?.active.swap(false) }
-            LoomScreens.present(controller, for: context.window)
-        }, error: { [weak self] _ in
-            guard let self else { return }
-            _ = self.active.swap(false)
-            LoomAppUI.toast(L.payments.invoiceNotExists, for: context.window)
-        }, completed: { [weak self] in
-            if !receivedInvoice { _ = self?.active.swap(false) }
-        }))
+            pending.set(origin.preservingPresentation(signal).start(next: { [weak self] invoice in
+                guard let self else { return }
+                receivedInvoice = true
+                guard let controller = LoomScreens.modal("stars.purchase", context: context, state: ["photoCount": .int(photoCount), "videoCount": .int(videoCount)], native: ["invoice": invoice, "source": BotPaymentInvoiceSource.message(messageId), "image": image, "analyticsContext": origin]) else {
+                    _ = self.active.swap(false)
+                    return
+                }
+                controller.adoptAnalyticsPresentation(origin) { [weak self] in _ = self?.active.swap(false) }
+                LoomScreens.present(controller, for: context.window)
+            }, error: { [weak self] _ in
+                guard let self else { return }
+                _ = self.active.swap(false)
+                LoomAppUI.toast(L.payments.invoiceNotExists, for: context.window)
+            }, completed: { [weak self] in
+                if !receivedInvoice { _ = self?.active.swap(false) }
+            }))
+        }
     }
 
     deinit {
@@ -48,16 +47,15 @@ public final class ChatPaidMediaPurchase {
 }
 
 func openChatMessagePayment(context: any AccountContextProtocol, messageId: EngineMessage.Id, invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext) {
-    let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext)
-    let presentation = origin.beginPresentation()
-    defer { presentation.end() }
-    if let receiptMessageId = invoice.receiptMessageId {
-        withChatPresentation(context, receiptMessageId.peerId, inherited: origin) { showPaymentReceipt(receiptMessageId, invoice: invoice, context: context, analyticsContext: $0) }
-    } else if invoice.currency == XTR {
-        LoomScreens.present("stars.purchase", context: context, native: ["invoice": invoice, "source": BotPaymentInvoiceSource.message(messageId), "analyticsContext": origin])
-    } else {
-        withChatPresentation(context, messageId.peerId, inherited: origin) { analytics in
-            LoomScreens.present("payments.checkout", context: context, native: ["source": BotPaymentInvoiceSource.message(messageId), "invoice": invoice, "analyticsContext": analytics])
+    withChatPresentation(context, messageId.peerId, inherited: analyticsContext) { origin in
+        if let receiptMessageId = invoice.receiptMessageId {
+            withChatPresentation(context, receiptMessageId.peerId, inherited: origin) { showPaymentReceipt(receiptMessageId, invoice: invoice, context: context, analyticsContext: $0) }
+        } else if invoice.currency == XTR {
+            LoomScreens.present("stars.purchase", context: context, native: ["invoice": invoice, "source": BotPaymentInvoiceSource.message(messageId), "analyticsContext": origin])
+        } else {
+            _ = withChatPresentation(context, messageId.peerId, inherited: origin) { analytics in
+                LoomScreens.present("payments.checkout", context: context, native: ["source": BotPaymentInvoiceSource.message(messageId), "invoice": invoice, "analyticsContext": analytics])
+            }
         }
     }
 }

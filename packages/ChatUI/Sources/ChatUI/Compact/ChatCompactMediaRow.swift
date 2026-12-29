@@ -183,6 +183,19 @@ class ChatCompactBubbleItem: ChatHistoryMessageItem {
         }, open: { $0.chatInteraction.processMessageLink($1, messageId: message.id) })
     }
 
+    func performChrome(_ region: ChatLoomTextBubble.Region, message: EngineRawMessage?, isSharable: Bool, chrome: ChatCompactChrome.Layout) -> Bool {
+        switch region {
+        case .share:
+            guard isSharable, let message else { return false }
+            ChatHistoryRowActions.share(message, interaction: chatInteraction)
+            return true
+        case .comments:
+            return ChatCompactChrome.openComments(chrome.comments, interaction: chatInteraction)
+        default:
+            return false
+        }
+    }
+
     func openMessageGallery(_ message: EngineRawMessage, parameters: ChatMediaLayoutParameters?) {
         chatInteraction.openGallery(message, type: message.containsSecretMedia ? .secret : .history, from: chatHistory, interactions: parameters)
     }

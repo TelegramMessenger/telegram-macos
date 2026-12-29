@@ -91,7 +91,7 @@ extension ChatHistoryMediaModeTests {
                 var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: context, backdrop: backdrop,
                                                  content: CGRect(x: 11, y: 8, width: size.width, height: size.height), stamp: .zero,
                                                  time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
-                let bubble = try XCTUnwrap(ChatLoomDrawnContact.draw(fitted.drawn(context: context, scale: 1), size: size, chrome: &chrome))
+                let bubble = try XCTUnwrap(ChatLoomDrawnContact.draw(fitted, context: context, size: size, chrome: &chrome))
                 return try XCTUnwrap(bubble.extras.parts.first { $0.suffix == "ca" }?.text)
             }
             let wide = try XCTUnwrap(card.fitted(blockWidth: 320))
