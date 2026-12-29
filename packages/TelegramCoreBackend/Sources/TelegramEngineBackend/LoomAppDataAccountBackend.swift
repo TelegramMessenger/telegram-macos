@@ -43,7 +43,6 @@ public struct LoomAppDataAccountHooks {
         Logger.shared.log("LoomAppData", "\(name) has no host")
         call?.fail("unavailable")
     }
-    public var openMiniApp: (EnginePeer) -> Bool = { _ in false }
     public package(set) var present: ([Peer], LoomCall) -> Void = { _, _ in }
 
     public static func balance(_ context: StarsContext?, force: Bool = false) -> Signal<StarsContext.State?, NoError> {
@@ -1619,8 +1618,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .removeManagingBot: engine.peers.removeChatManagingBot(chatId: id)
         case .openPeer: hooks.openPeer(id, call)
         case .openBotApp:
-            _ = (engine.data.storedPeer(id) |> deliverOnMainQueue).startStandalone(next: { [open = hooks.openMiniApp] peer in
-                if case let .user(bot)? = peer, bot.botInfo != nil { _ = open(.user(bot)) }
+            guard let context = hooks.context as? any AccountContextProtocol else { return }
+            _ = (engine.data.storedPeer(id) |> deliverOnMainQueue).startStandalone(next: { peer in
+                if case let .user(bot)? = peer, bot.botInfo != nil { _ = AppActions.perform(AppAction<EnginePeer, Void>("feature.openMainMiniApp"), context, .user(bot)) }
             })
         case .openMessage(_, let inputId): hooks.openMessage(cloudMessage(id, inputId), call)
         case .mute(_, let inputSeconds):
