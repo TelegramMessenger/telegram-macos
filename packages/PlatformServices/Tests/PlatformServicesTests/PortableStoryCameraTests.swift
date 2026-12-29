@@ -12,18 +12,12 @@ final class PortableStoryCameraTests: XCTestCase {
         func stop() { stops.change { $0 += 1 } }
     }
 
-    private final class Gate {
-        let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
-        func hold() { entered.signal(); release.wait() }
-        func wait(_ semaphore: DispatchSemaphore) { XCTAssertEqual(semaphore.wait(timeout: .now() + 5), .success) }
-    }
-
     func testTheAskedCameraIsTakenAndElseTheDefaultOne() {
         let inputs = [Input("gone", isConnected: false), Input("asleep", isSuspended: true), Input("front"), Input("back")]
         let bench = StoryCameraBench(inputs, chosen: "back")
         XCTAssertFalse(bench.camera.hasVideoInput)
         XCTAssertFalse(bench.start())
-        bench.configure()
+        bench.configure(started: false)
         XCTAssertTrue(bench.camera.canSwitch)
         XCTAssertEqual(bench.camera.alternateDeviceID, "front")
         XCTAssertTrue(bench.recorder.hasVideoConnection)
@@ -32,18 +26,18 @@ final class PortableStoryCameraTests: XCTestCase {
         XCTAssertTrue(bench.start())
         XCTAssertEqual(bench.sessions.map(\.id), ["back"])
 
-        let asked = StoryCameraBench.running(inputs, chosen: "back", preferred: "front", started: false)
+        let asked = StoryCameraBench(inputs, chosen: "back").configure(preferred: "front", started: false)
         XCTAssertEqual(asked.camera.alternateDeviceID, "back")
-        let missing = StoryCameraBench.running(inputs, preferred: "gone", started: false)
+        let missing = StoryCameraBench(inputs).configure(preferred: "gone", started: false)
         XCTAssertFalse(missing.camera.hasVideoInput)
         XCTAssertFalse(missing.recorder.hasVideoConnection)
         XCTAssertFalse(missing.start())
-        let first = StoryCameraBench.running(inputs)
+        let first = StoryCameraBench(inputs).configure()
         XCTAssertEqual(first.sessions.map(\.id), ["front"])
     }
 
     func testTheSurfaceShowsFramesUntilTheCameraStops() {
-        let bench = StoryCameraBench.running()
+        let bench = StoryCameraBench().configure()
         bench.frame()
         XCTAssertEqual(bench.surface.frame?.width, 8)
         bench.queue.sync { bench.camera.stopRunning() }
@@ -55,7 +49,7 @@ final class PortableStoryCameraTests: XCTestCase {
     }
 
     func testALostCameraIsReportedOnceAndARefusedOneNotAtAll() {
-        let bench = StoryCameraBench.running()
+        let bench = StoryCameraBench().configure()
         bench.sessions[0].session.removeDevice()
         XCTAssertFalse(bench.camera.isRunning)
         XCTAssertEqual(bench.runtimeErrors, 1)
@@ -68,7 +62,7 @@ final class PortableStoryCameraTests: XCTestCase {
     }
 
     func testSwitchingTakesTheNextCameraAndKeepsTheOldOneIfItFails() {
-        let bench = StoryCameraBench.running([Input("front"), Input("back"), Input("desk")], started: false)
+        let bench = StoryCameraBench([Input("front"), Input("back"), Input("desk")]).configure(started: false)
         bench.queue.sync { bench.camera.switchInput() }
         XCTAssertFalse(bench.camera.isRunning)
         bench.start()
@@ -91,7 +85,7 @@ final class PortableStoryCameraTests: XCTestCase {
     }
 
     func testAPhotoIsTheNextFrame() {
-        let bench = StoryCameraBench.running(started: false)
+        let bench = StoryCameraBench().configure(started: false)
         var photos: [Data?] = []
         let answered = expectation(description: "photo")
         XCTAssertTrue(bench.camera.hasPhotoVideoConnection)
@@ -112,7 +106,7 @@ final class PortableStoryCameraTests: XCTestCase {
     }
 
     func testAVideoNoteTakesNoPhotosAndListensFromTheStart() {
-        let bench = StoryCameraBench.running(recordsVideoNote: true, started: false)
+        let bench = StoryCameraBench().configure(recordsVideoNote: true, started: false)
         XCTAssertNil(bench.microphone)
         bench.start()
         XCTAssertEqual(bench.microphone?.isStopped, false)
@@ -129,8 +123,8 @@ final class PortableStoryCameraTests: XCTestCase {
     func testACameraThatIsLostWhileTheMicrophoneOpensLeavesNothingOpen() {
         for recordsVideoNote in [true, false] {
             let bench = StoryCameraBench()
-            bench.devices.willOpenMicrophone = { [unowned bench] in bench.sessions[0].session.removeDevice() }
-            bench.configure(recordsVideoNote: recordsVideoNote)
+            bench.devices.openMicrophone = { [unowned bench] _ in bench.sessions[0].session.removeDevice(); return nil }
+            bench.configure(recordsVideoNote: recordsVideoNote, started: false)
             XCTAssertEqual(bench.start(), !recordsVideoNote)
             bench.addAudio()
             XCTAssertFalse(bench.camera.isRunning)
@@ -142,7 +136,7 @@ final class PortableStoryCameraTests: XCTestCase {
     }
 
     func testTheMicrophoneStaysClosedWithoutPermissionOrNeed() {
-        let bench = StoryCameraBench.running()
+        let bench = StoryCameraBench().configure()
         XCTAssertNil(bench.microphone)
         bench.permissions.statuses[.audio] = .undetermined
         bench.addAudio()
@@ -153,81 +147,70 @@ final class PortableStoryCameraTests: XCTestCase {
         bench.addAudio()
         bench.addAudio()
         XCTAssertEqual(bench.devices.sound.opened.count, 1)
-        let silent = StoryCameraBench.running(allowsAudio: false)
+        let silent = StoryCameraBench().configure(allowsAudio: false)
         silent.addAudio()
         XCTAssertNil(silent.microphone)
     }
 
-    private func runFeed(_ label: String, onOpen: @escaping (Int, Mic) -> Void, body: (PortableCameraFeed, StoryCameraBench.Devices, Locked<[String]>, Locked<[Mic]>) -> Void) {
-        let events = Locked<[String]>([]), mics = Locked<[Mic]>([]), devices = StoryCameraBench.Devices([])
-        devices.openMicrophone = { index, handler in
-            let mic = Mic(index == 1 ? 48000 : 44100, handler)
+    private enum FirstOpen { case losesInput, returnsBeforeReplacement, returnsAfterReplacement }
+
+    private func checkMicrophone(_ first: FirstOpen) {
+        let devices = StoryCameraBench.Devices([]), feed = PortableCameraFeed(devices: devices, now: { 0 })
+        let events = Locked<[String]>([]), mics = Locked<[Mic]>([])
+        let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+        func waitFor(_ signal: DispatchSemaphore) { XCTAssertEqual(signal.wait(timeout: .now() + 5), .success) }
+        func finishFirst() {
+            release.signal()
+            waitFor(done)
+            XCTAssertEqual(mics.value.first?.stops.value, 1)
+        }
+        devices.openMicrophone = { [unowned feed] send in
+            let mic = Mic(mics.value.isEmpty ? 48000 : 44100, send)
             mics.add(mic)
-            onOpen(index, mic)
+            if mics.value.count == 1 {
+                if first == .losesInput { send(.lost); send(.sound([1, 2])) }
+                else { entered.signal(); waitFor(release) }
+            } else if first == .returnsBeforeReplacement {
+                finishFirst()
+                XCTAssertNil(feed.soundRate)
+            }
             return mic
         }
-        let feed = PortableCameraFeed(devices: devices, now: { 0 })
-        feed.connect(on: DispatchQueue(label: "PortableCameraFeed.\(label)"), hearsSound: true) { event in
+        feed.connect(on: DispatchQueue(label: "PortableCameraFeed"), hearsSound: true) { event in
             if case .silent = event { events.add("silent") } else if case .sound = event { events.add("sound") }
         }
-        body(feed, devices, events, mics)
-    }
-
-    private func finishMic(_ feed: PortableCameraFeed, _ mic: Mic, _ events: Locked<[String]>, _ expected: [String]) {
-        XCTAssertEqual(mic.stops.value, 0)
-        mic.send(.sound([3, 4]))
-        mic.send(.lost)
-        XCTAssertNil(feed.soundRate)
-        XCTAssertEqual(events.value, expected)
-    }
-
-    func testSynchronousLostDuringStartStopsDeadMicrophoneAndAllowsRetry() {
-        runFeed("syncLost", onOpen: { index, mic in if index == 1 { mic.send(.lost); mic.send(.sound([1, 2])) } }) { feed, devices, events, mics in
-            feed.start()
+        feed.start()
+        if first == .losesInput {
             feed.addSound()
-            XCTAssertEqual(devices.starts.value, 1)
+            XCTAssertEqual(mics.value.map { $0.stops.value }, [1])
             XCTAssertEqual(events.value, ["silent"])
             XCTAssertNil(feed.soundRate)
-            XCTAssertEqual(mics.value[0].stops.value, 1)
             feed.addSound()
-            XCTAssertEqual(devices.starts.value, 2)
-            XCTAssertEqual(feed.soundRate, 44100)
-            finishMic(feed, mics.value[1], events, ["silent", "sound", "silent"])
-        }
-    }
-
-    private func assertDelayedOldMicrophoneIsIgnored(blockSecondStart: Bool, label: String) {
-        let firstGate = Gate(), secondGate = Gate()
-        runFeed(label, onOpen: { index, _ in if index == 1 { firstGate.hold() } else if blockSecondStart { secondGate.hold() } }) { feed, _, events, mics in
-            feed.start()
-            DispatchQueue.global().async { feed.addSound(); firstGate.done.signal() }
-            firstGate.wait(firstGate.entered)
+        } else {
+            DispatchQueue.global().async { feed.addSound(); done.signal() }
+            waitFor(entered)
             feed.stop()
-            if blockSecondStart {
-                DispatchQueue.global().async { feed.start(); secondGate.done.signal() }
-                secondGate.wait(secondGate.entered)
-            } else {
-                feed.start()
-                XCTAssertEqual(feed.soundRate, 44100)
-                XCTAssertEqual(mics.value[1].stops.value, 0)
-            }
-            firstGate.release.signal()
-            firstGate.wait(firstGate.done)
-            XCTAssertEqual(mics.value[0].stops.value, 1)
-            if blockSecondStart {
-                XCTAssertNil(feed.soundRate)
-                secondGate.release.signal()
-                secondGate.wait(secondGate.done)
-            }
+            feed.start()
             XCTAssertEqual(feed.soundRate, 44100)
-            mics.value[0].send(.sound([1, 2]))
-            mics.value[0].send(.lost)
-            XCTAssertEqual(feed.soundRate, 44100)
-            XCTAssertEqual(events.value, [])
-            finishMic(feed, mics.value[1], events, ["sound", "silent"])
+            XCTAssertEqual(mics.value.last?.stops.value, 0)
+            if first == .returnsAfterReplacement { finishFirst() }
         }
+        let expected = first == .losesInput ? ["silent"] : []
+        guard mics.value.count == 2 else { return XCTFail("Expected two microphone starts") }
+        let old = mics.value[0], active = mics.value[1]
+        XCTAssertEqual(feed.soundRate, 44100)
+        old.send(.sound([1, 2]))
+        old.send(.lost)
+        XCTAssertEqual(feed.soundRate, 44100)
+        XCTAssertEqual(events.value, expected)
+        XCTAssertEqual(active.stops.value, 0)
+        active.send(.sound([3, 4]))
+        active.send(.lost)
+        XCTAssertNil(feed.soundRate)
+        XCTAssertEqual(events.value, expected + ["sound", "silent"])
     }
 
-    func testDelayedOldMicrophoneDoesNotOverwriteNewRunMicrophoneOrEmitLateEvents() { assertDelayedOldMicrophoneIsIgnored(blockSecondStart: false, label: "restart") }
-    func testDelayedOldMicrophoneDoesNotClaimEmptySlotOfNewRun() { assertDelayedOldMicrophoneIsIgnored(blockSecondStart: true, label: "emptySlot") }
+    func testSynchronousLostDuringStartStopsDeadMicrophoneAndAllowsRetry() { checkMicrophone(.losesInput) }
+    func testDelayedOldMicrophoneDoesNotOverwriteNewRunMicrophoneOrEmitLateEvents() { checkMicrophone(.returnsAfterReplacement) }
+    func testDelayedOldMicrophoneDoesNotClaimEmptySlotOfNewRun() { checkMicrophone(.returnsBeforeReplacement) }
 }

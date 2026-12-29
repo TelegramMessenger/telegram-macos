@@ -6,7 +6,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     private func sum(_ bytes: ArraySlice<UInt8>) -> Int { bytes.reduce(0) { $0 + Int($1) } }
 
     func testATakeStartsWithItsFirstFrameAndLastsUntilItsLastOneIsOver() throws {
-        let bench = StoryCameraBench.running()
+        let bench = StoryCameraBench().configure()
         bench.frame()
         bench.record()
         XCTAssertEqual(bench.starts, 0)
@@ -30,7 +30,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testATakeEndsAtItsLimit() {
-        let bench = StoryCameraBench.running()
+        let bench = StoryCameraBench().configure()
         bench.record(0.5)
         for _ in 0 ..< 6 { bench.frame(after: 100) }
         bench.drain()
@@ -44,8 +44,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testATapStillGivesAFifthOfASecond() {
-        let bench = StoryCameraBench.running()
-        bench.recordFirstFrame()
+        let bench = StoryCameraBench().configure(recording: 60)
         bench.stop()
         bench.stop()
         XCTAssertTrue(bench.results.isEmpty)
@@ -73,7 +72,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testWithoutAPictureTheTakeEndsAfterFiveSeconds() {
-        let bench = StoryCameraBench.running()
+        let bench = StoryCameraBench().configure()
         bench.record()
         bench.runDelayed(5)
         XCTAssertEqual(bench.results.map(\.url), [nil])
@@ -89,7 +88,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testSoundHasNoHolesAndStartsWithThePicture() {
-        let bench = StoryCameraBench.running(audio: true)
+        let bench = StoryCameraBench().configure(audio: true)
         bench.hear(seconds: 0.3)
         bench.recordFirstFrame(after: 4)
         XCTAssertEqual(bench.writer.format.soundRate, 48000)
@@ -109,8 +108,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testAMicrophoneThatStartsLateLeavesSilence() {
-        let bench = StoryCameraBench.running(audio: true)
-        bench.recordFirstFrame()
+        let bench = StoryCameraBench().configure(audio: true, recording: 60)
         bench.time += 30_000_000
         bench.hear(seconds: 0.01)
         XCTAssertEqual(bench.writer.sound.count, 1920 * 2)
@@ -119,8 +117,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testSoundEndsAtTheLimit() {
-        let bench = StoryCameraBench.running(audio: true)
-        bench.recordFirstFrame(0.105)
+        let bench = StoryCameraBench().configure(audio: true, recording: 0.105)
         bench.hear(seconds: 0.2)
         XCTAssertEqual(bench.writer.sound.count, 5040 * 2)
         bench.time += 1_000_000_000
@@ -129,8 +126,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testATakeGoesOnWithoutALostMicrophone() {
-        let bench = StoryCameraBench.running(audio: true)
-        bench.recordFirstFrame()
+        let bench = StoryCameraBench().configure(audio: true, recording: 60)
         bench.hear(seconds: 0.05)
         bench.devices.sound.unplug("microphone")
         for _ in 0 ..< 3 { bench.frame(after: 100) }
@@ -153,8 +149,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testALostCameraKeepsWhatWasRecorded() {
-        let bench = StoryCameraBench.running()
-        bench.recordFirstFrame()
+        let bench = StoryCameraBench().configure(recording: 60)
         bench.frame(after: 50)
         bench.sessions[0].session.removeDevice()
         bench.drain()
@@ -163,8 +158,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testFramesOfAnotherSizeEndTheTake() {
-        let bench = StoryCameraBench.running([.init("front"), .init("back")])
-        bench.recordFirstFrame()
+        let bench = StoryCameraBench([.init("front"), .init("back")]).configure(recording: 60)
         bench.frame(after: 40)
         bench.frameSize = (4, 4)
         bench.queue.sync { bench.camera.switchInput() }
@@ -177,8 +171,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testOnlyTheNewestWaitingFrameIsWritten() {
-        let bench = StoryCameraBench.running()
-        bench.recordFirstFrame()
+        let bench = StoryCameraBench().configure(recording: 60)
         bench.queue.suspend()
         for _ in 0 ..< 3 {
             bench.time += 40_000_000
@@ -190,7 +183,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testABusyWriterLosesFramesAndABrokenOneTheTake() {
-        let bench = StoryCameraBench.running(audio: true)
+        let bench = StoryCameraBench().configure(audio: true)
         bench.prepareWriter = { $0.frameAnswers = [.skipped, .written, .skipped, .written, .failed] }
         bench.recordFirstFrame()
         XCTAssertEqual(bench.starts, 0)
@@ -214,7 +207,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testAFileThatCanNotBeFinishedIsRemoved() {
-        let bench = StoryCameraBench.running()
+        let bench = StoryCameraBench().configure()
         bench.prepareWriter = { $0.completes = false }
         bench.recordFirstFrame()
         bench.frame(after: 250)
@@ -228,8 +221,7 @@ final class PortableCameraRecorderTests: XCTestCase {
     }
 
     func testCancellingRemovesTheFileWithoutAWord() {
-        let bench = StoryCameraBench.running()
-        bench.recordFirstFrame()
+        let bench = StoryCameraBench().configure(recording: 60)
         XCTAssertTrue(bench.exists(bench.writer))
         bench.queue.sync { bench.recorder.cancel() }
         XCTAssertTrue(bench.writer.isCancelled)
