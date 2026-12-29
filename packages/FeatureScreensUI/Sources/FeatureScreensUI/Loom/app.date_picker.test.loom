@@ -10,6 +10,16 @@ test "scheduling for several chats keeps the words about a message" {
     expect(!element("online").exists)
 }
 
+test "presence changes retire Send When Online without moving the schedule" {
+    set(peer: ["isSelf": false, "presence": ["status": "present"]], started: false)
+    handle("change", args: ["peer"])
+    expect(online)
+    set(moment: 1900000000)
+    set(peer: ["isSelf": false, "presence": ["status": "recently"]])
+    handle("change", args: ["peer"])
+    expect(!online && moment == 1900000000)
+}
+
 test "scheduling in Saved Messages is setting a reminder" {
     scenario("saved")
     expect(state("title") == "Chat.Send.SetReminder")
