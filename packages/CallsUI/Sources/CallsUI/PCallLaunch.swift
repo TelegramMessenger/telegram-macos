@@ -16,9 +16,9 @@ public func phoneCall(context: any AccountContextProtocol, peerId: EnginePeer.Id
 func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: PlatformWindow?, peerId: EnginePeer.Id, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
     let alertWindow = window ?? sharedContext.callHost.activeWindow
     let permissions: Signal<(Bool, Bool?), NoError> = combineLatest(queue: .mainQueue(), requestMicrophonePermission(), isVideo ? (requestCameraPermission() |> map(Optional.init)) : .single(nil))
-    let isVideoPossible = account.postbox.transaction { transaction -> Bool in
-        let appConfig = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
-        return (VideoCallsConfiguration(appConfiguration: appConfig).videoCallsSupport == .full || isVideo) && ((transaction.getPeerCachedData(peerId: peerId) as? CachedUserData)?.videoCallsAvailable ?? true)
+    typealias Item = TelegramEngine.EngineData.Item
+    let isVideoPossible = TelegramEngine(account: account).data.get(Item.Configuration.App(), Item.Peer.CachedData(id: peerId)) |> map { appConfig, cached in
+        (VideoCallsConfiguration(appConfiguration: appConfig).videoCallsSupport == .full || isVideo) && ((cached as? CachedUserData)?.videoCallsAvailable ?? true)
     }
     return combineLatest(queue: .mainQueue(), permissions, isVideoPossible, sharedContext.activeAccounts |> take(1)) |> mapToSignal { permissions, isVideoPossible, activeAccounts -> Signal<PCallResult, NoError> in
         if activeAccounts.accounts.contains(where: { $0.1.peerId == peerId }) {

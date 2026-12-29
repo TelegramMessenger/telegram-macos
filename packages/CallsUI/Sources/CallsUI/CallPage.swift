@@ -86,12 +86,12 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
         for case let .message(message, group) in list.items {
             guard visibility.isVisible(message.id.peerId), let raw = message.peers[message.id.peerId] else { continue }
             let id = (raw as? TelegramSecretChat)?.regularPeerId ?? raw.id
-            guard let peer = message.peers[id] else { continue }
+            guard let peer = message.peers[id].map(EnginePeer.init) else { continue }
             let shown = group.filter { visibility.isVisible($0.id.peerId) }, keys = shown.map { LoomMediaImages.key($0.id) }, key = LoomMediaImages.key(message.id)
             calls[key] = (message, id)
             zip(keys, shown).forEach { messages[$0] = $1.id }
-            records.append(CallHistory.entry(message, messages: shown, peer: EnginePeer(peer), id: key, messageIds: keys))
-            peers.append(EnginePeer(peer))
+            records.append(CallHistory.entry(message, messages: shown, peer: peer, id: key, messageIds: keys))
+            peers.append(peer)
         }
         return LoomAppDataUpdate(["ready": true, "calls": .list(records)], native: peers.map { $0._asPeer() })
     }
