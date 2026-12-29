@@ -104,7 +104,7 @@ func historyDays() {
 
 component HistoryCalendar() {
     let active = dates.dayParts(month)
-    let title = dates.monthLabel(month, "LLLL yyyy", appLocale.language)
+    let title = dates.monthYearLabel(month, appLocale.language)
     let first = firstAllowed()
     let last = lastAllowed()
     let firstMonth = dates.dayParts(first).monthStart
