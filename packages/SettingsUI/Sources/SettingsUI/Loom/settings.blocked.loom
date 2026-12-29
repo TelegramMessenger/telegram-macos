@@ -9,6 +9,7 @@ import account
 import navigate
 import blockedPeers
 import peers
+import time
 import ui
 import "./settings.peer-title.shared.loom"
 
@@ -44,12 +45,17 @@ on barButton(id) {
 on open(id) { navigate.peer(id) }
 on block() { ui.pickPeer("picked", l10n("PrivacySettings.Desktop.BlockTitle"), ["contacts", "bots", "remote"], data.ids + filter(unblockable(), id => id != "")) }
 on picked(id) { if !contains(data.ids + unblockable(), id) { peers.block(id, true) } }
+func finishUnblocking(id, showError) {
+    removing = filter(removing, item => item != id)
+    if showError { ui.info(l10n("UnknownError")) }
+}
 func unblock(id) {
     if contains(removing, id) || !contains(data.ids, id) { return }
     removing = removing + [id]
-    try { await blockedPeers.unblock(id) }
-    catch error { if error != "cancelled" { ui.info(l10n("UnknownError")) } }
-    removing = filter(removing, item => item != id)
+    try {
+        let reply = await race(blockedPeers.unblock(id), time.sleep(30000))
+        finishUnblocking(id, reply == true)
+    } catch err { finishUnblocking(id, err != "cancelled") }
 }
 on remove(id) { unblock(id) }
 on menu(id) {

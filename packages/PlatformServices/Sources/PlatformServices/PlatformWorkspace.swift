@@ -40,7 +40,7 @@ public protocol PlatformWorkspace: AnyObject {
     @discardableResult func openSettings(_ page: PlatformSettingsPage) -> Bool
     func open(_ urls: [URL], withApplicationAt application: URL)
     @discardableResult func openFile(_ path: String) -> Bool
-    func openDocument(_ file: URL) -> Bool
+    func openDocumentOrReveal(_ file: URL)
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool
     var revealsFiles: Bool { get }
     func activateFileViewerSelecting(_ urls: [URL])
@@ -61,7 +61,7 @@ public protocol PlatformWorkspace: AnyObject {
 public extension PlatformWorkspace {
     @discardableResult func openSettings(_ page: PlatformSettingsPage) -> Bool { false }
     var isScreenLocked: Bool? { nil }
-    func openDocument(_ file: URL) -> Bool { false }
+    func openDocumentOrReveal(_ file: URL) { activateFileViewerSelecting([file]) }
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication] { [] }
     func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {}
     func trash(_ item: URL) throws -> URL? { throw CocoaError(.featureUnsupported) }

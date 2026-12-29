@@ -563,8 +563,6 @@ def uses_kernel_headers(path):
 
 
 def check_checkout(root):
-    # Package discovery and source enumeration operate on the working tree.
-    # An omitted tracked input is not a deletion or a successful compilation.
     if not os.path.lexists(os.path.join(root, ".git")):
         return
     result = subprocess.run(["git", "-C", root, "ls-files", "-t", "-z", "--",

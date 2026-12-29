@@ -503,13 +503,33 @@ final class Host {
                         pipe = Pipe("page-opens a", ends=end == "crashes")
                         with patch.object(pipe, "get", side_effect=lambda timeout: queue.Queue.get(pipe, block=False)):
                             return program.follow(None, pipe, batch)
-                    lines = [line for page in batch for line in ("page-opens " + page["id"], "page-closed")]
+                    lines = [line for page in batch for line in ("page-opens " + page["id"], shown(page["id"]), "page-closed " + page["id"])]
                     return program.follow(None, Pipe(*lines, "page-end"), batch)
 
                 report = self.page_report("ab", start)
                 self.assertIn(f"`a` ({theme}) | {end}", report)
                 self.assertIn("`b` | yes", report)
                 self.assertEqual(self.page_report("ab", start, "--fail-on-crash-or-hang", status=1), report)
+
+    def test_an_open_attempt_without_a_summary_is_not_a_verified_page(self):
+        def start(program, batch):
+            lines = []
+            for page in batch:
+                name = page["id"]
+                lines.append("page-opens " + name)
+                if name == "a" and program.theme == "day":
+                    lines.append("reading preferences failed")
+                else:
+                    lines.append(shown(name, 0 if name == "a" else 1))
+                lines.append("page-closed " + name)
+            return program.follow(None, Pipe(*lines, "page-end"), batch)
+
+        report = self.page_report("ab", start)
+        self.assertIn("2 pages, by day: 1 opened, 0 not opened, 0 crashed, 0 hung, 1 incomplete.", report)
+        self.assertIn("2 pages, by night: 2 opened, 0 not opened, 0 crashed, 0 hung.", report)
+        self.assertIn("| `a` (day) | incomplete: missing page-shown |  |  |  |  | reading preferences failed |", report)
+        self.assertIn("| `a` (night) | yes | empty without its caller |", report)
+        self.assertIn("| `b` | yes | one text:", report)
 
     def test_a_repeated_control_cannot_erase_a_crash_from_the_exit_status(self):
         def start(program, batch):
@@ -953,6 +973,15 @@ final class Host {
         for name in ("invite.edit", "invite.details", "invitelinks.joinrequests"):
             with self.subTest(page=name):
                 self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
+
+    def test_invite_qr_gets_the_link_and_channel_flag_from_its_caller(self):
+        source = 'state isChannel = false\nstate link = ""'
+        qr = pages.request({"id": "invite.qr"}, source)["state"]
+        self.assertEqual(qr.get("link"), "https://t.me/+Chan")
+        self.assertIs(qr.get("isChannel"), True)
+        preview = pages.request({"id": "invite.joinPreview"}, source)["state"]
+        self.assertNotIn("link", preview)
+        self.assertNotIn("isChannel", preview)
 
     def test_failed_invitation_has_a_channel_and_a_recipient(self):
         header = {"id": "invite.privacyLimited", "requires": ["account", "peerId"]}

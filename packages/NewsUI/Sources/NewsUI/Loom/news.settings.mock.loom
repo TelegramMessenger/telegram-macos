@@ -1,0 +1,37 @@
+scenario "default" {
+    width(400)
+    height(1000)
+    library("newsSettings.defaultLanguage", ["value": "en"])
+    library("newsSettings.languages", ["value": [["code": "en", "title": "English"], ["code": "de", "title": "German"], ["code": "ru", "title": "Russian"]]])
+}
+
+scenario "refused" {
+    library("newsSettings.setArchive", ["error": "failed"])
+    library("newsSettings.setTranslation", ["error": "failed"])
+}
+
+scenario "slow" {
+    library("newsSettings.setArchive", ["delayMs": 1000, "value": nil])
+    library("newsSettings.setTranslation", ["delayMs": 1000, "value": nil])
+}
+
+scenario "slowRefused" {
+    library("newsSettings.setTranslation", ["delayMs": 1000, "error": "failed"])
+}
+
+scenario "full" {
+    state(["settings": ["excludeArchive": true, "filterIds": [3], "openAdded": false, "translateTo": "en", "doNotTranslate": ["ru"]], "folders": [["id": 2, "title": "Work"], ["id": 3, "title": "News"]], "interests": ["loaded": true, "failed": false, "categories": [["id": 1, "title": "Tech", "emoji": "💻", "selected": true], ["id": 2, "title": "Art", "emoji": "", "selected": true], ["id": 3, "title": "Sports", "emoji": "", "selected": false]]], "mode": 1, "hiddenPage": ["count": 4]])
+}
+
+scenario "failed" {
+    state(["settings": ["excludeArchive": false, "filterIds": [2, 3], "openAdded": false, "translateTo": "de", "doNotTranslate": ["en", "ru"]], "interests": ["loaded": true, "failed": true, "categories": []], "mode": 0, "hiddenPage": ["count": 0]])
+}
+
+scenario "slowReplies" {
+    library("newsSettings.refreshInterests", ["delayMs": 45000, "value": nil])
+}
+
+scenario "retryLoadsTopics" {
+    library("newsSettings.refreshInterests", ["sequence": [["delayMs": 45000, "value": nil], ["delayMs": 1000, "value": nil]]])
+    library("newsSettings.interests", ["value": nil, "publish": [["delayMs": 11000, "value": ["selectedIds": [7], "categories": [["id": 7, "title": "Science"]]]]]])
+}

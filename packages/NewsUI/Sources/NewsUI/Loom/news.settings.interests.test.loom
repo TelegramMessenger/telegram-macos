@@ -90,3 +90,39 @@ test "an acknowledged selection stays released when the opening choice returns" 
     tap("interest_2")
     expectCall("newsSettings.setInterests", args: [[1, 2]], count: 2)
 }
+
+test "missing replies show the interests error after 30 seconds" {
+    scenario("slowReplies")
+    handle("appear")
+    advance(7500)
+    advance(3000)
+    advance(7500)
+    advance(4500)
+    advance(7499)
+    expectCall("newsSettings.refreshInterests", count: 3)
+    expect(topics() == nil && !interestAttemptsExhausted)
+    advance(1)
+    expect(topics() == nil && interestAttemptsExhausted)
+    advance(15000)
+    advance(5000)
+    advance(15000)
+    advance(5000)
+    expect(topics() == nil && interestAttemptsExhausted)
+    expectCall("newsSettings.refreshInterests", count: 3)
+}
+
+test "a second request can load topics while the first reply is missing" {
+    scenario("retryLoadsTopics")
+    handle("appear")
+    advance(7500)
+    advance(2999)
+    expectCall("newsSettings.refreshInterests", count: 1)
+    advance(501)
+    expectCall("newsSettings.refreshInterests", count: 2)
+    expect(topics().categories[0].title == "Science")
+    handle("interest", args: [7])
+    expectCall("newsSettings.setInterests", args: [[7]], count: 1)
+    advance(34000)
+    expect(topics().categories[0].title == "Science" && localChoice() == [7])
+    expectCall("newsSettings.refreshInterests", count: 2)
+}
