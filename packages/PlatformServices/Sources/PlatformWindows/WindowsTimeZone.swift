@@ -61,9 +61,7 @@ public extension WindowsTimeZone {
         return zone
     }()
 
-    static func start() {
-        _ = system
-    }
+    static func start() { _ = system }
 
     static func identifier(of name: [UInt16]) -> String? {
         #if compiler(>=6.3)
@@ -75,9 +73,9 @@ public extension WindowsTimeZone {
     }
 
     @discardableResult static func repairCurrent() -> Bool {
-        let current = TimeZone.current, usable = FoundationTimeZone.usable(current), isBroken = usable.identifier != current.identifier
-        SystemWindowsTimeZoneSource.apply(isBroken ? usable : NSTimeZone.default)
-        return isBroken
+        let current = TimeZone.current, usable = FoundationTimeZone.usable(current)
+        SystemWindowsTimeZoneSource.apply(current.identifier == "GMT" ? NSTimeZone.default : usable)
+        return usable.identifier != current.identifier
     }
 }
 
