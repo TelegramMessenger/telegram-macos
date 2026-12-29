@@ -57,8 +57,11 @@ on remove(id) {
     if any(data.items, e => e.id == id && inCategory(e)) { storage.removeExceptions([id]) }
 }
 on add() {
-    let picked = await ui.pickStorageExceptions(category, map(data.items, "id"))
-    if picked != nil && count(picked) > 0 { storage.addExceptions(picked) }
+    let kinds = ["privateChats": ["users", "bots"], "groups": ["groups"], "channels": ["channels"], "stories": ["users", "bots"]][category]
+    if kinds != nil {
+        let picked = await ui.pickChats(["kinds": kinds, "exclude": map(data.items, "id"), "excludeSelf": category == "groups" || category == "channels", "single": true])
+        if picked != nil && count(picked) > 0 { storage.addExceptions(picked) }
+    }
 }
 on removeAllConfirmed() {
     let targets = filter(data.items, e => inCategory(e) && removing[e.id] != nil && first(removing[e.id]).timeout == e.timeout)

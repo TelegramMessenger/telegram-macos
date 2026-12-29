@@ -107,17 +107,32 @@ final class ShareBehaviorTests: OfflinePageTestCase {
         let sc = TelegramSecretChat(id: testPeerId(Namespaces.Peer.SecretChat, 7), creationDate: 0, regularPeerId: u.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
         let comm = TelegramCommunity(id: testPeerId(Namespaces.Peer.CloudChannel, 8), accessHash: nil, title: "Community", photo: [], creationDate: 0, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
 
-        let fUsers = SharefilterCallbackObject(context, limits: ["users"]) { _, _ in .complete() }
+        func topic(_ kinds: [String]) -> ShareObject { shareObject(.topic(kinds) { _, _ in }, context: context, origin: nil) }
+        let fUsers = topic(["users"])
         XCTAssertTrue(fUsers.possibilityPerformTo(u) && !fUsers.possibilityPerformTo(bot) && !fUsers.possibilityPerformTo(group) && !fUsers.possibilityPerformTo(broadcast))
-        let fBots = SharefilterCallbackObject(context, limits: ["bots"]) { _, _ in .complete() }
+        let fBots = topic(["bots"])
         XCTAssertTrue(fBots.possibilityPerformTo(bot) && !fBots.possibilityPerformTo(u))
-        let fAll = SharefilterCallbackObject(context, limits: ["users", "bots", "groups", "channels"]) { _, _ in .complete() }
+        let fAll = topic(["users", "bots", "groups", "channels"])
         XCTAssertTrue(fAll.possibilityPerformTo(bot) && fAll.possibilityPerformTo(group) && fAll.possibilityPerformTo(broadcast))
-        let ptUsers = ShareCallbackPeerTypesObject(context, peerTypes: [.users]) { _ in .complete() }, ptGroups = ShareCallbackPeerTypesObject(context, peerTypes: [.groups]) { _ in .complete() }
+        let ptUsers = shareObject(.chat(.users) { _ in }, context: context, origin: nil), ptGroups = shareObject(.chat(.groups) { _ in }, context: context, origin: nil)
         XCTAssertTrue(ptUsers.possibilityPerformTo(u) && ptUsers.possibilityPerformTo(bot) && !ptUsers.possibilityPerformTo(group) && ptGroups.possibilityPerformTo(group) && !ptGroups.possibilityPerformTo(u))
 
-        let sel = SelectCallbackObject(context, defaultSelectedIds: [], additionTopItems: nil, limit: 5, limitReachedText: "Max", callback: { _ in .complete() })
+        let sel = ChatSelection(context, .folder, limit: 5, limitText: "Max") { _, _ in .complete() }
         XCTAssertTrue(!sel.selectTopics && sel.canSelectCommunity && !sel.hasFolders && !sel.hasCaptionView && sel.blockCaptionView && sel.alwaysEnableDone && sel.searchPlaceholderKey == "ChatList.Add.Placeholder" && !sel.possibilityPerformTo(sc) && sel.possibilityPerformTo(u) && canDisplaySharePeer(comm, share: sel))
+
+        let business = ChatSelection(context, .chats(["users"], canWrite: false), excluded: [context.peerId], contacts: [u.id]) { _, _ in .complete() }
+        XCTAssertTrue(business.possibilityPerformTo(u) && !business.showsPresence && business.alwaysEnableDone)
+        XCTAssertFalse(([bot, group, broadcast, sc, comm] as [EngineRawPeer]).contains { canDisplaySharePeer($0, share: business) })
+        XCTAssertNotEqual(business.statusString(u, presence: nil, autoDeletion: nil), business.statusString(testUser(10), presence: nil, autoDeletion: nil))
+        let readOnly = testChannel(11, broadcast: true), storage = ChatSelection(context, .chats(["channels"], canWrite: false), excluded: [broadcast.id], single: true) { _, _ in .complete() }
+        XCTAssertTrue(storage.possibilityPerformTo(readOnly) && !storage.possibilityPerformTo(broadcast) && !storage.possibilityPerformTo(group))
+        XCTAssertFalse(storage.hasInteraction || storage.selectTopics || storage.mutableSelection || storage.blockCaptionView || storage.showsPresence)
+        XCTAssertFalse(fAll.possibilityPerformTo(readOnly))
+        var result: (EnginePeer.Id, Int64?)?
+        let web = shareObject(.topic(["groups"]) { result = ($0, $1) }, context: context, origin: nil)
+        _ = web.perform(to: [group.id], threadId: 99).start()
+        XCTAssertEqual(result?.0, group.id)
+        XCTAssertEqual(result?.1, 99)
 
         let link = ShareLinkObject(context, link: "https://t.me/hello%20world", text: " hi ")
         XCTAssertTrue(link.hasLink && link.messagesCount == 1 && link.outgoingMessageCount(comment: nil) == 1 && shareAIContent(link) == .text("hi\nhttps://t.me/hello%20world"))
