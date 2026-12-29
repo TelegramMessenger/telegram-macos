@@ -95,9 +95,7 @@ extension ChatHistoryMediaModeTests {
         context.playbackWindow = window
         let presenter = LoomAppMenuHooks.customPresenter
         defer { LoomAppMenuHooks.customPresenter = presenter; selectManager.removeAll(); context.playbackWindow = nil; window.close() }
-        let model = ChatLoomHistoryModel(frame: frame)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.mount(model.container)
+        let (model, host) = try UITestBootstrap.historyHost(interaction.context, in: window, size: frame.size)
         model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
         let view = try XCTUnwrap(host.list.loomView)
         view.updateNow()

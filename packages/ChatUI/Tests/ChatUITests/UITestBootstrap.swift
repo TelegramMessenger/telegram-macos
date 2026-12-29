@@ -41,6 +41,13 @@ enum UITestBootstrap {
         return (list, window)
     }
 
+    static func historyHost(_ context: any AccountContextProtocol, in window: TestWindow, size: CGSize) throws -> (model: ChatLoomHistoryModel, host: ChatLoomHistoryListHost) {
+        let model = ChatLoomHistoryModel(frame: CGRect(origin: .zero, size: size))
+        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
+        window.mount(model.container)
+        return (model, host)
+    }
+
     static func pointerWindow(size: CGSize) -> TestWindow { .make(size, titled: true) }
 
     static func keyWindow(size: CGSize) -> TestWindow {

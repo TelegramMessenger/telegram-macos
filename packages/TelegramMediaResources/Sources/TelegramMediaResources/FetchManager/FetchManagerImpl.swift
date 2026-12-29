@@ -175,14 +175,8 @@ private final class FetchManagerCategoryContext {
     
     private func fetch(_ entry: FetchManagerLocationEntry, ranges: IndexSet) -> Signal<FetchResourceSourceType, FetchResourceError> {
         let rangeView = ranges.rangeView
-        let parsedRanges: [(Range<Int64>, MediaBoxFetchPriority)]?
-        if rangeView.first == 0 ..< Int(Int32.max), rangeView.count == 1 {
-            parsedRanges = nil
-        } else {
-            parsedRanges = rangeView.map { range in
-                (Int64(range.lowerBound) ..< Int64(range.upperBound), .default)
-            }
-        }
+        let isWholeFile = rangeView.first == 0 ..< Int(Int32.max) && rangeView.count == 1
+        let parsedRanges: [(Range<Int64>, MediaBoxFetchPriority)]? = isWholeFile ? nil : rangeView.map { (Int64($0.lowerBound) ..< Int64($0.upperBound), .default) }
         let postbox = self.postbox
         let storeManager = self.storeManager
         return fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fetchUserLocation(entry.id.location), userContentType: fetchUserContentType(entry.statsCategory), reference: entry.resourceReference, ranges: parsedRanges, statsCategory: entry.statsCategory, reportResultStatus: true, continueInBackground: entry.userInitiated)
@@ -429,16 +423,9 @@ public final class FetchManagerImpl: FetchManager {
         self.removals.dispose()
     }
 
-    private func takeNextEpisodeId() -> Int32 {
-        let value = self.nextEpisodeId
-        self.nextEpisodeId += 1
-        return value
-    }
-    
-    private func takeNextUserInitiatedIndex() -> Int32 {
-        let value = self.nextUserInitiatedIndex
-        self.nextUserInitiatedIndex += 1
-        return value
+    private func takeNext(_ counter: ReferenceWritableKeyPath<FetchManagerImpl, Int32>) -> Int32 {
+        defer { self[keyPath: counter] += 1 }
+        return self[keyPath: counter]
     }
     
     private func withCategoryContext(_ key: FetchManagerCategory, _ f: (FetchManagerCategoryContext) -> Void) {
@@ -454,15 +441,9 @@ public final class FetchManagerImpl: FetchManager {
                 }
             }, activeEntriesUpdated: { [weak self] in
                 queue.async {
-                    guard let strongSelf = self else {
-                        return
-                    }
-                    let activeEntries = strongSelf.categoryContexts.values.flatMap { $0.getActiveEntries() }
-                        .filter { filterDownloadStatsEntry(entry: $0) }
-                        .compactMap { FetchManagerEntrySummary(entry: $0) }
-                    let sortedEntries = activeEntries.sorted(by: { $0.priority < $1.priority })
-                    
-                    strongSelf.entriesSummaryValue.set(sortedEntries)
+                    guard let self else { return }
+                    let downloads = self.categoryContexts.values.flatMap { $0.getActiveEntries() }.filter { filterDownloadStatsEntry(entry: $0) }
+                    self.entriesSummaryValue.set(downloads.compactMap { FetchManagerEntrySummary(entry: $0) }.sorted { $0.priority < $1.priority })
                 }
             })
             self.categoryContexts[key] = context
@@ -482,7 +463,7 @@ public final class FetchManagerImpl: FetchManager {
             guard let self else { return EmptyDisposable }
             var assigned: (episode: Int32, reference: Int, range: Int)?
             self.withCategoryContext(category) { context in
-                context.withEntry(id: id, takeNew: { (mediaReference, resourceReference, statsCategory, self.takeNextEpisodeId()) }) { entry in
+                context.withEntry(id: id, takeNew: { (mediaReference, resourceReference, statsCategory, self.takeNext(\.nextEpisodeId)) }) { entry in
                     if userInitiated {
                         entry.userInitiated = true
                     }
@@ -493,7 +474,7 @@ public final class FetchManagerImpl: FetchManager {
                         entry.elevatedPriorityReferenceCount += 1
                     }
                     if userInitiated && !wasPaused {
-                        entry.userInitiatedPriority = self.takeNextUserInitiatedIndex()
+                        entry.userInitiatedPriority = self.takeNext(\.nextUserInitiatedIndex)
                     }
                 }
             }
