@@ -579,7 +579,9 @@ test "a settings search names what was not found" {
     set(data: ["ready": true, "modal": true], searching: true, query: "harbour", results: nil)
     expect(!element("search_empty").exists)
     set(results: ["items": [], "faq": []])
-    expect(element("search_empty").exists == element("directory-scroll").exists)
+    expect(contains(element("search_empty").text, "\"harbour\"") && !element("search_hint").exists)
+    set(query: " ")
+    expect(!element("search_empty").exists && element("search_hint").exists == !element("directory-scroll").exists)
 }
 
 test "Escape dismisses a focused search with a query" {
