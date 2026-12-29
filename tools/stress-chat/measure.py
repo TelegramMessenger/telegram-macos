@@ -109,7 +109,8 @@ def rust_draws(lines):
             continue
         signature, reason, _, elapsed = columns
         result["all"] += 1
-        if ".rows,chromeHover," in signature:
+        _, dot, states = signature.rpartition(".")
+        if dot and ",rows,chromeHover," in f",{states},":
             result["history"] += 1
             result["history_ms"] += float(elapsed)
             result["reasons"][reason] = 1 + result["reasons"].get(reason, 0)
