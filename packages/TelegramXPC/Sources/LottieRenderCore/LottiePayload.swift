@@ -1,11 +1,21 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 package enum LottieOperation: UInt32, CaseIterable {
     case open = 1, render = 3, close = 4, draw = 5, drawOnto = 6, warmUp = 7
     #if DEBUG
     case bootstrapStatus = 8
     #endif
+
+    package func validates(_ request: Data, reply: Data? = nil) -> Bool {
+        if rawValue == 8 { return request.isEmpty }
+        var rule: UInt64 = 0
+        return withUnsafeMutablePointer(to: &rule) { output in
+            guard request.withUnsafeBytes({ telegram_lottie_request_rule(UInt64(rawValue), $0.baseAddress ?? UnsafeRawPointer(output), $0.count, output, 8) }) == TELEGRAM_RUST_DONE else { return false }
+            return reply?.withUnsafeBytes { telegram_lottie_validate_reply(UInt64(littleEndian: output.pointee), $0.baseAddress ?? UnsafeRawPointer(output), $0.count, output, 0) == TELEGRAM_RUST_DONE } ?? true
+        }
+    }
 }
 
 public struct LottieColorValue: Hashable {
@@ -119,17 +129,6 @@ package enum LottiePayload: Equatable {
         #if DEBUG
         case .bootstrapStatus:
             return .bootstrapStatus
-        #endif
-        }
-    }
-
-    package func acceptsReply(_ body: Data) -> Bool {
-        switch self {
-        case .open: return LottieOpenReply(body) != nil
-        case let .render(_, batch, _, target): return LottieRenderReply.duration(body, frameBytes: target == .reply ? batch.byteCount : 0) != nil
-        case .close, .warmUp: return body.isEmpty
-        #if DEBUG
-        case .bootstrapStatus: return true
         #endif
         }
     }

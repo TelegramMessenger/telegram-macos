@@ -60,27 +60,28 @@ final class LottiePayloadTests: XCTestCase {
     }
 
     func testRepliesMustMatchTheRequest() throws {
+        func acceptsReply(_ request: LottiePayload, _ body: Data) -> Bool { request.operation.validates(request.encode()!, reply: body) }
         let open = LottiePayload.open(input: Data([1]), options: Data())
         let reply = try XCTUnwrap(LottieOpenReply(id: 1, start: 0, end: 2, fps: 30))
         XCTAssertEqual(LottieOpenReply(reply.encode()), reply)
-        XCTAssertTrue(open.acceptsReply(reply.encode()))
-        XCTAssertFalse(open.acceptsReply(reply.encode().dropLast()))
-        XCTAssertFalse(open.acceptsReply(reply.encode() + Data([0])))
+        XCTAssertTrue(acceptsReply(open, reply.encode()))
+        XCTAssertFalse(acceptsReply(open, reply.encode().dropLast()))
+        XCTAssertFalse(acceptsReply(open, reply.encode() + Data([0])))
         var invalid = reply.encode()
         invalid[19] = 0
-        XCTAssertFalse(open.acceptsReply(invalid))
+        XCTAssertFalse(acceptsReply(open, invalid))
         XCTAssertNil(LottieOpenReply(id: 0, start: 0, end: 1, fps: 30))
-        XCTAssertTrue(render(.reply).acceptsReply(Data(count: 72)))
-        XCTAssertFalse(render(.reply).acceptsReply(Data(count: 64) + Data([0xff, 0, 0, 0, 0, 0, 0, 0])))
-        for length in [0, 8, 48, 63, 64, 65, 71, 73] { XCTAssertFalse(render(.reply).acceptsReply(Data(count: length))) }
+        XCTAssertTrue(acceptsReply(render(.reply), Data(count: 72)))
+        XCTAssertFalse(acceptsReply(render(.reply), Data(count: 64) + Data([0xff, 0, 0, 0, 0, 0, 0, 0])))
+        for length in [0, 8, 48, 63, 64, 65, 71, 73] { XCTAssertFalse(acceptsReply(render(.reply), Data(count: length))) }
         for target in [LottieTarget.attachedSurface, .newSurface] {
-            XCTAssertTrue(render(target).acceptsReply(Data(count: 8)))
-            XCTAssertFalse(render(target).acceptsReply(Data(repeating: 0xff, count: 8)))
-            for length in [0, 7, 9, 72] { XCTAssertFalse(render(target).acceptsReply(Data(count: length))) }
+            XCTAssertTrue(acceptsReply(render(target), Data(count: 8)))
+            XCTAssertFalse(acceptsReply(render(target), Data(repeating: 0xff, count: 8)))
+            for length in [0, 7, 9, 72] { XCTAssertFalse(acceptsReply(render(target), Data(count: length))) }
         }
         for request in [LottiePayload.close(id: 1), .warmUp] {
-            XCTAssertTrue(request.acceptsReply(Data()))
-            XCTAssertFalse(request.acceptsReply(Data([0])))
+            XCTAssertTrue(acceptsReply(request, Data()))
+            XCTAssertFalse(acceptsReply(request, Data([0])))
         }
     }
 

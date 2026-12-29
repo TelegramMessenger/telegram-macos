@@ -29,8 +29,8 @@ extension LottieOperation {
         IsolatedOperation(
             id: id, maximumRequestBytes: maximumRequestBytes, maximumReplyBytes: maximumReplyBytes, timeLimit: LottieRenderLimits.renderWatchdog,
             requestAttachments: IsolatedAttachmentCount(surfaces: self == .drawOnto ? 1 : 0), replyAttachments: .none,
-            validateRequest: { LottiePayload(self, body: $0.data) != nil },
-            validateReply: { reply, request in LottiePayload(self, body: request.data)?.acceptsReply(reply.data) == true })
+            validateRequest: { self.validates($0.data) },
+            validateReply: { reply, request in self.validates(request.data, reply: reply.data) })
     }
 }
 

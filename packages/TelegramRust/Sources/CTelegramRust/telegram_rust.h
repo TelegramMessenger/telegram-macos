@@ -686,4 +686,7 @@ TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_reply);
 
 TELEGRAM_RUST_ANSWER(telegram_xkb_rules_parse);
 
+uint32_t telegram_lottie_request_rule(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_lottie_validate_reply(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+
 #endif
