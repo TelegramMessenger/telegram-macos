@@ -372,16 +372,18 @@ def conditions(options, running):
     if hidden := [NAMES[side] for side in SIDES if not running[side].seen["visible"]]:
         sys.exit(f"{' and '.join(hidden)}: the window isn't visible on a display, so it doesn't draw. Unlock the screen and uncover the windows")
     screens = {side: running[side].seen for side in SIDES}
-    lines = [f"Commit {apps.commit(running['ca'].bundle)}, {output('sysctl', '-n', 'machdep.cpu.brand_string').strip()}, macOS {output('sw_vers', '-productVersion').strip()}, load {os.getloadavg()[0]:.0f} on {os.cpu_count()} cores, "
-             + output("pmset", "-g", "batt").splitlines()[0].replace("Now drawing from ", "power from ").replace("'", "")]
+    system = (f"- Commit {apps.commit(running['ca'].bundle)}, {output('sysctl', '-n', 'machdep.cpu.brand_string').strip()}, macOS {output('sw_vers', '-productVersion').strip()}, load {os.getloadavg()[0]:.0f} on {os.cpu_count()} cores, "
+              + output("pmset", "-g", "batt").splitlines()[0].replace("Now drawing from ", "power from ").replace("'", ""))
+    lines = []
     for side, state in screens.items():
-        lines.append(f"{NAMES[side]}: {state['width']:.0f}x{state['height']:.0f} at {state['scale']:.0f}x, {state['hz']} Hz, {state['space']}, visible: {bool(state['visible'])}")
-    if len({(state["width"], state["height"], state["scale"], state["hz"]) for state in screens.values()}) != 1:
-        lines.append("**The windows differ in size, scale or refresh rate, so these runs can't be compared.**")
-    return "\n".join("- " + line for line in lines)
+        lines.append(f"- {NAMES[side]}: {state['width']:g}x{state['height']:g} at {state['scale']:g}x, {state['hz']} Hz, {state['space']}, visible: {bool(state['visible'])}")
+    comparable = len({(state["width"], state["height"], state["scale"], state["hz"]) for state in screens.values()}) == 1
+    if not comparable:
+        lines.append("- **The windows differ in size, scale or refresh rate, so these runs can't be compared.**")
+    return system, "\n".join(lines), comparable
 
 
-def compare(scenes, both, probe, folder, options):
+def compare(scenes, both, probe, folder, options, previous_windows=None):
     everything, running, server = {}, {}, window_server()
     other = lambda side: running[SIDES[side == "ca"]]
     try:
@@ -395,7 +397,11 @@ def compare(scenes, both, probe, folder, options):
             running[side].ask("show", w=options.size[0], h=options.size[1])
             time.sleep(1)
             running[side].seen = running[side].ask("state")
-        report = [conditions(options, running)]
+        system, windows, windows_match = conditions(options, running)
+        report = []
+        if windows != previous_windows:
+            report.append((system if previous_windows is None else "") + "\n" + windows)
+            print(report[0], flush=True)
         for scene in scenes:
             runs, seen = {side: [] for side in SIDES}, {side: [] for side in SIDES}
             for side in SIDES:
@@ -415,11 +421,12 @@ def compare(scenes, both, probe, folder, options):
                 for cost in runs[side] if pictures else ():
                     cost |= {f"{name}_each": cost[name] / pictures for name in ("app_instructions", "total_instructions", "app_cycles", "total_cycles")}
             notes = sorted({run["gone"] for side in SIDES for run in seen[side] if "gone" in run})
-            report.append(table(scene, runs, ROWS, comparable=not notes)
-                          + ("\n" + table(scene, seen, FRAMES, comparable=not notes).split("|---|---|---|---|\n")[1] if SCENES[scene][1] else "")
+            comparable = windows_match and not notes
+            report.append(table(scene, runs, ROWS, comparable=comparable)
+                          + ("\n" + table(scene, seen, FRAMES, comparable=comparable).split("|---|---|---|---|\n")[1] if SCENES[scene][1] else "")
                           + "".join(f"\n\n**{note}**" for note in notes))
             print(report[-1], flush=True)
-        return report, everything
+        return report, everything, windows
     finally:
         for app in running.values():
             app.stop()
@@ -447,14 +454,15 @@ def main():
     folder = options.out.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     probe, report, everything = apps.build_probe(folder), [], {}
+    previous_windows = None
     for kind in ("list", "chat", "connecting"):
         if some := [scene for scene in scenes if group(scene) == kind]:
-            lines, results = compare(some, both, probe, folder, options)
-            report += lines[bool(report):]
+            lines, results, previous_windows = compare(some, both, probe, folder, options, previous_windows)
+            report += lines
             everything |= results
     (folder / "result.md").write_text("\n".join(report) + "\n")
     (folder / "result.json").write_text(json.dumps(everything, indent=1))
-    print("\n" + report[0] + f"\n\nSaved in {folder}")
+    print(f"\nSaved in {folder}")
 
 
 if __name__ == "__main__":
