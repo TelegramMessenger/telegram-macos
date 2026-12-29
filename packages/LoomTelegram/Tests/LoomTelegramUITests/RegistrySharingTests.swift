@@ -1,6 +1,5 @@
 import Darwin
 import XCTest
-import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
 
