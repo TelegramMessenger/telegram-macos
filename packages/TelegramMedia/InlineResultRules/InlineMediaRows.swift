@@ -1,7 +1,6 @@
 import Foundation
 import IdentifiedEquatable
 import LoomCore
-import Postbox
 import TelegramCore
 
 let kBotInlineTypeSticker:String = "sticker";
@@ -71,20 +70,15 @@ public enum InputMediaContextEntry : ValueEquatable, Hashable {
 public struct InputMediaContextRow : ValueEquatable, Hashable {
     public let entries:[InputMediaContextEntry]
     public let results:[ChatContextResult]
-    public let messages:[Message]
     public let sizes:[NSSize]
     
-    public init(entries:[InputMediaContextEntry], results: [ChatContextResult], sizes: [NSSize], messages: [Message] = []) {
+    public init(entries:[InputMediaContextEntry], results: [ChatContextResult], sizes: [NSSize]) {
         self.entries = entries
         self.results = results
         self.sizes = sizes
-        self.messages = messages
     }
     
     public func hash(into hasher: inout Hasher) {
-        for message in messages {
-            hasher.combine(message.id)
-        }
         for result in results {
             hasher.combine(result.id)
         }
@@ -131,7 +125,7 @@ public func makeStickerEntries(_ stickers: [FoundStickerItem], initialSize: NSSi
     while !remaining.isEmpty {
         let items = remaining.prefix(perRow)
         let entries = items.map { sticker -> InputMediaContextEntry in
-            return .sticker(thumb: TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: sticker.file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), file: sticker.file)
+            return .sticker(thumb: TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: sticker.file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), file: sticker.file)
         }
         let rowSizes = items.count == sizes.count ? sizes : Array(sizes.prefix(items.count))
         rows.append(InputMediaStickersRow(entries: entries, results: Array(items), sizes: rowSizes, maxCount: perRow))
@@ -148,10 +142,10 @@ private func inlineMediaEntry(_ result: ChatContextResult, peer: PeerReference, 
             if let content = data.content {
                 var image: ImageMediaReference?
                 if let thumbnail = data.thumbnail, let dimensions = thumbnail.dimensions {
-                    let tmp = TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(result.id.hashValue)), representations: [TelegramMediaImageRepresentation(dimensions: dimensions, resource: thumbnail.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                    let tmp = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(result.id.hashValue)), representations: [TelegramMediaImageRepresentation(dimensions: dimensions, resource: thumbnail.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
                     image = isSavedGifs ? ImageMediaReference.savedGif(media: tmp) : ImageMediaReference.attachBot(peer: peer, media: tmp)
                 }
-                let file = TelegramMediaFile(fileId: MediaId(namespace: 1, id: MediaId.Id(result.id.hashValue)), partialReference: nil, resource: content.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/gif", size: content.resource.size, attributes: [TelegramMediaFileAttribute.Animated], alternativeRepresentations: [])
+                let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 1, id: EngineMedia.Id.Id(result.id.hashValue)), partialReference: nil, resource: content.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/gif", size: content.resource.size, attributes: [TelegramMediaFileAttribute.Animated], alternativeRepresentations: [])
                 return .gif(thumb: image, file: isSavedGifs ? FileMediaReference.savedGif(media: file) : FileMediaReference.attachBot(peer: peer, media: file))
             }
 
@@ -162,16 +156,16 @@ private func inlineMediaEntry(_ result: ChatContextResult, peer: PeerReference, 
                     representations.append(TelegramMediaImageRepresentation(dimensions: dimensions, resource: thumbnail.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
                 }
                 representations.append(TelegramMediaImageRepresentation(dimensions: dimensions, resource: content.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-                let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(result.id.hashValue)), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(result.id.hashValue)), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
                 return .photo(image: image)
             }
         case kBotInlineTypeSticker:
             if let content = data.content {
                 var image: TelegramMediaImage?
                 if let thumbnail = data.thumbnail, let dimensions = thumbnail.dimensions {
-                    image = TelegramMediaImage(imageId: MediaId(namespace: 1, id: MediaId.Id(result.id.hashValue)), representations: [TelegramMediaImageRepresentation(dimensions: dimensions, resource: thumbnail.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                    image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 1, id: EngineMedia.Id.Id(result.id.hashValue)), representations: [TelegramMediaImageRepresentation(dimensions: dimensions, resource: thumbnail.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
                 }
-                return .sticker(thumb: image, file: TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(result.id.hashValue)), partialReference: nil, resource: content.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: content.attributes, alternativeRepresentations: []))
+                return .sticker(thumb: image, file: TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(result.id.hashValue)), partialReference: nil, resource: content.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: content.attributes, alternativeRepresentations: []))
             }
         default:
             break
@@ -184,7 +178,7 @@ private func inlineMediaEntry(_ result: ChatContextResult, peer: PeerReference, 
                 if let image = data.image {
                     thumb = ImageMediaReference.attachBot(peer: peer, media: image)
                 } else if !file.previewRepresentations.isEmpty {
-                    let tmp = TelegramMediaImage(imageId: MediaId(namespace: 1, id: MediaId.Id(result.id.hashValue)), representations: file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                    let tmp = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 1, id: EngineMedia.Id.Id(result.id.hashValue)), representations: file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
                     thumb = isSavedGifs ? ImageMediaReference.savedGif(media: tmp) : ImageMediaReference.attachBot(peer: peer, media: tmp)
                 }
                 return .gif(thumb: thumb, file: isSavedGifs ? FileMediaReference.savedGif(media: file) : FileMediaReference.attachBot(peer: peer, media: file))
