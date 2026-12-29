@@ -11,8 +11,12 @@
     "russian": {"strings": {"Premium.Period.Price": "%@/мес."}},
     "fee": {"state": {"feeOn": true, "fee": "500"}, "libraries": {"peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""}}},
     "approval": {"state": {"approval": true}},
+    "slowCreation": {"libraries": {"peers.createInviteLink": {"value": "test-url", "delayMs": 45000}}},
     "slow": {"libraries": {"peers.createInviteLink": {"value": "test-url", "delayMs": 500}}},
     "rename": {"state": {"invite": {"url": "test-url", "title": "Friends", "approval": false, "joined": 0}}, "libraries": {"peers.editInviteLink": {"value": true, "delayMs": 500}}},
+    "editTimeout": {"state": {"invite": {"url": "test-url", "title": "Friends", "approval": false, "joined": 0}}, "libraries": {
+      "peers.editInviteLink": {"sequence": [{"value": true, "delayMs": 45000}, {"value": true}]}
+    }},
     "retry": {"libraries": {
       "peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""},
       "peers.createInviteLink": {"sequence": [{"error": "failed", "delayMs": 500}, {"value": "test-url"}]}

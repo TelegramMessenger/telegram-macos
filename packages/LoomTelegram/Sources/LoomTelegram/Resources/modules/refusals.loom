@@ -9,3 +9,7 @@ let sentences = [
 ]
 
 export func refusal(reason) = (reason ?? "") == "" ? "" : l10n(sentences[reason] ?? "UnknownError")
+
+export let saveReplyTimeout = 30000
+
+export func saveReplyOutcome(reply) = ["saved": reply == nil, "showError": reply != nil && reply != "cancelled"]
