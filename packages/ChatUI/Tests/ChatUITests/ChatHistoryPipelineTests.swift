@@ -144,11 +144,14 @@ extension ChatHistoryMediaModeTests {
             }
         }
         try cardContext { context, peer, interaction in
-            let messages = (1 ... 30 as ClosedRange<Int32>).map { id in
-                let msg = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id, flags: [.Incoming], author: peer, text: "Line \(id)", peers: SimpleDictionary([peer.id: peer]))
-                return MessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+            func makeView(_ range: ClosedRange<Int32>, tag: EngineHistoryViewInputTag? = nil) -> EngineRawMessageHistoryView {
+                let entries = range.map { id in
+                    let msg = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id, flags: [.Incoming], author: peer, text: "Item \(id)", peers: EngineSimpleDictionary([peer.id: peer]))
+                    return EngineRawMessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+                }
+                return EngineRawMessageHistoryView(tag: tag, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
             }
-            let view = MessageHistoryView(tag: nil, namespaces: .all, entries: messages, holeEarlier: false, holeLater: false, isLoading: false)
+            let view = makeView(1 ... 30)
             func makeLoader(_ host: DeferredHost) -> ChatHistoryLoader {
                 let loader = ChatHistoryLoader(context: context, interaction: interaction, holder: Atomic(value: nil), queue: Queue(name: "test.opening.yield"), size: Atomic(value: CGSize(width: 460, height: 400)), plainLayout: false, openingView: nil, answers: { _ in .never() }, host: host)
                 let input = ChatHistoryLocationInput(content: .Initial(count: 30, scrollPosition: nil), chatLocation: .peer(peer.id), tag: nil, id: 1)
@@ -183,21 +186,23 @@ extension ChatHistoryMediaModeTests {
             _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
             XCTAssertEqual(abortedHost.steps.count, 1)
 
-            func makeView(_ range: ClosedRange<Int32>, tag: HistoryViewInputTag? = nil) -> MessageHistoryView {
-                let entries = range.map { id in
-                    let msg = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id, flags: [.Incoming], author: peer, text: "Item \(id)", peers: SimpleDictionary([peer.id: peer]))
-                    return MessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
-                }
-                return MessageHistoryView(tag: tag, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
-            }
+            let earlyHost = DeferredHost()
+            let early = makeLoader(earlyHost)
+            early.send(.show(.Initial(count: 30, scrollPosition: nil), makeChatTestTopic(peer.id, 99), tag: nil))
+            let current = try XCTUnwrap(early.machine.request)
+            let replacement = makeView(101 ... 103)
+            early.send(.answered(ChatHistoryAnswer(input: current, change: .init(type: .Initial(fadeIn: false)), window: ChatHistoryWindow(replacement, readIndex: nil), view: replacement), .init()))
+            XCTAssertTrue(wait { !earlyHost.steps.isEmpty })
+            XCTAssertEqual(earlyHost.steps.map { $0.view.locationInput.id }, [current.id])
+            early.close()
+
             for switchToTag in [false, true] {
                 let switchHost = DeferredHost(), switcher = makeLoader(switchHost)
                 XCTAssertTrue(wait { switchHost.steps.count == 1 && switchHost.pending != nil })
                 let shownIds = switchHost.steps[0].transition.inserted.map(\.1.stableId)
                 let staleWork = switchHost.pending
-                let thread = ChatReplyThreadMessage(peerId: peer.id, threadId: 99, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
                 let nextView = makeView(101 ... 108, tag: switchToTag ? .tag(.photoOrVideo) : nil)
-                switcher.send(.show(.Initial(count: 30, scrollPosition: nil), switchToTag ? .peer(peer.id) : .thread(thread), tag: switchToTag ? .tag(.photoOrVideo) : nil))
+                switcher.send(.show(.Initial(count: 30, scrollPosition: nil), switchToTag ? .peer(peer.id) : makeChatTestTopic(peer.id, 99), tag: switchToTag ? .tag(.photoOrVideo) : nil))
                 XCTAssertEqual(switchHost.cancelled, 1)
                 staleWork?()
                 let nextInput = try XCTUnwrap(switcher.machine.request)

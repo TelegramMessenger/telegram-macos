@@ -61,8 +61,6 @@ struct ChatHistoryStep {
     let applied: ChatHistoryProjector.Applied
     let transition: ChatHistoryTransition
     let opening: ChatHistoryOpeningPosition?
-    let initialData: ChatHistoryCombinedInitialData
-    let isLoading: Bool
     let isUnchanged: Bool
     let next: (() -> ChatHistoryStep?)?
     var isLast: Bool { next == nil }
@@ -74,6 +72,7 @@ final class ChatHistoryProjector {
         let view: ChatHistoryView
         let isLoading: Bool
         let isPartial: Bool
+        let hasOpened: Bool
     }
 
     private let context: any AccountContextProtocol
@@ -84,7 +83,6 @@ final class ChatHistoryProjector {
     private let floor: Int32?
     private let hiddenChats: HiddenChatsContext
     private var ranks: (view: MessageHistoryView, value: CachedChannelAdminRanks?)?
-    private var hasOpened = false
 
     init(context: any AccountContextProtocol, interaction: ChatInteraction, plainContent: Bool, size: Atomic<CGSize>) {
         self.context = context
@@ -105,6 +103,7 @@ final class ChatHistoryProjector {
             chatHistoryViewAwaitsMessages($0, location: frame.answer.input.chatLocation, peer: frame.inputs.peer?.peer?._asPeer())
         } ?? true
         let isSameView = previous.map { !$0.isPartial && $0.view.originalView === view.originalView && $0.view.theme === view.theme && $0.isLoading == isLoading } == true
+        var hasOpened = previous?.hasOpened ?? false
         var opens = false
         if case .Initial = frame.change.type { (opens, hasOpened) = (!hasOpened, hasOpened || !isLoading) }
         let restyles = previous.map { !$0.isPartial && $0.frame.inputs.style.appearance.presentation != frame.inputs.style.appearance.presentation } == true
@@ -118,9 +117,9 @@ final class ChatHistoryProjector {
             let appliedView = batch.shownEntries.map {
                 ChatHistoryView(originalView: view.originalView, filteredEntries: $0, theme: view.theme, locationInput: view.locationInput)
             } ?? view
-            let applied = Applied(frame: frame, view: appliedView, isLoading: isLoading, isPartial: batch.shownEntries != nil)
-            return ChatHistoryStep(view: view, applied: applied, transition: batch.transition, opening: batch.opening, initialData: frame.answer.initialData,
-                                   isLoading: isLoading, isUnchanged: isUnchanged, next: batch.next.map { next in { next().map(wrap) } })
+            let applied = Applied(frame: frame, view: appliedView, isLoading: isLoading, isPartial: batch.shownEntries != nil, hasOpened: hasOpened)
+            return ChatHistoryStep(view: view, applied: applied, transition: batch.transition, opening: batch.opening,
+                                   isUnchanged: isUnchanged, next: batch.next.map { next in { next().map(wrap) } })
         }
         return wrap(batch)
     }

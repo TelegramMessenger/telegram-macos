@@ -20,7 +20,8 @@ public final class ChatLoomAttachmentPreview {
     private let owner: ChatLoomDrawnRows
     private let context: any AccountContextProtocol
     private let artwork: ChatLoomMediaArtwork
-    private var pendingDocument: Document?
+    private let document: Document?
+    private var isBlank: Bool
     private var parameters: ChatMediaLayoutParameters?
     private var spoiler = false
     private var size: NSSize = .zero
@@ -45,7 +46,8 @@ public final class ChatLoomAttachmentPreview {
         let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
         self.owner = owner
         self.context = context
-        pendingDocument = initialDocument == nil ? document : nil
+        self.document = document
+        isBlank = initialDocument == nil
         artwork = ChatLoomMediaArtwork(owner: owner)
         let initialContext = uiContext ?? LoomUIContext(theme: .light, localize: { $0 })
         view = LoomView(document: initialDocument ?? Self.blankDocument,
@@ -117,7 +119,7 @@ public final class ChatLoomAttachmentPreview {
     var canResizeEditorBlock: Bool {
         guard let media else { return false }
         let isMap = media is TelegramMediaMap
-        if pendingDocument != nil {
+        if isBlank {
             return kind == .visual && !isMap && !spoiler
         }
         guard view.dispatch("resolveEditorResize", [.string(kind.rawValue), .bool(isMap), .bool(spoiler)]) else { return false }
@@ -132,9 +134,9 @@ public final class ChatLoomAttachmentPreview {
 
     private func render() {
         guard let media else { return }
-        if let document = pendingDocument {
-            guard let uiContext = Self.presentationContext(context) else { return }
-            pendingDocument = nil
+        if isBlank {
+            guard let document, let uiContext = Self.presentationContext(context) else { return }
+            isBlank = false
             view.update(context: ChatLoomMediaArtwork.imageContext(uiContext, images: owner.images), document: document)
         }
         artwork.render(.init(media: media, kind: kind, context: context, size: size, parameters: parameters,

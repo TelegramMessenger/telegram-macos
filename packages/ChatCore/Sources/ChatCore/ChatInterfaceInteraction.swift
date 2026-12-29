@@ -1270,19 +1270,17 @@ public final class ChatInteraction {
             openFocusedMedia(timemark)
             clearInitialAction()
         case let .attachBot(botname, payload, _):
-            let context = self.context, peerId = self.peerId
             let replyId = presentation.interfaceState.replyMessageId?.messageId
             let threadId = presentation.chatLocation.threadId
             let analyticsContext = captureAnalyticsContext()
-            clearInitialAction()
             analyticsContext.withChatPresentation {
+                clearInitialAction()
                 chatOpenAttachBot(context: context, peerId: peerId, threadId: threadId, replyId: replyId, botname: botname, payload: payload, analyticsContext: analyticsContext)
             }
         case let .openWebview(botPeer, botApp, result):
-            let context = self.context, peerId = self.peerId
             let analyticsContext = captureAnalyticsContext().restricting(peerId: botPeer.id)
-            clearInitialAction(animated: animated)
             analyticsContext.withChatPresentation {
+                clearInitialAction(animated: animated)
                 ChatNavigationHooks.openBrowserTabObserved(context, .straight(bot: .init(botPeer.peer), peerId: peerId, title: botApp.title, result: result), analyticsContext: analyticsContext)
             }
         case .makeWebview, .openTopic, .direct, .album:

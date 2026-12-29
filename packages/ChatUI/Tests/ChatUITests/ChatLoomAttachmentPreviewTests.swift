@@ -37,6 +37,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(row.convert(preview.view.bounds, from: preview.view), NSRect(origin: origin, size: size))
             XCTAssertTrue(preview.view.runtime.root.kind == .spacer && preview.view.hitTest(NSPoint(x: 30, y: 30)) == nil && !preview.view.acceptsFocus)
             XCTAssertEqual(preview.media?.id, photo.id)
+            XCTAssertTrue(preview.canResizeEditorBlock)
 
             let replacement = attachmentPreviewPhoto(id: 98_741)
             preview.update(media: replacement, size: NSSize(width: 180, height: 110), parameters: nil)

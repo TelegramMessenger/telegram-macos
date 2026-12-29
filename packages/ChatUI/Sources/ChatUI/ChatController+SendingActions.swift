@@ -368,6 +368,7 @@ extension ChatController {
                     return
                 }
                 if self.nextTransaction.with({ $0 == nil }), !self.chatInteraction.isPreparingForwardSend {
+                    let chatInteraction = self.chatInteraction
                     let presentation = chatInteraction.presentation
                     if presentation.abilityToSend {
                         func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
@@ -455,10 +456,10 @@ extension ChatController {
                                                             if messages.count != fwdIds.count {
                                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
                                                             }
-                                                        return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, threadId: destinationThreadId, hideNames: presentation.interfaceState.hideSendersName, hideCaptions: presentation.interfaceState.hideCaptions, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: paidMessageStars) |> afterNext { ids in
-                                                            resultGroup?.complete(index: hasText ? 1 : 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
-                                                        } |> ignoreValues
-                                                    }))
+                                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, threadId: destinationThreadId, hideNames: presentation.interfaceState.hideSendersName, hideCaptions: presentation.interfaceState.hideCaptions, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: paidMessageStars) |> afterNext { ids in
+                                                                resultGroup?.complete(index: hasText ? 1 : 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
+                                                            } |> ignoreValues
+                                                        }))
                                                     }
                                                 }
                                             } else {
