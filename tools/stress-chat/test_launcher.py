@@ -127,6 +127,50 @@ class LauncherTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "Live sampling needs"):
                             launcher.launch(args, 10)
 
+    def test_process_query_distinguishes_absence_from_failure(self):
+        for system in ("nt", "posix"):
+            with self.subTest(system=system), patch.object(launcher.os, "name", system):
+                # Empty success on CIM, status 1 from ps when the process has exited.
+                absent = subprocess.CompletedProcess([], 0 if system == "nt" else 1, "", "")
+                with patch.object(launcher.subprocess, "run", return_value=absent):
+                    self.assertEqual(launcher.process_command(123), "")
+                with patch.object(launcher.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess([], 1, "", "lookup denied")):
+                    with self.assertRaisesRegex(ValueError, "lookup denied"):
+                        launcher.process_command(123)
+
+    def test_failed_process_query_preserves_session_and_profile(self):
+        for after_signal in (False, True):
+            with self.subTest(after_signal=after_signal), tempfile.TemporaryDirectory() as folder:
+                cache = Path(folder)
+                state = cache / "running.json"
+                session = "stress-0123456789"
+                home = cache / "sessions" / session
+                home.mkdir(parents=True)
+                evidence = home / "stress-peer"
+                evidence.write_text("test data")
+                current = json.dumps(dict(pid=123, marker=session, session=session))
+                state.write_text(current)
+                failed = subprocess.CompletedProcess([], 1, "", "lookup denied")
+                replies = [subprocess.CompletedProcess([], 0, session, ""), failed] if after_signal else [failed]
+                with patch.multiple(launcher, FARM=None, CACHE=cache, STATE=state), \
+                     patch.object(launcher.subprocess, "run", side_effect=replies), \
+                     patch.object(os, "kill") as kill:
+                    with self.assertRaisesRegex(ValueError, "lookup denied"):
+                        launcher.stop()
+                    self.assertEqual(kill.call_count, int(after_signal))
+                    self.assertEqual(state.read_text(), current)
+                    self.assertEqual(evidence.read_text(), "test data")
+                # A subsequent successful lookup says the process is gone; only
+                # now can stop clean up the files.
+                with patch.multiple(launcher, FARM=None, CACHE=cache, STATE=state), \
+                     patch.object(launcher, "process_command", return_value=""), \
+                     patch.object(os, "kill") as kill:
+                    self.assertTrue(launcher.stop())
+                    kill.assert_not_called()
+                    self.assertFalse(state.exists())
+                    self.assertFalse(home.exists())
+
     def test_stale_pid_does_not_stop_another_process(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(launcher, "FARM", None), patch.object(launcher, "CACHE", Path(folder)):
             state = Path(folder) / "running.json"
