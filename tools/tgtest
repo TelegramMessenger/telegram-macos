@@ -90,7 +90,7 @@ def run_swift_test(package, arguments, log_path):
     return code, time.time() - started
 
 
-def apply_xctest_skips(records, log_path):
+def apply_xctest_skips(records, log_path, *, serial=False):
     try:
         log = open(log_path, encoding="utf-8", errors="replace")
     except FileNotFoundError:
@@ -116,6 +116,8 @@ def apply_xctest_skips(records, log_path):
         if not skipped:
             continue
         indices = groups[short, method]
+        if serial and (len(events) != len(indices) or len(skipped) != len(indices) or (len(indices) > 1 and short in skipped)):
+            continue
         if len(indices) > 1 and short in skipped:
             ordered = len(events) == len(indices) and all(
                 suite in (short, records[i][0]) and (outcome == "failed") == records[i][2]
@@ -167,19 +169,41 @@ def selector(package, name):
     return r"[./]%s(/|$)" % re.escape(name)
 
 
+SOURCE_SUFFIX = re.compile(r"/[^/]+/[^/]+:\d+:\d+$")
+
+
+def swift_specifier(case_class, case_name):
+    module, dot, suite = case_class.partition(".")
+    return module + "." + (suite.replace(".", "/") + "/" if dot else "") + case_name
+
+
+def serial_skips_only(selected, log_path, swift_report):
+    xctest, testing = [], []
+    for specifier in selected:
+        if "(" in specifier:
+            testing.append(SOURCE_SUFFIX.sub("", specifier))
+        else:
+            suite, _, method = specifier.rpartition("/")
+            xctest.append((suite, method, False, False))
+    if testing:
+        records = cases(swift_report, with_skips=True)
+        if not records or any(failed or not skipped for _, _, failed, skipped in records):
+            return False
+        if sorted(swift_specifier(c, n) for c, n, _, _ in records) != sorted(testing):
+            return False
+    if xctest:
+        apply_xctest_skips(xctest, log_path, serial=True)
+    return all(skipped is True for _, _, _, skipped in xctest)
+
+
 def report_coverage(filters, listing, results):
     discovered = set(listing.splitlines())
-    discovered.update(re.sub(r"/[^/]+/[^/]+:\d+:\d+$", "", specifier) for specifier in listing.splitlines())
+    discovered.update(SOURCE_SUFFIX.sub("", specifier) for specifier in listing.splitlines())
     covered, executed = set(), set()
     for case_class, case_name, _, skipped in results:
         if not case_class or not case_name:
             continue
-        module, dot, suite = case_class.partition(".")
-        specifiers = {case_class + "/" + case_name}
-        if dot:
-            specifiers.add(module + "." + suite.replace(".", "/") + "/" + case_name)
-        else:
-            specifiers.add(module + "." + case_name)
+        specifiers = {case_class + "/" + case_name, swift_specifier(case_class, case_name)}
         matched = specifiers & discovered
         for selection, pattern in filters.items():
             if any(re.search(pattern, specifier) for specifier in matched):
@@ -232,10 +256,20 @@ def run_package(package, classes, workers, serial, retry, scratch):
     if missing:
         print("%s: no tests matched %s" % (name, ", ".join(missing)))
         return False
-    filter_arguments = ["--filter", "|".join(filters.values())] if filters else []
+    pattern = "|".join(filters.values())
+    filter_arguments = ["--filter", pattern] if filters else []
     log_path = os.path.join(scratch, tag + ".log")
     if serial:
+        selected = [s for s in listing.splitlines() if re.search(pattern, s)] if filters else []
+        swift_report = None
+        if any("(" in s for s in selected):
+            report = os.path.join(tempfile.mkdtemp(dir=scratch), "serial")
+            filter_arguments.extend(["--xunit-output", report + ".xml"])
+            swift_report = report + "-swift-testing.xml"
         code, seconds = run_swift_test(package, ["--skip-build"] + filter_arguments, log_path)
+        if code == 0 and selected and serial_skips_only(selected, log_path, swift_report):
+            print("%s: no requested tests executed, serial; log %s" % (name, log_path))
+            return False
         print("%s: %s in %.0f s, serial; log %s" % (name, "passed" if code == 0 else "FAILED", seconds, log_path))
         if code != 0:
             for line in failure_lines(log_path):
