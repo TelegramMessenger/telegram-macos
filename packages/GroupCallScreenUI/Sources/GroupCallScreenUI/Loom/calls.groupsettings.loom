@@ -131,7 +131,9 @@ on key(name) {
     if name == "return" { emit("submit", focused) } else { ui.pass() }
 }
 on submit(id) {
-    if id == "recordName" && recordName != "" { emit("open", "recording") } else { emit("primary") }
+    if id == "recordName" && recordName != "" {
+        if canRecord() && call.recordingStart == nil { emit("open", "recording") }
+    } else { emit("primary") }
 }
 
 on toggle(id) {
