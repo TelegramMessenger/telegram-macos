@@ -8,6 +8,7 @@ meta analytics = "peer_info.rating"
 meta returnKey = "primary"
 
 import app
+import format
 import peers
 import text
 import ui
@@ -27,7 +28,7 @@ func pendingText(points, date, now) = counts.grouped(date == nil || date <= now 
     : l10nPlural("Peer.RatingPreview.Info.PendingUntil", points, l10nPlural("Peer.RatingPreview.Info.PendingUntil.Days", max(1, floor((date - now + 43200) / 86400)))), points)
 func ratingAccessibilityValue() = rating.formattedStars + (rating.nextLevelStars == nil ? "" : " / " + rating.formattedNextLevelStars)
 
-func ratingCount(value) = value < 1000 ? str(value) : formatCompactNumber(value)
+func ratingCount(value) = value < 1000 ? format.number(value) : formatCompactNumber(value)
 
 func ratingBadge(d) {
     let formattedStars = ratingCount(d.stars)
