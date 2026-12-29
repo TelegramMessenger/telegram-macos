@@ -3,7 +3,6 @@ import AppKit
 #else
 import Foundation
 #endif
-import LoomCore
 import LoomUI
 import PlatformServices
 import SharedCore
@@ -12,8 +11,8 @@ import XCTest
 @testable import EntertainmentUI
 
 final class StickerPreviewPlacementTests: XCTestCase {
-    private func view(_ frame: NSRect) -> LoomView {
-        LoomView(document: Document(nodes: [Node(kind: .spacer)]), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: frame, trust: .app)
+    private func view(_ frame: NSRect) -> LoomPlatformView {
+        LoomPlatformView(frame: frame)
     }
 
     func testThePreviewGrowsOutOfItsStickerWhereverTheWindowCountsFrom() {
