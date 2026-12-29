@@ -285,9 +285,12 @@ final class GalleryWiringTests: OfflineWindowTests {
                 XCTAssertLessThanOrEqual(film.limits.minimum.width, film.frame.width)
                 XCTAssertLessThanOrEqual(film.limits.minimum.height, film.frame.height)
                 XCTAssertEqual(film.limits.aspectRatio.width / film.limits.aspectRatio.height, 1.5, accuracy: 0.01)
+                let photo = fromFullScreen ? try open(Self.photo(1), XCTUnwrap(item?.context as? StartContext), on: XCTUnwrap(LoomPresentedWindow.presenter as? ShownWindows)) : nil, cover = WindowRecorder()
+                cover.isCovered = true
+                photo?.system = cover
                 video.interactions?.togglePictureInPicture()
-                XCTAssertFalse(film.isVisible || hasPictureInPicture)
-                XCTAssertNotNil(viewer)
+                XCTAssertFalse(film.isVisible || hasPictureInPicture || photo?.isVisible == true)
+                XCTAssertTrue(viewer?.pager.selectedItem === item)
             }
         }
     }
@@ -314,14 +317,23 @@ final class GalleryWiringTests: OfflineWindowTests {
         }
     }
 
-    func testTheViewerTakesTheKeysBackOnlyWhileTheProgramIsInFront() throws {
+    func testTheViewerTakesTheKeysBackOnlyWhileTheProgramIsInFrontAndTheViewerIsNotMinimized() throws {
         try withScreens { screens, context in
-            let window = try open(Self.photo(1), context, on: screens)
-            for isInFront in [true, false] {
-                Self.windows.applicationIsActive = isInFront
-                window.isKeyWindow = false
-                XCTAssertEqual(window.isKeyWindow, isInFront)
+            let window = try open(Self.photo(1), context, on: screens), cover = WindowRecorder()
+            window.system = cover
+            for isMinimized in [false, true] {
+                cover.isCovered = isMinimized
+                for isInFront in [true, false] {
+                    Self.windows.applicationIsActive = isInFront
+                    window.isKeyWindow = true
+                    window.isKeyWindow = false
+                    XCTAssertEqual(window.isKeyWindow, isInFront && !isMinimized)
+                }
+                NotificationCenter.default.post(name: Platform.current.application.notification(.didBecomeActive), object: nil)
+                XCTAssertEqual(window.isKeyWindow, !isMinimized)
             }
+            XCTAssertTrue(try open(Self.photo(2), context, on: screens).isKeyWindow)
+            XCTAssertFalse(window.isVisible)
         }
     }
 
@@ -362,9 +374,8 @@ final class GalleryWiringTests: OfflineWindowTests {
             XCTAssertFalse(playing())
             resume()
             XCTAssertTrue(playing())
-            let viewer = try open(Self.photo(1), XCTUnwrap(item?.context as? StartContext), on: XCTUnwrap(LoomPresentedWindow.presenter as? ShownWindows))
-            let libraries = StartLibraries(try XCTUnwrap(Self.context).sharedContext, window: viewer), environment = LoomUIEnvironment { libraries.context() }
-            InputDataUIHooks.install(mainWindow: { viewer }, loomEnvironment: { _ in environment })
+            let context = try XCTUnwrap(item?.context as? StartContext), viewer = try open(Self.photo(1), context, on: XCTUnwrap(LoomPresentedWindow.presenter as? ShownWindows))
+            InputDataUIHooks.install(mainWindow: { viewer }, loomEnvironment: { _ in context.loomUI })
             LoomAppUI.info("Question", for: viewer)
             XCTAssertEqual([viewer, film].map(LoomModals.has), [true, false])
             XCTAssertTrue(film.isVisible && film.staysOnTop && film.frame == place)
