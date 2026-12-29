@@ -45,7 +45,7 @@ final class ChatInputActionsModel {
     }
     private struct Settings: LoomEncodableRecord {
         let assistant: Bool, language: Int, theme: Int?
-        let custom, hasSidebar, hasClosedKeyboard, canSetTimer, hasTimer, secretChat, emoji, keyboardClosed, muted: Bool, timerDuration: Int32?
+        let custom, hasSidebar, canSetTimer, hasTimer, secretChat, emoji, keyboardClosed, muted: Bool, timerDuration: Int32?
     }
     private struct Popover: LoomEncodableRecord {
         let above: CGFloat?, windowHeight: CGFloat, hover, custom, sidebar: Bool
@@ -175,7 +175,7 @@ final class ChatInputActionsModel {
         return Settings(
             assistant: chatInteraction.mode.customChatContents?.kind.isAIAssistant == true, language: ObjectIdentifier(appCurrentLanguage).hashValue,
             theme: screen.theme?.identity, custom: chatInteraction.mode.customChatContents != nil, hasSidebar: chatInteraction.context.bindings.panes?.offersEmoji == true,
-            hasClosedKeyboard: presentation.interfaceState.messageActionsState.closedButtonKeyboardMessageId != nil, canSetTimer: chatInteraction.hasSetDestructiveTimer,
+            canSetTimer: chatInteraction.hasSetDestructiveTimer,
             hasTimer: presentation.messageSecretTimeout != nil, secretChat: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat,
             emoji: presentation.isEmojiSection || presentation.state == .editing, keyboardClosed: ChatInputActionsShared.keyboardClosed(presentation),
             muted: FastSettings.isChannelMessagesMuted(chatInteraction.peerId, account: chatInteraction.context.peerId), timerDuration: presentation.messageSecretTimeout?.timeout?.effectiveValue
