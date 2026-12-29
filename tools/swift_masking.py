@@ -2,6 +2,7 @@
 import re
 
 
+CODE_MARKER = re.compile(r'[/#"]')
 BARE_REGEX = re.compile(r"/(?![\s*/])(?:\\[^\n]|[^/\\\n])+(?<!\s)/")
 
 
@@ -14,6 +15,11 @@ class Masker:
         chars = list(text)
         index = 0
         while index < len(text):
+            if not self.stack:
+                marker = CODE_MARKER.search(text, index)
+                if marker is None:
+                    break
+                index = marker.start()
             kind = self.stack[-1][0] if self.stack else "code"
             if kind == "string":
                 index = self._string(text, index, chars)
