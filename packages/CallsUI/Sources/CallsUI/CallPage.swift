@@ -2,7 +2,6 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
@@ -12,8 +11,8 @@ import TelegramUtils
 
 public final class CallPage: LoomBoundLibrary, LoomPageBackend {
     private weak var context: (any AccountContextProtocol)?
-    private let peerId: PeerId?
-    private var calls: [String: (message: Message, peerId: PeerId)] = [:], messages: [String: MessageId] = [:]
+    private let peerId: EnginePeer.Id?
+    private var calls: [String: (message: EngineMessage, peerId: EnginePeer.Id)] = [:], messages: [String: EngineMessage.Id] = [:]
 
     public init?(_ arguments: LoomScreenArguments) { (context, peerId) = (arguments.context, arguments.peer()) }
 
@@ -29,8 +28,8 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
             guard let peerId else { return nil }
             let accountId = engine.account.peerId, peers = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: accountId), TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
             let values = combineLatest(queue: .mainQueue(), engine.calls.cachedGroupCallDisplayAsAvailablePeers(peerId: peerId), peers) |> map { identities, pair -> LoomAppDataUpdate in
-                guard let account = pair.0?._asPeer(), let chat = pair.1?._asPeer() else { return .emptyUpdate }
-                return LoomAppDataUpdate(GroupCallIdentity.records(identities, account: account, chat: chat), native: [account] + identities.map { $0.peer._asPeer() })
+                guard let account = pair.0, let chat = pair.1 else { return .emptyUpdate }
+                return LoomAppDataUpdate(GroupCallIdentity.records(identities, account: account, chat: chat), native: [account._asPeer()] + identities.map { $0.peer._asPeer() })
             }
             return (backend.visible(peerId, values) |> deliverOnMainQueue).start(next: emit).dispose
         default: return nil
@@ -83,19 +82,18 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
 
     private func history(_ list: EngineCallList, _ visibility: LoomTelegramReadVisibility) -> LoomAppDataUpdate {
         (calls, messages) = ([:], [:])
-        var peers: [Peer] = [], records: [Value] = []
-        for case let .message(entry, group) in list.items {
-            let message = entry._asMessage()
+        var peers: [EnginePeer] = [], records: [Value] = []
+        for case let .message(message, group) in list.items {
             guard visibility.isVisible(message.id.peerId), let raw = message.peers[message.id.peerId] else { continue }
             let id = (raw as? TelegramSecretChat)?.regularPeerId ?? raw.id
             guard let peer = message.peers[id] else { continue }
-            let shown = group.filter { visibility.isVisible($0.id.peerId) }.map { $0._asMessage() }, keys = shown.map { LoomMediaImages.key($0.id) }, key = LoomMediaImages.key(message.id)
+            let shown = group.filter { visibility.isVisible($0.id.peerId) }, keys = shown.map { LoomMediaImages.key($0.id) }, key = LoomMediaImages.key(message.id)
             calls[key] = (message, id)
             zip(keys, shown).forEach { messages[$0] = $1.id }
-            records.append(CallHistory.entry(message, messages: shown, peer: peer, id: key, messageIds: keys))
-            peers.append(peer)
+            records.append(CallHistory.entry(message, messages: shown, peer: EnginePeer(peer), id: key, messageIds: keys))
+            peers.append(EnginePeer(peer))
         }
-        return LoomAppDataUpdate(["ready": true, "calls": .list(records)], native: peers)
+        return LoomAppDataUpdate(["ready": true, "calls": .list(records)], native: peers.map { $0._asPeer() })
     }
 
     private func redial(_ key: String, _ call: LoomCall, _ context: any AccountContextProtocol) {
@@ -123,9 +121,9 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
         guard logs || !comment.isEmpty else { _ = rate.startStandalone(); return }
         let mediaReference: AnyMediaReference? = logs ? {
             let (file, name) = (Int64.random(in: Int64.min...Int64.max), "\(id.id)_\(id.accessHash).log.json")
-            return .standalone(media: TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: file), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: callLogsPath(account: context.account) + "/" + name, randomId: file), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/text", size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: []))
+            return .standalone(media: TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: file), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: callLogsPath(account: context.account) + "/" + name, randomId: file), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/text", size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: []))
         }() : nil
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(4244000))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(4244000))
         let message = EnqueueMessage.message(text: comment, attributes: [], inlineStickers: [:], mediaReference: mediaReference, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         _ = (rate |> then(enqueueMessages(account: context.account, peerId: peerId, messages: [message]) |> mapToSignal { _ in .single(()) })).startStandalone()
     }
