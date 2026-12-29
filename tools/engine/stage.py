@@ -303,12 +303,17 @@ def from_shims(name):
 
 
 def save(pristine, tree):
+    def listing_failed(error):
+        sys.exit(f"cannot save {PATCH.name}: {error}")
+
     target = PATCH.resolve(strict=True)
     with target.open("r+b") as previous:
         original = previous.read()
     recorded = files.sections(original)
     kept = []
-    for name in sorted(f"{part}/{name}" for part in EDITED for name in files.listed(pristine / part) | files.listed(tree / part)):
+    names = {f"{part}/{name}" for part in EDITED for root in (pristine, tree)
+             for name in files.listed(root / part, onerror=listing_failed)}
+    for name in sorted(names):
         old, new = (path.read_bytes() if path.exists() else None for path in (extended(pristine / name), extended(tree / name)))
         new = new and files.unix_newlines(new)
         if old == new or from_shims(name):
