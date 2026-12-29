@@ -433,4 +433,4 @@ ScrollView {
     }
 }.fillHeight().id("shared")
     .loadMore(threshold: data.mode == "history" ? 150 : 1500, loading: data.loading, token: [data.kind, query(), count(data.rows), last(data.rows).id])
-    .onChange(of: [width, query(), data.loading, count(data.rows), first(data.rows).id, last(data.rows).id]) { restore() }
+    .onChange(of: [data.kind == "link" ? width : 0, query(), data.loading, count(data.rows), first(data.rows).id, last(data.rows).id]) { restore() }
