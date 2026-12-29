@@ -113,3 +113,51 @@ test "boosters that still load are not called missing" {
     handle("change", args: ["source"])
     expect(element("empty-boosters").exists)
 }
+
+test "a booster carrying every field still prefers peer over stars over unassigned metadata" {
+    expect(boosterTitle([
+        "id": "all-peer", "slug": nil, "date": 1700000000, "expires": 1716206400, "expiresAt": 1716206400,
+        "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": true,
+        "peer": ["id": "42", "title": "Ann", "avatar": "peer:42", "deleted": false], "stars": 10
+    ]) == "Ann")
+    expect(boosterAvatar([
+        "id": "all-peer", "slug": nil, "date": 1700000000, "expires": 1716206400, "expiresAt": 1716206400,
+        "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": true,
+        "peer": ["id": "42", "title": "Ann", "avatar": "peer:42", "deleted": false], "stars": 10
+    ]) == "peer:42:letters:13")
+    expect(boosterMonths([
+        "id": "all-peer", "slug": nil, "date": 1700000000, "expires": 1716206400, "expiresAt": 1716206400,
+        "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": true,
+        "peer": ["id": "42", "title": "Ann", "avatar": "peer:42", "deleted": false], "stars": 10
+    ]) == nil)
+    expect(boosterTitle([
+        "id": "all-stars", "slug": nil, "date": 1700000000, "expires": 1716206400, "expiresAt": 1716206400,
+        "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": true,
+        "peer": nil, "stars": 10
+    ]) == "10 Stars")
+    expect(boosterAvatar([
+        "id": "all-stars", "slug": nil, "date": 1700000000, "expires": 1716206400, "expiresAt": 1716206400,
+        "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": true,
+        "peer": nil, "stars": 10
+    ]) == "peerLook:giveawayStars")
+    expect(boosterMonths([
+        "id": "all-stars", "slug": nil, "date": 1700000000, "expires": 1716206400, "expiresAt": 1716206400,
+        "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": true,
+        "peer": nil, "stars": 10
+    ]) == nil)
+    expect(boosterTitle([
+        "id": "all-open", "slug": nil, "date": 1700000000, "expires": 1716206400, "expiresAt": 1716206400,
+        "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": true,
+        "peer": nil, "stars": nil
+    ]) == "Unclaimed")
+    expect(boosterAvatar([
+        "id": "all-open", "slug": nil, "date": 1700000000, "expires": 1716206400, "expiresAt": 1716206400,
+        "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": true,
+        "peer": nil, "stars": nil
+    ]) == "peerLook:nonContacts.5")
+    expect(boosterMonths([
+        "id": "all-open", "slug": nil, "date": 1700000000, "expires": 1716206400, "expiresAt": 1716206400,
+        "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": true,
+        "peer": nil, "stars": nil
+    ]) == 6)
+}

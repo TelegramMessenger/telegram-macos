@@ -164,15 +164,11 @@ extension StatisticsPage {
         }
     }
     static func boosterRecord(_ booster: ChannelBoostersContext.State.Boost, _ backend: LoomAppDataAccountBackend) -> Value {
-        var fields: [String: Value] = ["id": .string(booster.id), "slug": .optionalString(booster.slug), "expires": .integer(booster.expires),
-                                       "multiplier": .integer(booster.multiplier), "giveaway": .bool(booster.flags.contains(.isGiveaway)),
-                                       "gift": .bool(booster.flags.contains(.isGift))]
-        if let peer = booster.peer { fields["peer"] = backend.peerRecord(peer) } else if let stars = booster.stars { fields["stars"] = .int(Int(stars)) } else {
-            fields["date"] = .integer(booster.date)
-            fields["expiresAt"] = .integer(booster.expires)
-            fields["unclaimed"] = .bool(booster.flags.contains(.isUnclaimed))
-        }
-        return .record(LoomRecord(fields))
+        ["id": .string(booster.id), "slug": .optionalString(booster.slug), "date": .integer(booster.date),
+         "expires": .integer(booster.expires), "expiresAt": .integer(booster.expires),
+         "multiplier": .integer(booster.multiplier), "giveaway": .bool(booster.flags.contains(.isGiveaway)),
+         "gift": .bool(booster.flags.contains(.isGift)), "unclaimed": .bool(booster.flags.contains(.isUnclaimed)),
+         "peer": booster.peer.map(backend.peerRecord) ?? .null, "stars": booster.stars.map { .int(Int($0)) } ?? .null]
     }
     func channelStats(_ id: EnginePeer.Id) -> AppDataSignal {
         let account = engine.account, engine = engine
