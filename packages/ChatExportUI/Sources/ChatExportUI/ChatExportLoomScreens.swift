@@ -36,10 +36,10 @@ public enum ChatExportLoomScreens {
         ["folder": .record(["path": .string(Platform.current.workspace.defaultDownloadDirectory)])]
     }
 
-    static func exportAccount(_ context: any AccountContextProtocol, _ value: Value) {
+    static func exportAccount(_ context: any AccountContextProtocol, _ value: Value, chatList: Signal<[EnginePeer]?, NoError>) {
         guard case let .record(result) = value, let options = settings(result), let sections = result["sections"]?.asList,
               let format = result["format"]?.asInt.flatMap(Int32.init(exactly:)).flatMap(ExportFormat.init(rawValue:)) else { return }
-        let settings = FullExportSettings(sections: FullExportSections(sections.compactMap { sectionsById[$0.text] }), mediaTypes: options.mediaTypes, sizeLimit: options.sizeLimit, path: options.path, format: format, encrypted: options.encrypted)
+        let settings = FullExportSettings(sections: FullExportSections(sections.compactMap { sectionsById[$0.text] }), mediaTypes: options.mediaTypes, sizeLimit: options.sizeLimit, path: options.path, format: format, encrypted: options.encrypted, chatList: chatList)
         beginFullExport(context: context, settings: settings)
     }
 

@@ -231,11 +231,9 @@ public func asksBeforeStoppingExport(in window: PlatformWindow, then leave: @esc
     return session != nil
 }
 
-public func showFullExportModal(context: any AccountContextProtocol) {
-    if presentRunningExport() {
-        return
-    }
-    LoomScreens.open("export.account", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal, onResult: { ChatExportLoomScreens.exportAccount(context, $0) })
+public func showFullExportModal(context: any AccountContextProtocol, chatList: Signal<[EnginePeer]?, NoError>) {
+    guard !presentRunningExport() else { return }
+    LoomScreens.open("export.account", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal, onResult: { ChatExportLoomScreens.exportAccount(context, $0, chatList: chatList) })
 }
 
 private func exportProgressScreen(_ session: ExportSession) -> LoomScreenModal? {

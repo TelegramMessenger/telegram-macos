@@ -246,6 +246,10 @@ final class DataWiringTests: WiringTestCase {
                                 flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: me, text: "note", attributes: [], media: [])
         var isStored = false, looks: [String: [Value?]] = [:], included = ChatListFilterIncludePeers()
         _ = (postbox.transaction { transaction in
+            let seed = postbox.seedConfiguration.initializeChatListWithHole
+            for (group, hole) in [(PeerGroupId.root, seed.topLevel), (Namespaces.PeerGroup.archive, seed.groups)] {
+                if let hole { transaction.replaceChatListHole(groupId: group, index: hole.index, hole: nil) }
+            }
             transaction.updatePeersInternal([wiringUser(me, "Media", "Lab")]) { $1 }
             transaction.updatePeerChatListInclusion(me, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
             _ = transaction.addMessages([note], location: .UpperHistoryBlock)
@@ -272,7 +276,7 @@ final class DataWiringTests: WiringTestCase {
         try XCTUnwrap(ChatExportScreen(LoomScreenArguments(account: context, native: ["peer": EnginePeer(wiringUser(me, "Media", "Lab"))]))).finish(["media": [], "size": 0, "path": .string(exports)])
         defer { (runningExport.session as? ExportSession)?.cancel() }
         waitUntil("The chat has its own name, its messages have yours") { ["<title>Saved Messages", "Media Lab"].allSatisfy(saved("messages.html").contains) }
-        let all = exportAllChatsToHtml(context: context, settings: FullExportSettings(sections: .personalChats, mediaTypes: [], sizeLimit: 0, path: exports, format: .json, encrypted: false)).start()
+        let all = exportAllChatsToHtml(context: context, settings: FullExportSettings(sections: .personalChats, mediaTypes: [], sizeLimit: 0, path: exports, format: .json, encrypted: false, chatList: context.engine.loadAllChats())).start()
         defer { all.dispose() }
         waitUntil("So it is among all chats") { [#""name": "Saved Messages""#, "Media Lab"].allSatisfy(saved("result.json").contains) }
     }

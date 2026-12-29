@@ -87,7 +87,9 @@ extension TelegramEngine {
             } |> take(until: { SignalTakeAction(passthrough: !$0, complete: $0) }) |> map { _ -> [EnginePeer]? in nil }
         }
         return pages[0] |> then(pages[1]) |> then(account.postbox.transaction { transaction -> [EnginePeer]? in
-            groups.flatMap { transaction.chatListGetAllPeerIds(groupId: $0) }.compactMap { transaction.getPeer($0).map(EnginePeer.init) }
+            guard groups.allSatisfy({ transaction.allChatListHoles(groupId: $0).isEmpty }) else { return nil }
+            var seen = Set<EnginePeer.Id>()
+            return groups.flatMap { transaction.chatListGetAllPeerIds(groupId: $0) }.compactMap { seen.insert($0).inserted ? transaction.getPeer($0).map(EnginePeer.init) : nil }
         })
     }
     public func loomReadPeerView(_ peerId: PeerId) -> Signal<PeerView, NoError> { account.viewTracker.peerView(peerId) }

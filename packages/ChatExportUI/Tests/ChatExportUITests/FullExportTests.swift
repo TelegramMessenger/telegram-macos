@@ -3,6 +3,7 @@ import ChatExport
 import Foundation
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import UITestSupport
 import XCTest
 @testable import ChatExportUI
@@ -20,9 +21,9 @@ final class FullExportTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { chats.close(); try? FileManager.default.removeItem(at: folder) }
         func updates(_ sections: FullExportSections) -> [ExportUpdate] {
-            let ended = expectation(description: "the export ends"), settings = FullExportSettings(sections: sections, mediaTypes: [], sizeLimit: 0, path: folder.path, format: .json, encrypted: false)
+            let ended = expectation(description: "the export ends"), settings = FullExportSettings(sections: sections, mediaTypes: [], sizeLimit: 0, path: folder.path, format: .json, encrypted: false, chatList: chats.engine.loadAllChats(), chatsTimeout: 0.5)
             var updates: [ExportUpdate] = []
-            let export = (exportAllChatsToHtml(context: OfflineContext(chats), settings: settings, chatsTimeout: 0.5) |> deliverOnMainQueue).start(next: { updates.append($0) }, completed: { ended.fulfill() })
+            let export = (exportAllChatsToHtml(context: OfflineContext(chats), settings: settings) |> deliverOnMainQueue).start(next: { updates.append($0) }, completed: { ended.fulfill() })
             defer { export.dispose() }
             wait(for: [ended], timeout: 20)
             return updates

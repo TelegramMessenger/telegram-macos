@@ -6,7 +6,6 @@ import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import TelegramEngineBackend
 import TelegramTheme
 import TelegramContext
 import TelegramMedia
@@ -74,6 +73,8 @@ struct FullExportSettings {
     public var path: String
     var format: ExportFormat
     var encrypted: Bool = true
+    let chatList: Signal<[EnginePeer]?, NoError>
+    var chatsTimeout: Double = 60
 }
 
 enum TakeoutSessionResult {
@@ -102,12 +103,12 @@ func requestTakeoutSession(context: any AccountContextProtocol, settings: FullEx
     }
 }
 
-func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil, chatsTimeout: Double = 60) -> Signal<ExportUpdate, NoError> {
+func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) -> Signal<ExportUpdate, NoError> {
     return deferred { () -> Signal<ExportUpdate, NoError> in
         let sessionsSignal: Signal<ActiveSessionsContextState, NoError>? = settings.sections.contains(.sessions) ? context.activeSessionsContext.state : nil
         let webSessionsSignal: Signal<WebSessionsContextState, NoError>? = settings.sections.contains(.sessions) ? context.webSessions.state : nil
         return exportUpdates(on: "org.telegram.fullExport", encrypted: settings.encrypted, password: password, stagingRoot: exportStagingRoot, destinationPath: settings.path, folderName: FullExportRun.folderName) { outputURL, cancelled, emit in
-            FullExportRun(context: context, settings: settings, cancelled: cancelled, sessionsSignal: sessionsSignal, webSessionsSignal: webSessionsSignal, chatsTimeout: chatsTimeout, outputURL: outputURL, emit: emit).run()
+            FullExportRun(context: context, settings: settings, cancelled: cancelled, sessionsSignal: sessionsSignal, webSessionsSignal: webSessionsSignal, outputURL: outputURL, emit: emit).run()
         }
     }
 }
@@ -118,7 +119,6 @@ private final class FullExportRun {
     private let cancelled: Atomic<Bool>
     private let sessionsSignal: Signal<ActiveSessionsContextState, NoError>?
     private let webSessionsSignal: Signal<WebSessionsContextState, NoError>?
-    private let chatsTimeout: Double
     private let outputURL: URL?
     private let emit: (ExportUpdate) -> Void
 
@@ -142,10 +142,8 @@ private final class FullExportRun {
         public let fileName: String
     }
     private struct ChatEntry {
-        public let peerId: EnginePeer.Id
-        public let title: String
-        public let typeLabel: String
-        public let jsonType: String
+        let peerId: EnginePeer.Id
+        let title: String, typeLabel: String, jsonType: String
     }
 
     private static let topAbout = "Machine-readable JSON export of your Telegram data."
@@ -156,20 +154,13 @@ private final class FullExportRun {
     private static let frequentAbout = "People and bots you interact with most often."
     private static let webSessionsAbout = "Websites and bots you have logged into with Telegram."
 
-    init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, chatsTimeout: Double, outputURL: URL? = nil, emit: @escaping (ExportUpdate) -> Void) {
-        self.context = context
-        self.settings = settings
-        self.cancelled = cancelled
-        self.sessionsSignal = sessionsSignal
-        self.webSessionsSignal = webSessionsSignal
-        self.chatsTimeout = chatsTimeout
-        self.outputURL = outputURL
-        self.emit = emit
+    init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, outputURL: URL? = nil, emit: @escaping (ExportUpdate) -> Void) {
+        (self.context, self.settings, self.cancelled) = (context, settings, cancelled)
+        (self.sessionsSignal, self.webSessionsSignal) = (sessionsSignal, webSessionsSignal)
+        (self.outputURL, self.emit) = (outputURL, emit)
     }
 
-    private var isCancelled: Bool {
-        return cancelled.with { $0 }
-    }
+    private var isCancelled: Bool { cancelled.with { $0 } }
 
     // MARK: - Driver
 
@@ -489,14 +480,14 @@ private final class FullExportRun {
     private func gatherChats() -> [ChatEntry]? {
         guard !settings.sections.isDisjoint(with: .chats) else { return [] }
         let answers = Atomic<Float>(value: 0)
-        let whole = context.engine.loadAllChats() |> filter { chats in
+        let whole = settings.chatList |> filter { chats in
             _ = answers.modify { $0 + 1 }
             return chats != nil
         }
-        guard let chats = exportBlockingFirst(whole, timeout: chatsTimeout, isCancelled: { isCancelled }, progress: { answers.with { $0 } }) ?? nil else { return nil }
-        let visibility = HiddenChatsContext.context(for: context.account).current
-        return chats.filter { visibility.isVisible($0.id) }.compactMap { chat in
-            guard let kind = categorize(chat), settings.sections.contains(kind.section) else { return nil }
+        guard let chats = exportBlockingFirst(whole, timeout: settings.chatsTimeout, isCancelled: { isCancelled }, progress: { answers.with { $0 } }) ?? nil,
+              let visibility = blockingFirst(HiddenChatsContext.context(for: context.account).visibility |> take(1), timeout: settings.chatsTimeout), !isCancelled else { return nil }
+        return chats.compactMap { chat in
+            guard visibility.isVisible(chat.id), let kind = categorize(chat), settings.sections.contains(kind.section) else { return nil }
             return ChatEntry(peerId: chat.id, title: chat._asPeer().chatTitle(for: context.peerId), typeLabel: kind.label, jsonType: kind.jsonType)
         }
     }
@@ -609,7 +600,10 @@ private final class FullExportRun {
     // MARK: - Helpers
 
     static func folderName() -> String {
-        return "Telegram_Export_" + isoDate(Int32(Date().timeIntervalSince1970)).prefix(10)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return "Telegram_Export_" + formatter.string(from: Date())
     }
 
     private func download(_ reference: MediaResourceReference, for location: MediaResourceUserLocation, as type: MediaResourceUserContentType, timeout: Double) -> EngineMediaResource.ResourceData? {
