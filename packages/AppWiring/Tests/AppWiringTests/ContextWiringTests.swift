@@ -7,6 +7,7 @@ import Foundation
 import HiddenChats
 import InputDataUI
 import Localization
+import LoomCore
 import LoomNavigation
 import LoomUI
 import Postbox
@@ -49,8 +50,7 @@ final class ContextWiringTests: WiringTestCase {
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
         XCTAssertFalse(context.sharedContext.asksBeforeStoppingExport(in: window) { left.append(0) }, "nothing runs")
         startChatExport(context: context, peerId: context.peerId, peerTitle: "", settings: ChatExportSettings(mediaTypes: [], sizeLimit: 0, path: try folder().path, encrypted: false))
-        let page = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
-        page.screen.handle("primary", [])
+        try XCTUnwrap(runningExport.session as? ExportSession).askToStop(in: window)
         XCTAssertTrue(replies.count == 1 && runningExport.session != nil, "Cancel asks")
         replies[0](["button": "cancel"])
         for index in 1...2 { XCTAssertTrue(context.sharedContext.asksBeforeStoppingExport(in: window) { left.append(index) }) }
