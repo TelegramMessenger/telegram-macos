@@ -1,3 +1,4 @@
+import AppWiring
 import InAppSettings
 import LoomRenderer
 import LoomSignalBridge
@@ -14,7 +15,7 @@ enum StartMenuKeys {
         keys[.H] = keys[.M]
         #endif
         keys[.Comma] = {
-            if let main = StartContext.current?.window, main.perform(shortcut: "show_settings") == .invoked { main.makeKeyAndOrderFront(nil) }
+            if let main = StartContext.current?.window, main.perform(shortcut: "show_settings") == .invoked { NotificationNavigation.uncoverChats(); main.makeKeyAndOrderFront(nil) }
         }
         for (key, step) in [(KeyboardKey.Zero, 0), (.Minus, -1), (.Equal, 1)] {
             keys[key] = { [weak window] in
@@ -24,12 +25,12 @@ enum StartMenuKeys {
         for (key, action) in (custom ?? keys).merging([.W: { [weak window] in window?.closeOrHide() }], uniquingKeysWith: { given, _ in given }) {
             window.set(key, .command, with: window) { event in
                 guard !Shortcuts.shared.belongsToCall(event), event.modifiers.isDisjoint(with: key == .Equal ? [.option, .control] : [.shift, .option, .control]) else { return .rejected }
-                action()
+                if key != .W || !event.isARepeat { action() }
                 return .invoked
             }
         }
         window.set(.F11, nil, with: window) { [weak window] event in
-            if !event.isARepeat, !Shortcuts.shared.belongsToCall(event) { window?.toggleFullScreen(nil) }
+            if !event.isARepeat, window?.isBorderless == false, window?.isManagedBySystem == false, !Shortcuts.shared.belongsToCall(event) { window?.toggleFullScreen(nil) }
             return .invoked
         }
     }
