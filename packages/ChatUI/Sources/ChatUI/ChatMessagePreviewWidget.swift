@@ -5,7 +5,6 @@ import LoomCore
 import ChatCore
 import HostedRows
 import TelegramCore
-import Postbox
 import ChatHistoryModel
 import TelegramTheme
 import ChatModeTypes
@@ -25,13 +24,13 @@ public final class ChatMessagePreviewWidgetItem: HostedRowItem {
     private var rowHeight = ChatPreviewWidgetLayout.emptyHeight
     private var observer: Int?
 
-    public init(_ size: NSSize, entry: ChatHistoryEntry, message: Message, widget: TelegramMediaWidget, interaction: ChatInteraction,
+    public init(_ size: NSSize, entry: ChatHistoryEntry, message: EngineMessage, widget: TelegramMediaWidget, interaction: ChatInteraction,
          presentation: TelegramPresentationTheme, heightDidChange: @escaping () -> Void) {
         self.widget = widget
         self.heightDidChange = heightDidChange
         self.entryId = entry.stableId
         self.isBubbled = entry.renderType == .bubble
-        self.isIncoming = message.isIncoming(interaction.interactionContext.account, entry.renderType == .bubble)
+        self.isIncoming = message._asMessage().isIncoming(interaction.interactionContext.account, entry.renderType == .bubble)
         self.state = HTMLWidgetStore.preview(widget: widget, locale: appCurrentLanguage.languageCode)
         self.appearance = HTMLBubbleStyle.appearance(theme: presentation, incoming: isIncoming)
         super.init(size)

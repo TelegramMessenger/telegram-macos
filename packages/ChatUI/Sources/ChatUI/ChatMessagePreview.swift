@@ -33,7 +33,7 @@ public enum ChatMessagePreview {
         guard let message = entry.message, let widget = message.media.first as? TelegramMediaWidget else {
             return makeRow(size, entry: entry, interaction: interaction, presentation: presentation)
         }
-        return ChatMessagePreviewWidgetItem(size, entry: entry, message: message, widget: widget, interaction: interaction, presentation: presentation, heightDidChange: heightDidChange)
+        return ChatMessagePreviewWidgetItem(size, entry: entry, message: EngineMessage(message), widget: widget, interaction: interaction, presentation: presentation, heightDidChange: heightDidChange)
     }
 
     public struct NewsContent {
