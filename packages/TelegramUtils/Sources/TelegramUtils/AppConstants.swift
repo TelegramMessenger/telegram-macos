@@ -16,6 +16,7 @@ public let clown_space: String = "\(clown)\(TINY_SPACE)"
 
 public enum AppQuit {
     public static var asking: (@escaping () -> Void) -> Void = { $0() }
+    public static var isAgreed = false
     public static func quit() { asking { Platform.current.application.terminate() } }
 }
 
