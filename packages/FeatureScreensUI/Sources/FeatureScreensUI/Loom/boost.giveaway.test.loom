@@ -185,3 +185,12 @@ test "a giveaway that was being put together counts as unsaved, one just opened 
     handle("toggle", args: ["additional-prizes"])
     expect(hasDraft())
 }
+
+test "an unavailable prize combination explains why Start did nothing" {
+    set(mode: "random", quantity: 3, months: 12)
+    handle("change", args: ["premium"])
+    expect(canSubmit)
+    handle("primary")
+    expectCall("giveaway.purchase", count: 0)
+    expectCall("ui.alert", count: 1)
+}
