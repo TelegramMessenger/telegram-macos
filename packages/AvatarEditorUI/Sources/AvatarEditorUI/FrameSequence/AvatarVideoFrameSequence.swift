@@ -1,34 +1,31 @@
+import TelegramRust
+
 struct AvatarVideoTime: Equatable {
     let ticks: Int64
     let timescale: Int32
 }
 
+func askAvatarVideo<Input, Output>(_ run: (UInt64, UnsafeRawPointer, Int, UnsafeMutableRawPointer, Int) -> UInt32, _ id: UInt64 = 0, _ input: Input, _ empty: Output) -> Output? {
+    var input = input, output = empty
+    return run(id, &input, MemoryLayout<Input>.size, &output, MemoryLayout<Output>.size) == TELEGRAM_RUST_DONE ? output : nil
+}
+
 struct AvatarVideoFrameSequence {
-    let startFrame: Int32
-    let endFrame: Int32
-    let sourceFps: Int32
-    let outputFps: Int32
-    private(set) var index: Int64 = 0
+    private let frames: TelegramAvatarFrames
+    private var index: UInt64 = 0
 
     init?(startFrame: Int32, endFrame: Int32, fps: Int) {
-        guard startFrame >= 0, endFrame > startFrame, fps > 0, fps <= Int(Int32.max) else { return nil }
-        self.startFrame = startFrame
-        self.endFrame = endFrame
-        self.sourceFps = Int32(fps)
-        self.outputFps = Int32(min(30, fps))
+        frames = TelegramAvatarFrames(start: Int64(startFrame), end: Int64(endFrame), fps: Int64(fps))
+        guard frame != nil else { return nil }
     }
 
-    var duration: AvatarVideoTime {
-        AvatarVideoTime(ticks: Int64(self.endFrame) - Int64(self.startFrame), timescale: self.sourceFps)
-    }
+    var duration: AvatarVideoTime { AvatarVideoTime(ticks: frames.end - frames.start, timescale: Int32(frames.fps)) }
+
+    private var frame: TelegramAvatarFrame? { askAvatarVideo(telegram_avatar_video_frame, index, frames, TelegramAvatarFrame()) }
 
     mutating func next() -> (frame: Int32, time: AvatarVideoTime, progress: Float)? {
-        let offset = self.index * Int64(self.sourceFps) / Int64(self.outputFps)
-        let count = Int64(self.endFrame) - Int64(self.startFrame)
-        guard offset < count else { return nil }
-        let time = AvatarVideoTime(ticks: self.index, timescale: self.outputFps)
-        self.index += 1
-        let progress = min(1, Double(self.index) * Double(self.sourceFps) / (Double(self.outputFps) * Double(count)))
-        return (Int32(Int64(self.startFrame) + offset), time, Float(progress))
+        guard let frame else { return nil }
+        index += 1
+        return (Int32(frame.source), AvatarVideoTime(ticks: frame.ticks, timescale: Int32(frame.timescale)), Float(frame.progress))
     }
 }

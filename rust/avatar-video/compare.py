@@ -6,11 +6,14 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-UI = HERE.parents[1] / "packages/AvatarEditorUI"
+REFERENCE = "9a78ae7ebb7eb28caa8c996df5b13d43ae87a197"
+
+def swift(path):
+    return subprocess.check_output(["git", "show", f"{REFERENCE}:packages/AvatarEditorUI/{path}.swift"], cwd=HERE, text=True)
 
 def sources():
     files = ("AvatarVideoFrameSequence", "EditedAvatarVideoRange", "EditedAvatarVideoComposition", "VideoAvatarCommand", "VideoAvatarRequests")
-    return "\n".join((UI / "Sources/AvatarEditorUI/FrameSequence" / (f+".swift")).read_text() for f in files) + "\n"
+    return "\n".join(swift("Sources/AvatarEditorUI/FrameSequence/"+f) for f in files) + "\n"
 
 DRIVER = r'''
 #if canImport(CoreGraphics)
@@ -96,11 +99,11 @@ def main():
         return subprocess.check_output(cmd,cwd=HERE,input="\n".join(cases)+"\n",text=True).splitlines()
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "main.swift"
-        tests = (UI / "Tests/AvatarEditorUITests/FrameSequence/VideoAvatarCommandTests.swift").read_text()
+        tests = swift("Tests/AvatarEditorUITests/FrameSequence/VideoAvatarCommandTests")
         path.write_text(sources() + "private enum Argument" + tests.split("private enum Argument")[1].split("final class")[0] + DRIVER)
-        swift = path.with_suffix("")
-        subprocess.run(["swiftc","-O",path,"-o",swift],check=True)
-        expected = run([swift])
+        program = path.with_suffix("")
+        subprocess.run(["swiftc","-O",path,"-o",program],check=True)
+        expected = run([program])
     actual = run(["cargo","run","--quiet","--release","--example","compare"])
     if len(cases) != len(expected) or len(cases) != len(actual):
         sys.exit("Missing answers")
