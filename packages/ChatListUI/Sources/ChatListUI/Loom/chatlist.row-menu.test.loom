@@ -37,3 +37,10 @@ test "topics, Saved Messages chats and ordinary chats are still pinned" {
     expect(count(where(rowMenu(["kind": "savedPeer", "direct": true]), "title", "Pin")) == 0)
     expect(count(where(rowMenu(["kind": "savedPeer", "direct": false]), "title", "Pin")) == 1)
 }
+
+test "a muted chat is unmuted with one click, a chat with sound offers for how long" {
+    expect(muteItem(["muted": true]).title == "Unmute" && muteItem(["muted": true]).id[0] == "mute" && muteItem(["muted": true]).items == nil)
+    expect(muteItem(["muted": false, "sound": "default", "cloudSounds": []]).title == "Mute")
+    expect(muteItem(["muted": false, "sound": "default", "cloudSounds": []]).items[0].id[1] == 3600)
+    expect(last(muteItem(["muted": false, "sound": "default", "cloudSounds": []]).items).title == "Sound")
+}
