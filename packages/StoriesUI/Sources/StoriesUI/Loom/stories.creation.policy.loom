@@ -1,3 +1,5 @@
+import dates from "telegram:dates"
+
 let creationIdentityCurve = [0.0, 0.25, 0.5, 0.75, 1.0]
 
 func creationCurveEdited(points) = count(points) == 5 && any(points, (point, i) => point != creationIdentityCurve[i])
@@ -32,7 +34,7 @@ func creationCameraDismissal(camera) =
 
 func creationDraftMenu(drafts) =
     map(sortBy(drafts, draft => -draft.createdAt), draft => [
-        "title": formatDate(draft.createdAt, "dateTime"), "id": draft.id, "icon": "menu_file"
+        "title": dates.fullDate(draft.createdAt), "id": draft.id, "icon": "menu_file"
     ])
 
 func creationStageRoute(input) =
