@@ -302,7 +302,7 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
                 return {name: value for name, value in files.items() if not name.lower().endswith(".swift") or name in required}
             return files
 
-        excluded_snapshots = {}
+        verified_exclusions = set()
         def read_filtered(path):
             required = folders.get(path, frozenset())
             files = read_raw(path)
@@ -340,7 +340,7 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
                             evaluated[folder] = other
                     # If the optional manifest is evaluated while SwiftPM is
                     # building, it must not describe a newer excluded input.
-                    excluded_snapshots[path] = (required, unlisted_swift(files, required))
+                    verified_exclusions.add(path)
                     return {"files": {name: value for name, value in files.items() if name not in unlisted}, "manifests": [evaluated[folder] for folder in sorted(evaluated)]}
             return files
 
@@ -364,15 +364,21 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
         # excluded. If it differs, the conservative digest cannot match:
         # rebuild without waiting for the optional manifest evaluations.
         static = stamp.digest(paths, *options, read=read_static)
-        def record(built):
+        def record(built, snapshots=None):
             try:
                 filtered = stamp.digest(paths, *options, read=read_filtered)
             except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError):
                 filtered = None
-            return {"built": built, "raw": raw, "static": static, "filtered": filtered if filtered and filtered != raw else None}, excluded_snapshots
+            checked = {path: snapshots[path] for path in verified_exclusions} if snapshots is not None else {}
+            return {"built": built, "raw": raw, "static": static, "filtered": filtered if filtered and filtered != raw else None}, checked
         if not cached or not static or static != cached["static"]:
             if observations is not None:
-                observations[name] = pool.submit(record, raw) if pool else record(raw)[0]
+                if pool:
+                    snapshots = {path: (folders.get(path, frozenset()), excluded_snapshot(path, folders.get(path, frozenset())))
+                                 for path in swift_folders if path not in resources and all(re.search(r"\bexclude\s*:", manifest_text.get(folder, "")) for folder, _ in swift_folders[path])}
+                    observations[name] = pool.submit(record, raw, snapshots)
+                else:
+                    observations[name] = record(raw)[0]
             return raw
         # Only a potential excluded-source-only edit requires the evaluated
         # configuration before deciding to reuse an executable.
@@ -387,16 +393,34 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
         return ""
 
 
-def unlisted_swift(files, required):
-    return {name: value for name, value in files.items() if name.lower().endswith(".swift") and name not in required}
+def excluded_snapshot(path, required):
+    # Raw bytes avoid Git subprocesses on the mandatory build path. Include
+    # newly added and Git-ignored Swift files too; a manifest can read them.
+    def failed(error):
+        raise error
+    try:
+        found = {}
+        for folder, dirs, names in os.walk(path, onerror=failed):
+            dirs[:] = [name for name in dirs if name not in (".git", ".build", "__pycache__")]
+            if any(name.lower().endswith(".swift") and (Path(folder) / name).is_symlink() for name in dirs):
+                return None
+            for name in names:
+                file = Path(folder) / name
+                relative = file.relative_to(path).as_posix()
+                if name.lower().endswith(".swift") and relative not in required:
+                    digest = hashlib.sha256()
+                    with file.open("rb") as stream:
+                        for block in iter(lambda: stream.read(1024 * 1024), b""):
+                            digest.update(block)
+                    found[relative] = (digest.hexdigest(), os.readlink(file) if file.is_symlink() else None)
+        return found
+    except OSError:
+        return None
 
 
 def exclusions_unchanged(snapshots):
-    try:
-        return all(unlisted_swift(stamp.contents(path, stamp.LEFT_OUT, required=required), required) == before
-                   for path, (required, before) in snapshots.items())
-    except (OSError, subprocess.CalledProcessError):
-        return False
+    return all(before is not None and excluded_snapshot(path, required) == before
+               for path, (required, before) in snapshots.items())
 
 
 def helper_fingerprint_record(folder, previous):
