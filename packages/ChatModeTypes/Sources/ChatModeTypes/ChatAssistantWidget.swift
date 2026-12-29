@@ -1,4 +1,5 @@
 import Foundation; import LoomCore; import LoomUI
+import TelegramCore
 
 public struct ChatAssistantCard: Equatable {
     public enum Kind: String {

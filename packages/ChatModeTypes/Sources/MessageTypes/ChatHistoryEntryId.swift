@@ -1,4 +1,5 @@
 import Strings
+import TelegramCore
 
 public enum ChatHistoryEntryId : Hashable, ValueEquatable {
     case message(EngineRawMessage)
