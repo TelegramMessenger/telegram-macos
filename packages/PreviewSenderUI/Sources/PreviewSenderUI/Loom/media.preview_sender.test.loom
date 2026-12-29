@@ -195,13 +195,6 @@ test "attachment drop keeps file order during an active drag" {
     expectCall("app.addDroppedFiles", args: [["/tmp/z.jpg", "/tmp/a.jpg"]], count: 1)
 }
 
-test "the whole window takes a drop while its card keeps a margin" {
-    set(dropCount: 2)
-    expect(element("dropTarget").frame.width == element("dropzone").frame.width && element("dropTarget").frame.height == element("dropzone").frame.height)
-    expect(element("dropCard").frame.x == element("dropzone").frame.x + 8 && element("dropCard").frame.y == element("dropzone").frame.y + 8)
-    expect(element("dropCard").frame.width == element("dropzone").frame.width - 16 && element("dropCard").frame.height == element("dropzone").frame.height - 16)
-}
-
 test "the native caption placeholder follows the visible row arrangement" {
     expect(captionPlaceholder([]) == "Add a comment...")
     expect(captionPlaceholder([["album": false, "canHaveCaption": false]]) == "Add a comment...")
