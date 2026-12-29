@@ -17,6 +17,7 @@ state choices = []
 state palettes = 12
 state shapes = 6
 state saving = false
+state submitted = nil
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state initial = ["emoji": "", "palette": 0, "shape": 0]
@@ -33,6 +34,7 @@ func hasDraft() = !saving && opened != nil && fields() != opened
 
 func saveAgent() {
     if trim(name) == "" { ui.shake("name") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {
+        submitted = fields()
         saving = true
         ai.saveAgent("saved", agentId, trim(name), trim(instructions), changedAvatar())
     }
@@ -43,7 +45,14 @@ on open(id) { saveAgent() }
 on saved(error, agent) {
     saving = false
     let message = assistantErrorText(error)
-    if message == "" { ui.done(agent) } else { ui.info(message) }
+    if message != "" {
+        ui.info(message)
+    } else if submitted != nil && fields() != submitted {
+        opened = submitted
+        initial = submitted[2]
+    } else {
+        ui.done(agent)
+    }
 }
 
 component AvatarCell(image, side, chosen, label) {

@@ -36,11 +36,6 @@ extension ChatController {
                     return
                 }
                 
-                if strongSelf.chatInteraction.presentation.reportMode != nil {
-                    strongSelf.toggleSelection()
-                    return
-                }
-
                 strongSelf.run(.messagesToDelete, analyticsOrigin.preservingPresentation(context.engine.chatMessages(messageIds) |> deliverOnMainQueue).start(next: { [weak strongSelf] messages in
                     if let strongSelf = strongSelf, let peer = strongSelf.chatInteraction.peer {
                         let deliveredOrigin = messages.contains(where: { $0.containsSecretMedia }) ? Analytics.shared.unresolvedContext() : messages.reduce(analyticsOrigin) { $0.restricting(peerId: $1.id.peerId) }

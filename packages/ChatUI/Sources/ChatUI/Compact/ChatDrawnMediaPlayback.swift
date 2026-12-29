@@ -14,11 +14,11 @@ extension MediaPlayer: ChatDrawnVideoAutoplayPlayer {
 final class ChatVideoChunkedAutoplayPlayer: ChatDrawnVideoAutoplayPlayer {
     private let player: ChunkMediaPlayerV2
 
-    init(postbox: Postbox, fileReference: FileMediaReference, volume: Float, surface: MediaPlayerSurface) {
+    init(account: Account, fileReference: FileMediaReference, volume: Float, surface: MediaPlayerSurface) {
         player = ChunkMediaPlayerV2(
             params: ChunkMediaPlayerV2.MediaDataReaderParams(),
             source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
-                postbox: postbox,
+                account: account,
                 size: fileReference.media.size ?? 0,
                 reference: fileReference.resourceReference(fileReference.media.resource),
                 userLocation: fileReference.userLocation,
@@ -52,16 +52,7 @@ final class ChatVideoChunkedAutoplayPlayer: ChatDrawnVideoAutoplayPlayer {
     }
 
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
-        switch value {
-        case let .loop(f):
-            player.actionAtEnd = .loop(f)
-        case let .action(f):
-            player.actionAtEnd = .action(f)
-        case let .loopDisablingSound(f):
-            player.actionAtEnd = .loopDisablingSound(f)
-        case .stop:
-            player.actionAtEnd = .stop
-        }
+        player.actionAtEnd = value
     }
 }
 

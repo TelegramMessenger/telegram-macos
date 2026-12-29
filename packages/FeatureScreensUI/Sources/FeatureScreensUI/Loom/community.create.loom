@@ -30,6 +30,8 @@ on open(id) {
     }
 }
 
+on submit(id) { emit("primary") }
+
 on primary() {
     if phase == "idle" {
         let name = typedName.title(title)

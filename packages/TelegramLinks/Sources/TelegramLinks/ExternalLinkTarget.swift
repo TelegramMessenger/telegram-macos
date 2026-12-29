@@ -67,10 +67,10 @@ public struct ExternalLinkTarget {
 
     public var openURL: URL {
         let appStoreDomain = "itunes.apple.com"
-        let path = url.absoluteString
-        guard let host = url.host, host == appStoreDomain || host.hasSuffix("." + appStoreDomain), let range = path.range(of: appStoreDomain) else {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let host = parts.host?.lowercased(), host == appStoreDomain || host.hasSuffix("." + appStoreDomain) else {
             return url
         }
-        return URL(string: "itms://" + path[range.lowerBound...]) ?? url
+        (parts.scheme, parts.user, parts.password, parts.host) = ("itms", nil, nil, appStoreDomain)
+        return parts.url ?? url
     }
 }

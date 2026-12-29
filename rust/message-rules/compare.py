@@ -24,6 +24,12 @@ CHAT_MODE_TYPES = PACKAGES / "ChatModeTypes" / "Sources"
 # `authorSignatureAttribute` are the engine's own code. `hasPermission` and the sticker and video
 # predicates of a file answer what the case says.
 STAND_INS = r'''
+public typealias EngineRawPeer = Peer
+public typealias EngineRawMessage = Message
+public typealias EngineRawMedia = Media
+public typealias EngineCachedPeerData = CachedPeerData
+public typealias EngineMessageHistoryThreadData = MessageHistoryThreadData
+public enum EnginePeer { public typealias Id = PeerId }
 public struct PeerId: Hashable {
     public struct Namespace: Hashable { let value: Int }
     public let namespace: Namespace
@@ -140,7 +146,29 @@ public final class TelegramMediaTodo: Media {}
 public enum TelegramMediaActionType { case historyScreenshot, other }
 public final class TelegramMediaAction: Media { var action = TelegramMediaActionType.other }
 public final class TelegramMediaExpiredContent: Media {}
-public final class OtherMedia: Media {}
+public protocol EngineCustomMedia: Media {}
+public final class OtherMedia: EngineCustomMedia {}
+public enum EngineMedia {
+    case file(TelegramMediaFile), contact(TelegramMediaContact), action(TelegramMediaAction), geo(TelegramMediaMap)
+    case dice(TelegramMediaDice), poll(TelegramMediaPoll), story(TelegramMediaStory), todo(TelegramMediaTodo)
+    case expiredContent(TelegramMediaExpiredContent), custom(EngineCustomMedia)
+
+    init(_ media: Media) {
+        switch media {
+        case let file as TelegramMediaFile: self = .file(file)
+        case let contact as TelegramMediaContact: self = .contact(contact)
+        case let action as TelegramMediaAction: self = .action(action)
+        case let geo as TelegramMediaMap: self = .geo(geo)
+        case let dice as TelegramMediaDice: self = .dice(dice)
+        case let poll as TelegramMediaPoll: self = .poll(poll)
+        case let story as TelegramMediaStory: self = .story(story)
+        case let todo as TelegramMediaTodo: self = .todo(todo)
+        case let expired as TelegramMediaExpiredContent: self = .expiredContent(expired)
+        case let custom as EngineCustomMedia: self = .custom(custom)
+        default: preconditionFailure("Unknown media type")
+        }
+    }
+}
 public struct MessageId: Equatable { let peerId: PeerId; let namespace: Int32; var id: Int32 = 0 }
 public struct MessageFlags: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }
     public static let Incoming = MessageFlags(rawValue: 1)
@@ -150,6 +178,19 @@ public struct MessageFlags: OptionSet { public let rawValue: Int; public init(ra
 public struct ForwardFlags: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }
     public static let isImported = ForwardFlags(rawValue: 1) }
 public struct MessageForwardInfo { let author: Peer?; let authorSignature: String?; let date: Int32; let flags: ForwardFlags }
+public final class EngineMessage {
+    public typealias Flags = MessageFlags
+    private let impl: Message
+    init(_ impl: Message) { self.impl = impl }
+    var id: MessageId { impl.id }
+    var timestamp: Int32 { impl.timestamp }
+    var flags: Flags { impl.flags }
+    var forwardInfo: MessageForwardInfo? { impl.forwardInfo }
+    var attributes: [MessageAttribute] { impl.attributes }
+    var media: [Media] { impl.media }
+    var peers: [PeerId: Peer] { impl.peers }
+    func effectivelyIncoming(_ account: PeerId) -> Bool { impl.effectivelyIncoming(account) }
+}
 public final class Message {
     let id: MessageId, timestamp: Int32, flags: MessageFlags, forwardInfo: MessageForwardInfo?, author: Peer?
     let attributes: [MessageAttribute], media: [Media], peers: [PeerId: Peer]
@@ -319,13 +360,13 @@ func edit(_ n: inout Numbers, _ base: Message, _ account: PeerId) -> [Bool] {
     if secret { peers[base.id.peerId] = TelegramSecretChat(base.id.peerId) }
     let message = Message(id: base.id, timestamp: base.timestamp, flags: flags, forwardInfo: base.forwardInfo, author: base.author,
                           attributes: attributes, media: first.map { [$0] } ?? [], peers: peers)
-    let media = editMedia(&n)
+    let media = editMedia(&n).map(EngineMedia.init)
     let emoji = n.flag(), timestamp = Int32(n.next()), interval = Int32(n.next())
     let channel = message.peers[message.id.peerId] as? TelegramChannel
     let ignorePoll = n.flag()
-    return [canEditMessage(message, media: media, isAnimatedEmoji: emoji, accountPeerId: account, timestamp: timestamp, interval: interval, ignorePoll: ignorePoll),
-            media.map { hasFixedContent($0, isAnimatedEmoji: emoji) } ?? false,
-            channel.map { canManageOwnChannelPost(message, channel: $0) } ?? false]
+    return [canEditMessage(EngineMessage(message), media: media, isAnimatedEmoji: emoji, accountPeerId: account, timestamp: timestamp, interval: interval, ignorePoll: ignorePoll),
+            hasFixedContent(media, isAnimatedEmoji: emoji, ignorePoll: true),
+            channel.map { canManageOwnChannelPost(message.flags, isService: message.media.first is TelegramMediaAction, channel: $0) } ?? false]
         + permissions(&n, message, secret, account, timestamp, interval, ignorePoll)
 }
 func permissions(_ n: inout Numbers, _ base: Message, _ secret: Bool, _ account: PeerId, _ timestamp: Int32, _ interval: Int32, _ ignorePoll: Bool) -> [Bool] {
@@ -524,7 +565,7 @@ def main():
     deletion = (permissions_of / "MessageDeletion.swift").read_text()
     app += deletion[deletion.index("public func canDelete(") :]
     protection = (permissions_of / "CopyProtection.swift").read_text()
-    app += protection[protection.index("public extension Peer") : protection.index("public extension TelegramEngine")]
+    app += protection[protection.index("public extension EngineRawPeer") : protection.index("public extension TelegramEngine")]
     theme = (PACKAGES / "TelegramTheme" / "Sources" / "TelegramTheme" / "ChatTypeExtensions.swift").read_text()
     main_peer = theme[theme.index("public func coreMessageMainPeer(") :]
     app += main_peer[: main_peer.index("\n}\n") + 3]

@@ -2,6 +2,8 @@
   "width": 360,
   "height": 200,
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "cancelled": {"libraries": {"ui.ask": {"value": {"ok": false}}}},
     "tabs": {
       "state": {
         "catalog": {"ready": true, "premium": true, "selectedId": null, "collectibles": [], "packs": [], "categories": [], "focusFilter": false, "featuredStatus": [{"id": "0_1"}]},

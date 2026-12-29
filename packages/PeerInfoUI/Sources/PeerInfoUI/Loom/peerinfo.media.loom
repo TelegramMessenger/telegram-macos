@@ -65,8 +65,8 @@ func presentation(model) {
         "canMore": stories || mediaHasMoreMenu(mode),
         "selecting": stories ? model.storySelecting : model.selected != nil,
         "panel": model.hasMessageSelection && mode != -3 && mode != -6 && mode != -2,
-        "selected": count, "canDelete": model.reporting || model.canDelete,
-        "canForward": model.reporting ? count > 0 : model.canForward,
+        "selected": count, "canDelete": model.canDelete,
+        "canForward": model.canForward,
         "surface": model.surface == nil ? nil : [
             "background": model.surface.background, "foreground": model.surface.foreground, "secondary": model.surface.secondary,
             "ink": mediaSurfaceInk(model.surface.foreground)

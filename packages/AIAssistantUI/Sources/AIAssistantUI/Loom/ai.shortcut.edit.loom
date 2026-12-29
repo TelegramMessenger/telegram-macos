@@ -1,5 +1,6 @@
 meta presentation = "modal"
 meta button = "AIShortcut.EditorController.Save"
+meta buttonState = "saveButton"
 meta closeButton = true
 meta width = 400
 meta height = 520
@@ -19,6 +20,7 @@ state pickedIcon = nil
 state script = ""
 state describe = ""
 state generating = false
+state saveButton = ["enabled": true]
 state asked = nil
 state error = ""
 state showInChat = nil
@@ -44,7 +46,9 @@ on input(id, text) {
 on submit(id) {
     if id == "describe" { emit("write") } else { emit("primary") }
 }
-on primary() { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, shownInChat()) }
+on primary() {
+    if !generating { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, shownInChat()) }
+}
 on saved(problem) {
     let message = scriptProblemText(problem)
     if message == "" { ui.done() } else { error = message; ui.shake("script") }
@@ -53,6 +57,7 @@ on emoji(text, fileId) { icon = text; pickedIcon = text; iconFileId = fileId }
 on write() {
     if canWrite() {
         generating = true
+        saveButton = ["enabled": false]
         asked = ["describe": describe, "script": script]
         error = ""
         ai.writeShortcut("written", describe, script)
@@ -60,12 +65,12 @@ on write() {
 }
 on written(problem, shortcut) {
     generating = false
+    saveButton = ["enabled": true]
     let message = clientErrorText(problem)
     if message != "" { error = message } else if script == asked.script {
-        let wasEmpty = script == ""
         script = shortcut.script
         if describe == asked.describe { describe = "" }
-        if name == "" || shortcut.title != "" && wasEmpty { name = shortcut.title }
+        if name == "" { name = shortcut.title }
         if icon == "" { icon = shortcut.icon; pickedIcon = "" }
         error = scriptProblemText(shortcut.problem)
     }

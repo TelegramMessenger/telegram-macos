@@ -121,7 +121,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         preloadedVideos = true
         var delayValue: Double = 0
         for (_, video) in promo.videos {
-            disposables.add((preloadVideoPrefix(postbox: context.account.postbox, userLocation: .other, userContentType: .init(file: video), resourceReference: .standalone(resource: video.resource), duration: 3) |> delay(delayValue, queue: .concurrentBackgroundQueue())).start())
+            disposables.add((preloadVideoPrefix(engine: context.engine, userLocation: .other, userContentType: .init(file: video), resourceReference: .standalone(resource: video.resource), duration: 3) |> delay(delayValue, queue: .concurrentBackgroundQueue())).start())
             if openFeatures { delayValue += 1 }
         }
     }

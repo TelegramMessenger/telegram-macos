@@ -28,7 +28,6 @@ let package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Strings", path: "../Strings"),
     ] + (portableOnly ? [.package(name: "TelegramEngine", path: engine)] : [
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
     ]) + [.package(name: "InAppSettings", path: "../InAppSettings")],
     targets: [
@@ -36,7 +35,6 @@ let package = Package(
             name: "ThemeSettings",
             dependencies: [
                 .product(name: "ColorPalette", package: "ColorPalette", condition: nil),
-                .product(name: "Postbox", package: portableOnly ? "TelegramEngine" : "Postbox", condition: nil),
                 .product(name: "Strings", package: "Strings"), .product(name: "Colors", package: "Strings"),
                 .product(name: "InAppSettings", package: "InAppSettings", condition: nil),
                 .product(name: "TelegramCore", package: portableOnly ? "TelegramEngine" : "TelegramCore", condition: nil)

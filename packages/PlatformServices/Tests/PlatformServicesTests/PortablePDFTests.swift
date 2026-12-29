@@ -1,3 +1,4 @@
+import FontFixtures
 import Foundation
 import XCTest
 @testable import PlatformServices
@@ -311,46 +312,38 @@ private struct PDFTestFont {
     var embedding = 0
     var composite: [Int]?
 
-    private func number(_ value: Int, _ size: Int) -> [UInt8] { (0 ..< size).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
-    private func words(_ values: [Int]) -> [UInt8] { values.flatMap { number($0, 2) } }
-
     func bytes() -> [UInt8] {
         let scalars = Array(characters.unicodeScalars)
         let count = scalars.count + 1
-        let square = words([1, 0, 0, 400, 700, 3, 0]) + [1, 1, 1, 1] + words([0, 400, 0, -400, 0, 0, 700, 0])
+        let square = TestFont.words([1, 0, 0, 400, 700, 3, 0]) + [1, 1, 1, 1] + TestFont.words([0, 400, 0, -400, 0, 0, 700, 0])
         var glyphs: [UInt8] = [], places = [0]
         for glyph in 0 ..< count {
             if glyph == count - 1, let parts = composite {
-                glyphs += words([-1, 0, 0, 400, 700])
-                for (index, part) in parts.enumerated() { glyphs += words([index + 1 < parts.count ? 0x23 : 0x3, part, 0, 0]) }
+                glyphs += TestFont.words([-1, 0, 0, 400, 700])
+                for (index, part) in parts.enumerated() { glyphs += TestFont.words([index + 1 < parts.count ? 0x23 : 0x3, part, 0, 0]) }
             } else {
                 glyphs += square
             }
             places.append(glyphs.count)
         }
         var head = [UInt8](repeating: 0, count: 54)
-        head.replaceSubrange(18 ..< 20, with: words([1000]))
-        head.replaceSubrange(36 ..< 44, with: words([0, -200, 500, 800]))
-        let hhea = number(0x10000, 4) + words([800, -200, 0]) + [UInt8](repeating: 0, count: 24) + words([count])
+        head.replaceSubrange(18 ..< 20, with: TestFont.words([1000]))
+        head.replaceSubrange(36 ..< 44, with: TestFont.words([0, -200, 500, 800]))
+        let hhea = TestFont.number(0x10000, 4) + TestFont.words([800, -200, 0]) + [UInt8](repeating: 0, count: 24) + TestFont.words([count])
         var metrics = [UInt8](repeating: 0, count: 96)
-        metrics.replaceSubrange(0 ..< 2, with: words([4]))
-        metrics.replaceSubrange(8 ..< 10, with: words([embedding]))
+        metrics.replaceSubrange(0 ..< 2, with: TestFont.words([4]))
+        metrics.replaceSubrange(8 ..< 10, with: TestFont.words([embedding]))
         var sorted = scalars.enumerated().map { (Int($0.element.value), $0.offset + 1) }
         sorted.sort { $0.0 < $1.0 }
-        let groups = sorted.flatMap { number($0.0, 4) + number($0.0, 4) + number($0.1, 4) }
-        let map = words([0, 1, 3, 10]) + number(12, 4) + words([12, 0]) + number(16 + groups.count, 4) + number(0, 4) + number(sorted.count, 4) + groups
-        let family = words("Test".utf16.map { Int($0) })
-        let names = words([0, 2, 30]) + words([3, 1, 0x409, 1, family.count, 0]) + words([3, 1, 0x409, 6, family.count, 0]) + family
+        let groups = sorted.flatMap { TestFont.number($0.0, 4) + TestFont.number($0.0, 4) + TestFont.number($0.1, 4) }
+        let map = TestFont.words([0, 1, 3, 10]) + TestFont.number(12, 4) + TestFont.words([12, 0]) + TestFont.number(16 + groups.count, 4) + TestFont.number(0, 4) + TestFont.number(sorted.count, 4) + groups
+        let family = TestFont.words("Test".utf16.map { Int($0) })
+        let names = TestFont.words([0, 2, 30]) + TestFont.words([3, 1, 0x409, 1, family.count, 0]) + TestFont.words([3, 1, 0x409, 6, family.count, 0]) + family
         let tables: [(String, [UInt8])] = [
             ("OS/2", metrics), ("cmap", map), ("glyf", glyphs), ("head", head), ("hhea", hhea),
-            ("hmtx", (0 ..< count).flatMap { _ in words([advance, 0]) }), ("loca", words(places.map { $0 / 2 })),
-            ("maxp", number(0x5000, 4) + words([count])), ("name", names),
+            ("hmtx", (0 ..< count).flatMap { _ in TestFont.words([advance, 0]) }), ("loca", TestFont.words(places.map { $0 / 2 })),
+            ("maxp", TestFont.number(0x5000, 4) + TestFont.words([count])), ("name", names),
         ]
-        var header = number(0x10000, 4) + words([tables.count, 0, 0, 0]), body: [UInt8] = []
-        for (tag, table) in tables {
-            header += Array(tag.utf8) + number(0, 4) + number(12 + tables.count * 16 + body.count, 4) + number(table.count, 4)
-            body += table
-        }
-        return header + body
+        return TestFont.sfnt(tables)
     }
 }

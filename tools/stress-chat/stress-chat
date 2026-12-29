@@ -20,7 +20,7 @@ def main():
     parser.add_argument("--rate", type=int, help="Updates per second, 0–100 (default 10, or 0, 10 and 100 for measure)")
     parser.add_argument("--channel", action="store_true")
     parser.add_argument("--night", action="store_true")
-    parser.add_argument("--hard", action="store_true", help="Combined video albums at rate 100")
+    parser.add_argument("--hard", action="store_true", help="Combined video albums, default rate 100")
     parser.add_argument("--only", type=lambda value: value.split(","), default=[], help="check: " + ", ".join(checks.CASES) + ". History: " + ", ".join(fixtures.KINDS))
     parser.add_argument("--without", type=lambda value: value.split(","), default=[])
     parser.add_argument("--output", type=Path, help="Report file for measure or folder for glitches or check")
@@ -47,7 +47,7 @@ def main():
         result = measure.fling(args.direction, args.velocity)
         print(f"{result['events']} wheel events, {result['distance']} points")
     else:
-        launcher.launch(args, 100 if args.hard else 10 if args.rate is None else args.rate)
+        launcher.launch(args, launcher.rates(args, [10])[0])
 
 
 if __name__ == "__main__":

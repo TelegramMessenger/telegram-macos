@@ -31,6 +31,12 @@ scenario "escaped-delimiter" {
     library("app.urlDetect", "https://example.com/Path%3FKey")
 }
 
+scenario "escaped-trailing-space" {
+    state(text: "Label", defaultURL: "https://example.com/Path%3FKey%20")
+    library("app.urlDecode", "https://example.com/Path?Key ")
+    library("app.urlDetect", "https://example.com/Path%3FKey%20")
+}
+
 scenario "decode-fallback" {
     state(text: "Label", defaultURL: "https://example.com/Some%20Path")
     library("app.urlAuthority", ["hasScheme": true, "host": "example.com", "user": nil])
