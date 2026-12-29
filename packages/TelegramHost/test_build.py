@@ -54,7 +54,12 @@ def window_fixture(root):
     return {"WINDOW": window, "WINDOW_WITH_APP": manifest}
 
 
-def cargo_outputs(folder, run=lambda *_, **__: None):
+def write_helper(program, content=b"helper fixture"):
+    program.write_bytes(content)
+    program.chmod(0o755)
+
+
+def cargo_outputs(folder, run=lambda *_, **__: None, *, webkit=b"webkit fixture"):
     def command(*args, **options):
         result = run(*args, **options)
         if args[:2] == ("cargo", "-vV"):
@@ -63,8 +68,7 @@ def cargo_outputs(folder, run=lambda *_, **__: None):
             target = args[args.index("--target") + 1]
             program = options["cwd"] / "target" / target / "release" / "loom-webkit"
             program.parent.mkdir(parents=True, exist_ok=True)
-            program.touch()
-            program.chmod(0o755)
+            write_helper(program, webkit)
         if "--message-format=json-render-diagnostics" not in args:
             return result
         if args[:2] == ("cargo", "build"):
@@ -116,8 +120,7 @@ class HelperCacheLockTests(unittest.TestCase):
             scene = Path(scratch)
             for name in ("first", "second", "products"):
                 (scene / name).mkdir()
-            (scene / "products/Service").write_bytes(b"helper fixture")
-            (scene / "products/Service").chmod(0o755)
+            write_helper(scene / "products/Service")
             (scene / "grammars.dat").write_bytes(b"grammar fixture")
             command = [sys.executable, "-B", "-c", "import sys; from test_build import concurrent_helpers; concurrent_helpers(*sys.argv[1:])", str(scene)]
             processes = []
@@ -618,9 +621,17 @@ class BuildTests(unittest.TestCase):
             self.helpers()
         self.assertEqual(set(asked), {(build.CALL_ENGINE / build.architecture() / "lib").as_posix()})
 
+    def test_an_empty_webkit_build_does_not_replace_the_installed_helper(self):
+        installed = self.output / "loom-webkit"
+        write_helper(installed, b"installed")
+        with patch.object(build, "run", cargo_outputs(self.output, webkit=b"")), self.assertRaisesRegex(SystemExit, "loom-webkit"):
+            build.build_webkit(self.output, 1)
+        self.assertFalse(installed.is_symlink())
+        self.assertEqual(installed.read_bytes(), b"installed")
+
     def test_helper_is_relinked_only_when_the_app_rust_bridge_is_newer(self):
         program = self.output / build.PROGRAM("PhotoService")
-        program.touch(0o755)
+        write_helper(program)
         bridge = self.root / "rust/app/build" / stamp.NAME
         self.write("rust/app/build/" + stamp.NAME, "one")
         newer = int(program.stat().st_mtime) + 10
@@ -2023,7 +2034,9 @@ class FfmpegPreflightTests(unittest.TestCase):
                 checkout = self.root / name
                 self.write(checkout / "packages/Loom/Devkit/gpui/Cargo.toml")
                 self.write(checkout / "third-party/widget-sandbox/Package.swift")
-                self.write(checkout / "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h")
+                for path in ("submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/submodules/README.md",
+                             "submodules/telegram-ios/third-party/td/td/CMakeLists.txt", *requirements.mac_libraries()):
+                    self.write(checkout / path)
                 services = checkout / "packages/PlatformServices"
                 services.mkdir()
                 literal = json.dumps(services.as_posix(), ensure_ascii=False)

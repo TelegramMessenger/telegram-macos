@@ -5,7 +5,6 @@ import ChatCore
 import LoomUI
 import LoomCore
 import TelegramCore
-import Postbox
 import UITestSupport
 import XCTest
 @testable import ChatUI
@@ -22,7 +21,7 @@ extension ChatHistoryMediaModeTests {
         var replies: [(Value) -> Void] = []
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
         let peer = makeChatTestUser(id: context.peerId, firstName: "Me")
-        let id = MessageId(peerId: context.peerId, namespace: Namespaces.Message.Local, id: 7)
+        let id = EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Local, id: 7)
         for kind in [ChatCustomContentsKind.quickReplyMessageInput(shortcut: "hello"), .welcomeMessages] {
             let contents = AssistantContents(kind)
             let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context,

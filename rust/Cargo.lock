@@ -673,6 +673,13 @@ name = "telegram-html-widgets"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-ico-pixels"
+version = "0.1.0"
+dependencies = [
+ "telegram-png-pixels",
+]
+
+[[package]]
 name = "telegram-image-blur"
 version = "0.1.0"
 
@@ -1082,6 +1089,7 @@ dependencies = [
  "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
+ "telegram-ico-pixels",
  "telegram-image-blur",
  "telegram-image-wire",
  "telegram-images",
@@ -1094,13 +1102,14 @@ dependencies = [
  "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
- "telegram-menu-icons",
  "telegram-mention-order",
+ "telegram-menu-icons",
  "telegram-message-parts",
  "telegram-message-preview",
  "telegram-message-search",
  "telegram-model-wireframe",
  "telegram-models",
+ "telegram-morph-plan",
  "telegram-music-beats",
  "telegram-neural-motion",
  "telegram-news-avatars",
@@ -1163,8 +1172,8 @@ dependencies = [
  "telegram-wav-pcm",
  "telegram-webp-writer",
  "telegram-widget-render-wire",
- "telegram-windows-clipboard",
  "telegram-windows-capture-devices",
+ "telegram-windows-clipboard",
  "telegram-zip-archive",
  "update-delta",
  "video-captions",

@@ -16,6 +16,7 @@ mod markdown_article;
 mod media_checks;
 mod media_mix;
 mod models;
+mod morph_plan;
 mod movie;
 mod neural;
 mod drawn_pictures;
@@ -75,8 +76,11 @@ mod message_search;
 mod message_timecodes;
 
 mod text_runs;
+mod quote_paragraphs;
 mod link_overlay;
+mod block_split;
 mod bold_mark_plan;
+mod caption_bold;
 mod caption_segments;
 mod profile_segments;
 mod studio_rank;
@@ -98,6 +102,7 @@ mod news_reader_plan;
 mod message_preview;
 mod notification_store;
 mod png_pixels;
+mod ico_pixels;
 mod png_writer;
 mod quote_slices;
 mod selection_copy;
@@ -350,7 +355,10 @@ loom_bridge::border! {
 
     fill telegram_text_preview_pieces = text_runs::preview_pieces;
     fill telegram_text_runs = text_runs::runs;
+    fill telegram_message_entity_order = telegram_text_runs::entity_order::order;
+    fill telegram_quote_paragraphs = quote_paragraphs::map;
     fill telegram_bold_mark_plan = bold_mark_plan::map;
+    fill telegram_caption_bold_plan = caption_bold::map;
     fill telegram_caption_segments = caption_segments::map;
     fill telegram_profile_text_pieces = profile_segments::profile_pieces;
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
@@ -379,6 +387,7 @@ loom_bridge::border! {
     fill telegram_image_wire_take_reply_properties = image_wire::take_reply_properties;
     fill telegram_input_context_query = input_context::query;
     fill telegram_input_context_has_non_letter = input_context::has_non_letter;
+    fill telegram_morph_plan = morph_plan::run;
 }
 
 loom_bridge::border! {

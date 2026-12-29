@@ -2,7 +2,6 @@ import HostedRows
 import Foundation; import PlatformServices; import FoundationUtils; import Colors
 import TelegramCore
 import TelegramMedia
-import Postbox
 import SwiftSignalKit
 import ChatModeTypes
 import ChatHistoryModel
@@ -21,20 +20,20 @@ final class InstantVideoPIP: APDelegate {
     
     private let dataDisposable = MetaDisposable()
     
-    private var currentMessage:Message? = nil
+    private var currentMessage: EngineMessage? = nil
     private var scrollTime: TimeInterval = Date.timeIntervalSinceReferenceDate
     private var isShown:Bool = false
     private lazy var window = Optional(context.window)
     private var presentationGeneration: UInt64 = 0
-    private var displayedMessageId: MessageId?
-    private var displayedResourceId: MediaResourceId?
+    private var displayedMessageId: EngineMessage.Id?
+    private var displayedResourceId: String?
     
     private var video = GIFPlayer()
     private var mirror: GIFPlayerMirror?
     private var page: LoomScreenController?
     private var playback: APState?
     private var displayedProtected: Bool?
-    private var cachedDataByPeer: [PeerId: CachedPeerData] = [:]
+    private var cachedDataByPeer: [EnginePeer.Id: CachedUserData] = [:]
     private let cachedDataDisposable = MetaDisposable()
 
     private var clock: AnyObject?
@@ -111,8 +110,8 @@ final class InstantVideoPIP: APDelegate {
     }
     
     
-    static func shouldShow(for messageId: MessageId, in history: ChatHistoryViewport,
-                           messageRow: (HostedRowItem) -> (id: MessageId, transcription: TranscribeAudioState?, drawsRoundVideo: Bool)? = { item in
+    static func shouldShow(for messageId: EngineMessage.Id, in history: ChatHistoryViewport,
+                           messageRow: (HostedRowItem) -> (id: EngineMessage.Id, transcription: TranscribeAudioState?, drawsRoundVideo: Bool)? = { item in
         guard let item = item as? ChatHistoryMessageRow,
               case let .message(message)? = item.stableId.base as? ChatHistoryEntryId else { return nil }
         return (message.id, item.entry.additionalData.transribeState, (item as? ChatCompactMediaAudioItem)?.kind == .round)
@@ -155,11 +154,11 @@ final class InstantVideoPIP: APDelegate {
         dataDisposable.dispose()
     }
 
-    static func isProtected(_ message: Message, cachedData: CachedPeerData?) -> Bool {
-        message.id.peerId.isSecretChat || message.containsSecretMedia || message.isCopyProtected(cachedData: cachedData)
+    static func isProtected(_ message: EngineMessage, cachedData: CachedUserData?) -> Bool {
+        message.id.peerId.isSecretChat || message._asMessage().containsSecretMedia || message._asMessage().isCopyProtected(cachedData: cachedData)
     }
 
-    private func observeCachedData(for message: Message) {
+    private func observeCachedData(for message: EngineMessage) {
         let peerId = message.id.peerId
         guard peerId.namespace == Namespaces.Peer.CloudUser else {
             cachedDataDisposable.set(nil)
@@ -167,9 +166,10 @@ final class InstantVideoPIP: APDelegate {
         }
         cachedDataDisposable.set((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId)) |> deliverOnMainQueue).start(next: { [weak self] data in
             guard let self else { return }
-            self.cachedDataByPeer[peerId] = data
+            let userData = data as? CachedUserData
+            self.cachedDataByPeer[peerId] = userData
             guard self.isShown, self.currentMessage?.id == message.id else { return }
-            let protected = Self.isProtected(message, cachedData: data)
+            let protected = Self.isProtected(message, cachedData: userData)
             if self.displayedProtected != protected {
                 self.showIfNeeded(animated: false)
             }
@@ -177,15 +177,15 @@ final class InstantVideoPIP: APDelegate {
     }
 
     func showIfNeeded(animated: Bool = true) {
-        guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, let window, let content = window.contentHost else { return }
+        guard let message = currentMessage, let media = message._asMessage().anyMedia as? TelegramMediaFile, let window, let content = window.contentHost else { return }
         guard let page = loadPage() else { return }
         let wasShown = isShown
         isShown = true
         let protected = Self.isProtected(message, cachedData: cachedDataByPeer[message.id.peerId])
-        if !wasShown || displayedMessageId != message.id || displayedResourceId != media.resource.id || displayedProtected != protected {
+        if !wasShown || displayedMessageId != message.id || displayedResourceId != media.resource.id.stringRepresentation || displayedProtected != protected {
             presentationGeneration &+= 1
             displayedMessageId = message.id
-            displayedResourceId = media.resource.id
+            displayedResourceId = media.resource.id.stringRepresentation
             displayedProtected = protected
             let generation = presentationGeneration
             video.set(data: nil)
@@ -197,7 +197,7 @@ final class InstantVideoPIP: APDelegate {
             }
             video = GIFPlayer(surface: surface, protected: protected)
             page.handle("videoChanged", [.string("videoPip:\(generation)"), ChatLoomDrawnAudio.videoLayoutFacts(media)])
-            let resource = FileMediaReference.message(message: MessageReference(message), media: media)
+            let resource = FileMediaReference.message(message: MessageReference(message._asMessage()), media: media)
             let signal: Signal<ImageDataTransformation, NoError> = chatMessageVideo(account: context.account, fileReference: resource, scale: window.backingScaleFactor)
 
             let data: Signal<AVGifData?, NoError> = context.engine.resources.data(resource: EngineMediaResource(media.resource)) |> map { resource in
@@ -273,14 +273,14 @@ final class InstantVideoPIP: APDelegate {
         guard controller === self.controller, controller.currentSong?.stableId == song.stableId else {
             return
         }
-        var msg:Message? = nil
+        var msg: EngineMessage? = nil
         if case let .song(message) = song.entry, let md = message.anyMedia as? TelegramMediaFile, md.isInstantVideo, song.state != .stoped {
-            msg = message
+            msg = EngineMessage(message)
         }
         
         if let msg = msg {
             if let currentMessage = currentMessage, !isShown && currentMessage.id != msg.id, Date.timeIntervalSinceReferenceDate - scrollTime > 1.0 {
-                if let item = loomHistory?.item(stableId: msg.chatStableId) {
+                if let item = loomHistory?.item(stableId: msg._asMessage().chatStableId) {
                     loomHistory?.scroll(to: .center(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: 0))
                 }
             }
@@ -295,7 +295,7 @@ final class InstantVideoPIP: APDelegate {
         updateScrolled()
     }
     func songDidChangedState(song: APSongItem, for controller: APController, animated: Bool) {
-        guard controller === self.controller, let currentMessage, song.entry.isEqual(to: currentMessage) else {
+        guard controller === self.controller, let currentMessage, song.entry.isEqual(to: currentMessage._asMessage()) else {
             return
         }
         playback = song.state
@@ -307,7 +307,7 @@ final class InstantVideoPIP: APDelegate {
         guard controller === self.controller else {
             return
         }
-        if let currentMessage, song.entry.isEqual(to: currentMessage) {
+        if let currentMessage, song.entry.isEqual(to: currentMessage._asMessage()) {
             follow(controller)
         }
     }
@@ -326,7 +326,7 @@ final class InstantVideoPIP: APDelegate {
 
     private static var loomPip: InstantVideoPIP?
 
-    static func attach(controller: APController, context: any AccountContextProtocol, history: ChatHistoryViewport, peerId: PeerId? = nil, cachedData: CachedPeerData? = nil) {
+    static func attach(controller: APController, context: any AccountContextProtocol, history: ChatHistoryViewport, peerId: EnginePeer.Id? = nil, cachedData: CachedUserData? = nil) {
         if let current = loomPip, current.controller !== controller {
             current.hide(false)
             loomPip = nil

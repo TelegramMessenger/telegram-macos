@@ -405,8 +405,8 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
             }
         case .renameSet(let inputEvent, _, let inputTitle):
             rename(call, inputTitle) { title in
-                call.send(inputEvent, [.string(title)])
-                return stickers.renameStickerSetWithResult(packReference: reference, title: title) |> mapError { _ in () }
+                return stickers.renameStickerSetWithResult(packReference: reference, title: title) |> deliverOnMainQueue
+                    |> beforeNext { applied in call.send(inputEvent, [applied ? .string(title) : .null]) } |> mapError { _ in call.send(inputEvent, [.null]) }
             }
         case .editSticker(let inputEvent, _, let inputOperation, let inputFile):
             let previous = pack.files[inputFile]

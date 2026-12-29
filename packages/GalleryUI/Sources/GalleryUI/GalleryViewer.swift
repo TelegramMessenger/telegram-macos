@@ -299,12 +299,13 @@ public class GalleryViewer {
             (.F, nil, GalleryPageController.toggleFullScreen),
             (.Minus, nil, GalleryPageController.zoomOut),
             (.Equal, nil, GalleryPageController.zoomIn),
-            (.Minus, [.command, .option], GalleryPageController.decreaseSpeed),
-            (.Equal, [.command, .option], GalleryPageController.increaseSpeed),
             (.R, .command, GalleryPageController.rotateLeft),
         ]
         for (key, modifiers, action) in pagerKeys {
-            window.setGalleryKeyHandler({ [weak self] _ in if let self { action(self.pager)() }; return .invoked }, with: self, for: key, modifierFlags: modifiers)
+            window.setGalleryKeyHandler({ [weak self] event in
+                guard let self, !((key == .Minus || key == .Equal) && event.modifiers.contains([.command, .option])) else { return .rejected }
+                action(self.pager)(); return .invoked
+            }, with: self, for: key, modifierFlags: modifiers)
         }
         window.setGalleryKeyHandler({ [weak self] _ in self?.saveAs(); return .invoked }, with: self, for: .S, priority: .high, modifierFlags: [.command])
         window.copyhandler = { [weak self] in self?.copy(nil) }

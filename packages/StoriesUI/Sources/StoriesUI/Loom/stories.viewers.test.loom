@@ -108,15 +108,16 @@ test "a channel story up to 100 reactions keeps source username search without s
             ["id": "v2", "peerId": "2", "kind": "view", "name": "Bob", "timestamp": 100]
         ]])
     type("search", "wonderland")
+    expect(viewerQuery() == "wonderland" && element("v1").exists && element("v2").exists)
     set(page: ["total": 1, "loaded": 1, "pending": false, "rows": [
         ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100]
     ]])
-    expect(element("v1").exists && !element("emptySearch").exists)
+    expect(viewerQuery() == "wonderland" && element("v1").exists && !element("emptySearch").exists)
 }
 
 test "a personal story search keeps server matches even when the query is not in the display name" {
-    set(story: ["channel": false, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 120, "reacted": 20, "forwarded": 0]],
-        page: ["total": 1, "loaded": 1, "pending": false, "rows": [
+    set(story: ["channel": false, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 200, "reacted": 20, "forwarded": 0]],
+        page: ["total": 120, "loaded": 50, "pending": false, "rows": [
             ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100]
         ]])
     type("search", "wonderland")
@@ -130,11 +131,30 @@ test "only channel stories above 100 reactions clear the source query" {
     expect(viewerQuery() == "wonderland")
     set(page: ["total": 1, "loaded": 1, "pending": false, "rows": []])
     expect(viewerQuery() == "wonderland")
-    set(story: [...story, "views": ["seen": 250, "reacted": 101, "forwarded": 0]],
+    set(query: "", story: [...story, "views": ["seen": 250, "reacted": 101, "forwarded": 0]],
         page: ["total": 101, "loaded": 101, "pending": false, "rows": []])
+    type("search", "wonderland")
     expect(viewerQuery() == "")
     set(story: [...story, "channel": false])
     expect(viewerQuery() == "wonderland")
+}
+
+test "sorting a large channel story by recent keeps local search when page total drops or fails" {
+    set(story: ["channel": true, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 250, "reacted": 101, "forwarded": 10]],
+        page: ["total": 101, "loaded": 101, "pending": false, "rows": [
+            ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100],
+            ["id": "v2", "peerId": "2", "kind": "view", "name": "Bob", "timestamp": 100]
+        ]])
+    type("search", "Harbour")
+    handle("sorted", args: ["recent"])
+    set(page: ["total": 98, "loaded": 98, "pending": false, "rows": [
+        ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "timestamp": 100],
+        ["id": "v2", "peerId": "2", "kind": "view", "name": "Bob", "timestamp": 100]
+    ]])
+    expect(viewerQuery() == "" && !element("v1").exists && !element("v2").exists)
+    expect(contains(element("emptySearch").text, "No Results Found") && contains(element("emptySearch").text, "\"Harbour\""))
+    set(page: ["total": 0, "loaded": 0, "pending": false, "rows": []])
+    expect(viewerQuery() == "")
 }
 
 test "Premium is offered only where it would show the viewers of your own story" {

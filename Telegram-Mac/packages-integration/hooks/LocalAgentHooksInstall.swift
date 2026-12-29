@@ -1822,7 +1822,7 @@ func installAIAssistantHooks() {
     }
     AIFloatingAssistant.messageTarget = { context, point in
         guard let context = context as? AccountContext, let chat = ChatController.binding(context.bindings.rootNavigation().controller), let peer = chat.chatInteraction.peer, let target = chat.floatingMessageTarget(atWindowPoint: point) else { return nil }
-        return AIFloatingMessageTarget(message: target.message, rect: target.rect, view: target.view, overlay: target.view.window?.contentView, cornerRadius: target.cornerRadius, bubble: target.bubble, quote: AIFloatingMessageTarget.quote(target.message, chat: peer))
+        return AIFloatingMessageTarget(message: target.message._asMessage(), rect: target.rect, view: target.view, overlay: target.view.window?.contentView, cornerRadius: target.cornerRadius, bubble: target.bubble, quote: AIFloatingMessageTarget.quote(target.message._asMessage(), chat: peer))
     }
     AIFloatingAssistant.peerDropTarget = { window, point in
         if let target = ChatListDropTarget.resolve(in: window, atWindowPoint: point) {
@@ -1883,7 +1883,7 @@ func installAIAssistantHooks() {
     }
     ShareAITargets.list = { context in
         whenAssistantEnabled(context, \.shareTargets, empty: []) {
-            $0.map { ShareAITarget(id: $0.id, title: $0.title, status: $0.preview, peer: $0.peer, date: $0.timestamp, badge: $0.chatPeer != nil) }
+            $0.map { ShareAITarget(id: $0.id, title: $0.title, status: $0.preview, peer: EnginePeer($0.peer), date: $0.timestamp, badge: $0.chatPeer != nil) }
         }
     }
     ShareAITargets.send = { context, id, content, comment in

@@ -6,6 +6,7 @@ use crate::poll::Poll;
 use std::ops::Range;
 
 const SIGNATURE: &[u8] = b"BM";
+const DEVICE: usize = 1;
 const SRGB: usize = 0x7352_4742;
 const WINDOWS_COLORS: usize = 0x5769_6e20;
 const POLL_ROWS: usize = 32;
@@ -90,7 +91,10 @@ impl<'a> WindowsBitmap<'a> {
         let short = |place: usize| integer(bytes, place..place + 2);
         let info = word(14)?;
         let header_end = 14 + info;
-        if !Self::matches(bytes) || ![12, 16, 40, 64, 108, 124].contains(&info) || bytes.len() < header_end.max(26) {
+        if !Self::matches(bytes)
+            || ![12, 16, 40, 52, 56, 64, 108, 124].contains(&info)
+            || bytes.len() < header_end.max(26)
+        {
             return None;
         }
         let signed = |place| word(place).map(|value| value as u32 as i32);
@@ -104,7 +108,7 @@ impl<'a> WindowsBitmap<'a> {
         let is_valid = planes == 1
             && is_valid_source(width, height)
             && [1, 2, 4, 8, 16, 24, 32].contains(&bits)
-            && (info < 108 || [0, SRGB, WINDOWS_COLORS].contains(&word(70)?));
+            && (info < 108 || [0, DEVICE, SRGB, WINDOWS_COLORS].contains(&word(70)?));
         if !is_valid {
             return None;
         }
@@ -120,7 +124,7 @@ impl<'a> WindowsBitmap<'a> {
             if info < 40 || info == 64 || bits != 16 && bits != 32 {
                 return None;
             }
-            let alpha_mask = if info >= 108 { word(66)? } else { 0 };
+            let alpha_mask = if info >= 56 { word(66)? } else { 0 };
             let masks = [word(54)?, word(58)?, word(62)?, alpha_mask];
             if let Some(fields) = fields(masks, bits)? {
                 format = fields;
@@ -133,7 +137,7 @@ impl<'a> WindowsBitmap<'a> {
             }
         } else if compression != 0 && !is_packed {
             return None;
-        } else if compression == 0 && bits == 32 && (info <= 16 || info >= 108) {
+        } else if compression == 0 && bits == 32 && info != 40 && info != 64 {
             alpha = Alpha::IfUsed;
         }
         let end = Some(word(2)?).filter(|size| *size != 0).map_or(bytes.len(), |size| size.min(bytes.len()));

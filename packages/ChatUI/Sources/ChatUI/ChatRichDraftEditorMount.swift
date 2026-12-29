@@ -10,7 +10,6 @@ import Localization
 import LoomCore
 import PlatformServices
 import LoomUI
-import Postbox
 import RichTextEditorCore
 import RichTextEditorViews
 import TelegramCore
@@ -23,7 +22,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
     private let editor = RichTextEditorView(frame: .zero)
     private var presentationTheme = theme
     private weak var chatInteraction: ChatInteraction?
-    private var mediaCache: [String: Media] = [:]
+    private var mediaCache: [String: EngineMedia] = [:]
     private var configured = false
     private var publishedViewport: Value = .null
 
@@ -49,7 +48,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
     }
 
     func currentOutgoing() -> [RichTextOutgoingBlock]? { editor.canvas.outgoingBlocks() }
-    func currentMedia() -> [String: Media] { mediaCache }
+    func currentMedia() -> [String: EngineMedia] { mediaCache }
     func reseedEditorOnNextUpdate() { _ = screen.view.dispatch("requestReseed", []) }
     func undoInline() { editor.canvas.undoManager?.undo() }
     func redoInline() { editor.canvas.undoManager?.redo() }
@@ -126,10 +125,10 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
         if let interaction = chatInteraction {
             let context = interaction.interactionContext
             RichTextEditorCoordinator.installMediaTiles(on: editor, context: context, allowsBlank: false, media: { [weak self] in
-                self?.mediaCache[$0]
+                self?.mediaCache[$0]?._asMedia()
             })
             editor.registerMediaGroupSliderProvider { [weak self] mediaIDs, _, width, _ in
-                RichTextEditorCoordinator.makeSliderView(mediaIDs: mediaIDs, width: width, media: { self?.mediaCache[$0] }, context: context)
+                RichTextEditorCoordinator.makeSliderView(mediaIDs: mediaIDs, width: width, media: { self?.mediaCache[$0]?._asMedia() }, context: context)
             }
         }
 

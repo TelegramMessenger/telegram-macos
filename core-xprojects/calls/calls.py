@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 
@@ -352,9 +353,153 @@ def ffmpeg_licences_present(output: Path) -> bool:
     return True
 
 
-def build_calls(output, known, environment):
+def direct_output(output):
+    try:
+        for name in (".", "lib", "build", "build/calls", "build/calls/CMakeFiles", "build/temporary", "include", "sources",
+                     stamp.NAME, stamp.UNFINISHED, "SHA256SUMS"):
+            path = output / name
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                return False
+            if name in (stamp.NAME, stamp.UNFINISHED, "SHA256SUMS"):
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    return False
+            elif not stat.S_ISDIR(info.st_mode):
+                return False
+        return output.resolve() == output
+    except (OSError, RuntimeError):
+        return False
+
+
+class CallsPreparation:
+
+    def __init__(self, output, built, known, environment, libraries, tools, extra=()):
+        self.output = output
+        self.record = output / stamp.UNFINISHED
+        self.built = built
+        self.known = {key: value for key, value in known.items() if key != "jobs"}
+        self.environment = environment
+        self.libraries = tuple(sorted(libraries))
+        engine = ("call_engine", "call_media", "call_parts")
+        static = ("tg_owt", "rnnoise", "tgcalls")
+        self.products = ({*(name + ".lib" for name in (*engine, *static, "probe")), *(name + ".dll" for name in engine)}
+                         if sys.platform == "win32" else {*(f"lib{name}.a" for name in static), *(f"lib{name}.so" for name in engine)})
+        self.tools = sorted(tools)
+        self.extra = extra
+
+    def fingerprint(self):
+        digest = hashlib.sha256()
+        def field(value):
+            digest.update(os.fsencode(str(value)) + b"\0")
+        def checksum(path):
+            hasher = hashlib.sha256()
+            with path.open("rb") as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    hasher.update(block)
+            return hasher.digest()
+        def member(path, name, parents, entry=None):
+            kind = path if entry is None else entry
+            field(name)
+            if kind.is_symlink():
+                field(path.readlink())
+                path = path.resolve(strict=True)
+                kind = path
+                if not path.is_relative_to(self.output):
+                    raise ValueError("not a prepared input")
+            if kind.is_dir():
+                if path in parents:
+                    raise ValueError("recursive input")
+                field("directory")
+                with os.scandir(path) as entries:
+                    children = sorted(entries, key=lambda child: child.name)
+                for child in children:
+                    member(Path(child.path), child.name, parents | {path}, child)
+                field("end")
+            elif kind.is_file():
+                field("file")
+                digest.update(checksum(path))
+            else:
+                raise ValueError("missing input")
+        field((sys.platform, str(self.output), self.built))
+        for settings in (self.known, self.environment):
+            for key, value in sorted(settings.items()):
+                field(key)
+                field(value)
+        tool_bytes = {}
+        for name in self.tools:
+            tool = shutil.which(name, path=self.environment["PATH"])
+            field((name, tool))
+            if tool:
+                path = Path(tool)
+                info = path.stat()
+                identity = (info.st_dev, info.st_ino) if info.st_ino else str(path)
+                if identity not in tool_bytes:
+                    tool_bytes[identity] = checksum(path)
+                digest.update(tool_bytes[identity])
+        entries = {path.name for path in (self.output / "lib").iterdir()}
+        if entries - set(self.libraries) - self.products:
+            raise ValueError("unexpected installed library")
+        for name in entries & self.products:
+            path = self.output / "lib" / name
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("unexpected final product")
+        for name in ("CMakeCache.txt", "build.ninja", "CMakeFiles/rules.ninja"):
+            path = self.output / "build/calls" / name
+            member(path, name, set())
+        for name in ("include", "sources"):
+            folder = self.output / name
+            if not folder.is_dir():
+                raise ValueError("missing prepared directory")
+            member(folder, name, set())
+        for path in [*(self.output / "lib" / name for name in self.libraries), *self.extra]:
+            member(path, path.name, set())
+        return digest.hexdigest()
+
+    def matches(self):
+        if not self.built or not all(self.built) or not direct_output(self.output) or (self.output / stamp.NAME).exists():
+            return False
+        try:
+            expected = self.record.read_text(encoding="ascii")
+            return expected.startswith("calls-prepared:") and expected == "calls-prepared:" + self.fingerprint()
+        except (OSError, ValueError, RuntimeError):
+            return False
+
+    def resume(self, builder, *args):
+        if not self.matches() or not direct_output(self.output):
+            return False
+        try:
+            for name in self.products:
+                (self.output / "lib" / name).unlink(missing_ok=True)
+            if sys.platform == "win32":
+                (self.output / "build/calls/probe.exe").unlink(missing_ok=True)
+            builder(*args)
+        except (OSError, subprocess.CalledProcessError, SystemExit):
+            if direct_output(self.output):
+                self.record.write_bytes(b"")
+            raise
+        return True
+
+    def remember(self):
+        if not self.built or not all(self.built) or not direct_output(self.output):
+            return
+        try:
+            value = "calls-prepared:" + self.fingerprint()
+            with tempfile.TemporaryDirectory(dir=self.record.parent) as directory:
+                pending = Path(directory) / self.record.name
+                pending.write_text(value, encoding="ascii")
+                pending.replace(self.record)
+        except (OSError, ValueError, RuntimeError):
+            pass
+
+
+def build_calls(output, known, environment, preparation=None):
     folder = output / "build/calls"
     run("cmake", *shlex.split(known["toolchain"]), "-S", HERE, "-B", folder, f"-DCALLS_OUTPUT={output}", env=environment)
+    if preparation is not None:
+        preparation.remember()
     run("ninja", "-C", folder, f"-j{known['jobs']}", env=environment)
     run("ninja", "-C", folder, "check", env=environment)
 
@@ -404,6 +549,8 @@ def main():
         sys.exit("run this on Linux")
     names = FFMPEG if options.ffmpeg else tuple(RECIPES)
     output = options.output.resolve() / options.arch
+    if not direct_output(output):
+        sys.exit(f"choose a regular build folder for {output}")
     if not options.ffmpeg and " " in str(output):
         sys.exit("choose a folder without spaces, the compiler flags of the call libraries can't hold them")
     known = values(options.arch, options.jobs, output)
@@ -420,6 +567,9 @@ def main():
         sys.exit("choose an output folder without spaces, the FFmpeg codec builds can't hold them")
     check(options.arch, names)
     started = time.monotonic()
+    preparation = CallsPreparation(output, built, known, environment, (Path(archive).name for name in names for archive in ARCHIVES[name]), TOOLS)
+    if not options.ffmpeg and preparation.resume(build_calls, output, known, environment):
+        return finish(output, options.arch, started, built)
     if complete and not options.ffmpeg and stamp.only_last_changed(output, output / "build/calls", *built):
         (output / stamp.UNFINISHED).touch()
         build_calls(output, known, environment)
@@ -437,7 +587,7 @@ def main():
         publish_ffmpeg_licences(output, *built)
     if not options.ffmpeg:
         prepare(output / "sources", environment)
-        build_calls(output, known, environment)
+        build_calls(output, known, environment, preparation)
     finish(output, options.arch, started, built)
 
 

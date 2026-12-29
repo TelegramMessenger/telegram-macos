@@ -11,11 +11,13 @@ import tempfile
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from pathlib import Path
 
 from files import check_mirror_target, extended, git, listed, mirror, read, rename, unix_newlines, write
 
 LEAN = "4.36.0"
+RUNTIME_EXPORTS = "third-party/lean-runtime/runtime_lean_exports.txt"
 LEAN_ROOTS = "Init,Std.Data.HashMap,Std.Data.HashSet"
 FLATC = "24.12.23"
 LEAN_FILES = f"https://github.com/leanprover/lean4/releases/download/v{LEAN}/lean-{LEAN}-"
@@ -135,7 +137,7 @@ class SyncCore:
     def __init__(self, sources, cache, work, *, jobs=None):
         self.jobs = jobs
         self.package = sources / "submodules/TelegramCore/SyncCore"
-        self.exports = sources / "third-party/lean-runtime/runtime_lean_exports.txt"
+        self.exports = sources / RUNTIME_EXPORTS
         self.driver = sources / "build-system/lean/lean_build.py"
         self.lean = tool("lean", cache)
         self.work = work
@@ -238,7 +240,7 @@ def prepared_lean(repo, directories):
         names = [os.fsdecode(name) for name in listing.split(b"\0") if name]
         if (inputs["package"] != {name: digest(package / name) for name in names}
                 or inputs["driver"] != tree(driver, driver)
-                or inputs["runtimeExports"] != digest(ios / "third-party/lean-runtime/runtime_lean_exports.txt")
+                or inputs["runtimeExports"] != digest(ios / RUNTIME_EXPORTS)
                 or inputs["preparation"] != digest(repo / "scripts/prepare-lean-sync-core.py")):
             return False
         outputs = {}
@@ -279,7 +281,9 @@ def generated_sources(sources, cache, *, jobs=None, flat_only=False):
     flat_current = bool(flat_stamp) and flat_stamp == source_stamp(flat_inputs, flat).encode()
     lean_current = flat_only
     if not flat_only:
-        lean_inputs = fingerprint(core / "SyncCore", sources / "build-system/lean", sources / "third-party/lean-runtime")
+        lean_inputs = fingerprint(core / "SyncCore", sources / "build-system/lean")
+        with suppress(FileNotFoundError):
+            lean_inputs += hashlib.sha256(unix_newlines(extended(sources / RUNTIME_EXPORTS).read_bytes())).hexdigest()
         lean_current = bool(lean_stamp) and lean_stamp == source_stamp(lean_inputs, output, exclude="FlatSerialization/").encode()
     if flat_current and lean_current:
         return output

@@ -393,8 +393,12 @@ uint32_t telegram_message_timecodes(uint64_t id, const void *_Nonnull input, siz
 
 uint32_t telegram_text_preview_pieces(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_text_runs(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_message_entity_order(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_quote_paragraphs(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_link_overlay(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_separate_block_entities(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_bold_mark_plan(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_caption_bold_plan(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_caption_segments(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_emoji_glyphs_sequences);
 TELEGRAM_RUST_RAW_FILL(telegram_canvas_strokes_arrow_head);
@@ -431,6 +435,8 @@ TELEGRAM_RUST_FILL(telegram_duck_wire_framer_feed);
 
 TELEGRAM_RUST_FILL(telegram_png_dimensions);
 TELEGRAM_RUST_ANSWER(telegram_png_pixels);
+TELEGRAM_RUST_FILL(telegram_ico_frame_count);
+TELEGRAM_RUST_ANSWER(telegram_ico_preview);
 TELEGRAM_RUST_ANSWER(telegram_png_encode);
 TELEGRAM_RUST_ANSWER(telegram_deflate);
 TELEGRAM_RUST_RAW_ANSWER(telegram_deflate_code_lengths);
@@ -638,5 +644,12 @@ typedef struct {
 
 TELEGRAM_RUST_RAW_FILL(telegram_input_context_query);
 TELEGRAM_RUST_FILL(telegram_input_context_has_non_letter);
+
+typedef struct { double v[6]; } TelegramMorphValues;
+typedef struct { TelegramMorphValues from, to, velocity; double duration, t; } TelegramMorphSample;
+typedef struct { double omega, damping, a, b, c; } TelegramMorphSpringInput;
+typedef struct { double x, v; } TelegramMorphSpringState;
+
+TELEGRAM_RUST_RAW_FILL(telegram_morph_plan);
 
 #endif

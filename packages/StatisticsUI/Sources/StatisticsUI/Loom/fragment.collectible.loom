@@ -34,6 +34,10 @@ on primary() {
     }
 }
 
+on link(url) {
+    if item.subject != "" { ui.copy(url == "copy" ? subjectLink(item) : titleSubject(item), l10n("Share.Link.Copied")) }
+}
+
 func findAt(from, offset) = offset < 0 ? -1 : from + offset
 func indexOf(s, ch, from) = from >= count(s) ? -1 : findAt(from, findIndex(range(count(s) - from), k => substring(s, from + k, from + k + 1) == ch))
 func iconSpans(span) = reduce(split(span.text, "🤡"), [], (spans, part, i) => spans + (i == 0 ? [] : [["text": "🤡", "emoji": "lottie:brilliant_static:still:plain"]])
@@ -50,12 +54,7 @@ func titleSubject(item) = item.kind == "username" ? "@" + item.subject : subject
 func peerTitle(peer) = people.readyTitle(peer)
 func purchaseDate() = dates.mediumDate(item.purchaseDate, floor(app.now()), locale == nil ? nil : locale.dates)
 
-func copySubject() {
-    let text = titleSubject(item)
-    if text != "" {
-        ui.copy(text, l10n("Share.Link.Copied"))
-    }
-}
+func subjectLink(item) = "https://t.me/" + (item.kind == "phoneNumber" ? "+" + replace(item.subject, "+", "") : item.subject)
 
 ScrollPage(role: .card) { VStack(spacing: 0, alignment: .leading) {
     Spacer().frame(height: 20)
@@ -78,13 +77,13 @@ ScrollPage(role: .card) { VStack(spacing: 0, alignment: .leading) {
                     TintedMedia(name: "lottie:fragment:tint", ink: "accentText").frame(width: 60, height: 60)
                 }.padding(leading: 5, top: 7).frame(width: 70, height: 70) }.accessibility("", role: "none")
                 Label(text: headerText, role: .textMedium).markdown("bold").textAlign(.center).margin(top: -3)
-                    .onLink { copySubject() }.id("header")
+                    .onLink { emit("link", url) }.id("header")
                 Surface(role: .page, shape: .capsule) { HStack(spacing: 10, alignment: .center) {
                     Avatar(image: peer.avatar == "" ? "" : peer.avatar + ":letters:12", size: 30, shape: .circle).accessibility("", role: "none")
                     Label(text: peerTitle(peer), role: .textMedium).lineLimit(1).frame(maxWidth: 250)
                 }.padding(trailing: 10).frame(height: 30) }.clip().pixelCenter("round").id("peer")
                 TintedRichLabel(spans: infoSpans(infoText), font: 13).textAlign(.center)
-                    .onLink { copySubject() }.id("info")
+                    .onLink { emit("link", url) }.id("info")
             }.pixelCenter("round").fillWidth()
             SheetIconButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
         }.padding(h: infoInset).fillWidth().id("collectible")

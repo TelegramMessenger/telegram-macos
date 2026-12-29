@@ -5,7 +5,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import Postbox
 import InputDataUI; import FeatureNavigation
 
 final class BrowserEmojiPermissionAction {
@@ -15,11 +14,11 @@ final class BrowserEmojiPermissionAction {
 
     private final class Request: BrowserPageRequest<Phase> {
         private let context: any AccountContextProtocol
-        private let bot: Peer
+        private let bot: EnginePeer
         private let completion: (String) -> Void
         private let finished: (Request) -> Void
 
-        init(context: any AccountContextProtocol, bot: Peer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void, finished: @escaping (Request) -> Void) {
+        init(context: any AccountContextProtocol, bot: EnginePeer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void, finished: @escaping (Request) -> Void) {
             self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
             super.init(window: window, canPresent: canPresent, phase: .permissions, terminalPhase: .finished)
         }
@@ -39,12 +38,10 @@ final class BrowserEmojiPermissionAction {
         }
 
         func start() {
-            let botId = bot.id, accountId = context.account.peerId, accountPeer = context.myPeer
+            let botId = bot.id, accountId = context.account.peerId, accountPeer = context.myPeer.map { EnginePeer($0) }
             startStep(.permissions, signal: {
-                self.context.account.postbox.transaction { transaction -> (Bool, Peer?) in
-                    let allowed = (transaction.getPeerCachedData(peerId: botId) as? CachedUserData)?.flags.contains(.botCanManageEmojiStatus) == true
-                    return (allowed, transaction.getPeer(accountId) ?? accountPeer)
-                } |> take(1) |> deliverOnMainQueue
+                self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.CanManageEmojiStatus(id: botId), TelegramEngine.EngineData.Item.Peer.Peer(id: accountId))
+                |> map { ($0, $1 ?? accountPeer) } |> deliverOnMainQueue
             }, next: { [weak self] allowed, accountPeer in
                 guard let self else { return }
                 if allowed {
@@ -57,13 +54,13 @@ final class BrowserEmojiPermissionAction {
             }, empty: { [weak self] in self?.finish("cancelled") })
         }
 
-        private func askPermission(accountPeer: Peer) {
+        private func askPermission(accountPeer: EnginePeer) {
             guard isCurrent(.permissions), let window else { return }
             phase = .prompt
             guard let environment = (context as? LoomUIContextProviding)?.loomUI,
                   let controller = LoomScreens.modal("webapp.emojistatus_permission", environment: environment, account: context, state: ["data": .record([
                       "ready": true, "bot": .string(bot.displayTitle), "name": .string(accountPeer.displayTitle), "avatar": .string(LoomPeerAvatars.name(accountPeer.id))
-                  ])], native: ["avatarPeers": [accountPeer]], onResult: { [weak self] value in
+                  ])], native: ["avatarPeers": [accountPeer._asPeer()]], onResult: { [weak self] value in
                       if value == .string("allow") { self?.choose(true) }
                       else if value == .string("decline") { self?.choose(false) }
                   }, onClose: { [weak self] in
@@ -108,7 +105,7 @@ final class BrowserEmojiPermissionAction {
 
     private var request: Request?
 
-    func open(context: any AccountContextProtocol, bot: Peer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void) {
+    func open(context: any AccountContextProtocol, bot: EnginePeer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (String) -> Void) {
         BrowserPageRequestSlot.begin(self, at: \.request, canPresent: canPresent) { finished in
             Request(context: context, bot: bot, window: window, canPresent: canPresent, completion: completion, finished: finished)
         }?.start()

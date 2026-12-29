@@ -6,7 +6,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -34,7 +33,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
 
     public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         if request.operation == .gifRestriction {
-            let banned = chat.chatInteraction.flatMap { bannedPermission(from: $0.presentationPeer, for: .banSendGifs, cachedData: $0.presentationCachedData) }
+            let banned = chat.chatInteraction.flatMap { bannedPermission(from: $0.presentationPeer?.restrictionPeer, for: .banSendGifs, cachedData: $0.presentationCachedData) }
             update(["ban": banned.map { ["untilDate": .int(Int($0.until)), "personal": .bool($0.personal)] } ?? .null,
                     "canSchedule": .bool(chat.chatInteraction?.presentationCanSchedule == true)])
             return {}
@@ -43,7 +42,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
             update(.null)
             return {}
         }
-        let saved = PickerEmojiData.orderedMedia(context.account.postbox, listId: Namespaces.OrderedItemList.CloudRecentGifs)
+        let saved = PickerEmojiData.orderedMedia(context.engine, listId: Namespaces.OrderedItemList.CloudRecentGifs)
         return (saved |> deliverOnMainQueue).start(next: { [weak self] entries in
             var page = AnimationPage()
             for entry in entries { page.append(entry.media._parse(), type: "gif", photo: false, media: true) }

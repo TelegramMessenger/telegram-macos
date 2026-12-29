@@ -7,7 +7,7 @@ final class MessageEditRulesTests: XCTestCase {
     private let interval: Int32 = 1000
 
     private func canEdit(_ message: Message, after seconds: Int32 = 10, isAnimatedEmoji: Bool = false, ignorePoll: Bool = false) -> Bool {
-        canEditMessage(message, media: message.media.first, isAnimatedEmoji: isAnimatedEmoji, accountPeerId: me.id, timestamp: message.timestamp + seconds, interval: interval, ignorePoll: ignorePoll)
+        canEditMessage(EngineMessage(message), media: message.media.first.map(EngineMedia.init), isAnimatedEmoji: isAnimatedEmoji, accountPeerId: me.id, timestamp: message.timestamp + seconds, interval: interval, ignorePoll: ignorePoll)
     }
 
     func testAnOwnMessageCanBeEditedUntilTheTimeIsUp() {

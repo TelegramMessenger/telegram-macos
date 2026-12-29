@@ -35,6 +35,7 @@ telegram-sound-speed = { path = "../sound-speed" }
 telegram-images = { path = "../images" }
 telegram-image-wire = { path = "../image-wire" }
 telegram-models = { path = "../models" }
+telegram-morph-plan = { path = "../morph-plan" }
 telegram-svg = { path = "../svg" }
 telegram-webp-writer = { path = "../webp-writer" }
 telegram-folder-badges = { path = "../folder-badges" }
@@ -93,6 +94,7 @@ telegram-selection-copy = { path = "../selection-copy" }
 telegram-video-trim = { path = "../video-trim" }
 telegram-duck-wire = { path = "../duck-wire" }
 telegram-png-pixels = { path = "../png-pixels" }
+telegram-ico-pixels = { path = "../ico-pixels" }
 telegram-png-writer = { path = "../png-writer" }
 telegram-subject-cutout = { path = "../subject-cutout" }
 telegram-news-avatars = { path = "../news-avatars" }

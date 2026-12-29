@@ -149,11 +149,7 @@ component MediaThumb(row) {
     }.frame(width: 40, height: 40).id("thumb_\(row.id)").onTap {
         if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
         else {
-            if row.kind == "file" {
-                if row.status == "local" { ui.publish(["action": "preview", "id": row.id]) }
-                if row.status == "remote" { media.fetch(session, row.id) }
-                if row.status == "fetching" || row.status == "paused" { media.cancel(session, row.id, unsent(row) && row.status == "fetching") }
-            }
+            if row.kind == "file" { pressFile(row) }
             if row.kind == "music" { media.playOrPause(row.id) }
             if leadsToMessage(row) { openSharedLink(row, nil) }
             if row.kind == "voice" { pressVoice(row) }
@@ -250,6 +246,12 @@ func openSharedLink(row, tapped) {
     else { ui.publish(link != nil ? ["action": "openLink", "id": row.id, "url": link.url] : ["action": "messageAction", "id": row.id, "choice": "goto"]) }
 }
 
+func pressFile(row) {
+    if row.status == "local" { ui.publish(["action": "preview", "id": row.id]) }
+    if row.status == "remote" { media.fetch(session, row.id) }
+    if row.status == "fetching" || row.status == "paused" { media.cancel(session, row.id, unsent(row) && row.status == "fetching") }
+}
+
 func pressVoice(row) {
     if row.status == "local" { media.playOrPause(row.id) }
     if row.status == "remote" { media.fetch(session, row.id) }
@@ -342,10 +344,7 @@ component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 
         .clip().id(row.id).onTap {
         if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
         else {
-            if row.kind == "file" {
-                if row.status == "remote" { media.fetch(session, row.id) }
-                if row.status == "fetching" || row.status == "paused" { media.cancel(session, row.id, unsent(row) && row.status == "fetching") }
-            }
+            if row.kind == "file" { pressFile(row) }
             if row.kind == "music" { media.playOrPause(row.id) }
             if row.kind == "voice" { pressVoice(row) }
             if leadsToMessage(row) { openSharedLink(row, nil) }
@@ -378,13 +377,7 @@ component MediaRow(row, announceAudio = row.kind != "link" && !data.selecting &&
             }
             .onAccessibilityPress {
                 if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
-                else {
-                    if row.status == "local" { ui.publish(["action": "preview", "id": row.id]) }
-                    if row.status == "remote" { media.fetch(session, row.id) }
-                    if row.status == "fetching" || row.status == "paused" {
-                        media.cancel(session, row.id, unsent(row) && row.status == "fetching")
-                    }
-                }
+                else { pressFile(row) }
             }
     } else {
         MediaRowBody(row: row).accessibility(announceAudio ? row.title : "", value: announceAudio ? row.subtitle : nil)

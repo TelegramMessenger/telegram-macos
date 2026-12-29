@@ -229,13 +229,13 @@ public final class NewsHomeFeeds {
     }
 
     func join(_ key: Int, forNews: Bool, call: LoomCall) {
-        guard let peer = (rows(forKey: key)?.row(forKey: key) as? NewsPostRowItem)?.post.peer else { return call.fail("cancelled") }
-        let title = Value.string(peer.displayTitle), peers = context.engine.peers
-        let request = peers.joinChannel(peerId: peer.id, hash: nil, forNews: forNews) |> take(1)
+        guard let post = (rows(forKey: key)?.row(forKey: key) as? NewsPostRowItem)?.post else { return call.fail("cancelled") }
+        let title = Value.string(post.channelTitle), peerId = post.peer.id, peers = context.engine.peers
+        let request = peers.joinChannel(peerId: peerId, hash: nil, forNews: forNews) |> take(1)
             |> mapToSignal { result -> Signal<Value, JoinChannelError> in
                 guard case .joined = result else { return .single(.null) }
                 if forNews { return .single(title) }
-                return peers.updatePeerMuteSetting(peerId: peer.id, threadId: nil, muteInterval: PeerMuteRules.Change.forever.muteInterval)
+                return peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: PeerMuteRules.Change.forever.muteInterval)
                     |> castError(JoinChannelError.self) |> map { _ in title } |> then(.single(title)) |> take(1)
             }
         call.waiveTimeout()

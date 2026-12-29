@@ -14,3 +14,10 @@ test "a failed download gives Apply back with the error" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a pack made by users says in percent how much of it is translated" {
+    scenario("unofficial")
+    expect(translationProgress(translatedStringCount, totalStringCount) == "64%")
+    set(totalStringCount: 0, translatedStringCount: 0)
+    expect(translationProgress(translatedStringCount, totalStringCount) == "0%")
+}

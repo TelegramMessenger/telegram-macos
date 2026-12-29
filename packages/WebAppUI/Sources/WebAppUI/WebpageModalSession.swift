@@ -11,7 +11,6 @@ import LockdownMode
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -31,7 +30,7 @@ func webAppMediaRequestUrl(_ url: String) -> String {
 
 func webAppMediaData(url: String) -> Signal<Data?, NoError> {
     fetchHttpResource(url: webAppMediaRequestUrl(url), preserveExactUrl: true)
-    |> mapToSignal { value -> Signal<Data?, MediaResourceDataFetchError> in
+    |> mapToSignal { value -> Signal<Data?, EngineMediaResourceDataFetchError> in
         if case let .dataPart(_, data, _, complete) = value, complete { return .single(data) }
         return .complete()
     }
@@ -123,7 +122,7 @@ enum WebpageSurface {
         let attach: (LoomScreenHost) -> Void
     }
 
-    static func make(context: any AccountContextProtocol, url: String, title: String, effectiveSize: NSSize? = nil, requestData: WebpageModalRequestData? = nil, thumbFile: TelegramMediaFile? = nil, botPeer: Peer? = nil, fromMenu: Bool? = nil, hasSettings: Bool = false, browser: BrowserLinkManager? = nil, settings: BotAppSettings? = nil, store: @escaping () -> PlatformWebStore) -> Capabilities? {
+    static func make(context: any AccountContextProtocol, url: String, title: String, effectiveSize: NSSize? = nil, requestData: WebpageModalRequestData? = nil, thumbFile: TelegramMediaFile? = nil, botPeer: EnginePeer? = nil, fromMenu: Bool? = nil, hasSettings: Bool = false, browser: BrowserLinkManager? = nil, settings: BotAppSettings? = nil, store: @escaping () -> PlatformWebStore) -> Capabilities? {
         weak var target: WebpageModalSession?
         guard let webViews = Platform.current.webViews, let services = BrowserHooks.webPage?(context, { update in
             target?.connect(update: update)
@@ -156,7 +155,7 @@ enum WebpageSurface {
         canInviteToBot: Bool,
         backCaption: Value,
         backingScale: CGFloat,
-        badgePeer: Peer?
+        badgePeer: EnginePeer?
     ) -> Value {
         let hex: (String?) -> Value = { $0.map(Value.string) ?? .null }
         let size: (CGSize?) -> Value = { $0.map { .list([.double(Double($0.width)), .double(Double($0.height))]) } ?? .null }
@@ -184,8 +183,8 @@ enum WebpageSurface {
             "backCaption": backCaption,
             "backingScale": .double(Double(backingScale)),
             "badgePeerId": .string(badgePeer.map { String($0.id.toInt64()) } ?? ""),
-            "verificationSize": size(badgePeer.flatMap { PremiumStatusControl.controlSize($0, false, left: true) }),
-            "statusSize": size(badgePeer.flatMap { PremiumStatusControl.controlSize($0, false, left: false) }),
+            "verificationSize": size(badgePeer.flatMap { PremiumStatusControl.controlSize($0._asPeer(), false, left: true) }),
+            "statusSize": size(badgePeer.flatMap { PremiumStatusControl.controlSize($0._asPeer(), false, left: false) }),
             "inProgress": .bool(inProgress),
             "hasPlaceholder": .bool(hasPlaceholder),
             "preloadSticker": .string(preloadSticker),
@@ -236,7 +235,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private let thumbFile: TelegramMediaFile?
     private var browser: BrowserLinkManager?
     private let _fromMenu: Bool?
-    private var botPeer: Peer?
+    private var botPeer: EnginePeer?
     private let settings: BotAppSettings?
 
     private var keepAliveDisposable: Disposable?
@@ -280,7 +279,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    var bot: Peer? { requestData?.bot ?? botPeer }
+    var bot: EnginePeer? { requestData?.bot ?? botPeer }
     var fromMenu: Bool { _fromMenu ?? false }
 
     private var isWhiteListedBot: Bool {
@@ -289,7 +288,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     private var hasRecentUserTouch: Bool { userGesture.isRecent(now: ProcessInfo.processInfo.systemUptime) }
 
-    private func makeCanPresent(botId: PeerId, window: PageWindow) -> () -> Bool {
+    private func makeCanPresent(botId: EnginePeer.Id, window: PageWindow) -> () -> Bool {
         { [weak self, weak window] in
             guard let self, let window else { return false }
             return self.acceptsLocationRequests && self.bot?.id == botId && self.window === window
@@ -303,7 +302,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private let webViews: PlatformWebViews
     private let store: () -> PlatformWebStore
 
-    init(services: BrowserPageData, webViews: PlatformWebViews, store: @escaping () -> PlatformWebStore, context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData?, thumbFile: TelegramMediaFile?, botPeer: Peer?, fromMenu: Bool?, hasSettings: Bool, browser: BrowserLinkManager?, settings: BotAppSettings?) {
+    init(services: BrowserPageData, webViews: PlatformWebViews, store: @escaping () -> PlatformWebStore, context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData?, thumbFile: TelegramMediaFile?, botPeer: EnginePeer?, fromMenu: Bool?, hasSettings: Bool, browser: BrowserLinkManager?, settings: BotAppSettings?) {
         self.services = services; self.webViews = webViews; self.store = store
         self.url = url; self.requestData = requestData; self._fromMenu = fromMenu; self.browser = browser
         self.context = context; self.title = title
@@ -560,7 +559,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             estimatedProgress: estimatedProgress,
             canShowMenuActions: !MiniAppBridgeRules.isVerifyAgeBot(botUsername: bot?.addressName, configuredUsername: verifyAgeBot),
             isFullscreen: window?.isFullScreen == true,
-            canInviteToBot: (bot as? TelegramUser).map { canInviteUsersToBot($0) } ?? false,
+            canInviteToBot: canInviteUsersToBot(bot?._asPeer()),
             backCaption: state.isBackButton ? backCaption.measure(L.navigation.back) : .null,
             backingScale: window?.backingScaleFactor ?? System.backingScale,
             badgePeer: browser == nil ? bot : nil
@@ -808,7 +807,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                         self.notice("unknownError")
                         return
                     }
-                    let tempFile = TempBox.shared.tempFile(fileName: isImage ? "image.png" : "image.mp4")
+                    let tempFile = EngineTempBox.shared.tempFile(fileName: isImage ? "image.png" : "image.mp4")
                     if (try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic)) != nil,
                        let botPeer = self.bot, let window = self.window {
                         AppActions.perform(.browserUploadStory, context, (tempFile.path, botPeer, share.text, window))
@@ -922,7 +921,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         sendEvent(MiniAppEventReply.storageFailed(kind: kind, requestId: requestId, error: error))
     }
 
-    private func saveStorageValue(_ kind: MiniAppStorageKind, botId: PeerId, requestId: String, key: String, value: String?) {
+    private func saveStorageValue(_ kind: MiniAppStorageKind, botId: EnginePeer.Id, requestId: String, key: String, value: String?) {
         let signal: Signal<Never, MiniAppStorageFailure> = switch kind {
         case .device:
             services.write(botId, key, value) |> mapError { if case .quotaExceeded = $0 { return .quota }; return .unknown }
@@ -936,7 +935,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         })
     }
 
-    private func getStorageValue(_ kind: MiniAppStorageKind, botId: PeerId, requestId: String, key: String) {
+    private func getStorageValue(_ kind: MiniAppStorageKind, botId: EnginePeer.Id, requestId: String, key: String) {
         let next: (String?) -> Void = { [weak self] value in
             self?.sendEvent(MiniAppEventReply.storageKeyReceived(kind: kind, requestId: requestId, value: value))
         }
@@ -954,7 +953,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    private func restoreStorageValue(botId: PeerId, requestId: String, key: String) {
+    private func restoreStorageValue(botId: EnginePeer.Id, requestId: String, key: String) {
         _ = (WebAppSecureStorage.checkRestoreAvailability(account: .init(context), botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] storedKeys in
             guard let self else { return }
             if storedKeys.isEmpty {
@@ -967,7 +966,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         })
     }
 
-    private func clearStorage(_ kind: MiniAppStorageKind, botId: PeerId, requestId: String) {
+    private func clearStorage(_ kind: MiniAppStorageKind, botId: EnginePeer.Id, requestId: String) {
         let completed: () -> Void = { [weak self] in self?.sendEvent(MiniAppEventReply.storageCleared(kind: kind, requestId: requestId)) }
         switch kind {
         case .device:
@@ -1009,7 +1008,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         LoomScreens.present("webapp.transferdata", context: context, state: ["model": .record([
             "bot": WebAppLoomPeer.model(bot), "botId": .string(String(bot.id.toInt64())),
             "accounts": .list(storedKeys.map { .record(["name": .string($0.accountName), "timestamp": .int(Int($0.timestamp))]) })
-        ])], native: ["avatarPeers": [bot]], window: window, onResult: { value in
+        ])], native: ["avatarPeers": [bot._asPeer()]], window: window, onResult: { value in
             if let index = value.asInt, storedKeys.indices.contains(index) { result(storedKeys[index].uuid) }
         })
     }
@@ -1072,7 +1071,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         })
     }
 
-    private func downloadFile(url: String, fileName: String, fileSize: String, kind: MiniAppDownloadKind, bot: Peer, window: PageWindow) {
+    private func downloadFile(url: String, fileName: String, fileSize: String, kind: MiniAppDownloadKind, bot: EnginePeer, window: PageWindow) {
         let title: String
         switch kind {
         case .photo: title = L.webapp.documentDownloadPhotoTitle
@@ -1098,11 +1097,11 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                     self.notice("unknownError")
                     return
                 }
-                let tempFile = TempBox.shared.tempFile(fileName: fileName)
+                let tempFile = EngineTempBox.shared.tempFile(fileName: fileName)
                 let fileURL = URL(fileURLWithPath: tempFile.path)
                 let rule = LockdownMode.effectiveRule(for: .riskyFiles)
                 if rule == .never || LockdownMode.effectiveRule(for: .miniApps, scope: .extended) == .never {
-                    TempBox.shared.dispose(tempFile)
+                    EngineTempBox.shared.dispose(tempFile)
                     cancelDownload()
                     self.notice("blockedDownloads")
                     return
@@ -1114,7 +1113,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                         self.downloadedFile = fileURL
                         self.notice("downloaded")
                     } catch {
-                        TempBox.shared.dispose(tempFile)
+                        EngineTempBox.shared.dispose(tempFile)
                         self.notice("unknownError")
                     }
                     return
@@ -1190,7 +1189,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         window != nil && WebAppBridgeSecurity.permitsResponse(event: "biometry_auth_requested", sameOrigin: true, trustedOrigins: trustedOrigins, currentOrigin: currentOrigin)
     }
 
-    private func authenticateBiometricToken(bot: Peer, operation: UInt64, importLegacy: Bool = false) {
+    private func authenticateBiometricToken(bot: EnginePeer, operation: UInt64, importLegacy: Bool = false) {
         let store = biometryTokenStore, accountId = context.peerId.toInt64(), botId = bot.id.toInt64(), biometryOperation = self.biometryOperation
         let reason = L.webpage.modalControllerAccessMiniAppToken(bot.displayTitle)
         DispatchQueue.global().async { [weak self] in
@@ -1320,7 +1319,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     }
 
     func inviteToBot() {
-        guard let bot = bot as? TelegramUser, canInviteUsersToBot(bot), let window else { return }
+        guard case let .user(bot)? = bot, canInviteUsersToBot(bot), let window else { return }
         LoomPeerPicker.presentBotInvite(context: context, window: window, bot: bot)
     }
 

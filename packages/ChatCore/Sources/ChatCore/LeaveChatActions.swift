@@ -57,7 +57,7 @@ private func leaveGroupAsOwner<Context: AccountContextProtocol>(context: Context
                 if case .creator = participant.participant { return false }
                 return participant.peer.id != context.peerId
             }
-            return showOwnerLeaveGroupModal(context: context, peer: channel, myPeer: myPeer, futureCreator: futureCreator._asPeer(), hasOtherAdmins: hasOtherAdmins)
+            return showOwnerLeaveGroupModal(context: context, peer: channel, myPeer: EnginePeer(myPeer), futureCreator: futureCreator, hasOtherAdmins: hasOtherAdmins)
         }
 }
 
@@ -118,8 +118,8 @@ private func pendingChatRemovalText(peer: Peer, peerId: PeerId, deleteGloballyIf
     ])
 }
 
-private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: Context, peer: TelegramChannel, myPeer: Peer, futureCreator: Peer, hasOtherAdmins: Bool) -> Signal<Bool, NoError> {
-    let spec = leaveSpec("ownerLeave", ["title": .string(peer.title), "heir": .string(futureCreator.displayTitle), "hasOtherAdmins": .bool(hasOtherAdmins)])
+private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: Context, peer: TelegramChannel, myPeer: EnginePeer, futureCreator: EnginePeer, hasOtherAdmins: Bool) -> Signal<Bool, NoError> {
+    let spec = leaveSpec("ownerLeave", ["title": .string(peer.title), "heir": .string(futureCreator._asPeer().displayTitle), "hasOtherAdmins": .bool(hasOtherAdmins)])
     let selectTitle = spec?["option"]?.asString ?? ""
 
     let transfer = ModalAlertData.Header.OwnershipTransferPeers(context: context, from: myPeer, to: futureCreator)

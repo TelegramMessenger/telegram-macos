@@ -68,7 +68,7 @@ extension AccountMediaTests {
         let message = try XCTUnwrap(found), file = try XCTUnwrap(message.media.first as? TelegramMediaFile)
         let voice = file.withUpdatedAttributes([.Audio(isVoice: true, duration: 11, title: nil, performer: nil, waveform: nil)])
         var transcript: LocalVoiceTranscript?, hasEnded = false
-        let work = (locallyTranscribeVoiceMessage(account: Self.account, message: message, file: voice, localOnly: false) |> deliverOnMainQueue).start(next: { update in
+        let work = (locallyTranscribeVoiceMessage(account: Self.account, message: EngineMessage(message), file: voice, localOnly: false) |> deliverOnMainQueue).start(next: { update in
             if case let .complete(value) = update { transcript = value }
         }, completed: { hasEnded = true })
         defer { work.dispose() }

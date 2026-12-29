@@ -1,5 +1,7 @@
 import ChatModeTypes
 import InputDataUI
+import SwiftSignalKit
+import TelegramCore
 
 extension ChatController {
     func installForwardingActions() {
@@ -28,8 +30,8 @@ extension ChatController {
                 }
                 return
             }
-            let messages = messages.map(messageForForwarding)
-            ChatUIHooks.showForwardPicker(context, messages, strongSelf.chatInteraction.getMessages, analyticsContext: analyticsContext, entry: entry, journey: journey)
+            let messages = messages.map { EngineMessage(messageForForwarding($0)) }
+            ChatUIHooks.showForwardPicker(context, messages, { strongSelf.chatInteraction.getMessages($0, $1) |> map { $0.map(EngineMessage.init) } }, analyticsContext: analyticsContext, entry: entry, journey: journey)
         }
     }
 }

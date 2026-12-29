@@ -3,7 +3,7 @@ import InstantPageRendering
 import PlatformServices
 import SwiftSignalKit
 import ChatHistoryModel
-import Postbox
+import TelegramCore
 import TelegramContext
 import TelegramUtils
 import InputDataUI
@@ -67,7 +67,7 @@ extension ChatController {
         chatInteraction.openPhoneNumberContextMenu = { [weak self] phoneNumber in
             guard let view = context.window.host(at: context.window.pointerLocation), let event = Platform.current.input.currentEvent else { return }
             let (avatars, options) = Self.menuAvatars(context) { [weak self] in self?.cancel(.phoneNumber) }
-            let show: (Peer?, Bool) -> Void = { [weak self, weak view] found, loading in
+            let show: (EnginePeer?, Bool) -> Void = { [weak self, weak view] found, loading in
                 guard let view else { return }
                 let data: [String: Value] = ["peer": Self.menuPeer(found, avatars), "loading": .bool(loading)]
                 LoomMenuHost.show("chat.phone.menu", bundle: .module, data: data, event: event, for: view, account: context, options: options) { [weak self] id in
@@ -80,7 +80,7 @@ extension ChatController {
                 }
             }
             show(nil, true)
-            self?.run(.phoneNumber, (context.engine.peers.resolvePeerByPhone(phone: phoneNumber) |> deliverOnMainQueue).start(next: { show($0?._asPeer(), false) }))
+            self?.run(.phoneNumber, (context.engine.peers.resolvePeerByPhone(phone: phoneNumber) |> deliverOnMainQueue).start(next: { show($0, false) }))
         }
 
         chatInteraction.openTonAddressContextMenu = { [weak self] address in
@@ -89,7 +89,7 @@ extension ChatController {
             |> take(1)
             |> deliverOnMainQueue).start(next: { [weak self, weak view] resolved in
                 guard let view, let resolved else { return }
-                let owner = resolved.owner?._asPeer()
+                let owner = resolved.owner
                 let (avatars, options) = Self.menuAvatars(context)
                 let data: [String: Value] = [
                     "walletAvailable": .bool(resolved.send != nil && context.appConfiguration.isWalletAvailable),
@@ -126,8 +126,8 @@ extension ChatController {
         return (avatars, options)
     }
 
-    private static func menuPeer(_ peer: Peer?, _ avatars: any LoomPeerAvatarSource) -> Value {
-        guard let peer else { return .null }
+    private static func menuPeer(_ peer: EnginePeer?, _ avatars: any LoomPeerAvatarSource) -> Value {
+        guard let peer = peer?._asPeer() else { return .null }
         avatars.update([peer])
         return .record(["title": .string(peer.displayTitle), "image": .string(LoomPeerAvatars.name(peer.id))])
     }

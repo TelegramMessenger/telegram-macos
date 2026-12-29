@@ -87,6 +87,16 @@ test "audio browse and search distinguish empty lists from pending results" {
     expect(element("empty").exists && !element("select_from_files").exists)
 }
 
+test "no music and a search without a match say so in words" {
+    set(query: "", browse: ["saved": [], "shared": [], "savedLoading": false])
+    expect(element("empty_label").text == l10n("AudioPicker.Empty"))
+    set(query: "Sample", results: ["query": "Old", "tracks": []])
+    expect(!element("empty_label").exists)
+    set(results: ["query": "Sample", "tracks": []])
+    expect(element("empty_label").visible && element("empty_label").text != "")
+    expect(!headed || contains(element("empty_label").text, "Sample"))
+}
+
 test "only saved music and matching chats collapse after ten tracks" {
     expect(!collapsedMusic("saved", 10) && collapsedMusic("saved", 11))
     expect(!collapsedMusic("shared", 11) && !collapsedMusic("global", 11))

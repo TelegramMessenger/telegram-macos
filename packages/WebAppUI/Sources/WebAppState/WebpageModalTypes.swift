@@ -1,5 +1,4 @@
 import Foundation; import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -60,12 +59,12 @@ public struct WebpageModalState: Equatable {
 }
 
 public struct WebpageModalBotData {
-    public let bot: Peer
+    public let bot: EnginePeer
     public let buttonText: String
     public let keepAliveSignal: Signal<Never, KeepWebViewError>?
     public let sameOrigin: Bool
 
-    public init(bot: Peer, buttonText: String, keepAliveSignal: Signal<Never, KeepWebViewError>?, sameOrigin: Bool) {
+    public init(bot: EnginePeer, buttonText: String, keepAliveSignal: Signal<Never, KeepWebViewError>?, sameOrigin: Bool) {
         self.bot = bot; self.buttonText = buttonText
         self.keepAliveSignal = keepAliveSignal; self.sameOrigin = sameOrigin
     }
@@ -82,7 +81,7 @@ package enum WebpageModalRequestData {
     }
 
     package var url: String { parts.url }
-    package var bot: Peer { parts.botdata.bot }
+    package var bot: EnginePeer { parts.botdata.bot }
     package var buttonText: String { parts.botdata.buttonText }
     package var sameOrigin: Bool { parts.botdata.sameOrigin }
 }

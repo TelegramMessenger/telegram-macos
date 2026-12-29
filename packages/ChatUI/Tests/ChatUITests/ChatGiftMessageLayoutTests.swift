@@ -2,7 +2,6 @@ import XCTest
 import Foundation
 import ChatHistoryModel
 import ChatModeTypes
-import Postbox
 import TelegramCore
 import LoomCore; import PlatformServices; import LoomSignalBridge; import Colors
 import LoomUI
@@ -11,7 +10,7 @@ import LocalAnimations
 @testable import ChatUI
 
 final class ChatGiftMessageLayoutTests: ChatUITestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
     private func spans(_ text: String) -> ChatTextSpans {
         ChatTextSpans(text, color: theme.colors.text, font: .normal(.text))

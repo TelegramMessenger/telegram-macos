@@ -17,7 +17,9 @@ list(APPEND platform_sources
 )
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(SYSTEM REQUIRED alsa libpulse libpipewire-0.3 gio-unix-2.0 gbm libdrm egl gl x11 xcomposite xdamage xext xfixes xrandr xtst)
+pkg_check_modules(LINKED REQUIRED gio-unix-2.0 gbm libdrm)
+pkg_check_modules(SYSTEM REQUIRED alsa libpulse libpipewire-0.3 egl gl x11 xcomposite xdamage xext xfixes xrandr xtst)
+list(APPEND SYSTEM_INCLUDE_DIRS ${LINKED_INCLUDE_DIRS})
 
 set(platform_definitions
     WEBRTC_POSIX
@@ -34,7 +36,11 @@ file(GLOB audio_device_sources ${webrtc_loc}/modules/audio_device/linux/*.cc)
 set_source_files_properties(${webrtc_loc}/modules/audio_device/audio_device_impl.cc ${audio_device_sources} PROPERTIES COMPILE_OPTIONS -UWEBRTC_USE_X11)
 set(platform_options -w -fno-strict-aliasing -fvisibility=hidden -fvisibility-inlines-hidden)
 set(contract_option -ffp-contract=fast)
-set(platform_libraries gio-2.0 gobject-2.0 glib-2.0 gbm drm z)
+list(TRANSFORM LINKED_LIBRARY_DIRS PREPEND "-L" OUTPUT_VARIABLE platform_link_options)
+list(PREPEND platform_link_options "-L${CALLS_OUTPUT}/lib")
+add_library(calls_link_paths INTERFACE)
+target_link_options(calls_link_paths INTERFACE ${platform_link_options})
+set(platform_libraries calls_link_paths gio-2.0 gobject-2.0 glib-2.0 gbm drm z)
 set(engine_link_options -Wl,-Bsymbolic -Wl,-z,defs -Wl,-s -Wl,--gc-sections -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
 set(parts_options -fvisibility=hidden)
 set(parts_libraries z m)

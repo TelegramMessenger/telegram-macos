@@ -283,3 +283,12 @@ test "Return waits while the pack is being deleted" {
     key("return")
     expect(state("editing"))
 }
+
+test "a refused rename keeps the pack title and shows an error" {
+    scenario("own")
+    handle("renamedPack", args: [nil])
+    expect(packTitle(packs[0]) == "Loom Builders" && state("header") == "Loom Builders")
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+    handle("renamedPack", args: ["New Name"])
+    expect(packTitle(packs[0]) == "New Name" && state("header") == "New Name")
+}

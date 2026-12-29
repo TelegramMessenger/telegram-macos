@@ -2,7 +2,6 @@ import InputDataUI
 import InputView
 import LoomNavigation
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 import XCTest
@@ -13,7 +12,7 @@ extension ChatHistoryMediaModeTests {
     func testRightToLeftKeepsTheMessageFieldBetweenItsButtons() throws {
         let initial = LoomNavigationStage.rightToLeft
         defer { LoomNavigationStage.rightToLeft = initial }
-        let friend = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), firstName: "Anna")
+        let friend = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), firstName: "Anna")
         var placed: [[CGRect]] = []
         for rightToLeft in [false, true] {
             LoomNavigationStage.rightToLeft = rightToLeft
@@ -41,7 +40,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testTheEmojiButtonClosesAPanelThatAPressHasUsed() throws {
-        let friend = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), firstName: "Anna")
+        let friend = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), firstName: "Anna")
         let chat = try makeChat(), panel = LoomScreenHost(frame: NSRect(x: 0, y: 0, width: 350, height: 300))
         panel.readyOnce()
         chat.context.bindings = AccountContextBindings(rootNavigation: { [unowned navigation = chat.navigation] in navigation }, entertainment: { panel })

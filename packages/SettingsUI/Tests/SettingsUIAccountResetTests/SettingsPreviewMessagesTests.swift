@@ -17,7 +17,7 @@ final class SettingsPreviewMessagesTests: XCTestCase {
             ["author": 1, "text": "two", "time": 66000, "incoming": true, "replyTo": 0],
             ["author": 0, "text": "three", "time": 66120],
         ]]
-        XCTAssertEqual(settingsPreviewMessages(sample).map { facts(EngineMessage($0)) }, [
+        XCTAssertEqual(settingsPreviewMessages(sample).map(facts), [
             ["0", "1", "1", "1", "65880", "one", "out", ""],
             ["1", "1", "0", "2", "66000", "two", "in", "0 1 one"],
             ["2", "1", "1", "1", "66120", "three", "out", ""],
@@ -30,7 +30,7 @@ final class SettingsPreviewMessagesTests: XCTestCase {
             ["author": 0, "text": "second", "time": 66120],
             ["author": 0, "text": "zero", "time": 66120, "hidden": true],
         ]]
-        XCTAssertEqual(settingsPreviewMessages(sample).map { facts(EngineMessage($0)) }, [
+        XCTAssertEqual(settingsPreviewMessages(sample).map(facts), [
             ["0", "1", "0", "2", "66000", "first", "in", "2 1 zero"],
             ["1", "1", "1", "1", "66120", "second", "out", ""],
         ])

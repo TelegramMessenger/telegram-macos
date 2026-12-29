@@ -55,7 +55,7 @@ extension ShareHost {
     }
 
     private func aiRow(_ target: ShareAITarget) -> Value {
-        let info = display(target.peer)
+        let info = display(target.peer._asPeer())
         return Self.makeRow(id: "ai:\(target.id)", kind: "ai", aiId: Int(target.id), avatar: target.peer.id.avatarName, title: info.title, tokenTitle: info.tokenTitle, status: target.status, photoBadge: target.badge ? "card" : "", selectable: false, separator: true)
     }
 
@@ -249,7 +249,7 @@ extension ShareHost {
             return (aiTargets |> deliverOnMainQueue).start(next: { [weak self] targets in
                 guard let self else { return }
                 let sorted = ShareAITargets.matching(targets, query: "")
-                self.avatars.update(sorted.map(\.peer))
+                self.avatars.update(sorted.map { $0.peer._asPeer() })
                 update(self.itemsPayload(rows: sorted.map(self.aiRow)))
             }).dispose
         }
@@ -308,7 +308,7 @@ extension ShareHost {
             }
             if isAIFolder {
                 let matchingAI = ShareAITargets.matching(aiTargets, query: query)
-                allPeers.append(contentsOf: matchingAI.map(\.peer))
+                allPeers.append(contentsOf: matchingAI.map { $0.peer._asPeer() })
                 prefixRows.append(contentsOf: matchingAI.map(session.aiRow))
             }
             let candidates = peers.compactMap { r -> (Peer, Peer, RenderedPeer, Peer?, Int32?)? in

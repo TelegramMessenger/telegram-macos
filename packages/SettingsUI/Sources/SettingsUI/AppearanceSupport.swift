@@ -179,7 +179,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
         guard original == nil else { return }
         screen.onPublish = { [weak self] value in
             guard let self, case let .list(fields) = value, fields.count == 2, case let .bool(bubbled) = fields[0] else { return }
-            preview?.update(messages: settingsPreviewMessages(fields[1]).map(EngineMessage.init), bubbled: bubbled, presentation: (prepared ?? fallback).withUpdatedChatMode(bubbled))
+            preview?.update(messages: settingsPreviewMessages(fields[1]), bubbled: bubbled, presentation: (prepared ?? fallback).withUpdatedChatMode(bubbled))
         }
     }
 
@@ -268,7 +268,7 @@ extension AppearanceThemeDraft {
         func rows(_ element: any LoomMediaSlot) -> (any ChatPagePreview)? {
             guard element.image.hasPrefix("editThemePreview:"), let prepared, let preview else { return nil }
             if shown != revision {
-                preview.update(messages: settingsPreviewMessages(element.embedState).map(EngineMessage.init), bubbled: prepared.bubbled, presentation: prepared)
+                preview.update(messages: settingsPreviewMessages(element.embedState), bubbled: prepared.bubbled, presentation: prepared)
                 shown = revision
             }
             return preview
@@ -414,7 +414,7 @@ final class AppearancePreviewRows {
 
     private func refresh() {
         guard let presentation else { return }
-        preview?.update(messages: settingsPreviewMessages(sample, me: sampleAuthor ? nil : context.myPeer.map { ($0, $0.displayTitle) }).map(EngineMessage.init), bubbled: presentation.bubbled, presentation: presentation)
+        preview?.update(messages: settingsPreviewMessages(sample, me: sampleAuthor ? nil : context.myPeer.map { (EnginePeer($0), $0.displayTitle) }), bubbled: presentation.bubbled, presentation: presentation)
     }
 
     var media: LoomNativeControlFactory {

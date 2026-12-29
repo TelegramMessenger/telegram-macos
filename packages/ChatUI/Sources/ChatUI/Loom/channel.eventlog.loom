@@ -200,7 +200,7 @@ on open(id) {
         }
         loadingFilters = false
     } else if id == "info" {
-        await ui.ask(["title": l10n("Channel.EventLog.Alert.Header"), "text": l10n("Channel.EventLog.Alert.Info"), "single": true])
+        await ui.ask(["title": l10n("Channel.EventLog.Alert.Header"), "text": l10n(chat.group ? "Channel.EventLog.Alert.Info" : "Channel.EventLog.Alert.Info.Channel"), "single": true])
     }
 }
 on filtersApplied(value) {
