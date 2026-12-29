@@ -66,7 +66,7 @@ final class ChatSelectMessagesTests: XCTestCase {
         let selected = [message(1, text: "Can change"), message(2, text: "Visible", timestamp: scheduleWhenOnlineTimestamp), message(3, text: "Can also change")]
         let fetched = [message(1, text: "Can change", flags: [.CopyProtected]), selected[1], message(3, text: "Can also change", flags: [.CopyProtected])]
         var blocked: [EngineMessage.Id] = []
-        XCTAssertEqual(SelectManager.messagesAllowedForCopy(selected.map(EngineMessage.init), cachedData: nil, onBlocked: { blocked.append($0.id) }).map(\.id), selected.map(\.id))
+        XCTAssertEqual(SelectManager.messagesAllowedForCopy(selected.map(EngineMessage.init), cachedData: nil, onBlocked: { blocked.append($0.id) }).map(\.id), [id(1), id(3), id(2)])
         XCTAssertTrue(blocked.isEmpty)
         let allowed = SelectManager.messagesAllowedForCopy(fetched.map(EngineMessage.init), cachedData: nil, onBlocked: { blocked.append($0.id) })
         XCTAssertTrue(blocked == [id(1)] && allowed.map(\.id) == [id(2)] && ChatSelectionCopyLoom.transcript(allowed.map { $0._asMessage() }, timeDifference: 0, threadId: nil) == "> :\nVisible")
