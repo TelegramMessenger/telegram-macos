@@ -16,3 +16,10 @@ test "scheduling in Saved Messages is setting a reminder" {
     expect(startsWith(state("sendTitle"), "Remind "))
     expect(!element("online").exists)
 }
+
+test "a long date gets the room it needs" {
+    set(day: ["start": 0, "title": "31 dic 2026"])
+    expect(element("day").frame.width == 120)
+    set(day: ["start": 0, "title": "28 de febrer del 2026"])
+    expect(element("day").frame.width > 120)
+}
