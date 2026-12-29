@@ -1324,14 +1324,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 if let native = result.native { self?.present(native, for: call) }
                 return result.value
             })
-        case .cachePeers(let inputIds):
-            let ids = (inputIds).compactMap(peerId)
-            let cached = (hooks.hostObject("peers.picker.cache", call) as? Atomic<[PeerId: Peer]>)?.with { $0 } ?? [:]
-            let peers = ids.compactMap { cached[$0] }.filter {
-                $0 is TelegramUser || $0 is TelegramGroup || $0 is TelegramChannel || $0 is TelegramSecretChat || $0 is TelegramCommunity
-            }
-            guard !peers.isEmpty else { return call.reply(.null) }
-            complete(call, engine.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: peers, update: { _, updated in updated }) })
         case .revokePublicName(let inputPeerId):
             guard let id = peerId(inputPeerId) else { return call.fail("failed") }
             let eligible = combineLatest(engine.peers.adminedPublicChannels(), hooks.visibility) |> take(1)
