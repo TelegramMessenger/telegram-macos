@@ -196,6 +196,7 @@ FillScreen(bottom: 0) {
         Spacer().frame(height: 10)
         if mode == "new" {
             HStack(spacing: 0) { CurrencySelector(selected: isTon() ? 1 : 0) }.justify(.center).frame(height: 30).fillWidth().pixelCenter()
+            Spacer().frame(height: 10)
             SectionGap()
         }
         Header(text: l10n(isTon() ? "Edit.PostSuggestion.Price.Ton.Label" : "Edit.PostSuggestion.Price.Label"))

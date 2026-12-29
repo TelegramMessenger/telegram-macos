@@ -135,6 +135,15 @@ class PeerMediaScope {
         return { [weak view] in view?.onFrameSizeChange = previousSizeChange }
     }
 
+    static func selected(_ selection: Set<EngineMessage.Id>, indexed: [String: EngineRawMessage]) -> [String: Bool] {
+        var ids: [String: Bool] = [:]
+        for id in selection {
+            let key = LoomMediaImages.key(id)
+            if indexed[key] != nil { ids[key] = true }
+        }
+        return ids
+    }
+
     func searchMessages(_ query: String, photos: Bool) -> Signal<[EngineRawMessage]?, NoError> {
         let target = SearchMessagesLocation.peer(peerId: peerId, fromId: nil, tags: tags, reactions: photos ? [] : nil, threadId: threadInfo?.message.threadId, minDate: nil, maxDate: nil)
         return peerMediaSearchMessages(loadMore: searchLoadMore.signal()) { [context] cursor in

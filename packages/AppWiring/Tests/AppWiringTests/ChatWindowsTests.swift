@@ -1,6 +1,5 @@
 import AccountTestSupport
 @testable import AppWiring
-import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 @testable import ChatUI
@@ -13,7 +12,6 @@ import LoomTelegram
 import LoomUI
 import PlatformServices
 import Postbox
-import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
 import TelegramUtils
@@ -67,8 +65,6 @@ final class ChatWindowsTests: WiringTestCase {
     private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
 
     private func installDialogs(_ started: @escaping (DesktopFilePanel<[URL]>) -> Void) {
-        let previous = Platform.current
-        addTeardownBlock { Platform.install(previous) }
         Platform.install(Platform.headless(filePanels: DesktopFilePanels(startOpen: { _, _, panel in started(panel) })))
     }
 
@@ -147,6 +143,9 @@ final class ChatWindowsTests: WiringTestCase {
             removals.schedule(peerId: friend, text: "") { .complete() }
             PendingChatRemovals.commitAll()
             XCTAssertFalse(own.isVisible)
+            #if os(Windows)
+            XCTAssertFalse(LoomModals.has(in: own), "A removed chat does not keep its sheet attached")
+            #endif
         }
     }
 

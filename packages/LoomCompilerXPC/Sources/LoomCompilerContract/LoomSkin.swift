@@ -327,7 +327,7 @@ public struct LoomSkinPackage: Codable {
         "headerIconOpacity": 0...100, "headerTitleX": 0...40, "headerTitleTop": 0...40, "headerStatusTop": 0...40, "headerMenuOverlap": 0...10, "peerSidebarWidth": 292...392, "pinnedContentInset": 8...40,
         "storiesCollapsedSize": 16...40, "storiesCollapsedShift": 8...24, "storiesCollapsedMax": 1...5, "storiesBelowSearch": 0...1,
         "chatRowAvatar": 28...64, "chatRowTextLeading": 40...100, "chatRowTitleTop": 0...30, "chatRowTextTop": 16...50, "drawerWidth": 200...360,
-        "chatRowSenderAvatar": 0...1, "chatRowPostAuthor": 0...1, "chatRowMarkGap": 0...12, "chatRowMentionShift": 0...12, "chatRowTypingLift": 0...6, "searchMessageHeight": 40...90,
+        "chatRowSenderAvatar": 0...1, "chatRowPostAuthor": 0...1, "chatRowMarkGap": 0...12, "chatRowMentionShift": 0...12, "chatRowTopicPitch": 16...30, "chatRowTopicIconSpaces": 1...4, "chatRowTopicIconShift": 0...8, "chatRowTypingLift": 0...6, "searchMessageHeight": 40...90,
         "pinnedPanelHeight": 32...64, "callPanelHeight": 32...64, "requestsPanelHeight": 28...64, "translatePanelHeight": 28...64,
         "callBarHeight": 32...48, "callBarInset": 0...16,
         "composerEdge": 0...24, "composerGap": 0...20, "composerTextInset": 0...24, "composerSendAsGap": 0...16, "composerRule": 0...2, "composerIconOpacity": 0...100,

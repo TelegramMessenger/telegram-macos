@@ -166,3 +166,31 @@ test "the language list waits only while both catalogs are empty" {
     set(data: [...data, "saved": []])
     expect(listLoadDelay() == 20)
 }
+
+test "editing a language search clears its keyboard choice" {
+    set(packs: ["saved": [], "official": [
+        ["code": "de", "title": "German", "localized": "Deutsch"],
+        ["code": "ka", "title": "Georgian", "localized": "Georgian"]
+    ]])
+    focus("search")
+    type("search", "ge")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "ka")
+
+    set(query: "")
+    expect(mark == nil)
+    type("search", "ge")
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["de"], count: 1)
+
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "ka")
+    set(query: "ger")
+    expect(mark == nil)
+    set(query: "ge")
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["de"], count: 2)
+    expectCall("language.apply", args: ["ka"], count: 0)
+}

@@ -617,6 +617,17 @@ test "all selected lays the tabs out from the measured titles" {
     expectEvent("monoforumSelect", args: [2])
 }
 
+test "a sidebar move submits the pinned topic order" {
+    scenario("topics-all-selected")
+    set(tabs: [...tabs, "peerId": "100", "rows": [
+        tabs.rows[0], [...tabs.rows[1], "thread": 2], [...tabs.rows[2], "thread": 3], tabs.rows[3]
+    ]])
+    move("mfv.two", to: 1)
+    expectEvent("monoforumMove", args: [1, 2])
+    expectCall("chats.setPinnedTopics", args: ["100", [3, 2]], count: 1)
+    expectCall("ui.info", count: 0)
+}
+
 test "unread selected lays the tabs out from the measured titles" {
     scenario("topics-unread-selected")
     expect(abs(element("mfv.icon.all").frame.x * 2 + element("mfv.icon.all").frame.width - 77) <= 1 && abs(element("mfv.title.all").frame.x * 2 + element("mfv.title.all").frame.width - 77) <= 1)

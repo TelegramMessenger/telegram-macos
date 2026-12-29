@@ -281,4 +281,4 @@ FillScreen {
         EmptyState(text: l10n("Login.ConnectionError.Info"), header: l10n("Login.ConnectionError.Header"), loading: !listTimedOut)
             .id(listTimedOut ? "language-list-error" : "language-list-loading")
     }
-}
+}.onChange(of: query) { mark = nil }
