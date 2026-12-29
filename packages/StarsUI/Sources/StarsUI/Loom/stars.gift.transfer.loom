@@ -35,7 +35,7 @@ on appear() {
 state now = 0 from time.now(1000, unlockPending())
 state query = ""
 state mark = nil
-state search = ["query": "", "complete": false, "peers": []] from peers.searchPublic(usernames.searched(query))
+state search = ["query": "", "complete": false, "peers": []] from peers.searchPublic(trim(query) == "" ? "" : usernames.searched(query))
 state confirming = false
 
 func unlockDays() = ceil((destination.unlockAt - (now + timeOffset)) / 86400)
@@ -85,14 +85,17 @@ func recipientSections(contacts, frequent) {
 func foundPeers() = search.query == usernames.searched(query) ? filter(search.peers, p => eligible(p)) : []
 
 on open(id) {
-    let available = query == "" ? (first(recipients.contacts, p => p.id == id) ?? first(recipients.frequent, p => p.id == id)) :
+    let available = trim(query) == "" ? (first(recipients.contacts, p => p.id == id) ?? first(recipients.frequent, p => p.id == id)) :
         first(foundPeers(), p => p.id == id)
     if !confirming && available != nil {
         confirming = true
         ui.publish(id)
     }
 }
-on recipientUnavailable() { confirming = false }
+on recipientUnavailable() {
+    confirming = false
+    ui.info(l10n("UnknownError"))
+}
 on reappear() { confirming = false }
 on transferAccepted() { ui.done() }
 
@@ -148,7 +151,7 @@ FillScreen(bottom: 20) {
                 SearchInput(text: $query).id("search").fillWidth()
             }.padding(h: rowInset, v: 10)
         }
-        if query == "" {
+        if trim(query) == "" {
             if destination != nil {
                 SectionGap().frame(height: 12)
                 Card(trailing: 0) {
@@ -171,4 +174,4 @@ FillScreen(bottom: 20) {
             }
         }
     }
-}
+}.onChange(of: query) { mark = nil }

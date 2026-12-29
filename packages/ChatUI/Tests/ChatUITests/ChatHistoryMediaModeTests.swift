@@ -56,19 +56,24 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
             (.emoji(["🙂"], [], true), [.emoji(["🙂"], [], true)]),
             (.searchMessages(([], nil, { _ in }), [second, first], "query"), [.peer(second), .peer(first)])
         ]
-        for (query, expected) in cases {
-            let received = expectation(description: "rows")
-            let d = (helper.entries(for: query, initialSize: .init(width: 400, height: 100), chatInteraction: interaction) |> deliverOnMainQueue).start(next: {
-                XCTAssertEqual($0, expected); received.fulfill()
-            })
+        func expectFirst<T: Equatable>(_ signal: Signal<T, NoError>, _ expected: T) {
+            let received = expectation(description: "\(expected)")
+            let d = (signal |> take(1) |> deliverOnMainQueue).start(next: { XCTAssertEqual($0, expected); received.fulfill() })
             wait(for: [received], timeout: 3); d.dispose()
         }
+        for (query, expected) in cases {
+            expectFirst(helper.entries(for: query, initialSize: .init(width: 400, height: 100), chatInteraction: interaction), expected)
+        }
 
-        let typed = interaction.presentation.withUpdatedEffectiveInputState(.init(inputText: "#ne", selectionRange: 3 ..< 3, attributes: []))
-        let (_, updates) = try XCTUnwrap(contextQueryResultStateForChatInterfacePresentationState(typed, context: context, currentQuery: .hashtag("n")))
-        let marked = expectation(description: "The list of the old text is marked"), old = ChatPresentationInputQueryResult.hashtags("n", ["news"], nil)
-        let d = (updates |> take(1)).start(next: { XCTAssertEqual($0(old), .previous(old)); marked.fulfill() })
-        wait(for: [marked], timeout: 3); d.dispose()
+        func updates(_ text: String, after current: ChatPresentationInputQuery) throws -> Signal<ChatContextQueryUpdate, NoError> {
+            let typed = interaction.presentation.withUpdatedEffectiveInputState(.init(inputText: text, selectionRange: text.count ..< text.count, attributes: []))
+            return try XCTUnwrap(contextQueryResultStateForChatInterfacePresentationState(typed, context: context, currentQuery: current)).1
+        }
+        let news = ChatPresentationInputQueryResult.hashtags("n", ["news"], nil), clues = ChatPresentationInputQueryResult.emoji(["👍"], [], false)
+        try expectFirst(updates("#ne", after: .hashtag("n")) |> map { $0(news) }, .previous(news))
+        try expectFirst(updates(":s", after: .emoji("", firstWord: false)) |> map { $0(clues) }, .previous(clues))
+        try expectFirst(updates(":3", after: .emoji("", firstWord: false)) |> map { $0(clues) }, nil)
+        try expectFirst(updates("happy", after: .emoji("happ", firstWord: true)) |> map { _ in "reset" } |> timeout(0.2, queue: .mainQueue(), alternate: .single("kept")), "kept")
 
         let entries: [InputContextEntry] = [.hashtag("news"), .inlineRestricted("Restricted"), .webView(botId: context.peerId, text: "Open", url: "https://example.org"), .contextMediaResult(1, nil, .init(entries: [], results: [], sizes: [])), .sticker(.init(entries: [], results: [], sizes: [], maxCount: 3))]
         let rows = InputContextLoomRecordCache().rows(entries, kind: "inline", context: context, appearance: Appearance(language: appCurrentLanguage, presentation: theme), width: 400)

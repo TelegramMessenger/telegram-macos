@@ -39,6 +39,14 @@ test "the search leaves the countries with the typed words and keeps what was ti
     ]])
 }
 
+test "Arrows skip disabled countries at capacity" {
+    set(limit: 1, selected: [["id": "AE"]], query: "")
+    handle("key", args: ["down"])
+    expect(mark.id == "AE")
+    handle("key", args: ["return"])
+    expect(count(selected) == 0)
+}
+
 test "return ticks the found country and saves when nothing is searched" {
     type("search", "alg")
     handle("key", args: ["return"])

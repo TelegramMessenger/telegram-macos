@@ -252,5 +252,16 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(panel["peerTitle"]?.asString, name)
             XCTAssertEqual(panel["amount"]?.asFiniteDouble, Double(stars))
         }
+        window.contentView?.addSubview(chat.view)
+        let away = NSPoint(x: -999, y: -999)
+        func placesAgain(_ change: () -> Void) -> Bool {
+            change()
+            chat.inputView.updateFrame(NSRect(origin: away, size: NSSize(width: 10, height: 10)), motion: .null)
+            chat.updateHeader(interaction.presentation, false)
+            return chat.inputView.frame.origin != away
+        }
+        XCTAssertFalse(placesAgain {}, "A header update that changes nothing placed the chat again")
+        XCTAssertTrue(placesAgain { interaction.update { $0.updatingHeader { $0.removePaidMessageFeeData = nil } } }, "pinned panel")
+        XCTAssertTrue(placesAgain { interaction.update { $0.updatedHistory(count: 1, keyboard: nil) } }, "history arrived")
     }
 }

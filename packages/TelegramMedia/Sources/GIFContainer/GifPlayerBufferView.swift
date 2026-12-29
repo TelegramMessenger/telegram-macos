@@ -1,10 +1,8 @@
 import Colors
-import TelegramMediaImages
 import Foundation; import LoomCore
 import TelegramCore
 import LoomUI
 
-import TelegramTheme
 import TelegramContext
 import GIFTiming
 

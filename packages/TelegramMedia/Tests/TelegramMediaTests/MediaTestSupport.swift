@@ -1,7 +1,6 @@
 import CoreGraphics
 import CoreMedia
 import CoreVideo
-import Foundation
 import ImageDecodeServer
 import ImageDecodeXPC
 import SwiftSignalKit

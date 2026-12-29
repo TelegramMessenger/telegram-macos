@@ -13,12 +13,14 @@ import navigate
 import time
 import ui
 import dates from "telegram:dates"
+import searchField from "telegram:searchfield"
 import "./peer.moderation.shared.loom"
 
 state peerId = ""
 state searching = false
 state measuresDirectory = profileMediaList == 1
 state query = ""
+state mark = nil
 state editing = false
 state busy = []
 state limit = 100
@@ -76,7 +78,7 @@ on barButton(id) {
 on search(text) { query = text }
 on closeDirectory() { navigate.back() }
 
-on key(name) {
+on key(name, modifiers, repeated) {
     if name == "search" && profileMediaList == 1 {
         ui.focus("directorySearch")
     } else if name == "escape" && profileMediaList == 1 && query != "" {
@@ -86,7 +88,16 @@ on key(name) {
         query = ""
         bar = barState()
     } else {
-        ui.pass()
+        let found = (measuresDirectory || profileMediaList == 1) && !(banned?.loading == true) ? map(filter(data.peers, p => !waiting(p.id)), "id") : []
+        let hit = searchField.pressResult(name, modifiers, repeated, found, mark, query)
+        if hit == nil {
+            ui.pass()
+        } else if hit.open != nil {
+            navigate.peer(hit.open)
+        } else if hit.mark != nil {
+            mark = hit.mark
+            ui.revealMinimal(mark.id, hit.edge)
+        }
     }
 }
 
@@ -166,7 +177,9 @@ if profileMediaList == 1 && data.channel {
             if count(data.peers) > 0 {
                 LazyRows(items: data.peers, height: pickerRowHeight, token: [query, count(data.peers)], loading: banned.loading) {
                     slot row(p, i) {
-                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: statusText(p.status), height: pickerRowHeight, photo: pickerRowPhoto, inset: pickerRowInset, pending: waiting(p.id), button: data.canBan && p.editable ? l10n("Confirm.Delete") : "")
+                        Surface(role: searchField.marksResult(mark, query, p.id) ? "selection" : "plain") {
+                            PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: statusText(p.status), height: pickerRowHeight, photo: pickerRowPhoto, inset: pickerRowInset, pending: waiting(p.id), button: data.canBan && p.editable ? l10n("Confirm.Delete") : "")
+                        }
                     }
                 }
             }
@@ -176,7 +189,7 @@ if profileMediaList == 1 && data.channel {
                 Label(text: l10n(data.isCommunity ? "ChannelBlocklist.CommunityEmptyDescription" : data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"), role: .secondary).textAlign(.center).padding(h: 22, v: 24).fillWidth().id("description")
             }
         }
-    }
+    }.onChange(of: query) { mark = nil }
 } else if data.channel {
     SettingsScreen {
         Spacer().frame(height: 20)
