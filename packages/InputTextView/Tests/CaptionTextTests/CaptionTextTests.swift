@@ -124,6 +124,22 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertEqual(result.formats.map(\.range), [NSRange(location: 9, length: 4)])
     }
 
+    func testEmphasisCrossesSpanEdgesAndRetainsFormatting() {
+        let bold = LoomFont.boldSystemFont(ofSize: 15)
+        let first = caption("a*").spans[0]
+        let second = caption("*b*").spans[0]
+        let third = caption("*c**").spans[0]
+        let value = LoomCaptionSpans(spans: [first, second, third], formats: [
+            (NSRange(location: 3, length: 1), .underline),
+            (NSRange(location: 1, length: 2), .strikethrough),
+            (NSRange(location: 6, length: 1), .underline),
+        ])
+        let result = LoomCaptionSpans.emphasized(value, font: bold)
+        XCTAssertEqual(result.spans.map(\.text), ["a", "b", "c"])
+        XCTAssertEqual(result.spans.map { $0.font == bold }, [false, true, false])
+        XCTAssertEqual(result.formats.map(\.range), [NSRange(location: 1, length: 1), NSRange(location: 2, length: 1)])
+    }
+
     func testLongQuoteFoldsAndOpens() {
         let text = Array(repeating: "folded", count: 60).joined(separator: " ")
         let data = TextViewBlockQuoteData(id: 1, colors: .init(main: blue), space: 4, collapsable: true)
