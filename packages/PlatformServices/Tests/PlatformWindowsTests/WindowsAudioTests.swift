@@ -15,7 +15,6 @@ final class WindowsAudioTests: XCTestCase {
         private var writeBlocks = false
         private var allowedWrites = 0
         private(set) var writtenChunks: [[UInt8]] = []
-        private(set) var prepareCount = 0
         private(set) var interruptCount = 0
         private(set) var closeCount = 0
         private(set) var lateWrites = 0
@@ -51,11 +50,9 @@ final class WindowsAudioTests: XCTestCase {
         var chunks: [[UInt8]] { withLock { writtenChunks } }
         var closes: Int { withLock { closeCount } }
         var interrupts: Int { withLock { interruptCount } }
-        var prepares: Int { withLock { prepareCount } }
 
         func prepareToStart() -> Bool {
             withLock {
-                prepareCount += 1
                 interrupted = false
                 allowedWrites = 0
                 return startSucceeds
@@ -243,6 +240,27 @@ final class WindowsAudioTests: XCTestCase {
         return Double(crossings) * Double(sampleRate) / Double(samples.count)
     }
 
+    private func open(_ source: PlatformPCMSource = RampPCMSource(), speed: Double = 1, frames: Int = 441, host: FakeAudioHost = FakeAudioHost(), audio: WindowsAudio? = nil) throws -> (PlatformPCMOutput, FakeOutputDevice) {
+        host.bufferFrames = frames
+        let output = try XCTUnwrap((audio ?? WindowsAudio(host: host)).makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: speed, gain: 1, source: source))
+        return (output, try XCTUnwrap(host.openedDevices.last))
+    }
+
+    private func writeOne(_ device: FakeOutputDevice, _ description: String) {
+        let written = expectation(description: description)
+        device.onWrite = { _ in
+            device.onWrite = nil
+            written.fulfill()
+        }
+        device.allowWrites(1)
+        wait(for: [written], timeout: 4)
+    }
+
+    private func poll(_ seconds: TimeInterval, every step: TimeInterval = 0.01, while busy: () -> Bool) {
+        let limit = Date(timeIntervalSinceNow: seconds)
+        while busy(), Date() < limit { Thread.sleep(forTimeInterval: step) }
+    }
+
     func testInvalidFormatsAndOpenFailureReturnNil() {
         let host = FakeAudioHost()
         let audio = WindowsAudio(host: host)
@@ -305,25 +323,14 @@ final class WindowsAudioTests: XCTestCase {
     }
 
     func testStartStopRestartAndIdempotentClose() throws {
-        let host = FakeAudioHost()
-        host.bufferFrames = 256
-        let audio = WindowsAudio(host: host)
         let source = RampPCMSource()
-        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: source))
-        let device = try XCTUnwrap(host.openedDevices.last)
+        let (output, device) = try open(source, frames: 256)
         device.setWriteBlocks(true)
-
-        let firstChunk = expectation(description: "first chunk written")
-        device.onWrite = { _ in
-            device.onWrite = nil
-            firstChunk.fulfill()
-        }
 
         XCTAssertFalse(output.isRunning)
         XCTAssertTrue(output.start())
         XCTAssertTrue(output.isRunning)
-        device.allowWrites(1)
-        wait(for: [firstChunk], timeout: 4)
+        writeOne(device, "first chunk written")
         XCTAssertEqual(device.chunks.count, 1)
         XCTAssertEqual(device.chunks[0].count, 256 * 4)
 
@@ -334,15 +341,9 @@ final class WindowsAudioTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.05)
         XCTAssertEqual(source.totalBytes, callsAfterStop)
 
-        let secondChunk = expectation(description: "restarted chunk written")
-        device.onWrite = { _ in
-            device.onWrite = nil
-            secondChunk.fulfill()
-        }
         XCTAssertTrue(output.start())
         XCTAssertTrue(output.isRunning)
-        device.allowWrites(1)
-        wait(for: [secondChunk], timeout: 4)
+        writeOne(device, "restarted chunk written")
         XCTAssertEqual(device.chunks.count, 2)
 
         output.close()
@@ -353,22 +354,12 @@ final class WindowsAudioTests: XCTestCase {
     }
 
     func testResetFlushesDeviceAndRunsRepositionBeforeResuming() throws {
-        let host = FakeAudioHost()
-        host.bufferFrames = 128
-        let audio = WindowsAudio(host: host)
         let source = RampPCMSource()
-        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: source))
-        let device = try XCTUnwrap(host.openedDevices.last)
+        let (output, device) = try open(source, frames: 128)
         device.setWriteBlocks(true)
 
-        let beforeSeek = expectation(description: "before seek")
-        device.onWrite = { _ in
-            device.onWrite = nil
-            beforeSeek.fulfill()
-        }
         XCTAssertTrue(output.start())
-        device.allowWrites(1)
-        wait(for: [beforeSeek], timeout: 4)
+        writeOne(device, "before seek")
 
         var repositioned = false
         let afterSeek = expectation(description: "after seek")
@@ -393,19 +384,11 @@ final class WindowsAudioTests: XCTestCase {
     }
 
     func testWriteFailureStopsOutputCleanly() throws {
-        let host = FakeAudioHost()
-        host.bufferFrames = 128
-        let audio = WindowsAudio(host: host)
-        let source = RampPCMSource()
-        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: source))
-        let device = try XCTUnwrap(host.openedDevices.last)
+        let (output, device) = try open(frames: 128)
         device.setWriteSucceeds(false)
 
         XCTAssertTrue(output.start())
-        let deadline = Date(timeIntervalSinceNow: 2)
-        while output.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
-        }
+        poll(2) { output.isRunning }
         XCTAssertFalse(output.isRunning)
         output.close()
     }
@@ -413,8 +396,7 @@ final class WindowsAudioTests: XCTestCase {
     func testAFailedWriteIsToldOnceAndTheDeadDeviceIsNotStartedAgain() throws {
         let host = FakeAudioHost(), audio = WindowsAudio(host: host), told = expectation(description: "told")
         let watching = audio.observeDefaultOutput { told.fulfill() }
-        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: RampPCMSource()))
-        let device = try XCTUnwrap(host.openedDevices.last)
+        let (output, device) = try open(host: host, audio: audio)
         device.setWriteSucceeds(false)
         XCTAssertTrue(output.start())
         wait(for: [told], timeout: 10)
@@ -435,12 +417,12 @@ final class WindowsAudioTests: XCTestCase {
         }
         let host = FakeAudioHost(), source = Level()
         let output = try XCTUnwrap(WindowsAudio(host: host).makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 2, gain: 1, source: source))
-        let device = try XCTUnwrap(host.openedDevices.last), limit = Date(timeIntervalSinceNow: 10)
+        let device = try XCTUnwrap(host.openedDevices.last)
         XCTAssertTrue(output.start())
-        while device.chunks.count < 3, Date() < limit { Thread.sleep(forTimeInterval: 0.001) }
+        poll(10, every: 0.001) { device.chunks.count < 3 }
         var before = 0
         output.reset { (before, source.value) = (device.chunks.count, 2) }
-        while device.chunks.count < before + 3, Date() < limit { Thread.sleep(forTimeInterval: 0.001) }
+        poll(10, every: 0.001) { device.chunks.count < before + 3 }
         output.close()
         XCTAssertEqual(Set(device.chunks.dropFirst(before).prefix(3).joined()), [2])
     }
@@ -449,14 +431,12 @@ final class WindowsAudioTests: XCTestCase {
         let host = FakeAudioHost(), audio = WindowsAudio(host: host), source = RampPCMSource()
         var told = 0
         let watching = audio.observeDefaultOutput { told += 1 }
-        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: source))
-        let device = try XCTUnwrap(host.openedDevices.last)
+        let (output, device) = try open(source, host: host, audio: audio)
         device.setWriteBlocks(true)
         for step in 1 ... 20 {
             let before = source.totalBytes
             guard output.start() else { return XCTFail("the sound doesn't start, step \(step)") }
-            let limit = Date(timeIntervalSinceNow: 10)
-            while source.totalBytes == before, Date() < limit { Thread.sleep(forTimeInterval: 0.001) }
+            poll(10, every: 0.001) { source.totalBytes == before }
             output.reset {}
             guard output.isRunning else { return XCTFail("the sound stops with a seek, step \(step)") }
             output.stop()
@@ -472,8 +452,7 @@ final class WindowsAudioTests: XCTestCase {
         let host = FakeAudioHost(), audio = WindowsAudio(host: host)
         var told = 0
         let watching = audio.observeDefaultOutput { told += 1 }
-        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: RampPCMSource()))
-        let device = try XCTUnwrap(host.openedDevices.last)
+        let (output, device) = try open(host: host, audio: audio)
         device.setWriteBlocks(true)
         XCTAssertTrue(output.start())
         device.setStartSucceeds(false)
@@ -554,11 +533,7 @@ final class WindowsAudioTests: XCTestCase {
     }
 
     func testStartFailureCanRetryAndResetWhenStoppedOrClosedRunsReposition() throws {
-        let host = FakeAudioHost()
-        let audio = WindowsAudio(host: host)
-        let source = RampPCMSource()
-        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: source))
-        let device = try XCTUnwrap(host.openedDevices.last)
+        let (output, device) = try open()
         device.setStartSucceeds(false)
         XCTAssertFalse(output.start())
         XCTAssertFalse(output.isRunning)
@@ -581,11 +556,9 @@ final class WindowsAudioTests: XCTestCase {
 
     func testReentrantCloseInsideRenderCallbackDoesNotDeadlock() throws {
         let host = FakeAudioHost()
-        host.bufferFrames = 128
-        let pumps = DispatchQueue(label: "pumps"), audio = WindowsAudio(host: host, pumpQueue: pumps)
+        let pumps = DispatchQueue(label: "pumps")
         let source = SinePCMSource(sampleRate: 44100, channels: 2, frequency: 440, amplitude: 1000)
-        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: source))
-        let device = try XCTUnwrap(host.openedDevices.last)
+        let (output, device) = try open(source, frames: 128, host: host, audio: WindowsAudio(host: host, pumpQueue: pumps))
 
         let closedInRender = expectation(description: "closed in render")
         source.onRender = {
@@ -595,10 +568,7 @@ final class WindowsAudioTests: XCTestCase {
         }
         XCTAssertTrue(output.start())
         wait(for: [closedInRender], timeout: 4)
-        let deadline = Date(timeIntervalSinceNow: 2)
-        while device.closes == 0 && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
-        }
+        poll(2) { device.closes == 0 }
         XCTAssertEqual(device.closes, 1)
         pumps.sync {}
         XCTAssertEqual(device.lateWrites, 0)
@@ -640,10 +610,7 @@ final class WindowsAudioTests: XCTestCase {
     }
 
     func testCloseReturnsOnlyWhenTheDeviceIsClosed() throws {
-        let host = FakeAudioHost()
-        let audio = WindowsAudio(host: host)
-        let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: RampPCMSource()))
-        let device = try XCTUnwrap(host.openedDevices.last)
+        let (output, device) = try open()
         device.closeTakes = 0.05
         XCTAssertTrue(output.start())
         output.close()
@@ -678,10 +645,7 @@ final class WindowsAudioTests: XCTestCase {
         if let output = audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1.0, gain: 0.0, source: silentSource) {
             XCTAssertTrue(output.start())
             XCTAssertTrue(output.isRunning)
-            let deadline = Date(timeIntervalSinceNow: 1.0)
-            while silentSource.calls == 0 && Date() < deadline {
-                Thread.sleep(forTimeInterval: 0.01)
-            }
+            poll(1.0) { silentSource.calls == 0 }
             XCTAssertGreaterThan(silentSource.calls, 0)
             output.setSpeed(1.5)
             output.setVolume(0.0)
