@@ -93,7 +93,8 @@ with tempfile.TemporaryDirectory() as tmp:
             print(n, "Swift, Rust ns (min, median)", [(min(t), statistics.median(t)) for t in times])
     else:
         expected, actual = [subprocess.check_output([exe]).splitlines() for exe in [swift, rust]]
-        assert len(expected) == len(actual) == 200000
+        if len(expected) != 200000 or len(actual) != 200000:
+            sys.exit(f"expected 200000 replies each, got Swift {len(expected)} and Rust {len(actual)}")
         errors = [i for i, (a, b) in enumerate(zip(expected, actual)) if a != b]
         print(len(expected), "cases,", len(errors), "differences")
         for i in errors[:3]:
