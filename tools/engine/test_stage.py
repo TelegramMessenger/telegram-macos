@@ -1070,6 +1070,17 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_file_ancestor_is_rejected_without_traceback(self):
+        parent = self.put("parent", b"existing file")
+        for options in ((), ("--save",)):
+            with self.subTest(options=options):
+                result = subprocess.run([sys.executable, "-B", stage.__file__, str(parent / "engine"), *options],
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{parent.resolve()} is not a directory: choose another folder", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(parent.read_bytes(), b"existing file")
+
     def test_existing_file_is_rejected_as_an_output_directory(self):
         output = self.put("out", b"existing file")
         for options in ((), ("--save",)):
