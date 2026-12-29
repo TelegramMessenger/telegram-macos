@@ -81,40 +81,13 @@ final class WebpageModalImages: LoomLayeredImageSource {
     }
 }
 
-private final class WebpageBackCaption {
-    private static let inks = [("black", "#000000"), ("white", "#ffffff")]
-    let registry = LoomHostText(limit: inks.count, keepsTextForRegistration: true)
-    private var measured: (title: String, caption: Value)?
-
-    func measure(_ title: String) -> Value {
-        if let measured, title.utf16.elementsEqual(measured.title.utf16) { return measured.caption }
-        var size = CGSize.zero
-        var generations: [String: Value] = [:]
-        for (name, ink) in Self.inks {
-            let id = "back." + name
-            guard let published = registry.publish(id, spans: .list([.record(["text": .string(title), "color": .string(ink)])]), font: FontSpec(size: 14), theme: .light,
-                                                   maxWidth: .greatestFiniteMagnitude, alignment: .center, lineLimit: 1),
-                  let generation = registry.entry(id)?.generation else {
-                measured = nil
-                return .null
-            }
-            size = published.size
-            generations[name] = .int(Int(generation))
-        }
-        let caption: Value = .record(["width": .double(Double(size.width)), "height": .double(Double(size.height)), "generations": .record(LoomRecord(generations))])
-        measured = (title, caption)
-        return caption
-    }
-}
-
 enum WebpageSurface {
     struct Capabilities {
         let key: String
         let media: LoomNativeControlFactory
         let images: LoomImageSource
-        let hostTextRegistry: LoomHostText
         let page: BrowserPage
-        let attach: (LoomScreenHost) -> Void
+        let attach: (LoomScreenController) -> Void
     }
 
     static func make(context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData? = nil, thumbFile: TelegramMediaFile? = nil, fromMenu: Bool? = nil, hasSettings: Bool = false, browser: BrowserLinkManager, settings: BotAppSettings? = nil, store: @escaping () -> PlatformWebStore) -> Capabilities? {
@@ -126,7 +99,7 @@ enum WebpageSurface {
         let session = WebpageModalSession(services: services, webViews: webViews, store: store, context: context, url: url, title: title, requestData: requestData, thumbFile: thumbFile, fromMenu: fromMenu, hasSettings: hasSettings, browser: browser, settings: settings)
         target = session
         let images = WebpageModalImages(placeholderData: settings?.placeholderData, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        return Capabilities(key: services.key, media: session.mediaFactory, images: images, hostTextRegistry: session.backCaption.registry, page: session, attach: { session.attach(controller: $0) })
+        return Capabilities(key: services.key, media: session.mediaFactory, images: images, page: session, attach: { session.attach(controller: $0) })
     }
 }
 
@@ -185,17 +158,16 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private var estimatedProgress: CGFloat = 0
     private var didStart = false
 
-    private weak var controller: LoomScreenHost?
+    private weak var controller: LoomScreenController?
     private var downloadedFile: URL?
     private weak var observedWindow: PageWindow?
-    private lazy var windowWatch = PlatformWindowWatch([.scale, .minimization]) { [weak self] event in
-        if event == .minimization { self?.updateVisibility() } else if self?.isBackButton == true { self?.publishViewState() }
+    private lazy var windowWatch = PlatformWindowWatch([.minimization]) { [weak self] _ in
+        self?.updateVisibility()
     }
     private var visibility = MiniAppVisibility()
     private var updateLoomState: ((Value) -> Void)?
-    let backCaption = WebpageBackCaption()
     private var webView: PlatformWebView?
-    private var slot: WebPageSlot?
+    private var slot: LoomHostedControl?
     private lazy var findTargetStorage = WebPageFindTarget { [weak self] in self?.webView }
     var findTarget: (any BrowserPageFindTarget)? { findTargetStorage }
 
@@ -246,12 +218,12 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     }
 
     func dispatch(_ name: String, _ ticket: String) {
-        _ = screen?.handle("webRequest", [.string(name), .string(ticket)])
+        _ = controller?.handle("webRequest", [.string(name), .string(ticket)])
     }
 
-    func attach(controller: LoomScreenHost) {
+    func attach(controller: LoomScreenController) {
         self.controller = controller
-        screen?.onPublish = { [self] value in
+        controller.onPublish = { [self] value in
             guard case let .list(command) = value else { return }
             switch command.first?.asString {
             case "pressMain": pressMainButton()
@@ -268,16 +240,12 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             default: break
             }
         }
-        (controller as? LoomScreenController)?.isEmbeddedPage = true
-        if let screen, let thumbFile { screen.stickerFiles.register(thumbFile) }
-    }
-
-    private var screen: LoomScreenController? {
-        (controller as? LoomScreenController) ?? (controller as? LoomScreenModal)?.screen
+        controller.isEmbeddedPage = true
+        if let thumbFile { controller.stickerFiles.register(thumbFile) }
     }
 
     private func notice(_ kind: String) {
-        _ = screen?.handle("notice", [.string(kind)])
+        _ = controller?.handle("notice", [.string(kind)])
     }
 
     private func makeWebViewIfNeeded() {
@@ -295,9 +263,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         setup.isTransparent = true
         let view = webViews.makeView(setup) { [weak self] in self?.receive($0) }
         webView = view
-        slot = WebPageSlot(view) { [weak self] element, theme, _ in
-            self?.slot?.view.layer?.backgroundColor = theme.colorOrNil(element.background) ?? .clear
-        }
+        slot = (view.host as? LoomHost).map { LoomHostedControl($0, opacity: true) }
     }
 
     private func receive(_ event: PlatformWebEvent) {
@@ -438,7 +404,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
         current.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
             guard let self else { return .rejected }
-            _ = (self.controller as? LoomScreenController)?.handle("escape", [.bool(self.isBackButton)])
+            _ = self.controller?.handle("escape", [.bool(self.isBackButton)])
             return .invoked
         }
 
@@ -500,8 +466,6 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             "headerColorKey": state.headerColorKey.map(Value.string) ?? .null,
             "bottomBarColor": hex(state.bottomBarColor),
             "isBackButton": .bool(state.isBackButton),
-            "backCaption": state.isBackButton ? backCaption.measure(L.navigation.back) : .null,
-            "backingScale": .double(Double(window?.backingScaleFactor ?? System.backingScale)),
             "inProgress": .bool(inProgress),
             "hasPlaceholder": .bool(settings?.placeholderData != nil),
             "preloadSticker": .string(thumbFile.map { LoomStickerFiles.name($0) + ":tint" } ?? ""),
@@ -1283,12 +1247,12 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     func menuItems() -> Value {
         publishViewState()
-        _ = screen?.handle("menuRequested")
-        return screen?.currentState["menu"] ?? .list([])
+        _ = controller?.handle("menuRequested")
+        return controller?.currentState["menu"] ?? .list([])
     }
 
     func menuPick(_ id: Value) {
-        _ = screen?.handle("menuPicked", [id])
+        _ = controller?.handle("menuPicked", [id])
     }
 
     func showDownloadedFile() {
