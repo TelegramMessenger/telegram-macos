@@ -44,7 +44,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
                 (folders.list.map { ($0, predicate($0).map(transaction.getChatCountMatchingPredicate) ?? 0) }, folders.sidebar)
             }
         }
-        let suggested = engine.account.postbox.preferencesView(keys: [featuredKey]) |> map { $0.values[featuredKey]?.get(ChatListFiltersFeaturedState.self)?.filters ?? [] }
+        let suggested = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: featuredKey)) |> map { $0?.get(ChatListFiltersFeaturedState.self)?.filters ?? [] }
         let tags = engine.data.subscribe(TelegramEngine.EngineData.Item.ChatList.FiltersDisplayTags())
         return combineLatest(queue: .mainQueue(), appearanceSignal, counted, suggested, tags).start(next: { [weak self] _, counted, suggested, tags in
             guard let self else { return }
