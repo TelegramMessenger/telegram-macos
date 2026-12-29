@@ -145,9 +145,14 @@ test "a restored chat waits beneath another page and drops when removed" {
     expect(state("restoredChat") == nil)
 }
 
-test "search uses the original stack depth and skips minimized layouts" {
-    handle("routeSearch", args: [true, false, 1, true, nil])
+test "search expands a collapsed chat list before focusing the field" {
+    handle("routeSearch", args: [true, false, 1, true, "tag"])
+    expectEvent("fullsize")
+    expectEvent("search", args: ["tag"])
     expectEvent("focusTab", count: 0)
+}
+
+test "search uses the original stack depth" {
     handle("routeSearch", args: [false, true, 2, true, "tag"])
     expectEvent("closeRoot", count: 1)
     expectEvent("focusTab", args: [false, "tag"])
