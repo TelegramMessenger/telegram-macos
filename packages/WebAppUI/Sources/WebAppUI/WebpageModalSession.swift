@@ -283,10 +283,6 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     var bot: EnginePeer? { requestData?.bot ?? botPeer }
     var fromMenu: Bool { _fromMenu ?? false }
 
-    private var isWhiteListedBot: Bool {
-        MiniAppBridgeRules.isWhitelistedBot(rawBotId: bot?.id.id._internalGetInt64Value(), configuredValues: context.appConfiguration.data?["whitelisted_bots"] as? [Any])
-    }
-
     private var hasRecentUserTouch: Bool { userGesture.isRecent(now: ProcessInfo.processInfo.systemUptime) }
 
     private func makeCanPresent(botId: EnginePeer.Id, window: PageWindow) -> () -> Bool {
@@ -635,9 +631,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             }
         }
         guard request.isLink, let url = request.url else { return reply(true) }
-        if let currentUrl = URL(string: self.url) {
+        if let currentUrl = webView?.url {
             let linksRule = LockdownMode.effectiveRule(for: .links)
-            if webAppOrigin(url: currentUrl) == webAppOrigin(url: url) || (linksRule == .allow && url.scheme == "tg") {
+            if webAppOrigin(url: currentUrl).map({ $0 == webAppOrigin(url: url) }) == true || (linksRule == .allow && url.scheme == "tg") {
                 if linksRule != .allow, request.target != .newWindow {
                     guard let window else { return reply(false) }
                     confirmLockdownCategory(for: window, category: .links, title: L.webpage.modalControllerOpenLinkTitle, information: url.absoluteString, action: L.webpage.modalControllerOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
@@ -680,7 +676,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             }
         case "web_app_read_text_from_clipboard":
             if let requestId = payload?.string("req_id") {
-                let botId = bot?.id, isAttachMenu = fromMenu, isWhiteListed = isWhiteListedBot
+                let botId = bot?.id, isAttachMenu = fromMenu, isWhiteListed = MiniAppBridgeRules.isWhitelistedBot(rawBotId: bot?.id.id._internalGetInt64Value(), configuredValues: context.appConfiguration.data?["whitelisted_bots"] as? [Any])
                 _ = (services.attached(botId) |> deliverOnMainQueue).start(next: { [weak self] activated in
                     guard let self else { return }
                     let fillData = (isAttachMenu || activated || isWhiteListed) && self.userGesture.consumeIfRecent(now: ProcessInfo.processInfo.systemUptime)
