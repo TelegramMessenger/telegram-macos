@@ -1,6 +1,7 @@
 title "NotificationSettings.Reactions"
 
 import notifications
+import store
 import ui
 import tones from "./notification.tones.loom"
 meta backKeyPassThrough = true
@@ -8,13 +9,13 @@ meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 
 state settings = ["loaded": false, "messages": "nobody"] from notifications.reactions()
-state previousAudience = "contacts"
+state previousAudience = "contacts" from store.watch("previousAudience", "contacts")
 state appSounds = ["cloud": nil] from notifications.sounds(["kind": "app"])
 state focus = ""
 
 on appear() { if focus != "" { ui.reveal(focus) } }
 func soundTitle() = tones.categoryTitle(settings.sound, settings.soundLegacy, settings, appSounds.cloud)
-func fromItem(id, key) = settings.messages == id ? ["title": l10n(key), "id": id, "icon": "menu_check_selected"] : ["title": l10n(key), "id": id]
+func fromItem(id, key) = ["title": l10n(key), "id": id, "checked": settings.messages == id]
 func fromMenu() = [fromItem("everyone", "NotificationSettings.Reactions.Everyone"), fromItem("contacts", "NotificationSettings.Reactions.Contacts")]
 
 on select(id) { ui.menu("from", fromMenu()) }
@@ -22,8 +23,13 @@ on menu(id) { if id == "from" { ui.menu("from", fromMenu()) } }
 on from(value) { notifications.setReactions(value) }
 on toggle(id) {
     if id == "messages" {
-        if settings.messages != "nobody" { previousAudience = settings.messages }
-        notifications.setReactions(settings.messages == "nobody" ? previousAudience : "nobody")
+        if settings.messages == "nobody" {
+            notifications.setReactions(previousAudience == "everyone" ? "everyone" : "contacts")
+        } else {
+            previousAudience = settings.messages
+            store.set("previousAudience", previousAudience)
+            notifications.setReactions("nobody")
+        }
     } else { notifications.toggleReactionSender() }
 }
 on open(id) { ui.open("settings.notificationsound", ["target": ["kind": "reactions"], "categoryTone": true], "push") }
