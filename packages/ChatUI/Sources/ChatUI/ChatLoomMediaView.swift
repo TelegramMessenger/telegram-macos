@@ -93,13 +93,13 @@ public final class ChatLoomMediaView: ChatMediaHostView {
         }
     }
 
-    public func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message? = nil,
+    public func update(with media: EngineMedia, size: NSSize, context: any AccountContextProtocol, parent: EngineMessage? = nil,
                        parameters: ChatMediaLayoutParameters? = nil, spoiler: Bool = false, payAmount: Int64? = nil,
                        squareCorners: Bool = false, isFile: Bool = false) {
-        request = Request(media: media, spoiler: spoiler || parameters?.forceSpoiler == true, context: context,
-                          parent: parent, parameters: parameters, payAmount: payAmount ?? parameters?.payAmount,
+        request = Request(media: media._asMedia(), spoiler: spoiler || parameters?.forceSpoiler == true, context: context,
+                          parent: parent?._asMessage(), parameters: parameters, payAmount: payAmount ?? parameters?.payAmount,
                           squareCorners: squareCorners, size: size)
-        kind = Self.kind(for: media, isFile: isFile)
+        kind = Self.kind(for: media._asMedia(), isFile: isFile)
         render()
     }
 

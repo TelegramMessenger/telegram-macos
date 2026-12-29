@@ -114,7 +114,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(row.convert(preview.view.bounds, from: preview.view), CGRect(origin: CGPoint(x: 12, y: 6), size: size))
                 XCTAssertNil(preview.view.hitTest(CGPoint(x: 24, y: 18)))
                 let legacy = try XCTUnwrap(ChatLoomMediaView(frame: CGRect(origin: .zero, size: size)))
-                legacy.update(with: media, size: size, context: context, parameters: parameters)
+                legacy.update(with: EngineMedia(media), size: size, context: context, parameters: parameters)
                 if let artwork {
                     let old = try XCTUnwrap(legacy.view.element(id: artwork), kind.rawValue)
                     let new = try XCTUnwrap(preview.view.element(id: artwork), kind.rawValue)

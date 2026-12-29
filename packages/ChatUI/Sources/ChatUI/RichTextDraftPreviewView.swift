@@ -57,7 +57,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         return update(instantPage: page, width: width, chatInteraction: chatInteraction, theme: presentationTheme)
     }
 
-    private func makeMediaConfig(_ chatInteraction: ChatInteraction, _ presentationTheme: TelegramPresentationTheme) -> (Media, CGSize, Int, Bool) -> (parent: Message, parameters: ChatMediaLayoutParameters)? {
+    private func makeMediaConfig(_ chatInteraction: ChatInteraction, _ presentationTheme: TelegramPresentationTheme) -> ArticleSlides.Configuration {
         return { [weak chatInteraction] media, size, _, _ in
             guard let interaction = chatInteraction else { return nil }
             let context = interaction.interactionContext
@@ -65,16 +65,16 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
                                  id: MessageId(peerId: interaction.peerId, namespace: Namespaces.Message.Local, id: 0),
                                  globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil,
                                  timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                                 forwardInfo: nil, author: nil, text: "", attributes: [], media: [media],
+                                 forwardInfo: nil, author: nil, text: "", attributes: [], media: [media._asMedia()],
                                  peers: SimpleDictionary(), associatedMessages: SimpleDictionary(),
                                  associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: presentationTheme)
-            if let map = media as? TelegramMediaMap {
+            if case let .geo(map) = media {
                 let resource = ChatLoomDrawnRichText.mapSnapshot(map, size: size)
                 let parameters = ChatMediaMapLayoutParameters(map: map, resource: resource, presentation: presentation, automaticDownload: true, execute: {}, imageSize: size.width > 0 && size.height > 0 ? size : nil, cornerRadius: 8)
-                return (parent, parameters)
+                return (EngineMessage(parent), parameters)
             }
-            return (parent, ChatMediaLayoutParameters(presentation: presentation, media: media))
+            return (EngineMessage(parent), ChatMediaLayoutParameters(presentation: presentation, media: media._asMedia()))
         }
     }
 
