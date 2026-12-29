@@ -9,18 +9,12 @@ public struct ExternalLinkTarget {
     public init?(_ link: String, isEmail: (String) -> Bool) {
         let link = link.trimmingCharacters(in: .whitespacesAndNewlines), parts = link.components(separatedBy: "#")
         var normalized = parts.count > 2 ? parts[0] + "#" + parts[1...].joined(separator: "%23") : link
+        let scheme = normalized.prefix(7).lowercased()
         if isEmail(normalized) {
-            if !normalized.hasPrefix("mailto:") {
-                normalized = "mailto:" + normalized
-            }
-        } else if !normalized.hasPrefix("http:") && !normalized.hasPrefix("https:") && !normalized.hasPrefix("ftp:") {
-            if let range = normalized.range(of: "://") {
-                if normalized[..<range.lowerBound].count > 10, normalized[..<range.lowerBound].range(of: "^[A-Za-z][A-Za-z0-9+-]*$", options: .regularExpression) == nil {
-                    normalized = "http://" + normalized
-                }
-            } else if !normalized.hasPrefix("mailto:") {
-                normalized = "http://" + normalized
-            }
+            if !scheme.hasPrefix("mailto:") { normalized = "mailto:" + normalized }
+        } else if !["http:", "https:", "ftp:", "mailto:"].contains(where: scheme.hasPrefix),
+                  normalized.range(of: "://").map({ normalized[..<$0.lowerBound] }).map({ $0.count > 10 && $0.range(of: "^[A-Za-z][A-Za-z0-9+-]*$", options: .regularExpression) == nil }) ?? true {
+            normalized = "http://" + normalized
         }
 
         let unescapedURL = URL(string: normalized)
