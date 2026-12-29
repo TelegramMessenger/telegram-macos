@@ -24,6 +24,7 @@ state nextRun = 0
 state allChats = nil
 state chats = []
 state saving = false
+state submitted = nil
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -48,6 +49,7 @@ on save() {
         if routine.kind == "hook" && !includesEveryChat() && count(chats) == 0 {
             ui.info(l10n("AIRoutine.EditorController.ChooseChats"))
         } else {
+            submitted = fields()
             saving = true
             ai.saveRoutine("saved", routine, trim(name), trim(instructions), everyMinutes, nextRun, includesEveryChat() ? nil : chats)
         }
@@ -56,7 +58,14 @@ on save() {
 on saved(error, result) {
     saving = false
     let message = assistantErrorText(error)
-    if message == "" { ui.done(result) } else { ui.info(message) }
+    if message != "" {
+        ui.info(message)
+    } else if submitted != nil && fields() != submitted {
+        opened = submitted
+        routine = result
+    } else {
+        ui.done(result)
+    }
 }
 on every(minutes) { everyMinutes = minutes }
 on nextPicked(seconds) { nextRun = seconds }
