@@ -12,6 +12,7 @@ meta modalBackground = "card"
 import account
 import stories
 import ui
+import names from "telegram:names"
 import searchField from "telegram:searchfield"
 
 state width = 350
@@ -20,7 +21,7 @@ state story = ["channel": false, "premium": false, "timestamp": 0, "expiresAt": 
 state mode = 0
 state sort = ""
 state query = ""
-state page = nil from stories.viewers(mode == 1 ? "contacts" : "everyone", sort, query)
+state page = nil from stories.viewers(mode == 1 ? "contacts" : "everyone", sort, viewerQuery())
 state opening = ""
 state mark = nil
 
@@ -51,7 +52,10 @@ func viewerMenu(row) = [
             menuItem(row.peerId, "block", l10n("StoryView.ContextMenu.Block"), "menu_delete", true))
 ]
 
-func shownRows() = page == nil || (expired() && story.views != nil && reacted() == 0) ? [] : page.rows
+func filtersLocally() = story.channel && (page != nil ? page.total > 100 : total() > 100)
+func viewerQuery() = filtersLocally() ? "" : query
+func shownRows() = page == nil || (expired() && story.views != nil && reacted() == 0) ? [] : filtersLocally() && query != "" ? names.matching(page.rows, "name", query) : page.rows
+func searchPending() = page.pending == true || (filtersLocally() && page.loaded < page.total)
 
 on key(name, modifiers, repeated) {
     if name == "escape" && query != "" {
@@ -213,7 +217,7 @@ FillScreen(bottom: 0, surface: "card") {
             if count(rows) == 0 {
                 if query != "" || mode != 0 {
                     ZStack {
-                        if page.pending == true { LoadingState() } else { SearchEmpty(query: query) }
+                        if searchPending() { LoadingState() } else { SearchEmpty(query: query) }
                     }.frame(height: bodyHeight()).fillWidth().id("emptySearch")
                 } else if page.pending == true {
                     ZStack { LoadingState() }.frame(height: bodyHeight()).fillWidth().id("loading")
