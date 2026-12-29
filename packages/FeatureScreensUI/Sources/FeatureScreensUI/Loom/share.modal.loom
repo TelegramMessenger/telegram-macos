@@ -23,7 +23,6 @@ import app
 import dates from "telegram:dates"
 import format
 import "./feature.shared.loom"
-import app
 import share
 import text
 import ui
