@@ -33,7 +33,7 @@ MUTANTS = [
     ("weaker default iterations", "EncryptedWebExport.swift", "public static let defaultIterations = 600_000", "public static let defaultIterations = 10_000", "testDefaultParametersAndLargeFileChunking"),
     ("plaintext index written next to the data", "writer.rs", "let text = index(&files).into_bytes();", "let text = index(&files).into_bytes();\n        write_file(&self.export.root.join(\"index.json\"), &text, self.export.settings)?;", "testNoNamesOrContentLeakIntoTheOutput"),
     ("partial folder kept after failure", "temporary.rs", "            self.lock.discard(&self.path);\n", "", "testJobFailureAndCancelCleanUp"),
-    ("locked partial folders swept", "temporary.rs", "Ok(info) => info.kind == Kind::File && Lock::is_free(&lock),", "Ok(info) => info.kind == Kind::File,", "testLeftoverPartialsAreRemovedOnlyWhenStale"),
+    ("locked partial folders swept", "temporary.rs", "Ok(info) => info.kind == Kind::File && Lock::is_free(&lock),", "Ok(info) => info.kind == Kind::File,", "only_stale_leftovers_are_removed"),
     ("plain rename may replace folders", "files.rs", "        DirBuilder::new().mode(0o700).create(to)?;\n        fs::rename(from, to)", "        let _ = DirBuilder::new().mode(0o700).create(to);\n        fs::rename(from, to)", "testNeutralNamesAndNoOverwrite"),
     ("fallback rename without reserving the name", "ExportFiles.swift", "guard mkdir(destination, 0o700) == 0 else { return errno }", "_ = mkdir(destination, 0o700)", "testPublishFallbackNeverReplacesAFolder"),
     ("no free space check up front", "export.rs", "if available < required {", "if available < required.min(i64::MIN) {", "testFreeSpaceCountsTheWholeExport"),
@@ -65,7 +65,8 @@ class Workspace:
             handle.write(MANIFEST)
         for name in ("TelegramRust",):
             shutil.copytree(os.path.join(ROOT, "packages", name), os.path.join(packages, name), ignore=shutil.ignore_patterns(".build"))
-        os.symlink(os.path.join(ROOT, "packages", "Loom"), os.path.join(packages, "Loom"))
+        for name in ("Loom", "ChatExportUI"):
+            os.symlink(os.path.join(ROOT, "packages", name), os.path.join(packages, name))
         shutil.copytree(ROOT_RUST, self.rust, ignore=skipped)
         self.environment = dict(os.environ, TGX_DECRYPTOR=os.path.join(HERE, "decrypt_export.py"), TGX_RUST=self.rust, CARGO_TARGET_DIR=os.path.join(work, "target"), CARGO_NET_OFFLINE="true")
         self.environment["PATH"] = os.environ.get("PATH", "") + os.pathsep + os.path.expanduser("~/.cargo/bin")
