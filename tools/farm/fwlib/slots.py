@@ -300,7 +300,14 @@ def save_pinned(repo, target, name, known):
             saved.append(bundle.name)
         remove(repo / ".git")
         pins.clone(source / ".git", repo / ".git")
-    return saved + copy_files(repo, target, name, pins.edited(repo, known))
+    edited, deleted = pins.changes(repo, known)
+    saved += copy_files(repo, target, name, edited)
+    if deleted:
+        target.mkdir(parents=True, exist_ok=True)
+        manifest = target / f"{name}.deleted.json"
+        manifest.write_text(json.dumps(deleted) + "\n")
+        saved.append(manifest.name)
+    return saved
 
 
 def copy_files(repo, target, name, files):
