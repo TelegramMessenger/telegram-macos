@@ -33,6 +33,7 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("AppAnalytics", "../AppAnalytics"),
+    ("TelegramRust", "../TelegramRust"),
 ]
 
 let engineDependencies: [Package.Dependency] = [
