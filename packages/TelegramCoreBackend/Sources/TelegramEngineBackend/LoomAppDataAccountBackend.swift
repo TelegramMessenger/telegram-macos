@@ -454,15 +454,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(["query": .string(query), "complete": .bool(remote.1), "peers": .list(results)], native: peers.map { $0._asPeer() })
             }
         case .reactionSenders: return peerList(engine.peers.channelsForPublicReaction(useLocalCache: false), limit: Int.max, records)
-        case .publicChannels(let inputRequired):
-            let required = inputRequired, slots: Signal<[EnginePeer], NoError> = required ? .single([]) |> then(publicChannelsAtLimit()) : .single([])
-            return slots |> map { peers in
-                let channels = peers.map { peer in records.peer(peer, presence: nil) { row in
-                    if case let .channel(channel) = peer { row["created"] = .integer(channel.creationDate) }
-                    row["username"] = .optionalString(peer.addressName)
-                } }
-                return LoomAppDataUpdate(["ready": true, "requiresUsername": .bool(required), "channels": .list(channels)], native: peers.map { $0._asPeer() })
-            }
         case .recommendedApps: return engine.peers.recommendedAppPeerIds() |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .peerKey($0) })) }
         case .starsSubscription(let inputId): return starsSubscription(inputId, records)
         case .me: return peer(accountPeerId, records)
