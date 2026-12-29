@@ -12,7 +12,7 @@ component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, l
         TextButton(title: title, weight: "medium", color: ink, height: 40, scale: 1.03, enabled: enabled, loading: loading)
             .fillWidth().glass(radius: 20, tint: "accent", interactive: true)
     } else if variant == "solid" {
-        TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1) }
+        TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1).opacity(enabled ? 1 : 0.5) }
             .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
             .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous")
     } else if variant == "glass" || variant == "glassFilled" {
