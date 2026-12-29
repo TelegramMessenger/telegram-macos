@@ -30,9 +30,11 @@ final class PeerMediaListPresentation {
     private var rowCache: [String: CachedRow] = [:]
 
     private struct RowSignature: Equatable {
-        let stableId, stableVersion: UInt32
+        let stableId: UInt32
+        let stableVersion: UInt32
         let status: EngineMediaResourceStatus?
-        let complete, hasVideo: Bool
+        let complete: Bool
+        let hasVideo: Bool
     }
 
     private struct CachedRow {
@@ -51,8 +53,13 @@ final class PeerMediaListPresentation {
             retained.reserveCapacity(previous.count)
         }
 
-        mutating func retain(_ key: String) { retained.insert(key) }
-        mutating func store(_ key: String, _ item: Item) { updates[key] = item }
+        mutating func retain(_ key: String) {
+            retained.insert(key)
+        }
+
+        mutating func store(_ key: String, _ item: Item) {
+            updates[key] = item
+        }
 
         mutating func finish() -> [String] {
             retained.formUnion(updates.keys)
@@ -118,8 +125,12 @@ final class PeerMediaListPresentation {
         fields["plain"] = .bool(PeerMediaRowPosition.isPlainMode)
         rowCache = nextCache
         let removed = artwork.finish()
-        if !removed.isEmpty { images.remove(removed) }
-        if !artwork.updates.isEmpty { images.update(artwork.updates) }
+        if !removed.isEmpty {
+            images.remove(removed)
+        }
+        if !artwork.updates.isEmpty {
+            images.update(artwork.updates)
+        }
         return .record(fields)
     }
 
@@ -265,9 +276,13 @@ struct PeerMediaListChromeCache {
         .record(["id": .string("date_" + LoomMediaImages.key(id)), "kind": .string("date"), "timestamp": .int(Int(timestamp))])
     }
 
-    mutating func prepare(theme: TelegramPresentationTheme, profile: ProfileColors?, tags: EngineMessage.Tags,
-                          scale: CGFloat = System.backingScale, artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>)
-        -> (changed: Bool, revision: Int, baseRecord: [String: Value]) {
+    mutating func prepare(
+        theme: TelegramPresentationTheme,
+        profile: ProfileColors?,
+        tags: EngineMessage.Tags,
+        scale: CGFloat = System.backingScale,
+        artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>
+    ) -> (changed: Bool, revision: Int, baseRecord: [String: Value]) {
         if lastTheme === theme, lastProfile == profile, lastScale == scale {
             for key in artworkKeys { artwork.retain(key) }
             return (false, revision, baseRecord)
