@@ -17,7 +17,10 @@ import TelegramUtils
 
 extension EventPeer: LoomEncodableRecord {}
 extension EventAdmins: LoomEncodableRecord {}
-extension AdminLogPage: LoomEncodableRecord {}
+
+private struct AdminLogPage: LoomEncodableRecord {
+    let events: [AdminLogFact], more: Bool, complete: Bool
+}
 
 final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol, peer: EnginePeer

@@ -77,6 +77,14 @@ func serviceMessage(e) {
         : e.kind == "reactions" ? (l10n("Channel.AdminLog.AllowedReactionsUpdated", actor, detail))
         : e.kind == "topicCreated" ? (l10n("Channel.EventLog.Service.TopicCreated", actor, detail))
         : e.kind == "topicEdited" ? (l10n("Channel.EventLog.Service.TopicEdited", actor, detail))
+        : e.kind == "topicClosed" ? (l10n("Channel.EventLog.Service.TopicClosed", actor, detail))
+        : e.kind == "topicReopened" ? (l10n("Channel.EventLog.Service.TopicReopened", actor, detail))
+        : e.kind == "topicHidden" ? (l10n("Channel.EventLog.Service.TopicHidden", actor, detail))
+        : e.kind == "topicUnhidden" ? (l10n("Channel.EventLog.Service.TopicUnhidden", actor, detail))
+        : e.kind == "topicIcon" ? (l10n("Channel.EventLog.Service.TopicIcon", actor, detail))
+        : e.kind == "topicDeleted" ? (l10n("Channel.EventLog.Service.TopicDeleted", actor, detail))
+        : e.kind == "topicPinned" ? (l10n("Channel.EventLog.Service.TopicPinned", actor, detail))
+        : e.kind == "topicUnpinned" ? (l10n("Channel.EventLog.Service.TopicUnpinned", actor, detail))
         : e.kind == "antiSpam" ? (e.enabled ? l10n("Channel.EventLog.Service.AntispamEnabled", actor) : l10n("Channel.EventLog.Service.AntispamDisabled", actor))
         : e.kind == "copyProtection" ? (e.enabled ? l10n("Channel.EventLog.MessageToggleNoForwardsOn", actor) : l10n("Channel.EventLog.MessageToggleNoForwardsOff", actor))
         : e.kind == "nameColor" ? (e.enabled && detail == "" ? l10n("Channel.EventLog.MessageChangedNameColorSet.New", actor) : !e.enabled && detail != "" ? l10n("Channel.EventLog.MessageChangedBackgroundEmojiSet.New", actor) : l10n("Channel.EventLog.MessageChangedNameAndBackground", actor))
@@ -132,10 +140,15 @@ func linkedNames(targets) {
     return count(names) < 2 ? names : linkedSentence(l10n("EventLog.Service.And", "§first§", "§last§"), ["first": preceding, "last": [last(names)]], nil)
 }
 
+func topicChange(e) = e.hidden != e.prevHidden ? (e.hidden ? "topicHidden" : "topicUnhidden")
+    : e.closed != e.prevClosed ? (e.closed ? "topicClosed" : "topicReopened")
+    : e.value != e.old ? "topicEdited" : e.icon != e.prevIcon ? "topicIcon" : ""
+
 func serviceKind(e, group) = e.kind == "linkedPeer" ? (e.updated != nil ? "linked" : e.previous == nil ? "" : group ? "unlinked" : "unlinkedGroup")
     : e.kind == "edit" && e.media ? "mediaEdit"
     : e.groupCall ? (e.seconds == nil ? "" : "callEnd")
-    : e.kind == "topicEdited" && e.value == e.old ? ""
+    : e.kind == "topicEdited" ? topicChange(e)
+    : e.kind == "topicPinned" && e.value == nil ? "topicUnpinned"
     : contains(["deleteInvite", "editInvite", "revokeInvite", "joinInvite", "approved"], e.kind) && e.value == nil ? ""
     : contains(["approved", "callMuted"], e.kind) && e.member == nil ? "" : e.kind
 
@@ -148,7 +161,7 @@ func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets
     : kind == "linked" || kind == "unlinked" ? [peerSpan(e.updated ?? e.previous, false)]
     : kind == "callEnd" || kind == "historyTTL" || kind == "slowMode" ? [plainSpan(timer.timerPeriod(e.seconds))]
     : kind == "reactions" ? [plainSpan(join(e.reactions, ", "))]
-    : [plainSpan(contains(["deleteInvite", "editInvite", "revokeInvite", "joinInvite", "approved"], kind) ? replace(e.value, "https://", "") : e.value)]
+    : [plainSpan(contains(["deleteInvite", "editInvite", "revokeInvite", "joinInvite", "approved"], kind) ? replace(e.value, "https://", "") : kind == "topicUnpinned" ? e.old : e.value)]
 
 func summarySpans(events, group, expanded, account, id) {
     let e = last(events)

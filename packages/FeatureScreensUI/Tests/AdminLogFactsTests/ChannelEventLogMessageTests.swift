@@ -42,6 +42,13 @@ final class ChannelEventLogMessageTests: XCTestCase {
         XCTAssertEqual(try facts(.toggleAutoTranslation(true))["kind"] as? String, "unknown")
     }
 
+    func testAChangeOfATopic() throws {
+        let topic = EngineMessageHistoryThread.Info(title: "Plans", icon: 5, iconColor: 0)
+        let edit = try facts(.editTopic(prevInfo: .init(info: topic, isClosed: false, isHidden: true), newInfo: .init(info: topic, isClosed: true, isHidden: false)))
+        XCTAssertEqual(["prevClosed", "closed", "prevHidden", "hidden"].map { edit[$0] as? Bool }, [false, true, true, false])
+        XCTAssertEqual([try facts(.deleteTopic(info: topic))["value"], try facts(.pinTopic(prevInfo: topic, newInfo: nil))["old"], edit["old"]].map { $0 as? String }, ["Plans", "Plans", "Plans"])
+    }
+
     func testARestrictionKeepsBothSetsOfRights() throws {
         func member(_ flags: TelegramChatBannedRightsFlags, until: Int32) -> RenderedChannelParticipant {
             let ban = ChannelParticipantBannedInfo(rights: TelegramChatBannedRights(flags: flags, untilDate: until), restrictedBy: admin.id, timestamp: 0, isMember: true)
