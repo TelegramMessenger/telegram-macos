@@ -39,19 +39,13 @@ final class StubRenderService: WidgetRenderServiceXPC {
     var onSend: ((String) -> Void)?
     var onPrewarm: (() -> Void)?
 
-    var messages: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return received
-    }
+    var messages: [String] { lock.withLock { received } }
 
     func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void) { reply(nil) }
     func prewarm(width: Double, scale: Double) { onPrewarm?() }
     func load() {}
     func send(_ json: String) {
-        lock.lock()
-        received.append(json)
-        lock.unlock()
+        lock.withLock { received.append(json) }
         onSend?(json)
     }
     func setTheme(_ theme: String) {}
@@ -96,9 +90,7 @@ final class MainWatch {
     func start() {
         last = CACurrentMediaTime()
         let timer = Timer(timeInterval: 0.001, repeats: true) { [weak self] _ in
-            guard let self = self else {
-                return
-            }
+            guard let self else { return }
             let now = CACurrentMediaTime()
             self.worst = max(self.worst, now - self.last)
             self.last = now
@@ -107,9 +99,7 @@ final class MainWatch {
         self.timer = timer
     }
 
-    func stop() {
-        timer?.invalidate()
-    }
+    func stop() { timer?.invalidate() }
 }
 
 func drainMainGap(_ seconds: TimeInterval, until condition: (() -> Bool)? = nil) -> CFTimeInterval {

@@ -10,7 +10,7 @@ final class WidgetFrameBufferTests: XCTestCase {
     }
 
     func testFailedResizeAndGrowthKeepShownFrameAndReleasePartialAllocation() throws {
-        let targets = StandInLayerTargets()
+        let targets = StandInLayerTargets(canDraw: false)
         weak var partial: Surface?
         var attempts = 0
         let buffers = WidgetFrameBuffers(targets: targets) { width, height -> PlatformFrameSurface? in
@@ -47,7 +47,7 @@ final class WidgetFrameBufferTests: XCTestCase {
     }
 
     func testDelayedFrameKeepsOnlyItsBudgetUntilCompletion() throws {
-        let targets = StandInLayerTargets()
+        let targets = StandInLayerTargets(canDraw: false)
         let buffers = WidgetFrameBuffers(targets: targets, makeSurface: Surface.init)
         let width = 4096, height = 16384
         weak let held = buffers.resize(pixelWidth: width, pixelHeight: height).first?.1
@@ -77,7 +77,7 @@ final class WidgetFrameBufferTests: XCTestCase {
     }
 
     func testBusyAndUnfinishedFramesStayUnavailableAcrossAcknowledgements() throws {
-        let targets = StandInLayerTargets()
+        let targets = StandInLayerTargets(canDraw: false)
         let buffers = WidgetFrameBuffers(targets: targets, makeSurface: Surface.init)
         let first = try XCTUnwrap(buffers.resize(pixelWidth: 20, pixelHeight: 8).first?.1.surface as? Surface)
         first.isInUse = true
@@ -100,7 +100,7 @@ final class WidgetFrameBufferTests: XCTestCase {
     }
 
     func testClearAndFenceFailuresLeaveRedrawPending() {
-        let targets = StandInLayerTargets()
+        let targets = StandInLayerTargets(canDraw: false)
         let buffers = WidgetFrameBuffers(targets: targets, makeSurface: Surface.init)
         _ = buffers.resize(pixelWidth: 8, pixelHeight: 8)
         XCTAssertTrue(buffers.clear(0) { _ in XCTFail(); return false })
