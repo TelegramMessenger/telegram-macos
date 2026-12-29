@@ -83,8 +83,11 @@ func canSubmit() = count(longFields()) == 0 && (isAddOption()
 func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
 func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit() && !adding, "loading": adding]
 
+func clockPattern() = datePattern("jm")
+func closingTime(seconds, pattern, clock, language, zone) = formatDate(seconds, ["pattern": replace(pattern, "HH:mm", clock)], language, zone)
+
 func deadlineText() = deadlineDate != nil
-    ? formatDate(deadlineDate, ["pattern": l10n("NewPoll.DateFormat")], appLocale.language)
+    ? closingTime(deadlineDate, l10n("NewPoll.DateFormat"), clockPattern(), appLocale.language, nil)
     : (deadlineTimeout == 3600 ? l10n("NewPoll.Duration.1Hour")
     : (deadlineTimeout == 10800 ? l10n("NewPoll.Duration.3Hours")
     : (deadlineTimeout == 28800 ? l10n("NewPoll.Duration.8Hours")
