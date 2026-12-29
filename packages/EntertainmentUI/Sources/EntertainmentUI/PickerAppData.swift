@@ -36,7 +36,7 @@ enum PickerEmojiData {
     }
 
     static func observeKeywords(_ context: any AccountContextProtocol, query: String, update: @escaping (Value) -> Void) -> () -> Void {
-        let local = emojiForShortcut(named: query.replacingOccurrences(of: " ", with: "_")).map { [$0] } ?? []
+        let local: [String] = query.isEmpty ? [] : emojiReplacements[":\(query.replacingOccurrences(of: " ", with: "_")):"].map { [$0] } ?? []
         let initial: Signal<[String], NoError> = local.isEmpty ? .complete() : .single(local)
         let live = query.isEmpty ? .single([]) : (keywords(context, query: query) |> delay(0.15, queue: .mainQueue()))
         return (initial |> then(live |> map { $0.isEmpty ? local : $0 }) |> distinctUntilChanged |> deliverOnMainQueue).start(next: { values in
