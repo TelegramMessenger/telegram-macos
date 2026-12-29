@@ -80,7 +80,6 @@
  "packages/PremiumUI": 1,
  "packages/PreviewSenderUI": 4,
  "packages/PreviewSenderUI:tests": 3,
- "packages/QrStudioUI": 2,
  "packages/SceneEffects": 1,
  "packages/SettingsUI": 23,
  "packages/SettingsUI:tests": 10,
