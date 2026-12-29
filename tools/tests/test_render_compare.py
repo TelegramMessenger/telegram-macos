@@ -4,7 +4,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "render-compare" / "render-compare"
 
@@ -46,6 +46,41 @@ class RenderCompareTests(unittest.TestCase):
         self.assertEqual(quantile([10, 20, 30], 0.5), 20)
         self.assertIsNone(quantile([], 0.5))
         self.assertEqual(quantile(list(range(100)), 0.95), 95)
+
+    def test_only_compare_costs_when_both_watched_scenes_change(self):
+        compare = MODULE["compare"]
+        options = types.SimpleNamespace(size=(1100, 720), chats=400, runs=1, seconds=4)
+        moving = [[0, 1, "a"], [20, 21, "b"], [40, 41, "c"]]
+        still = [[0, 1, "white"], [20, 21, "white"]]
+
+        def app(side, *args, **kwargs):
+            def ask(command, **request):
+                if command == "state":
+                    return {"hz": 60}
+                if "watch" in request:
+                    return {"tick": 0.001, "frames": moving if side == "ca" else candidate,
+                            "times": [step["at"] * 1000 for step in request["steps"]]}
+            return types.SimpleNamespace(side=side, ask=ask, wait=Mock(), stop=Mock())
+
+        def cost(app, *args, **kwargs):
+            return dict.fromkeys(("app_cpu", "app_instructions", "total_instructions", "app_cycles", "total_cycles"),
+                                 100 if app.side == "ca" else 10)
+
+        with patch.dict(compare.__globals__, App=app, run=cost, window_server=Mock(), conditions=Mock(return_value=""),
+                        time=Mock(), apps=Mock()), patch("os.getloadavg", return_value=(0, 0, 0), create=True), patch("builtins.print"):
+            for candidate in ([], still, moving):
+                with self.subTest(candidate=candidate):
+                    report, data = compare(["chat-list-fling", "idle"], {"ca": None, "gpui": None}, None, Path("."), options)
+                    self.assertIn("0.10x", report[2])
+                    if candidate == moving:
+                        self.assertIn("0.10x", report[1])
+                    else:
+                        self.assertNotIn("0.10x", report[1])
+                        self.assertNotIn("0.00x", report[1])
+                        self.assertIn("10.0 (10.0 to 10.0)", report[1])
+                        watched = data["chat-list-fling"]["pictures"]["gpui"][0]
+                        self.assertEqual(watched["frames"], 0 if candidate else None)
+                        self.assertIn("nothing changes" if candidate else "capture", watched["gone"])
 
     def test_incomplete_process_samples_are_rejected(self):
         interval = Interval.__new__(Interval)
