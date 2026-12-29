@@ -1,6 +1,5 @@
 import SwiftSignalKit
 import TelegramCore
-import NumberPluralization
 import Strings
 import Foundation
 import TelegramRust

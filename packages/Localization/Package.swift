@@ -28,7 +28,6 @@ let package = Package(
     ],
     dependencies: [
         portableOnly ? .package(name: "TelegramEngine", path: engine) : .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "NumberPluralization", path: "../NumberPluralization"),
         .package(name: "Strings", path: "../Strings"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
@@ -38,7 +37,6 @@ let package = Package(
         .target(
             name: "Localization",
             dependencies: [.product(name: "TelegramCore", package: portableOnly ? "TelegramEngine" : "TelegramCore", condition: nil),
-                           .product(name: "NumberPluralization", package: "NumberPluralization", condition: nil),
                            .product(name: "Strings", package: "Strings", condition: nil),
                            .product(name: "TelegramRust", package: "TelegramRust", condition: nil),
                           ]),

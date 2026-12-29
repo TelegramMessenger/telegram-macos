@@ -1343,7 +1343,6 @@
 		27A6978E273D1DDE00B33415 /* FFMpegBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FFMpegBinding; path = "submodules/telegram-ios/submodules/FFMpegBinding"; sourceTree = "<group>"; };
 		27A69791273D20E800B33415 /* OpusBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OpusBinding; path = "submodules/telegram-ios/submodules/OpusBinding"; sourceTree = "<group>"; };
 		27A697A7273D36A200B33415 /* Localization */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Localization; path = packages/Localization; sourceTree = "<group>"; };
-		27A697AA273D3B3D00B33415 /* NumberPluralization */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NumberPluralization; path = packages/NumberPluralization; sourceTree = "<group>"; };
 		27A710B628B8C8F100E65838 /* custom_reaction.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = custom_reaction.tgs; sourceTree = "<group>"; };
 		27A7D37B2600F58900A67737 /* voip_group_unmuted.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = voip_group_unmuted.mp3; sourceTree = "<group>"; };
 		27A7D37C2600F58A00A67737 /* voip_group_recording_started.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = voip_group_recording_started.mp3; sourceTree = "<group>"; };
@@ -2666,7 +2665,6 @@
 				2785F7FE274F707F00FDF88F /* InAppSettings */,
 				2796FF022742459500DA653C /* Svg */,
 				276651DA273D569400671FB4 /* ApiCredentials */,
-				27A697AA273D3B3D00B33415 /* NumberPluralization */,
 				27A697A7273D36A200B33415 /* Localization */,
 				27A69791273D20E800B33415 /* OpusBinding */,
 				27A6978E273D1DDE00B33415 /* FFMpegBinding */,

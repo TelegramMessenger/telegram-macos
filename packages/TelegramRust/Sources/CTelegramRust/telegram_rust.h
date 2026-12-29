@@ -516,6 +516,8 @@ TELEGRAM_RUST_RAW_FILL(telegram_page_table_cells);
 TELEGRAM_RUST_RAW_FILL(telegram_page_table_column_widths);
 TELEGRAM_RUST_RAW_FILL(telegram_page_table_layout);
 
+TELEGRAM_RUST_RAW_FILL(telegram_language_code_hash);
+TELEGRAM_RUST_FILL(telegram_plural_form);
 TELEGRAM_RUST_FILL(telegram_currency_digits);
 TELEGRAM_RUST_FILL(telegram_currency_price);
 TELEGRAM_RUST_FILL(telegram_currency_short_price);

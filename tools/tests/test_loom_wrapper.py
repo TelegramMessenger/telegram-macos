@@ -349,7 +349,7 @@ fi
                  "Line\nBreak.swift", "Текст с пробелами.swift")
         cases = [("Loom", name) for name in names]
         cases += [(package, "Sample.swift") for package in
-                  ("NumberPluralization", "PlatformServices", "Strings", "LoomCompilerXPC")]
+                  ("PlatformServices", "Strings", "LoomCompilerXPC")]
         cases += [("Strings", "Слово.swift"), ("PlatformServices", "Line\nBreak.swift")]
         for package, name in cases:
             for tracked in (True, False):

@@ -1,5 +1,5 @@
 {
-  "total": 366,
+  "total": 365,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -71,7 +71,6 @@
     "MediaRecorder",
     "NeuralActivityViews",
     "NewsUI",
-    "NumberPluralization",
     "OnDeviceSpeech",
     "PeerInfoUI",
     "PeerMediaUI",
@@ -188,7 +187,6 @@
     "ModelPreviewUI": ["ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewMessages", "ModelPreviewPolicy", "ModelPreviewReaders", "ModelPreviewScene", "ModelPreviewUI"],
     "NeuralActivityViews": ["NeuralActivityMotion", "NeuralActivityViews"],
     "NewsUI": ["NewsRules", "NewsUI"],
-    "NumberPluralization": ["NumberPluralization"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative", "SpeechRoutingCore", "TranslationLanguages"],
     "PeerInfoUI": ["PeerInfoHeaderActions", "PeerInfoLayout", "PeerInfoRules", "PeerInfoUI"],
     "PeerMediaUI": ["PeerMediaPaging", "PeerMediaUI", "SharedMediaRows"],

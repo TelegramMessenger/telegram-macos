@@ -43,7 +43,7 @@ if [ -n "${LOOM_BIN:-}" ]; then run_loom_binary "$LOOM_BIN" "$@"; fi
 sh "$root/tools/loom/require-engine.sh" "$root"
 mkdir -p "$build/module-cache" "$build/cache" "$build/config" "$build/security"
 stamp="$build/loomc-telegram.stamp"
-packages=(Loom TelegramRust LoomStore LoomTelegram LoomTelegramCLI LoomCompilerXPC LoomTelegramAPI BoundedInflate NumberPluralization PlatformServices Strings)
+packages=(Loom TelegramRust LoomStore LoomTelegram LoomTelegramCLI LoomCompilerXPC LoomTelegramAPI BoundedInflate PlatformServices Strings)
 inputs=(Sources Plugins Package.swift Package.resolved)
 rust="$root/rust/app"
 export LOOM_RUST_LIBRARY="$build/bridge"
