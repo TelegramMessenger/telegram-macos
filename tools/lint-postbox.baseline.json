@@ -3,7 +3,7 @@
  "TelegramShare": 3,
  "packages/AIAssistantUI": 15,
  "packages/AIAssistantUI:tests": 2,
- "packages/AppWiring": 12,
+ "packages/AppWiring": 11,
  "packages/AppWiring:tests": 9,
  "packages/BusinessUI": 2,
  "packages/CallsUI": 1,
