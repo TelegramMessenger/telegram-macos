@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -12,24 +11,24 @@ public enum LoomShareArtwork {
         deinit { work.dispose() }
     }
 
-    private static let preloads = LoomMediaCache<[PeerId], Preload>(capacity: 2)
+    private static let preloads = LoomMediaCache<[EnginePeer.Id], Preload>(capacity: 2)
     private static let backdrops = MetaDisposable()
-    private static var backdropOwner: PeerId?
+    private static var backdropOwner: EnginePeer.Id?
 
-    private static func editable(_ peer: EnginePeer, _ owner: PeerId) -> Bool {
+    private static func editable(_ peer: EnginePeer, _ owner: EnginePeer.Id) -> Bool {
         if peer.id == owner { return true }
         guard case let .channel(channel) = peer, !(channel.addressName ?? "").isEmpty else { return false }
         return channel.flags.contains(.isCreator) || channel.hasPermission(.changeInfo)
     }
 
-    public static func preload(_ engine: TelegramEngine, peer: Peer? = nil) {
+    public static func preload(_ engine: TelegramEngine, peer: EnginePeer? = nil) {
         let owner = engine.account.peerId
-        let canEdit = peer.map { editable(EnginePeer($0), owner) } ?? true
+        let canEdit = peer.map { editable($0, owner) } ?? true
         guard canEdit || !(peer?.addressName ?? "").isEmpty else { return }
         warm(engine, peer?.id ?? owner, canEdit)
     }
 
-    private static func warm(_ engine: TelegramEngine, _ id: PeerId, _ canEdit: Bool) {
+    private static func warm(_ engine: TelegramEngine, _ id: EnginePeer.Id, _ canEdit: Bool) {
         assert(Thread.isMainThread)
         let owner = engine.account.peerId, key = [owner, id]
         if !preloads.contains(key) {
@@ -60,7 +59,7 @@ public enum LoomShareArtwork {
         }
     }
 
-    public static func target(_ engine: TelegramEngine, _ id: PeerId, _ privacy: Signal<AccountPrivacySettings?, NoError>) -> Signal<(EnginePeer, Bool, Bool)?, NoError> {
+    public static func target(_ engine: TelegramEngine, _ id: EnginePeer.Id, _ privacy: Signal<AccountPrivacySettings?, NoError>) -> Signal<(EnginePeer, Bool, Bool)?, NoError> {
         let owner = engine.account.peerId
         warm(engine, id, id == owner)
         return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
@@ -72,11 +71,11 @@ public enum LoomShareArtwork {
         }
     }
 
-    public static func takeGifts(_ engine: TelegramEngine, _ id: PeerId) -> ProfileGiftsContext {
+    public static func takeGifts(_ engine: TelegramEngine, _ id: EnginePeer.Id) -> ProfileGiftsContext {
         preloads.remove([engine.account.peerId, id])?.gifts ?? gifts(engine, id)
     }
 
-    private static func gifts(_ engine: TelegramEngine, _ id: PeerId) -> ProfileGiftsContext {
+    private static func gifts(_ engine: TelegramEngine, _ id: EnginePeer.Id) -> ProfileGiftsContext {
         ProfileGiftsContext(account: engine.account, peerId: id, filter: [.unique, .displayed, .hidden])
     }
 }
