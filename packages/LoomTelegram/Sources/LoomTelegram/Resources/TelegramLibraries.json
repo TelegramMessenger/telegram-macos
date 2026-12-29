@@ -279,7 +279,7 @@
     "name": "account",
     "summary": "The current Telegram account. Actions here change the account and are reserved for app-shipped screens.",
     "functions": [
-      {"name": "emojiGame","kind": "source","access": "app","sensitive": "money","returnType": "record","summary": "Live dice game parameters in thousandths and previousStake in nanotons, or an empty list and null when unavailable.", "appData":"emojiGame"},
+      {"name": "emojiGame","kind": "source","access": "app","sensitive": "money","returnType": "record","summary": "Live dice game parameters in thousandths and previousStake in nanotons, or an empty list and null when unavailable.", "appData":"emojiGame","route":"scoped"},
       {"name": "setEmojiStatus","parameters": ["event","itemId"],"kind": "action","access": "app","summary": "Set the active account status from a custom emoji in the current picker. The event receives success.","appData": "setEmojiStatus","parameterTypes": ["string","string"],"rules": {"event": "sessionKey","itemId": "animatedEmojiKey"}, "host":"emojiWindow"},
       {"name": "contactLink","parameters": ["enabled","revision"],"kind": "source","access": "app","summary": "Renews a temporary contact URL at its server expiry while subscribed.","appData": "contactLink","parameterTypes": ["bool","int"],"rules": {"revision": "int:0::strict"}},
       {"name": "nonContactFee","parameters": ["enabled"],"kind": "source","access": "app","summary": "The current non-contact message fee in stars, or zero.", "appData":"nonContactFee", "parameterTypes":["bool"]},
