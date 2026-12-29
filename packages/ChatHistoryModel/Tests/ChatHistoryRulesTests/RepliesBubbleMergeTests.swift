@@ -1,47 +1,46 @@
 import Foundation
 import XCTest
-import Postbox
 import RepliesPeerIds
 @testable import TelegramCore
 import ChatHistoryRules
 
 final class RepliesBubbleMergeTests: XCTestCase {
-    private let accountPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
-    private let discussionGroup = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2000))
+    private let accountPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
+    private let discussionGroup = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2000))
     private let repliesPeer = RepliesPeerIds.current
-    private let channelPeer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3000))
+    private let channelPeer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3000))
     private func user(_ id: Int64, _ name: String) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
-    private func group(_ id: PeerId, _ title: String) -> TelegramChannel {
+    private func group(_ id: EnginePeer.Id, _ title: String) -> TelegramChannel {
         TelegramChannel(id: id, accessHash: nil, title: title, username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
-    private func message(peerId: PeerId, author: Peer?, forwardAuthor: Peer?, timestamp: Int32, sourcePeerId: PeerId?) -> Message {
-        var peers: [PeerId: Peer] = [peerId: peerId == channelPeer ? group(peerId, "Channel") : user(peerId.id._internalGetInt64Value(), "Chat")]
+    private func message(peerId: EnginePeer.Id, author: EngineRawPeer?, forwardAuthor: EngineRawPeer?, timestamp: Int32, sourcePeerId: EnginePeer.Id?) -> EngineRawMessage {
+        var peers: [EnginePeer.Id: EngineRawPeer] = [peerId: peerId == channelPeer ? group(peerId, "Channel") : user(peerId.id._internalGetInt64Value(), "Chat")]
         for peer in [author, forwardAuthor] {
             if let peer = peer {
                 peers[peer.id] = peer
             }
         }
         peers[discussionGroup] = group(discussionGroup, "Discussion")
-        var attributes: [MessageAttribute] = []
+        var attributes: [EngineMessage.Attribute] = []
         if let sourcePeerId = sourcePeerId {
-            attributes.append(SourceReferenceMessageAttribute(messageId: MessageId(peerId: sourcePeerId, namespace: Namespaces.Message.Cloud, id: 10)))
+            attributes.append(SourceReferenceMessageAttribute(messageId: EngineMessage.Id(peerId: sourcePeerId, namespace: Namespaces.Message.Cloud, id: 10)))
         }
-        var forwardInfo: MessageForwardInfo?
+        var forwardInfo: EngineMessage.ForwardInfo?
         if let forwardAuthor = forwardAuthor {
-            forwardInfo = .init(author: forwardAuthor, source: forwardAuthor, sourceMessageId: MessageId(peerId: sourcePeerId ?? discussionGroup, namespace: Namespaces.Message.Cloud, id: 10), date: timestamp - 5, authorSignature: nil, psaType: nil, flags: [])
+            forwardInfo = .init(author: forwardAuthor, source: forwardAuthor, sourceMessageId: EngineMessage.Id(peerId: sourcePeerId ?? discussionGroup, namespace: Namespaces.Message.Cloud, id: 10), date: timestamp - 5, authorSignature: nil, psaType: nil, flags: [])
         }
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 10), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: forwardInfo, author: author, text: "comment", attributes: attributes, media: [], peers: SimpleDictionary(peers), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 10), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: forwardInfo, author: author, text: "comment", attributes: attributes, media: [], peers: EngineSimpleDictionary(peers), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
-    private func ownMessage(_ id: Int32, timestamp: Int32, media: [Media]) -> Message {
-        let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(500))
+    private func ownMessage(_ id: Int32, timestamp: Int32, media: [EngineRawMedia]) -> EngineRawMessage {
+        let chat = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(500))
         let me = user(100, "Me")
-        let peers: [PeerId: Peer] = [chat: user(500, "Chat"), me.id: me]
-        return Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "", attributes: [], media: media, peers: SimpleDictionary(peers), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let peers: [EnginePeer.Id: EngineRawPeer] = [chat: user(500, "Chat"), me.id: me]
+        return EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "", attributes: [], media: media, peers: EngineSimpleDictionary(peers), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
     func testSkinRuleGroupsRoundVideosAndLongerPausesByAuthorAndTime() {
-        let round = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 3), partialReference: nil, resource: LocalFileMediaResource(fileId: 3), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 10, attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+        let round = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 3), partialReference: nil, resource: LocalFileMediaResource(fileId: 3), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 10, attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
         let text = ownMessage(1, timestamp: 1000, media: [])
         let video = ownMessage(2, timestamp: 1010, media: [round])
         let late = ownMessage(3, timestamp: 1010 + 700, media: [])
@@ -90,10 +89,10 @@ final class RepliesBubbleMergeTests: XCTestCase {
         let peerId = user(501, "Alice").id
         let alice = user(501, "Alice")
         let bob = user(502, "Bob")
-        let basePeers = SimpleDictionary<PeerId, Peer>([peerId: alice, accountPeerId: user(100, "Me"), bob.id: bob])
+        let basePeers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([peerId: alice, accountPeerId: user(100, "Me"), bob.id: bob])
 
-        func makeMsg(id: Int32, peerId: PeerId = peerId, namespace: MessageId.Namespace = Namespaces.Message.Cloud, timestamp: Int32 = 1000, flags: MessageFlags = [.Incoming], author: Peer? = alice, forwardInfo: MessageForwardInfo? = nil, attributes: [MessageAttribute] = [], media: [Media] = [], peers: SimpleDictionary<PeerId, Peer> = basePeers) -> Message {
-            Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: forwardInfo, author: author, text: "m", attributes: attributes, media: media, peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        func makeMsg(id: Int32, peerId: EnginePeer.Id = peerId, namespace: EngineMessage.Id.Namespace = Namespaces.Message.Cloud, timestamp: Int32 = 1000, flags: EngineMessage.Flags = [.Incoming], author: EngineRawPeer? = alice, forwardInfo: EngineMessage.ForwardInfo? = nil, attributes: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = [], peers: EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer> = basePeers) -> EngineRawMessage {
+            EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: forwardInfo, author: author, text: "m", attributes: attributes, media: media, peers: peers, associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         }
 
         XCTAssertTrue(shouldMergeBubbles(upper: makeMsg(id: 1, timestamp: 1000), lower: makeMsg(id: 2, timestamp: 1100), accountPeerId: accountPeerId))
@@ -109,14 +108,14 @@ final class RepliesBubbleMergeTests: XCTestCase {
         XCTAssertFalse(shouldMergeBubbles(upper: makeMsg(id: 1, attributes: [paid]), lower: makeMsg(id: 2, attributes: [paid]), accountPeerId: accountPeerId))
         XCTAssertTrue(shouldMergeBubbles(upper: makeMsg(id: 1, attributes: [paid]), lower: makeMsg(id: 2), accountPeerId: accountPeerId))
 
-        let impA = MessageForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 5000, authorSignature: nil, psaType: nil, flags: [.isImported])
-        let impB = MessageForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 5100, authorSignature: nil, psaType: nil, flags: [.isImported])
-        let impC = MessageForwardInfo(author: bob, source: nil, sourceMessageId: nil, date: 5100, authorSignature: nil, psaType: nil, flags: [.isImported])
+        let impA = EngineMessage.ForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 5000, authorSignature: nil, psaType: nil, flags: [.isImported])
+        let impB = EngineMessage.ForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 5100, authorSignature: nil, psaType: nil, flags: [.isImported])
+        let impC = EngineMessage.ForwardInfo(author: bob, source: nil, sourceMessageId: nil, date: 5100, authorSignature: nil, psaType: nil, flags: [.isImported])
         XCTAssertTrue(shouldMergeBubbles(upper: makeMsg(id: 1, timestamp: 1000, flags: [.Incoming], forwardInfo: impA), lower: makeMsg(id: 2, timestamp: 5000, flags: [], forwardInfo: impB), accountPeerId: accountPeerId))
         XCTAssertFalse(shouldMergeBubbles(upper: makeMsg(id: 1, timestamp: 1000, forwardInfo: impA), lower: makeMsg(id: 2, timestamp: 1001, forwardInfo: impC), accountPeerId: accountPeerId))
 
         let grp = group(channelPeer, "G")
-        let grpPeers = SimpleDictionary<PeerId, Peer>([channelPeer: grp])
+        let grpPeers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([channelPeer: grp])
         let sigA = AuthorSignatureMessageAttribute(signature: "Admin A")
         let sigB = AuthorSignatureMessageAttribute(signature: "Admin B")
         XCTAssertTrue(shouldMergeBubbles(upper: makeMsg(id: 1, peerId: channelPeer, author: grp, attributes: [sigA], peers: grpPeers), lower: makeMsg(id: 2, peerId: channelPeer, author: grp, attributes: [sigA], peers: grpPeers), accountPeerId: accountPeerId))
