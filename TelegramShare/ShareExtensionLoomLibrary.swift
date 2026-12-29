@@ -4,7 +4,6 @@ import FoundationUtils
 import LoomAppKit; import Colors
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import InAppSettings
 import TelegramThemeShare
 import TelegramUtilsShare
@@ -28,21 +27,21 @@ private struct SEHiddenChatsSharedData: Codable {
 
 private let seHiddenChatsKey = applicationSpecificPreferencesKey(1101)
 
-private func seHiddenChats(context: AccountContext) -> Signal<Set<PeerId>, NoError> {
+private func seHiddenChats(context: AccountContext) -> Signal<Set<EnginePeer.Id>, NoError> {
     let userId = context.account.peerId.toInt64()
-    let legacy = context.account.postbox.preferencesView(keys: [seHiddenChatsKey]) |> map { view -> Set<PeerId> in
-        let ids = view.values[seHiddenChatsKey]?.get(SEHiddenChatsSettings.self)?.p ?? []
-        return Set(ids.map { PeerId($0) })
+    let legacy = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: seHiddenChatsKey)) |> map { entry -> Set<EnginePeer.Id> in
+        let ids = entry?.get(SEHiddenChatsSettings.self)?.p ?? []
+        return Set(ids.map { EnginePeer.Id($0) })
     }
-    let shared = context.sharedContext.accountManager.sharedData(keys: [seHiddenChatsKey]) |> map { view -> Set<PeerId> in
+    let shared = context.sharedContext.accountManager.sharedData(keys: [seHiddenChatsKey]) |> map { view -> Set<EnginePeer.Id> in
         let entries = view.entries[seHiddenChatsKey]?.get(SEHiddenChatsSharedData.self)?.e ?? []
         let ids = entries.first(where: { $0.u == userId })?.s.p ?? []
-        return Set(ids.map { PeerId($0) })
+        return Set(ids.map { EnginePeer.Id($0) })
     }
     return combineLatest(legacy, shared) |> map { $0.union($1) } |> distinctUntilChanged
 }
 
-private func seIsPeerVisible(_ peer: Peer, hidden: Set<PeerId>) -> Bool {
+private func seIsPeerVisible(_ peer: EngineRawPeer, hidden: Set<EnginePeer.Id>) -> Bool {
     guard !hidden.isEmpty else {
         return true
     }
@@ -51,13 +50,13 @@ private func seIsPeerVisible(_ peer: Peer, hidden: Set<PeerId>) -> Bool {
 
 final class ShareExtensionImages: LoomImageSource {
     private final class PeerLoad {
-        let peerId: PeerId
+        let peerId: EnginePeer.Id
         let size: CGSize
         let scale: CGFloat
         let update: (CGImage?, Bool) -> Void
         let disposable = MetaDisposable()
 
-        init(peerId: PeerId, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) {
+        init(peerId: EnginePeer.Id, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) {
             self.peerId = peerId
             self.size = size
             self.scale = scale
@@ -94,16 +93,16 @@ final class ShareExtensionImages: LoomImageSource {
     private static let topicGeneral = "topic:general"
 
     private let account: Account
-    private var peers: [PeerId: Peer] = [:]
-    private var accountEntries: [String: (account: Account, peer: Peer)] = [:]
-    private var loads: [PeerId: [ObjectIdentifier: PeerLoad]] = [:]
+    private var peers: [EnginePeer.Id: EngineRawPeer] = [:]
+    private var accountEntries: [String: (account: Account, peer: EngineRawPeer)] = [:]
+    private var loads: [EnginePeer.Id: [ObjectIdentifier: PeerLoad]] = [:]
     private var accountLoads: [String: [ObjectIdentifier: AccountLoad]] = [:]
 
     init(account: Account) {
         self.account = account
     }
 
-    static func peerName(_ peerId: PeerId, accountPeerId: PeerId) -> String {
+    static func peerName(_ peerId: EnginePeer.Id, accountPeerId: EnginePeer.Id) -> String {
         if peerId.isAnonymousSavedMessages {
             return lookPrefix + "anonymous"
         }
@@ -121,11 +120,11 @@ final class ShareExtensionImages: LoomImageSource {
         topicGeneral
     }
 
-    func peer(_ peerId: PeerId) -> Peer? {
+    func peer(_ peerId: EnginePeer.Id) -> EngineRawPeer? {
         peers[peerId]
     }
 
-    func update(_ newPeers: [Peer]) {
+    func update(_ newPeers: [EngineRawPeer]) {
         for peer in newPeers {
             let previous = peers[peer.id]
             peers[peer.id] = peer
@@ -141,7 +140,7 @@ final class ShareExtensionImages: LoomImageSource {
     }
 
     func updateAccounts(_ accounts: [AccountWithInfo]) {
-        var next: [String: (account: Account, peer: Peer)] = [:]
+        var next: [String: (account: Account, peer: EngineRawPeer)] = [:]
         for info in accounts {
             let id = String(info.account.id.int64)
             next[id] = (info.account, info.peer)
@@ -215,7 +214,7 @@ final class ShareExtensionImages: LoomImageSource {
               let raw = Int64(name.dropFirst(Self.peerPrefix.count)) else {
             return nil
         }
-        let peerId = PeerId(raw)
+        let peerId = EnginePeer.Id(raw)
         let load = PeerLoad(peerId: peerId, size: size, scale: scale, update: update)
         let objectId = ObjectIdentifier(load)
         loads[peerId, default: [:]][objectId] = load
@@ -260,7 +259,7 @@ final class ShareExtensionImages: LoomImageSource {
         }))
     }
 
-    private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont) -> Signal<(CGImage?, Bool), NoError> {
+    private static func avatarSignal(peer: EngineRawPeer, main: EngineRawPeer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont) -> Signal<(CGImage?, Bool), NoError> {
         if let emptyAvatar = peer.emptyAvatar {
             return .single((emptyAvatarImage(size, type: emptyAvatar, bubble: false), false))
         }
@@ -295,9 +294,9 @@ private final class ShareExtensionTopicMediaControl: LoomNativeControl {
         let resolve = context.engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0.first?.value } |> deliverOnMainQueue
         resolveDisposable.set(resolve.start(next: { [weak self] file in
             guard let self, let file else { return }
-            let resourceSignal = context.account.postbox.mediaBox.resourceData(file.resource, attemptSynchronously: false)
+            let resourceSignal = context.engine.resources.data(resource: EngineMediaResource(file.resource), attemptSynchronously: false)
                 |> map { resourceData -> Data? in
-                    if resourceData.complete, file.mimeType != "video/webm", let data = resourceData.read() {
+                    if resourceData.isComplete, file.mimeType != "video/webm", let data = resourceData.read() {
                         return data
                     }
                     return nil
@@ -306,7 +305,7 @@ private final class ShareExtensionTopicMediaControl: LoomNativeControl {
             self.dataDisposable.set(resourceSignal.start(next: { [weak self] data in
                 guard let self else { return }
                 if let data {
-                    self.playerView.play(LottieAnimation(compressed: data, key: .init(key: .media(file.id), size: size), type: file.mimeType == "image/webp" ? .webp : .lottie, cachePurpose: .none, playPolicy: .playCount(2), maximumFps: 30, postbox: context.account.postbox))
+                    self.playerView.play(LottieAnimation(compressed: data, key: .init(key: .media(file.id), size: size), type: file.mimeType == "image/webp" ? .webp : .lottie, cachePurpose: .none, playPolicy: .playCount(2), maximumFps: 30))
                 } else {
                     self.playerView.set(nil)
                 }
@@ -368,9 +367,9 @@ final class ShareExtensionLoomLibrary {
 
     private var filtersById: [Int32: ChatListFilter] = [:]
     private var accountRecordIds: [String: AccountRecordId] = [:]
-    private let inSearchSelected: Atomic<[PeerId]> = Atomic(value: [])
+    private let inSearchSelected: Atomic<[EnginePeer.Id]> = Atomic(value: [])
     private var communityChildren: [String: [String]] = [:]
-    private var selectedPeerIds: [PeerId] = []
+    private var selectedPeerIds: [EnginePeer.Id] = []
     private var readyDelivered = false
 
     init(share: ShareObject, onReady: @escaping () -> Void) {
@@ -443,7 +442,7 @@ final class ShareExtensionLoomLibrary {
         }
         libraries.bind.shareExtension.trackSearchSelection { [weak self] peerId, _ in
             _ = self?.inSearchSelected.modify { current in
-                [PeerId(peerId)] + current.filter { $0 != PeerId(peerId) }
+                [EnginePeer.Id(peerId)] + current.filter { $0 != EnginePeer.Id(peerId) }
             }
         }
         libraries.bind.shareExtension.selectionChanged { [weak self] peerIds, threadIds, _ in
@@ -488,10 +487,10 @@ final class ShareExtensionLoomLibrary {
     }
 
     private func updateSelection(_ peerIds: [Int64], threadIds: LoomRecord) {
-        selectedPeerIds = peerIds.map { PeerId($0) }
+        selectedPeerIds = peerIds.map { EnginePeer.Id($0) }
         share.threadIds = threadIds.reduce(into: [:]) { result, entry in
-            if let peerId = Int64(entry.key), let threadId = Int64(loomArgument: entry.value), images.peer(PeerId(peerId))?.isMonoForum != true {
-                result[PeerId(peerId)] = Int32(clamping: threadId)
+            if let peerId = Int64(entry.key), let threadId = Int64(loomArgument: entry.value), images.peer(EnginePeer.Id(peerId))?.isMonoForum != true {
+                result[EnginePeer.Id(peerId)] = Int32(clamping: threadId)
             }
         }
     }
@@ -532,10 +531,10 @@ final class ShareExtensionLoomLibrary {
 
     private func subscribeItems(mode: String, id: Int64, query: String, emit: LoomEmit) -> () -> Void {
         if mode == "forum" || mode == "monoforum" {
-            return subscribeForumTopics(peerId: PeerId(id), mode: mode, emit: emit)
+            return subscribeForumTopics(peerId: EnginePeer.Id(id), mode: mode, emit: emit)
         }
         if mode == "community" {
-            return subscribeCommunityChats(peerId: PeerId(id), emit: emit)
+            return subscribeCommunityChats(peerId: EnginePeer.Id(id), emit: emit)
         }
         if mode == "search" {
             return subscribeSearch(query: query, emit: emit)
@@ -551,10 +550,10 @@ final class ShareExtensionLoomLibrary {
 
         let signal = seHiddenChats(context: context)
             |> take(1)
-            |> mapToSignal { hidden -> Signal<(Set<PeerId>, EngineChatList, Peer), NoError> in
+            |> mapToSignal { hidden -> Signal<(Set<EnginePeer.Id>, EngineChatList, EngineRawPeer), NoError> in
                 combineLatest(
                     chatListViewForLocation(chatListLocation: .chatList(groupId: .root), location: .Initial(100, nil), filter: filter, account: account) |> take(1),
-                    account.postbox.loadedPeerWithId(account.peerId)
+                    context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> SwiftSignalKit.filter { $0 != nil } |> map { $0!._asPeer() } |> take(1)
                 )
                 |> map { view, mainPeer in
                     (hidden, view.list, mainPeer)
@@ -566,9 +565,9 @@ final class ShareExtensionLoomLibrary {
             guard let self else { return }
             let fromSearch = inSearchSelected.with { $0 }
             let fromSetIds = Set(fromSearch)
-            var fromPeers: [PeerId: Peer] = [:]
-            var contains: Set<PeerId> = Set()
-            var entries: [(peer: Peer, index: ChatListIndex)] = []
+            var fromPeers: [EnginePeer.Id: EngineRawPeer] = [:]
+            var contains: Set<EnginePeer.Id> = Set()
+            var entries: [(peer: EngineRawPeer, index: EngineChatListIndex)] = []
 
             for item in chatList.items where item.renderedPeer.peerId.namespace != Namespaces.Peer.SecretChat {
                 if let peer = item.renderedPeer.chatMainPeer?._asPeer() {
@@ -586,8 +585,8 @@ final class ShareExtensionLoomLibrary {
             var i: Int32 = Int32.max
             for peerId in fromSearch {
                 if let peer = fromPeers[peerId], !contains.contains(peer.id) {
-                    let index = MessageIndex(id: MessageId(peerId: peer.id, namespace: 1, id: i), timestamp: i)
-                    entries.append((peer, ChatListIndex(pinningIndex: nil, messageIndex: index)))
+                    let index = EngineMessage.Index(id: EngineMessage.Id(peerId: peer.id, namespace: 1, id: i), timestamp: i)
+                    entries.append((peer, EngineChatListIndex(pinningIndex: nil, messageIndex: index)))
                     contains.insert(peer.id)
                 }
                 i -= 1
@@ -608,10 +607,10 @@ final class ShareExtensionLoomLibrary {
         let account = context.account
         let lower = query.lowercased()
 
-        let peersSignal: Signal<[Peer], NoError>
+        let peersSignal: Signal<[EngineRawPeer], NoError>
         if query.isEmpty {
             peersSignal = context.engine.peers.recentPeers()
-                |> map { recent -> [Peer] in
+                |> map { recent -> [EngineRawPeer] in
                     switch recent {
                     case .disabled:
                         return []
@@ -621,8 +620,8 @@ final class ShareExtensionLoomLibrary {
                 }
                 |> deliverOn(prepareQueue)
         } else {
-            let foundLocal = account.postbox.searchPeers(query: lower) |> map { $0.compactMap { $0.chatMainPeer } }
-            let foundRemote: Signal<[Peer], NoError> = .single([]) |> then(
+            let foundLocal = context.engine.contacts.searchLocalPeers(query: lower) |> map { $0.compactMap { $0.chatMainPeer?._asPeer() } }
+            let foundRemote: Signal<[EngineRawPeer], NoError> = .single([]) |> then(
                 context.engine.contacts.searchRemotePeers(query: lower) |> map { $0.map { $0.peer._asPeer() } + $1.map { $0.peer._asPeer() } }
             )
             peersSignal = combineLatest(foundLocal, foundRemote) |> map { $0 + $1 }
@@ -630,13 +629,13 @@ final class ShareExtensionLoomLibrary {
 
         let signal = combineLatest(
             seHiddenChats(context: context) |> take(1),
-            account.postbox.loadedPeerWithId(account.peerId),
+            context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> filter { $0 != nil } |> map { $0!._asPeer() } |> take(1),
             peersSignal
         ) |> deliverOnMainQueue
 
         let disposable = signal.start(next: { [weak self] hidden, mainPeer, peers in
             guard let self else { return }
-            var contains: Set<PeerId> = Set()
+            var contains: Set<EnginePeer.Id> = Set()
             let results = peers.filter { peer in
                 peer.canSendMessage(false) && seIsPeerVisible(peer, hidden: hidden) && contains.insert(peer.id).inserted
             }
@@ -646,16 +645,16 @@ final class ShareExtensionLoomLibrary {
         return { disposable.dispose() }
     }
 
-    private func subscribeCommunityChats(peerId: PeerId, emit: LoomEmit) -> () -> Void {
+    private func subscribeCommunityChats(peerId: EnginePeer.Id, emit: LoomEmit) -> () -> Void {
         let id = String(peerId.toInt64())
         emit(ShareItems(loading: true, communityChildren: [:]))
         let context = self.context
         context.account.viewTracker.forceUpdateCachedPeerData(peerId: peerId)
 
-        let linkedPeerIds: Signal<[PeerId], NoError> = context.engine.data.subscribe(
+        let linkedPeerIds: Signal<[EnginePeer.Id], NoError> = context.engine.data.subscribe(
             TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId)
         )
-        |> mapToSignal { cachedData -> Signal<[PeerId], NoError> in
+        |> mapToSignal { cachedData -> Signal<[EnginePeer.Id], NoError> in
             guard let cachedData = cachedData as? CachedCommunityData else {
                 return .never()
             }
@@ -663,15 +662,15 @@ final class ShareExtensionLoomLibrary {
         }
         |> distinctUntilChanged
 
-        let childPeers: Signal<[Peer], NoError> = linkedPeerIds
-        |> mapToSignal { peerIds -> Signal<[Peer], NoError> in
+        let childPeers: Signal<[EngineRawPeer], NoError> = linkedPeerIds
+        |> mapToSignal { peerIds -> Signal<[EngineRawPeer], NoError> in
             if peerIds.isEmpty {
                 return .single([])
             }
             return context.engine.data.subscribe(
                 EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) })
             )
-            |> map { peers -> [Peer] in
+            |> map { peers -> [EngineRawPeer] in
                 peerIds.compactMap { id in
                     (peers[id] ?? nil)?._asPeer()
                 }
@@ -688,7 +687,7 @@ final class ShareExtensionLoomLibrary {
         return { disposable.dispose() }
     }
 
-    private func subscribeForumTopics(peerId: PeerId, mode: String, emit: LoomEmit) -> () -> Void {
+    private func subscribeForumTopics(peerId: EnginePeer.Id, mode: String, emit: LoomEmit) -> () -> Void {
         let id = String(peerId.toInt64())
         emit(ShareItems(loading: true, communityChildren: communityChildren))
         let signal = chatListViewForLocation(
@@ -731,7 +730,7 @@ final class ShareExtensionLoomLibrary {
         return { disposable.dispose() }
     }
 
-    private func peerRow(_ peer: Peer) -> ShareRow {
+    private func peerRow(_ peer: EngineRawPeer) -> ShareRow {
         images.update([peer])
         let id = String(peer.id.toInt64())
         return ShareRow(

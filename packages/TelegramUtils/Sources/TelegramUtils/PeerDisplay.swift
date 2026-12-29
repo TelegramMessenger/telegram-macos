@@ -1,6 +1,5 @@
 import LoomCore; import Foundation
 import PeerDisplayName
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import LoomUI
@@ -10,7 +9,7 @@ import TelegramThemeShare
 import TelegramTheme
 #endif
 
-public func peerDisplayLetters(_ peer: Peer) -> [String] {
+public func peerDisplayLetters(_ peer: EngineRawPeer) -> [String] {
     let letters = peer.displayLetters
     if letters.isEmpty, peer is TelegramUser, let first = L.peer.deletedUser.first {
         return [String(first).uppercased()]
@@ -18,7 +17,7 @@ public func peerDisplayLetters(_ peer: Peer) -> [String] {
     return letters
 }
 
-public func peerIsChannelForum(_ peer: Peer) -> Bool {
+public func peerIsChannelForum(_ peer: EngineRawPeer) -> Bool {
     (peer as? TelegramChannel)?.flags.contains(.isForum) ?? false
 }
 
@@ -34,15 +33,16 @@ extension ChatListFilterPeerCategories {
 }
 
 public final class TelegramStoryRepostPeerObject: SyntheticPeer {
-    public var id: PeerId
-    public func isEqual(_ other: Peer) -> Bool { other is TelegramStoryRepostPeerObject }
+    public var id: EnginePeer.Id
+    public let indexName = EnginePeer.IndexName.title(title: "", addressNames: [""])._asIndexName()
+    public func isEqual(_ other: EngineRawPeer) -> Bool { other is TelegramStoryRepostPeerObject }
 
     public init() {
-        self.id = PeerId(namespace: Namespaces.Peer.Empty, id: PeerId.Id._internalFromInt64Value(1000))
+        self.id = EnginePeer.Id(namespace: Namespaces.Peer.Empty, id: EnginePeer.Id.Id._internalFromInt64Value(1000))
     }
 
-    public init(decoder: PostboxDecoder) {
-        self.id = PeerId(0)
+    public init(decoder: EnginePostboxDecoder) {
+        self.id = EnginePeer.Id(0)
     }
 
     public var displayTitle: String? { L.peer.reportStory }
@@ -68,20 +68,21 @@ public final class TelegramFilterCategory: SyntheticPeer {
         ChatListFilterPeerCategories.miniApps.rawValue: ({ L.chatList.filterMiniApps }, nil, { themeImage(.iconFilterBots).precomposed(.white) }),
     ]
 
-    public var id: PeerId
+    public var id: EnginePeer.Id
+    public let indexName = EnginePeer.IndexName.title(title: "", addressNames: [""])._asIndexName()
     public let category: ChatListFilterPeerCategories
 
-    public func isEqual(_ other: Peer) -> Bool {
+    public func isEqual(_ other: EngineRawPeer) -> Bool {
         (other as? TelegramFilterCategory)?.category == category
     }
 
     public init(category: ChatListFilterPeerCategories) {
-        self.id = PeerId(namespace: Namespaces.Peer.Empty, id: PeerId.Id._internalFromInt64Value(Int64(category.rawValue)))
+        self.id = EnginePeer.Id(namespace: Namespaces.Peer.Empty, id: EnginePeer.Id.Id._internalFromInt64Value(Int64(category.rawValue)))
         self.category = category
     }
 
-    public init(decoder: PostboxDecoder) {
-        self.id = PeerId(0)
+    public init(decoder: EnginePostboxDecoder) {
+        self.id = EnginePeer.Id(0)
         self.category = []
     }
 
@@ -96,18 +97,17 @@ public final class TelegramFilterCategory: SyntheticPeer {
     }
 }
 
-private protocol SyntheticPeer: Peer {}
+private protocol SyntheticPeer: EngineRawPeer {}
 
 extension SyntheticPeer {
     public var timeoutAttribute: UInt32? { nil }
-    public var indexName: PeerIndexNameRepresentation { .title(title: "", addressNames: [""]) }
-    public var associatedPeerId: PeerId? { nil }
-    public var associatedMediaIds: [MediaId]? { nil }
-    public var notificationSettingsPeerId: PeerId? { nil }
-    public func encode(_ encoder: PostboxEncoder) {}
+    public var associatedPeerId: EnginePeer.Id? { nil }
+    public var associatedMediaIds: [EngineMedia.Id]? { nil }
+    public var notificationSettingsPeerId: EnginePeer.Id? { nil }
+    public func encode(_ encoder: EnginePostboxEncoder) {}
 }
 
-extension Peer {
+extension EngineRawPeer {
     public var webUrlRestricted: Bool { EnginePeer(self).hasBannedRights([.banEmbedLinks]) }
     public var hasVideo: Bool { profileImageRepresentations.first?.hasVideo ?? false }
     public var sendPaidMessageStars: StarsAmount? { (self as? TelegramChannel)?.sendPaidMessageStars }
@@ -115,7 +115,7 @@ extension Peer {
 
     public var displayTitle: String { PeerDisplayRule.title(self, other: { $0.syntheticDisplayTitle }) }
 
-    public func chatTitle(for accountPeerId: PeerId) -> String { id == accountPeerId ? L.peer.savedMessages : displayTitle }
+    public func chatTitle(for accountPeerId: EnginePeer.Id) -> String { id == accountPeerId ? L.peer.savedMessages : displayTitle }
 
     public var rawDisplayTitle: String { PeerDisplayRule.raw(self) }
 
@@ -136,21 +136,21 @@ extension EnginePeer {
     public var displayTitle: String { _asPeer().displayTitle }
 }
 
-extension PeerId {
-    public static func _optionalInternalFromInt64Value(_ id: Int64) -> PeerId.Id? {
+extension EnginePeer.Id {
+    public static func _optionalInternalFromInt64Value(_ id: Int64) -> EnginePeer.Id.Id? {
         if id < 0 ? Int32(exactly: id) == nil : id > 0x00ffffffffffffff { return nil }
-        return PeerId.Id._internalFromInt64Value(id)
+        return EnginePeer.Id.Id._internalFromInt64Value(id)
     }
 }
 
 public struct StoryInitialIndex {
-    public let peerId: PeerId
+    public let peerId: EnginePeer.Id
     public let id: Int32?
-    public let messageId: MessageId?
-    public let transitionSlot: ((PeerId, MessageId?, Int32?) -> ObjectIdentifier?)?
+    public let messageId: EngineMessage.Id?
+    public let transitionSlot: ((EnginePeer.Id, EngineMessage.Id?, Int32?) -> ObjectIdentifier?)?
     public let setProgress: ((Signal<Never, NoError>) -> Void)?
     public let unavailable: (() -> Void)?
-    public init(peerId: PeerId, id: Int32?, messageId: MessageId?, transitionSlot: ((PeerId, MessageId?, Int32?) -> ObjectIdentifier?)? = nil, setProgress: ((Signal<Never, NoError>) -> Void)? = nil, unavailable: (() -> Void)? = nil) {
+    public init(peerId: EnginePeer.Id, id: Int32?, messageId: EngineMessage.Id?, transitionSlot: ((EnginePeer.Id, EngineMessage.Id?, Int32?) -> ObjectIdentifier?)? = nil, setProgress: ((Signal<Never, NoError>) -> Void)? = nil, unavailable: (() -> Void)? = nil) {
         self.peerId = peerId
         self.id = id
         self.messageId = messageId

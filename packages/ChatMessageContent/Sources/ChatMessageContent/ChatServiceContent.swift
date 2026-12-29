@@ -2,7 +2,6 @@ import LoomCore; import ChatCore
 import Foundation
 import LoomUI; import PlatformServices
 import TelegramCore
-import Postbox
 import ChatHistoryModel
 import Localization
 import ChatModeTypes
@@ -16,15 +15,15 @@ public struct ChatServiceContent {
     typealias SuggestpostHeader = ChatServicePayloads.SuggestpostHeader
     typealias WalletTransferData = ChatServicePayloads.WalletTransferData
 
-    let message: Message
-    let peer: Peer
+    let message: EngineRawMessage
+    let peer: EngineRawPeer
     let chatInteraction: ChatInteraction
     let context: any AccountContextProtocol
     let entry: ChatHistoryEntry
     let theme: TelegramPresentationTheme
     let linkColor: PlatformColor
     let grayTextColor: PlatformColor
-    let authorId: PeerId?
+    let authorId: EnginePeer.Id?
     let authorName: String
     let isIncoming: Bool
     let composer: ChatTextComposer
@@ -40,7 +39,7 @@ public struct ChatServiceContent {
     public internal(set) var communityChangedData: ChatServicePayloads.CommunityChangedData?
     public internal(set) var sharingRequest: Bool?
 
-    public static func make(message: Message, media: TelegramMediaAction, interaction: ChatInteraction, context: any AccountContextProtocol, entry: ChatHistoryEntry, theme: TelegramPresentationTheme, text: ChatTextComposer) -> Self? {
+    public static func make(message: EngineRawMessage, media: TelegramMediaAction, interaction: ChatInteraction, context: any AccountContextProtocol, entry: ChatHistoryEntry, theme: TelegramPresentationTheme, text: ChatTextComposer) -> Self? {
         guard let peer = coreMessageMainPeer(message) else { return nil }
         let bubbled = entry.renderType == .bubble
         let color = theme.chatServiceItemTextColor
@@ -115,7 +114,7 @@ public struct ChatServiceContent {
         }
     }
 
-    func linkPeer(_ peerId: PeerId, range: NSRange, openChat: Bool = false) {
+    func linkPeer(_ peerId: EnginePeer.Id, range: NSRange, openChat: Bool = false) {
         guard range.location != NSNotFound else { return }
         let link = inAppLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: openChat, postId: nil, callback: chatInteraction.openInfo)
         composer.add(link: link, for: range, color: grayTextColor)

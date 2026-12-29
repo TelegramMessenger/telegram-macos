@@ -24,7 +24,6 @@ import LoomTelegramAPI
 import LoomUI
 import PeerModerationUI
 import PlatformServices
-import Postbox
 import PremiumUI
 import SettingsUI
 import StarsUI
@@ -115,7 +114,7 @@ public enum AppLibrary {
         accountAction("navigate.faq") { context, _, _ in openFaq(context: context) }
         libraries.implementAction("ui.pickContact") { args, call in
             guard args.count == 3, let context = account(call), let ids = args[2].asList else { return }
-            let excluded = ids.compactMap { Int64($0.text).map(PeerId.init) }
+            let excluded = ids.compactMap { Int64($0.text).map(EnginePeer.Id.init) }
             guard excluded.count == ids.count else { return }
             let selection = LoomPeerPicker.present(window: context.window, context: context, title: args[1].text, source: .contacts(settings: [.contacts, .remote, .excludeBots], excludePeerIds: excluded), limit: 1)
             _ = (selection |> take(1) |> deliverOnMainQueue).startStandalone(next: { peers in
@@ -124,7 +123,7 @@ public enum AppLibrary {
         }
         libraries.implementAction("ui.pickPeer") { args, call in
             guard (4...5).contains(args.count), let context = account(call), let target = window(call), let kinds = args[2].asList, let ids = args[3].asList else { return }
-            let excluded = ids.compactMap { Int64($0.text).map(PeerId.init) }
+            let excluded = ids.compactMap { Int64($0.text).map(EnginePeer.Id.init) }
             guard excluded.count == ids.count else { return }
             let options: [String: PeerPickerSettings] = ["contacts": .contacts, "bots": .bots, "groups": .groups, "channels": .channels, "remote": .remote]
             let settings = kinds.reduce(into: PeerPickerSettings()) { $0.formUnion(options[$1.text] ?? []) }
@@ -136,14 +135,14 @@ public enum AppLibrary {
             })
         }
         accountAction("ui.pickMember") { context, args, call in
-            guard args.count >= 3, let id = Int64(args[1].text).map(PeerId.init) else { return }
-            let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
+            guard args.count >= 3, let id = Int64(args[1].text).map(EnginePeer.Id.init) else { return }
+            let participants = Atomic<[EnginePeer.Id: RenderedChannelParticipant]>(value: [:])
             let source: PeerPickerSource = id.namespace == Namespaces.Peer.CloudGroup ? .groupMembers(peerId: id, participants: participants) : .channelMembers(peerId: id, manager: context.peerChannelMemberCategoriesContextsManager, participants: participants)
             let pick = LoomPeerPicker.present(window: context.window, context: context, title: args[2].text, source: source, limit: 1, confirmation: { ids in
                 PeerModerationLoomScreens.validateDemotableParticipant(context: context, participant: ids.first.flatMap { id in participants.with { $0[id] } })
             })
             _ = (pick |> then(.single([])) |> take(1) |> deliverOnMainQueue).startStandalone(next: { ids in
-                let visible: (PeerId) -> Bool = HiddenChatsContext.context(for: context.account).current.isVisible
+                let visible: (EnginePeer.Id) -> Bool = HiddenChatsContext.context(for: context.account).current.isVisible
                 let member = ids.first(where: visible)
                 var values: [Value] = [member.map { .string(String($0.toInt64())) } ?? .null]
                 if args.count == 4, args[3].text == "restrict" { values.append(LoomAppDataAccountBackend.ban(member.flatMap { id in participants.with { $0[id]?.participant } }, visible: visible)) }
@@ -196,7 +195,7 @@ public enum AppLibrary {
         }
         accountAction("ui.pickPeers") { context, args, call in
             guard args.count == 2, let event = args[0].asString, case let .record(options) = args[1], options["kind"] == .string("users") else { return }
-            let ids = (options["exclude"]?.asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }
+            let ids = (options["exclude"]?.asList ?? []).compactMap { Int64($0.text).map(EnginePeer.Id.init) }
             let limit = options["limit"]?.asInt.map { Int32(max($0, 1)) } ?? .max
             let selection = LoomPeerPicker.present(window: context.window, context: context, title: options["title"]?.text ?? "", source: .contacts(settings: [.contacts, .remote], excludePeerIds: ids), limit: limit)
             _ = (selection |> take(1)).startStandalone(next: { peers in call.send(event, [.list(peers.map { .string(String($0.toInt64())) })]) })
@@ -260,7 +259,7 @@ public enum AppLibrary {
             LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(amount)], presentation: .modal)
         }
         accountAction("navigate.giveaway") { context, args, call in
-            guard let peerId = Int64(args[0].text).map(PeerId.init) else { return }
+            guard let peerId = Int64(args[0].text).map(EnginePeer.Id.init) else { return }
             let prepaidId: String? = args.count > 1 && args[1] != .null ? args[1].text : nil
             let group = args.count > 2 && args[2].isTruthy
             let prepaid: Signal<PrepaidGiveaway?, NoError> = prepaidId.map { id in
@@ -272,7 +271,7 @@ public enum AppLibrary {
             })
         }
         accountAction("navigate.boost") { context, args, call in
-            guard let peerId = Int64(args[0].text).map(PeerId.init) else { return }
+            guard let peerId = Int64(args[0].text).map(EnginePeer.Id.init) else { return }
             if args.count > 1, args[1].text == "reassign" { LoomScreens.present("boost.reassign", context: context, state: ["peer": .string(args[0].text)], window: window(call) ?? context.window); return }
             let boostSource: BoostChannelSource? = args.count > 1 ? (args[1].text == "reactions" ? .reactions : args[1].text.hasPrefix("noAds:") ? Int32(args[1].text.dropFirst("noAds:".count)).map(BoostChannelSource.noAds) : nil) : nil
             let features = boostSource == nil && args.count > 1 && args[1].isTruthy
@@ -286,18 +285,18 @@ public enum AppLibrary {
         }
         accountAction("navigate.postStats") { context, args, call in
             let parts = args[0].text.split(separator: ":").map(String.init)
-            guard parts.count >= 3, let peer = Int64(parts[1]).map(PeerId.init) else { return }
+            guard parts.count >= 3, let peer = Int64(parts[1]).map(EnginePeer.Id.init) else { return }
             let origin = (call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peer)
             LoomScreens.open("statistics.message", context: context, state: ["peerId": .string(parts[1]), "postId": args[0], "isStory": .bool(parts[0] == "story")], native: ["analyticsContext": origin], presentation: .push)
         }
         accountAction("navigate.forward") { context, args, call in
             let parts = args.first?.text.split(separator: ":").map(String.init) ?? []
-            guard parts.count >= 3, let peer = Int64(parts[1]).map(PeerId.init) else { return }
+            guard parts.count >= 3, let peer = Int64(parts[1]).map(EnginePeer.Id.init) else { return }
             let origin = (call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peer)
             let lifetime = origin.beginPresentation()
             defer { lifetime.end() }
             if parts[0] == "message", parts.count == 4, let namespace = Int32(parts[2]), let id = Int32(parts[3]) {
-                context.pushChat(peer, focus: .init(messageId: MessageId(peerId: peer, namespace: namespace, id: id)), analyticsContext: origin)
+                context.pushChat(peer, focus: .init(messageId: EngineMessage.Id(peerId: peer, namespace: namespace, id: id)), analyticsContext: origin)
             } else if parts[0] == "story", parts.count == 3, let id = Int32(parts[2]) {
                 ChatUIHooks.showSingleStory(context, .init(peerId: peer, id: id), nil, nil, origin)
             }
@@ -338,10 +337,10 @@ public enum AppLibrary {
         accountAction("navigate.plugins") { context, _, _ in TelegramLoomPlugins.openSettings(context) }
         accountAction("navigate.export") { context, _, _ in showFullExportModal(context: context, chatList: deferred { context.engine.loadAllChats() }) }
         accountSource("peers.get") { context, args, call, update in
-            let ids = (args.first?.asList ?? []).compactMap { $0.asInt.map { PeerId(Int64($0)) } ?? Int64($0.text).map(PeerId.init) }
+            let ids = (args.first?.asList ?? []).compactMap { $0.asInt.map { EnginePeer.Id(Int64($0)) } ?? Int64($0.text).map(EnginePeer.Id.init) }
             guard !ids.isEmpty else { update(.list([])); return {} }
             let avatars = LoomPeerRecords.avatars(call, context)
-            let disposable = (combineLatest(ids.map { context.account.viewTracker.peerView($0) }) |> deliverOnMainQueue).start(next: { views in
+            let disposable = (combineLatest(ids.map { context.engine.loomReadPeerView($0) }) |> deliverOnMainQueue).start(next: { views in
                 avatars?.update(views.compactMap(peerViewMainPeer) + views.compactMap { view in (peerViewMainPeer(view) as? TelegramChannel)?.linkedMonoforumId.flatMap { view.peers[$0] } })
                 update(.list(views.compactMap { LoomPeerRecords.record($0, context) }))
             })
@@ -351,9 +350,9 @@ public enum AppLibrary {
             let avatars = LoomPeerRecords.avatars(call, context)
             let channels = combineLatest(context.engine.peers.adminedPublicChannels(scope: .forPersonalProfile), HiddenChatsContext.context(for: context.account).visibility)
                 |> map { peers, visibility in peers.filter { visibility.isVisible($0.peer.id) } }
-                |> mapToSignal { peers -> Signal<[(TelegramAdminedPublicChannel, PeerView)], NoError> in
+                |> mapToSignal { peers -> Signal<[(TelegramAdminedPublicChannel, EngineRawPeerView)], NoError> in
                     guard !peers.isEmpty else { return .single([]) }
-                    return combineLatest(peers.map { context.account.viewTracker.peerView($0.peer.id) }) |> map { Array(zip(peers, $0)) }
+                    return combineLatest(peers.map { context.engine.loomReadPeerView($0.peer.id) }) |> map { Array(zip(peers, $0)) }
                 }
             let selected = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: context.peerId))
             var current = ""
@@ -377,7 +376,7 @@ public enum AppLibrary {
         libraries.implementAsync("account.setPersonalChannel") { args, call in
             guard let context = account(call) else { return call.fail("failed") }
             call.waiveTimeout()
-            let channel = args.first.flatMap { Int64($0.text) }.map { TelegramPersonalChannel(peerId: PeerId($0), subscriberCount: nil, topMessageId: nil) }
+            let channel = args.first.flatMap { Int64($0.text) }.map { TelegramPersonalChannel(peerId: EnginePeer.Id($0), subscriberCount: nil, topMessageId: nil) }
             let saved = context.engine.confirmed(context.engine.accountData.updatePersonalChannel(personalChannel: channel), in: context.peerId) { _, cached in
                 guard case let .known(shown)? = (cached as? CachedUserData)?.personalChannel else { return false }
                 return shown?.peerId == channel?.peerId
@@ -441,7 +440,7 @@ public enum AppLibrary {
         accountAction("navigate.upgradedChat") { context, args, call in
             guard args.count == 2, let screen = call.ownerScreen, let navigation = screen.navigationController, let id = Int64(args[0].text),
                   let page = LoomScreens.controller(args[1].text, context: context, state: ["peerId": args[0]], trust: screen.trust) as? LoomScreenHost else { return }
-            let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(PeerId(id).toInt64()))]) as! LoomScreenController
+            let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(EnginePeer.Id(id).toInt64()))]) as! LoomScreenController
             for item in [chat, page] {
                 item.navigationController = navigation
                 item.loadViewIfNeeded(navigation.bounds)
@@ -475,14 +474,14 @@ public enum AppLibrary {
         }
         accountAction("navigate.pushChat") { context, args, call in
             guard args.count == 2, let raw = Int64(args[0].text), (0..<(1 << 59)).contains(raw) else { return }
-            let peer = PeerId(raw), switcher = call.ownerScreen?.screenId == "quick.switcher", animated = !switcher || context.layout == .single
+            let peer = EnginePeer.Id(raw), switcher = call.ownerScreen?.screenId == "quick.switcher", animated = !switcher || context.layout == .single
             let link = context.username(inLink: args[1].text, peerId: peer)
-            let message = link?.postId.map { MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: $0) }
+            let message = link?.postId.map { EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: $0) }
             context.openChat(.peer(peer), focus: .init(messageId: message), additional: !switcher, animated: animated, style: animated ? nil : ViewControllerStyle.none)
         }
         accountAction("navigate.openTopic") { context, args, _ in
             guard args.count == 2, let raw = Int64(args[0].text), (0..<(1 << 59)).contains(raw), let thread = Int64(args[1].text) else { return }
-            _ = ForumUI.openTopic(thread, peerId: PeerId(raw), context: context, animated: true)
+            _ = ForumUI.openTopic(thread, peerId: EnginePeer.Id(raw), context: context, animated: true)
         }
         libraries.implementAction("navigate.external") { args, _ in execute(inapp: .external(link: args[0].text, false)) }
         accountAction("navigate.username") { context, args, _ in
@@ -504,7 +503,7 @@ public enum AppLibrary {
         communityAction("navigate.communityChat") { dialogs, args, _ in
             guard let peer = communityPeer(args) else { return }
             let message = args.count >= 3 ? Int32(args[1].text).flatMap { id in
-                Int32(args[2].text).map { MessageId(peerId: peer, namespace: $0, id: id) }
+                Int32(args[2].text).map { EngineMessage.Id(peerId: peer, namespace: $0, id: id) }
             } : nil
             dialogs.open(peer, message: message, thread: args.count == 4 ? Int64(args[3].text) : nil)
         }
@@ -530,13 +529,13 @@ public enum AppLibrary {
             let kinds = strings("kinds"), single = options["single"] == .bool(true)
             guard let context = account(call), !kinds.isEmpty else { return call.reply(.null) }
             call.waiveTimeout()
-            var excluded = Set((options["exclude"]?.asList ?? []).compactMap { Int64($0.text).map(PeerId.init) })
+            var excluded = Set((options["exclude"]?.asList ?? []).compactMap { Int64($0.text).map(EnginePeer.Id.init) })
             if options["excludeSelf"] == .bool(true) { excluded.insert(context.peerId) }
-            let selected = Set(strings("selected").compactMap { BusinessChatPicker.category($0)?.peer.id ?? Int64($0).map(PeerId.init) })
+            let selected = Set(strings("selected").compactMap { BusinessChatPicker.category($0)?.peer.id ?? Int64($0).map(EnginePeer.Id.init) })
             let items = strings("categories").compactMap { BusinessChatPicker.category($0).map { ShareAdditionItem(peer: $0.peer, status: "") } }
             let additional = items.isEmpty ? nil : ShareAdditionItems(items: items, topSeparator: options["categoriesTitle"]?.text ?? "", bottomSeparator: options["chatsTitle"]?.text ?? "")
             let limit = single ? nil : min(max(options["limit"]?.asInt ?? 100, 1), 500)
-            let contacts: Signal<Set<PeerId>?, NoError> = options["status"] == .string("contact")
+            let contacts: Signal<Set<EnginePeer.Id>?, NoError> = options["status"] == .string("contact")
                 ? context.engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false)) |> map { Set($0.peers.map(\.id)) }
                 : .single(nil)
             let disposable = (contacts |> take(1) |> deliverOnMainQueue).start(next: { ids in
@@ -623,7 +622,7 @@ public enum AppLibrary {
         }
         libraries.implementAsync("navigate.giftAuction") { args, call in
             guard let context = account(call), let giftId = args.first.flatMap({ LoomAppData.integer($0) }) else { return call.fail(.string("failed")) }
-            let peerId = args.count > 1 ? Int64(args[1].text).map(PeerId.init) : nil
+            let peerId = args.count > 1 ? Int64(args[1].text).map(EnginePeer.Id.init) : nil
             let opened = context.giftAuctionsManager.auctionContext(for: .giftId(Int64(giftId))) |> take(1) |> deliverOnMainQueue |> castError(String.self)
                 |> mapToSignal { auctionContext -> Signal<Void, String> in
                     guard let auctionContext, auctionContext.gift.generic != nil else { return .fail("notExists") }
@@ -644,7 +643,7 @@ public enum AppLibrary {
             (call.ownerScreen?.hostObject("giftCatalog") as GiftCatalogAssets?)?.open(args[0].text, id: args[1].text, call: call)
         }
         accountAction("navigate.chat") { context, args, call in
-            guard let id = args.first.flatMap(PeerId.init(loomArgument:)) else { return }
+            guard let id = args.first.flatMap(EnginePeer.Id.init(loomArgument:)) else { return }
             let restore = { [send = call.send] in send("restoreChatSelection", [id.loomValue]) }
             confirmLockdownChatNavigation(context: context, peerId: id, cancelled: restore) {
                 if let owner = AppActions.perform(.featureExternalContext, context, id) ?? nil, owner !== context { restore() }
@@ -654,14 +653,14 @@ public enum AppLibrary {
         }
         libraries.implementAsync("navigate.lockdownMessage") { args, call in
             guard let context = account(call), let peer = Int64(args[0].text), let id = args[1].asInt else { return call.reply(.bool(false)) }
-            let messageId = MessageId(peerId: PeerId(peer), namespace: Namespaces.Message.Cloud, id: Int32(clamping: id))
+            let messageId = EngineMessage.Id(peerId: EnginePeer.Id(peer), namespace: Namespaces.Message.Cloud, id: Int32(clamping: id))
             context.pushChat(messageId.peerId, focus: .init(messageId: messageId), beforePush: { call.reply(.bool(true)) })
         }
     }
 }
 
 public enum LoomPeerRecords {
-    public static func marks(_ peer: Peer) -> (badge: Value, mark: Value, markWidth: Value, leftMark: Value, trust: Value) {
+    public static func marks(_ peer: EngineRawPeer) -> (badge: Value, mark: Value, markWidth: Value, leftMark: Value, trust: Value) {
         let id = String(peer.id.toInt64()), emoji = peer.emojiStatus != nil && !peer.isScam && !peer.isFake
         return (.string(emoji ? "" : PremiumStatusControl.badge(peer)?.icon ?? ""), .string(emoji ? "peerStatus:\(id)" : ""),
                 .int(emoji ? Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16) : 16),
@@ -674,7 +673,7 @@ public enum LoomPeerRecords {
         return LoomPeerAvatars.source(call, account: context.account)
     }
 
-    public static func record(_ view: PeerView, _ context: any AppAccountContext) -> Value? {
+    public static func record(_ view: EngineRawPeerView, _ context: any AppAccountContext) -> Value? {
         guard let peer = peerViewMainPeer(view) else { return nil }
         var online = false
         if let user = peer as? TelegramUser, user.botInfo == nil, let presence = view.peerPresences[peer.id] as? TelegramUserPresence {
@@ -711,7 +710,7 @@ public enum LoomPeerRecords {
     private static let shape = LoomShape.builder(["avatar", "badge", "bot", "channel", "community", "fake", "group", "id", "leftMark", "mark", "markWidth", "monoforum", "paidStars", "premium", "scam", "status", "statusColor", "title", "trust", "user", "username", "verified"])
 }
 
-private func communityPeer(_ args: [Value]) -> PeerId? {
+private func communityPeer(_ args: [Value]) -> EnginePeer.Id? {
     guard let id = args.first.flatMap({ Int64($0.text) }), (0..<(1 << 59)).contains(id) else { return nil }
-    return PeerId(id)
+    return EnginePeer.Id(id)
 }

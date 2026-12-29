@@ -9,17 +9,17 @@ import XCTest
 final class StickerPackReaderTests: XCTestCase {
     private let pack = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmoji, id: 0)
 
+    private typealias StickerPackRead = (keys: Set<String>, hash: Int32, items: [String: StickerPackItem])
+
     private func read(_ prepare: @escaping (Transaction) -> Void, wanted: Set<String>) throws -> (pack: StickerPackRead?, hash: Int32?) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let account = try OfflineAccount.open(at: root.path).account
+        let engine = TelegramEngine(account: account)
         addTeardownBlock { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
-        let postbox = try OfflineAccount.database(at: root.path)
         let done = expectation(description: "read")
         var result: (StickerPackRead?, Int32?)?
-        let pack = self.pack
-        let request = (postbox.transaction(prepare) |> mapToSignal {
-            postbox.transaction { transaction in
-                (readStickerPack(transaction: transaction, collectionId: pack, wanted: wanted), readStickerPackHash(transaction: transaction, collectionId: pack))
-            }
+        let request = (account.postbox.transaction(prepare) |> mapToSignal {
+            combineLatest(engine.stickers.localStickerPackSlice(reference: .animatedEmoji, keys: wanted), engine.stickers.localStickerPackHash(reference: .animatedEmoji))
         } |> deliverOnMainQueue).start(next: { value in
             result = value
             done.fulfill()
