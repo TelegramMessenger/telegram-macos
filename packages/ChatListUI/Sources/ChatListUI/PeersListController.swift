@@ -681,8 +681,8 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 items.append(page)
                 continue
             }
-            let session = ChatListSearchSession<Context>(context: context, open: { [weak self] id, messageId, close in
-                if let id { self?.open(with: id, messageId: messageId, close: close) }
+            let session = ChatListSearchSession<Context>(context: context, open: { [weak self] id, messageId, close, cancelled in
+                if let id { self?.open(with: id, messageId: messageId, close: close, cancelled: cancelled) }
                 else { self?.pane.searchView.cancel(true) }
             }, options: tag == .chats ? searchOptions : tag.searchOptions, target: target, communityId: searchCommunityId,
                 tags: tag == .chats ? .init(messageTags: nil, peerTag: nil) : tag.searchTags(state.peerTag?.id, hashtag: state.hashtag))
@@ -816,7 +816,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             }
             if !wasCurrentPage { navigationController?.back(animated: !instantSelection) }
         case let .chatId(.forum(threadId), peerId, _):
-            _ = (ForumUI.openTopic(threadId, peerId: peerId, context: context, messageId: messageId, navigationStyle: selectionStyle) |> take(1)).start()
+            _ = (ForumUI.openTopic(threadId, peerId: peerId, context: context, messageId: messageId, analyticsContext: nil, navigationStyle: selectionStyle, cancelled: cancelled) |> take(1)).start()
         case let .groupId(groupId):
             self.navigationController?.push(ChatListSession(context, modal: false, mode: .folder(groupId)).makePage(), !instantSelection)
         case let .forum(peerId):

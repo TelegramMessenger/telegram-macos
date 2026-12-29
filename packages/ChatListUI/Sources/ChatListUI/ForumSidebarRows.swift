@@ -179,7 +179,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         guard let query else { return }
         if searchController == nil {
             guard let container = searchResults() else { return }
-            let session = ChatListSearchSession<Context>(context: context, open: { [weak self] id, messageId, _ in
+            let session = ChatListSearchSession<Context>(context: context, open: { [weak self] id, messageId, _, _ in
                 guard let self, let id, case let .chatId(itemId, _, _) = id else { return }
                 switch itemId {
                 case let .forum(threadId):

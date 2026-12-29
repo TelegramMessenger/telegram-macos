@@ -84,7 +84,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     private let target: Target
     private let options: AppSearchOptions
     private let communityId: PeerId?
-    private let open: (UIChatListEntryId?, MessageId?, Bool) -> Void
+    typealias Open = (UIChatListEntryId?, MessageId?, Bool, @escaping () -> Void) -> Void
+    private let open: Open
     let loomSearch: ChatListSearchLoomResults
     private let loomInput = ValuePromise<ChatListSearchInput>(ignoreRepeated: true)
     private let searchMessagesState = ValuePromise<SearchMessagesCache?>(nil)
@@ -130,7 +131,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         screen.analyticsScreen = searchTags?.text != nil ? AnalyticsScreen.searchHashtag : AnalyticsScreen.search
     }
 
-    init(context: Context, open: @escaping (UIChatListEntryId?, MessageId?, Bool) -> Void, options: AppSearchOptions, target: Target, communityId: PeerId? = nil, tags: SearchTags = .init(messageTags: nil, peerTag: nil)) {
+    init(context: Context, open: @escaping Open, options: AppSearchOptions, target: Target, communityId: PeerId? = nil, tags: SearchTags = .init(messageTags: nil, peerTag: nil)) {
         self.context = context
         self.open = open
         self.options = options
@@ -481,7 +482,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             let saved = peer.id == top.selfPeer.id
             if action == "popular" {
                 Analytics.shared.send(AnalyticsEvents.searchResultSelect(resultKind: .recent))
-                open(.chatId(.chatList(peer.id), peer.id, -1), nil, false)
+                open(.chatId(.chatList(peer.id), peer.id, -1), nil, false, {})
                 if !saved {
                     _ = context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()
                 }
@@ -647,7 +648,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         if let adPeer { context.engine.messages.markAdAction(opaqueId: adPeer.opaqueId, media: false, fullscreen: false) }
         if let id {
             context.bindings.rootNavigation().restoreOnRefusal(restore)
-            open(id, messageId, close)
+            open(id, messageId, close, restore)
         }
     }
 
