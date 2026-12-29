@@ -14,6 +14,7 @@ from pathlib import Path
 import files
 from files import extended, read, write
 from generated import generated_sources, prepared_flat_inputs, prepared_lean, source_stamp
+from swift_environment import swift_environment
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -119,8 +120,9 @@ def renamed(text, rules):
     return text
 
 
-def run(*command, cwd=None, **options):
-    return subprocess.run([str(part) for part in command], cwd=cwd, check=True, **options)
+def run(*command, cwd=None, env=None, **options):
+    with swift_environment(command[0], env, linux=sys.platform == "linux") as environment:
+        return subprocess.run([str(part) for part in command], cwd=cwd, env=environment, check=True, **options)
 
 
 @functools.cache
