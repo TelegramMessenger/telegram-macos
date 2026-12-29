@@ -2,7 +2,6 @@ import ChatCore
 import Foundation
 import LoomUI
 import TelegramCore
-import Postbox
 import LoomCore
 import ChatModeTypes
 import Strings
@@ -41,10 +40,10 @@ extension ChatServiceContent {
                 composer.append(string: text, color: grayTextColor, font: font)
             }
         case .pinnedMessageUpdated:
-            let reply = message.attributes.reversed().lazy.compactMap { [message] attribute -> (id: MessageId, message: Message)? in
-                guard let attribute = attribute as? ReplyMessageAttribute,
-                      let reply = message.associatedMessages[attribute.messageId] else { return nil }
-                return (attribute.messageId, reply)
+            let reply = message.attributes.reversed().lazy.compactMap { [message] attribute in
+                (attribute as? ReplyMessageAttribute).flatMap { attr in
+                    message.associatedMessages[attr.messageId].map { (id: attr.messageId, message: $0) }
+                }
             }.first
             let replyText = reply.map { pullText(from: $0.message).string as String } ?? ""
             let restricted = reply?.message.restrictedText(context.contentSettings)

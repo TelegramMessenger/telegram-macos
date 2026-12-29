@@ -11,7 +11,7 @@ extension ChatControllerView {
     func updateEmptyHistory(_ presentation: TelegramPresentationTheme) {
         let empty = loomHistoryList.pins.empty
         if let paid = ChatEmptyPeerItem.paidMessages(chatInteraction: chatInteraction) {
-            empty.card = ChatLoomHistoryPaidEmptyItem(peer: paid.peer, stars: paid.stars, interaction: chatInteraction)
+            empty.card = ChatLoomHistoryPaidEmptyItem(peer: paid.peer._asPeer(), stars: paid.stars, interaction: chatInteraction)
         } else if let text = ChatEmptyPeerItem.compactText(chatInteraction: chatInteraction, presentation: presentation) {
             empty.card = ChatLoomHistoryEmptyPeerItem(text: text, interaction: chatInteraction, presentation: presentation)
         } else {
