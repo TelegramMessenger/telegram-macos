@@ -84,6 +84,12 @@ test "copy protection expires only past the deadline unless explicitly expired" 
     expect(state("output") == "Sharing request has expired")
     handle("copyRequest", args: [["expired": true, "timestamp": 1000, "period": 200, "now": 1199]])
     expect(state("output") == "Sharing request has expired")
+    handle("copyProtection", args: [["byAccount": true, "disabled": true, "expired": false, "timestamp": 1000, "period": 200, "now": 1200]])
+    expect(state("output").text == "You would like to disable sharing" && state("output").name == "You")
+    handle("copyProtection", args: [["author": "Ada", "disabled": false, "expired": false, "timestamp": 1000, "period": 200, "now": 1199]])
+    expect(state("output").text == "Ada would like to enable sharing" && state("output").name == "Ada")
+    handle("copyProtection", args: [["author": "Ada", "disabled": true, "expired": true, "timestamp": 1000, "period": 200, "now": 1199]])
+    expect(state("output").text == "Sharing request has expired" && state("output").name == nil)
     handle("copyProtection", args: [["byAccount": true, "disabled": false, "author": "Ada"]])
     expect(state("output").text == "You enabled sharing in this chat" && state("output").name == "You")
 }
