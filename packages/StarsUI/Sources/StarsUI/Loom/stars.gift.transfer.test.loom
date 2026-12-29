@@ -32,6 +32,13 @@ test "only active users and broadcast channels can receive a gift" {
     expect(!eligible(["kind": "user", "deleted": true]))
 }
 
+test "A blank recipient query keeps directory actions" {
+    set(query: " ", recipients: ["ready": true, "frequent": [], "contacts": [["id": "3", "title": "Bob", "initial": "B", "birthday": false, "frequent": false]]])
+    expect(element("contact.3").exists)
+    handle("open", args: ["3"])
+    expectCall("ui.publish", args: ["3"])
+}
+
 test "a stale recipient cannot start a confirmation" {
     set(query: "new")
     set(search: ["query": "old", "peers": [["id": "3", "kind": "user"]]])
