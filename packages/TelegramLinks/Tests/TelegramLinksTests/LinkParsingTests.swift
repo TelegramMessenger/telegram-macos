@@ -674,6 +674,11 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertNil(parseWalletUrl(URL(string: "ton://transfer/")!))
         XCTAssertNil(parseWalletUrl(URL(string: "https://transfer/address")!))
         XCTAssertNil(parseWalletUrl(URL(string: "ton://transfer/address?amount=bad")!)?.amount)
+        let upper = parseWalletUrl(URL(string: "TON://TRANSFER/address?amount=42&text=hi")!)
+        XCTAssertEqual(upper?.address, "address")
+        XCTAssertEqual(upper?.amount, 42)
+        XCTAssertEqual(upper?.comment, "hi")
+        XCTAssertEqual(parseWalletUrl(URL(string: "Ton://Transfer/address")!)?.address, "address")
     }
 
     func testTelegramLinkQueryNormalization() {
@@ -1234,6 +1239,10 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(explicitUrl("http-server.dev"), "https://http-server.dev")
         XCTAssertEqual(explicitUrl("http://example.com"), "http://example.com")
         XCTAssertEqual(explicitUrl("https://example.com"), "https://example.com")
+        XCTAssertEqual(explicitUrl("HTTP:example.com"), "HTTP:example.com")
+        XCTAssertEqual(explicitUrl("HTTPS:example.com"), "HTTPS:example.com")
+        XCTAssertEqual(explicitUrl("HtTpS:foo"), "HtTpS:foo")
+        XCTAssertEqual(explicitUrl("HTTPbin.org/get"), "https://HTTPbin.org/get")
         XCTAssertEqual(urlWithoutScheme(from: URL(string: "https://example.com/path?q=1#part")!)?.url, "example.com/path?q=1#part")
     }
 
