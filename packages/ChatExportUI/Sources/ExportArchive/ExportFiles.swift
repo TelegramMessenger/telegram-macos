@@ -3,7 +3,11 @@ import Foundation
 import WinSDK
 #endif
 
-package enum ExportFiles {}
+package enum ExportFiles {
+    package static func writeUTF8(_ string: String, to handle: FileHandle) throws {
+        try writeBytes(Array(string.utf8), to: handle)
+    }
+}
 
 #if os(Windows)
 extension ExportFiles {
@@ -24,10 +28,6 @@ extension ExportFiles {
         try FileHandle(forWritingTo: URL(fileURLWithPath: nativePath(url.path)))
     }
 
-    package static func writeUTF8(_ string: String, to handle: FileHandle) throws {
-        try writeBytes(Array(string.utf8), to: handle)
-    }
-
     package static func writeBytes(_ bytes: [UInt8], to handle: FileHandle) throws {
         try handle.write(contentsOf: Data(bytes))
     }
@@ -44,16 +44,12 @@ extension ExportFiles {
         try FileHandle(forWritingTo: url)
     }
 
-    package static func writeUTF8(_ string: String, to handle: FileHandle) throws {
-        try writeBytes(Array(string.utf8), to: handle)
-    }
-
     package static func writeBytes(_ bytes: [UInt8], to handle: FileHandle) throws {
         var pending = bytes
         while !pending.isEmpty {
             var written = 0
             while true {
-                let result = Foundation.write(handle.fileDescriptor, pending, pending.count)
+                let result = write(handle.fileDescriptor, pending, pending.count)
                 if result >= 0 {
                     written = result
                     break

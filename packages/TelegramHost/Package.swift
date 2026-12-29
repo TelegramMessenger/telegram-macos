@@ -126,6 +126,6 @@ if androidLibrary != nil {
     package.products = [.library(name: "Telegram", type: .dynamic, targets: ["TelegramAndroid"])]
     package.targets = package.targets.filter { $0.name == "TelegramStart" } + [
         .target(name: "CAndroidProcess"),
-        .target(name: "TelegramAndroid", dependencies: ["CAndroidProcess", "TelegramStart", .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.unsafeFlags(["-L" + mediaNative, "-Xlinker", "--version-script=\(Context.packageDirectory)/Android/exports.map"]), .linkedLibrary("MediaContext")]),
+        .target(name: "TelegramAndroid", dependencies: ["CAndroidProcess", "TelegramStart", .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.unsafeFlags(["-L" + mediaNative, "-Xlinker", "--version-script=\(Context.packageDirectory)/Android/exports.map", "-Xlinker", "--no-undefined"]), .linkedLibrary("MediaContext")]),
     ]
 }
