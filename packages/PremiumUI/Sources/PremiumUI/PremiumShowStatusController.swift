@@ -2,7 +2,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramEngineBackend
 
@@ -11,12 +10,12 @@ public final class PremiumPrivacy: LoomBoundLibrary {
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
-        libraries.bindAsync("premiumPrivacy.update") { (readTime: Bool, peerId: PeerId, call) in
+        libraries.bindAsync("premiumPrivacy.update") { (readTime: Bool, peerId: EnginePeer.Id, call) in
             guard let changes = (context as? any LoomAppDataAccountProviding)?.loomAppData.privacyChanges else { return call.reply(.null) }
             var unlisted = false
             let change: LoomPrivacyChanges.Change = {
                 if readTime { return $0.globalSettings.hideReadTime = false }
-                var never: [PeerId: SelectivePrivacyPeer] = [:]
+                var never: [EnginePeer.Id: SelectivePrivacyPeer] = [:]
                 switch $0.presence {
                 case let .enableEveryone(listed), let .enableContacts(_, listed, _, _): never = listed
                 case .disableEveryone: break
