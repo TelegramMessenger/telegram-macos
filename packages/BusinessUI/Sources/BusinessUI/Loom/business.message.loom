@@ -10,6 +10,7 @@ requires account
 
 import app
 import business
+import time
 import nameMark from "telegram:peerStatus"
 import navigate
 import previews from "telegram:preview"
@@ -206,14 +207,19 @@ on done() {
             ui.shake(shortcut() == nil ? "create_message" : "message")
         } else {
             saving = ["loading": true]
+            var failure = nil
             try {
-                await business.setMessage(kind, saveDraft())
-                ui.toast(l10n("Business.Updated"))
-                ui.done()
-            } catch e {
-                if e != "cancelled" { ui.info(l10n("UnknownError")) }
+                if (await race(business.setMessage(kind, saveDraft()), time.sleep(businessSaveTimeout))) == true {
+                    failure = "timeout"
+                } else {
+                    ui.toast(l10n("Business.Updated"))
+                    ui.done()
+                }
+            } catch error {
+                failure = error
             }
             saving = ["loading": false]
+            if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
 }
