@@ -165,6 +165,13 @@ final class DraftTests: XCTestCase {
             MediaRecorderHooks.clearRecordingState(interaction)
         }
         func sentOne(_ name: String) -> Signal<[MediaSenderContainer], NoError> { .single([MediaSenderContainer(path: folder.path, caption: name)]) }
+        weak var released: LateRecording?
+        do {
+            let recording = LateRecording(autohold: true)
+            released = recording
+            _ = recording.keptUntilSent(.never(), in: secret, context: context)
+        }
+        XCTAssertNil(released)
         submit(film(), .single([]))
         submit(film(), sentOne("sent before the end"))
         XCTAssertTrue(wait { messages(context, "sent before the end") == 2 })
@@ -225,6 +232,10 @@ final class DraftTests: XCTestCase {
         var refused: [EngineMessage.Id?] = []
         _ = (film().keptUntilSent(sentOne("refused"), in: .peer(friend), context: context) |> mapToSignal { $0[0].enqueuing(.single([nil])) }).start(next: { refused = $0 })
         XCTAssertTrue(wait { refused.count == 1 && ChatRecordingState.kept(in: .peer(friend), context: context) != nil })
+        XCTAssertEqual(returned(), [0.5 ..< 1.5])
+
+        _ = (film().keptUntilSent(sentOne("empty"), in: .peer(friend), context: context) |> mapToSignal { $0[0].enqueuing(.complete()) }).start()
+        XCTAssertTrue(wait { ChatRecordingState.kept(in: .peer(friend), context: context) != nil })
         XCTAssertEqual(returned(), [0.5 ..< 1.5])
 
         interaction.update { $0.withRecordingState(film()) }

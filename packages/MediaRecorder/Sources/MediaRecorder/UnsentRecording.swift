@@ -65,7 +65,9 @@ public final class UnsentRecording {
                 subscriber.putCompletion()
             }
             return EmptyDisposable
-        } |> filter { $0 } |> deliverOnMainQueue |> mapToSignal { _ in message } |> beforeNext(finish)
+        } |> filter { $0 } |> deliverOnMainQueue |> mapToSignal { [self] _ in
+            message |> beforeNext(finish) |> afterCompleted { self.finish([]) }
+        }
     }
 
     private func finish(_ ids: [EngineMessage.Id?]) {
@@ -84,10 +86,11 @@ public final class UnsentRecording {
 
     private func store(then done: @escaping () -> Void) {
         taken.ready.notify(queue: ChatRecordingState.storing) { [self] in
-            if !isSent, place == nil, let draft = taken.draft.with({ $0 }) {
+            let draft = taken.draft.with { $0 }
+            if !isSent, place == nil, let draft {
                 place = ChatRecordingState.store(draft, in: chat, context: context)
             }
-            if place != nil, !isEnqueuing { forget() }
+            if !isEnqueuing, place != nil || draft == nil { forget() }
             done()
         }
     }

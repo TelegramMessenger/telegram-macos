@@ -149,6 +149,7 @@ open class ChatRecordingState : ValueEquatable {
     }
 
     public final func keptUntilSent(_ media: Signal<[MediaSenderContainer], NoError>, in chat: ChatLocation, context: any AccountContextProtocol) -> Signal<[MediaSenderContainer], NoError> {
+        guard chat.peerId.namespace != Namespaces.Peer.SecretChat else { return media }
         let unsent = UnsentRecording(self, in: chat, context: context)
         return media |> deliverOnMainQueue |> mapToSignal(unsent.prepared) |> afterCompleted(unsent.finishedPreparing)
     }
