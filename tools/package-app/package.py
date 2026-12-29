@@ -568,8 +568,15 @@ def list_files(output):
     if any("\n" in name for name in names):
         sys.exit("a package file name contains a line break, which uninstall cannot represent")
     manifest = output / FILES
-    manifest.write_text("\n".join([*names, FILES, ""]))
-    manifest.chmod(0o644)
+    fd, temporary = tempfile.mkstemp(prefix=f".{FILES}.", dir=output)
+    os.close(fd)
+    temporary = Path(temporary)
+    try:
+        temporary.write_text("\n".join([*names, FILES, ""]))
+        temporary.chmod(0o644)
+        temporary.replace(manifest)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def load(script):
