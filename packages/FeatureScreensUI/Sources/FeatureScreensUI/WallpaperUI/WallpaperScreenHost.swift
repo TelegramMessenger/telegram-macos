@@ -103,7 +103,7 @@ final class ChannelWallpapersHost: LoomAppDataHost, LoomImageSource, LoomBoundLi
             let revision = self.importer.revision, source = WallpaperSource.custom(self.wallpaper(selected))
             let complete: (TelegramWallpaper?) -> Void = { [weak self] result in
                 guard let self, self.importer.revision == revision else { return }
-                self.importer.cache(result, postbox: self.context.account.postbox) { [weak self] in
+                self.importer.cache(result, account: self.context.account) { [weak self] in
                     guard let self else { return }
                     self.importedWallpaper = result
                     self.importedImages.removeAll()
