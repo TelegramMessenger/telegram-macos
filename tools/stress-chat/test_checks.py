@@ -117,3 +117,74 @@ class CheckTests(unittest.TestCase):
     def test_gallery_waits_for_its_own_caption(self):
         self.check_viewer("photo", 129, ["Probe 129"])
         self.check_viewer("video", 127, ["", "Probe 127"], native=True)
+
+    def check_switch(self, *, bad_stop=None, wrong_probe=False, arrival=False, sent=False, topics=False):
+        def page(lab, text, comments):
+            controls = [node("title|title", 0, 30, "@0", "Stress Lab" if lab else "Stress Channel"),
+                        node("editable-content", 108, 40, "@1") if lab else node("action", 108, 40, "@1", "Mute")]
+            items = [node("m5", 0, 100, "@0.1"), node("", 8, 15, "@0.1.1", text, "text"),
+                     node("composer.bounds", 108, 40, "@1")]
+            if comments:
+                items.append(node("comments-5", 58, 42, "@0.1.2"))
+            return dict(loom=[dict(elements=items), dict(elements=controls)])
+
+        probe = "Probe 1" if arrival else checks.LAST
+        text = "plain" if sent else "staysafe" if arrival else probe
+        d = live.Driver(None, None)
+        d.page = live.Page(page(True, text, False))
+        d.wait = lambda delay: None
+        if arrival:
+            d.channel_probe = probe
+            d.lab_tail = lambda p: p.messages("staysafe")
+        if sent:
+            d.native = True
+            d.tree = lambda: page(True, text, False)
+            with self.assertRaisesRegex(live.Failure, "no field-to-row flight"):
+                checks.landed(d, lambda p: p.messages("plain"), "text")
+        visits, reads, back = [], [], []
+
+        def press(name):
+            if name == "header-back":
+                back.append(name)
+            else:
+                visits.append(name)
+
+        def tree():
+            stop = len(visits)
+            lab = visits[-1] == checks.LAB
+            reads.append(stop)
+            if stop == bad_stop and wrong_probe:
+                return page(lab, "Probe 92", not lab)
+            if stop == bad_stop or reads.count(stop) == 1:
+                return page(lab, probe if lab else text, lab)
+            raw = page(lab, text if lab else probe, not lab)
+            if topics and stop == 2 and reads.count(stop) > 2:
+                controls = raw["loom"][1]["elements"]
+                controls.append(node(checks.CHANNEL, 160, 70, "@2"))
+                if len(back) < 2:
+                    controls.extend([node("header-back", 50, 30, "@3"), node("header-forum", 0, 50, "@4")])
+            return raw
+
+        d.press = press
+        d.tree = tree
+        with patch.object(live, "time") as clock:
+            clock.monotonic.side_effect = range(30)
+            checks.switch(d)
+        if bad_stop is None:
+            self.assertTrue(all(reads.count(i) >= 2 for i in range(1, 5)))
+        self.assertEqual(visits, [checks.CHANNEL, checks.LAB] * 2)
+        self.assertEqual(len(back), 2 if topics else 0)
+
+    def test_switch_rejects_stale_histories_at_each_stop(self):
+        for stop in range(1, 5):
+            for wrong_probe in (False, True):
+                with self.subTest(stop=stop, wrong_probe=wrong_probe), self.assertRaises(live.Failure):
+                    self.check_switch(bad_stop=stop, wrong_probe=wrong_probe)
+
+    def test_switch_waits_for_rows_after_the_header_changes(self):
+        self.check_switch()
+        self.check_switch(arrival=True)
+        self.check_switch(sent=True)
+
+    def test_switch_handles_topics_opening_after_the_lab_rows(self):
+        self.check_switch(topics=True)
