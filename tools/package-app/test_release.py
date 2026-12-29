@@ -547,6 +547,11 @@ class ReleaseTests(unittest.TestCase):
             self.run_script(package)
         self.assertEqual(signer.call_count, 1)
 
+    def test_a_missing_signer_tool_is_reported_without_a_traceback(self):
+        with patch.object(release.subprocess, "run", side_effect=FileNotFoundError(2, "swift")):
+            with self.assertRaisesRegex(SystemExit, "cannot run swift"):
+                release.signer("public", self.key)
+
     @unittest.skipUnless(sys.platform == "darwin" and shutil.which("swift"), "ed25519-sign.swift needs CryptoKit")
     def test_the_signatures_are_those_of_the_key(self):
         key = self.folder / "key"
