@@ -10,15 +10,9 @@ func clickDirectly(facts) = facts.floating && !facts.visibleDate
 func dateAction(facts) = facts.direct ? "direct"
     : (facts.mode == "history" || facts.mode == "thread") && !facts.log && !facts.search ? "calendar" : "jump"
 
-func datePatternIsMonthFirst(pattern) {
-    let fields = join(filter(split(pattern, "'"), (part, i) => i % 2 == 0), "")
-    let month = indexOf(fields, "M")
-    return month >= 0 && month < indexOf(fields, "d")
-}
-
 func dateTitlePattern(language, withYear, fullDate) {
-    let localized = !fullDate && language == "en" ? nil : datePattern(withYear ? "dMMMMyyyy" : "dMMMM", language)
-    return localized != nil && (fullDate || datePatternIsMonthFirst(localized)) ? localized : withYear ? "dd MMMM yyyy" : "dd MMMM"
+    let localized = fullDate || language != "en" && !(withYear && language == "ru") ? datePattern(withYear ? "dMMMMyyyy" : "dMMMM", language) : nil
+    return localized ?? (withYear ? "dd MMMM yyyy" : "dd MMMM")
 }
 
 func datedTitle(facts, withYear, fullDate) {
