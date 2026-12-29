@@ -129,6 +129,29 @@ public final class LoomMenuHost: ContextMenuSource {
         return menu
     }
 
+    public static func editingItems(_ commands: [PlatformTextCommand]) -> [ContextMenuItem] {
+        commands.flatMap { command -> [ContextMenuItem] in
+            let title: String = switch command.kind {
+            case let .correction(word): word
+            case .ignoreSpelling: L.richTextEditor.menuIgnoreSpelling
+            case .learnSpelling: L.richTextEditor.menuLearnSpelling
+            case .cut: L.richTextEditor.menuCut
+            case .copy: L.richTextEditor.menuCopy
+            case .paste: L.richTextEditor.menuPaste
+            case .selectAll: L.richTextEditor.menuSelectAll
+            case .checkSpelling: L.generalSettings.spellingCheckWhileTyping
+            case .correctSpelling: L.generalSettings.spellingCheckSpellingAutomatically
+            }
+            let checked = command.kind == .checkSpelling(isOn: true) || command.kind == .correctSpelling(isOn: true)
+            let row = ContextMenuItem(title, handler: command.perform, state: checked ? .on : nil)
+            switch command.kind {
+            case .ignoreSpelling, .checkSpelling: return [ContextMenuItem.separator(), row]
+            case .learnSpelling: return [row, ContextMenuItem.separator()]
+            default: return [row]
+            }
+        }
+    }
+
     public static func items(_ rows: Value, custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> [ContextMenuItem] {
         items(rows, natives: [:], images: nil, custom: custom, pick: pick)
     }
