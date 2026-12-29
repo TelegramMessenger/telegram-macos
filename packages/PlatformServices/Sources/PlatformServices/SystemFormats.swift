@@ -12,7 +12,9 @@ public final class SystemFormats<Value> {
 
     init(_ make: @escaping (Locale) -> Value, observe: (@escaping () -> Void) -> PlatformObservation) {
         self.make = make
-        observation = observe { [weak self] in self?.forget() }
+        observation = observe { [weak self] in
+            self?.forget()
+        }
     }
 
     private func forget() { lock.withLock { made = nil } }

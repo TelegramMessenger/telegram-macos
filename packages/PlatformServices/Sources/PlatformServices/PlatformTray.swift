@@ -22,7 +22,6 @@ public final class PlatformTray {
             if let oldValue, oldValue != picture { writer.async { try? FileManager.default.removeItem(at: oldValue) } }
         }
     }
-    private let center: NotificationCenter
     private var isWanted = false
     private var observers: [PlatformObservation] = []
 
@@ -30,17 +29,24 @@ public final class PlatformTray {
         self.title = title
         self.icon = icon
         self.application = application
-        self.center = center
         menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot(make: application.makeStatusItem), make)
-        observe(.didFinishLaunching) { $0.show($0.isWanted) }
-        observe(.willTerminate) { tray in
+
+        func observe(_ events: [PlatformApplicationEvent], _ handler: @escaping (PlatformTray) -> Void) {
+            observers.append(center.observe(events.map(application.notification)) { [weak self] in
+                if let self { handler(self) }
+            })
+        }
+        observe([.didFinishLaunching]) { $0.show($0.isWanted) }
+        observe([.willTerminate]) { tray in
             tray.show(false)
             tray.picture = nil
         }
-        for event in [PlatformApplicationEvent.didHide, .didUnhide, .didChangeOcclusionState] { observe(event) { $0.refresh() } }
+        observe([.didHide, .didUnhide, .didChangeOcclusionState]) { $0.refresh() }
     }
 
-    deinit { if let picture { writer.async { try? FileManager.default.removeItem(at: picture) } } }
+    deinit {
+        if let picture { writer.async { try? FileManager.default.removeItem(at: picture) } }
+    }
 
     public func show(_ shown: Bool) {
         isWanted = shown
@@ -80,11 +86,5 @@ public final class PlatformTray {
     public func refreshTooltip() {
         let badge = application.dockBadgeLabel ?? ""
         menu.item?.setTooltip(badge.isEmpty ? title : "\(title) (\(badge))")
-    }
-
-    private func observe(_ event: PlatformApplicationEvent, _ handler: @escaping (PlatformTray) -> Void) {
-        observers.append(center.observe([application.notification(event)]) { [weak self] in
-            if let self { handler(self) }
-        })
     }
 }
