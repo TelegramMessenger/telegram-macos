@@ -492,6 +492,9 @@ on removePack(packId) {
         packPending = packPending + [packId]
         try {
             await stickers.remove("stickers", collectionId(packId))
+            if search != nil && search.found != nil {
+                search = mergeRecord(search, ["found": map(search.found, pack => pack.packId == packId ? mergeRecord(pack, ["installed": false]) : pack)])
+            }
         } catch e { }
         packPending = filter(packPending, p => p != packId)
     }
