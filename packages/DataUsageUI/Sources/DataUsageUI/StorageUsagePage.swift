@@ -145,7 +145,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
                     return ["user": .bool(peer is TelegramUser), "group": .bool(peer is TelegramGroup || channel.map { !broadcast || $0.flags.contains(.isGigagroup) } == true), "channel": .bool(broadcast)]
                 }),
                 "tabs": .list(s.segments.map(Value.string)), "editing": .bool(s.editing), "selecting": .bool(s.editing && (!s.selectedPeers.isEmpty || !s.selectedMessages.isEmpty)),
-                "selectedBytes": .int(s.selectedSize.map(Int.init) ?? -1), "hasMessages": .bool(!s.messages.isEmpty), "hasPeers": .bool(!s.peers.isEmpty),
+                "selectedBytes": .int(s.selectedSize.map(Int.init) ?? -1),
             ], peer)
         } |> distinctUntilChanged(isEqual: { $0.0 == $1.0 }) |> deliverOnMainQueue).start(next: { [weak self] value, peer in
             if let peer { self?.avatars?.update([peer]) }
