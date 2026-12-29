@@ -657,8 +657,10 @@ class TgcheckTests(unittest.TestCase):
 
     def test_reads_each_targets_own_settings(self):
         targets = {t["name"]: t for t in tgcheck.targets_of(str(ROOT / "packages/TelegramTheme"))}
-        self.assertNotIn("SHARE", targets["TelegramTheme"]["defines"])
-        self.assertIn("SHARE", targets.get("TelegramThemeShare", {"defines": ["SHARE"]})["defines"])
+        for flavour in tgcheck.FLAVOURS:
+            with self.subTest(flavour=flavour):
+                self.assertNotIn("SHARE", tgcheck.swift_arguments(targets["TelegramTheme"], flavour))
+                self.assertEqual(tgcheck.swift_arguments(targets["TelegramThemeShare"], flavour), ["-D", "SHARE"])
 
     def test_a_deleted_file_still_names_its_target(self):
         deleted = "packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/RemovedFile.swift"
