@@ -28,7 +28,7 @@ USAGE = """tgtest: run Swift package tests on every core, for local development.
 
 Every requested class or target must match at least one test.
 Tests run as parallel processes. A test that fails under that load runs again alone: when it passes, it is reported
-as timing-sensitive, not failed. Exit 1 when a test fails alone. On a 36-core Mac Studio every test of packages/Loom
+as timing-sensitive, not failed. A run interrupted by a signal still fails. On a 36-core Mac Studio every test of packages/Loom
 takes about 1 minute instead of 7 serially."""
 
 
@@ -205,6 +205,18 @@ def cases(xunit_path, executed_only=False, with_skips=False, log_path=None):
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
+def interrupted_by_signal(code, log_path):
+    if code < 0:
+        return -code
+    if code:
+        with open(log_path, encoding="utf-8", errors="replace") as log:
+            for line in log:
+                match = re.fullmatch(r"(?:error: )?Exited with unexpected signal code (\d+)", ANSI.sub("", line).strip())
+                if match:
+                    return int(match[1])
+    return None
+
+
 def failure_lines(log_path, limit=6):
     with open(log_path, encoding="utf-8", errors="replace") as handle:
         lines = [ANSI.sub("", line).rstrip() for line in handle]
@@ -330,6 +342,10 @@ def run_package(package, classes, workers, serial, retry, scratch):
         return code == 0
     xunit_path = os.path.join(scratch, tag + ".xml")
     code, seconds = run_swift_test(package, ["--skip-build", "--parallel", "--num-workers", str(workers), "--verbose", "--xunit-output", xunit_path] + filter_arguments, log_path)
+    signal = interrupted_by_signal(code, log_path)
+    if signal is not None:
+        print("%s: swift test interrupted by signal %d, see %s" % (name, signal, log_path))
+        return False
     xctest = cases(xunit_path, with_skips=True, log_path=log_path)
     testing = cases(os.path.join(scratch, tag + "-swift-testing.xml"), with_skips=True)
     if xctest is None or testing is None:

@@ -46,6 +46,7 @@ test "a failed save gives Done back with the error" {
     scenario("saveFails")
     handle("select", args: ["timeout", 2])
     handle("primary")
+    advance(1)
     expect(state("button").loading == false)
     expect(pendingTimeout == nil)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
@@ -129,4 +130,25 @@ test "the arrow keys move the slider the way they point, also in a right-to-left
     expect(selectedTimeout() == currentTimeout())
     expect(keyForward("right", false) && !keyForward("left", false))
     expect(keyForward("left", true) && !keyForward("right", true))
+}
+
+
+test "the auto-delete timer recovers at the save deadline" {
+    scenario("saveDeadline")
+    handle("select", args: ["timeout", 2])
+    handle("primary")
+    advance(29999)
+    expect(pendingTimeout == 604800 && button.loading)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(pendingTimeout == nil && !button.loading && selectedTimeout() == 604800)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(0)
+    expectCall("chats.setAutoremove", args: ["1001", 604800], count: 2)
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 1)
 }

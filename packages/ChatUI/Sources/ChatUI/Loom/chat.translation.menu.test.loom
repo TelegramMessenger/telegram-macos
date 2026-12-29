@@ -25,5 +25,6 @@ test "translation choices sort by their displayed names" {
         ["localizationKey": "Translate.Language.Spanish", "codes": ["es"]],
         ["localizationKey": "Translate.Language.German", "codes": ["de"]]
     ]]])
-    expect(map(state("items")[0].items, "title") == ["German", "Spanish"])
+    expect(count(state("items")[0].items) == 2)
+    expect(state("items")[0].items[0].title == "German" && state("items")[0].items[1].title == "Spanish")
 }

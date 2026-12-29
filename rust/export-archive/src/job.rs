@@ -92,10 +92,6 @@ pub fn create_staging(root: &Path, random: &mut Random) -> Result<Temporary, Err
     STAGING.create(root, random)
 }
 
-pub fn is_staging_name(name: &str) -> bool {
-    STAGING.matches(name)
-}
-
 pub fn sweep_staging(root: &Path, now: SystemTime, random: &mut Random) -> Vec<String> {
     STAGING.sweep(root, now, random, |staging, random| {
         if let Some(partial) = recorded(staging) {

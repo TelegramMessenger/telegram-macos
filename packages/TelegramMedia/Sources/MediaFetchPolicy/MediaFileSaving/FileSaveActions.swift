@@ -109,6 +109,12 @@ public struct MediaExport {
         }
     }
 
+    public func fetchPhoto(_ ready: @escaping (TelegramMediaResource) -> Void) -> Disposable {
+        guard file == nil, let photo = resource.resource as? TelegramMediaResource else { return EmptyDisposable }
+        let disposable = MetaDisposable()
+        return authorize(disposable) { fetch(with: disposable, { _ in .single(photo) }, ready) }
+    }
+
     private func fail() { LoomAppUI.toast(L.unscoped.unknownError, for: noticeWindow) }
 
     private func authorize(_ disposable: MetaDisposable = MetaDisposable(), _ action: @escaping () -> Void) -> Disposable {

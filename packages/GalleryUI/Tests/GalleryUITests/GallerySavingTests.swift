@@ -153,7 +153,8 @@ final class GallerySavingTests: XCTestCase {
         for (resource, data) in zip(resources, bytes) { chats.engine.account.postbox.mediaBox.storeResourceData(resource.id, data: data, synchronous: true) }
         func photo(_ resource: LocalFileMediaResource) -> TelegramMediaImage {
             TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: resource.fileId), representations: [
-                TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 8, height: 8), resource: resource, progressiveSizes: [], immediateThumbnailData: nil),
+                TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1280, height: 1280), resource: self.resource, progressiveSizes: [], immediateThumbnailData: nil),
+                TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 2560, height: 2560), resource: resource, progressiveSizes: [], immediateThumbnailData: nil),
             ], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
         let film = TelegramMediaFileAttribute.Video(duration: 1, size: PixelDimensions(width: 8, height: 8), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)

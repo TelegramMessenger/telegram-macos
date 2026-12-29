@@ -5,7 +5,6 @@ import HostedRows
 import Foundation; import InputTextView
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -33,7 +32,7 @@ final class ChatCompactActivityItem: HostedRowItem {
     let entry: ChatHistoryEntry
     let chatInteraction: ChatInteraction
     let presentation: TelegramPresentationTheme
-    let message: Message
+    let message: EngineRawMessage
     let activity: ChatCustomActivity
     private let labelFacts: Value
     let isBubbled: Bool
@@ -48,7 +47,7 @@ final class ChatCompactActivityItem: HostedRowItem {
     private var measuredWidth: CGFloat = 0
     private var measuredSelecting = false
 
-    private static var expandedIds = Set<MessageId>()
+    private static var expandedIds = Set<EngineMessage.Id>()
     private static var expandedSteps = Set<String>()
     private static let expansionLock = NSLock()
 
@@ -68,7 +67,7 @@ final class ChatCompactActivityItem: HostedRowItem {
         return ChatCompactActivityItem(size, entry: entry, message: message, activity: activity, interaction: interaction, presentation: presentation)
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, message: Message, activity: ChatCustomActivity, interaction: ChatInteraction, presentation: TelegramPresentationTheme) {
+    private init(_ size: NSSize, entry: ChatHistoryEntry, message: EngineRawMessage, activity: ChatCustomActivity, interaction: ChatInteraction, presentation: TelegramPresentationTheme) {
         self.entry = entry
         self.chatInteraction = interaction
         self.presentation = presentation
