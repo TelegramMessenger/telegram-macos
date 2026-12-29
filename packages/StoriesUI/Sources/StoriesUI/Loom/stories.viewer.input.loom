@@ -393,6 +393,7 @@ component StoryInputLikeReaction(reaction, animated, leaving, id) {
 }
 
 func storyInputReactionGlyph(wideInput, emojiState) = wideInput ? (emojiState == 0 ? "emoji" : "stickers") : "like"
+func storyInputReactionLabel(wideInput, emojiState) = l10n(["emoji": "VoiceOver.Common.Emoji", "stickers": "VoiceOver.Stickers", "like": "VoiceOver.Common.Like"][storyInputReactionGlyph(wideInput, emojiState)])
 
 component StoryInputIconButton(icon) {
     ZStack {
@@ -558,7 +559,7 @@ component StoryInputReply(r) {
             .pixelCenter("round").pressOpacity(1)
             .onTap { if r.like.wideInput { emit("replyEmoji") } else { emit("like") } }
             .onMenu { emit("likePanel") }
-            .accessibility(l10n("VoiceOver.Common.Like"), role: "button")
+            .accessibility(storyInputReactionLabel(r.like.wideInput, r.like.emojiState), role: "button")
             .offset(x: r.like.x, y: r.like.y)
             .animation(duration: 0.2, curve: "easeOut")
             .id("reply.like")
