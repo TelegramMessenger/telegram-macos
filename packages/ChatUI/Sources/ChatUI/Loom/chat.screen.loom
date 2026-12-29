@@ -1934,7 +1934,7 @@ func statePanelLayout(raw, style, additions, news, frame) {
         "pw": w, "ph": style.height, "x": box[0], "y": box[1], "w": box[2], "h": box[3],
         "tint": tint, "appearance": style.appearance, "motion": isNews ? news.motion : style.motion,
         "interactive": action || isNews, "press": action || isNews, "menu": isNews && !news.accentOn,
-        "label": isNews ? news.label : "", "role": isNews ? "button" : "none", "tooltip": tooltip,
+        "label": isNews ? news.label : action ? raw.title : "", "role": action || isNews ? "button" : "none", "tooltip": tooltip,
         "additions": map(additions, a => [...a, "id": a.side + "." + a.kind, "x": a.side == "left" ? 12 : w - 52, "y": 0])
     ]
     let content = isNews ? (fullBar ? [...news, "w": w, "h": style.height] : news) : [...raw, "kind": action ? "action" : raw.kind, "mode": mode,

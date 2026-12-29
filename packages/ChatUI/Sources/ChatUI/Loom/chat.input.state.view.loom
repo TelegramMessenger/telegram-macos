@@ -19,7 +19,7 @@ func chatInputStateInk(s) {
 component ChatInputStatePart(key, st) {
     let s = chatInputStateInk(st.s)
     if s.chrome && st.flat {
-        ChatInputStateFlatChrome(key: key, c: s.kind == "action" ? [...s.chrome, "label": s.title, "role": "button"] : s.chrome, pending: s.pending == true) {
+        ChatInputStateFlatChrome(key: key, c: s.chrome, pending: s.pending == true) {
             ChatInputStateContent(key: key, s: s.kind == "action" ? [...s, "mode": "flat", "color": "accent", "w": s.chrome.pw, "h": s.chrome.ph] : s, pressed: false)
         }
     } else if s.chrome {
