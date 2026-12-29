@@ -100,7 +100,7 @@ public final class SVideoController {
         } else {
             fileReference = reference
         }
-        _videoFramePreview = fileReference.map { MediaPlayerFramePreview(postbox: account.postbox, fileReference: $0) }
+        _videoFramePreview = fileReference.map { MediaPlayerFramePreview(engine: context.engine, fileReference: $0) }
         return _videoFramePreview
     }
 

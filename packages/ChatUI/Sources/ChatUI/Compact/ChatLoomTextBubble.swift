@@ -237,9 +237,9 @@ final class ChatLoomBubbleImages {
         }
         let source: LoomMessageImages.Source
         if let message {
-            source = LoomMessageImages.staticSticker(postbox: account.postbox, reference: .message(message: MessageReference(message), media: file), scale: scale)
+            source = LoomMessageImages.staticSticker(engine: TelegramEngine(account: account), reference: .message(message: MessageReference(message), media: file), scale: scale)
         } else {
-            source = LoomMessageImages.emoji(postbox: account.postbox, file: file, scale: scale)
+            source = LoomMessageImages.emoji(engine: TelegramEngine(account: account), file: file, scale: scale)
         }
         let dimensions = source.dimensions.width > 0 && source.dimensions.height > 0 ? source.dimensions : size
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: dimensions.aspectFitted(size),

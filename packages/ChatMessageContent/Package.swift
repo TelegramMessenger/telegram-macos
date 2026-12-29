@@ -24,7 +24,7 @@ let moduleTargets: [Target] = [
     .target(name: "LinkPreviewLayout", dependencies: previewLayout),
     .testTarget(name: "LinkPreviewLayoutTests", dependencies: previewLayoutTests),
     .target(name: "EmojiAnimations", dependencies: emojiDependencies,
-            exclude: !standalone ? [] : ["DiceCache.swift", "EmojiPayloadData.swift", "StickerPackReader.swift"]),
+            exclude: !standalone ? [] : ["DiceCache.swift", "EmojiPayloadData.swift"]),
     .testTarget(name: "EmojiAnimationsTests", dependencies: emojiTestDependencies,
                 exclude: !standalone ? [] : ["EmojiConfigurationTests.swift", "StickerPackReaderTests.swift"]),
 ]

@@ -1,23 +1,14 @@
 import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import HiddenChats
 
 private extension TelegramEngine {
-    func selectionIds(from first: MessageId, to last: MessageId, scheduled: Bool, include: @escaping (Message) -> Bool) -> Signal<Set<MessageId>, NoError> {
+    func selectionIds(from first: EngineMessage.Id, to last: EngineMessage.Id, scheduled: Bool, include: @escaping (EngineRawMessage) -> Bool) -> Signal<Set<EngineMessage.Id>, NoError> {
         let cloud = scheduled ? Namespaces.Message.ScheduledCloud : Namespaces.Message.Cloud
         let local = scheduled ? Namespaces.Message.ScheduledLocal : Namespaces.Message.Local
-        return account.postbox.transaction { transaction in
-            var ids = Set<MessageId>()
-            for id in min(first.id, last.id) ..< max(first.id, last.id) {
-                let cloudId = MessageId(peerId: first.peerId, namespace: cloud, id: id)
-                let localId = MessageId(peerId: first.peerId, namespace: local, id: id)
-                if let message = transaction.getMessage(cloudId) ?? transaction.getMessage(localId), include(message) {
-                    ids.insert(message.id)
-                }
-            }
-            return ids
+        return messages.messagesInIdRange(peerId: first.peerId, namespaces: [cloud, local], range: min(first.id, last.id) ..< max(first.id, last.id)) |> map { found in
+            Set(found.compactMap { include($0._asMessage()) ? $0.id : nil })
         }
     }
 }

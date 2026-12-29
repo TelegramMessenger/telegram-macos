@@ -6,6 +6,7 @@ import Foundation
 import LoomCore
 @_exported import LoomPluginsTestSupport
 import LoomStore
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import XCTest
@@ -17,10 +18,12 @@ extension XCTestCase {
         return try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: directoryPrefix))
     }
 
-    func pluginTestRuntime(directoryPrefix: String, files: [String: Data], consent: Set<String>) throws -> LoomPluginRuntime {
-        let registry = try pluginTestRegistry(directoryPrefix: directoryPrefix)
-        try registry.install(registry.prepare(LoomPluginPackage(files: files)), consent: consent)
-        return LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+    func pluginTestRuntime(_ package: LoomPluginPackage, consent: Set<String>? = nil, backend: @escaping () -> TelegramReadBackend? = { nil },
+                           writeBackend: @escaping () -> TelegramWriteBackend? = { nil }, isPeerVisible: @escaping (LoomPluginPeer) -> Bool = { _ in true }) throws -> LoomPluginRuntime {
+        let registry = try pluginTestRegistry(directoryPrefix: "loom-plugins-test-")
+        let plan = try registry.prepare(package)
+        try registry.install(plan, consent: consent ?? plan.added)
+        return LoomPluginRuntime(registry: registry, backend: backend, writeBackend: writeBackend, isPeerVisible: isPeerVisible)
     }
 
     func pluginTestInterface(_ runtime: LoomPluginRuntime, directoryPrefix: String, theme: LoomTheme = .light,
@@ -48,6 +51,18 @@ extension XCTestCase {
         showPluginTestContent(page.view, in: window)
         page.view.layoutSubtreeIfNeeded()
         return (interface, page, window)
+    }
+}
+
+extension LoomPluginRuntime {
+    func open(_ context: LoomPluginContext) throws -> LoomPluginSession { try open(XCTUnwrap(contributions(context).first), context: context) }
+}
+
+final class PluginTestImages: LoomPluginHostImageProvider {
+    private(set) var requests: [(key: String, update: (LoomPixelImage?) -> Void, completion: () -> Void)] = []
+    func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, update: @escaping (LoomPixelImage?) -> Void, completion: @escaping () -> Void) -> LoomImageRequest? {
+        requests.append((handle.key, update, completion))
+        return LoomImageRequest {}
     }
 }
 

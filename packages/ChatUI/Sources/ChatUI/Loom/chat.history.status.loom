@@ -226,6 +226,7 @@ on textRow(f) { plan = textRow(f.data, f.column, f.body, f.reply, f.inset) }
 on mediaDimensions(f) { plan = mediaDimensions(f) }
 on pollOptionFrames(f) { plan = pollOptionFrames(f) }
 on pollWidths(f) { plan = pollWidths(f) }
+on pollNameWidth(f) { plan = ["width": pollNameWidth(f)] }
 on pollAnswerSize(f) { plan = pollAnswerSize(f) }
 on pollMeasure(f) { plan = pollMeasure(f) }
 on pollNeedsLine(f) { plan = pollNeedsLine(f) }

@@ -6,16 +6,15 @@ import Foundation
 import HiddenChats
 import InAppSettings
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-func chatHistoryAdditionalData(_ location: ChatLocation, mode: ChatMode) -> [AdditionalMessageHistoryViewData] {
+func chatHistoryAdditionalData(_ location: ChatLocation, mode: ChatMode) -> [EngineHistoryAdditionalData] {
     let peerId = location.peerId
-    var data: [AdditionalMessageHistoryViewData] = [
+    var data: [EngineHistoryAdditionalData] = [
         .cachedPeerData(peerId),
         .peerNotificationSettings(peerId),
         .preferencesEntry(PreferencesKeys.limitsConfiguration),
@@ -36,7 +35,7 @@ func chatHistoryAdditionalData(_ location: ChatLocation, mode: ChatMode) -> [Add
 }
 
 extension ChatHistoryWindow {
-    init(_ view: MessageHistoryView, readIndex: MessageIndex?) {
+    init(_ view: EngineRawMessageHistoryView, readIndex: EngineMessage.Index?) {
         self.init(messages: view.entries.map(\.index), hasEarlier: view.earlierId != nil, hasLater: view.laterId != nil, holeEarlier: view.holeEarlier,
                   holeLater: view.holeLater, endsAtNewest: view.anchorIndex == .upperBound, isLoading: view.isLoading,
                   isAnchorOnly: view.isAnchorOnlyWhileLoading, readIndex: view.maxReadIndex ?? readIndex)
@@ -55,7 +54,7 @@ final class ChatHistoryLoader {
     private(set) var machine: ChatHistoryMachine
     private let context: any AccountContextProtocol
     private let mode: ChatMode
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let floor: Int32?
     private let holder: Atomic<ChatLocationContextHolder?>
     private let queue: Queue
@@ -97,7 +96,7 @@ final class ChatHistoryLoader {
     deinit { close() }
 
     var chatLocation: Signal<ChatLocation, NoError> { locations.get() }
-    var tag: HistoryViewInputTag? { machine.request?.tag }
+    var tag: EngineHistoryViewInputTag? { machine.request?.tag }
 
     func close() {
         guard !isClosed.swap(true) else { return }
@@ -207,7 +206,7 @@ final class ChatHistoryLoader {
     private func answers(to input: ChatHistoryLocationInput) -> Signal<ChatHistoryAnswer, NoError> {
         let context = self.context, floor = self.floor, cache = context.diceCache, contents = mode.customChatContents
         let hiddenChats = HiddenChatsContext.context(for: context.account)
-        let main = floor != nil && mode == .history && input.chatLocation.threadId == nil ? hiddenChats.mainMessages(peerId: peerId) : .single([])
+        let main = floor != nil && mode == .history && input.chatLocation.threadId == nil ? hiddenChats.mainMessages(peerId: peerId) |> map { $0.map { $0._asMessage() } } : .single([])
         let account = context.account, count = input.content.count, tag = input.tag
         let data = chatHistoryAdditionalData(input.chatLocation, mode: mode)
         let reads: ChatHistoryReads = (
@@ -317,23 +316,18 @@ final class ChatHistoryLoader {
 }
 
 private extension TelegramEngine {
-    func chatDiscussionReadId(_ peerId: PeerId) -> Signal<MessageId?, NoError> {
+    func chatDiscussionReadId(_ peerId: EnginePeer.Id) -> Signal<EngineMessage.Id?, NoError> {
         data.subscribe(EngineData.Item.Peer.CachedData(id: peerId), EngineData.Item.Peer.Peer(id: peerId))
-        |> map { data, peer -> PeerId? in
+        |> map { data, peer -> EnginePeer.Id? in
             guard case let .channel(channel)? = peer, case .broadcast = channel.info,
                   let data = data as? CachedChannelData, case let .known(id) = data.linkedDiscussionPeerId else { return nil }
             return id
         }
         |> distinctUntilChanged
-        |> mapToSignal { [account] id -> Signal<MessageId?, NoError> in
+        |> mapToSignal { [data] id -> Signal<EngineMessage.Id?, NoError> in
             guard let id else { return .single(nil) }
-            let key = PostboxViewKey.combinedReadState(peerId: id, handleThreads: false)
-            return account.postbox.combinedView(keys: [key]) |> map { views -> MessageId? in
-                guard let states = (views.views[key] as? CombinedReadStateView)?.state?.states else { return nil }
-                for (namespace, value) in states where namespace == Namespaces.Message.Cloud {
-                    if case let .idBased(read, _, _, _, _) = value { return MessageId(peerId: id, namespace: namespace, id: read) }
-                }
-                return nil
+            return data.subscribe(EngineData.Item.Messages.PeerReadCounters(id: id, handleThreads: false)) |> map { counters in
+                counters.maxIncomingReadId.map { EngineMessage.Id(peerId: id, namespace: Namespaces.Message.Cloud, id: $0) }
             }
         }
     }

@@ -97,8 +97,10 @@ test "without the saved microphone the level belongs to the system's one" {
     set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true], ["id": "gone", "title": "Headset", "isConnected": false, "isSuspended": false]], "output": [], "selected": ["input": "lid"], "defaultInput": "card"])
     expect(microphone().id == "card")
     expect(inputValue(microphone()) == "Built-in")
+    expect(where(deviceMenu("input"), "checked", true) == [deviceMenu("input")[0]])
     set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true], ["id": "gone", "title": "Headset", "isConnected": false, "isSuspended": false]], "output": [], "selected": ["input": "gone"], "defaultInput": "card"])
     expect(microphone().id == "card")
+    expect(where(deviceMenu("input"), "checked", true) == [deviceMenu("input")[0]])
     set(devices: ["ready": true, "input": [["id": "card", "title": "Card", "isConnected": true, "isSuspended": false], ["id": "lid", "title": "Built-in", "isConnected": true, "isSuspended": true], ["id": "gone", "title": "Headset", "isConnected": false, "isSuspended": false]], "output": [], "selected": ["input": "unplugged"], "defaultInput": "card"])
     expect(microphone().id == "card")
 }
@@ -242,4 +244,12 @@ test "Return without a name closes the window as before" {
 test "the number of people is grouped" {
     expect(peerStatus(["kind": "channel", "subscribers": 12345]) == "12,345 subscribers")
     expect(peerStatus(["kind": "group", "subscribers": 12345]) == "12,345 participants")
+}
+
+test "the device menus mark the current microphone and speaker" {
+    set(devices: ["ready": true, "input": [["id": "a", "title": "AirPods"], ["id": "b", "title": "Built-in"]], "output": [["id": "c", "title": "Speakers"]], "selected": ["input": "b", "output": ""]])
+    expect(count(where(deviceMenu("input"), "checked", true)) == 1 && where(deviceMenu("input"), "checked", true)[0].id == "b")
+    expect(count(where(deviceMenu("output"), "checked", true)) == 1 && where(deviceMenu("output"), "checked", true)[0].id == "")
+    set(devices: ["ready": true, "input": [["id": "a", "title": "AirPods"]], "output": [["id": "c", "title": "Speakers"]], "selected": ["input": "gone", "output": "gone"]])
+    expect(where(deviceMenu("input"), "checked", true)[0].id == "" && where(deviceMenu("output"), "checked", true)[0].id == "")
 }

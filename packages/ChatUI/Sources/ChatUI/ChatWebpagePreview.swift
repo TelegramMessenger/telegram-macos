@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import TelegramMedia
 
@@ -8,7 +7,7 @@ struct ChatWebpagePreview {
     let uniqueGift: StarGift.UniqueGift?
     let hasStory: Bool
 
-    init(_ loaded: TelegramMediaWebpageLoadedContent, message: Message) {
+    init(_ loaded: TelegramMediaWebpageLoadedContent, message: EngineRawMessage) {
         let lockdownRestricted = LockdownContentPolicy.restricts(message)
         var content = lockdownRestricted ? loaded.withoutMedia : loaded
         var forceArticle = lockdownRestricted

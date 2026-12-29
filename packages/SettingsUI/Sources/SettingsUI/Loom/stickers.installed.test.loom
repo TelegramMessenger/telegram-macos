@@ -66,3 +66,10 @@ test "focus reveals after local sticker data is ready" {
     handle("change", args: ["data"])
     expectCall("ui.reveal", args: ["dynamicPackOrder"], count: 1)
 }
+
+test "the suggestions menu marks the current choice" {
+    set(data: [...data, "suggest": "installed"])
+    expect(count(where(suggestMenu(), "checked", true)) == 1 && where(suggestMenu(), "checked", true)[0].id == "installed")
+    set(data: [...data, "suggest": "none"])
+    expect(count(where(suggestMenu(), "checked", true)) == 1 && where(suggestMenu(), "checked", true)[0].id == "none")
+}

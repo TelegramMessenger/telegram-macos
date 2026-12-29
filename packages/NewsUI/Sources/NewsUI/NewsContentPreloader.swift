@@ -8,7 +8,7 @@ let newsPreloadPostsLimit: Int = 20
 private let newsPreloadHistoryLimit: Int = 20
 
 private func newsPreloadImage(context: any AccountContextProtocol, reference: ImageMediaReference, size: CGSize) -> Signal<Never, NoError> {
-    return chatMessagePhotoDatas(postbox: context.account.postbox, imageReference: reference, fullRepresentationSize: size, autoFetchFullSize: true)
+    return chatMessagePhotoDatas(engine: context.engine, imageReference: reference, fullRepresentationSize: size, autoFetchFullSize: true)
     |> filter { $0.fullSizeComplete }
     |> take(1)
     |> ignoreValues

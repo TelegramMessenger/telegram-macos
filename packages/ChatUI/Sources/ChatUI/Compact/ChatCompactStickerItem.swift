@@ -72,7 +72,7 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
         let media = data.message.media.first
         self.media = media
         if kind == .sticker, !lockdown, let file = media as? TelegramMediaFile {
-            InlineStickerResourceState.prepare(file.resource, mediaBox: interaction.interactionContext.account.postbox.mediaBox)
+            InlineStickerResourceState.prepare(file.resource, engine: interaction.interactionContext.engine)
         }
         let bubbled = data.render == .bubble
         if kind == .bigEmoji {

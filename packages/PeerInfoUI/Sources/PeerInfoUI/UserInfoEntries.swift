@@ -359,7 +359,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }))
     }
     func togglePermissionsGeo() {
-        _ = updateWebAppPermissionsStateInteractively(postbox: context.account.postbox, peerId: peerId) { current in
+        _ = updateWebAppPermissionsStateInteractively(engine: context.engine, peerId: peerId) { current in
             WebAppPermissionsState(location: .init(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
         }.start()
     }

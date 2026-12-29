@@ -835,3 +835,11 @@ test "the question, the description and the options start at the row inset of th
     expect(element("opt_1").frame.x > element("question").frame.x)
     expect(element("opt_2").frame.x == element("opt_1").frame.x)
 }
+
+test "the duration menu marks the current choice" {
+    expect(count(where(deadlineMenu(), "checked", true)) == 1 && where(deadlineMenu(), "checked", true)[0].id == 86400)
+    handle("deadlinePicked", args: [3600])
+    expect(count(where(deadlineMenu(), "checked", true)) == 1 && where(deadlineMenu(), "checked", true)[0].id == 3600)
+    handle("customDeadlinePicked", args: [1760529600])
+    expect(count(where(deadlineMenu(), "checked", true)) == 1 && where(deadlineMenu(), "checked", true)[0].id == "custom")
+}

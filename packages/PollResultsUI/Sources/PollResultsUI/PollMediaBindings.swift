@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import InputView
 import FeatureNavigation
@@ -272,7 +271,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         let account = context.account
         let signal = image |> mapToSignal { image -> Signal<String, NoError> in
             image.map { putToTemp(image: $0, compress: true) } ?? .single(path)
-        } |> mapToSignal { path -> Signal<Media, NoError> in
+        } |> mapToSignal { path -> Signal<EngineRawMedia, NoError> in
             let container = MediaSenderContainer(path: path, isFile: isFile)
             return Sender.generateMedia(for: container, account: account, isSecretRelated: false) |> map { $0.0 }
         } |> deliverOnMainQueue
@@ -424,19 +423,19 @@ private extension TelegramEngine.Resources {
 }
 
 private extension TelegramEngine {
-    func uploadPollMedia(_ media: Media, peerId: PeerId) -> Signal<StandaloneUploadMediaEvent, StandaloneUploadMediaError>? {
+    func uploadPollMedia(_ media: EngineRawMedia, peerId: EnginePeer.Id) -> Signal<StandaloneUploadMediaEvent, StandaloneUploadMediaError>? {
         func thumbnail(_ representations: [TelegramMediaImageRepresentation]) -> Data? {
             guard let small = representations.first else { return nil }
-            return MediaBoxContent.read(path: resources.resourceStoragePath(resource: EngineMediaResource(small.resource)))
+            return EngineMediaBoxContent.read(path: resources.resourceStoragePath(resource: EngineMediaResource(small.resource)))
         }
         if let image = media as? TelegramMediaImage, let rep = largestImageRepresentation(image.representations),
            let resource = rep.resource as? LocalFileReferenceMediaResource, let data = try? Data(contentsOf: URL(fileURLWithPath: resource.localFilePath)) {
-            return standaloneUploadedImage(postbox: account.postbox, network: account.network, peerId: peerId, text: "",
-                                           source: .data(data), thumbnailData: thumbnail(image.representations), dimensions: rep.dimensions)
+            return resources.standaloneUploadedImage(peerId: peerId, text: "", source: .data(data),
+                                                     thumbnailData: thumbnail(image.representations), dimensions: rep.dimensions)
         }
         guard let file = media as? TelegramMediaFile else { return nil }
-        return standaloneUploadedFile(postbox: account.postbox, network: account.network, peerId: peerId, text: "", source: .resource(.standalone(resource: file.resource)),
-                                      thumbnailData: thumbnail(file.previewRepresentations) ?? file.immediateThumbnailData,
-                                      mimeType: file.mimeType, attributes: file.attributes, hintFileIsLarge: (file.size ?? 0) > 10 * 1024 * 1024)
+        return resources.standaloneUploadedFile(peerId: peerId, text: "", source: .resource(.standalone(resource: file.resource)),
+                                                thumbnailData: thumbnail(file.previewRepresentations) ?? file.immediateThumbnailData,
+                                                mimeType: file.mimeType, attributes: file.attributes, hintFileIsLarge: (file.size ?? 0) > 10 * 1024 * 1024)
     }
 }

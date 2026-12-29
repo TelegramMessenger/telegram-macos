@@ -8,7 +8,6 @@ import InputDataUI
 import LoomUI; import PlatformServices
 import MediaRecorder
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -16,8 +15,8 @@ import TelegramTheme
 import TelegramUtils
 
 struct ChatDismissedPins: Equatable {
-    let ids: [MessageId]
-    let tempMaxId: MessageId?
+    let ids: [EngineMessage.Id]
+    let tempMaxId: EngineMessage.Id?
 }
 
 struct ChatTopicSource: Equatable {
@@ -26,7 +25,7 @@ struct ChatTopicSource: Equatable {
     var keepsEmpty = true
     var startsEmpty = false
 
-    init(peer: Peer?, parent: Peer?, mode: ChatMode, isOwnChat: Bool, hidesHistory: Bool, layout: SplitViewState) {
+    init(peer: EngineRawPeer?, parent: EngineRawPeer?, mode: ChatMode, isOwnChat: Bool, hidesHistory: Bool, layout: SplitViewState) {
         if isOwnChat, mode == .history || mode.isSavedMessagesThread {
             (list, keepsEmpty) = (.savedChats, mode != .history)
             return
@@ -168,13 +167,13 @@ extension ChatController {
         chatInteraction.readStoredDraft(scrollState: immediateScrollState()) { [weak self] in self?.nextTransaction.with { $0 == nil } ?? false }
     }
 
-    private var titlePeer: Signal<PeerView?, NoError> {
+    private var titlePeer: Signal<EngineRawPeerView?, NoError> {
         let mode = self.mode, peerId = chatInteraction.peerId, ownId = context.peerId
-        let followedId = mode.isSavedMessagesThread ? chatLocation.threadId.map { PeerId($0) } ?? peerId : peerId
+        let followedId = mode.isSavedMessagesThread ? chatLocation.threadId.map { EnginePeer.Id($0) } ?? peerId : peerId
         let tracker: AccountViewTracker = context.account.viewTracker
-        return chatLocationValue |> map { location -> PeerId in
+        return chatLocationValue |> map { location -> EnginePeer.Id in
             guard case let .thread(data) = location, data.isMonoforumPost || mode.isSavedMessagesThread || (mode == .preview && data.peerId == ownId) else { return peerId }
-            return PeerId(data.threadId)
+            return EnginePeer.Id(data.threadId)
         } |> distinctUntilChanged |> mapToSignal { id in id == followedId ? .single(nil) : tracker.peerView(id, updateData: false) |> map(Optional.init) }
     }
 
@@ -204,11 +203,11 @@ extension ChatController {
     }
 
     private var hasScheduled: Signal<Bool, NoError> {
-        let tracker: AccountViewTracker = context.account.viewTracker, peerId = chatInteraction.peerId
+        let messages = context.engine.messages, peerId = chatInteraction.peerId
         let canSend = peerView.get() |> map { (peerViewMainPeer($0) as? TelegramChannel)?.hasPermission(.sendSomething) != false } |> distinctUntilChanged
         return combineLatest(canSend, chatLocationValue) |> mapToSignal { canSend, location in
             guard canSend else { return .single(false) }
-            return tracker.scheduledMessagesViewForLocation(.peer(peerId: peerId, threadId: location.threadId)) |> map { view, _, _ in !view.entries.isEmpty }
+            return messages.history(location: .peer(peerId: peerId, threadId: location.threadId), anchor: .scheduled, count: 0) |> map { !$0.view.entries.isEmpty }
         } |> distinctUntilChanged
     }
 
@@ -276,7 +275,7 @@ extension ChatController {
             preloadedChatHistoryViewForLocation(.Initial(count: count, scrollPosition: nil), context: context, chatLocation: location,
                                                 chatLocationContextHolder: holder, tag: .tag(.pinned))
         }
-        func pinned(_ messages: [Message], at index: Int) -> ChatPinnedMessage {
+        func pinned(_ messages: [EngineRawMessage], at index: Int) -> ChatPinnedMessage {
             let newer = messages.count - 1 - index
             return ChatPinnedMessage(messageId: messages[index].id, message: messages[index], others: messages.map(\.id), isLatest: newer == 0, index: newer, totalCount: messages.count)
         }

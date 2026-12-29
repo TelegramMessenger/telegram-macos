@@ -552,6 +552,7 @@ component HeaderPinned(p, width, ns, flat = false, textSize = 0, inset = 24) {
         }
         if buttonTitle != "" {
             ActionButton(variant: .pinned, title: buttonTitle, width: p.buttonWidth, height: p.buttonHeight)
+                .padding(h: 2)
                 .margin(leading: width - 10 - p.buttonWidth, top: pinnedCenterY(p.buttonHeight, p.scale))
                 .transition("none|")
                 .keyframes(opacity: p.buttonAppearanceAt != nil ? [0, 1] : [], duration: 0.2, curve: "easeOut", since: p.buttonAppearanceAt)

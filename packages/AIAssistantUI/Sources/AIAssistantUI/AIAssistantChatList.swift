@@ -1,18 +1,17 @@
 import Foundation
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LocalAgent
 
 public struct AIAssistantChatListRow: Equatable {
     public let id: Int32
-    public let peer: Peer
+    public let peer: EngineRawPeer
     public let title: String
     public let preview: String
     public let timestamp: Int32
     public let unread: Int
     public let pinned: Int32?
-    public var chatPeer: PeerId? = nil
+    public var chatPeer: EnginePeer.Id? = nil
 
     public static func == (lhs: AIAssistantChatListRow, rhs: AIAssistantChatListRow) -> Bool {
         return lhs.id == rhs.id && lhs.peer.isEqual(rhs.peer) && lhs.title == rhs.title && lhs.preview == rhs.preview && lhs.timestamp == rhs.timestamp && lhs.unread == rhs.unread && lhs.pinned == rhs.pinned && lhs.chatPeer == rhs.chatPeer
@@ -34,16 +33,16 @@ extension AIAssistantChats {
         }
     }
 
-    private func chatListPeer(_ conversation: AIAssistantConversation) -> Peer {
-        let postbox = context.account.postbox
+    private func chatListPeer(_ conversation: AIAssistantConversation) -> EngineRawPeer {
+        let engine = context.engine
         if let agent = conversation.agent {
-            return agentPeer(agent) ?? AIAgentPeers.agentPeer(LocalAgentCustomAgent(id: agent, name: conversation.title, instructions: ""), postbox: postbox)
+            return agentPeer(agent) ?? AIAgentPeers.agentPeer(LocalAgentCustomAgent(id: agent, name: conversation.title, instructions: ""), engine: engine)
         }
         if let peer = groupPeer(conversation) {
             return peer
         }
         if let group = conversation.group {
-            return AIAgentPeers.groupPeer(id: conversation.id, title: conversation.title, avatar: .default(for: group, group: true), created: conversation.groupCreated.map { Date(timeIntervalSince1970: TimeInterval($0)) }, postbox: postbox)
+            return AIAgentPeers.groupPeer(id: conversation.id, title: conversation.title, avatar: .default(for: group, group: true), created: conversation.groupCreated.map { Date(timeIntervalSince1970: TimeInterval($0)) }, engine: engine)
         }
         return AIAssistantChatContents.peer
     }
@@ -75,11 +74,11 @@ extension AIAssistantChats {
         return store.shareable.map { conversation in
             let kind = conversation.isMain ? L.aiAssistant.chatListAIAssistant : conversation.group != nil ? L.aiAssistant.chatListAgentGroup : conversation.agent != nil ? L.aiAssistant.chatListAgent : L.aiAssistant.chatListAIChat
             let preview = (conversation.preview ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return AIAssistantChatListRow(id: conversation.id, peer: chatListPeer(conversation), title: conversation.isMain ? AIAssistantChatContents.title : conversation.title, preview: preview.isEmpty ? kind : kind + " · " + preview, timestamp: conversation.updated, unread: conversation.unread, pinned: nil, chatPeer: conversation.peer.map { PeerId($0) })
+            return AIAssistantChatListRow(id: conversation.id, peer: chatListPeer(conversation), title: conversation.isMain ? AIAssistantChatContents.title : conversation.title, preview: preview.isEmpty ? kind : kind + " · " + preview, timestamp: conversation.updated, unread: conversation.unread, pinned: nil, chatPeer: conversation.peer.map { EnginePeer.Id($0) })
         }
     }
 
-    public func share(messages ids: [MessageId], to id: Int32, comment: String) {
+    public func share(messages ids: [EngineMessage.Id], to id: Int32, comment: String) {
         let contents = self.contents(id)
         open(id)
         contents.shareMessages(ids, comment: comment)

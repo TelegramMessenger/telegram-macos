@@ -5,7 +5,6 @@ import HTMLBubbles
 import GalleryUI
 import TelegramMedia
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import HiddenChats
 import LoomUI
@@ -26,7 +25,7 @@ public final class HiddenChatsCoordinator {
     private var installed = false
     private var currentContext: () -> (any AppAccountContext)? = { nil }
     private var showEmptyPage: (Bool) -> Void = { _ in }
-    private var closeWindows: (Set<PeerId>, AccountRecordId) -> Void = { _, _ in }
+    private var closeWindows: (Set<EnginePeer.Id>, AccountRecordId) -> Void = { _, _ in }
 
     private init() {}
 
@@ -49,7 +48,7 @@ public final class HiddenChatsCoordinator {
     }
 
     public func install(rootPath: String, accountManager: AccountManager<TelegramAccountManagerTypes>, isPasscodeLocked: Signal<Bool, NoError>, context: @escaping () -> (any AppAccountContext)?,
-                        showEmptyPage: @escaping (Bool) -> Void, closeWindows: @escaping (Set<PeerId>, AccountRecordId) -> Void = { _, _ in }) {
+                        showEmptyPage: @escaping (Bool) -> Void, closeWindows: @escaping (Set<EnginePeer.Id>, AccountRecordId) -> Void = { _, _ in }) {
         guard !self.installed else { return }
         self.installed = true
         self.currentContext = context
@@ -166,7 +165,7 @@ public final class HiddenChatsCoordinator {
         Logger.shared.logToConsole = paused.console
     }
 
-    private func closeHiddenOverlays(context: any AppAccountContext, peerIds: Set<PeerId>) {
+    private func closeHiddenOverlays(context: any AppAccountContext, peerIds: Set<EnginePeer.Id>) {
         closeGalleryViewer(false)
         closePipVideo()
         Platform.current.filePreviews?.hide()
@@ -227,24 +226,24 @@ public final class HiddenChatsCoordinator {
     }
 }
 
-private func unpinHiddenChats(context: any AppAccountContext, peerIds: Set<PeerId>) -> Signal<Never, NoError> {
+private func unpinHiddenChats(context: any AppAccountContext, peerIds: Set<EnginePeer.Id>) -> Signal<Never, NoError> {
     if peerIds.isEmpty {
         return .complete()
     }
     let engine = context.engine
-    let groups = context.account.postbox.transaction { transaction -> [(TogglePeerChatPinnedLocation, PeerId)] in
-        var result: [(TogglePeerChatPinnedLocation, PeerId)] = []
-        for groupId in [PeerGroupId.root, Namespaces.PeerGroup.archive] {
-            for item in transaction.getPinnedItemIds(groupId: groupId) {
-                if case let .peer(peerId) = item, peerIds.contains(peerId) {
-                    result.append((.group(groupId), peerId))
-                }
+    let groups = combineLatest(
+        engine.peers.getPinnedItemIds(location: .group(.root)),
+        engine.peers.getPinnedItemIds(location: .group(Namespaces.PeerGroup.archive))
+    ) |> map { rootItems, archiveItems -> [(TogglePeerChatPinnedLocation, EnginePeer.Id)] in
+        [(EnginePeerGroupId.root, rootItems), (Namespaces.PeerGroup.archive, archiveItems)].flatMap { groupId, items in
+            items.compactMap { item -> (TogglePeerChatPinnedLocation, EnginePeer.Id)? in
+                guard case let .peer(peerId) = item, peerIds.contains(peerId) else { return nil }
+                return (.group(groupId), peerId)
             }
         }
-        return result
     }
-    let folders = chatListFilterPreferences(engine: engine) |> take(1) |> map { preferences -> [(TogglePeerChatPinnedLocation, PeerId)] in
-        var result: [(TogglePeerChatPinnedLocation, PeerId)] = []
+    let folders = chatListFilterPreferences(engine: engine) |> take(1) |> map { preferences -> [(TogglePeerChatPinnedLocation, EnginePeer.Id)] in
+        var result: [(TogglePeerChatPinnedLocation, EnginePeer.Id)] = []
         for filter in preferences.list {
             if case let .filter(id, _, _, data) = filter {
                 for peerId in data.includePeers.pinnedPeers where peerIds.contains(peerId) {
@@ -263,7 +262,7 @@ private func unpinHiddenChats(context: any AppAccountContext, peerIds: Set<PeerI
     }
 }
 
-private func scrubHiddenChatTraces(context: any AppAccountContext, peerIds: Set<PeerId>) {
+private func scrubHiddenChatTraces(context: any AppAccountContext, peerIds: Set<EnginePeer.Id>) {
     if peerIds.isEmpty {
         return
     }

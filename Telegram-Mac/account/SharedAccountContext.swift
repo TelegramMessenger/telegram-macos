@@ -101,7 +101,7 @@ final class SharedAccountContext: SharedAccountContextBase {
             #endif
         }, upgrading: { progress, _ in displayUpgradeProgress(progress) }, cleanup: {
             managedCleanupAccounts(networkArguments: networkArguments, accountManager: accountManager, rootPath: rootPath, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryptionParameters)
-        }, signsInToTest: ApiEnvironment.isolatedTestProfile != nil))
+        }, signsInToTest: ApiEnvironment.isolatedTestProfile != nil, forcesTestSignIn: false))
         openAccounts.start()
 
         #if !SHARE

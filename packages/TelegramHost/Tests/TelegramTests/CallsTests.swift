@@ -112,7 +112,7 @@ extension AccountMediaTests {
         _ = openStage()
         let avatars = LoomPeerAvatars.make(account: Self.account), hidden = [Self.otherFriend]
         func update(_ change: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) {
-            _ = Self.outcome(HiddenChatsStorage.update(postbox: Self.account.postbox, userId: Self.account.peerId, change))
+            _ = Self.outcome(HiddenChatsStorage.update(engine: TelegramEngine(account: Self.account), userId: Self.account.peerId, change))
         }
         update { $0.adding(hidden) }
         var shown: Set<EnginePeer.Id> = []
@@ -290,10 +290,10 @@ extension AccountMediaTests {
     }
 
     func testACallFromAHiddenChatIsBusyAndOpensNothing() throws {
-        let stage = openStage(), postbox = Self.account.postbox, userId = Self.account.peerId, chats = HiddenChatsContext.context(for: Self.account)
-        _ = Self.outcome(HiddenChatsStorage.update(postbox: postbox, userId: userId) { $0.adding([Self.friend]) })
+        let stage = openStage(), engine = TelegramEngine(account: Self.account), userId = Self.account.peerId, chats = HiddenChatsContext.context(for: Self.account)
+        _ = Self.outcome(HiddenChatsStorage.update(engine: engine, userId: userId) { $0.adding([Self.friend]) })
         defer {
-            _ = Self.outcome(HiddenChatsStorage.update(postbox: postbox, userId: userId) { $0.removing([Self.friend]) })
+            _ = Self.outcome(HiddenChatsStorage.update(engine: engine, userId: userId) { $0.removing([Self.friend]) })
             _ = Self.wait { chats.current.allowsActivity(from: Self.friend) }
         }
         XCTAssertTrue(Self.wait { !chats.current.allowsActivity(from: Self.friend) })

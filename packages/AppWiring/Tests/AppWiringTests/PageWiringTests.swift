@@ -322,7 +322,7 @@ final class PageWiringTests: WiringTestCase {
             (try? LoomRecordFields(shown[2]))?["defaultFlags"] == .integer(TelegramChatBannedRightsFlags.banSendMedia.rawValue) &&
             (try? LoomRecordFields(shown[0]))?["kind"] == "broadcast" && (try? LoomRecordFields(shown[1]))?["mainCanPin"] == true
         }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { $0.adding([id]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { $0.adding([id]) }.start()
         waitUntil("A hidden channel shows nothing") { shown == [.null, .null, .null] }
         for (index, write) in writes.enumerated() {
             let token = LoomCallToken { if case let .failure(error) = $0 { errors[index] = error.value } }

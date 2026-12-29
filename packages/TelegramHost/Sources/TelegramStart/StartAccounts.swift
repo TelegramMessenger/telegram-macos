@@ -7,7 +7,6 @@ import Foundation
 import LottiePlayer
 import MTProtoRustEngine
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
@@ -22,7 +21,7 @@ final class StartFolder {
     static let kept: Set<String> = [own, "lock", "links.socket"]
     static let sqlitePathLimit = 512, longest = sqlitePathLimit - "/account-18446744073709551615/postbox/media/cache-storage/db/db_sqlite-reencrypt/db_sqlite-journal".utf8.count
 
-    let url: URL, key: AppEncryptionParameters, encryption: ValueBoxEncryptionParameters?
+    let url: URL, key: AppEncryptionParameters, encryption: EngineValueBoxEncryptionParameters?
     let share: StartShare, arrivals = ValuePipe<StartArrival>()
     let crashFolder: String, previousCrash: CrashMarker?
     private let hold: (lock: PlatformFileLock, listener: AnyObject?), secretsObservation = WalletSecrets.closeOnLock()
@@ -59,8 +58,8 @@ final class StartFolder {
             logger.log("CrashRecovery", message)
             warn(message)
         }
-        TempBox.initializeShared(basePath: folder.path, processType: "app", launchSpecificId: .random(in: 0 ... .max))
-        temporaryMediaFolder = TempBox.shared.tempDirectory().path + "/"
+        EngineTempBox.initializeShared(basePath: folder.path, processType: "app", launchSpecificId: .random(in: 0 ... .max))
+        temporaryMediaFolder = EngineTempBox.shared.tempDirectory().path + "/"
     }
 
     static func isMarked(_ folder: URL) -> Bool { PlatformFiles.kind(folder.appendingPathComponent(own)) == .file }
@@ -104,7 +103,7 @@ enum StartAccounts {
         AccountManagerAccessChallenge(prepare: { _ in }, resolve: { _, _ in key.hasPasscode() ? .plaintextPassword(value: "") : PostboxAccessChallengeData.none }, finishInitialization: {})
     }
 
-    static func open(_ folder: StartFolder, encryption: ValueBoxEncryptionParameters, usesTestServers: Bool) -> StartShared {
+    static func open(_ folder: StartFolder, encryption: EngineValueBoxEncryptionParameters, usesTestServers: Bool) -> StartShared {
         let root = folder.url.path, key = folder.key
         initializeAccountManagement()
         prepareAccountMedia()
@@ -115,10 +114,7 @@ enum StartAccounts {
                                                                   accessChallenge: accessChallenge(key), encryptionParameters: encryption)
         let wallpapers = "\(root)/\(ApiEnvironment.prefix)/Wallpapers", frames = "\(root)/\(ApiEnvironment.prefix)/lottie-animations"
         [wallpapers, frames].forEach(manager.mediaBox.protect)
-        Queue.concurrentBackgroundQueue().after(MediaBox.migrationDelay) {
-            [wallpapers, frames].forEach { _ = MediaBoxContent.removeUnreadableFiles(inDirectory: $0) }
-            _ = MediaBoxContent.encryptPlainFiles(inDirectory: wallpapers)
-        }
+        TelegramEngine.migrateMediaDirectories(cleaning: [wallpapers, frames], encrypting: [wallpapers])
         _ = manager.accountRecords().start(next: { _ in listCopy.store() })
         let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
         ApiEnvironment.systemDeviceModel = Platform.current.application.deviceModelName

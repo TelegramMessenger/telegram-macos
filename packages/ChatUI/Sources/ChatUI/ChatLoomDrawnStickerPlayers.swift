@@ -5,7 +5,6 @@ import InAppSettings
 import InlineStickerLayer
 import LoomCore
 import LoomUI
-import Postbox
 import SceneEffects
 import SwiftSignalKit
 import PlatformServices; import FoundationUtils
@@ -21,7 +20,7 @@ enum ChatLoomDrawnDicePlay: Equatable {
     case failed
     case end(animated: Bool)
 
-    init(message: Message, played: Bool) {
+    init(message: EngineRawMessage, played: Bool) {
         if let dice = message.anyMedia as? TelegramMediaDice, dice.value == 0 {
             self = .idle
         } else if message.forwardInfo != nil {
@@ -78,7 +77,7 @@ final class ChatLoomDrawnStickerPlayer: LoomSlotLayer {
         case slots
     }
 
-    static func kind(of media: Media?) -> Kind? {
+    static func kind(of media: EngineRawMedia?) -> Kind? {
         if media is TelegramMediaFile {
             return .sticker
         } else if let dice = media as? TelegramMediaDice {
@@ -173,7 +172,7 @@ private extension ChatLoomDrawnStickerPlayer {
         let layer: InlineStickerItemLayer
         private let mirror: Bool
         private let size: CGSize
-        private let messageId: MessageId
+        private let messageId: EngineMessage.Id
         private weak var context: (any AccountContextProtocol)?
         private let fetch = DisposableSet()
 
@@ -195,10 +194,9 @@ private extension ChatLoomDrawnStickerPlayer {
             layer.frame = frame(in: CGRect(origin: .zero, size: size))
             if mirror { layer.setAffineTransform(CGAffineTransform(scaleX: -1, y: 1)) }
             let reference = FileMediaReference.message(message: MessageReference(item.parent), media: file)
-            let mediaBox = item.context.account.postbox.mediaBox
             for resource in [file.resource] + (file.premiumEffect.map { [$0.resource] } ?? []) {
-                fetch.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: reference.userLocation, userContentType: reference.userContentType,
-                                               reference: reference.resourceReference(resource)).start())
+                fetch.add(item.context.engine.resources.fetch(reference: reference.resourceReference(resource), userLocation: reference.userLocation,
+                                                              userContentType: reference.userContentType).start())
             }
         }
 
@@ -223,7 +221,7 @@ private extension ChatLoomDrawnStickerPlayer {
 
     final class Dice {
         let container = SimpleLayer()
-        let messageId: MessageId
+        let messageId: EngineMessage.Id
         private let still = LoomImageLoad()
         private let player = LottieLayerPlayer(frame: .zero)
         private let load = MetaDisposable()
@@ -234,7 +232,7 @@ private extension ChatLoomDrawnStickerPlayer {
         private var playable = false
         private var pending: (() -> Void)?
 
-        init(messageId: MessageId) {
+        init(messageId: EngineMessage.Id) {
             self.messageId = messageId
             container.addSublayer(still.layer)
             container.addSublayer(player.layer)
@@ -306,7 +304,7 @@ private extension ChatLoomDrawnStickerPlayer {
             })
         }
 
-        private func start(_ bytes: Data, file: TelegramMediaFile, play: ChatLoomDrawnDicePlay, size: CGSize, parent: Message,
+        private func start(_ bytes: Data, file: TelegramMediaFile, play: ChatLoomDrawnDicePlay, size: CGSize, parent: EngineRawMessage,
                            parameters: ChatMediaLayoutParameters?, synchronous: Bool, confetti: InteractiveEmojiConfetti?,
                            context: any AccountContextProtocol) {
             let policy: LottiePlayPolicy
@@ -361,7 +359,7 @@ private extension ChatLoomDrawnStickerPlayer {
 
     final class Slots {
         let container = SimpleLayer()
-        let messageId: MessageId
+        let messageId: EngineMessage.Id
         private let still = LoomImageLoad()
         private let idle = LottieLayerPlayer(frame: .zero)
         private let pull = LottieLayerPlayer(frame: .zero)
@@ -372,7 +370,7 @@ private extension ChatLoomDrawnStickerPlayer {
         private var played: Bool?
         private var size: CGSize = .zero
 
-        init(messageId: MessageId) {
+        init(messageId: EngineMessage.Id) {
             self.messageId = messageId
             for player in [idle] + spins + [pull] {
                 container.addSublayer(player.layer)

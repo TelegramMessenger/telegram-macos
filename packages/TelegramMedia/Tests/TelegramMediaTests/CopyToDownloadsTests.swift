@@ -194,7 +194,7 @@ final class CopyToDownloadsTests: XCTestCase {
             var cancel: (() -> Void)?
             LoomToast.presentProvider = { request, _ in cancel = { request.callback?("") }; return nil }
             let resource = CloudDocumentMediaResource(datacenterId: 2, fileId: 5, accessHash: 5, size: 1, fileReference: nil, fileName: nil)
-            MediaExport(.standalone(resource: resource), location: .other, from: engine.account.postbox, for: window).save()
+            MediaExport(.standalone(resource: resource), location: .other, from: engine, for: window).save()
             XCTAssertTrue(waitUntil(timeout: 10) { cancel != nil })
             XCTAssertTrue(MediaExport.hasUnfinishedSaves)
             try XCTUnwrap(cancel)()

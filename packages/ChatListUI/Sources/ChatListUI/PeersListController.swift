@@ -723,7 +723,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 tabs?.onEvent = { [weak self, weak searchSection, weak slot] action, args in
                     guard let self, let searchSection, self.searchSection === searchSection else { return }
                     if action == "mountOverlay", let slot { mounted = true; self.pane.presentSearch(slot, animated: true); return }
-                    if action == "entered" { searchSection.appear(true, on: self.page, onTab: moveTab); return }
                     if action == "selectPage", let index = args.first?.asInt { searchSection.send("select", index, true); return }
                     guard let id = args.first?.asString else { return }
                     if action == "selectTab", let raw = Int32(id), let tag = Tag(rawValue: raw) {
@@ -738,15 +737,15 @@ public class PeerListSession<Context: AccountContextProtocol> {
                         tabs?.handle("receiveIcons", [.list(fileIds.map { .string(String($0)) })])
                     }))
                 }
-                if animated, let tabs {
-                    tabs.handle("enter", [LoomSkinHost.chat?.tokens ?? .null])
+                if animated {
+                    tabs?.handle("enter", [LoomSkinHost.chat?.tokens ?? .null])
                 } else {
-                    if !animated { self.completeUndefiedStates(animated: false) }
-                    searchSection.appear(animated, on: self.page, onTab: moveTab)
+                    self.completeUndefiedStates(animated: false)
                 }
                 self.searchTabs = tabs
                 if !mounted { self.pane.presentSearch(slot, animated: animated) }
                 self.searchPages?.presented = true
+                searchSection.appear(animated, on: self.page, onTab: moveTab)
             }
         }))
     }
