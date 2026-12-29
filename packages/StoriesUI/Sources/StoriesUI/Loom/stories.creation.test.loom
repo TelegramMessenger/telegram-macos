@@ -770,3 +770,23 @@ test "a low window gives the adjustment tabs the width of the tool bar" {
     set(s: ["mode": "adjustments", "viewWidth": 388, "viewHeight": 586, "isVideo": false])
     expect(element("adjustmentModes").frame.width == 280)
 }
+
+test "the stage shows progress while the host opens a file and while it saves a draft" {
+    set(s: ["editorActive": false, "hasSource": false, "hasCanvas": false, "cameraActive": false, "viewWidth": 420, "viewHeight": 700, "busy": false, "withLoomSpinner": false])
+    expect(!element("progressSpinner").exists)
+    set(s: ["editorActive": false, "hasSource": false, "hasCanvas": false, "cameraActive": false, "viewWidth": 420, "viewHeight": 700, "busy": true, "withLoomSpinner": true])
+    expect(element("progressSpinner").visible)
+    set(s: ["editorActive": true, "hasSource": true, "hasCanvas": false, "savingDraft": true, "viewWidth": 420, "viewHeight": 700, "busy": true, "withLoomSpinner": true])
+    expect(element("progressSpinner").visible && !element("savingMedia").exists)
+}
+
+test "the save button shows progress for as long as the host saves the story" {
+    set(s: ["editorActive": true, "hasSource": true, "hasCanvas": false, "viewWidth": 420, "viewHeight": 700, "busy": false, "withLoomSpinner": false])
+    tap("saveButton")
+    expectCall("ui.publish", args: [["saveMedia"]], count: 1)
+    expect(!element("savingMedia").exists)
+    set(s: ["editorActive": true, "hasSource": true, "hasCanvas": false, "viewWidth": 420, "viewHeight": 700, "busy": true, "withLoomSpinner": false])
+    expect(element("savingMedia").visible && !element("progressSpinner").exists)
+    set(s: ["editorActive": true, "hasSource": true, "hasCanvas": false, "viewWidth": 420, "viewHeight": 700, "busy": false, "withLoomSpinner": false])
+    expect(!element("savingMedia").exists)
+}

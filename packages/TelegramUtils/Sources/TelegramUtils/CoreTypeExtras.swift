@@ -49,7 +49,7 @@ public extension SuggestedLocalizationInfo {
 }
 
 public extension TelegramGroup {
-    var canPinMessage: Bool { !hasBannedRights(.banPinMessages) }
+    var canPinMessage: Bool { !hasBannedPermission(.banPinMessages) }
 }
 
 public extension Signal {

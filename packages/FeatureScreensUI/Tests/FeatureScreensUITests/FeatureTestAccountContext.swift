@@ -1,7 +1,6 @@
 import AccountTestSupport
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -29,23 +28,26 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
     func endInlinePlayer(animated: Bool) { endedAudio += 1 }
 }
 
-class OfflinePageTestCase: XCTestCase {
-    let context = FeatureTestAccountContext()
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-
+class FeaturePageTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         FeatureScreensTestTheme.install()
     }
+}
+
+class OfflinePageTestCase: FeaturePageTestCase {
+    let context = FeatureTestAccountContext()
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     override func tearDown() {
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
     }
 
-    func open(_ server: OfflineServer = OfflineServer(), _ fill: @escaping (Transaction) -> Void = { _ in }) throws {
-        context.offline = try OfflineAccount.open(at: root.path, server: server, fill).account
+    func open(_ server: OfflineServer = OfflineServer(), peers: [EngineRawPeer] = []) throws {
+        context.offline = try OfflineAccount.open(at: root.path, server: server) { transaction in
+            if !peers.isEmpty { transaction.updatePeersInternal(peers) { $1 } }
+        }.account
     }
 
     func wait(line: UInt = #line, until isDone: () -> Bool) throws {

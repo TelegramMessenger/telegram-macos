@@ -51,6 +51,16 @@ test "disconnected microphone uses the default input" {
     expectCall("calls.setDevice", count: 0)
 }
 
+test "an unplugged headset cannot be saved from its old menu" {
+    set(devices: [...devices, "input": [["id": "usb", "title": "Headset", "isConnected": true, "isSuspended": false]]])
+    handle("select", args: ["input"])
+    set(devices: [...devices, "input": []])
+    handle("inputPicked", args: ["usb"])
+    expectCall("calls.setDevice", count: 0)
+    handle("inputPicked", args: [""])
+    expectCall("calls.setDevice", args: ["input", ""], count: 1)
+}
+
 test "disconnected camera keeps the default preview" {
     scenario("disconnected")
     expect(element("cameraPreview").exists)

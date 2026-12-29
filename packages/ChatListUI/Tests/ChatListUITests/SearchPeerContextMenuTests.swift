@@ -1,29 +1,28 @@
 import XCTest
-import LoomUI; import FoundationUtils; import Colors
-import Localization
 import TelegramCore
 import TelegramUtils
 @testable import ChatListUI
+
+func folderPeer(_ id: Int64 = 100, namespace: EnginePeer.Id.Namespace = Namespaces.Peer.CloudUser, name: String = "Peer") -> TelegramUser {
+    TelegramUser(id: EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+}
+
+func folderState(groupId: EnginePeerGroupId? = .root, muted: Bool = false, unread: Bool = false, contact: Bool = false, mention: Bool = false) -> SearchPeerFolderState {
+    SearchPeerFolderState(groupId: groupId, isMuted: muted, isUnread: unread, isContact: contact, hasUnreadMention: mention, communityCategories: [:])
+}
+
+func folder(_ id: Int32 = 12, title: String = "Work", categories: ChatListFilterPeerCategories = [], included: [EnginePeer.Id] = [], excluded: [EnginePeer.Id] = [], pinned: [EnginePeer.Id] = [], excludeMuted: Bool = false, excludeRead: Bool = false, excludeArchived: Bool = false, shared: Bool = false, hasSharedLinks: Bool = false) -> ChatListFilter {
+    var peers = ChatListFilterIncludePeers()
+    peers.setPeers(included)
+    for id in pinned { _ = peers.addPinnedPeer(id) }
+    return .filter(id: id, title: ChatFolderTitle(text: title, entities: [], enableAnimations: false), emoticon: nil,
+                   data: ChatListFilterData(isShared: shared, hasSharedLinks: hasSharedLinks, categories: categories, excludeMuted: excludeMuted, excludeRead: excludeRead, excludeArchived: excludeArchived, includePeers: peers, excludePeers: excluded, color: nil))
+}
 
 final class SearchPeerContextMenuTests: ChatListTestCase {
     override func setUp() {
         super.setUp()
         applyMacEnglishStrings()
-    }
-
-    private func folderPeer(_ id: Int64 = 100) -> TelegramUser {
-        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Peer", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-    }
-
-    private func folderState(groupId: EnginePeerGroupId? = .root, muted: Bool = false, unread: Bool = false, contact: Bool = false, mention: Bool = false) -> SearchPeerFolderState {
-        SearchPeerFolderState(groupId: groupId, isMuted: muted, isUnread: unread, isContact: contact, hasUnreadMention: mention, communityCategories: [:])
-    }
-
-    private func folder(categories: ChatListFilterPeerCategories = [], included: [EnginePeer.Id] = [], excluded: [EnginePeer.Id] = [], pinned: [EnginePeer.Id] = [], excludeMuted: Bool = false, excludeRead: Bool = false, excludeArchived: Bool = false, shared: Bool = false) -> ChatListFilter {
-        var peers = ChatListFilterIncludePeers(); peers.setPeers(included)
-        for id in pinned { _ = peers.addPinnedPeer(id) }
-        return .filter(id: 12, title: ChatFolderTitle(text: "Work", entities: [], enableAnimations: false), emoticon: nil,
-                       data: ChatListFilterData(isShared: shared, hasSharedLinks: false, categories: categories, excludeMuted: excludeMuted, excludeRead: excludeRead, excludeArchived: excludeArchived, includePeers: peers, excludePeers: excluded, color: nil))
     }
 
     func testNotificationIdentityAndSponsoredClickCounting() {

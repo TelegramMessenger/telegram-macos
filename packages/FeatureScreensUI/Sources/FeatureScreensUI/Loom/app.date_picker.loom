@@ -30,6 +30,7 @@ state online = nil
 state premium = false from account.isPremium()
 state started = false
 state suggestedDay = nil
+state pickedDay = 0
 state day = ["start": 0, "title": ""]
 state time = ["hours": 0, "minutes": 0, "seconds": nil]
 state moment = 0
@@ -45,9 +46,11 @@ func momentOf(start, t) {
     let moment = guess + interval(t) - interval(m) - (m.start > start ? 86400 : 0)
     return interval(app.dateMoment(moment)) == interval(t) ? moment : guess
 }
+func civilNoon(ts) = floor((ts + dateParts(ts).tzOffset) / 86400) * 86400 + 43200
+func localStart(noon) = app.dateMoment(noon - dateParts(noon).tzOffset, false).start
 func editedDay(t) {
     let today = app.dateMoment(app.now()).start
-    return suggestedDay == nil ? day.start : (momentOf(today, t) > app.now() ? today : suggestedDay)
+    return suggestedDay == nil ? localStart(pickedDay) : (momentOf(today, t) > app.now() ? today : localStart(suggestedDay))
 }
 func pickerWidth() = mode == "date" ? 135 : 120
 func dayWidth() = max(pickerWidth(), text.measure(day.title, ["size": 13], 1000, 1)[0] + 12)
@@ -66,13 +69,15 @@ func periodTitle(p) = findIndex(periods(), x => x == p) >= 0 ? periodTitles()[fi
 func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i])
 
 on change(name) {
+    if name == "peer" {
+        online = mode == "schedule" && peer != nil && !peer.isSelf && peer.presence?.status == "present"
+    }
     if name == "peer" && !started {
         started = true
         reminder = mode == "schedule" && peer != nil && peer.isSelf == true
         title = reminder ? "Chat.Send.SetReminder" : ""
-        online = mode == "schedule" && peer != nil && !peer.isSelf && peer.presence != nil && peer.presence.status == "present"
         let suggested = app.now() + 3600
-        suggestedDay = start == nil ? app.dateMoment(suggested).start : nil
+        suggestedDay = start == nil ? civilNoon(suggested) : nil
         emit("applyDay", start ?? suggested)
     }
 }
@@ -85,6 +90,7 @@ on applyDay(ts) {
 on applyTime(ts) {
     let m = app.dateMoment(ts)
     moment = floor(ts) - (mode == "schedule" ? m.seconds : 0)
+    pickedDay = civilNoon(ts)
     day = ["start": m.start, "title": m.title]
     time = ["hours": m.hours, "minutes": m.minutes, "seconds": mode == "schedule" ? nil : m.seconds]
     sendTitle = m.today ? l10n(reminder ? "Schedule.RemindToday" : "Schedule.SendToday", m.time) : l10n(reminder ? "Schedule.RemindDate" : "Schedule.SendDate", m.title, m.time)

@@ -59,13 +59,13 @@ final class ParticleStage: LoomSlotLayer {
     func burst(_ effect: BurstSimulation.Effect, size: CGSize, stars: Bool = false, look: (BurstSimulation.Particle, SimpleLayer) -> Void) {
         var simulation = BurstSimulation(effect, size: size, stars: stars, reduceMotion: Platform.current.accessibility.reduceMotion,
                                          seed: UInt64.random(in: .min ... .max))
-        for particle in simulation.particles { look(particle, add(size: particle.size, position: particle.position)) }
+        simulation.forEachParticle { _, particle in look(particle, add(size: particle.size, position: particle.position)) }
         let tick: (Double) -> Void = { [weak self] duration in
             guard let self else { return }
             withoutLayerActions {
                 let done = simulation.advance(duration, reduceMotion: Platform.current.accessibility.reduceMotion)
                 if simulation.hidden { self.surface.isHidden = true }
-                for (index, p) in simulation.particles.enumerated() {
+                simulation.forEachParticle { index, p in
                     self.move(index, position: p.position, rotation: p.rotation, scale: p.scale, opacity: p.opacity)
                 }
                 if done {

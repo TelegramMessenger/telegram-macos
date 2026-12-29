@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import Foundation
 import RangeSet
@@ -37,7 +36,7 @@ public enum HLSVideoContent {
         return (playlistFile, qualityFile)
     }
     
-    public static func minimizedHLSQualityPreloadData(postbox: Postbox, file: FileMediaReference, userLocation: MediaResourceUserLocation, prefixSeconds: Int, autofetchPlaylist: Bool, initialQuality: UniversalVideoContentVideoQuality? = nil) -> Signal<(FileMediaReference, Range<Int64>)?, NoError> {
+    public static func minimizedHLSQualityPreloadData(engine: TelegramEngine, file: FileMediaReference, userLocation: MediaResourceUserLocation, prefixSeconds: Int, autofetchPlaylist: Bool, initialQuality: UniversalVideoContentVideoQuality? = nil) -> Signal<(FileMediaReference, Range<Int64>)?, NoError> {
         guard let fileSet = minimizedHLSQuality(file: file, initialQuality: initialQuality) else {
             return .single(nil)
         }
@@ -45,11 +44,11 @@ public enum HLSVideoContent {
         let playlistData: Signal<Range<Int64>?, NoError> = Signal { subscriber in
             var fetchDisposable: Disposable?
             if autofetchPlaylist {
-                fetchDisposable = (fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: userLocation, userContentType: MediaResourceUserContentType(file: fileSet.playlist.media), reference: fileSet.playlist.resourceReference(fileSet.playlist.media.resource))
+                fetchDisposable = (engine.resources.fetch(reference: fileSet.playlist.resourceReference(fileSet.playlist.media.resource), userLocation: userLocation, userContentType: MediaResourceUserContentType(file: fileSet.playlist.media))
                 |> retry(2.0, maxDelay: 30.0, onQueue: Queue.concurrentDefaultQueue())).start()
             }
-            let dataDisposable = postbox.mediaBox.resourceData(fileSet.playlist.media.resource).start(next: { data in
-                if !data.complete {
+            let dataDisposable = engine.resources.data(resource: EngineMediaResource(fileSet.playlist.media.resource)).start(next: { data in
+                if !data.isComplete {
                     return
                 }
                 guard let data = data.read(), let text = String(data: data, encoding: .utf8), let playlist = try? HLSMediaPlaylist.parse(text) else {
@@ -77,11 +76,11 @@ public enum HLSVideoContent {
     }
 }
 
-public func fetchedResourceRangeUntilOnDisk(mediaBox: MediaBox, resource: MediaResource, range: Range<Int64>, fetch: Signal<FetchResourceSourceType, FetchResourceError>) -> Signal<Never, NoError> {
-    let isOnDisk: Signal<Never, FetchResourceError> = mediaBox.resourceRangesStatus(resource)
+public func fetchedResourceRangeUntilOnDisk(engine: TelegramEngine, resource: EngineMediaResource, range: Range<Int64>, fetch: Signal<EngineFetchResourceSourceType, EngineFetchResourceError>) -> Signal<Never, NoError> {
+    let isOnDisk: Signal<Never, EngineFetchResourceError> = engine.resources.resourceRangesStatus(resource: resource)
     |> take(1)
-    |> castError(FetchResourceError.self)
-    |> mapToSignal { ranges -> Signal<Never, FetchResourceError> in
+    |> castError(EngineFetchResourceError.self)
+    |> mapToSignal { ranges -> Signal<Never, EngineFetchResourceError> in
         return ranges.isSuperset(of: RangeSet(range)) ? .complete() : .fail(.generic)
     }
     return (fetch |> ignoreValues |> then(isOnDisk))

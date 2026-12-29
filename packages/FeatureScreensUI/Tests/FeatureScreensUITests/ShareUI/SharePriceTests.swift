@@ -2,6 +2,7 @@ import AccountTestSupport
 import ChatCore
 import ChatModeTypes
 import Foundation
+import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
@@ -47,26 +48,26 @@ final class SharePriceTests: OfflinePageTestCase {
         return answer
     }
 
-    private func offersSavedMessages(_ share: ShareObject, focused: Bool) throws -> Bool {
+    private func offeredRows(_ share: ShareObject, focused: Bool) throws -> [LoomRecord] {
         let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
         let request = try XCTUnwrap(LoomReadRequest(.shareItems, ["", .bool(focused), 0, "", "", false, false]))
-        var offered: Bool?
+        var offered: [LoomRecord]?
         let stop = try XCTUnwrap(host.observe(request, LoomCall { _, _ in }, backend) { update in
             guard case let .record(fields) = update.value, case let .list(rows)? = fields["rows"] else { return }
-            offered = rows.contains { if case let .record(row) = $0 { return row["isSelf"] == .bool(true) } else { return false } }
+            offered = rows.compactMap { if case let .record(row) = $0 { return row }; return nil }
         })
         defer { stop(); host.close() }
         try wait { offered != nil }
-        return offered == true
+        return try XCTUnwrap(offered)
     }
 
     func testEveryKindOfChooserAsksBeforeOfferingSavedMessages() throws {
         let me = testUser(1)
-        try open { $0.updatePeersInternal([me], update: { _, updated in updated }) }
+        try open(peers: [me])
         let message = Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: me.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "m", attributes: [], media: [], peers: SimpleDictionary([me.id: me]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let story = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let nobody: ([EnginePeer.Id]) -> Signal<Never, NoError> = { _ in .complete() }
-        let chat: (EnginePeer.Id, Int64?) -> Signal<Never, NoError> = { _, _ in .complete() }
+        let chat: ([EnginePeer.Id], Int64?) -> Signal<Never, NoError> = { _, _ in .complete() }
         let cases: [(name: String, share: ShareObject, offered: Bool)] = [
             ("forward", ForwardMessagesObject(context, messages: [message]), true),
             ("one message", ShareMessageObject(context, message), true),
@@ -77,16 +78,42 @@ final class SharePriceTests: OfflinePageTestCase {
             ("reply elsewhere", ReplyForwardMessageObject(context, message: message, subject: EngineMessageReplySubject(messageId: message.id, quote: nil, innerSubject: nil)), true),
             ("chosen chats", ShareCallbackObject(context, callback: nobody), true),
             ("chosen chats without it", ShareCallbackObject(context, excludePeerIds: [me.id], callback: nobody), false),
-            ("members of a list", SelectCallbackObject(context, defaultSelectedIds: [], additionTopItems: nil, limit: nil, limitReachedText: "", callback: nobody), true),
-            ("any chat for a bot", ShareCallbackPeerTypesObject(context, peerTypes: [], callback: nobody), true),
-            ("a person for a bot", ShareCallbackPeerTypesObject(context, peerTypes: .users, callback: nobody), true),
-            ("a group for a bot", ShareCallbackPeerTypesObject(context, peerTypes: .groups, callback: nobody), false),
-            ("a chat of users", SharefilterCallbackObject(context, limits: ["users"], callback: chat), true),
-            ("a chat of channels", SharefilterCallbackObject(context, limits: ["channels"], callback: chat), false),
+            ("members of a list", ChatSelection(context, .folder, chosen: chat), true),
+            ("any chat for a bot", ChatSelection(context, .button([]), chosen: chat), true),
+            ("a person for a bot", ChatSelection(context, .button(.users), chosen: chat), true),
+            ("a group for a bot", ChatSelection(context, .button(.groups), chosen: chat), false),
+            ("a chat of users", ChatSelection(context, .topic(["users"]), chosen: chat), true),
+            ("a chat of channels", ChatSelection(context, .topic(["channels"]), chosen: chat), false),
+            ("business", ChatSelection(context, .chats(["users"], canWrite: false), excluded: [me.id], chosen: chat), false),
+            ("storage", ChatSelection(context, .chats(["users", "bots"], canWrite: false), single: true, chosen: chat), true),
         ]
         for item in cases {
-            XCTAssertEqual(try offersSavedMessages(item.share, focused: false), item.offered, "chat list: \(item.name)")
-            XCTAssertEqual(try offersSavedMessages(item.share, focused: true), item.offered, "recent: \(item.name)")
+            for focused in [false, true] {
+                XCTAssertEqual(try offeredRows(item.share, focused: focused).contains { $0["isSelf"] == .bool(true) }, item.offered, "\(item.name), focused: \(focused)")
+            }
+        }
+    }
+
+    func testChooseOnlyPickersLeaveHiddenChatsOutOfRecents() throws {
+        let hidden = testUser(2), visible = testUser(3)
+        try open(peers: [testUser(1), hidden, visible])
+        let account = context.account, visibility = HiddenChatsContext.context(for: account)
+        defer { HiddenChatsContext.remove(accountId: account.id) }
+        let ready = expectation(description: "both recent")
+        _ = combineLatest([hidden, visible].map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.id) }).start(completed: { ready.fulfill() })
+        waitForExpectations(timeout: 15)
+        let filters: [ChatSelection.Filter] = [.folder, .topic(["users"]), .button(.users), .chats(["users"], canWrite: false), .chats(["users", "bots"], canWrite: false)]
+        for hide in [false, true] {
+            if hide {
+                _ = HiddenChatsStorage.update(postbox: account.postbox, userId: account.peerId) { $0.adding([hidden.id]) }.start()
+                try wait { visibility.current.hiddenPeerIds.contains(hidden.id) }
+            }
+            for filter in filters {
+                let picker = ChatSelection(context, filter) { _, _ in .complete() }
+                let ids = try offeredRows(picker, focused: true).compactMap { $0["peerId"]?.asString }
+                XCTAssertEqual(ids.contains(String(hidden.id.toInt64())), !hide, "\(filter)")
+                XCTAssertTrue(ids.contains(String(visible.id.toInt64())), "\(filter)")
+            }
         }
     }
 
@@ -103,11 +130,11 @@ final class SharePriceTests: OfflinePageTestCase {
         let noText = testChannel(13, accessHash: .personal(1), broadcast: false, banned: [.banSendText])
         let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         var source: Message?
-        try open { tx in
+        context.offline = try OfflineAccount.open(at: root.path) { tx in
             tx.updatePeersInternal([testUser(1), alice, bob, noText], update: { _, u in u })
             _ = tx.addMessages([StoreMessage(id: EngineMessage.Id(peerId: alice.id, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: alice.id, text: "", attributes: [], media: [photo])], location: .UpperHistoryBlock)
             source = tx.getMessage(EngineMessage.Id(peerId: alice.id, namespace: Namespaces.Message.Cloud, id: 1))
-        }
+        }.account
         let share = ForwardMessagesObject(context, messages: [try XCTUnwrap(source)])
         XCTAssertTrue(share.possibilityPerformTo(noText) && share.possibilityPerformTo(alice))
         var results: [SharePickerResult] = []
@@ -134,7 +161,7 @@ final class SharePriceTests: OfflinePageTestCase {
             ("person who also asks for Premium", testUser(25, flags: [.requirePremium]), 100, 100),
         ]
         let forum = String(cases[0].peer.id.toInt64()), direct = String(cases[4].peer.id.toInt64())
-        try open { transaction in
+        context.offline = try OfflineAccount.open(at: root.path) { transaction in
             transaction.updatePeersInternal([testUser(1)] + cases.map(\.peer), update: { _, updated in updated })
             for item in cases where item.personPrice != nil {
                 transaction.updatePeerCachedData(peerIds: [item.peer.id], update: { _, _ in CachedUserData().withUpdatedFlags((item.peer as? TelegramUser)?.flags.contains(.requirePremium) == true ? .premiumRequired : []).withUpdatedSendPaidMessageStars(StarsAmount(value: item.personPrice!, nanos: 0)) })
@@ -147,7 +174,7 @@ final class SharePriceTests: OfflinePageTestCase {
                     transaction.setMessageHistoryThreadInfo(peerId: chat, threadId: thread, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
                 }
             }
-        }
+        }.account
         let ready = expectation(description: "stored")
         _ = combineLatest(cases.map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.peer.id) }).start(completed: { ready.fulfill() })
         waitForExpectations(timeout: 15)
@@ -240,10 +267,14 @@ final class SharePriceTests: OfflinePageTestCase {
     }
 
     func testSlowModeAllowsSingleOutgoingMessageAndBlocksExtraComment() throws {
-        let user = testUser(2, accessHash: .personal(1)), groups = [13, 14, 15].map { testChannel($0, accessHash: .personal(1), broadcast: false, groupFlags: [.slowModeEnabled]) }
-        try open { tx in
+        let user = testUser(2, accessHash: .personal(1)), groups = [13, 14, 15].map { testChannel($0, accessHash: .personal(1), broadcast: false, groupFlags: [.slowModeEnabled], price: $0 == 15 ? 50 : nil) }
+        context.offline = try OfflineAccount.open(at: root.path) { tx in
             tx.updatePeersInternal([testUser(1), user] + groups, update: { _, u in u })
             tx.updatePeerCachedData(peerIds: [groups[2].id], update: { _, _ in CachedChannelData().withUpdatedSlowModeValidUntilTimestamp(Int32(Date().timeIntervalSince1970) + 600) })
+        }.account
+        for filter in [ChatSelection.Filter.folder, .button(.groups), .topic(["groups"]), .chats(["groups"], canWrite: false)] {
+            let picker = ChatSelection(context, filter) { ids, _ in XCTAssertEqual(ids, [groups[2].id]); return .complete() }
+            XCTAssertEqual(try submit(picker, to: [groups[2].id]), ["status": "done", "toast": .string(picker.successText)])
         }
         let m1 = Message(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "m", attributes: [], media: [], peers: SimpleDictionary([user.id: user]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let story = TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 1), isMention: false), gid = Value.string(String(groups[0].id.toInt64()))

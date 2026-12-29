@@ -1,3 +1,7 @@
+func mediaCanDelete(item) = (item.canDelete ?? item.delete) == true && !item.rich
+
+func mediaMessageCommand(action, grid) = action == "forward" || action == "delete" || action == (grid ? "showMessage" : "goto")
+
 func mediaPhase(ready, loading, query, rows) = count(rows) > 0 ? "content"
     : loading || ready == false ? "loading" : query != "" ? "noResults" : "empty"
 

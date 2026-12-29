@@ -11,6 +11,12 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
         return recorder("voice", devices: devices)
     }
 
+    private func started() -> VoiceRecorder {
+        let recorder = makeRecorder()
+        recorder.start()
+        return recorder
+    }
+
     private var duration: Double {
         switch states.last {
         case let .paused(duration), let .recording(duration, _), let .interrupted(_, duration): return duration
@@ -27,8 +33,7 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
         for sampleRate in [16000, 24000, 44100, 48000, 96000] {
             devices = HeadlessCaptureDevices(microphones: devices.microphones)
             devices.sampleRate = sampleRate
-            let recorder = makeRecorder()
-            recorder.start()
+            let recorder = started()
             XCTAssertTrue(isRecording)
             devices.opened[0].playTone(seconds: 1, amplitude: 8000)
             recorder.pause()
@@ -38,8 +43,7 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
     }
 
     func testPausingStopsTheMicrophoneAndResumingOpensAnotherOne() {
-        let recorder = makeRecorder()
-        recorder.start()
+        let recorder = started()
         XCTAssertEqual(devices.opened.map(\.isStopped), [false])
         recorder.pause()
         XCTAssertFalse(isRecording)
@@ -53,8 +57,7 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
     }
 
     func testAnUnpluggedMicrophonePausesAndKeepsWhatWasSaid() {
-        let recorder = makeRecorder()
-        recorder.start()
+        let recorder = started()
         devices.opened[0].playTone(seconds: 0.5)
         devices.unplug("a")
         XCTAssertFalse(isRecording)
@@ -72,8 +75,7 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
 
     func testANewDefaultMicrophoneDoesNotInterruptTheRecording() {
         devices.microphones.append(HeadlessMicrophoneInput(uniqueID: "b"))
-        let recorder = makeRecorder()
-        recorder.start()
+        let recorder = started()
         devices.makeDefault("b")
         devices.opened[0].playTone(seconds: 0.5)
         XCTAssertTrue(isRecording)
@@ -82,8 +84,7 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
     }
 
     func testDiscardingStopsTheMicrophoneAndRemovesTheFile() {
-        let recorder = makeRecorder()
-        recorder.start()
+        let recorder = started()
         devices.opened[0].playTone(seconds: 0.5)
         recorder.discard()
         XCTAssertEqual(devices.opened.map(\.isStopped), [true])
@@ -91,8 +92,7 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
     }
 
     func testDictationHearsTheMicrophone() {
-        let recorder = makeRecorder()
-        recorder.start()
+        let recorder = started()
         devices.opened[0].playTone(seconds: 0.3)
         var heard = Data()
         let id = UUID()
@@ -113,13 +113,13 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
 
     func testAMissingMicrophoneIsNamedInsteadOfRecording() {
         devices = HeadlessCaptureDevices()
-        makeRecorder().start()
+        _ = started()
         XCTAssertEqual(states, [.interrupted(.microphone, duration: 0)])
     }
 
     func testADeniedPermissionIsNamedInsteadOfRecording() {
         devices.isMicrophoneDenied = true
-        makeRecorder().start()
+        _ = started()
         XCTAssertEqual(states, [.interrupted(.microphoneDenied, duration: 0)])
     }
 

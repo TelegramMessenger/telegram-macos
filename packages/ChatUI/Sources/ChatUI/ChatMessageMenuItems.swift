@@ -298,11 +298,12 @@ func messageTextRange(of range: NSRange, in shown: ChatTextValue, message: Messa
     return NSMakeRange(lower, location - lower)
 }
 
+func canOpenChatMenu(for message: EngineRawMessage, interaction: ChatInteraction) -> Bool {
+    !interaction.interactionContext.isFrozen && (message.id.namespace != Namespaces.Message.Local || !ChatCompactTextEntry.typingDraft(message))
+}
+
 public func chatMenuItems(for message: Message, entry: ChatHistoryEntry?, textLayout: (ChatDrawnSelectableText?, LinkType?)?, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool = true, fromAdPromo: Bool = false, source: ChatMenuItemSource = .general) -> Signal<[ContextMenuItem], NoError> {
-    if chatInteraction.interactionContext.isFrozen { return .complete() }
-    if message.id.namespace == Namespaces.Message.Local, message.attributes.contains(where: { $0 is TypingDraftMessageAttribute }) {
-        return .complete()
-    }
+    guard canOpenChatMenu(for: message, interaction: chatInteraction) else { return .complete() }
 
     let translationOrigin = messageTranslationAnalyticsContext(message, chatInteraction: chatInteraction)
     let selectedIds = chatInteraction.presentation.selectionState?.selectedIds

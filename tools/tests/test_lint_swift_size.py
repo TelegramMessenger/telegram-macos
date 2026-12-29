@@ -77,6 +77,37 @@ class LintSwiftSizeTests(unittest.TestCase):
                 self.assertEqual(measure(tree), {"packages/Demo:sources": 2})
                 self.assertEqual(measure(), {"packages/Demo:sources": 3})
 
+    def test_line_terminators_in_tree_and_worktree(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(directory.name)
+        subprocess.run(["git", "init", "-q"], check=True)
+        sources = Path("packages/Demo/Sources")
+        sources.mkdir(parents=True)
+        (sources / "LF.swift").write_bytes(b"let a = 1\nlet b = 2")
+        (sources / "CRLF.swift").write_bytes(b"let c = 3\r\nlet d = 4\r\n")
+        (sources / "Mixed.swift").write_bytes(b"let e = 5\rlet f = 6\nlet g = 7\r\nlet h = 8\r")
+        subprocess.run(["git", "-c", "core.autocrlf=false", "add", "packages"], check=True)
+        tree = subprocess.check_output(["git", "write-tree"], text=True).strip()
+        self.assertEqual(measure(tree), {"packages/Demo:sources": 7})
+        self.assertEqual(measure(), {"packages/Demo:sources": 7})
+
+    def test_ci_rejects_growth_in_cr_terminated_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "tools").mkdir()
+            source = root / "Demo.swift"
+            source.write_bytes(b"let a = 1\rlet b = 2\rlet c = 3\r")
+            args = [sys.executable, "-B", str(TOOL), "--json"]
+            result = subprocess.run([*args, "--update-baseline"], cwd=root, capture_output=True, check=True)
+            self.assertEqual(json.loads(result.stdout)["total"], 3)
+            source.write_bytes(source.read_bytes() + b"let d = 4\r")
+            result = subprocess.run([*args, "--ci"], cwd=root, capture_output=True)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertEqual(json.loads(result.stdout)["total"], 4)
+
     def test_sparse_checkout_cannot_lower_or_certify_the_global_ceiling(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

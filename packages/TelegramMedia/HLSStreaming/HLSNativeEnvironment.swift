@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import RangeSet
@@ -53,7 +52,7 @@ public final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         let statusDisposable = MetaDisposable()
     }
 
-    private let mediaBox: MediaBox
+    private let engine: TelegramEngine
     private let userLocation: MediaResourceUserLocation
     private let files: [HLSNativeQualityFile]
     private let partStore: HLSNativePartMaker
@@ -66,8 +65,8 @@ public final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         return self.levelStates.allSatisfy({ $0.ranges != nil })
     }
 
-    public init(mediaBox: MediaBox, userLocation: MediaResourceUserLocation, files: [HLSNativeQualityFile], partStore: HLSNativePartMaker) {
-        self.mediaBox = mediaBox
+    public init(engine: TelegramEngine, userLocation: MediaResourceUserLocation, files: [HLSNativeQualityFile], partStore: HLSNativePartMaker) {
+        self.engine = engine
         self.userLocation = userLocation
         self.files = files
         self.partStore = partStore
@@ -77,7 +76,7 @@ public final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         for file in files {
             let level = file.level
             self.subscribeToRanges(level: level)
-            self.levelStates[level].statusDisposable.set((mediaBox.resourceStatus(file.file.media.resource)
+            self.levelStates[level].statusDisposable.set((engine.resources.status(resource: EngineMediaResource(file.file.media.resource))
             |> deliverOnMainQueue).startStrict(next: { [weak self] status in
                 guard let self else {
                     return
@@ -97,7 +96,7 @@ public final class HLSNativeEnvironment: HLSPlaybackEnvironment {
 
     private func subscribeToRanges(level: Int) {
         let file = self.files[level]
-        self.levelStates[level].rangesDisposable.set((self.mediaBox.resourceRangesStatus(file.file.media.resource)
+        self.levelStates[level].rangesDisposable.set((self.engine.resources.resourceRangesStatus(resource: EngineMediaResource(file.file.media.resource))
         |> deliverOnMainQueue).startStrict(next: { [weak self] ranges in
             self?.rangesUpdated(level: level, ranges: ranges)
         }, completed: { [weak self] in
@@ -156,11 +155,10 @@ public final class HLSNativeEnvironment: HLSPlaybackEnvironment {
             }
         } else {
             let file = self.files[level].file
-            waiter.fetch = (fetchedMediaResource(
-                mediaBox: self.mediaBox,
+            waiter.fetch = (self.engine.resources.fetch(
+                reference: file.resourceReference(file.media.resource),
                 userLocation: self.userLocation,
                 userContentType: .video,
-                reference: file.resourceReference(file.media.resource),
                 range: (range, priority == .playback ? .elevated : .default),
                 statsCategory: .video,
                 preferBackgroundReferenceRevalidation: true,

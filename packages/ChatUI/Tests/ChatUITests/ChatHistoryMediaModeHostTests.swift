@@ -176,7 +176,7 @@ extension ChatHistoryMediaModeTests {
     func testAPreviewPlaysOnlyWhenItStaysOnTheScreen() throws {
         let context = try sharedCardAccount()
         let vFile = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 51), resource: LocalFileMediaResource(fileId: 51), mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 3, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
-        let vCfg = ChatLoomVisualPlayerConfig(source: ChatLoomVisualStore.playerPrefix + "51", file: vFile, reference: .standalone(media: vFile), postbox: context.account.postbox, corners: LoomImageOptions(), fill: false, protected: false)
+        let vCfg = ChatLoomVisualPlayerConfig(source: ChatLoomVisualStore.playerPrefix + "51", file: vFile, reference: .standalone(media: vFile), account: context.account, corners: LoomImageOptions(), fill: false, protected: false)
         let staying = ChatLoomVisualPlayerLayer(store: ChatLoomVisualStore(owner: nil), config: vCfg), passing = ChatLoomVisualPlayerLayer(store: ChatLoomVisualStore(owner: nil), config: vCfg)
         staying.setPlayable(true); XCTAssertTrue(staying.layer.sublayers?.isEmpty ?? true)
         passing.setPlayable(true); passing.setPlayable(false)

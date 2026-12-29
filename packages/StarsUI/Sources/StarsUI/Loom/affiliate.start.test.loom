@@ -69,7 +69,7 @@ test "ending program" {
         "minCommission": 900, "minDuration": 2147483647, "ready": true
     ], maximumConfig: 900)
     handle("change", args: ["data"])
-    expect(state("bar").title == "Affiliate.Update")
+    expect(state("bar").title == "Affiliate.Start")
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
@@ -247,4 +247,22 @@ test "the cards stand in the middle of a wide page" {
 
 test "a commission takes the decimal mark of the region" {
     expect(affiliateCommission(155) == replace("15.5%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) && affiliateCommission(100) == "10%")
+}
+
+test "a program on its last day can't be changed" {
+    set(prepared: false, source: ["program": ["commission": 250, "months": 12, "endDate": 5000]])
+    handle("change", args: ["source"])
+    handle("update", args: ["commission", 0.9])
+    handle("select", args: ["duration", 6])
+    expect(permille() == 250 && data.duration == 12)
+    expect(bar.title == "Affiliate.Start" && bar.enabled)
+}
+
+test "the button follows a program that was ended elsewhere" {
+    set(prepared: false, source: ["program": ["commission": 250, "months": 12, "endDate": nil]])
+    handle("change", args: ["source"])
+    expect(bar.title == "Affiliate.Update")
+    set(source: ["program": ["commission": 250, "months": 12, "endDate": 5000]])
+    handle("change", args: ["source"])
+    expect(bar.title == "Affiliate.Start")
 }

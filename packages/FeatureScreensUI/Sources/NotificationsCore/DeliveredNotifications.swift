@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -27,7 +26,7 @@ public enum NotificationOpening: Equatable {
         switch NotificationOpening(userInfo) {
         case let .story(account, peerId)?: return (account, .story(peerId))
         case let .message(account, _, source, thread?)?:
-            return (account, .thread(thread, source, (userInfo["thread_data"] as? Data).flatMap { CodableEntry(data: $0).get(MessageHistoryThreadData.self) }, necessary: true))
+            return (account, .thread(thread, source, (userInfo["thread_data"] as? Data).flatMap { EngineCodableEntry(data: $0).get(MessageHistoryThreadData.self) }, necessary: true))
         case let .message(account, messageId, _, nil)?: return (account, .chat(messageId.peerId, necessary: true))
         case .assistant?, nil: return nil
         }
@@ -55,17 +54,18 @@ public enum DeliveredNotifications {
     static func clear(accountId: AccountRecordId) { remove { $0.userInfo["accountId"] as? Int64 == accountId.int64 } }
 
     static func clearRead(of account: Account) -> Disposable {
-        let subscriptions = DisposableSet(), id = account.id, postbox = account.postbox
+        let subscriptions = DisposableSet(), id = account.id, engine = TelegramEngine(account: account)
+        let data = engine.data
         subscriptions.add(account.stateManager.appliedIncomingReadMessages.start(next: { clear($0, accountId: id) }))
-        subscriptions.add(account.stateManager.deletedMessages.start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
-        subscriptions.add(NotificationReadHooks.counts(TelegramEngine(account: account)).start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
+        subscriptions.add(account.stateManager.deletedMessages.start(next: { _ in clearRead(engine) }))
+        subscriptions.add(NotificationReadHooks.counts(engine).start(next: { _ in clearRead(engine) }))
         let reactions = DisposableDict<EngineMessage.Id>(), follow = { (messageId: EngineMessage.Id) -> Void in
-            let seen = TelegramEngine(account: account).data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> filter { $0?._asMessage().reactionsAttribute?.hasUnseen != true } |> take(1)
-            reactions.set(seen.start(next: { _ in clearRead(accountId: id, postbox: postbox) }), forKey: messageId)
+            let seen = data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> filter { $0?._asMessage().reactionsAttribute?.hasUnseen != true } |> take(1)
+            reactions.set(seen.start(next: { _ in clearRead(engine) }), forKey: messageId)
         }
         subscriptions.add(reactions)
         subscriptions.add(account.stateManager.reactionNotifications.start(next: { $0.map(\.message.id).forEach(follow) }))
-        subscriptions.add(topicMarkers(id, postbox).start(next: { if !$0.isEmpty { clearRead(accountId: id, postbox: postbox) } }))
+        subscriptions.add(topicMarkers(engine).start(next: { if !$0.isEmpty { clearRead(engine) } }))
         queue.async { Platform.current.notifications.delivered { shown in
             let marked = shown.map(\.userInfo).filter { $0["accountId"] as? Int64 == id.int64 && $0["reaction"] != nil }
             marked.compactMap { getNotificationMessageId(userInfo: $0, for: "reply") }.forEach(follow)
@@ -73,28 +73,28 @@ public enum DeliveredNotifications {
         return subscriptions
     }
 
-    static func topicMarkers(_ id: AccountRecordId, _ postbox: Postbox) -> Signal<[Int32?], NoError> {
-        var topics = [String: PostboxViewKey]()
-        return posted.signal() |> mapToQueue { identifier, info, removed -> Signal<(String, PostboxViewKey?), NoError> in
-            guard case let .message(owner, message, _, _)? = NotificationOpening(info), owner == id else { return .complete() }
+    static func topicMarkers(_ engine: TelegramEngine) -> Signal<[Int32?], NoError> {
+        typealias Topic = TelegramEngine.EngineData.Item.Peer.ThreadData
+        var topics = [String: Topic.Key]()
+        return posted.signal() |> mapToQueue { identifier, info, removed -> Signal<(String, Topic.Key?), NoError> in
+            guard case let .message(owner, message, _, _)? = NotificationOpening(info), owner == engine.account.id else { return .complete() }
             if removed { return .single((identifier, nil)) }
-            return postbox.transaction { transaction in
-                (identifier, transaction.getMessage(message)?.threadId.map { .messageHistoryThreadInfo(peerId: message.peerId, threadId: $0) })
+            return engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: message)) |> map { stored in
+                (identifier, stored?.threadId.map { Topic.Key(id: message.peerId, threadId: $0) })
             }
         } |> map { identifier, key in
             topics[identifier] = key
             return Set(topics.values)
         } |> distinctUntilChanged |> mapToSignal { keys -> Signal<[Int32?], NoError> in
             guard !keys.isEmpty else { return .single([]) }
-            return postbox.combinedView(keys: Array(keys)) |> map { view in
-                keys.map { (view.views[$0] as? MessageHistoryThreadInfoView)?.info?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId }
-            } |> distinctUntilChanged
+            let items = keys.map { Topic(id: $0.id, threadId: $0.threadId) }
+            return engine.data.subscribe(EngineDataList(items)) |> map { $0.map { $0?.maxIncomingReadId } } |> distinctUntilChanged
         }
     }
 
-    private static func clearRead(accountId: AccountRecordId, postbox: Postbox) {
+    private static func clearRead(_ engine: TelegramEngine) {
         queue.async { Platform.current.notifications.delivered { notifications in
-            let read = postbox.transaction { readNotifications(notifications, accountId: accountId, transaction: $0) }
+            let read = NotificationReadHooks.delivered(engine) { readNotifications(notifications, accountId: engine.account.id, isRead: $0) }
             _ = read.start(next: { read in if !read.isEmpty { remove { shown in read.contains { $0.identifier == shown.identifier && $0.userInfo["reaction"] as? String == shown.userInfo["reaction"] as? String } } } })
         } }
     }

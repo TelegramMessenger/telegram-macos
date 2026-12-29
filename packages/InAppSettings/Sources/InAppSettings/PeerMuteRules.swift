@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -23,7 +22,7 @@ public enum PeerMuteRules {
         public init(_ settings: EngineGlobalNotificationSettings) {
             self.init(privateChatsMuted: !settings.privateChats.enabled, groupChatsMuted: !settings.groupChats.enabled, channelsMuted: !settings.channels.enabled)
         }
-        public func isMuted(_ peer: Peer?) -> Bool {
+        public func isMuted(_ peer: EngineRawPeer?) -> Bool {
             if peer is TelegramUser || peer is TelegramSecretChat { return privateChats }
             if let channel = peer as? TelegramChannel, case .broadcast = channel.info { return channels }
             return groupChats
@@ -59,16 +58,12 @@ public enum PeerMuteRules {
         isMuted(self.state(state), inherited: byDefault, serverNow: serverNow)
     }
 
-    public static func isMuted(_ settings: PeerNotificationSettings?, byDefault: Bool, serverNow: Int32) -> Bool {
-        isMuted((settings as? TelegramPeerNotificationSettings)?.muteState, byDefault: byDefault, serverNow: serverNow)
+    public static func isMuted(_ settings: TelegramPeerNotificationSettings?, byDefault: Bool, serverNow: Int32) -> Bool {
+        isMuted(settings?.muteState, byDefault: byDefault, serverNow: serverNow)
     }
 
-    public static func isMuted(_ settings: PeerNotificationSettings?, peer: Peer?, defaults: Defaults, serverNow: Int32) -> Bool {
+    public static func isMuted(_ settings: TelegramPeerNotificationSettings?, peer: EngineRawPeer?, defaults: Defaults, serverNow: Int32) -> Bool {
         isMuted(settings, byDefault: defaults.isMuted(peer), serverNow: serverNow)
-    }
-
-    public static func isMuted(_ settings: PeerNotificationSettings?, peer: Peer, global: PostboxGlobalNotificationSettings, serverNow: Int32) -> Bool {
-        isMuted(settings, byDefault: !global.defaultIncludePeer(peer), serverNow: serverNow)
     }
 
     public static func isMuted(topic: State, chatMuted: Bool, serverNow: Int32) -> Bool {
@@ -86,7 +81,7 @@ public enum PeerMuteRules {
         return nil
     }
 
-    public static func toggle(_ engine: TelegramEngine, peerId: PeerId, threadId: Int64?) -> Signal<Void, NoError> {
+    public static func toggle(_ engine: TelegramEngine, peerId: EnginePeer.Id, threadId: Int64?) -> Signal<Void, NoError> {
         let difference = engine.account.network.globalTimeDifference
         return engine.account.postbox.transaction { transaction -> Change? in
             let peer = transaction.getPeer(peerId)
@@ -102,12 +97,12 @@ public enum PeerMuteRules {
 
     public static func allMuted(_ chats: [Bool]) -> Bool { !chats.contains(false) }
 
-    public static func allMuted(_ postbox: Postbox, peerIds: [PeerId], serverNow: Int32) -> Signal<Bool, NoError> {
-        postbox.transaction { transaction -> Bool in
+    public static func allMuted(_ engine: TelegramEngine, peerIds: [EnginePeer.Id], serverNow: Int32) -> Signal<Bool, NoError> {
+        engine.account.postbox.transaction { transaction -> Bool in
             let global = transaction.getGlobalNotificationSettings()
             return allMuted(peerIds.map { id in
-                guard let peer = transaction.getPeer(id) else { return isMuted(transaction.getPeerNotificationSettings(id: id), byDefault: false, serverNow: serverNow) }
-                return isMuted(transaction.getPeerNotificationSettings(id: peer.notificationSettingsPeerId ?? id), peer: peer, global: global, serverNow: serverNow)
+                let peer = transaction.getPeer(id), settings = transaction.getPeerNotificationSettings(id: peer?.notificationSettingsPeerId ?? id) as? TelegramPeerNotificationSettings
+                return isMuted(settings, byDefault: peer.map { !global.defaultIncludePeer($0) } ?? false, serverNow: serverNow)
             })
         }
     }

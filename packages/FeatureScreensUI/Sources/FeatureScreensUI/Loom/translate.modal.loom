@@ -167,7 +167,7 @@ func primaryButton() = mergeRecord([
     "enabled": canFinish(),
     "badge": data.limitExceeded ? "X50" : "",
     "imageInset": data.limitExceeded ? 6 : 0
-], data.isInputMode && data.hasSend ? ["extraImage": "icon.sendMessageLarge"] : [:])
+], data.isInputMode && data.hasSend && !data.limitExceeded ? ["extraImage": "icon.sendMessageLarge"] : [:])
 
 func languageName(code) {
     let key = languages.languageKey(code)
@@ -388,7 +388,7 @@ on primary() {
 }
 
 on extraAction() {
-    if canFinish() && data.isInputMode && data.hasSend {
+    if canFinish() && data.isInputMode && data.hasSend && !data.limitExceeded {
         translate.apply(true)
         ui.done()
     }

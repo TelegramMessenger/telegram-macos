@@ -49,7 +49,7 @@ component DeviceCard(kind, value, active, activeTitle) {
             SelectorRow(title: l10n("CallSettings.Input.Text"), value: value, id: kind)
             if active != "" {
                 RowSeparator()
-                if kind == "camera" { CameraPreview(id: active, title: activeTitle) } else { InputLevel(value: inputLevel, kind: "progress") }
+                if kind == "camera" { CameraPreview(id: active, title: activeTitle) } else { InputLevel(value: inputLevel) }
             }
         }
     }.fillWidth()
@@ -73,9 +73,14 @@ on menu(id) {
         ui.menu(id + "Picked", deviceMenu(id))
     }
 }
-on cameraPicked(id) { calls.setDevice("camera", id) }
-on inputPicked(id) { calls.setDevice("input", id) }
-on outputPicked(id) { calls.setDevice("output", id) }
+func chooseDevice(kind, id) {
+    if devices != nil && any(deviceMenu(kind), item => item.id == id && item.enabled != false) {
+        calls.setDevice(kind, id)
+    }
+}
+on cameraPicked(id) { chooseDevice("camera", id) }
+on inputPicked(id) { chooseDevice("input", id) }
+on outputPicked(id) { chooseDevice("output", id) }
 on toggle(id) {
     if id == "captions" && captions.available { ui.publish(!captions.enabled) }
 }

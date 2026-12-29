@@ -1,6 +1,7 @@
 import Foundation; import ImageDecodeXPC
 import FeatureNavigation
 import HiddenChats
+import InAppSettings
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
@@ -23,8 +24,10 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
     func bind(_ screen: inout LoomScreenConfiguration) { screen.images = ChatListLoomRows.dialogAvatars(context) }
     func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
 
-    func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         let context = self.context, account = context.account
+        if case let .discovery(query, accounts) = read.fields { return (discover(query, accounts: accounts, call) |> deliverOnMainQueue).start(next: emit).dispose }
+        if case let .topics(request) = read.fields { return (topics(request) |> deliverOnMainQueue).start(next: emit).dispose }
         if case let .savedSearch(query) = read.fields {
             guard !query.isEmpty else { emit(LoomAppDataUpdate(["query": "", "items": []])); return {} }
             return (combineLatest(context.engine.messages.searchLocalSavedMessagesPeers(peerId: account.peerId, query: query, indexNameMapping: [:]), HiddenChatsContext.context(for: account).visibility) |> deliverOnMainQueue).start(next: { peers, visibility in
@@ -43,6 +46,90 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
             return LoomAppDataUpdate(["ready": true, "items": .list(rows), "accountPeerId": .peerKey(account.peerId), "privateSpace": .bool(visibility.isPrivate), "clock": ChatListRowItem.dialogClock], native: peers)
         }
         return (updates |> deliverOnMainQueue).start(next: emit).dispose
+    }
+
+    private func discover(_ query: String, accounts: Bool, _ call: LoomCall) -> AppDataSignal {
+        let account = context.account, engine = context.engine, visibility = HiddenChatsContext.context(for: account).visibility
+        let blocked = accounts && context.premiumIsBlocked, saved = LoomPeerAvatars.savedLookName(account.peerId, accountPeerId: account.peerId)
+        func row(_ peer: EngineRawPeer, target: EnginePeer.Id? = nil, owner: Account? = nil, primary: Bool = false) -> Value {
+            let owner = owner ?? account, isSelf = owner.peerId == peer.id, shown = EnginePeer(peer)
+            return ["id": .string(String((target ?? peer.id).toInt64())), "peerId": .peerKey(peer.id), "account": .string(String(owner.id.int64)),
+                    "primary": .bool(primary), "secret": .bool(target != nil), "title": .string(peer.displayTitle),
+                    "forum": .bool((peer as? TelegramChannel)?.flags.contains(.isForum) == true), "isSelf": .bool(isSelf),
+                    "avatar": .string(peer.id.avatarName), "savedAvatar": .string(isSelf ? saved : ""), "premium": .bool(shown.isPremium),
+                    "isVerified": .bool(shown.isVerified), "isScam": .bool(shown.isScam), "isFake": .bool(shown.isFake),
+                    "hasEmojiStatus": .bool(peer.emojiStatus != nil), "hasVerificationIcon": .bool(peer.verificationIconFileId != nil)]
+        }
+        func answer(_ rows: [Value], _ peers: [EngineRawPeer] = [], recent: [Value] = [], me: Value = .null, complete: Bool = true) -> LoomAppDataUpdate {
+            LoomAppDataUpdate(["ready": true, "query": .string(query), "complete": .bool(complete), "accountsLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(blocked),
+                               "recent": .list(recent), "peers": .list(rows), "me": me], native: peers)
+        }
+        if accounts {
+            return context.sharedContext.activeAccountsWithInfo |> take(1) |> deliverOnMainQueue |> map { primary, accounts in
+                let avatars = LoomPeerAvatars.source(call, account: account)
+                accounts.forEach { avatars?.updateAccount($0.account, peer: $0.peer) }
+                return answer(accounts.map { row($0.peer, owner: $0.account, primary: $0.account.id == primary) })
+            }
+        }
+        if query.isEmpty {
+            func lookup(_ ids: [EnginePeer.Id]) -> Signal<[EnginePeer.Id: EnginePeer], NoError> {
+                engine.data.get(EngineDataMap(ids.map { EngineItem.Peer.Peer(id: $0) })) |> map { $0.compactMapValues { $0 } }
+            }
+            return combineLatest(visibility, engine.peers.recentPeers() |> take(1), context.recentlyUserPeerIds |> take(1)) |> mapToSignal { visibility, frequent, opened in
+                let ids = opened.prefix(3).filter { visibility.allowsActivity(from: $0) }
+                return lookup(ids) |> mapToSignal { chats in
+                    lookup(ids.compactMap { (chats[$0]?._asPeer() as? TelegramSecretChat)?.associatedPeerId }) |> map { users in
+                        var peers: [EngineRawPeer] = []
+                        if case let .peers(list) = frequent { peers = list.filter { visibility.allowsActivity(from: $0.id) } }
+                        let rows = peers.map { row($0) }
+                        let recent = ids.compactMap { id -> Value? in
+                            guard let chat = chats[id]?._asPeer() else { return nil }
+                            let secret = chat as? TelegramSecretChat
+                            guard let peer = secret == nil ? chat : secret?.associatedPeerId.flatMap({ users[$0]?._asPeer() }) else { return nil }
+                            peers.append(peer)
+                            return row(peer, target: secret == nil ? nil : id)
+                        }
+                        return answer(rows, peers, recent: recent)
+                    }
+                }
+            }
+        }
+        let remote = Signal<([EnginePeer], Bool), NoError>.single(([], false)) |> then(engine.contacts.searchRemotePeers(query: query.lowercased()) |> map { (($0 + $1).map(\.peer), true) })
+        var username = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if username.hasPrefix("@") { username.removeFirst() }
+        return combineLatest(engine.contacts.searchTypedPeers(query), remote, engine.data.storedPeer(account.peerId), visibility) |> map { matches, remote, me, visibility in
+            let local = matches.compactMap { $0.chatMainPeer?._asPeer() }.filter { !($0 is TelegramSecretChat) }, global = remote.0.map { $0._asPeer() }
+            let strangers = global.filter { !visibility.isPrivate && visibility.hiddenPeerIds.contains($0.id) && username.count >= 4 && EnginePeer($0).addressName?.lowercased().hasPrefix(username) == true }
+            let peers = (local + global).filter { visibility.allowsActivity(from: $0.id) } + strangers, me = me?._asPeer()
+            return answer(peers.map { row($0) }, peers + [me].compactMap { $0 }, me: me.map { row($0) } ?? .null, complete: remote.1)
+        }
+    }
+
+    private func topics(_ request: LoomRecord) -> AppDataSignal {
+        let peer = request["peer"] ?? "", generation = request["generation"] ?? 0
+        guard let id = EnginePeer.Id(loomArgument: peer) else { return .single(LoomAppDataUpdate(["peer": "", "generation": generation, "ready": false, "items": []])) }
+        let topics = chatListViewForLocation(chatListLocation: .forum(peerId: id), location: .Initial(100, nil), filter: nil, account: context.account) |> map(\.list) |> filter { !$0.isLoading } |> take(1)
+        return combineLatest(topics, HiddenChatsContext.context(for: context.account).visibility) |> map { list, visibility -> LoomAppDataUpdate in
+            var files: [TelegramMediaFile] = [], peers: [EngineRawPeer] = []
+            let items = !visibility.allowsActivity(from: id) ? [] : list.items.compactMap { item -> Value? in
+                let thread = LoomAppDataAccountBackend.topicId(item)
+                var icon = "", image = "", title = ""
+                if let info = item.threadData?.info {
+                    title = info.title
+                    if let fileId = info.icon { icon = "emoji:\(fileId)" } else {
+                        let file = TopicIcon.file(title: title, iconColor: info.iconColor, isGeneral: thread == 1)
+                        files.append(file)
+                        icon = file.stickerName + ":inline"
+                    }
+                } else if let peer = item.renderedPeer.chatOrMonoforumMainPeer?._asPeer() {
+                    guard visibility.allowsActivity(from: peer.id) else { return nil }
+                    peers.append(peer)
+                    (image, title) = (peer.id.avatarName, peer.displayTitle)
+                }
+                return ["id": .string(String(thread)), "title": .string(title), "icon": .string(icon), "avatar": .string(image)]
+            }
+            return LoomAppDataUpdate(["peer": peer, "generation": generation, "ready": true, "items": .list(items)], native: LoomAppDataNatives(items: [peers, files]))
+        }
     }
 
     func perform(_ action: LoomActionRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
