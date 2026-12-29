@@ -11,6 +11,9 @@ import AccountResetSupport
 import InAppSettings
 import LoomCore
 import LoomTools
+#if canImport(LoomToolsGallery)
+import LoomToolsGallery
+#endif
 import LoomUpdates
 import LoomTelegramAPI
 

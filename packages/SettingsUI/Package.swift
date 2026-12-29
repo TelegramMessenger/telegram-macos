@@ -8,6 +8,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let toolsGallery: [Target.Dependency] = portableOnly ? [.product(name: "LoomToolsGallery", package: "Loom")] : []
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let package: Package
 if portableOnly && engine.isEmpty {
@@ -88,7 +89,7 @@ package = Package(
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
                 .product(name: "LoomDeveloperBridge", package: "LoomStore"), .product(name: "PlatformServices", package: "PlatformServices"),
-            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+            ] + toolsGallery + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/SettingsUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
