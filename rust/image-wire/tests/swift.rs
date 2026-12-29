@@ -58,3 +58,40 @@ fn properties_are_read_to_depth_six() {
     assert!(Reply::decode(&reply(5)).is_some());
     assert_eq!(Reply::decode(&reply(6)), None);
 }
+
+#[test]
+fn reply_prefix_and_stripped_decode() {
+    use telegram_image_wire::*;
+    let cs = vec![0x3C; 8192];
+    let make = |color_space: Option<&[u8]>| {
+        Reply {
+            width: 64,
+            height: 64,
+            count: 1,
+            orientation: 1,
+            pixel_width: 0,
+            pixel_height: 0,
+            row_bytes: 0,
+            opaque: true,
+            type_name: Some("public.png"),
+            color_space,
+            named_color_space: Some(1),
+            source_bits_per_component: Some(8),
+            properties: vec![("k", Property::Integer(9))],
+        }
+        .encode()
+    };
+    let full = make(Some(&cs));
+    let (meta_len, cs_len) = Reply::read_prefix_header(&full).unwrap();
+    assert_eq!(cs_len as usize, cs.len());
+    let stripped = [&full[..meta_len], &full[meta_len + cs.len()..]].concat();
+    let (reply, span) = Reply::decode_stripped(&stripped).unwrap();
+    assert_eq!((reply.type_name, span), (Some("public.png"), Some((meta_len as u64, cs.len() as u64))));
+
+    let empty = make(Some(&[]));
+    assert_eq!(Reply::decode_stripped(&empty).unwrap().1, Some((0, 0)));
+    let absent = make(None);
+    assert_eq!(Reply::decode_stripped(&absent).unwrap().1, None);
+    let oversized = make(Some(&vec![0; MAXIMUM_COLOR_SPACE_BYTES + 1]));
+    assert_eq!(Reply::read_prefix_header(&oversized), None);
+}

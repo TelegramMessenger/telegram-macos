@@ -1,4 +1,3 @@
-import Foundation
 import PlatformServices
 
 public enum ImageDecodeOperation: UInt32, CaseIterable {

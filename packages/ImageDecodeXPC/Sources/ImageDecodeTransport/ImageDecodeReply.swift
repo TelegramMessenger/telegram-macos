@@ -1,6 +1,7 @@
 import Foundation
 import ImageDecodeValidation
 import PlatformServices
+import TelegramRust
 
 public struct ImageDecodeReply {
     public var width: Int
@@ -50,9 +51,51 @@ public struct ImageDecodeReply {
     }
 
     public init?(_ message: IsolatedMessage) {
-        guard let (head, attachments) = ImageDecodeAttachments.read(message),
-              let reply = IsolatedReader.read(head, { try ImageDecodeReply(&$0) }) else { return nil }
-        self = reply
+        guard let (head, attachments) = ImageDecodeAttachments.read(message), (66 ... 6_328_666).contains(head.count) else { return nil }
+        let base = head.startIndex, small = head.count <= 4096
+        var packet = TelegramImageWireReplyPacket(), raw = small ? Array(head) : []
+        if !small {
+            let prefix = Array(head.prefix(323))
+            var span: (UInt64, UInt64) = (0, 0)
+            guard telegram_image_wire_decode_reply(1, prefix, prefix.count, &span, 16) == TELEGRAM_RUST_DONE,
+                  span.0 <= UInt64(prefix.count), span.1 <= UInt64(head.count) - span.0 else { return nil }
+            raw = Array(prefix[0 ..< Int(span.0)]) + head[base + Int(span.0 + span.1) ..< head.endIndex]
+        }
+        guard telegram_image_wire_decode_reply(small ? 0 : 2, raw, raw.count, &packet, MemoryLayout<TelegramImageWireReplyPacket>.size) == TELEGRAM_RUST_DONE else { return nil }
+        let h = packet.header, nodeCount = Int(h.property_node_count)
+        defer { if h.property_handle != 0 { _ = loom_bridge_free(h.property_handle) } }
+        (width, height, count, orientation) = (Int(h.width), Int(h.height), Int(h.count), Int(h.orientation))
+        (pixelWidth, pixelHeight, rowBytes, opaque) = (Int(h.pixel_width), Int(h.pixel_height), Int(h.row_bytes), h.opaque != 0)
+        let utf8: (UInt64, UInt32) -> String = { String(decoding: head[base + Int($0) ..< base + Int($0) + Int($1)], as: UTF8.self) }
+        type = h.has_type != 0 ? utf8(h.type_offset, UInt32(h.type_length)) : nil
+        colorSpace = h.has_color_space != 0 ? head.subdata(in: base + Int(h.color_space_offset) ..< base + Int(h.color_space_offset + h.color_space_length)) : nil
+        (namedColorSpace, sourceBitsPerComponent) = (h.has_named_color_space != 0 ? Int(h.named_color_space) : nil, h.has_source_bits_per_component != 0 ? Int(h.source_bits_per_component) : nil)
+        if nodeCount > 1 {
+            let p = packet.inline_nodes
+            var nodes: [TelegramImageWireProperty] = nodeCount <= 16
+                ? [p.0, p.1, p.2, p.3, p.4, p.5, p.6, p.7, p.8, p.9, p.10, p.11, p.12, p.13, p.14, p.15]
+                : .init(repeating: .init(), count: nodeCount)
+            var cursor = 0
+            func build() throws -> Any {
+                let node = nodes[cursor]
+                cursor += 1
+                switch UInt8(truncatingIfNeeded: node.kind) {
+                case PropertyTag.bool: return NSNumber(value: node.value != 0)
+                case PropertyTag.integer: return NSNumber(value: Int64(bitPattern: node.value))
+                case PropertyTag.double: return NSNumber(value: Double(bitPattern: node.value))
+                case PropertyTag.string: return utf8(node.value, node.value_length)
+                case PropertyTag.dictionary:
+                    let pairs = try (0 ..< Int(node.value_length)).map { _ in (utf8(UInt64(nodes[cursor].key_offset), nodes[cursor].key_length), try build()) }
+                    let result = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+                    guard result.count == pairs.count else { throw IsolatedFailureCode.malformedInput }
+                    return result
+                default: return try (0 ..< Int(node.value_length)).map { _ in try build() }
+                }
+            }
+            guard nodeCount <= 16 || telegram_image_wire_take_reply_properties(h.property_handle, [] as [UInt8], 0, &nodes, nodeCount * MemoryLayout<TelegramImageWireProperty>.size) == TELEGRAM_RUST_DONE,
+                  let decoded = (try? build()) as? [String: Any] else { return nil }
+            properties = decoded
+        }
         self.attachments = attachments
     }
 
@@ -68,25 +111,6 @@ public struct ImageDecodeReply {
         for value in [namedColorSpace, sourceBitsPerComponent] { head.put(value) { $0.put(Int64($1)) } }
         head.put(property: properties)
         return attachments.message(head: head.data, pixels: pixels)
-    }
-
-    private init(_ reader: inout IsolatedReader) throws {
-        func integer() throws -> Int { Int(try reader.integer(Int64.self)) }
-        width = try integer()
-        height = try integer()
-        count = try integer()
-        orientation = try integer()
-        pixelWidth = try integer()
-        pixelHeight = try integer()
-        rowBytes = try integer()
-        opaque = try reader.bool()
-        type = try reader.optional { try $0.string(maximum: 256) }
-        colorSpace = try reader.optional { try $0.bytes(maximum: ImageDecodeLimits.maximumColorSpaceBytes) }
-        namedColorSpace = try reader.optional { Int(try $0.integer(Int64.self)) }
-        sourceBitsPerComponent = try reader.optional { Int(try $0.integer(Int64.self)) }
-        var nodes = ImageDecodeLimits.maximumPropertyNodes + 1
-        guard let properties = try reader.property(depth: 0, nodes: &nodes) as? [String: Any] else { throw IsolatedFailureCode.malformedInput }
-        self.properties = properties
     }
 
     func answers(_ request: ImageDecodeRequest) -> Bool {
@@ -137,26 +161,6 @@ extension IsolatedWriter {
         } else {
             put(PropertyTag.array)
             put(value as? [Any] ?? []) { $0.put(property: $1) }
-        }
-    }
-}
-
-extension IsolatedReader {
-    mutating func property(depth: Int, nodes: inout Int) throws -> Any {
-        nodes -= 1
-        try check(nodes >= 0 && depth <= ImageDecodeLimits.maximumPropertyDepth)
-        switch try integer(UInt8.self) {
-        case PropertyTag.bool: return NSNumber(value: try bool())
-        case PropertyTag.integer: return NSNumber(value: try integer(Int64.self))
-        case PropertyTag.double: return NSNumber(value: try double())
-        case PropertyTag.string: return try string(maximum: 1024)
-        case PropertyTag.dictionary:
-            let fields = try array(maximum: 128) { reader in (try reader.string(maximum: 256), try reader.property(depth: depth + 1, nodes: &nodes)) }
-            let result = Dictionary(fields, uniquingKeysWith: { first, _ in first })
-            try check(result.count == fields.count)
-            return result
-        case PropertyTag.array: return try array(maximum: 256) { try $0.property(depth: depth + 1, nodes: &nodes) }
-        default: throw IsolatedFailureCode.malformedInput
         }
     }
 }

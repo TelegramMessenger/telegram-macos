@@ -7,6 +7,7 @@ mod call_pixels;
 mod frame_pixels;
 mod gift_pattern;
 mod html_preview;
+mod image_wire;
 mod images;
 mod inflate;
 mod jpeg_writer;
@@ -358,6 +359,8 @@ loom_bridge::border! {
     fill telegram_page_table_layout = page_tables::layout;
     fill telegram_localized_format = localized_format::run;
     fill telegram_language_hypotheses = language_model::hypotheses;
+    fill telegram_image_wire_decode_reply = image_wire::decode_reply;
+    fill telegram_image_wire_take_reply_properties = image_wire::take_reply_properties;
 }
 
 loom_bridge::border! {

@@ -32,6 +32,7 @@ code-highlight = { path = "../code-highlight" }
 telegram-sound = { path = "../sound" }
 telegram-sound-speed = { path = "../sound-speed" }
 telegram-images = { path = "../images" }
+telegram-image-wire = { path = "../image-wire" }
 telegram-models = { path = "../models" }
 telegram-svg = { path = "../svg" }
 telegram-webp-writer = { path = "../webp-writer" }
