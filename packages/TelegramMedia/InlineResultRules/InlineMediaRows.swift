@@ -1,6 +1,5 @@
 import Foundation
 import IdentifiedEquatable
-import LoomCore
 import TelegramCore
 
 let kBotInlineTypeSticker:String = "sticker";

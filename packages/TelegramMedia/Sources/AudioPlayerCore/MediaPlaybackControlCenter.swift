@@ -2,8 +2,6 @@ import Foundation
 import PlatformServices
 #if !MEDIA_CONTROLS_ONLY
 import ImageDecodeXPC
-import LoomCore
-import LoomUI
 import MediaPlayerCore
 import SwiftSignalKit
 import TelegramCore
