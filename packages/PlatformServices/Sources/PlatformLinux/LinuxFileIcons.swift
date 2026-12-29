@@ -33,7 +33,7 @@ enum LinuxFileIcons {
                 if FileManager.default.fileExists(atPath: path, isDirectory: &directory), directory.boolValue {
                     return ["folder", "inode-directory"]
                 }
-                name = (path as NSString).lastPathComponent
+                name = path.pathWithSingleSlashes.lastPathComponent
                 query = { database.mimeType(forName: name) }
             case let .fileExtension(value):
                 let ext = value.hasPrefix(".") ? String(value.dropFirst()) : value
