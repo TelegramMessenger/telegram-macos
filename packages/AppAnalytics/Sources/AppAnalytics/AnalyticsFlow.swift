@@ -309,6 +309,14 @@ extension AnalyticsStagedFlowJourney {
         }
     }
 
+    func step(when valid: () -> Bool, _ step: Spec.Step, set: (AnalyticsFlow<Spec>) -> Void = { _ in }) {
+        scope?.perform {
+            guard valid() else { return }
+            if let flow { set(flow) }
+            flow?.step(step)
+        }
+    }
+
     func step(in expected: Stage, _ step: Spec.Step) {
         scope?.perform { if stage == expected { flow?.step(step) } }
     }

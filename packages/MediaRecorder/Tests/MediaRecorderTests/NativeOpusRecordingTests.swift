@@ -8,20 +8,12 @@ import XCTest
 @testable import VoiceRecording
 
 final class NativeOpusRecordingTests: MediaRecorderTestCase {
-    private func encodedSource() throws -> String {
-        let path = temporaryPath("native-opus")
-        let file = VoiceFile(path: path)
-        let encoder = try XCTUnwrap(OpusVoiceCodec().encoder(into: file))
-        XCTAssertTrue(encoder.write([UInt8](repeating: 3, count: voiceFrameSamples * 2)))
-        XCTAssertTrue(encoder.finish())
-        XCTAssertTrue(file.store())
-        return path
-    }
+    private let frame = [UInt8](repeating: 3, count: voiceFrameSamples * 2)
 
     func testDefaultNativeCodecUsesRealOpusWithoutAnInstalledOverride() throws {
         XCTAssertTrue(VoicePackets.codec is LibOpus)
         XCTAssertEqual(VoicePackets.codec?.version, LibOpus().version)
-        XCTAssertEqual(samples(in: try encodedSource()).count, voiceFrameSamples)
+        XCTAssertEqual(samples(in: stored([frame])).count, voiceFrameSamples)
     }
 
     func testDefaultNativeCodecRecordsAndTrimsRealOpus() throws {
@@ -48,13 +40,7 @@ final class NativeOpusRecordingTests: MediaRecorderTestCase {
         VoicePackets.codec = nil
         XCTAssertNil(OpusVoiceCodec().encoder(into: VoiceFile(path: temporaryPath("disabled"))))
 
-        let path = temporaryPath("plain-override")
-        let file = VoiceFile(path: path)
-        let encoder = try XCTUnwrap(snapshot.encoder(into: file))
-        XCTAssertTrue(encoder.write([UInt8](repeating: 3, count: voiceFrameSamples * 2)))
-        XCTAssertTrue(encoder.finish())
-        XCTAssertTrue(file.store())
-        let decoder = try XCTUnwrap(snapshot.decoder(path: path))
+        let decoder = try XCTUnwrap(snapshot.decoder(path: stored([frame], by: snapshot)))
         var buffer = [UInt8](repeating: 0, count: voiceFrameSamples * 2)
         var decoded = [UInt8]()
         while true {
@@ -64,7 +50,7 @@ final class NativeOpusRecordingTests: MediaRecorderTestCase {
             decoded.append(contentsOf: buffer.prefix(count * 2))
             guard decoded.count <= voiceFrameSamples * 2 else { XCTFail("extra samples"); return }
         }
-        XCTAssertEqual(decoded, [UInt8](repeating: 3, count: voiceFrameSamples * 2))
+        XCTAssertEqual(decoded, frame)
     }
 }
 #endif

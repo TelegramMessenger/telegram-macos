@@ -47,20 +47,13 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     fileprivate func restrict(to context: AnalyticsContext) { restrictScope(to: context) }
 
     public func permissionResolved(granted: Bool) {
-        scope?.perform {
-            guard stage == .attempt || stage == .transcribing else { return }
-            flow?.step(granted ? .permissionGranted : .permissionDenied)
-        }
+        step(when: { stage == .attempt || stage == .transcribing }, granted ? .permissionGranted : .permissionDenied)
     }
 
     public func started() { transition(from: .attempt, to: .recording, step: .start) }
 
     public func lock() {
-        scope?.perform {
-            guard stage == .recording, !locked else { return }
-            locked = true
-            flow?.step(.lock)
-        }
+        step(when: { stage == .recording && !locked }, .lock) { _ in locked = true }
     }
 
     public func paused() {
@@ -71,11 +64,7 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     }
 
     public func previewReady() {
-        scope?.perform {
-            guard stage == .paused, !reviewed else { return }
-            reviewed = true
-            flow?.step(.review)
-        }
+        step(when: { stage == .paused && !reviewed }, .review) { _ in reviewed = true }
     }
 
     public func trimChanged(changed: @autoclosure () -> Bool, committed: Bool) {
@@ -92,10 +81,7 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     }
 
     public func trimApplied() {
-        scope?.perform {
-            guard stage == .paused, reviewed else { return }
-            flow?.step(.trim)
-        }
+        step(when: { stage == .paused && reviewed }, .trim)
     }
 
     public func resumed() {
@@ -106,11 +92,9 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     }
 
     public func setOneTime(_ value: Bool) {
-        scope?.perform {
-            guard stage == .recording || stage == .paused, oneTime != value else { return }
+        step(when: { (stage == .recording || stage == .paused) && oneTime != value }, value ? .oneTimeOn : .oneTimeOff) {
             oneTime = value
-            flow?.set(oneTime: value)
-            flow?.step(value ? .oneTimeOn : .oneTimeOff)
+            $0.set(oneTime: value)
         }
     }
 
@@ -128,26 +112,11 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     }
 
     public func step(_ step: Spec.Step) {
-        scope?.perform {
-            guard isInteractive else { return }
-            switch step {
-            case .openConfirmation, .cancelConfirmation:
-                flow?.step(step)
-            case .openSchedule, .cancelSchedule:
-                guard stage != .attempt else { return }
-                flow?.step(step)
-            default:
-                break
-            }
-        }
+        deliveryStep(step) { isInteractive && !(stage == .attempt && Self.scheduleSteps.contains(step)) }
     }
 
     public func blocked(_ reason: Spec.LastBlocker) {
-        scope?.perform {
-            guard isInteractive else { return }
-            flow?.set(lastBlocker: reason)
-            flow?.step(.blocked)
-        }
+        step(when: { isInteractive }, .blocked) { $0.set(lastBlocker: reason) }
     }
 
     public func fail(_ reason: Spec.LastBlocker) {
@@ -183,15 +152,14 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     }
 
     fileprivate func preparationStep(_ step: Spec.Step) {
-        scope?.perform {
-            guard isPreparing else { return }
-            switch step {
-            case .openSchedule, .cancelSchedule, .openConfirmation, .cancelConfirmation:
-                flow?.step(step)
-            default:
-                break
-            }
-        }
+        deliveryStep(step) { isPreparing }
+    }
+
+    private static let scheduleSteps: [Spec.Step] = [.openSchedule, .cancelSchedule]
+
+    private func deliveryStep(_ step: Spec.Step, when valid: () -> Bool) {
+        let isDelivery = (Self.scheduleSteps + [.openConfirmation, .cancelConfirmation]).contains(step)
+        self.step(when: { isDelivery && valid() }, step)
     }
 
     fileprivate func cancelPreparation() { finishStep(when: { isPreparing }, step: .cancel, outcome: .cancelled) }

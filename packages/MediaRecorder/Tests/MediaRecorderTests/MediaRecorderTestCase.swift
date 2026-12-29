@@ -7,8 +7,16 @@ import XCTest
 
 class MediaRecorderTestCase: XCTestCase {
     private var paths: [String] = []
+    var devices = HeadlessCaptureDevices()
+
+    override func setUp() {
+        super.setUp()
+        devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
+        Platform.install(Platform.headless(captureDevices: devices))
+    }
 
     override func tearDown() {
+        Platform.install(Platform.headless())
         for path in paths { try? FileManager.default.removeItem(atPath: path) }
         paths = []
         super.tearDown()
@@ -18,6 +26,14 @@ class MediaRecorderTestCase: XCTestCase {
         let path = NSTemporaryDirectory() + "\(name)-\(UUID().uuidString).ogg"
         paths.append(path)
         return path
+    }
+
+    func stored(_ frames: [[UInt8]], by codec: OpusVoiceCodec = OpusVoiceCodec()) -> String {
+        let file = VoiceFile(path: temporaryPath("stored")), encoder = codec.encoder(into: file)
+        for frame in frames { XCTAssertEqual(encoder?.write(frame), true) }
+        XCTAssertEqual(encoder?.finish(), true)
+        XCTAssertTrue(file.store())
+        return file.path
     }
 
     func first<T>(_ signal: Signal<T, NoError>) -> T {

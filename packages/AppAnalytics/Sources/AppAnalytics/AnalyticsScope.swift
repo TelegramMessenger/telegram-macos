@@ -10,20 +10,12 @@ protocol AnalyticsRevocable: AnyObject {
     func revokeAnalytics()
 }
 
-private final class WeakAnalyticsObserver {
+private struct WeakAnalyticsObserver {
     weak var value: AnalyticsRevocable?
-
-    init(_ value: AnalyticsRevocable) {
-        self.value = value
-    }
 }
 
-private final class WeakAnalyticsScope {
+private struct WeakAnalyticsScope {
     weak var value: AnalyticsScope?
-
-    init(_ value: AnalyticsScope) {
-        self.value = value
-    }
 }
 
 public final class AnalyticsScope {
@@ -47,7 +39,7 @@ public final class AnalyticsScope {
     func observePrivacy(_ observer: AnalyticsRevocable) {
         policy.sync {
             privacyObservers = privacyObservers.filter { $0.value.value != nil }
-            privacyObservers[ObjectIdentifier(observer)] = WeakAnalyticsObserver(observer)
+            privacyObservers[ObjectIdentifier(observer)] = WeakAnalyticsObserver(value: observer)
             if excluded { observer.revokeAnalytics() }
         }
     }
@@ -82,7 +74,7 @@ public final class AnalyticsScope {
                 return
             }
             observers = observers.filter { $0.value.value != nil }
-            observers[ObjectIdentifier(observer)] = WeakAnalyticsObserver(observer)
+            observers[ObjectIdentifier(observer)] = WeakAnalyticsObserver(value: observer)
         }
     }
 
@@ -153,7 +145,7 @@ final class AnalyticsCollectionPolicy {
             }
             let scope = AnalyticsScope(policy: self, generation: generation)
             scopes.removeAll { $0.value == nil }
-            scopes.append(WeakAnalyticsScope(scope))
+            scopes.append(WeakAnalyticsScope(value: scope))
             return scope
         }
     }

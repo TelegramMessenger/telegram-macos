@@ -7,19 +7,6 @@ import XCTest
 @testable import VoiceRecording
 
 final class VoiceMessageTests: MediaRecorderTestCase {
-    private var devices = HeadlessCaptureDevices()
-
-    override func setUp() {
-        super.setUp()
-        devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
-        Platform.install(Platform.headless(captureDevices: devices))
-    }
-
-    override func tearDown() {
-        Platform.install(Platform.headless())
-        super.tearDown()
-    }
-
     private func strength(_ samples: ArraySlice<Int16>, _ frequency: Double) -> Double {
         var real = 0.0, imaginary = 0.0
         for (index, sample) in samples.enumerated() {

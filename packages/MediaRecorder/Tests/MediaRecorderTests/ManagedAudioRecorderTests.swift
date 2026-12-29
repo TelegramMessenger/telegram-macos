@@ -7,7 +7,6 @@ import XCTest
 @testable import VoiceRecording
 
 final class ManagedAudioRecorderTests: MediaRecorderTestCase {
-    private var devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
     #if MEDIA_RECORDER_OPUS_PACKETS
     private var previousCodec: OpusPacketCodec?
     #endif
@@ -20,8 +19,6 @@ final class ManagedAudioRecorderTests: MediaRecorderTestCase {
         #endif
         VoicePackets.codec = PlainPackets()
         #endif
-        devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
-        Platform.install(Platform.headless(captureDevices: devices))
     }
 
     override func tearDown() {
@@ -33,18 +30,11 @@ final class ManagedAudioRecorderTests: MediaRecorderTestCase {
         VoicePackets.codec = nil
         #endif
         #endif
-        Platform.install(Platform.headless())
         super.tearDown()
     }
 
     private func source(seconds: Double) -> String {
-        let path = temporaryPath("source")
-        let file = VoiceFile(path: path)
-        let encoder = OpusVoiceCodec().encoder(into: file)!
-        for index in 0 ..< Int(seconds * 50) { XCTAssertTrue(encoder.write([UInt8](recorderPCM16Data((0 ..< voiceFrameSamples).map { Int16(truncatingIfNeeded: index * voiceFrameSamples + $0) })))) }
-        XCTAssertTrue(encoder.finish())
-        XCTAssertTrue(file.store())
-        return path
+        stored((0 ..< Int(seconds * 50)).map { index in [UInt8](recorderPCM16Data((0 ..< voiceFrameSamples).map { Int16(truncatingIfNeeded: index * voiceFrameSamples + $0) })) })
     }
 
     func testWhatWasSaidIsHandedOverAndReadsBackSampleForSample() {

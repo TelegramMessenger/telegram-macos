@@ -16,28 +16,29 @@ private func convertRateBytes(_ id: UInt64, _ input: [UInt8], guess: Int) -> [UI
     return output
 }
 
+private extension SoundHandle {
+    init?(rate: Int) {
+        self.init(telegram_sound_rate_open(0, littleEndian(Int64(rate)), 8).object) { telegram_sound_rate_open($0, [], 0).object ?? 0 }
+    }
+}
+
 struct RecorderPCM16Upsampler {
     private let ratio: Int
     private var handle: SoundHandle
 
     init?(sampleRate: Int32) {
         guard sampleRate == 16000 || sampleRate == 24000,
-              let handle = SoundHandle(telegram_sound_rate_open(0, littleEndian(Int64(sampleRate)), 8).object, clone: { telegram_sound_rate_open($0, [], 0).object ?? 0 }) else { return nil }
+              let handle = SoundHandle(rate: Int(sampleRate)) else { return nil }
         (self.ratio, self.handle) = (sampleRate == 16000 ? 3 : 2, handle)
     }
 
-    private mutating func uniqueId() -> UInt64 {
-        if !isKnownUniquelyReferenced(&handle) { handle = handle.copy() }
-        return handle.id
-    }
-
     mutating func resample(_ bytes: [UInt8]) -> [UInt8] {
-        convertRateBytes(uniqueId(), bytes, guess: (bytes.count / 2) * ratio)
+        convertRateBytes(handle.uniqueId(), bytes, guess: (bytes.count / 2) * ratio)
     }
 
     mutating func finish() -> [UInt8] {
         var tail = [UInt8](repeating: 0, count: 8)
-        guard telegram_sound_rate_finish(uniqueId(), [], 0, &tail, 8) == TELEGRAM_RUST_DONE else { return [] }
+        guard telegram_sound_rate_finish(handle.uniqueId(), [], 0, &tail, 8) == TELEGRAM_RUST_DONE else { return [] }
         let count = Int(UInt16(tail[6]) | UInt16(tail[7]) << 8)
         return count > 0 && count <= 3 ? Array(tail[0 ..< count * 2]) : []
     }
@@ -72,20 +73,15 @@ struct RecorderWaveformMeter {
 
     var samples: [Int16] { (telegram_sound_levels_peaks(handle.id, [], 0).bytes).map(pcm16Samples) ?? [] }
 
-    private mutating func uniqueId() -> UInt64 {
-        if !isKnownUniquelyReferenced(&handle) { handle = handle.copy() }
-        return handle.id
-    }
-
     mutating func trim(from start: Double, to end: Double) {
         var count: UInt64 = 0
-        if telegram_sound_levels_trim(uniqueId(), [start, end], 16, &count, 8) == TELEGRAM_RUST_DONE { peakCount = Int(count) }
+        if telegram_sound_levels_trim(handle.uniqueId(), [start, end], 16, &count, 8) == TELEGRAM_RUST_DONE { peakCount = Int(count) }
     }
 
     mutating func consume(_ packet: [UInt8], reportMicLevel: (Float) -> Void) {
         let maxLevels = (packet.count / 2 + 1199) / 1200
         var out = [UInt32](repeating: 0, count: maxLevels + 4)
-        guard telegram_sound_levels_add(uniqueId(), packet, packet.count, &out, out.count * 4) == TELEGRAM_RUST_DONE else { return }
+        guard telegram_sound_levels_add(handle.uniqueId(), packet, packet.count, &out, out.count * 4) == TELEGRAM_RUST_DONE else { return }
         peakCount = Int(UInt64(out[maxLevels]) | UInt64(out[maxLevels + 1]) << 32)
         let reported = min(maxLevels, Int(UInt64(out[maxLevels + 2]) | UInt64(out[maxLevels + 3]) << 32))
         for index in 0 ..< reported { reportMicLevel(Float(bitPattern: out[index])) }
@@ -112,33 +108,13 @@ struct LinearPCM16Resampler {
 
     init(inputRate: Int, outputRate: Int) {
         (self.inputRate, self.outputRate) = (inputRate, outputRate)
-        self.handle = outputRate == 48000 ? SoundHandle(telegram_sound_rate_open(0, littleEndian(Int64(inputRate)), 8).object, clone: { telegram_sound_rate_open($0, [], 0).object ?? 0 }) : nil
+        self.handle = outputRate == 48000 ? SoundHandle(rate: inputRate) : nil
     }
 
-    private mutating func uniqueId() -> UInt64? {
-        guard handle != nil else { return nil }
-        if !isKnownUniquelyReferenced(&handle) { handle = handle?.copy() }
-        return handle?.id
-    }
-
-    mutating func resample(_ input: [Int16]) -> [Int16] {
-        guard let id = uniqueId(), !input.isEmpty else { return [] }
-        let byteCount = input.count * 2
-        var output = [Int16](repeating: 0, count: input.count * outputRate / inputRate + 8)
-        if telegram_sound_rate_convert(id, input, byteCount, &output, output.count * 2) != TELEGRAM_RUST_DONE {
-            var room: UInt64 = 0
-            guard telegram_sound_rate_room(id, input, byteCount, &room, 8) == TELEGRAM_RUST_DONE, room > 0 else { return [] }
-            output = [Int16](repeating: 0, count: Int(room) + 4)
-            guard telegram_sound_rate_convert(id, input, byteCount, &output, output.count * 2) == TELEGRAM_RUST_DONE else { return [] }
-        }
-        let base = output.count - 4
-        let written = (0 ..< 4).reduce(UInt64(0)) { $0 | UInt64(UInt16(bitPattern: output[base + $1])) << ($1 * 16) }
-        output.removeLast(output.count - Int(written))
-        return output
-    }
+    mutating func resample(_ input: [Int16]) -> [Int16] { pcm16Samples(resample(pcm16Bytes: [UInt8](recorderPCM16Data(input)))) }
 
     mutating func resample(pcm16Bytes bytes: [UInt8]) -> [UInt8] {
-        guard let id = uniqueId(), bytes.count >= 2 else { return [] }
+        guard let id = handle?.uniqueId(), bytes.count >= 2 else { return [] }
         return convertRateBytes(id, bytes, guess: (bytes.count / 2) * outputRate / inputRate + 4)
     }
 }
