@@ -15,6 +15,13 @@ test "a failed apply gives OK back with the error" {
     expectCall("ui.done", count: 0)
 }
 
+test "A refused download does not dismiss the language suggestion" {
+    scenario("applyFails")
+    handle("primary")
+    expectCall("language.dismissSuggestion", count: 0)
+    expect(!applying)
+}
+
 test "the suggested title ends at the header baseline in the app font" {
     expect(titleHeight("Choose your language") == 17 && titleHeight("") == 0)
     expect(titleHeight("Bitte wählen Sie jetzt die Sprache Ihrer Telegram-Oberfläche aus") == 34 && rowTitleHeight() == 17)
