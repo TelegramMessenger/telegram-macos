@@ -3,6 +3,7 @@ import ui
 import motion
 import time
 import dates from "telegram:dates"
+import removals from "telegram:removals"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -210,7 +211,10 @@ on notice(kind) {
     }
 }
 
-on controlsMenuPick(id) { ui.publish(["perform": id]) }
+on controlsMenuPick(id) {
+    let answer = id == "deleteProfile" ? await ui.ask(removals.businessMessage(l10n("ProfilePhotos.Actions.DeleteAProfilePhoto"))) : ["ok": true]
+    if answer.ok { ui.publish(["perform": id]) }
+}
 
 on galleryDismiss() { ui.publish("dismiss") }
 on galleryClose() { ui.publish("close") }

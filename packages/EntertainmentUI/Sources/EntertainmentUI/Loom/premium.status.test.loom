@@ -336,3 +336,25 @@ test "a chosen emoji is sent once" {
     handle("choose", args: [["id": "b"], "emoji.recent.b", nil])
     expectCall("emojiStatus.chooseMedia", count: 1)
 }
+
+test "removing an emoji pack waits for the answer" {
+    handle("packMenu", args: ["pack.7"])
+    handle("packMenuPicked", args: ["remove"])
+    expectCall("ui.ask", count: 1)
+    expectCall("stickers.remove", count: 0)
+}
+
+test "Cancel keeps the emoji pack" {
+    scenario("cancelled")
+    handle("packMenu", args: ["pack.7"])
+    handle("packMenuPicked", args: ["remove"])
+    expectCall("ui.ask", count: 1)
+    expectCall("stickers.remove", count: 0)
+}
+
+test "a yes removes the emoji pack once" {
+    scenario("confirmed")
+    handle("packMenu", args: ["pack.7"])
+    handle("packMenuPicked", args: ["remove"])
+    expectCall("stickers.remove", args: ["emoji", "7"], count: 1)
+}

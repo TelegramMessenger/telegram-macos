@@ -3,6 +3,7 @@ import emojiStatus
 import stickers
 import ui
 import motion
+import removals from "telegram:removals"
 import duration from "./entertainment.duration.loom"
 import itemRules from "./entertainment.emoji.item.rules.loom"
 import glyphs from "./entertainment.emoji.glyphs.loom"
@@ -154,8 +155,9 @@ on packMenu(id) {
 }
 
 on packMenuPicked(value) {
-    if value == "remove" && menuPack != "" { stickers.remove("emoji", substring(menuPack, 5)) }
+    let pack = menuPack
     menuPack = ""
+    if value == "remove" && pack != "" && (await ui.ask(removals.emojiPack())).ok { stickers.remove("emoji", substring(pack, 5)) }
 }
 
 on tab(id) {

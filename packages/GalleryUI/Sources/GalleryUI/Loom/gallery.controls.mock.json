@@ -24,6 +24,8 @@
     }
   },
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "cancelled": {"libraries": {"ui.ask": {"value": {"ok": false}}}},
     "german": {"strings": {
       "Time.TodayAt": "heute um %@", "Time.YesterdayAt": "gestern um %@", "Time.TomorrowAt": "morgen um %@", "Time.PreciseDate_m11": "%@. Nov %@ um %@"
     }},
