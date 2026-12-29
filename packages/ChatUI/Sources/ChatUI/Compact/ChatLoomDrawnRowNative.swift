@@ -1021,9 +1021,7 @@ final class ChatLoomDrawnRowNative {
             let menu = LoomMenuHost.menu(items)
             menu.options.topWindow = topWindow
             LoomMenuHost.present(menu, event: event, for: root)
-        }, completed: { [weak self] in
-            self?.clearCompletedMenuRequest(version: version)
-        }))
+        }, completed: menuCompletion(for: version)))
         return true
     }
 
@@ -1034,9 +1032,7 @@ final class ChatLoomDrawnRowNative {
         menuDisposable.set(items.start(next: { [weak self, weak root] items in
             guard let self, let root, let event = self.finishMenuRequest(key: key, version: version, root: root, event: event) else { return }
             LoomMenuHost.present(items, event: event, for: root)
-        }, completed: { [weak self] in
-            self?.clearCompletedMenuRequest(version: version)
-        }))
+        }, completed: menuCompletion(for: version)))
     }
 
     private func showRowMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent?, root: LoomView, copyLink: ContextMenuItem? = nil,
@@ -1066,9 +1062,7 @@ final class ChatLoomDrawnRowNative {
             self.activeMenu = menu
             self.setMenuKey(key)
             LoomMenuHost.present(menu, event: event, for: root)
-        }, completed: { [weak self] in
-            self?.clearCompletedMenuRequest(version: version)
-        }))
+        }, completed: menuCompletion(for: version)))
     }
 
     static func rowMenuSources(_ items: Signal<[ContextMenuItem], NoError>, addition: Signal<PlatformWindow?, NoError>, side: Signal<PlatformWindow?, NoError>) -> Signal<([ContextMenuItem], PlatformWindow?, PlatformWindow?), NoError> {
@@ -1096,9 +1090,11 @@ final class ChatLoomDrawnRowNative {
         menuDisposable.set(nil)
     }
 
-    private func clearCompletedMenuRequest(version: Int) {
-        guard menuVersion == version else { return }
-        pendingMenu = nil
+    private func menuCompletion(for version: Int) -> () -> Void {
+        { [weak self] in
+            guard let self, menuVersion == version else { return }
+            pendingMenu = nil
+        }
     }
 
     private func pendingMenuLocation(_ request: MenuRequest, root: LoomView) -> NSPoint? {
@@ -1169,10 +1165,8 @@ final class ChatLoomDrawnRowNative {
     func performAccessibilityAction(key: Int, index: Int) {
         guard let actions = actionHandlers[key], index >= 0, index < actions.count else { return }
         let action = actions[index]
-        if action.name == L.voiceOver.messageContextOpenMessageMenu {
+        if !action.perform(), host?.isAttached == true, action.name == L.voiceOver.messageContextOpenMessageMenu {
             _ = showMenu(key: key)
-        } else {
-            _ = action.perform()
         }
     }
 
@@ -1512,7 +1506,8 @@ final class ChatLoomDrawnRowNative {
             fields["fb"] = .bool(focus.below)
         }
         if voiceOver {
-            var actions = (item.accessibilityCustomActions ?? []) + linkActions(item)
+            let label = item.accessibilityLabel
+            var actions = (item.accessibilityCustomActions ?? []) + linkActions(item, label: label)
             if let warning = item as? ChatCompactUnsupportedItem { actions.append(warning.drawnUpdateAction) }
             if item.chatInteraction.presentation.selectionState != nil, item.isSelectable {
                 actions.append(PlatformAccessibilityAction(L.voiceOver.commonSelect, perform: { [weak item] in
@@ -1520,7 +1515,7 @@ final class ChatLoomDrawnRowNative {
                 }))
             }
             handlers[key] = actions
-            fields["al"] = .string(item.accessibilityLabel ?? "")
+            fields["al"] = .string(label ?? "")
             fields["av"] = .string(item.accessibilityValue ?? "")
             fields["ah"] = .string(item.accessibilityHelp ?? "")
             fields["aa"] = .list(actions.map { .string($0.name) })
@@ -1531,21 +1526,15 @@ final class ChatLoomDrawnRowNative {
         return .record(LoomRecord(fields))
     }
 
-    private func linkActions(_ item: any ChatHistoryMessageRow) -> [PlatformAccessibilityAction] {
+    private func linkActions(_ item: any ChatHistoryMessageRow, label: String?) -> [PlatformAccessibilityAction] {
         guard let layout = (item as? ChatLoomHistoryServiceItem)?.serviceText as ChatDrawnSelectableText? ?? (item as? ChatCompactTextItem)?.linkText else { return [] }
-        var result: [PlatformAccessibilityAction] = []
         var seen: Set<String> = []
-        let label = item.accessibilityLabel
-        for (range, value) in layout.value.linkRuns where range.length > 0 && (item.hiddenSpoiler == nil || !layout.value.spoilerRanges.contains(where: { NSIntersectionRange($0, range).length > 0 })) {
-            guard let text = layout.value.substring(range), text != label, !seen.contains(text) else { continue }
-            seen.insert(text)
-            result.append(PlatformAccessibilityAction(text, perform: { [weak layout] in
-                guard let layout else { return false }
-                layout.interactions.processURL(value)
-                return true
-            }))
+        return layout.value.linkRuns.compactMap { range, value in
+            guard range.length > 0, item.hiddenSpoiler == nil || !layout.value.spoilerRanges.contains(where: { NSIntersectionRange($0, range).length > 0 }),
+                  let text = layout.value.substring(range), text != label, seen.insert(text).inserted else { return nil }
+            let title = text == L.voiceOver.messageContextOpenMessageMenu ? "\(L.inApp.linksOpenLink) — \(text)" : text
+            return PlatformAccessibilityAction(title) { [weak layout] in layout?.interactions.processURL(value) != nil }
         }
-        return result
     }
 
     private func arrow(_ reveal: ChatLoomDrawnReveal, item: any ChatHistoryMessageRow, size: CGSize) -> Value? {
