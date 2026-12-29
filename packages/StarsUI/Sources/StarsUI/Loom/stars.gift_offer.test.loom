@@ -15,6 +15,29 @@ test "a failed offer gives the button back with the unknown error, and leaving s
     expectCall("ui.done", count: 0)
 }
 
+test "a pending offer keeps the confirmed amount currency and duration" {
+    scenario("sending")
+    expect(sending && button.loading)
+    set(amountText: "600")
+    handle("input", args: ["amount", "600"])
+    expect(amountText == "250" && acceptedText == "250")
+    handle("currencyPicked", args: ["TON"])
+    handle("menu", args: ["duration"])
+    handle("durationPicked", args: [259200])
+    expectCall("ui.menu", count: 0)
+    expect(currency == "XTR" && amountText == "250" && duration == 172800)
+    handle("submit", args: ["amount"])
+    expectCall("ui.confirmTable", count: 0)
+}
+
+test "a refused offer allows editing the amount currency and duration again" {
+    scenario("error")
+    handle("durationPicked", args: [259200])
+    handle("currencyPicked", args: ["TON"])
+    handle("input", args: ["amount", "1.25"])
+    expect(duration == 259200 && currency == "TON" && amountText == "1.25")
+}
+
 test "a sent offer closes the modal with the spinner kept" {
     scenario("done")
     expectCall("gifts.sendOffer", args: ["42", "DeskCalendar-234", ["currency": "XTR", "amount": 250, "duration": 172800, "fee": nil]], count: 1)
