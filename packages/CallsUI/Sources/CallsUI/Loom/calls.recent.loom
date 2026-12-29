@@ -77,6 +77,8 @@ func callStatus(c, failed, duration, groupLabel, missedLabel, outgoingLabel, inc
     failed ? missedLabel :
     (c.outgoing ? outgoingLabel : incomingLabel) + (duration > 0 ? " (\(callDuration(duration)))" : "")
 
+func callIcon(c) = c.outgoing ? "icon.callOutgoing" : ""
+
 on open(id) {
     let c = call(id)
     if c != nil && !conferenceEnded(c) && pending == "" {
@@ -128,7 +130,7 @@ on callFailed(code) {
 component CallRow(c, separator, groupLabel, missedLabel, outgoingLabel, incomingLabel, deleteLabel) {
     let display = callDisplay(c)
     let mark = nameMark.row(c, c.peerId)
-    CallListRow(id: c.id, call: c, avatar: c.avatar, title: display.title, failed: display.failed, outgoing: c.outgoing,
+    CallListRow(id: c.id, call: c, avatar: c.avatar, title: display.title, failed: display.failed, outgoing: c.outgoing, statusIcon: callIcon(c),
                 status: callStatus(c, display.failed, display.durationSeconds, groupLabel, missedLabel, outgoingLabel, incomingLabel),
                 date: dates.messageListDateIn(c.timestamp, now, nil, nil), when: callWhen(c.timestamp, now, nil, nil), pending: pending == c.id, divider: separator,
                 leftMark: mark.leftMark, leftMarkWidth: 16, mark: mark.status, markWidth: mark.statusWidth,
