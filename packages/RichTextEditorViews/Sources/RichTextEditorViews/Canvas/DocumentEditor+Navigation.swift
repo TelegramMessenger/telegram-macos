@@ -25,26 +25,6 @@ extension DocumentEditor {
         return forward ? min(position + 1, documentSize) : max(position - 1, 0)
     }
 
-    private func forEachNavigationSpan(_ visit: (Int, Int, Bool) -> Void) {
-        for region in allLeafRegions() { visit(region.globalStart, region.globalStart + region.length, false) }
-        for box in boxes where box is MediaBlockBox { visit(box.nodeStart, box.nodeStart, false) }
-        forEachButtonRow { row in
-            visit(row.nodeStart + 1, row.nodeStart + max(1, row.buttons.count), true)
-        }
-    }
-
-    private func adjacentSlot(to boundary: Int, forward: Bool) -> Int? {
-        var best: Int?
-        forEachNavigationSpan { first, last, _ in
-            if forward {
-                if first > boundary, first < best ?? Int.max { best = first }
-            } else if last < boundary, last > best ?? Int.min {
-                best = last
-            }
-        }
-        return best
-    }
-
     func isRenderablePosition(_ pos: Int) -> Bool {
         leafRegion(containingGlobal: pos) != nil || isGapPosition(pos) || buttonRowBox(atAtom: pos) != nil
     }
@@ -56,26 +36,32 @@ extension DocumentEditor {
     func snapToRenderable(_ pos: Int, forward: Bool) -> Int {
         let p = clampGlobal(pos)
         if isRenderablePosition(p) { return p }
-        var after: Int?
-        var before: Int?
-        func consider(_ position: Int) {
-            if position >= p, position < after ?? Int.max { after = position }
-            if position <= p, position > before ?? Int.min { before = position }
-        }
-        forEachNavigationSpan { first, last, isButtonRow in
-            if isButtonRow, (first...last).contains(p) {
-                consider(p)
-            } else {
-                consider(first)
-                consider(last)
-            }
-        }
-        return forward ? (after ?? before ?? p) : (before ?? after ?? p)
+        return adjacentSlot(to: p, forward: forward, snapping: true) ?? p
     }
 
-    func positionAfterTable(_ table: TableBlockBox) -> Int? {
-        guard let idx = boxIndex(of: table), idx + 1 < boxes.count else { return nil }
-        let next = boxes[idx + 1]
+    private func adjacentSlot(to position: Int, forward: Bool, snapping: Bool = false) -> Int? {
+        var before: Int?, after: Int?
+        func visit(_ first: Int, _ last: Int) {
+            if last < position { before = max(before ?? last, last) }
+            else if first > position { after = min(after ?? first, first) }
+            else if snapping {
+                before = position == last ? position : max(before ?? first, first)
+                after = position == first ? position : min(after ?? last, last)
+            }
+        }
+        for region in allLeafRegions() { visit(region.globalStart, region.globalStart + region.length) }
+        for box in boxes where box is MediaBlockBox { visit(box.nodeStart, box.nodeStart) }
+        forEachButtonRow { row in
+            let start = row.nodeStart + 1, end = row.nodeStart + max(1, row.buttons.count)
+            if snapping, (start...end).contains(position) { visit(position, position) } else { visit(start, end) }
+        }
+        if let next = forward ? after : before { return next }
+        return snapping ? before ?? after : nil
+    }
+
+    func positionAfterTable(at index: Int) -> Int? {
+        guard index + 1 < boxes.count else { return nil }
+        let next = boxes[index + 1]
         if let t = next as? TableBlockBox { return t.cellTextStart(row: 0, column: 0) }
         if next is MediaBlockBox { return next.nodeStart }
         return next.textStart
@@ -92,6 +78,11 @@ extension DocumentEditor {
         let step = max(caret.height, 16), x = verticalGoal ?? caret.midX
         let targetY = down ? caret.maxY + step / 2 : caret.minY - step / 2
         let snapped = closestGlobalPosition(to: CGPoint(x: x, y: targetY))
+        func outside(_ frame: CGRect) -> Int {
+            let y = down ? frame.maxY + step / 2 : frame.minY - step / 2
+            let escaped = closestGlobalPosition(to: CGPoint(x: x, y: y))
+            return escaped == pos ? snapped : escaped
+        }
 
         if let active = activeTable(at: pos) {
             let table = active.box
@@ -104,18 +95,10 @@ extension DocumentEditor {
                 let edgeY = down ? rect.minY + min(step / 2, rect.height / 2) : rect.maxY - min(step / 2, rect.height / 2)
                 return table.cells[neighborRow][loc.column].closestPosition(toCanvasPoint: CGPoint(x: x, y: edgeY))
             }
-            let escapeY = down ? table.frame.maxY + step / 2 : table.frame.minY - step / 2
-            let escaped = closestGlobalPosition(to: CGPoint(x: x, y: escapeY))
-            return escaped != pos ? escaped : snapped
+            return outside(table.frame)
         }
 
-        if let (snapRegion, _) = leafRegion(containingGlobal: snapped),
-           snapRegion.globalStart == region.globalStart, snapped == pos,
-           let owner = boxes.first(where: { caret.midY >= $0.frame.minY && caret.midY < $0.frame.maxY }) {
-            let escapeY = down ? owner.frame.maxY + step / 2 : owner.frame.minY - step / 2
-            let escaped = closestGlobalPosition(to: CGPoint(x: x, y: escapeY))
-            if escaped != pos { return escaped }
-        }
+        if snapped == pos, let owner = boxes.first(where: { caret.midY >= $0.frame.minY && caret.midY < $0.frame.maxY }) { return outside(owner.frame) }
         return snapped
     }
 
@@ -153,18 +136,14 @@ extension DocumentEditor {
     func moveToCell(forward: Bool) {
         guard let active = activeTable() else { return }
         let table = active.box
-        let adjacent = active.col + (forward ? 1 : -1)
-        if forward ? adjacent < table.columnCount : adjacent >= 0 {
-            if let position = table.cellTextStart(row: active.row, column: adjacent) { setCaret(global: position) }
-        } else {
-            let row = active.row + (forward ? 1 : -1)
-            let column = forward ? 0 : table.columnCount - 1
-            if row >= 0, row < table.rowCount {
-                if let position = table.cellTextStart(row: row, column: column) { setCaret(global: position) }
-            } else if forward, let exit = positionAfterTable(table) {
-                setCaret(global: exit)
-            }
+        let step = forward ? 1 : -1
+        var row = active.row, column = active.col + step
+        if column < 0 || column >= table.columnCount {
+            row += step
+            column = forward ? 0 : table.columnCount - 1
         }
+        let target = row >= table.rowCount ? positionAfterTable(at: active.index) : table.cellTextStart(row: row, column: column)
+        if let target { setCaret(global: target) }
     }
 
     func moveVertically(down: Bool) {

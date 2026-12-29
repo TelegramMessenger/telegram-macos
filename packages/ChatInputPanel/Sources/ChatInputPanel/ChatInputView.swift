@@ -265,23 +265,9 @@ public final class ChatInputView {
         chatInteraction.flushRichTextDraft = { [weak self] in
             self?.cancelInlineRichDraftStore()
             guard let self, let preview = self.container.richDraftPreview, preview.isInlineEditing, let blocks = preview.currentOutgoing() else { return }
-            let origin = self.chatInteraction.captureAnalyticsContext()
-            let presentation = origin.beginPresentation()
+            let (origin, presentation) = self.chatInteraction.captureAnalyticsContext().presenting()
             defer { presentation.end() }
-            switch composeRichMessage(from: blocks, media: preview.currentMedia()) {
-            case let .rich(page): self.chatInteraction.setRichTextDraft(page, analyticsContext: origin)
-            case let .plain(text, entities):
-                self.chatInteraction.setRichTextDraft(nil)
-                if !text.isEmpty {
-                    var attributes = chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))
-                    if origin.isExcluded || origin.scope?.isValid != true {
-                        attributes.append(.analyticsExcluded(0 ..< text.length))
-                    }
-                    let restored = ChatTextInputState(inputText: text, selectionRange: text.length ..< text.length, attributes: attributes)
-                    self.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(restored) } }
-                }
-            case .empty: self.chatInteraction.setRichTextDraft(nil)
-            }
+            self.chatInteraction.setDraft(composeRichMessage(from: blocks, media: preview.currentMedia()), analyticsContext: origin)
         }
         container.richDraftHeightChanged = { [weak self] in self?.inputDidUpdateLayout(animated: true) }
         container.stagedFilesChanged = { [weak self] in self?.refreshSendButton(animated: true) }
@@ -1103,11 +1089,9 @@ public final class ChatInputView {
                     return true
                 }
             }
-            if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramRichTextMessagePboardType")), let document = try? JSONDecoder().decode(Document.self, from: data) {
-                ChatInputPanelHooks.showRichTextEditor(interaction, .seeding(document), nil)
-                return true
-            }
-            if let data = pasteboard.data(forType: .richTextEditorFragment), let document = try? JSONDecoder().decode(Document.self, from: data), !document.blocks.isEmpty {
+            for type in [PlatformPasteboardType("TelegramRichTextMessagePboardType"), .richTextEditorFragment] {
+                guard let data = pasteboard.data(forType: type), let document = try? JSONDecoder().decode(Document.self, from: data),
+                      type != .richTextEditorFragment || !document.blocks.isEmpty else { continue }
                 ChatInputPanelHooks.showRichTextEditor(interaction, .seeding(document), nil)
                 return true
             }
@@ -1140,5 +1124,17 @@ public final class ChatInputView {
             return true
         }
         return false
+    }
+}
+
+extension ChatInteraction {
+    public func setDraft(_ content: ComposedRichMessage, fencesCode: Bool = false, analyticsContext origin: AnalyticsContext) {
+        if case let .rich(page) = content { return setRichTextDraft(page, analyticsContext: origin) }
+        setRichTextDraft(nil)
+        guard case let .plain(text, entities) = content, !text.isEmpty else { return }
+        let written = Updated_ChatTextInputState(string: text, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities)))
+        let input = fencesCode ? written.fencingPreBlocks : written
+        let restored = origin.isExcluded || origin.scope?.isValid != true ? input.excludingAnalytics : input
+        update { $0.updatedInterfaceState { $0.withUpdatedInputState(restored.textInputState()) } }
     }
 }

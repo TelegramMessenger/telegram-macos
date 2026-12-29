@@ -38,6 +38,7 @@ struct ChatHistoryInputs {
     var discussionRead: EngineMessage.Id?
     var threadRead: EngineMessage.Id?
     var updatingMedia: [EngineMessage.Id: ChatUpdatingMessageMedia] = [:]
+    var pendingPreviews: [EngineMessage.Id: RefusedEdits.PendingMedia] = [:]
     var ads = ChatAds.Feed()
     var reactions: AvailableReactions?
     var recommended: RecommendedChannels?
@@ -238,7 +239,8 @@ final class ChatHistoryProjector {
             peerStatus: style.peerStatus, commonGroups: style.commonGroups, monoforumState: style.monoforumState, accountPeerId: context.peerId,
             contentConfig: context.contentConfig, walletFiatRate: style.walletFiatRate, bubbleRuns: ChatHistoryMetrics.current.bubbleRuns,
             spoilersRevealed: overlay.spoilersRevealed
-        ).map { entry in
+        ).map { row in
+            let entry = row.applyingPreviews(inputs.pendingPreviews)
             let isPrompt = isAssistant && entry.renderType == .list && entry.message.map { !$0.flags.contains(.Incoming) } == true
             return ChatWrappedEntry(appearance: AppearanceWrapperEntry(entry: isPrompt ? entry.withUpdatedRenderType(.bubble) : entry, appearance: style.appearance),
                                     tag: view.tag, commentDiscussionGroupId: groupId)

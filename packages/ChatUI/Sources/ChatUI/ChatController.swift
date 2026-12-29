@@ -116,7 +116,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     var interactiveReadEnabled = false
     var swipeRevealItem: HostedRowItem?
     private var lockdownObservers: [NSObjectProtocol] = []
-    var editingSessionId: Int = 0
     var codeSyntaxHighlightDisposables: [CodeSyntaxKey: Disposable] = [:]
     private var captureExclusionToken: CaptureExclusionManager.Token?
     private weak var captureExclusionWindow: PlatformWindow?
@@ -992,6 +991,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             }
         }
         page.afterDisappear = { [weak self] in
+            self?.chatInteraction.leaveUnfinishedEdit()
             self?.cancel(.comments)
             self?.presentationUpdatesDisposable.dispose()
         }

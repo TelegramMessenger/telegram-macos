@@ -120,6 +120,28 @@ final class BlockBox {
         appliedDisplayOverride?.version = layout.contentVersion
     }
 
+    struct LayoutKey: Equatable {
+        let objectID: ObjectIdentifier
+        let contentVersion: UInt64
+        let style: ParagraphStyleName
+        let list: ListMembership?
+        let paragraph: ParagraphAttributes
+        let topInset: CGFloat
+        let bottomInset: CGFloat
+    }
+
+    var layoutKey: LayoutKey {
+        LayoutKey(
+            objectID: ObjectIdentifier(self),
+            contentVersion: layout.contentVersion,
+            style: style,
+            list: listMembership,
+            paragraph: paragraphAttributes,
+            topInset: topInset,
+            bottomInset: bottomInset
+        )
+    }
+
     private var cachedRuns: (version: UInt64, runs: [TextRun])?
 
     func currentParagraph() -> ParagraphBlock {
@@ -140,8 +162,6 @@ extension BlockBox: CanvasBlock {
     var nodeStart: Int { get { globalStart } set { globalStart = newValue } }
     var nodeSize: Int { length + 2 }
     var textLayout: BlockLayout { layout }
-    var textStart: Int { globalStart }
-    var textLength: Int { length }
     func currentBlock() -> Block { .paragraph(currentParagraph()) }
     func closestPosition(toCanvasPoint point: CGPoint) -> Int {
         textStart + layout.closestOffset(toPoint: CGPoint(x: point.x - textOrigin.x, y: point.y - textOrigin.y))

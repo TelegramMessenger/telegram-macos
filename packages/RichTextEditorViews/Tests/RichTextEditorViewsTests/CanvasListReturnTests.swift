@@ -7,12 +7,17 @@ import RichTextEditorCore
 final class CanvasListReturnTests: AppKitTestCase {
     private func listBoxes(_ v: DocumentCanvasSession) -> [BlockBox] { v.boxes.compactMap { $0 as? BlockBox } }
 
+    private func enterAfter(_ text: String, style: ParagraphStyleName = .body, marker: ListMarker? = nil,
+                            level: Int = 0, shift: Bool = false) -> DocumentCanvasSession {
+        let list = marker.map { ListMembership(marker: $0, level: level) }
+        let (canvas, window) = host(blocks: [para("a", text, style: style, list: list)])
+        canvas.setCaret(global: canvas.boxes[0].textStart + text.utf16.count)
+        pressReturn(canvas, shift: shift, in: window)
+        return canvas
+    }
+
     func test_enterInListItem_addsNewListItem() {
-        let (v, win) = host([
-            ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .ordered, level: 0), runs: [TextRun(text: "One")]),
-        ])
-        v.setCaret(global: v.boxes[0].textStart + 3)
-        pressReturn(v, shift: false, in: win)
+        let v = enterAfter("One", marker: .ordered)
         let boxes = listBoxes(v)
         XCTAssertEqual(boxes.count, 2, "Enter splits the item into two list paragraphs")
         XCTAssertEqual(boxes[1].listMembership?.marker, .ordered, "the new paragraph continues the list")
@@ -20,11 +25,7 @@ final class CanvasListReturnTests: AppKitTestCase {
     }
 
     func test_shiftEnterInListItem_startsFreshBodyParagraph() {
-        let (v, win) = host([
-            ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .bullet, level: 0), runs: [TextRun(text: "One")]),
-        ])
-        v.setCaret(global: v.boxes[0].textStart + 3)
-        pressReturn(v, shift: true, in: win)
+        let v = enterAfter("One", marker: .bullet, shift: true)
         let boxes = listBoxes(v)
         XCTAssertEqual(boxes.count, 2, "Shift+Enter splits off a new paragraph")
         XCTAssertEqual(boxes[0].listMembership?.marker, .bullet, "the original item stays a bullet")
@@ -35,11 +36,7 @@ final class CanvasListReturnTests: AppKitTestCase {
     }
 
     func test_shiftEnterInHeading_startsFreshBodyParagraph() {
-        let (v, win) = host([
-            ParagraphBlock(id: BlockID("a"), style: .heading1, runs: [TextRun(text: "Title")]),
-        ])
-        v.setCaret(global: v.boxes[0].textStart + 5)
-        pressReturn(v, shift: true, in: win)
+        let v = enterAfter("Title", style: .heading1, shift: true)
         let boxes = listBoxes(v)
         XCTAssertEqual(boxes.count, 2)
         XCTAssertEqual(boxes[0].style, .heading1, "the heading stays a heading")
@@ -47,33 +44,23 @@ final class CanvasListReturnTests: AppKitTestCase {
     }
 
     func test_enterOnEmptyTopLevelItem_leavesTheList() {
-        let (v, win) = host([
-            ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .ordered, level: 0), runs: []),
-        ])
-        v.setCaret(global: v.boxes[0].textStart)
-        pressReturn(v, shift: false, in: win)
+        let v = enterAfter("", marker: .ordered)
         XCTAssertEqual(listBoxes(v).count, 1, "no new item is created")
         XCTAssertNil(listBoxes(v)[0].listMembership, "Enter on an empty top-level item leaves the list")
     }
 
     func test_enterOnEmptyNestedItem_outdentsOneLevel() {
-        let (v, win) = host([
-            ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .bullet, level: 2), runs: []),
-        ])
-        v.setCaret(global: v.boxes[0].textStart)
-        pressReturn(v, shift: false, in: win)
+        let v = enterAfter("", marker: .bullet, level: 2)
         XCTAssertEqual(listBoxes(v).count, 1)
         XCTAssertEqual(listBoxes(v)[0].listMembership?.level, 1, "Enter on an empty nested item outdents one level")
     }
 
     func test_emptyListItemCaret_sitsAtTextIndent_notInMarkerGutter() {
-        let (v, _) = host([
-            ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .ordered, level: 0), runs: []),
-        ])
+        let list = ListMembership(marker: .ordered, level: 0)
+        let (v, _) = host(blocks: [para("a", list: list)])
         v.setCaret(global: v.boxes[0].textStart)
-        let region = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("a")) }!
-        let indent = AttributedStringMapper().styleSheet.paragraphStyle(
-            for: .body, attributes: .default, list: ListMembership(marker: .ordered, level: 0)).firstIndent
+        let region = region(v, .paragraph(BlockID("a")))!
+        let indent = AttributedStringMapper().styleSheet.paragraphStyle(for: .body, attributes: .default, list: list).firstIndent
         let caret = v.caretRect(forGlobal: v.head)
         XCTAssertGreaterThan(indent, 1, "an ordered list item is indented")
         XCTAssertEqual(caret.minX, region.canvasOrigin.x + indent, accuracy: 0.5,
@@ -81,49 +68,41 @@ final class CanvasListReturnTests: AppKitTestCase {
     }
 
     func test_emptyListItem_showsNoBodyPlaceholder() {
-        let (v, _) = host([
-            ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .bullet, level: 0), runs: []),
-        ])
+        let (v, _) = host(blocks: [para("a", list: ListMembership(marker: .bullet, level: 0))])
         XCTAssertTrue(v.placeholderDraws().isEmpty, "an empty list item shows its marker, not the 'Type something…' placeholder")
     }
 
     func test_emptyBodyParagraph_keepsPlaceholder() {
-        let (v, _) = host([ParagraphBlock(id: BlockID("a"), runs: [])])
+        let (v, _) = host(blocks: [para("a")])
         v.setCaret(global: v.boxes[0].textStart)
         XCTAssertEqual(v.placeholderDraws().count, 1, "the caret's empty plain paragraph shows its placeholder")
     }
 
     func test_enterInList_newEmptyItemHasNoPlaceholderOverMarker() {
-        let (v, win) = host([
-            ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .bullet, level: 0), runs: [TextRun(text: "qwef")]),
-        ])
-        v.setCaret(global: v.boxes[0].textStart + 4)
-        pressReturn(v, shift: false, in: win)
+        let v = enterAfter("qwef", marker: .bullet)
         XCTAssertEqual(listBoxes(v).count, 2)
         XCTAssertTrue(v.placeholderDraws().isEmpty, "the new empty bullet shows no placeholder overlapping its marker")
     }
 
     func test_enterInPlainParagraph_staysSoftBreak() {
-        let (v, win) = host([
-            ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "One")]),
-        ])
-        v.setCaret(global: v.boxes[0].textStart + 3)
-        pressReturn(v, shift: false, in: win)
+        let v = enterAfter("One")
         XCTAssertEqual(listBoxes(v).count, 1, "Enter in a plain paragraph stays in the block (soft break, unchanged)")
     }
 
-    private func hostQuote(_ children: [ParagraphBlock]) -> DocumentCanvasSession {
-        host(blocks: [.blockQuote(BlockQuote(id: BlockID("q"), children: children.map { .paragraph($0) }))]).0
+    private func hostQuote(_ children: [Block]) -> DocumentCanvasSession {
+        host(blocks: [.blockQuote(BlockQuote(id: BlockID("q"), children: children))]).0
     }
 
-    func test_backspaceInEmptyQuote_unquotesToBody() {
-        let v = hostQuote([ParagraphBlock(id: BlockID("qc"), runs: [])])
-        guard let bq = v.boxes[0] as? BlockQuoteBox, let child = bq.children.boxes.first else {
-            return XCTFail("expected a block-quote container")
-        }
+    private func unwrapQuote(_ text: String) throws -> BlockBox {
+        let v = hostQuote([para("qc", text)])
+        let child = try XCTUnwrap((v.boxes[0] as? BlockQuoteBox)?.children.boxes.first)
         v.setCaret(global: child.textStart)
         v.performDeleteBackward()
-        XCTAssertTrue(v.boxes[0] is BlockBox, "an empty lone-child quote unwraps to a plain paragraph")
+        return try XCTUnwrap(v.boxes[0] as? BlockBox)
+    }
+
+    func test_backspaceInEmptyQuote_unquotesToBody() throws {
+        XCTAssertEqual(try unwrapQuote("").currentParagraph().text, "")
     }
 
     func test_backspaceInEmptyListItem_leavesTheList() {
@@ -141,10 +120,7 @@ final class CanvasListReturnTests: AppKitTestCase {
     }
 
     func test_quoteContainer_childrenEditInPlace() {
-        let v = hostQuote([
-            ParagraphBlock(id: BlockID("q1"), runs: [TextRun(text: "ab")]),
-            ParagraphBlock(id: BlockID("q2"), runs: [TextRun(text: "x")]),
-        ])
+        let v = hostQuote([para("q1", "ab"), para("q2", "x")])
         guard let bq = v.boxes[0] as? BlockQuoteBox, bq.children.boxes.count == 2 else {
             return XCTFail("expected two quote children")
         }
@@ -156,14 +132,7 @@ final class CanvasListReturnTests: AppKitTestCase {
         XCTAssertEqual(bq2.children.boxes[1].textLength, 0, "the child's char was deleted in place")
     }
 
-    func test_backspaceAtStartOfNonEmptyLoneQuoteChild_unwrapsKeepingText() {
-        let v = hostQuote([ParagraphBlock(id: BlockID("qc"), runs: [TextRun(text: "hi")])])
-        guard let bq = v.boxes[0] as? BlockQuoteBox, let child = bq.children.boxes.first else {
-            return XCTFail("expected a block-quote container")
-        }
-        v.setCaret(global: child.textStart)
-        v.performDeleteBackward()
-        guard let p = v.boxes[0] as? BlockBox else { return XCTFail("lone-child quote unwraps on backspace") }
-        XCTAssertEqual(p.currentParagraph().text, "hi", "the content survives the unwrap")
+    func test_backspaceAtStartOfNonEmptyLoneQuoteChild_unwrapsKeepingText() throws {
+        XCTAssertEqual(try unwrapQuote("hi").currentParagraph().text, "hi", "the content survives the unwrap")
     }
 }

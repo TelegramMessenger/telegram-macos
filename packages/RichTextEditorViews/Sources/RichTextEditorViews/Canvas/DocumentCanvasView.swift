@@ -44,13 +44,8 @@ public final class DocumentCanvasSession: DocumentEditor {
     var emojiOverlay: LoomPresentationHost {
         if let _emojiOverlay { return _emojiOverlay }
         let overlay = makeOverlay()
-        if let upper = _spoilerOverlay {
-            view.addSubview(overlay, positioned: .below, relativeTo: upper)
-        } else if let upper = _mediaBlockHost {
-            view.addSubview(overlay, positioned: .below, relativeTo: upper)
-        } else {
-            view.addSubview(overlay)
-        }
+        let upper: LoomPlatformView? = _spoilerOverlay ?? _mediaBlockHost
+        view.addSubview(overlay, positioned: upper == nil ? .above : .below, relativeTo: upper)
         _emojiOverlay = overlay
         return overlay
     }
@@ -63,13 +58,8 @@ public final class DocumentCanvasSession: DocumentEditor {
     var spoilerOverlay: LoomPresentationHost {
         if let _spoilerOverlay { return _spoilerOverlay }
         let overlay = makeOverlay()
-        if let lower = _emojiOverlay {
-            view.addSubview(overlay, positioned: .above, relativeTo: lower)
-        } else if let upper = _mediaBlockHost {
-            view.addSubview(overlay, positioned: .below, relativeTo: upper)
-        } else {
-            view.addSubview(overlay)
-        }
+        let upper: LoomPlatformView? = _emojiOverlay == nil ? _mediaBlockHost : nil
+        view.addSubview(overlay, positioned: upper == nil ? .above : .below, relativeTo: upper ?? _emojiOverlay)
         _spoilerOverlay = overlay
         return overlay
     }
@@ -104,11 +94,7 @@ public final class DocumentCanvasSession: DocumentEditor {
         let host = surface.view
         host.wantsLayer = true
         host.frame = bounds
-        if let lower = _spoilerOverlay ?? _emojiOverlay {
-            view.addSubview(host, positioned: .above, relativeTo: lower)
-        } else {
-            view.addSubview(host)
-        }
+        view.addSubview(host, positioned: .above, relativeTo: _spoilerOverlay ?? _emojiOverlay)
         mediaSelectionSurface = surface
         return surface
     }
@@ -272,7 +258,11 @@ public final class DocumentCanvasSession: DocumentEditor {
     }
 
     override func dropHostedMedia(_ block: String, tile: Int?, controls: Bool) {
-        if let tile { invalidateGroupTile("\(block)#\(tile)") } else { invalidateSingleMedia(block) }
+        if let tile {
+            detachHostedMedia(mediaGroupTileViews.removeValue(forKey: "\(block)#\(tile)"))
+        } else {
+            detachHostedMedia(mediaBlockViews.removeValue(forKey: block))
+        }
         if controls { invalidateMediaControls(block) }
     }
 

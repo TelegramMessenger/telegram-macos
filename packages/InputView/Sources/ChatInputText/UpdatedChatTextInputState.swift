@@ -21,11 +21,7 @@ public struct Updated_ChatTextInputState: Equatable {
     public private(set) var attributes: [ChatTextInputAttribute]
     public var selectionRange: Range<Int>
 
-    public init() {
-        self.string = ""
-        self.attributes = []
-        self.selectionRange = 0 ..< 0
-    }
+    public init() { self.init(string: "") }
 
     public init(string: String, attributes: [ChatTextInputAttribute] = [], selectionRange: Range<Int>? = nil) {
         let length = string.utf16.count
@@ -47,10 +43,7 @@ public struct Updated_ChatTextInputState: Equatable {
     }
 
     public var hasExcludedAnalytics: Bool {
-        attributes.contains { attribute in
-            if case .analyticsExcluded = attribute { return true }
-            return false
-        }
+        attributes.contains(where: \.isExcluded)
     }
 
     public var excludingAnalytics: Updated_ChatTextInputState {
@@ -123,19 +116,10 @@ public struct Updated_ChatTextInputState: Equatable {
                 result.append(attribute)
             } else if bounds.lowerBound >= range.upperBound {
                 result.append(attribute.updateRange(bounds.lowerBound + delta ..< bounds.upperBound + delta))
+            } else if inserted == 0, bounds.lowerBound < range.lowerBound, bounds.upperBound > range.upperBound {
+                result.append(attribute.updateRange(bounds.lowerBound ..< bounds.upperBound + delta))
             } else {
-                let hasLeft = bounds.lowerBound < range.lowerBound
-                let hasRight = bounds.upperBound > range.upperBound
-                if hasLeft && hasRight && inserted == 0 {
-                    result.append(attribute.updateRange(bounds.lowerBound ..< bounds.upperBound + delta))
-                } else {
-                    if hasLeft {
-                        result.append(attribute.updateRange(bounds.lowerBound ..< range.lowerBound))
-                    }
-                    if hasRight {
-                        result.append(attribute.updateRange(range.upperBound + delta ..< bounds.upperBound + delta))
-                    }
-                }
+                attribute.appendParts(outside: range, shift: delta, to: &result)
             }
         }
         for attribute in fragment.attributes {
@@ -168,13 +152,7 @@ public struct Updated_ChatTextInputState: Equatable {
             case .animated:
                 return false
             case .uid, .url, .date:
-                let insertedHasKind = text.attributes.contains { candidate in
-                    guard candidate.range.contains(0) else { return false }
-                    switch (attribute, candidate) {
-                    case (.uid, .uid), (.url, .url), (.date, .date): return true
-                    default: return false
-                    }
-                }
+                let insertedHasKind = text.attributes.contains { $0.weight == attribute.weight && $0.range.contains(0) }
                 return range.lowerBound > attribute.range.lowerBound && range.lowerBound < attribute.range.upperBound && range.upperBound <= attribute.range.upperBound && !insertedHasKind
             default:
                 return true
@@ -195,16 +173,10 @@ public struct Updated_ChatTextInputState: Equatable {
         var result: [ChatTextInputAttribute] = []
         result.reserveCapacity(attributes.count)
         for attribute in attributes {
-            let bounds = attribute.range
-            guard matches(attribute), bounds.overlaps(range) else {
+            if matches(attribute), attribute.range.overlaps(range) {
+                attribute.appendParts(outside: range, shift: 0, to: &result)
+            } else {
                 result.append(attribute)
-                continue
-            }
-            if bounds.lowerBound < range.lowerBound {
-                result.append(attribute.updateRange(bounds.lowerBound ..< range.lowerBound))
-            }
-            if bounds.upperBound > range.upperBound {
-                result.append(attribute.updateRange(range.upperBound ..< bounds.upperBound))
             }
         }
         return Updated_ChatTextInputState(string: string, attributes: result, selectionRange: selectionRange)
@@ -212,6 +184,13 @@ public struct Updated_ChatTextInputState: Equatable {
 
     public func adding(_ attribute: ChatTextInputAttribute) -> Updated_ChatTextInputState {
         Updated_ChatTextInputState(string: string, attributes: attributes + [attribute], selectionRange: selectionRange)
+    }
+}
+
+private extension ChatTextInputAttribute {
+    func appendParts(outside cut: Range<Int>, shift: Int, to result: inout [Self]) {
+        if range.lowerBound < cut.lowerBound { result.append(updateRange(range.lowerBound ..< cut.lowerBound)) }
+        if range.upperBound > cut.upperBound { result.append(updateRange(cut.upperBound + shift ..< range.upperBound + shift)) }
     }
 }
 
@@ -229,27 +208,21 @@ extension Updated_ChatTextInputState {
     }
 }
 
-public enum ChatTextInputStyle: Equatable {
-    case bold
-    case italic
-    case code
-    case pre
-    case strikethrough
-    case underline
-    case spoiler
-    case quote
-    case url
-    case mention
-    case date
+public enum ChatTextInputStyle: UInt8, Equatable {
+    case bold = 0
+    case italic = 1
+    case code = 3
+    case pre = 2
+    case strikethrough = 4
+    case underline = 8
+    case spoiler = 7
+    case quote = 11
+    case url = 6
+    case mention = 5
+    case date = 10
 
     public func matches(_ attribute: ChatTextInputAttribute) -> Bool {
-        switch (self, attribute) {
-        case (.bold, .bold), (.italic, .italic), (.code, .code), (.pre, .pre), (.strikethrough, .strikethrough),
-             (.underline, .underline), (.spoiler, .spoiler), (.quote, .quote), (.url, .url), (.mention, .uid), (.date, .date):
-            return true
-        default:
-            return false
-        }
+        Int(rawValue) == attribute.weight
     }
 
     func attribute(_ range: Range<Int>) -> ChatTextInputAttribute? {
@@ -268,21 +241,11 @@ public enum ChatTextInputStyle: Equatable {
 
 package func chatTextInputNormalizedAttributes(_ attributes: [ChatTextInputAttribute], length: Int) -> [ChatTextInputAttribute] {
     guard !attributes.isEmpty, length > 0 else { return [] }
-    var pres: [String: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
     var input: [Int64] = []
     input.reserveCapacity(2 + attributes.count * 4)
     input.append(Int64(length))
     input.append(0)
-    for (i, attr) in attributes.enumerated() {
-        let payload: Int
-        switch attr {
-        case let .pre(_, lang): let k = lang ?? ""; payload = pres[k] ?? { pres[k] = i; return i }()
-        case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
-        case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
-        case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
-        case .quote, .animated: payload = i
-        default: payload = 0
-        }
+    forEachDraftMark(attributes, for: .normalize) { attr, payload in
         input.append(Int64(attr.weight))
         input.append(Int64(attr.range.lowerBound))
         input.append(Int64(attr.range.upperBound))
@@ -298,18 +261,7 @@ package func chatTextInputNormalizedAttributes(_ attributes: [ChatTextInputAttri
         let b = 1 + i * 4
         let r = Int(output[b + 1]) ..< Int(output[b + 2])
         let p = Int(output[b + 3])
-        switch output[b] {
-        case 0: merged.append(.bold(r))
-        case 1: merged.append(.italic(r))
-        case 2: if case let .pre(_, lang) = attributes[p] { merged.append(.pre(r, lang ?? "")) }
-        case 3: merged.append(.code(r))
-        case 4: merged.append(.strikethrough(r))
-        case 7: merged.append(.spoiler(r))
-        case 8: merged.append(.underline(r))
-        case 12: merged.append(.analyticsExcluded(r))
-        case 5, 6, 9, 10, 11: merged.append(attributes[p].updateRange(r))
-        default: break
-        }
+        if let mark = draftMark(Int(output[b]), r, p, attributes, for: .normalize) { merged.append(mark) }
     }
     return merged
 }
@@ -331,8 +283,6 @@ package func draftTypingInCode(_ text: NSString, length: Int, listStart: Int? = 
     return result != 0
 }
 
-func draftEditsPut(_ value: UInt64, _ out: inout [UInt8]) { for s in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> s)) } }
-func draftEditsPut(_ value: String, _ out: inout [UInt8]) { draftEditsPut(UInt64(value.utf8.count), &out); out.append(contentsOf: value.utf8) }
 func draftEditsAppendInput(_ text: String, _ attributes: [ChatTextInputAttribute], to input: inout [UInt8]) {
     input.reserveCapacity(input.count + text.utf8.count + attributes.count * 25 + 24)
     draftEditsPut(text, &input)
@@ -345,47 +295,69 @@ func draftEditsAppendInput(_ text: String, _ attributes: [ChatTextInputAttribute
     for language in languages { draftEditsPut(language, &input) }
     draftEditsPutMarks(attributes, languages: indices, &input)
 }
-func draftEditsPutMarks(_ attributes: [ChatTextInputAttribute], languages: [[UInt8]: Int]?, _ out: inout [UInt8]) {
+enum DraftOperation { case edits, format, normalize }
+
+private func forEachDraftMark(_ attributes: [ChatTextInputAttribute], for operation: DraftOperation, languages: [[UInt8]: Int]? = nil,
+                              _ visit: (ChatTextInputAttribute, Int) -> Void) {
+    var names: [String: Int] = [:]
     var pres: [[UInt8]: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
-    draftEditsPut(UInt64(attributes.count), &out)
     for (i, attr) in attributes.enumerated() {
         let payload: Int
         switch attr {
+        case let .pre(_, lang) where operation != .edits:
+            let name = lang ?? ""
+            payload = names[name] ?? { names[name] = i; return i }()
         case let .pre(_, lang): let k = Array((lang ?? "").utf8); payload = languages?[k] ?? pres[k] ?? { pres[k] = i; return i }()
         case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
         case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
         case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
+        case let .quote(_, collapsed) where operation == .format: payload = collapsed ? 1 : 0
         case .quote, .animated: payload = i
         default: payload = 0
         }
-        out.append(UInt8(attr.weight)); draftEditsPut(UInt64(bitPattern: Int64(attr.range.lowerBound)), &out); draftEditsPut(UInt64(bitPattern: Int64(attr.range.upperBound)), &out); draftEditsPut(UInt64(payload), &out)
+        visit(attr, payload)
     }
 }
-enum DraftReply { case edits, format }
 
-func draftEditsDecode(_ bytes: [UInt8], attributes: [ChatTextInputAttribute], reply: DraftReply = .edits) -> (text: String, selection: Range<Int>, attributes: [ChatTextInputAttribute])? {
-    var c = 0
-    func nextU64() -> UInt64? { guard bytes.count - c >= 8 else { return nil }; let v = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[c + $1]) << ($1 * 8) }; c += 8; return v }
-    guard let len = nextU64().flatMap(Int.init(exactly:)), len >= 0, len <= bytes.count - c else { return nil }
-    let text = String(decoding: bytes[c ..< c + len], as: UTF8.self); c += len
-    func selectionOffset() -> Int? {
-        guard let raw = nextU64() else { return nil }
-        return reply == .format ? Int(Int64(bitPattern: raw)) : Int(exactly: raw)
+func draftEditsPutMarks(_ attributes: [ChatTextInputAttribute], for operation: DraftOperation = .edits, languages: [[UInt8]: Int]? = nil, _ out: inout [UInt8]) {
+    draftEditsPut(UInt64(attributes.count), &out)
+    forEachDraftMark(attributes, for: operation, languages: languages) { attr, payload in
+        out.append(UInt8(attr.weight))
+        draftEditsPut(attr.range, &out)
+        draftEditsPut(UInt64(payload), &out)
     }
-    guard let s0 = selectionOffset(), let s1 = selectionOffset(), s0 <= s1, let n = nextU64().flatMap(Int.init(exactly:)) else { return nil }
-    var out: [ChatTextInputAttribute] = []; out.reserveCapacity(n)
-    for _ in 0 ..< n {
-        guard c < bytes.count else { return nil }
-        let kind = bytes[c]; c += 1
-        guard let lo = nextU64().map({ Int(Int64(bitPattern: $0)) }), let hi = nextU64().map({ Int(Int64(bitPattern: $0)) }), let p = nextU64().flatMap(Int.init(exactly:)), lo <= hi else { return nil }
-        let r = lo ..< hi
-        switch kind {
-        case 0: out.append(.bold(r)); case 1: out.append(.italic(r)); case 3: out.append(.code(r)); case 4: out.append(.strikethrough(r))
-        case 7: out.append(.spoiler(r)); case 8: out.append(.underline(r)); case 12: out.append(.analyticsExcluded(r))
-        case 11 where reply == .format: out.append(.quote(r, p != 0))
-        case 2, 5, 6, 9, 10, 11: guard p < attributes.count else { return nil }; out.append(attributes[p].updateRange(r))
-        default: return nil
+}
+
+func draftMark(_ kind: Int, _ r: Range<Int>, _ p: Int, _ attributes: [ChatTextInputAttribute], for operation: DraftOperation = .edits, languages: [String]? = nil) -> ChatTextInputAttribute? {
+    switch kind {
+    case 2 where operation == .normalize:
+        guard attributes.indices.contains(p), case let .pre(_, language) = attributes[p] else { return nil }
+        return .pre(r, language ?? "")
+    case 2 where languages != nil: return languages.flatMap { $0.indices.contains(p) ? .pre(r, $0[p]) : nil }
+    case 11 where operation == .format: return .quote(r, p != 0)
+    case 12: return .analyticsExcluded(r)
+    case 2, 5, 6, 9, 10, 11: return attributes.indices.contains(p) ? attributes[p].updateRange(r) : nil
+    default: return UInt8(exactly: kind).flatMap(ChatTextInputStyle.init(rawValue:))?.attribute(r)
+    }
+}
+
+extension DraftReader {
+    mutating func marks(_ attributes: [ChatTextInputAttribute], for operation: DraftOperation = .edits, languages: [String]? = nil) -> [ChatTextInputAttribute]? {
+        guard let count = number(), count <= bytes.count / (1 + 3 * wordSize) else { return nil }
+        var result: [ChatTextInputAttribute] = []
+        result.reserveCapacity(count)
+        for _ in 0 ..< count {
+            guard let kind = bytes.popFirst(), let lo = number(signed: true), let hi = number(signed: true), lo <= hi,
+                  let payload = number(), let mark = draftMark(Int(kind), lo ..< hi, payload, attributes, for: operation, languages: languages) else { return nil }
+            result.append(mark)
         }
+        return result
     }
-    return c == bytes.count ? (text, s0 ..< s1, out) : nil
+}
+
+func draftEditsDecode(_ bytes: [UInt8], attributes: [ChatTextInputAttribute], reply: DraftOperation = .edits) -> (text: String, selection: Range<Int>, attributes: [ChatTextInputAttribute])? {
+    var reader = DraftReader(bytes: bytes[...], wordSize: 8)
+    guard let text = reader.text(), let start = reader.number(signed: reply == .format), let end = reader.number(signed: reply == .format), start <= end,
+          let marks = reader.marks(attributes, for: reply), reader.bytes.isEmpty else { return nil }
+    return (text, start ..< end, marks)
 }

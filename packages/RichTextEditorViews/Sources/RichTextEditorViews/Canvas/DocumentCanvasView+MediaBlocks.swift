@@ -17,6 +17,11 @@ final class HostedMediaBlock {
     var mediaIDs: [String]?
     var spoilers: [Bool]?
     init(view: LoomHost, canvasFrame: CGRect = .zero) { self.view = view; self.canvasFrame = canvasFrame }
+
+    func place(in frame: CGRect) {
+        if view.frame != frame { view.frame = frame }
+        canvasFrame = frame
+    }
 }
 
 @available(macOS 12, *)
@@ -52,17 +57,10 @@ extension DocumentCanvasSession {
                 ensureMediaSelectionSurface().addNative(h.view)
                 hosted = h
             }
-            let viewSize = hosted.view.frame.size
-            if box.hostHeight.map({ abs($0 - viewSize.height) > 0.5 }) ?? true {
-                box.hostHeight = viewSize.height
-                heightChanged = true
-            }
-            let clampedSize = NSSize(width: viewSize.width, height: box.mediaAreaHeight)
-            let frame = CGRect(origin: CGPoint(x: box.frame.minX - bleed, y: box.mediaOrigin.y), size: clampedSize)
-            if hosted.view.frame != frame {
-                hosted.view.frame = frame
-            }
-            hosted.canvasFrame = frame
+            if box.updateHostHeight(hosted.view.frame.height) { heightChanged = true }
+            var frame = box.mediaAreaFrame
+            frame.size.width = hosted.view.frame.width
+            hosted.place(in: frame)
         }
         discardStaleHostedMedia(\.mediaBlockViews, keeping: present)
         if heightChanged { needsLayout = true }

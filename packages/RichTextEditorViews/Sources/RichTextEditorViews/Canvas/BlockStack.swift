@@ -45,12 +45,17 @@ final class BlockStack {
         self.nested = nested
     }
 
+    var nodeSize: Int { boxes.reduce(0) { $0 + $1.nodeSize } }
+
     @discardableResult
-    func recompute(baseOffset: Int) -> Int {
+    func recompute(baseOffset: Int, startingAt edited: Int? = nil) -> Int {
         self.baseOffset = baseOffset
-        var pos = baseOffset
-        for box in boxes {
-            box.nodeStart = pos + 1
+        var pos = edited.map { boxes[$0].nodeStart - 1 } ?? baseOffset
+        for box in boxes[(edited ?? 0)...] {
+            if edited == nil || box.nodeStart != pos + 1 {
+                box.nodeStart = pos + 1
+                if edited != nil { box.recompute() }
+            }
             pos += box.nodeSize
         }
         return pos - baseOffset
@@ -138,36 +143,23 @@ final class BlockStack {
     }
 
     func containsTextLayout(where matches: (BlockLayout) -> Bool) -> Bool {
-        boxes.contains { box in
-            switch box {
-            case let paragraph as BlockBox:
-                return matches(paragraph.layout)
-            case let table as TableBlockBox:
-                return table.cells.contains { $0.contains { $0.containsTextLayout(where: matches) } }
-            case let quote as BlockQuoteBox:
-                return !quote.collapsed && quote.children.containsTextLayout(where: matches)
-            default:
-                return box.leafRegions().contains { matches($0.layout) }
-            }
-        }
+        firstResultInTree(includingCollapsedQuotes: false) { _, _, box -> Bool? in
+            if let paragraph = box as? BlockBox { return matches(paragraph.layout) ? true : nil }
+            if box is TableBlockBox || box is BlockQuoteBox { return nil }
+            return box.leafRegions().contains { matches($0.layout) } ? true : nil
+        } ?? false
     }
 
     func forEachVisibleTextLayout(_ visit: (BlockLayout, Int, TextNodeRef, CGPoint) -> Void) {
-        for box in boxes {
-            switch box {
-            case let paragraph as BlockBox:
+        let _: Void? = firstResultInTree(includingCollapsedQuotes: false) { _, _, box in
+            if let paragraph = box as? BlockBox {
                 visit(paragraph.layout, paragraph.globalStart, .paragraph(paragraph.id), paragraph.textOrigin)
-            case let table as TableBlockBox:
-                for row in table.cells {
-                    for cell in row { cell.forEachVisibleTextLayout(visit) }
-                }
-            case let quote as BlockQuoteBox:
-                if !quote.collapsed { quote.children.forEachVisibleTextLayout(visit) }
-            default:
+            } else if !(box is TableBlockBox || box is BlockQuoteBox) {
                 for region in box.leafRegions() {
                     visit(region.layout, region.globalStart, region.ref, region.canvasOrigin)
                 }
             }
+            return nil
         }
     }
 

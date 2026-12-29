@@ -1,3 +1,4 @@
+import Foundation
 import LoomCore
 import ChatPermissions
 import HistoryPointer
@@ -341,7 +342,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         public var removePaidMessageFeeData: RemovePaidMessageFeeData?
 
         public static func == (lhs: Header, rhs: Header) -> Bool {
-            guard zip([lhs.peer, lhs.mainPeer, lhs.accountPeer], [rhs.peer, rhs.mainPeer, rhs.accountPeer]).allSatisfy({ old, new in old.map { old in new.map(old.isEqual) ?? false } ?? (new == nil) }),
+            guard zip([lhs.peer, lhs.mainPeer, lhs.accountPeer], [rhs.peer, rhs.mainPeer, rhs.accountPeer]).allSatisfy({ old, new in optionalMatch(old, new) { $0.isEqual($1) } }),
                   lhs.restrictionInfo == rhs.restrictionInfo, lhs.presence == rhs.presence, lhs.threadInfo == rhs.threadInfo, lhs.isGeneralTopicClosed == rhs.isGeneralTopicClosed, lhs.translateState == rhs.translateState,
                   lhs.pinnedMessageId == rhs.pinnedMessageId, lhs.canPinMessage == rhs.canPinMessage, lhs.isBlocked == rhs.isBlocked,
                   lhs.isNotAccessible == rhs.isNotAccessible, lhs.hasScheduled == rhs.hasScheduled, lhs.hasPendingSend == rhs.hasPendingSend, lhs.slowMode == rhs.slowMode, lhs.groupCall == rhs.groupCall,
@@ -414,6 +415,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var historyCount: Int?
     public private(set) var recording: (any ChatRecordingHandle)?
     public private(set) var urlPreview: (String, TelegramMediaWebpage)?
+    public private(set) var editSessionId: UUID?
     public private(set) var selectionState: ChatInterfaceSelectionState? {
         didSet { if selectionState?.selectedIds != oldValue?.selectedIds { canSendSelectionNow = false } }
     }
@@ -820,6 +822,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         historyCount = state.historyCount
         recording = state.recording
         urlPreview = state.urlPreview
+        editSessionId = state.editSessionId
         selectionState = state.selectionState
         canSendSelectionNow = state.canSendSelectionNow
         limitConfiguration = state.limitConfiguration
@@ -845,11 +848,12 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
 
     private static func optionalMatch<T>(_ lhs: T?, _ rhs: T?, by matches: (T, T) -> Bool) -> Bool {
-        switch (lhs, rhs) {
-        case (nil, nil): return true
-        case let (lhs?, rhs?): return matches(lhs, rhs)
-        default: return false
-        }
+        guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+        return matches(lhs, rhs)
+    }
+
+    func hasSamePreview(as other: ChatPresentationInterfaceState) -> Bool {
+        Self.optionalMatch(urlPreview, other.urlPreview) { $0.0 == $1.0 && $0.1.isEqual(to: $1.1) }
     }
 
     public static func ==(lhs: ChatPresentationInterfaceState, rhs: ChatPresentationInterfaceState) -> Bool {
@@ -882,7 +886,7 @@ public final class ChatPresentationInterfaceState: Equatable {
             lhs.alwaysPaidMessage == rhs.alwaysPaidMessage,
             lhs._sendPaidMessageStars == rhs._sendPaidMessageStars,
             lhs.sendPaidMessageStars == rhs.sendPaidMessageStars,
-            optionalMatch(lhs.urlPreview, rhs.urlPreview, by: { left, right in left.0 == right.0 && left.1.isEqual(to: right.1) }),
+            lhs.editSessionId == rhs.editSessionId, lhs.hasSamePreview(as: rhs),
             optionalMatch(lhs.keyboardButtonsMessage, rhs.keyboardButtonsMessage, by: { left, right in left.id == right.id && left.stableVersion == right.stableVersion }),
             lhs.effectiveInput == rhs.effectiveInput || lhs.inputContext == rhs.inputContext,
             lhs.canInvokeBasicActions == rhs.canInvokeBasicActions
@@ -895,8 +899,12 @@ public final class ChatPresentationInterfaceState: Equatable {
     public func updatingHeader(_ change: (inout Header) -> Void) -> ChatPresentationInterfaceState { updating { change(&$0.header) } }
 
     public func updatedInterfaceState(_ f: (ChatInterfaceState) -> ChatInterfaceState) -> ChatPresentationInterfaceState {
-        return updating { $0.interfaceState = f(self.interfaceState) }
-        
+        updating {
+            $0.interfaceState = f(interfaceState)
+            if $0.interfaceState.editState?.message.id != interfaceState.editState?.message.id {
+                $0.editSessionId = $0.interfaceState.editState.map { _ in UUID() }
+            }
+        }
     }
 
     public func updatedHistory(count: Int?, keyboard: EngineRawMessage?, processed: Bool = false, reply: Bool = false) -> ChatPresentationInterfaceState {
@@ -934,8 +942,11 @@ public final class ChatPresentationInterfaceState: Equatable {
          return updating { $0.recording = nil }
     }
     
-    public func withEditMessage(_ message:EngineRawMessage) -> ChatPresentationInterfaceState {
-        return self.updatedInterfaceState({$0.withEditMessage(message)})
+    public func withEditMessage(_ message: EngineRawMessage) -> ChatPresentationInterfaceState {
+        updating {
+            $0.interfaceState = interfaceState.withEditMessage(message)
+            $0.editSessionId = UUID()
+        }
     }
     
     public func withoutEditMessage() -> ChatPresentationInterfaceState {
@@ -1037,7 +1048,10 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
 
     public func withUpdatedChatLocation(_ chatLocation: ChatLocation) -> ChatPresentationInterfaceState {
-        return updating { $0.chatLocation = chatLocation }
+        updating {
+            if $0.chatLocation != chatLocation, $0.editSessionId != nil { $0.editSessionId = UUID() }
+            $0.chatLocation = chatLocation
+        }
     }
     
     public func withToggledSidebarEnabled(_ enabled: Bool?) -> ChatPresentationInterfaceState {

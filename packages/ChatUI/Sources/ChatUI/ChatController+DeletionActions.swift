@@ -10,6 +10,9 @@ import TelegramUtils
 import AppAnalytics
 
 extension ChatController {
+    private func cancelEdit(of messages: [EngineMessage.Id]) {
+        if let edited = chatInteraction.presentation.interfaceState.editState?.message.id, messages.contains(edited) { chatInteraction.cancelEditing(true) }
+    }
 
     func installDeletionActions() {
         let context = self.context
@@ -18,17 +21,14 @@ extension ChatController {
         let customChatContents = chatInteraction.mode.customChatContents
         chatInteraction.deleteMessages = { [weak self] messageIds, morphRegion in
             if let strongSelf = self, strongSelf.chatInteraction.peer != nil {
-                let analyticsOrigin = messageIds.reduce(strongSelf.chatInteraction.captureAnalyticsContext()) { $0.restricting(peerId: $1.peerId) }
-                let analyticsPresentation = analyticsOrigin.beginPresentation()
+                let (analyticsOrigin, analyticsPresentation) = messageIds.reduce(strongSelf.chatInteraction.captureAnalyticsContext()) { $0.restricting(peerId: $1.peerId) }.presenting()
                 defer { analyticsPresentation.end() }
 
                 
                 if let customChatContents {
                     LoomAppUI.ask(L.chat.confirmDeleteMessages1(messageIds.count), title: L.chat.confirmActionUndonable, ok: L.confirm.delete, destructive: true, for: context.window) { [weak strongSelf] answer in
                         guard answer.ok, let strongSelf else { return }
-                        if let editState = strongSelf.chatInteraction.presentation.interfaceState.editState, messageIds.contains(editState.message.id) {
-                            strongSelf.chatInteraction.cancelEditing(true)
-                        }
+                        strongSelf.cancelEdit(of: messageIds)
                         customChatContents.deleteMessages(ids: messageIds)
                         strongSelf.chatInteraction.update({$0.withoutSelectionState()})
                     }
@@ -57,11 +57,7 @@ extension ChatController {
                             } else {
                                 confirmMessageDeletion(deletion.question(count: messages.count, in: peer), scope: .baseline, for: context.window, type: deletion.type) { [weak strongSelf] type in
                                     guard let strongSelf else { return }
-                                    if let editingState = strongSelf.chatInteraction.presentation.interfaceState.editState {
-                                        if messageIds.contains(editingState.message.id) {
-                                            strongSelf.chatInteraction.cancelEditing(true)
-                                        }
-                                    }
+                                    strongSelf.cancelEdit(of: messageIds)
                                     Analytics.shared.send(AnalyticsEvents.chatMessageDelete(count: AnalyticsValues.Count(bucketing: messageIds.count), forEveryone: type == .forEveryone))
                                     _ = context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
                                     strongSelf.chatInteraction.update({$0.withoutSelectionState()})

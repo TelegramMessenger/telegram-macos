@@ -99,6 +99,8 @@ final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding, 
     let mediaContentSettings = ValuePromise(ContentSettingsConfiguration.default)
     private(set) lazy var loomAppData = LoomAppDataAccountBackend(engine: engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
     var storiesBlockedPeersContext: BlockedPeersContext { blockedPeersContext }
+    var hasPremium = false
+    override var isPremium: Bool { hasPremium }
 }
 
 extension ChatHistoryMediaModeTests {

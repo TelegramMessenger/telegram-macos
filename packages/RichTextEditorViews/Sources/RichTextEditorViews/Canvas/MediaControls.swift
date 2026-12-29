@@ -42,7 +42,6 @@ protocol MediaControlsProviding: CanvasBlock {
     var mediaControlsKind: MediaControlsKind? { get }
     var mediaAreaFrame: CGRect { get }
     func mediaTileFrames() -> [CGRect]
-    var contentMargin: CGFloat { get set }
 }
 
 @available(macOS 12, *)

@@ -113,6 +113,7 @@ final class ChatHistoryLoader {
         follow(\.effects, .single(context.reactions.availableMessageEffects) |> then(context.reactions.messageEffectsValue))
         follow(\.reactions, context.reactions.stateValue)
         follow(\.updatingMedia, context.account.pendingUpdateMessageManager.updatingMessageMedia |> map { $0.filter { $0.key.peerId == peerId } })
+        follow(\.pendingPreviews, RefusedEdits.shared.previews(account: context.peerId, peer: peerId))
         follow(\.threadRead, chatLocation |> mapToSignal { location in
             guard case .thread = location else { return .single(nil) }
             return context.chatLocationOutgoingReadState(for: location, contextHolder: holder)

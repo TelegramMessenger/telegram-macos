@@ -26,14 +26,14 @@ final class TableBlockBox: CanvasBlock {
     let columns: [ColumnSpec]
     var rowIDs: [BlockID]
     var rowIsHeader: [Bool]
-    var rowMinHeights: [CGFloat]
+    var rowMinHeights: [CGFloat] { didSet { cachedMeasureWidth = -1 } }
     var cellIDs: [[BlockID]]
     var cellBackgrounds: [[RGBAColor?]]
     let frameUnder = DocumentInk<DocumentTableFrame>()
     let frameOver = DocumentInk<DocumentTableFrame>()
-    var cellHAlign: [[TextAlignment]]
-    var cellVAlign: [[VerticalAlignment]]
-    var cells: [[BlockStack]]
+    let cellHAlign: [[TextAlignment]]
+    var cellVAlign: [[VerticalAlignment]] { didSet { cachedLayoutScrollX = .nan } }
+    let cells: [[BlockStack]]
     let mapper: AttributedStringMapper
 
     var frame: CGRect = .zero
@@ -79,45 +79,22 @@ final class TableBlockBox: CanvasBlock {
     var rowCount: Int { cells.count }
     var columnCount: Int { columns.count }
 
-    private struct CellBoxKey: Equatable {
-        let objectID: ObjectIdentifier
-        let contentVersion: UInt64
-        let style: ParagraphStyleName
-        let list: ListMembership?
-        let paragraph: ParagraphAttributes
-        let topInset: CGFloat
-        let bottomInset: CGFloat
-
-        init(_ block: BlockBox) {
-            objectID = ObjectIdentifier(block)
-            contentVersion = block.layout.contentVersion
-            style = block.style
-            list = block.listMembership
-            paragraph = block.paragraphAttributes
-            topInset = block.topInset
-            bottomInset = block.bottomInset
-        }
+    private var cachedMeasureWidth: CGFloat = -1
+    private struct Measurement {
+        let height: CGFloat
+        let keys: Range<Int>
     }
 
-    private var cachedMeasureWidth: CGFloat = -1
-    private var cachedRowMinHeights: [CGFloat] = []
-    private var cachedCellHAlign: [[TextAlignment]] = []
-    private var cachedCellCounts: [Int] = []
-    private var cachedCellKeys: [CellBoxKey] = []
-    private var cachedCellHeights: [[CGFloat]] = []
+    private var cachedCellKeys: [BlockBox.LayoutKey] = []
+    private var measurements: [[Measurement]] = []
     private var cachedTotalHeight: CGFloat = 0
-    private var cachedNodeSize: Int = 0
     private var cachedLayoutOrigin: CGPoint = CGPoint(x: CGFloat.nan, y: CGFloat.nan)
     private var cachedLayoutScrollX: CGFloat = .nan
-    private var cachedLayoutVAlign: [[VerticalAlignment]] = []
     private var cachedLayoutNodeStart: Int = Int.min
 
     var nodeSize: Int {
-        if cellsMatchCache() {
-            return cachedNodeSize
-        }
-        return cells.reduce(2) { total, row in
-            total + row.reduce(2) { $0 + $1.boxes.reduce(2) { $0 + $1.nodeSize } }
+        cells.reduce(2) { total, row in
+            total + row.reduce(2) { $0 + $1.nodeSize + 2 }
         }
     }
 
@@ -176,94 +153,44 @@ final class TableBlockBox: CanvasBlock {
     }
 
     private func cellsMatchCache() -> Bool {
-        guard cachedMeasureWidth == layoutWidth,
-              cachedRowMinHeights == rowMinHeights,
-              cachedCellHAlign == cellHAlign else {
-            return false
-        }
-        var cellIndex = 0
-        var keyIndex = 0
-        for row in cells {
-            for stack in row {
-                guard cellIndex < cachedCellCounts.count, cachedCellCounts[cellIndex] == stack.boxes.count else {
-                    return false
-                }
-                cellIndex += 1
-                for box in stack.boxes {
-                    guard keyIndex < cachedCellKeys.count, let block = box as? BlockBox else {
-                        return false
-                    }
-                    guard cachedCellKeys[keyIndex] == CellBoxKey(block) else { return false }
-                    keyIndex += 1
+        guard cachedMeasureWidth == layoutWidth else { return false }
+        for (r, row) in cells.enumerated() {
+            for (c, stack) in row.enumerated() {
+                let keys = measurements[r][c].keys
+                guard stack.boxes.count == keys.count else { return false }
+                for (index, box) in stack.boxes.enumerated() {
+                    guard let block = box as? BlockBox, block.layoutKey == cachedCellKeys[keys.lowerBound + index] else { return false }
                 }
             }
         }
-        return cellIndex == cachedCellCounts.count && keyIndex == cachedCellKeys.count
+        return true
     }
 
     private func ensureMeasured() {
         if columnWidths.isEmpty { computeColumnWidths() }
         if cellsMatchCache() { return }
         applyRenderOverrides()
-        var nextRowHeights: [CGFloat] = []
-        nextRowHeights.reserveCapacity(cells.count)
-        var nextCellHeights: [[CGFloat]] = []
-        nextCellHeights.reserveCapacity(cells.count)
-        var nextCounts: [Int] = []
-        nextCounts.reserveCapacity(cells.count * max(columnCount, 1))
-        var nextKeys: [CellBoxKey] = []
-        nextKeys.reserveCapacity(cells.count * max(columnCount, 1))
-        var allBlockBoxes = true
-        var totalGridHeight = borderWidth
-        var totalTokens = 0
-
-        for (r, row) in cells.enumerated() {
-            var maxH: CGFloat = 0
-            var rowCellHeights: [CGFloat] = []
-            rowCellHeights.reserveCapacity(row.count)
-            var rowTokens = 0
-            for (c, stack) in row.enumerated() {
-                let cw = cellContentWidth(c)
-                var probe: CGFloat = 0
-                var stackTokenSum = 0
-                nextCounts.append(stack.boxes.count)
+        cachedCellKeys.removeAll(keepingCapacity: true)
+        cachedCellKeys.reserveCapacity(cells.count * max(columnCount, 1))
+        measurements = cells.map { row in
+            row.enumerated().map { column, stack in
+                let start = cachedCellKeys.count, width = cellContentWidth(column)
+                var height: CGFloat = 0
                 for box in stack.boxes {
-                    box.setWidth(cw)
-                    probe += box.height
-                    stackTokenSum += box.nodeSize
-                    if let block = box as? BlockBox {
-                        nextKeys.append(CellBoxKey(block))
-                    } else {
-                        allBlockBoxes = false
-                    }
+                    box.setWidth(width)
+                    height += box.height
+                    if let block = box as? BlockBox { cachedCellKeys.append(block.layoutKey) }
                 }
-                rowCellHeights.append(probe)
-                maxH = max(maxH, probe)
-                rowTokens += stackTokenSum + 2
+                return Measurement(height: height, keys: start ..< cachedCellKeys.count)
             }
-            let rowH = max(maxH + cellPadding * 2, rowMinHeights[r])
-            nextRowHeights.append(rowH)
-            nextCellHeights.append(rowCellHeights)
-            totalGridHeight += rowH + borderWidth
-            totalTokens += rowTokens + 2
         }
-
-        rowHeights = nextRowHeights
-        cachedCellHeights = nextCellHeights
-        cachedTotalHeight = totalGridHeight + TableBlockBox.bottomSpacing
-        cachedNodeSize = totalTokens + 2
-        if allBlockBoxes {
-            cachedMeasureWidth = layoutWidth
-            cachedRowMinHeights = rowMinHeights
-            cachedCellHAlign = cellHAlign
-            cachedCellCounts = nextCounts
-            cachedCellKeys = nextKeys
-        } else {
-            cachedMeasureWidth = -1
-            cachedCellCounts = []
-            cachedCellKeys = []
+        rowHeights = measurements.enumerated().map { index, row in
+            let tallest = row.reduce(CGFloat.zero) { max($0, $1.height) }
+            return max(tallest + cellPadding * 2, rowMinHeights[index])
         }
-        cachedLayoutOrigin = CGPoint(x: CGFloat.nan, y: CGFloat.nan)
+        cachedTotalHeight = rowHeights.reduce(borderWidth) { $0 + ($1 + borderWidth) } + Self.bottomSpacing
+        cachedMeasureWidth = layoutWidth
+        cachedLayoutScrollX = .nan
     }
 
     func currentBlock() -> Block {
@@ -304,64 +231,27 @@ final class TableBlockBox: CanvasBlock {
         ensureMeasured()
         let geometryMatches = cachedLayoutOrigin == frame.origin
             && cachedLayoutScrollX == scrollX
-            && cachedLayoutVAlign == cellVAlign
         if geometryMatches && cachedLayoutNodeStart == nodeStart {
             return
         }
-        if geometryMatches {
-            var pos = nodeStart + 1
-            for row in cells {
-                pos += 1
-                for stack in row {
-                    pos += 1
-                    pos += stack.recompute(baseOffset: pos - 1)
-                    pos += 1
+        var offset = nodeStart + 2
+        let _: Void? = firstCellFrame { row, column, stack, rect in
+            offset += stack.recompute(baseOffset: offset + row * 2) + 2
+            guard !geometryMatches else { return nil }
+            let measure = measurements[row][column]
+            let free = max(0, rect.height - cellPadding * 2 - measure.height)
+            let factor: CGFloat = switch cellVAlign[row][column] { case .top: 0; case .middle: 0.5; case .bottom: 1 }
+            let origin = CGPoint(x: rect.minX + cellPadding, y: rect.minY + cellPadding + free * factor)
+            stack.layout(origin: origin, width: cellContentWidth(column))
+            if measure.keys.count == stack.boxes.count {
+                for (index, box) in stack.boxes.enumerated() {
+                    if let block = box as? BlockBox { cachedCellKeys[measure.keys.lowerBound + index] = block.layoutKey }
                 }
-                pos += 1
             }
-            cachedLayoutNodeStart = nodeStart
-            return
-        }
-        var pos = nodeStart + 1
-        var y = frame.minY + borderWidth
-        var updatedKeys: [CellBoxKey] = []
-        let trackKeys = cachedMeasureWidth == layoutWidth
-        if trackKeys {
-            updatedKeys.reserveCapacity(cachedCellKeys.count)
-        }
-        for (r, row) in cells.enumerated() {
-            pos += 1
-            var x = contentMinX + borderWidth
-            for (c, stack) in row.enumerated() {
-                pos += 1
-                let cw = columnWidths[c]
-                let contentWidth = cellContentWidth(c)
-                let contentH = cachedCellHeights[r][c]
-                let free = max(0, (rowHeights[r] - cellPadding * 2) - contentH)
-                let vAlign = (cellVAlign.indices.contains(r) && cellVAlign[r].indices.contains(c)) ? cellVAlign[r][c] : .top
-                let vFactor: CGFloat = { switch vAlign { case .top: return 0; case .middle: return 0.5; case .bottom: return 1 } }()
-                let contentOrigin = CGPoint(x: x + cellPadding, y: y + cellPadding + free * vFactor)
-                pos += stack.recompute(baseOffset: pos - 1)
-                _ = stack.layout(origin: contentOrigin, width: contentWidth)
-                if trackKeys {
-                    for box in stack.boxes {
-                        if let block = box as? BlockBox {
-                            updatedKeys.append(CellBoxKey(block))
-                        }
-                    }
-                }
-                pos += 1
-                x += cw + borderWidth
-            }
-            pos += 1
-            y += rowHeights[r] + borderWidth
-        }
-        if trackKeys && updatedKeys.count == cachedCellKeys.count {
-            cachedCellKeys = updatedKeys
+            return nil
         }
         cachedLayoutOrigin = frame.origin
         cachedLayoutScrollX = scrollX
-        cachedLayoutVAlign = cellVAlign
         cachedLayoutNodeStart = nodeStart
     }
 
@@ -375,26 +265,13 @@ final class TableBlockBox: CanvasBlock {
 
     func cellStack(containing pos: Int) -> (stack: BlockStack, box: CanvasBlock, local: Int, index: Int)? {
         findCell(at: pos) { _, _, stack, index, box in
-            let local: Int?
-            if let paragraph = box as? BlockBox {
-                let start = paragraph.globalStart
-                local = pos >= start && pos <= start + paragraph.length ? pos - start : nil
-            } else {
-                local = box.primaryTextOffset(at: pos)
-            }
-            return local.map { (stack, box, $0, index) }
+            box.textOffset(at: pos).map { (stack, box, $0, index) }
         }
     }
 
     func cellLocation(containing pos: Int) -> (row: Int, column: Int)? {
         findCell(at: pos) { row, column, _, _, box in
-            let containsPosition: Bool
-            if let paragraph = box as? BlockBox {
-                containsPosition = pos >= paragraph.globalStart && pos <= paragraph.globalStart + paragraph.length
-            } else {
-                containsPosition = box.leafRegions().contains { pos >= $0.globalStart && pos <= $0.globalStart + $0.length }
-            }
-            return containsPosition ? (row, column) : nil
+            box.textOffset(at: pos, includingSecondary: true) == nil ? nil : (row, column)
         }
     }
 
@@ -469,9 +346,5 @@ final class TableBlockBox: CanvasBlock {
         return nil
     }
 
-    private let emptyLayout = BlockLayout(width: 1)
-    var textLayout: BlockLayout { emptyLayout }
-    var textStart: Int { nodeStart }
-    var textLength: Int { 0 }
-    var textOrigin: CGPoint { frame.origin }
+    let textLayout = BlockLayout(width: 1)
 }

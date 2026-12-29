@@ -4,33 +4,28 @@ import RichTextEditorCore
 @available(macOS 12, *)
 extension DocumentEditor {
     func insertMediaBlock(kind: MediaKind, mediaID: String) {
-        guard !boxes.isEmpty else { return }
         insertCaptionedMedia {
             let block = MediaBlock(id: BlockID.generate(), kind: kind, mediaID: mediaID)
             return MediaBlockBox(media: block, mapper: mapper, width: effectiveWidth)
         }
     }
 
-    func soleSelectedMedia<T: CanvasBlock>(of type: T.Type) -> T? {
-        guard selFrom != selTo else { return nil }
-        let lower = selFrom, upper = selTo
-        var selected: T?
-        for case let media as T in boxes where lower <= media.nodeStart && media.nodeStart < upper {
-            guard selected == nil, lower == media.nodeStart, upper <= media.textStart else { return nil }
-            selected = media
-        }
-        return selected
+    var selectedMediaIndex: Int? {
+        guard hasSelection, let index = root.lastNodeIndex(startingAtOrBefore: selFrom),
+              let media = boxes[index] as? CaptionedMediaBlock, media.nodeStart == selFrom, selTo <= media.textStart else { return nil }
+        return index
+    }
+
+    func soleSelectedMedia<T: CaptionedMediaBlock>(of type: T.Type) -> T? {
+        selectedMediaIndex.flatMap { boxes[$0] as? T }
     }
 
     func selectMediaBlock(id: BlockID) {
         guard let media = boxes.first(where: { $0.id == id }) as? MediaBlockBox else { return }
         takeFocus()
-        if soleSelectedMedia(of: MediaBlockBox.self)?.id == media.id {
-            setCaret(global: media.nodeStart)
-        } else {
-            setCaret(global: media.nodeStart)
-            setSelectionHead(global: media.textStart)
-        }
+        let wasSelected = soleSelectedMedia(of: MediaBlockBox.self)?.id == media.id
+        setCaret(global: media.nodeStart)
+        if !wasSelected { setSelectionHead(global: media.textStart) }
     }
 
     func mediaBoxesFullyCovered(from: Int, to: Int) -> [CanvasBlock] {
@@ -60,24 +55,24 @@ extension DocumentEditor {
         return nil
     }
 
+    func mediaGroupBox(_ group: MediaGroupBlock, width: CGFloat) -> MediaGroupBlockBox {
+        let box = MediaGroupBlockBox(group: group, mapper: mapper, width: width)
+        box.mosaicProvider = mediaGroupMosaic
+        return box
+    }
+
     func insertMediaGroup(kind: MediaGroupKind, mediaIDs: [String]) {
-        guard !boxes.isEmpty, !mediaIDs.isEmpty else { return }
+        guard !mediaIDs.isEmpty else { return }
         insertCaptionedMedia {
-            let group = MediaGroupBlock(id: BlockID.generate(), kind: kind, mediaIDs: mediaIDs)
-            let box = MediaGroupBlockBox(group: group, mapper: mapper, width: effectiveWidth)
-            box.mosaicProvider = mediaGroupMosaic
-            return box
+            mediaGroupBox(MediaGroupBlock(id: .generate(), kind: kind, mediaIDs: mediaIDs), width: effectiveWidth)
         }
     }
 
     func selectCollageTile(group: BlockID, index: Int) {
         takeFocus()
-        if let s = selectedCollageTile, s.group == group, s.index == index {
-            selectedCollageTile = nil
-        } else {
-            selectedCollageTile = (group, index)
-        }
-        if let g = boxes.first(where: { $0.id == group }) as? MediaGroupBlockBox { anchor = g.nodeStart; head = g.nodeStart }
+        let selected = selectedCollageTile.map { $0.group == group && $0.index == index } ?? false
+        selectedCollageTile = selected ? nil : (group, index)
+        if let g = boxes.first(where: { $0.id == group }) as? MediaGroupBlockBox { placeCaret(g.nodeStart) }
         needsDisplay = true
         notifySelectionChanged()
     }
@@ -86,13 +81,10 @@ extension DocumentEditor {
         guard let i = boxes.firstIndex(where: { $0.id == group }),
               let box = boxes[i] as? MediaGroupBlockBox, box.mediaIDs.indices.contains(index) else { return }
         selectedCollageTile = nil
-        if box.mediaIDs.count <= 1 {
-            editing { deleteMediaBox(at: i) }
-        } else {
-            editing {
-                box.mediaIDs.remove(at: index)
-                box.spoilers.remove(at: index)
-            }
+        editing {
+            if box.mediaIDs.count <= 1 { return deleteMediaBox(at: i) }
+            box.mediaIDs.remove(at: index)
+            box.spoilers.remove(at: index)
         }
     }
 
@@ -133,12 +125,8 @@ extension DocumentEditor {
 
     func isMediaSpoiler(blockID: BlockID, tileIndex: Int?) -> Bool {
         guard let box = boxes.first(where: { $0.id == blockID }) else { return false }
-        if let g = box as? MediaGroupBlockBox {
-            if let i = tileIndex, g.spoilers.indices.contains(i) { return g.spoilers[i] }
-            return false
-        }
-        if let m = box as? MediaBlockBox { return m.spoiler }
-        return false
+        if let g = box as? MediaGroupBlockBox, let i = tileIndex, g.spoilers.indices.contains(i) { return g.spoilers[i] }
+        return (box as? MediaBlockBox)?.spoiler ?? false
     }
 
     func setMediaSpoiler(blockID: BlockID, tileIndex: Int?, spoiler: Bool) {
@@ -159,20 +147,14 @@ extension DocumentEditor {
     }
 
     func convertMediaToGroup(blockID: BlockID, kind: MediaGroupKind = .collage, addingMediaIDs: [String]) {
-        guard let idx = boxes.firstIndex(where: { $0.id == blockID }) else { return }
-        guard let source = boxes[idx] as? MediaBlockBox else { return }
-        let sourceMediaID = source.mediaID
-        let sourceSpoiler = source.spoiler
-        let sourceCaption = mapper.runs(from: source.caption.attributedString)
+        guard let idx = boxes.firstIndex(where: { $0.id == blockID }), let source = boxes[idx] as? MediaBlockBox else { return }
+        let group = MediaGroupBlock(id: .generate(), kind: kind, mediaIDs: [source.mediaID] + addingMediaIDs,
+                                    caption: mapper.runs(from: source.caption.attributedString), spoilers: [source.spoiler])
         editing {
-            let group = MediaGroupBlock(id: BlockID.generate(), kind: kind,
-                                        mediaIDs: [sourceMediaID] + addingMediaIDs, caption: sourceCaption,
-                                        spoilers: [sourceSpoiler])
-            let box = MediaGroupBlockBox(group: group, mapper: mapper, width: effectiveWidth)
-            box.mosaicProvider = mediaGroupMosaic
-            var nb = boxes; nb[idx] = box; boxes = nb
+            let box = mediaGroupBox(group, width: effectiveWidth)
+            boxes[idx] = box
             recomputeSpans()
-            anchor = box.textStart; head = box.textStart
+            placeCaret(box.textStart)
         }
     }
 

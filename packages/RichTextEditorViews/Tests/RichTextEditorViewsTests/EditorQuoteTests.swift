@@ -58,6 +58,22 @@ struct EditorQuoteTests {
         }
     }
 
+    @Test func typingLaysAQuoteOutOnceAndOnlyForItsOwnText() throws {
+        guard #available(macOS 12, *) else { return }
+        let content = BlockQuote(id: BlockID("q"), children: [para("b", "Two"), para("c", "Three")], collapsed: false)
+        let canvas = makeCanvas([para("a", "One"), .blockQuote(content), para("d", "Next")])
+        let quote = try #require(canvas.boxes[1] as? BlockQuoteBox), marked = quote.children.boxes[1], place = marked.frame
+        for (edited, isInQuote) in [(canvas.boxes[0], false), (canvas.boxes[2], false), (quote.children.boxes[0], true), (marked, true)] {
+            marked.frame = .zero
+            canvas.setCaret(global: edited.textStart)
+            canvas.commitText("x")
+            #expect(marked.frame == (isInQuote ? place : .zero))
+            marked.frame = .zero
+            canvas.layoutSubtreeIfNeeded()
+            #expect(marked.frame == .zero)
+        }
+    }
+
     @Test(arguments: ["", "Content"])
     func pullQuotePreservesLeadingEmptyParagraphs(last: String) throws {
         guard #available(macOS 12, *) else { return }

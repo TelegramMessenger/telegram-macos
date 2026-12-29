@@ -5,6 +5,7 @@ import TelegramCore
 import RichTextEditorViews
 import RichTextEditorCore
 import TelegramMediaResources
+import InlineStickerLayer
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -26,6 +27,15 @@ extension LoomView: @retroactive MediaGroupSliderSelectionProviding {
 }
 
 @available(macOS 12, *)
+private struct EditedMediaTile {
+    weak var editor: RichTextEditorView?
+    let blockID: String, index: Int?, mediaID: String
+    let context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext
+
+    var current: RichTextEditorView? { editor.flatMap { $0.mediaID(forBlock: blockID, tileIndex: index) == mediaID ? $0 : nil } }
+}
+
+@available(macOS 12, *)
 final class RichTextEditorCoordinator {
     static var cellHighlightColor: PlatformColor { presentation.colors.accent.withAlphaComponent(0.2) }
 
@@ -33,15 +43,13 @@ final class RichTextEditorCoordinator {
 
     static func presentEmojiPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: EmojiFileCache,
                                    in view: LoomView, element id: String, analyticsContext: AnalyticsContext) -> LoomPopoverHandle? {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true, "glassSurface": true]) as? LoomScreenController else { return nil }
         emojis.analyticsContext = origin
         emojis.onResult = { [weak editor, weak emojis] result in
             guard let editor else { return }
-            let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-            let presentation = current.beginPresentation()
+            let (_, presentation) = context.beginPresentation(inheriting: origin)
             defer { presentation.end() }
             editor.makeEditorFirstResponder()
             if case let .record(record) = result, let file = emojis?.stickerFiles.file(record["file"]?.text ?? "") {
@@ -89,7 +97,7 @@ final class RichTextEditorCoordinator {
                 withChatPresentation(context, context.peerId, inherited: origin) { current in
                     if let shown { Analytics.shared.screens.hideStandalone(owner: shown) }
                     guard let urls = response.value else { return FeatureFilePanelsHooks.announceFailure(of: response, for: (window as? PlatformWindow) ?? InputDataUIHooks.mainWindow()) }
-                    completion(urls, current)
+                    if !urls.isEmpty { completion(Array(urls.prefix(10)), current) }
                 }
             }
         }
@@ -98,19 +106,12 @@ final class RichTextEditorCoordinator {
     static func presentImagePicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
         guard let window = editor.view.window else { return }
         presentOpenPanel(for: window, context: context, analyticsContext: analyticsContext, allowsMultipleSelection: true) { urls, current in
-            let urls = Array(urls.prefix(10))
-            guard !urls.isEmpty else { return }
             if urls.count == 1 {
                 let url = urls[0]
                 let isVideo = isVideoURL(url)
-                let media: Signal<(EngineRawMedia, String), NoError>
-                if isVideo {
-                    media = generateMedia(path: url.path, context: context)
-                } else {
-                    media = isolatedImageSignal(url) |> mapToSignal { image in
-                        return image != nil ? generateMedia(path: url.path, context: context) : .complete()
-                    }
-                }
+                let media: Signal<(EngineRawMedia, String), NoError> = isVideo ? generateMedia(path: url.path, context: context) : (isolatedImageSignal(url) |> mapToSignal { image in
+                    image != nil ? generateMedia(path: url.path, context: context) : .complete()
+                })
                 insertMedia(media, kind: isVideo ? "video" : "image", into: editor, cache: cache, disposable: disposable, analyticsContext: current)
                 return
             }
@@ -124,8 +125,7 @@ final class RichTextEditorCoordinator {
     static func presentFilePicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
         guard let window = editor.view.window else { return }
         presentOpenPanel(for: window, context: context, analyticsContext: analyticsContext, contentTypes: nil, allowsMultipleSelection: false) { urls, current in
-            guard let url = urls.first else { return }
-            let media = generateMedia(path: url.path, isFile: true, context: context)
+            let media = generateMedia(path: urls[0].path, isFile: true, context: context)
             insertMedia(media, kind: "file", into: editor, cache: cache, disposable: disposable, analyticsContext: current)
         }
     }
@@ -155,51 +155,48 @@ final class RichTextEditorCoordinator {
         }
     }
 
-    static func installSyntaxHighlighter(on editor: RichTextEditorView,
-                                                theme: @escaping () -> TelegramPresentationTheme) {
+    private static func mediaContentSize(media: EngineRawMedia, width: CGFloat) -> CGSize {
+        if media is TelegramMediaMap { return CGSize(width: width, height: floor(width * (120.0 / 320.0))) }
+        let video = (media as? TelegramMediaFile).flatMap { $0.isVideo ? $0.dimensions?.size : nil }
+        guard let dimensions = video ?? (media as? TelegramMediaImage)?.representations.last?.dimensions.size, dimensions.width > 0, dimensions.height > 0 else {
+            return ChatLayoutUtils.contentSize(for: media, with: width)
+        }
+        return CGSize(width: width, height: floor(width * dimensions.height / dimensions.width))
+    }
+
+    private static func mediaBlockParameters(media: EngineRawMedia, size: CGSize) -> ChatMediaLayoutParameters? {
+        guard let map = media as? TelegramMediaMap else { return nil }
+        let resource = ChatLoomDrawnRichText.mapSnapshot(map, size: CGSize(width: max(0.5, size.width), height: max(0.5, size.height)))
+        return ChatMediaMapLayoutParameters(map: map, resource: resource, presentation: .make(theme: theme),
+                                            automaticDownload: true, execute: {}, imageSize: size)
+    }
+
+    static func install(on editor: RichTextEditorView, context: (any AccountContextProtocol)?, inField: Bool = false,
+                        theme: @escaping () -> TelegramPresentationTheme, emoji: @escaping (String) -> TelegramMediaFile? = { _ in nil },
+                        media: @escaping (String) -> EngineRawMedia?, teardownOtherMedia: ((LoomHost) -> Void)? = nil) {
+        editor.canvas.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
+        editor.canvas.hostPasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
+        editor.canvas.emojiLayerProvider = { [weak context] id, size in
+            guard let context, let fileId = Int64(id) else { return nil }
+            let emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: emoji(id), emoji: "")
+            let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size)
+            return EditorEmojiLayer(layer, hosted: { layer.superview = $0 as? PlatformHost }, setPlayable: { layer.isPlayable = $0 })
+        }
         editor.registerSyntaxHighlighter { language, code, completion in
             let colors = SyntaxterTheme(colors: generateSyntaxThemeParams(theme(), bubbled: false, isIncoming: false))
             CodeSyntax.syntax(code: code, language: language, theme: colors) { highlighted in
                 DispatchQueue.main.async { completion(highlighted.map { $0.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color) } }) }
             }
         }
-    }
-
-    private static func mediaContentSize(media: EngineRawMedia, width: CGFloat) -> CGSize {
-        if let file = media as? TelegramMediaFile, file.isVideo,
-           let dimensions = file.dimensions?.size, dimensions.width > 0, dimensions.height > 0 {
-            return CGSize(width: width, height: floor(width * dimensions.height / dimensions.width))
-        } else if media is TelegramMediaMap {
-            return CGSize(width: width, height: floor(width * (120.0 / 320.0)))
-        } else if let image = media as? TelegramMediaImage,
-                  let dimensions = image.representations.last?.dimensions.size, dimensions.width > 0, dimensions.height > 0 {
-            return CGSize(width: width, height: floor(width * dimensions.height / dimensions.width))
-        } else {
-            return ChatLayoutUtils.contentSize(for: media, with: width)
+        editor.registerMediaGroupSliderProvider { [weak context] mediaIDs, spoilers, width, view in
+            guard let context else { return nil }
+            return makeSliderView(mediaIDs: mediaIDs, width: width, media: media, context: context, spoilers: inField ? [] : spoilers, view: inField ? nil : view as? LoomView)
         }
-    }
-
-    private static func mediaBlockParameters(media: EngineRawMedia, size: CGSize) -> ChatMediaLayoutParameters? {
-        guard let map = media as? TelegramMediaMap else { return nil }
-        var width = max(1, Int(size.width * 2))
-        var height = max(1, Int(size.height * 2))
-        let maxWidth = 1280
-        if width > maxWidth {
-            height = Int(CGFloat(height) * CGFloat(maxWidth) / CGFloat(width))
-            width = maxWidth
-        }
-        let resource = MapSnapshotMediaResource(map: map, width: Int32(width), height: Int32(height), zoom: 15)
-        return ChatMediaMapLayoutParameters(map: map, resource: resource, presentation: .make(theme: theme),
-                                            automaticDownload: true, execute: {}, imageSize: size)
-    }
-
-    static func installMediaTiles(on editor: RichTextEditorView, context: any AccountContextProtocol, allowsBlank: Bool,
-                                  media: @escaping (String) -> EngineRawMedia?, teardownOtherMedia: ((LoomHost) -> Void)? = nil) {
         var mountedMedia: [ObjectIdentifier: ChatLoomAttachmentPreview] = [:]
 
         func mount(_ media: EngineRawMedia, size: CGSize, spoiler: Bool, context: any AccountContextProtocol,
                    parameters: ChatMediaLayoutParameters? = nil) -> LoomView? {
-            guard let preview = ChatLoomAttachmentPreview(context: context, allowsBlank: allowsBlank) else { return nil }
+            guard let preview = ChatLoomAttachmentPreview(context: context, allowsBlank: !inField) else { return nil }
             mountedMedia[ObjectIdentifier(preview.view)] = preview
             preview.update(media: media, size: size, parameters: parameters, spoiler: spoiler)
             return preview.view
@@ -297,17 +294,12 @@ final class RichTextEditorCoordinator {
                 "copy": focused { editor.canvas.copySelectionToPasteboard() },
                 "paste": focused { editor.canvas.pasteFromPasteboard() },
                 "selectAll": focused { editor.selectAll() },
-                "bold": focused { editor.canvas.toggleBold() },
-                "italic": focused { editor.canvas.toggleItalic() },
-                "underline": focused { editor.canvas.toggleUnderline() },
-                "strikethrough": focused { editor.canvas.toggleStrikethrough() },
                 "link": { presentLinkPrompt(editor, context: context) },
-                "spoiler": focused { editor.canvas.toggleSpoiler() },
-                "body": focused { editor.canvas.setParagraphStyle(.body) },
                 "editFormula": { presentLatexPrompt(editor, context: context) },
                 "setLanguage": { presentCodeLanguagePrompt(editor, context: context) },
                 "inlineButton": { presentNewButtonSheet(editor, isBlockPill: false, context: context) },
             ]
+            actions.merge(formatActions(editor).mapValues(focused)) { $1 }
             if let media {
                 let isGroup = media.kind == "collage" || media.kind == "slideshow"
                 actions["addMedia"] = {
@@ -318,7 +310,7 @@ final class RichTextEditorCoordinator {
                 actions["showAsCollage"] = { editor.setMediaGroupKind(groupID: media.blockID, kind: "collage") }
                 actions["removeMedia"] = { editor.removeMediaBlock(blockID: media.blockID) }
             }
-            var facts: [String: Value] = [
+            let facts: [String: Value] = [
                 "selection": .bool(hasSelection),
                 "formula": .bool(editor.canvas.currentFormula() != nil),
                 "codeBlock": .bool(editor.canvas.isCaretInCodeBlock()),
@@ -326,11 +318,7 @@ final class RichTextEditorCoordinator {
                 "media": media.map { .record(["kind": .string($0.kind)]) } ?? .null,
                 "table": tableFacts(editor),
             ]
-            if editor.isCaretInTable {
-                for (id, apply) in tableActions(editor) {
-                    actions[id] = focused(apply)
-                }
-            }
+            if editor.isCaretInTable { actions.merge(tableActions(editor).mapValues(focused)) { $1 } }
             LoomMenuHost.present(toolbarItems("editorMenu", facts: facts, actions: actions), event: event, for: editor.view)
         }
     }
@@ -347,7 +335,17 @@ final class RichTextEditorCoordinator {
     static func formatMenuItems(_ editor: RichTextEditorView, premium: Bool,
                                 action: (@escaping () -> Void) -> () -> Void, prompts: [String: () -> Void]) -> [ContextMenuItem] {
         let state = editor.canvas.currentCharacterFormatState()
-        var actions: [String: () -> Void] = [
+        return toolbarItems("formatMenu", facts: [
+            "premium": .bool(premium),
+            "style": editor.canvas.currentParagraphFormatState().style.map { .string($0.rawValue) } ?? .null,
+            "bold": .bool(state.bold), "italic": .bool(state.italic), "underline": .bool(state.underline),
+            "strikethrough": .bool(state.strikethrough), "code": .bool(state.inlineCode), "spoiler": .bool(state.spoiler),
+            "inlineButton": .bool(editor.canvas.canInsertInlineButton && !editor.canvas.hasStructuralTableSelection), "buttonRow": .bool(editor.canvas.canInsertButtonRow),
+        ], actions: formatActions(editor).mapValues(action).merging(prompts) { $1 })
+    }
+
+    private static func formatActions(_ editor: RichTextEditorView) -> [String: () -> Void] {
+        let toggles: [String: () -> Void] = [
             "bold": { editor.canvas.toggleBold() },
             "italic": { editor.canvas.toggleItalic() },
             "underline": { editor.canvas.toggleUnderline() },
@@ -355,14 +353,7 @@ final class RichTextEditorCoordinator {
             "code": { editor.canvas.toggleInlineCode() },
             "spoiler": { editor.canvas.toggleSpoiler() },
         ]
-        for style in ParagraphStyleName.allCases { actions[style.rawValue] = { editor.canvas.setParagraphStyle(style) } }
-        return toolbarItems("formatMenu", facts: [
-            "premium": .bool(premium),
-            "style": editor.canvas.currentParagraphFormatState().style.map { .string($0.rawValue) } ?? .null,
-            "bold": .bool(state.bold), "italic": .bool(state.italic), "underline": .bool(state.underline),
-            "strikethrough": .bool(state.strikethrough), "code": .bool(state.inlineCode), "spoiler": .bool(state.spoiler),
-            "inlineButton": .bool(editor.canvas.canInsertInlineButton && !editor.canvas.hasStructuralTableSelection), "buttonRow": .bool(editor.canvas.canInsertButtonRow),
-        ], actions: actions.mapValues(action).merging(prompts) { $1 })
+        return ParagraphStyleName.allCases.reduce(into: toggles) { actions, style in actions[style.rawValue] = { editor.canvas.setParagraphStyle(style) } }
     }
 
     static func quoteMenuItems(_ editor: RichTextEditorView, action: (@escaping () -> Void) -> () -> Void) -> [ContextMenuItem] {
@@ -479,8 +470,7 @@ final class RichTextEditorCoordinator {
         guard let window = editor.view.window, let targetBlockID,
               let originalMediaID = editor.mediaID(forBlock: targetBlockID, tileIndex: targetTileIndex) else { return }
         presentOpenPanel(for: window, context: context, analyticsContext: analyticsContext, allowsMultipleSelection: true) { urls, current in
-            let urls = Array(urls.prefix(10))
-            guard !urls.isEmpty, matchesTarget(editor, originalMediaID) else { return }
+            guard matchesTarget(editor, originalMediaID) else { return }
             insertMediaGroup(urls, into: editor, context: context, cache: cache, disposable: disposable, analyticsContext: current,
                              canApply: { matchesTarget($0, originalMediaID) }) { editor, mediaIDs in
                 editor.makeEditorFirstResponder()
@@ -493,23 +483,24 @@ final class RichTextEditorCoordinator {
         }
     }
 
+    private static func prompt(_ id: String, in editor: RichTextEditorView, context: any AccountContextProtocol, state: [String: Value],
+                               apply: @escaping (RichTextEditorView, Value) -> Void) {
+        LoomScreens.open(id, context: context, state: state, presentation: .modal) { [weak editor] result in
+            if let editor { apply(editor, result) }
+        }
+    }
+
     static func presentLinkPrompt(_ editor: RichTextEditorView, context: any AccountContextProtocol) {
         guard !editor.canvas.hasStructuralTableSelection else { return }
-        LoomScreens.open(
-            "input.urlformatter",
-            context: context,
-            state: [
-                "text": .string(editor.canvas.selectedText()),
-                "defaultURL": editor.canvas.currentLink().map(Value.string) ?? .null,
-                "hosts": .list([]),
-            ],
-            presentation: .modal,
-            onResult: { [weak editor] result in
-                guard let editor, case let .record(fields) = result, let text = fields["text"]?.asString else { return }
-                editor.makeEditorFirstResponder()
-                editor.canvas.applyLink(text: text, url: fields["url"]?.asString)
-            }
-        )
+        prompt("input.urlformatter", in: editor, context: context, state: [
+            "text": .string(editor.canvas.selectedText()),
+            "defaultURL": editor.canvas.currentLink().map(Value.string) ?? .null,
+            "hosts": .list([]),
+        ]) { editor, result in
+            guard case let .record(fields) = result, let text = fields["text"]?.asString else { return }
+            editor.makeEditorFirstResponder()
+            editor.canvas.applyLink(text: text, url: fields["url"]?.asString)
+        }
     }
 
     static func presentLatexPrompt(_ editor: RichTextEditorView, context: any AccountContextProtocol) {
@@ -529,26 +520,16 @@ final class RichTextEditorCoordinator {
     }
 
     static func presentCodeLanguagePrompt(_ editor: RichTextEditorView, context: any AccountContextProtocol) {
-        LoomScreens.open(
-            "chat.rich_editor.code_language",
-            context: context,
-            state: ["language": .string(editor.canvas.caretCodeBlockLanguage() ?? "")],
-            presentation: .modal,
-            onResult: { [weak editor] result in
-                editor?.canvas.setCodeBlockLanguage(result.asString)
-                editor?.makeEditorFirstResponder()
-            }
-        )
+        let language = editor.canvas.caretCodeBlockLanguage() ?? ""
+        prompt("chat.rich_editor.code_language", in: editor, context: context, state: ["language": .string(language)]) { editor, result in
+            editor.canvas.setCodeBlockLanguage(result.asString)
+            editor.makeEditorFirstResponder()
+        }
     }
 
     static func presentNewButtonSheet(_ editor: RichTextEditorView, isBlockPill: Bool, context: any AccountContextProtocol) {
-        let seed: ButtonRef
-        if isBlockPill {
-            seed = ButtonRef(label: [], action: .url(""))
-        } else {
-            let label = editor.canvas.selectedText()
-            seed = ButtonRef(label: label.isEmpty ? [] : [.init(text: label)], action: .url(""))
-        }
+        let label = isBlockPill ? "" : editor.canvas.selectedText()
+        let seed = ButtonRef(label: label.isEmpty ? [] : [.init(text: label)], action: .url(""))
         presentButtonEditor(editor, button: seed, isBlockPill: isBlockPill, showsDelete: false,
                             context: context) { [weak editor] updated in
             guard let editor, let updated else { return }
@@ -586,22 +567,17 @@ final class RichTextEditorCoordinator {
             let isImage = if case .image? = cache.media[mediaID] { true } else { false }
             let isVideo = if case let .file(file)? = cache.media[mediaID] { file.isVideo } else { false }
             let on = editor.isMediaSpoiler(blockID: ctx.blockID, tileIndex: tileArg)
+            let tile = EditedMediaTile(editor: editor, blockID: ctx.blockID, index: tileArg, mediaID: mediaID, context: context, cache: cache, disposable: disposable, analyticsContext: analyticsContext)
             let items = documentMenuItems("tileMenu", facts: ["image": .bool(isImage), "video": .bool(isVideo), "spoiler": .bool(on)], actions: [
-                "edit": {
-                    presentMediaEditor(editor, ctx: ctx, tileIndex: tileIndex, isGroup: isGroup, mediaID: mediaID,
-                                       accountContext: context, cache: cache, disposable: disposable, analyticsContext: analyticsContext)
-                },
+                "edit": { presentMediaEditor(tile) },
                 "spoiler": {
-                    guard editor.mediaID(forBlock: ctx.blockID, tileIndex: tileArg) == mediaID else { return }
+                    guard let editor = tile.current else { return }
                     editor.makeEditorFirstResponder()
                     editor.setMediaSpoiler(blockID: ctx.blockID, tileIndex: tileArg, spoiler: !on)
                 },
-                "replace": {
-                    presentReplacePicker(editor, ctx: ctx, tileIndex: tileIndex, isGroup: isGroup, originalMediaID: mediaID,
-                                         accountContext: context, cache: cache, disposable: disposable, analyticsContext: analyticsContext)
-                },
+                "replace": { presentReplacePicker(tile) },
                 "delete": {
-                    guard editor.mediaID(forBlock: ctx.blockID, tileIndex: tileArg) == mediaID else { return }
+                    guard let editor = tile.current else { return }
                     if isGroup {
                         editor.makeEditorFirstResponder()
                         editor.removeCollageTile(groupID: ctx.blockID, index: tileIndex)
@@ -616,67 +592,51 @@ final class RichTextEditorCoordinator {
         }
     }
 
-    private static func presentReplacePicker(_ editor: RichTextEditorView, ctx: MediaControlsContext,
-                                             tileIndex: Int, isGroup: Bool, originalMediaID: String, accountContext context: any AccountContextProtocol,
-                                             cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
-        guard let window = editor.view.window,
-              editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == originalMediaID else { return }
-        presentOpenPanel(for: window, context: context, analyticsContext: analyticsContext, allowsMultipleSelection: false) { urls, current in
-            guard let url = urls.first,
-                  editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == originalMediaID else { return }
-            let replacement = generateMedia(path: url.path, context: context) |> deliverOnMainQueue
-            disposable.set(current.preservingPresentation(replacement).start(next: { [weak editor] media, _ in
-                guard let editor else { return }
-                replaceMedia(originalMediaID, with: media, in: editor, ctx: ctx, tileIndex: tileIndex, isGroup: isGroup, cache: cache)
-            }))
+    private static func presentReplacePicker(_ tile: EditedMediaTile) {
+        guard let window = tile.current?.view.window else { return }
+        presentOpenPanel(for: window, context: tile.context, analyticsContext: tile.analyticsContext, allowsMultipleSelection: false) { urls, current in
+            guard tile.current != nil else { return }
+            let replacement = generateMedia(path: urls[0].path, context: tile.context) |> deliverOnMainQueue
+            tile.disposable.set(current.preservingPresentation(replacement).start(next: { media, _ in replaceMedia(of: tile, with: media) }))
         }
     }
 
-    private static func replaceMedia(_ mediaID: String, with media: EngineRawMedia, in editor: RichTextEditorView, ctx: MediaControlsContext,
-                                     tileIndex: Int, isGroup: Bool, cache: MediaFileCache) {
-        guard editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID else { return }
-        let newID = cache.store(media)
+    private static func replaceMedia(of tile: EditedMediaTile, with media: EngineRawMedia) {
+        guard let editor = tile.current else { return }
+        let newID = tile.cache.store(media)
         editor.makeEditorFirstResponder()
-        if isGroup { editor.canvas.replaceGroupMedia(groupID: ctx.blockID, index: tileIndex, newMediaID: newID) }
-        else { editor.canvas.replaceMedia(blockID: ctx.blockID, newMediaID: newID) }
+        if let index = tile.index { editor.canvas.replaceGroupMedia(groupID: tile.blockID, index: index, newMediaID: newID) }
+        else { editor.canvas.replaceMedia(blockID: tile.blockID, newMediaID: newID) }
     }
 
-    private static func presentMediaEditor(_ editor: RichTextEditorView, ctx: MediaControlsContext,
-                                           tileIndex: Int, isGroup: Bool, mediaID: String,
-                                           accountContext context: any AccountContextProtocol,
-                                           cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
-        withChatPresentation(context, context.peerId, inherited: analyticsContext) { origin in
-            guard editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID,
-                  case let .image(image)? = cache.media[mediaID],
+    private static func presentMediaEditor(_ tile: EditedMediaTile) {
+        let context = tile.context
+        withChatPresentation(context, context.peerId, inherited: tile.analyticsContext) { origin in
+            guard tile.current != nil, case let .image(image)? = tile.cache.media[tile.mediaID],
                   let resource = image.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource else { return }
             let operation = DisposableSet()
-            disposable.set(operation)
+            tile.disposable.set(operation)
             operation.add(origin.preservingPresentation(context.engine.resources.fetch(reference: .standalone(resource: resource), userLocation: .other, userContentType: .image)).start())
             let editedMedia = context.engine.resources.data(resource: EngineMediaResource(resource))
                 |> filter { $0.isComplete }
                 |> take(1)
                 |> deliverOnMainQueue
-                |> mapToSignal { [weak editor] data -> Signal<EngineRawMedia, NoError> in
+                |> mapToSignal { data -> Signal<EngineRawMedia, NoError> in
                     withChatPresentation(context, context.peerId, inherited: origin) { current in
-                        guard let editor,
-                              editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID,
+                        guard tile.current != nil,
                               let path = EngineMediaBoxContent.temporaryCopy(path: data.storagePath, fileName: "image.\(kMediaImageExt)") else { return .complete() }
                         let url = URL(fileURLWithPath: path)
                         let editResult = ChatNavigationHooks.editImageObserved(context, url, nil, analyticsContext: current)
                         return current.preservingPresentation(editResult |> take(1) |> deliverOnMainQueue
-                            |> mapToSignal { [weak editor] new, _ -> Signal<EngineRawMedia, NoError> in
+                            |> mapToSignal { new, _ -> Signal<EngineRawMedia, NoError> in
                                 withChatPresentation(context, context.peerId, inherited: origin) { current in
-                                    guard let editor, new != url,
-                                          editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID else { return .complete() }
+                                    guard new != url, tile.current != nil else { return .complete() }
                                     return current.preservingPresentation(generateMedia(path: new.path, context: context) |> map { $0.0 } |> deliverOnMainQueue)
                                 }
                             })
                     }
                 }
-            operation.add(origin.preservingPresentation(editedMedia).start(next: { [weak editor] media in
-                guard let editor else { return }
-                replaceMedia(mediaID, with: media, in: editor, ctx: ctx, tileIndex: tileIndex, isGroup: isGroup, cache: cache)
-            }))
+            operation.add(origin.preservingPresentation(editedMedia).start(next: { replaceMedia(of: tile, with: $0) }))
         }
     }
 }

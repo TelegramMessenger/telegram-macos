@@ -211,7 +211,6 @@ public final class ChatInteraction {
     }
     private var mediaEditJourney: AnalyticsMediaEditJourney?
     private var mediaReplacementId: UUID?
-    private var mediaEditSessionId = UUID()
     private var mediaEditSubmissionId: UUID?
     private var deferredSendRevision = UUID()
     private var replyRevision = UUID()
@@ -450,6 +449,10 @@ public final class ChatInteraction {
     private var missedDraft: StoredDraft?, isRestored = false
     private let composerUpdates = MetaDisposable()
     private var savesComposer = true
+    private final class EditOwner {}
+    private var editOwner: EditOwner? = EditOwner()
+
+    public func leaveUnfinishedEdit() { editOwner = nil }
 
     public init(chatLocation: ChatLocation, context: any AccountContextProtocol, mode: ChatMode = .history, isLogInteraction: Bool = false, disableSelectAbility: Bool = false, isGlobalSearchMessage: Bool = false, isPeerSavedMessages: Bool = false) {
         self.context = context
@@ -507,10 +510,20 @@ public final class ChatInteraction {
     public var presentation:ChatPresentationInterfaceState {
         return _presentation.with { $0 }
     }
+
+    public var fieldDraft: ChatEditState? {
+        let state = presentation
+        guard let edit = state.interfaceState.editState else { return nil }
+        if state.urlPreview == nil && edit.preview == nil { return edit }
+        return edit.withPreview(previewForEdit(state, context: context).page, keepingHiddenLink: true)
+    }
     
     public func update(animated:Bool = true, _ f:(ChatPresentationInterfaceState)->ChatPresentationInterfaceState)->Void {
         let oldValue = self.presentation
         var newValue = f(oldValue)
+        let changesChat = oldValue.chatLocation != newValue.chatLocation || oldValue.chatMode != newValue.chatMode
+        let changesMediaTarget = changesChat || oldValue.editSessionId != newValue.editSessionId
+        if changesMediaTarget { newValue = newValue.startingLinkPreview(account: context.peerId) }
         if newValue.sendPaidMessageStars != oldValue.sendPaidMessageStars || newValue.peer?.id != oldValue.peer?.id {
             let alwaysPaidMessage = newValue.sendPaidMessageStars.flatMap { FastSettings.needConfirmPaid(newValue.peer?.id ?? peerId, price: Int($0.value)) } ?? false
             newValue = newValue.withUpdatedAlwaysPaidMessage(alwaysPaidMessage)
@@ -532,24 +545,26 @@ public final class ChatInteraction {
             composer.composerInput = newValue.interfaceState.inputState
         }
         revokePrivateComposerAnalytics()
-        let changesChat = oldValue.chatLocation != presentation.chatLocation || oldValue.chatMode != presentation.chatMode
-        let changesMediaTarget = changesChat || oldValue.interfaceState.editState?.message.id != presentation.interfaceState.editState?.message.id
         if changesMediaTarget || oldValue.interfaceState.replyMessageId != newValue.interfaceState.replyMessageId { replyRevision = UUID() }
-        if !chatHasSameDeferredSendState(oldValue, presentation) {
+        if changesMediaTarget || !chatHasSameDeferredSendState(oldValue, presentation) {
             invalidateDeferredSendActions(includingDocumentPastes: changesMediaTarget)
         }
-        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.engine) }
+        let value = presentation
+        let editing = value.interfaceState.editState
+        if changesChat, editOwner != nil { editOwner = EditOwner() }
+        let changesDraft = changesChat ? editing != nil : oldValue.interfaceState.editState != editing || (editing != nil && !oldValue.hasSamePreview(as: value))
+        if savesComposer, storesDraft, let editOwner, changesDraft {
+            ChatUnfinishedEdits.keep(fieldDraft, in: editPlace, of: context.engine, owner: editOwner)
+        }
         if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds {
             forwardSelection.reset()
         }
         if changesMediaTarget {
-            mediaEditSessionId = UUID()
             mediaEditSubmissionId = nil
             mediaReplacementId = nil
             mediaEditJourney?.endEditing()
             mediaEditJourney = nil
         }
-        let value = presentation
         if oldValue != value {
             let animated = animated && canAnimateUpdates()
             publisher.publish(.init(value: value, animated: animated))
@@ -1205,13 +1220,13 @@ public final class ChatInteraction {
             update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedLoadingState(.none) } } }
             return
         }
-        let sessionId = mediaEditSessionId
+        let sessionId = presentation.editSessionId
         let discard = { [weak self] in
-            guard let self, self.mediaEditSessionId == sessionId else { return }
+            guard let self, self.presentation.editSessionId == sessionId else { return }
             if !force, userInitiated { self.mediaEditJourney?.cancel() }
-            self.update { $0.withoutEditMessage().updatedUrlPreview(nil) }
+            self.update { $0.withoutEditMessage() }
         }
-        guard !force, editState.editMedia != .keep || (!editState.inputState.inputText.isEmpty && editState.hasUnsavedChanges) else { return discard() }
+        guard !force, editState.editMedia != .keep || (!editState.inputState.inputText.isEmpty && fieldDraft?.hasUnsavedChanges == true) else { return discard() }
         let spec = ChatPresentationDocument.actions.record("editCancel")
         LoomAppUI.ask(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, cancel: spec?["cancel"]?.asString, for: context.window) { answer in
             guard answer.ok else { return }
@@ -1531,7 +1546,7 @@ public final class ChatInteraction {
     public var losesInput: Bool {
         guard let contents = mode.customChatContents, !(contents is ChatCustomComposer) else { return false }
         let state = presentation.interfaceState
-        return !state.inputState.inputText.isEmpty || state.editState.map { $0.loadingState == .none && $0.hasUnsavedChanges } == true
+        return !state.inputState.inputText.isEmpty || fieldDraft.map { $0.loadingState == .none && $0.hasUnsavedChanges } == true
     }
 
     public func setSending(_ isSending: Bool) { drafts.isSending = isSending }

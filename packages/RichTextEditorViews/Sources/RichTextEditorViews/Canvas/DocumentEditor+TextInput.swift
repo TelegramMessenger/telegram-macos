@@ -28,27 +28,17 @@ extension DocumentEditor {
         }
         let storage = region.layout.attributedString
         if storage.length == 0 {
-            let owner: BlockBox?
-            let textMapper: AttributedStringMapper
-            let style: ParagraphStyleName
-            switch region.ref {
-            case .caption:
-                owner = nil
-                textMapper = mapper
-                style = .caption
-            case .pullQuote:
+            if case .pullQuote = region.ref {
                 let quoteMapper = (activeStack(at: region.globalStart)?.box as? PullQuoteBox)?.mapper ?? mapper
                 return applyPendingFormat(to: PullQuoteBox.pullQuoteTypingAttributes(quoteMapper))
-            case .quoteAuthor(let id):
-                if let quote = boxes.first(where: { ($0 as? PullQuoteBox)?.id == id }) as? PullQuoteBox {
-                    return applyPendingFormat(to: quote.authorTypingAttributes())
-                }
-                fallthrough
-            default:
-                owner = activeStack(at: region.globalStart)?.box as? BlockBox
-                textMapper = owner?.mapper ?? mapper
-                style = owner?.style ?? .body
             }
+            if case .quoteAuthor(let id) = region.ref, let quote = boxes.first(where: { ($0 as? PullQuoteBox)?.id == id }) as? PullQuoteBox {
+                return applyPendingFormat(to: quote.authorTypingAttributes())
+            }
+            let caption = if case .caption = region.ref { true } else { false }
+            let owner = caption ? nil : activeStack(at: region.globalStart)?.box as? BlockBox
+            let textMapper = owner?.mapper ?? mapper
+            let style: ParagraphStyleName = caption ? .caption : owner?.style ?? .body
             var attrs = textMapper.attributes(for: CharacterAttributes(), style: style)
             attrs[.paragraphStyle] = textMapper.styleSheet.paragraphStyle(
                 for: style, attributes: owner?.displayParagraphAttributes ?? .default, list: owner?.listMembership).attribute
@@ -58,20 +48,14 @@ extension DocumentEditor {
         attrs.removeValue(forKey: .attachment)
         attrs.removeValue(forKey: .rtFormula)
         if attrs[.link] != nil {
-            let leftLink  = location >= 1 ? storage.attribute(.link, at: location - 1, effectiveRange: nil) : nil
-            let rightLink = location < storage.length ? storage.attribute(.link, at: location, effectiveRange: nil) : nil
-            if !linkValuesEqual(leftLink, rightLink) {
+            let left = location >= 1 ? linkString(storage.attribute(.link, at: location - 1, effectiveRange: nil)) : nil
+            let right = location < storage.length ? linkString(storage.attribute(.link, at: location, effectiveRange: nil)) : nil
+            if left == nil || left != right {
                 attrs.removeValue(forKey: .link)
                 attrs[.foregroundColor] = editorAppearance.unlinkedForeground(for: region.ref).ink
             }
         }
         return applyPendingFormat(to: attrs)
-    }
-
-    private func linkValuesEqual(_ a: Any?, _ b: Any?) -> Bool {
-        let sa = (a as? String) ?? (a as? URL)?.absoluteString
-        let sb = (b as? String) ?? (b as? URL)?.absoluteString
-        return sa != nil && sa == sb
     }
 
     func typingAttributesAtGlobal(_ pos: Int) -> [NSAttributedString.Key: Any] {
@@ -83,12 +67,7 @@ extension DocumentEditor {
 
     public var selectedGlobalRange: (Int, Int) {
         get { (anchor, head) }
-        set {
-            clearTableSelection()
-            pendingFormatToggles.removeAll()
-            anchor = clampGlobal(newValue.0); head = clampGlobal(newValue.1)
-            needsDisplay = true; notifySelectionChanged()
-        }
+        set { setSelection(from: clampGlobal(newValue.0), to: clampGlobal(newValue.1)) }
     }
 
     func firstRenderableGlobal() -> Int { snapToRenderable(0, forward: true) }
@@ -124,10 +103,7 @@ extension DocumentEditor {
         }
         return .zero
     }
-}
 
-@available(macOS 12, *)
-extension DocumentEditor {
     public func insert(_ text: String, replacing replacementRange: NSRange) {
         let range = textInputReplacementRange(replacementRange)
         guard !text.isEmpty || range.length > 0 else {
@@ -190,9 +166,7 @@ extension DocumentEditor {
     func cancelMarkedText() {
         guard let original = markedTextState?.original else { return }
         markedTextState = nil
-        setModelBlocks(original.blocks, width: effectiveWidth)
-        anchor = original.anchor
-        head = original.head
+        restore(original)
         discardMarkedText()
         postAccessibilityValueChanged()
         notifySelectionChanged()
@@ -203,9 +177,7 @@ extension DocumentEditor {
     public var selection: NSRange { NSRange(location: selFrom, length: selTo - selFrom) }
 
     private func textInputReplacementRange(_ range: NSRange) -> NSRange {
-        let range = range.location == NSNotFound ? markedTextState?.range ?? selection : range
-        let location = clampGlobal(range.location)
-        return NSRange(location: location, length: min(max(0, range.length), documentSize - location))
+        clampedTextInputRange(range.location == NSNotFound ? markedTextState?.range ?? selection : range)
     }
 
     public func substring(in proposedRange: NSRange) -> (text: NSAttributedString, range: NSRange)? {

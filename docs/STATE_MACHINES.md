@@ -1529,21 +1529,37 @@ snapshot that was sent (window of one runloop turn, not worth a fix on its own).
 
 #### CHAT-M3. Edit submission lifecycle
 
-Files: `CIS:182-260` (`EditStateLoading: none | loading | progress(Float)`), `CC:4857-4985`, `CI:159-243`, `CI:1169-1201`,
-`CC:12635-12640`.
+Files: `ChatInterfaceState.swift` (`EditStateLoading: none | loading | progress(Float)`), `ChatController+SendingActions.swift`
+(`editMessage`, `submitEdit`), `RichTextEditorSession.swift` (`deliver`), `RefusedEdits.swift`, `ChatInterfaceInteraction.swift`
+(`beginEditingMessage`, `cancelEditing`).
 
-States: NotEditing → Editing(none) → [scheduled edit] Editing(loading/progress) → NotEditing (completed) or Editing(none)
-(error/cancel).
+States: NotEditing → Editing(none) → NotEditing (submitted or cancelled) → Editing again (refused). [scheduled edit] Editing(none)
+→ Editing(loading/progress) → NotEditing (completed) or Editing(none) (error/cancel).
 
-Invariants: async completions apply only if `isCurrentMediaEditSubmission(id)` and the edited message id is unchanged
-(`CC:4950`, `4964`, `4973`); a change of edited message id bumps `editingSessionId` and disposes all media/edit
-disposables (`CC:12635-12640`, `CI:402-408`).
+Invariants: a change without a date goes through `submitEdit`, from the message field and from the article editor. Until the server
+has answered, the message shows the change and `RefusedEdits` keeps it on disk, with its article if it has one. Starting an edit,
+even on the same message, assigns a fresh UUID to `editSessionId`. Changing the edit session resets the link preview request,
+media replacement and deferred actions. A scheduled edit's callbacks apply only while `isCurrentMediaEditSubmission(id)`
+and the edited message id is unchanged.
 
-Transitions: send in Editing → immediate (`pendingUpdateMessageManager.add`, then `beginEditingMessage(nil)`)
-`CC:4914-4936`, or scheduled (`requestEditMessage` with progress) `CC:4936-4983`; Cancel in loading → disposes and goes
-back to Editing(none) (`CI:1180-1186`); Cancel in none → Normal (with confirm if text changed, `CI:1187-1196`).
+Transitions: send in Editing → `submitEdit` (`pendingUpdateMessageManager.add`) if anything differs from the message, then
+`beginEditingMessage(nil)`; refused → reopen the field or editor that sent the change. A plain paragraph from the article
+editor goes back to that editor so that retrying keeps literal Markdown. A field edit still goes through the field's Markdown
+parser if the stored message has since become an article. A paste that needs to load a message checks the chat and the
+original field edit before opening the editor. A preview is reused only while its link still matches and the chat allows previews.
 
-Gap: nothing observes the edited message itself; if it is deleted the machine stays in Editing (CHAT-B7).
+Recovery offers a submitted change before any unfinished drafts for the same message. If two windows share the same text,
+moving the caret does not create a second draft. A change in either window splits the drafts. The last owner discarding a
+draft removes its saved copy. Continuing a refused article and closing it without submitting also creates a separate draft,
+so a later submission in another window cannot overwrite it.
+
+Scheduled field edit → `requestEditMessage` with progress; Cancel in loading → disposes and goes back to Editing(none); Cancel in none →
+Normal (ask before discarding a media replacement or a nonempty draft with changes, including a different link preview).
+An article that the engine leaves out because the message has a link preview
+counts as refused. A refused change is compared with the message as it is stored, and an article editor that closes without an
+answer puts it back. A refused article whose message is gone is dropped; an article editor that was opened for an ordinary edit
+stays open when its message is deleted. A scheduled message goes from the article editor to the server directly, with its time and
+repeat period.
 
 #### CHAT-M4. Slow-mode lock
 
