@@ -39,11 +39,9 @@ enum PickerEmojiData {
         }).dispose
     }
 
-    static func orderedMedia(_ postbox: Postbox, listId: Int32) -> Signal<[RecentMediaItem], NoError> {
-        let key: PostboxViewKey = .orderedItemList(id: listId)
-        return postbox.combinedView(keys: [key]) |> map { view in
-            ((view.views[key] as? OrderedItemListView)?.items ?? []).compactMap { $0.contents.get(RecentMediaItem.self) }
-        }
+    static func orderedMedia(_ engine: TelegramEngine, listId: Int32) -> Signal<[RecentMediaItem], NoError> {
+        engine.data.subscribe(TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: listId))
+        |> map { $0.compactMap { $0.contents.get(RecentMediaItem.self) } }
     }
 
     static func setFocusIntentStatus(_ fileId: Int64, postbox: Postbox) {

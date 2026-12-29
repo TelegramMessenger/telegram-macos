@@ -28,7 +28,7 @@
  "packages/DataUsageUI": 5,
  "packages/DataUsageUI:tests": 2,
  "packages/EmojiCatalog:tests": 1,
- "packages/EntertainmentUI": 6,
+ "packages/EntertainmentUI": 3,
  "packages/FeatureScreensUI": 14,
  "packages/FeatureScreensUI:tests": 6,
  "packages/GalleryUI": 20,
