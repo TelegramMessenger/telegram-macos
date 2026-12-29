@@ -22,14 +22,8 @@ package func requestedPaymentMethod(provider: String, params: String) -> (String
         }
         
         var additionalFields: PaymentsPaymentMethodAdditionalFields = []
-        if let needCardholderName = nativeParams["need_cardholder_name"] as? NSNumber, needCardholderName.boolValue {
-            additionalFields.insert(.cardholderName)
-        }
-        if let needCountry = nativeParams["need_country"] as? NSNumber, needCountry.boolValue {
-            additionalFields.insert(.country)
-        }
-        if let needZip = nativeParams["need_zip"] as? NSNumber, needZip.boolValue {
-            additionalFields.insert(.zipCode)
+        for (key, field) in [("need_cardholder_name", PaymentsPaymentMethodAdditionalFields.cardholderName), ("need_country", .country), ("need_zip", .zipCode)] where (nativeParams[key] as? NSNumber)?.boolValue == true {
+            additionalFields.insert(field)
         }
         
         return (publishableKey, additionalFields, .stripe)
@@ -39,10 +33,8 @@ package func requestedPaymentMethod(provider: String, params: String) -> (String
         }
         
         var customTokenizeUrl: String?
-        if let url = URL(string: publishableKey), let host = url.host {
-            if url.scheme == "https" && (host == "smart-glocal.com" || host.hasSuffix(".smart-glocal.com")) {
-                customTokenizeUrl = publishableKey
-            }
+        if let url = URL(string: publishableKey), url.scheme?.lowercased() == "https", let host = url.host?.lowercased(), host == "smart-glocal.com" || host.hasSuffix(".smart-glocal.com") {
+            customTokenizeUrl = publishableKey
         }
         return (publishableKey, [], .smartglocal(customTokenizeUrl))
     }
