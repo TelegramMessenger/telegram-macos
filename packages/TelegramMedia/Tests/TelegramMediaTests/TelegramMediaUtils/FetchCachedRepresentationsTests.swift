@@ -1,6 +1,5 @@
 import LoomCore
 import LottiePlayer
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaImages
@@ -18,8 +17,8 @@ final class FetchCachedRepresentationsTests: XCTestCase {
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("scaled-\(UUID().uuidString)")
         try Data([0xff, 0xd8, 0xff]).write(to: url); defer { try? FileManager.default.removeItem(at: url) }
-        XCTAssertNil(scaledImageRepresentationSourceData(MediaResourceData(path: url.path, offset: 0, size: 3, complete: false)))
-        XCTAssertEqual(scaledImageRepresentationSourceData(MediaResourceData(path: url.path, offset: 0, size: 3, complete: true)), Data([0xff, 0xd8, 0xff]))
+        XCTAssertNil(scaledImageRepresentationSourceData(EngineMediaResource.ResourceData(path: url.path, availableSize: 3, isComplete: false)))
+        XCTAssertEqual(scaledImageRepresentationSourceData(EngineMediaResource.ResourceData(path: url.path, availableSize: 3, isComplete: true)), Data([0xff, 0xd8, 0xff]))
 
         var factoryCalls = 0
         let renderer: (Data, Int) -> (any LottieRendererBridge)? = { _, _ in factoryCalls += 1; return nil }
