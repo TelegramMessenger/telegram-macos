@@ -152,9 +152,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
         return start(requestRead, emit)
     }
-    private let savedOrder = MetaDisposable()
     private let statisticsAds = DisposableDict<PeerId>()
-    deinit { savedOrder.dispose(); statisticsAds.dispose() }
+    deinit { statisticsAds.dispose() }
 
     public func setStatisticsAdsRestricted(_ restricted: Bool, for id: PeerId, refused: @escaping () -> Void) {
         statisticsAds.set((engine.peers.updateChannelRestrictAdMessages(peerId: id, restricted: restricted) |> deliverOnMainQueue).start(error: { _ in refused() }), forKey: id)
@@ -1174,18 +1173,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }.startStandalone()
         case let .dismissUpdates(folderId):
             if let id = folderId.flatMap(Int32.init(exactly:)) { _ = engine.peers.hideChatFolderUpdates(folderId: id).startStandalone() }
-        case .reorderSaved(let values):
-            guard hooks.context?.isFrozen == false else { return }
-            let order = values.compactMap { Int64($0.text) }, ids = Set(order)
-            guard ids.count == values.count else { return }
-            let accountId = engine.account.peerId, signal = engine.peers.getForumChannelPinnedTopics(id: accountId) |> castError(SetForumChannelTopicPinnedError.self)
-                |> mapToSignal { [engine] current -> Signal<Never, SetForumChannelTopicPinnedError> in
-                    guard ids.isSubset(of: Set(current)) else { return .complete() }
-                    var available = order.makeIterator()
-                    let merged = current.map { ids.contains($0) ? available.next() ?? $0 : $0 }
-                    return engine.peers.setForumChannelPinnedTopics(id: accountId, threadIds: merged)
-                }
-            savedOrder.set(signal.start())
         case .cancelStarsSubscription(let inputId, let inputCancelled): hooks.context?.starsSubscriptionsContext.updateSubscription(id: inputId, cancel: inputCancelled)
         case .dismissNotice(let inputNotice):
             let suggestions: [String: ServerProvidedSuggestion] = ["premiumGrace": .gracePremium, "setupBirthday": .setupBirthday, "todayBirthdays": .todayBirthdays]
@@ -1323,12 +1310,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return (engine.peers.updateAddressName(domain: .peer(id), name: nil) |> map { _ in true } |> then(.single(true)) |> take(1)) |> `catch` { _ in .single(false) }
             }
             complete(call, request, value: Value.bool)
-        case .toggleSavedPin(let inputId):
-            guard hooks.context?.isFrozen == false, let id = peerId(inputId) else { return call.fail("failed") }
-            complete(call, engine.peers.toggleForumChannelTopicPinned(id: engine.account.peerId, threadId: id.toInt64()), error: { error in
-                if case let .limitReached(limit) = error { return String(limit) }
-                return "failed"
-            })
         case .fulfilStarsSubscription(let id): complete(call, engine.payments.fulfillStarsSubscription(peerId: engine.account.peerId, subscriptionId: id))
         case .giftLock, .nextUpgrade, .unlist, .upgradeGift, .wear, .purchaseStars, .sendGift, .premiumWithStars, .previewUpgrade, .buyPremium: call.fail("cancelled")
         case .prepareGift: call.reply(.bool(false))
