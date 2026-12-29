@@ -309,3 +309,8 @@ test "large numbers of votes are grouped" {
     handle("change", args: ["data"])
     expect(state("subtitle") == "12,345 answers")
 }
+
+test "Right to left, the dash stands between the answer and its share of the votes" {
+    expect(shareText(75, false) == " — 75%")
+    expect(shareText(75, true) == "75% —")
+}
