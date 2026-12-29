@@ -1,10 +1,9 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 public extension TelegramEngine {
     /// The engine shows the new wallpaper before the server answers. A refusal puts the old one back.
-    func changeChatWallpaper(peerId: PeerId, wallpaper: TelegramWallpaper?, forBoth: Bool) -> Signal<Never, SetChatWallpaperError> {
+    func changeChatWallpaper(peerId: EnginePeer.Id, wallpaper: TelegramWallpaper?, forBoth: Bool) -> Signal<Never, SetChatWallpaperError> {
         data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId)) |> take(1) |> castError(SetChatWallpaperError.self) |> mapToSignal { [self] data in
             let old = (data as? CachedUserData)?.wallpaper ?? (data as? CachedChannelData)?.wallpaper
             return themes.setChatWallpaper(peerId: peerId, wallpaper: wallpaper, forBoth: forBoth) |> `catch` { error in
