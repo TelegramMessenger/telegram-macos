@@ -1,7 +1,6 @@
 import ChatCore
 import TelegramUtils
 import Foundation; import FoundationUtils
-import Postbox
 import TelegramCore
 import TelegramContext
 import LoomCore
@@ -14,13 +13,13 @@ extension ChatCompactChrome {
         let date: Int32
     }
 
-    static func edit(_ messages: [Message], interaction: ChatInteraction, look: ChatHistoryStatus.Look) -> Edit? {
+    static func edit(_ messages: [EngineRawMessage], interaction: ChatInteraction, look: ChatHistoryStatus.Look) -> Edit? {
         guard let message = messages.first, let attribute = messages.compactMap(\.editedAttribute).min(by: { $0.date < $1.date }) else { return nil }
         let title = ChatMessageFullDate.document.value("edit", [editFacts(attribute, message: message, interaction: interaction)], slot: "text")?.asString
         return Edit(label: title.flatMap { line(ChatTextSpans($0, color: look.ink, font: look.font), interactions: TextViewInteractions()) }, date: attribute.date)
     }
 
-    private static func editFacts(_ attribute: EditedMessageAttribute, message: Message, interaction: ChatInteraction) -> Value {
+    private static func editFacts(_ attribute: EditedMessageAttribute, message: EngineRawMessage, interaction: ChatInteraction) -> Value {
         let context = interaction.interactionContext
         let date = ChatCompactEditClock.date(editedAt: attribute.date, timeDifference: context.timeDifference)
         let primary = context.appConfiguration.getBoolValue("message_primary_edited_date", orElse: false)
@@ -30,7 +29,7 @@ extension ChatCompactChrome {
                 "lastSeen": primary ? .string(DateUtils.string(forLastSeen: ChatCompactEditClock.second(editedAt: attribute.date, timeDifference: context.timeDifference))) : .null]
     }
 
-    static func stampTime(_ message: Message, group: [Message] = [], interaction: ChatInteraction, date: Date, text: Bool = false, sticker: Bool = false) -> String {
+    static func stampTime(_ message: EngineRawMessage, group: [EngineRawMessage] = [], interaction: ChatInteraction, date: Date, text: Bool = false, sticker: Bool = false) -> String {
         let edit = group.compactMap(\.editedAttribute).min(by: { $0.date < $1.date }) ?? message.editedAttribute
         let bot = message.inlineBotAttribute.flatMap { attribute in attribute.peerId.flatMap { message.peers[$0].map { attribute.title ?? $0.displayTitle } } }
         let clock = DateSelectorUtil.chatDateFormatter.string(from: date)

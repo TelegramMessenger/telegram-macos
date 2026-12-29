@@ -64,6 +64,8 @@ on reconcile(current, mine, opened, appends) {
 func appending() = data.mode == "append"
 func taskLimit() = max(0, data.taskLimit)
 func canAddTask() = count(tasks) < taskLimit()
+func taskLimitMessage() = l10n("GlobalSearch.Empty.Title.LimitReached")
+func taskLimitFooter() = canAddTask() ? nil : taskLimitMessage() + " · " + str(count(tasks)) + " / " + str(taskLimit())
 func taskRowId(index) = "task." + str(index + 1)
 func taskName(task, number) = trim(task.text) != "" ? task.text : l10n("NewTodo.Input.Task.Placeholder") + " " + str(number)
 func emptyTask(id) = ["id": id, "text": "", "entities": [], "enabled": true, "taskId": nil]
@@ -159,6 +161,8 @@ on addTask() {
         button.enabled = canSave()
         ui.reveal(id, false)
         ui.focus(id)
+    } else if data.ready {
+        ui.toast(taskLimitMessage())
     }
 }
 
@@ -222,11 +226,7 @@ on fieldKey(name, id, send) {
     } else if name == "return" && !send && id == "title" && count(tasks) == 0 {
         emit("addTask")
     } else if name == "return" && !send && idx >= 0 {
-        if idx == count(tasks) - 1 {
-            emit("addTask")
-        } else {
-            ui.focus(tasks[idx + 1].id)
-        }
+        emit("submit", id)
     } else {
         ui.pass()
     }
@@ -234,16 +234,19 @@ on fieldKey(name, id, send) {
 
 on paste(id, text) {
     let idx = findIndex(tasks, task => task.id == id)
-    var lines = []
-    if idx >= 0 && idx == count(tasks) - 1 && tasks[idx].enabled && tasks[idx].text == "" {
-        lines = pasteTasks(text, taskLimit() - count(tasks) + 1, data.taskTextLimit)
+    let available = taskLimit() - count(tasks) + 1
+    var pasted = []
+    if available > 0 && idx >= 0 && idx == count(tasks) - 1 && tasks[idx].enabled && tasks[idx].text == "" {
+        pasted = pasteTasks(text, available + 1, data.taskTextLimit)
     }
-    if count(lines) > 0 {
+    if count(pasted) > 0 {
+        let lines = slice(pasted, 0, available)
         tasks[idx].text = lines[0]
         tasks[idx].entities = []
         tasks = tasks + map(slice(lines, 1, count(lines)), (line, i) => ["id": "task." + str(nextTaskId + i), "text": line, "entities": [], "enabled": true, "taskId": nil])
         nextTaskId += count(lines) - 1
         button.enabled = canSave()
+        if count(pasted) > available { ui.toast(taskLimitMessage()) }
     } else {
         ui.pass()
     }
@@ -313,7 +316,7 @@ component TaskInput(task, number) {
 
 FormPage(ready: data.ready, sections: [
     ["id": "title"],
-    ["id": "tasks", "header": l10n("NewTodo.Section.Checklist")],
+    ["id": "tasks", "header": l10n("NewTodo.Section.Checklist"), "footer": taskLimitFooter(), "footerId": "taskLimit", "bold": false],
     ["hidden": appending(), "rows": [
         ["kind": "switch", "id": "othersCanComplete", "title": l10n("NewTodo.Toggle.OthersCanComplete"), "on": othersCanComplete],
         ["kind": "switch", "id": "othersCanAdd", "title": l10n("NewTodo.Toggle.OthersCanAppend"), "on": othersCanAdd, "hidden": !othersCanComplete]]]

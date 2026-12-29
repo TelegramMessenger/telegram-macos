@@ -974,6 +974,15 @@ final class Host {
             with self.subTest(page=name):
                 self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
 
+    def test_invite_qr_gets_the_link_and_channel_flag_from_its_caller(self):
+        source = 'state isChannel = false\nstate link = ""'
+        qr = pages.request({"id": "invite.qr"}, source)["state"]
+        self.assertEqual(qr.get("link"), "https://t.me/+Chan")
+        self.assertIs(qr.get("isChannel"), True)
+        preview = pages.request({"id": "invite.joinPreview"}, source)["state"]
+        self.assertNotIn("link", preview)
+        self.assertNotIn("isChannel", preview)
+
     def test_failed_invitation_has_a_channel_and_a_recipient(self):
         header = {"id": "invite.privacyLimited", "requires": ["account", "peerId"]}
         state = pages.request(header, 'state peerId = ""\nstate ids = []')["state"]
@@ -1090,6 +1099,18 @@ class RegistrySelectionTests(unittest.TestCase):
                     status = stopped.code
             text = report.read_text(encoding="utf-8") if report.exists() else requests.getvalue()
             return status, visited, text, errors.getvalue()
+
+    def test_stdout_matches_file_with_one_trailing_newline(self):
+        headers = [{"id": "settings.language"}]
+        for click in (False, True):
+            with self.subTest(click=click):
+                status, _, stdout, errors = self.survey(headers, None, click=click)
+                self.assertEqual((status, errors), (0, ""))
+                status, _, report, errors = self.survey(headers, None, click=click, output=True)
+                self.assertEqual((status, errors), (0, ""))
+                self.assertEqual(stdout, report)
+                self.assertTrue(stdout.endswith("\n"))
+                self.assertFalse(stdout.endswith("\n\n"))
 
     def test_conflicting_registries_do_not_block_other_selected_pages(self):
         fresh = [{"id": "settings.root", "requires": ["account"]}, {"id": "settings.language"}]
@@ -1212,7 +1233,7 @@ class PageSelectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary) / "nope" / "debug"
             self.assertEqual(self.refuse(folder / "Telegram"),
-                             f"There is no folder beside the program: {folder}. Pass --program with the path printed by build.py.")
+                             f"There is no folder beside the program: {folder.resolve()}. Pass --program with the path printed by build.py.")
             folder.mkdir(parents=True)
             self.assertEqual(self.refuse(folder / "Telegram"), "There are no pages beside the program")
 

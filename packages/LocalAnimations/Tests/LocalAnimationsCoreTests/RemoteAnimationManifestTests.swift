@@ -34,7 +34,7 @@ final class RemoteAnimationManifestTests: XCTestCase {
     }
 
     func testFormattingEscapesNames() throws {
-        let manifest = try self.manifest(["name": "a \"b\" \\ ж\n"])
+        let manifest = try self.manifest(["name": "a \"b\" \\ ж 😀\n"])
         XCTAssertEqual(try JSONDecoder().decode(RemoteAnimationManifest.self, from: manifest.formatted), manifest)
     }
 

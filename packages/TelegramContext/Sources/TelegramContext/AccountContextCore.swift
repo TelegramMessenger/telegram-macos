@@ -15,11 +15,6 @@ public struct AccountContextInitialData {
         self.isPremium = isPremium
         self.appConfiguration = appConfiguration
     }
-
-    public static func read(_ transaction: Transaction, peerId: PeerId) -> AccountContextInitialData {
-        let isPremium = (transaction.getPeer(peerId) as? TelegramUser)?.flags.contains(.isPremium) ?? false
-        return AccountContextInitialData(isPremium: isPremium, appConfiguration: LaunchAppConfiguration(entry: transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)))
-    }
 }
 
 private final class AccountMainQueueContexts {

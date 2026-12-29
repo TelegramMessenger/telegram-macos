@@ -56,7 +56,7 @@ public final class WebappBrowserController {
         if isHidden { session.account.stateContext().show(self) } else { browser.makeKeyAndOrderFront(nil) }
     }
 
-    public func closeTab() { session.requestCloseTab(nil, checkConfirm: false) }
+    public func closeTab() { session.requestCloseTab(nil, checkConfirm: true) }
     func removeTab(_ unique: BrowserTabData.Unique) { session.removeTab(unique) }
 
     public func show() {

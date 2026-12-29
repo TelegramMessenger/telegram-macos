@@ -1,7 +1,7 @@
 import Foundation
+import TelegramCore
 import PlatformServices
 import SwiftSignalKit
-import Postbox
 import Strings
 
 public func clearUserDefaultsObject(forKeyPrefix prefix: String) {
@@ -146,7 +146,7 @@ public class FastSettings {
     
     public static func checkSendingAbility(for event: PlatformInputEvent) -> Bool { event.isReturn(withCommand: sendingType == .cmdEnter) }
     
-    private static func chatKey(_ name: String, account: PeerId) -> String {
+    private static func chatKey(_ name: String, account: EnginePeer.Id) -> String {
         let defaults = UserDefaults.settings, key = "\(name)_\(account.toInt64())"
         if let old = defaults.object(forKey: name) {
             if defaults.object(forKey: key) == nil { defaults.set(old, forKey: key) }
@@ -155,16 +155,16 @@ public class FastSettings {
         return key
     }
 
-    public static func isChannelMessagesMuted(_ peerId: PeerId, account: PeerId) -> Bool { UserDefaults.settings.bool(forKey: chatKey("\(peerId)_m_muted", account: account)) }
+    public static func isChannelMessagesMuted(_ peerId: EnginePeer.Id, account: EnginePeer.Id) -> Bool { UserDefaults.settings.bool(forKey: chatKey("\(peerId)_m_muted", account: account)) }
     
-    public static func toggleChannelMessagesMuted(_ peerId: PeerId, account: PeerId) -> Void { UserDefaults.settings.set(!isChannelMessagesMuted(peerId, account: account), forKey: chatKey("\(peerId)_m_muted", account: account)) }
+    public static func toggleChannelMessagesMuted(_ peerId: EnginePeer.Id, account: EnginePeer.Id) -> Void { UserDefaults.settings.set(!isChannelMessagesMuted(peerId, account: account), forKey: chatKey("\(peerId)_m_muted", account: account)) }
     
-    public static func monoforumState(_ peerId: PeerId, account: PeerId) -> MonoforumUIState {
+    public static func monoforumState(_ peerId: EnginePeer.Id, account: EnginePeer.Id) -> MonoforumUIState {
         let int = UserDefaults.settings.integer(forKey: chatKey("\(peerId)_monoforum_state", account: account))
         return MonoforumUIState(rawValue: int) ?? .vertical
     }
     
-    public static func setMonoforumState(_ peerId: PeerId, account: PeerId, state: MonoforumUIState) -> Void { UserDefaults.settings.set(state.rawValue, forKey: chatKey("\(peerId)_monoforum_state", account: account)) }
+    public static func setMonoforumState(_ peerId: EnginePeer.Id, account: EnginePeer.Id, state: MonoforumUIState) -> Void { UserDefaults.settings.set(state.rawValue, forKey: chatKey("\(peerId)_monoforum_state", account: account)) }
 
     
     public static var photoDimension: CGFloat { sendLargePhotos ? 2560 : 1280 }
@@ -174,29 +174,29 @@ public class FastSettings {
     public static func sendLargePhotos(_ value: Bool) { UserDefaults.settings.set(value, forKey: kPhotoSize) }
 
     
-    public static func needConfirmPaid(_ peerId: PeerId, price: Int) -> Bool { UserDefaults.settings.bool(forKey: "\(peerId)_confirm_paid_\(price)_4") }
+    public static func needConfirmPaid(_ peerId: EnginePeer.Id, price: Int) -> Bool { UserDefaults.settings.bool(forKey: "\(peerId)_confirm_paid_\(price)_4") }
     
-    public static func toggleCofirmPaid(_ peerId: PeerId, price: Int) -> Void { UserDefaults.settings.set(!needConfirmPaid(peerId, price: price), forKey: "\(peerId)_confirm_paid_\(price)_4") }
+    public static func toggleCofirmPaid(_ peerId: EnginePeer.Id, price: Int) -> Void { UserDefaults.settings.set(!needConfirmPaid(peerId, price: price), forKey: "\(peerId)_confirm_paid_\(price)_4") }
     
-    public static func shouldConfirmWebApp(_ peerId: PeerId, accountId: PeerId) -> Bool {
+    public static func shouldConfirmWebApp(_ peerId: EnginePeer.Id, accountId: EnginePeer.Id) -> Bool {
         let value = UserDefaults.settings.object(forKey: "\(peerId)_\(kConfirmWebApp)_\(accountId.toInt64())")
         return value as? Bool ?? true
     }
     
-    public static func markWebAppAsConfirmed(_ peerId: PeerId, accountId: PeerId) -> Void { UserDefaults.settings.set(false, forKey: "\(peerId)_\(kConfirmWebApp)_\(accountId.toInt64())") }
+    public static func markWebAppAsConfirmed(_ peerId: EnginePeer.Id, accountId: EnginePeer.Id) -> Void { UserDefaults.settings.set(false, forKey: "\(peerId)_\(kConfirmWebApp)_\(accountId.toInt64())") }
     
-    public static func botAccessTo(_ captureType: Int, peerId: PeerId, accountId: PeerId) -> Bool {
+    public static func botAccessTo(_ captureType: Int, peerId: EnginePeer.Id, accountId: EnginePeer.Id) -> Bool {
         return UserDefaults.settings.object(forKey: "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())") as? Bool ?? false
     }
     
-    public static func allowBotAccessToBiometric(peerId: PeerId, accountId: PeerId) {
+    public static func allowBotAccessToBiometric(peerId: EnginePeer.Id, accountId: EnginePeer.Id) {
         FastSettings.setBotAccessToBiometricRequested(peerId: peerId, accountId: accountId)
         save(true, "_biometric_bot_\(peerId.toInt64())_\(accountId.toInt64())")
     }
-    public static func setBotAccessToBiometricRequested(peerId: PeerId, accountId: PeerId) { save(true, "_biometric_bot_\(peerId.toInt64())_requested_\(accountId.toInt64())") }
+    public static func setBotAccessToBiometricRequested(peerId: EnginePeer.Id, accountId: EnginePeer.Id) { save(true, "_biometric_bot_\(peerId.toInt64())_requested_\(accountId.toInt64())") }
     
     
-    public static func allowBotAccessTo(_ captureType: Int, peerId: PeerId, accountId: PeerId) { save(true, "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())") }
+    public static func allowBotAccessTo(_ captureType: Int, peerId: EnginePeer.Id, accountId: EnginePeer.Id) { save(true, "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())") }
 
     private static func save(_ value: Any?, _ key: String) {
         UserDefaults.settings.set(value, forKey: key)
@@ -397,7 +397,7 @@ public class FastSettings {
         set { save(newValue.rawValue, kArchiveIsHidden) }
     }
     
-    public static func removePromoTitle(for peerId: PeerId) { save(false, "promo_\(peerId)_1") }
+    public static func removePromoTitle(for peerId: EnginePeer.Id) { save(false, "promo_\(peerId)_1") }
     
     public static func isSecretChatWebPreviewAvailable(for accountId: Int64) -> Bool? {
         return UserDefaults.settings.object(forKey: "IsSecretChatWebPreviewAvailable_\(accountId)") as? Bool
@@ -450,7 +450,7 @@ public class FastSettings {
         return ids
     }
 
-    public static func dismissPendingRequests(_ peerIds: [PeerId], for peerId: PeerId, account: PeerId) {
+    public static func dismissPendingRequests(_ peerIds: [EnginePeer.Id], for peerId: EnginePeer.Id, account: EnginePeer.Id) {
         let defaults = UserDefaults.settings
         let key = chatKey("pendingRequests2_\(peerId)", account: account)
         let stored = dismissedRequestIds(defaults, key: key)
@@ -467,7 +467,7 @@ public class FastSettings {
         defaults.synchronize()
     }
 
-    public static func canBeShownPendingRequests(_ peerIds: [PeerId], for peerId: PeerId, account: PeerId) -> Bool {
+    public static func canBeShownPendingRequests(_ peerIds: [EnginePeer.Id], for peerId: EnginePeer.Id, account: EnginePeer.Id) -> Bool {
         guard !peerIds.isEmpty else { return false }
         let key = chatKey("pendingRequests2_\(peerId)", account: account)
         guard let stored = dismissedRequestIds(.standard, key: key), !stored.isEmpty else { return true }

@@ -3,7 +3,6 @@ import Foundation
 public enum ExportArchiveError: Error, Equatable {
     case cancelled
     case randomUnavailable(Int32)
-    case crypto(Int32)
     case io(operation: String, path: String, code: Int32)
     case sizeChanged(String)
     case invalidName(String)

@@ -263,7 +263,7 @@ on submitted(result, detail) {
         pending = ""
         button = ["title": buttonTitle(), "enabled": true]
         if result == "ok" {
-            ui.toast(l10n(creating() ? "Story.PrivacyModalController.UploadingStory" : (posting() ? "StoryPrivacy.Save.Repost" : "StoryPrivacy.Save.Privacy")))
+            ui.toast(l10n(posting() ? "Story.PrivacyModalController.UploadingStory" : "StoryPrivacy.Save.Privacy"))
             ui.done(creating())
         } else if result == "same" {
             ui.done(false)
