@@ -3,7 +3,6 @@ import ChatListUI
 import ChatUI
 import HiddenChats
 import InputDataUI
-import LoomCore
 import StarsUI
 import SwiftSignalKit
 import TelegramContext

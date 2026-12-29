@@ -8,7 +8,6 @@ import Foundation
 import InputDataUI
 import LockdownDialogs
 import LockdownMode
-import LoomUI
 import PeerInfoUI
 import PlatformServices
 import SwiftSignalKit

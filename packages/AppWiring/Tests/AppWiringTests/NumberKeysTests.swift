@@ -1,6 +1,5 @@
 @testable import AppWiring
 import InputDataUI
-import LoomUI
 import PlatformServices
 import Strings
 import XCTest

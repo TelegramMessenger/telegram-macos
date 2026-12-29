@@ -2,7 +2,6 @@ import ChatModeTypes
 import Foundation
 import InputDataUI
 import Localization
-import LoomCore
 import LoomUI
 import LoomUpdates
 import SwiftSignalKit
