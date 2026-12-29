@@ -9,3 +9,11 @@ test "a value over the limit is not submitted" {
     handle("primary")
     expectCall("ui.done", count: 0)
 }
+
+test "a typed value counts as unsaved, spaces do not" {
+    expectCall("ui.unsaved", args: [false], count: 1)
+    type("value", " ")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    type("value", "Lisbon")
+    expectCall("ui.unsaved", args: [true], count: 1)
+}
