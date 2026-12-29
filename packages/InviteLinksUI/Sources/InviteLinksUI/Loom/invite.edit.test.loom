@@ -110,6 +110,7 @@ test "an existing link starts from its record and saves only what changed" {
     set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": 1765886400, "limit": 10, "joined": 4, "price": nil])
     handle("prepare")
     expect(isEditing)
+    expect(expires == 86399)
     expect(expiresAt() == 1765886400)
     expect(uses == 6)
     expect(name == "VIP")
@@ -231,6 +232,7 @@ test "the expiry counts from the press and not from the last tick of the clock" 
     expectCall("peers.createInviteLink", args: ["100", ["title": nil, "expireDate": 1765803600, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
     set(clock: 1765799950)
     handle("datePicked", args: [1765807200])
+    expect(tempDate == 7200)
     expect(expiresAt() == 1765807200)
 }
 
@@ -250,8 +252,10 @@ test "the saved expiry stays fixed and reselecting it is not an edit" {
     set(clock: 1765800300.4)
     expect(expiresAt() == 1765886400)
     handle("datePicked", args: [1765886400])
+    expect(!hasDraft())
     expect(edits(false, never()).expireDate == nil)
     handle("datePicked", args: [1765886700])
+    expect(hasDraft())
     expect(edits(false, never()).expireDate == 1765886700)
 }
 
@@ -333,4 +337,14 @@ test "an approved link keeps its exact expiry editable and omits its usage limit
     handle("datePicked", args: [1766406600])
     handle("primary")
     expectCall("peers.createInviteLink", args: [peerId, ["title": nil, "expireDate": 1766406600, "usageLimit": nil, "requestNeeded": true, "stars": nil]], count: 1)
+}
+
+test "a date exactly one week ahead does not pin the relative week" {
+    handle("datePicked", args: [1766404800])
+    expect(periodSteps() == [3600, 86400, week(), "custom", never()])
+    set(clock: 1765800300)
+    handle("select", args: ["period", 2])
+    expect(creation(false, never()).expireDate == 1766405100)
+    handle("select", args: ["period", 3])
+    expect(creation(false, never()).expireDate == 1766404800)
 }

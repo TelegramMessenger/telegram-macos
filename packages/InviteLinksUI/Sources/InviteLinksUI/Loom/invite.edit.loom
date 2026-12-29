@@ -52,14 +52,15 @@ state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
 state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
 
-func choices() = [name, approval, expires, expires == "custom" ? fixedExpiry : nil, uses, feeOn ? fee : nil]
+func isFixedExpiry() = pickedDate ? expires == "custom" : expires == tempDate
+func choices() = [name, approval, isFixedExpiry() ? "custom" : expires, isFixedExpiry() ? fixedExpiry : nil, uses, feeOn ? fee : nil]
 func hasDraft() = !saved && opened != nil && choices() != opened
 func never() = 2147483647
 func week() = 604800
 func maxFee() = maxFeeConfig ?? 2500
 func isPublic() = chat != nil && chat.username != ""
 func approved() = approval && !feeOn && !isPublic()
-func expiresAt() = expires == never() ? nil : expires == "custom" || expires == tempDate ? fixedExpiry : floor(clock) + expires
+func expiresAt() = expires == never() ? nil : isFixedExpiry() ? fixedExpiry : floor(clock) + expires
 func editedRequest(appr, cnt) = appr == initial.approval ? nil : isPublic() && cnt == initial.count ? nil : appr
 func editedUsage(appr, cnt) = appr ? (editedRequest(appr, cnt) == true ? 0 : nil) : cnt == initial.count ? nil : cnt == never() ? 0 : cnt + (invite.joined ?? 0)
 func edits(appr, cnt) = [
