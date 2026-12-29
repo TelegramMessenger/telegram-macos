@@ -1083,6 +1083,7 @@ dependencies = [
  "telegram-host-names",
  "telegram-html-preview",
  "telegram-image-blur",
+ "telegram-image-wire",
  "telegram-images",
  "telegram-installed-fonts",
  "telegram-jpeg-writer",

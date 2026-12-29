@@ -1,5 +1,4 @@
 import Foundation
-import ImageDecodeValidation
 import TelegramRust
 
 struct HEIFColor {

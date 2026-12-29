@@ -1,4 +1,7 @@
+"""Compare with the last Swift-only image wire sources. Requires 4fc8c6722f in local Git history."""
+
 import argparse
+import os
 import random
 import struct
 import subprocess
@@ -7,6 +10,7 @@ from pathlib import Path
 crate = Path(__file__).resolve().parent
 packages = crate.parents[1] / "packages"
 xpc = packages / "ImageDecodeXPC/Sources"
+swift_reference = "4fc8c6722f9ca01ddfe4e10537f59d43792bda5b:packages/ImageDecodeXPC/Sources/ImageDecodeTransport/"
 
 stubs = r"""
 import Foundation
@@ -109,9 +113,12 @@ def program():
         lines = (xpc / path).read_text(encoding="utf-8").split("\n")
         return "\n".join(line for line in lines if not line.startswith(("import ", "@_exported", "#if canImport(IsolatedBulk)", "#endif")))
 
+    def reference(name):
+        return subprocess.check_output(["git", "show", swift_reference + name], cwd=crate).decode("utf-8")
+
     request = (xpc / "ImageDecodeTransport/ImageDecodeRequest.swift").read_text(encoding="utf-8")
     request = request[request.index("public struct ImageDecodeRequest"):]
-    reply = (xpc / "ImageDecodeTransport/ImageDecodeReply.swift").read_text(encoding="utf-8")
+    reply = reference("ImageDecodeReply.swift")
     reply = reply[reply.index("public struct ImageDecodeReply"):]
     options = (xpc / "ImageDecodeTransport/ImageDecodeOptions.swift").read_text(encoding="utf-8")
     options = options[options.index("public struct ImageDecodeSVGSlot"):options.index("public struct ImageDecodeResult")]
@@ -227,14 +234,15 @@ def main():
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     (out / "main.swift").write_text(program(), encoding="utf-8")
-    swift = out / "reference"
+    exe = ".exe" if os.name == "nt" else ""
+    swift = out / ("reference" + exe)
     subprocess.run(["swiftc", "-O", "-module-cache-path", out / "modules", out / "main.swift", "-o", swift], check=True, cwd=out)
     subprocess.run(["cargo", "build", "--release", "--example", "wire", "--target-dir", out / "target",
                     "--config", "profile.release.overflow-checks=true"], check=True, cwd=crate)
     cases = list(generated(args.seed, args.count))
     data = "".join(case + "\n" for case in cases).encode()
     expected = subprocess.check_output([swift], input=data).decode().splitlines()
-    actual = subprocess.check_output([out / "target/release/examples/wire"], input=data).decode().splitlines()
+    actual = subprocess.check_output([out / ("target/release/examples/wire" + exe)], input=data).decode().splitlines()
     differences = [i for i, (left, right) in enumerate(zip(expected, actual, strict=True)) if left != right]
     for i in differences[:3]:
         print(cases[i][:700], "\nSwift", expected[i][:500], "\nRust ", actual[i][:500])

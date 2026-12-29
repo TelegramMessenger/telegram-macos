@@ -1,5 +1,3 @@
-import Foundation
-
 struct HEIFWriter {
     struct Item {
         var kind = "hvc1"
