@@ -77,10 +77,7 @@ enum DesktopClipboardFormat {
         Entry(type: PlatformPasteboardType("com.microsoft.ico"), written: ["image/x-icon", "image/vnd.microsoft.icon"]),
         Entry(type: PlatformPasteboardType("com.adobe.photoshop-image"), written: ["image/vnd.adobe.photoshop"]),
     ]
-    private static let charsets: [(String, String.Encoding)] = [
-        ("utf-16", .utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian), ("iso-8859-1", .isoLatin1),
-    ]
-
+    private static let charsets: [(String, String.Encoding)] = [("utf-16", .utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian), ("iso-8859-1", .isoLatin1)]
     private static let entries = [
         Entry(type: .string, written: ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"], alsoRead: charsets.map { "text/plain;charset=" + $0.0 } + ["STRING"]),
         Entry(type: .html, written: ["text/html"], alsoRead: ["text/html;charset=utf-8"] + charsets.map { "text/html;charset=" + $0.0 }),
@@ -125,17 +122,14 @@ enum DesktopClipboardFormat {
     }
 
     static func text(_ data: Data, format: String) -> String? {
-        if let encoding = charset(format, data: data) {
-            if encoding == .isoLatin1 {
-                let bytes = [UInt8](data)
-                return telegram_clipboard_latin1(0, bytes, bytes.count).bytes.map { String(decoding: $0, as: UTF8.self) }
-            }
-            let bytes = [UInt8](data)
-            let order: UInt64 = encoding == .utf16LittleEndian ? 1 : (encoding == .utf16BigEndian ? 2 : 0)
-            return telegram_clipboard_utf16(order, bytes, bytes.count).bytes.map { String(decoding: $0, as: UTF8.self) }
+        guard let encoding = charset(format, data: data) else {
+            let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
+            return String(data: data[..<end], encoding: .utf8)
         }
-        let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
-        return String(data: data[..<end], encoding: .utf8)
+        let bytes = [UInt8](data)
+        let order: UInt64 = encoding == .utf16LittleEndian ? 1 : (encoding == .utf16BigEndian ? 2 : 0)
+        let answer = encoding == .isoLatin1 ? telegram_clipboard_latin1(0, bytes, bytes.count) : telegram_clipboard_utf16(order, bytes, bytes.count)
+        return answer.bytes.map { String(decoding: $0, as: UTF8.self) }
     }
 
     private static func privateFormat(_ type: PlatformPasteboardType) -> [String] {

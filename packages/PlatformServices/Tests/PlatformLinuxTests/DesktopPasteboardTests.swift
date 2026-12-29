@@ -17,9 +17,7 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(clipboard.offers.count, 0)
         settle()
         XCTAssertEqual(clipboard.offers.count, 1)
-        for format in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] {
-            XCTAssertEqual(clipboard.text(format), "Привет 👋", format)
-        }
+        for format in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] { XCTAssertEqual(clipboard.text(format), "Привет 👋", format) }
         XCTAssertEqual(clipboard.releases, 0)
     }
 
@@ -48,6 +46,13 @@ final class DesktopPasteboardTests: XCTestCase {
         }
     }
 
+    private func assertText(_ value: String?, for types: PlatformPasteboardType...) {
+        for type in types {
+            XCTAssertEqual(pasteboard.string(forType: type), value)
+            XCTAssertEqual(pasteboard.data(forType: type), value.map { Data($0.utf8) })
+        }
+    }
+
     func testX11StringReturnsLatin1TextAndItsUTF8Bytes() {
         for (contents, expected): ([String: Data], String) in [
             (["STRING": Data([0xFF, 0xFE, 9, 0xE9, 10, 0, 0])], "ÿþ\té\n"),
@@ -59,8 +64,7 @@ final class DesktopPasteboardTests: XCTestCase {
             (["STRING": Data([0xE9]), "UTF8_STRING": Data("Привет".utf8)], "Привет"),
         ] {
             clipboard.copyElsewhere(contents)
-            XCTAssertEqual(pasteboard.string(forType: .string), expected)
-            XCTAssertEqual(pasteboard.data(forType: .string), Data(expected.utf8))
+            assertText(expected, for: .string)
         }
     }
 
@@ -71,14 +75,10 @@ final class DesktopPasteboardTests: XCTestCase {
             clipboard.copyElsewhere(["text/plain; charset=\"\(charset.uppercased())\"": data, "text/html;charset=\(charset)": data])
             XCTAssertTrue(pasteboard.hasString)
             XCTAssertEqual(pasteboard.types, [.html, .string])
-            for type in [PlatformPasteboardType.string, .html] {
-                XCTAssertEqual(pasteboard.string(forType: type), value)
-                XCTAssertEqual(pasteboard.data(forType: type), Data(value.utf8))
-            }
+            assertText(value, for: .string, .html)
         }
         clipboard.copyElsewhere(["text/plain;charset=iso-8859-1": Data([0xFF, 0xFE, 10, 0xE9, 0])])
-        XCTAssertEqual(pasteboard.string(forType: .string), "ÿþ\né")
-        XCTAssertEqual(pasteboard.data(forType: .string), Data("ÿþ\né".utf8))
+        assertText("ÿþ\né", for: .string)
     }
 
     func testUTF16ByteOrderMarkGivesTextAndHTMLTheSameUTF8Bytes() throws {
@@ -86,30 +86,23 @@ final class DesktopPasteboardTests: XCTestCase {
         for (marker, encoding) in [(Data([0xFF, 0xFE]), String.Encoding.utf16LittleEndian), (Data([0xFE, 0xFF]), .utf16BigEndian)] {
             let bytes = marker + (try XCTUnwrap((value + "\0\0").data(using: encoding)))
             clipboard.copyElsewhere(["text/plain": bytes, "text/html": bytes, "image/png": bytes])
-            for type in [PlatformPasteboardType.string, .html] {
-                XCTAssertEqual(pasteboard.string(forType: type), value)
-                XCTAssertEqual(pasteboard.data(forType: type), Data(value.utf8))
-            }
+            assertText(value, for: .string, .html)
             XCTAssertEqual(pasteboard.data(forType: .png), bytes)
             clipboard.copyElsewhere(["text/html": marker + Data([65]), "text/html;charset=utf-8": Data(value.utf8)])
-            XCTAssertEqual(pasteboard.data(forType: .html), Data(value.utf8))
-            XCTAssertEqual(pasteboard.string(forType: .html), value)
+            assertText(value, for: .html)
         }
     }
 
     func testUTF16ClipboardKeepsInteriorZerosAndRefusesUnpairedSurrogates() {
-        let cases: [(String, Data, String?)] = [
-            ("utf-16le", Data([65, 0, 0, 0, 66, 0, 0, 0]), "A\0B"),
-            ("utf-16be", Data([0, 65, 0, 0, 0, 66, 0, 0]), "A\0B"),
-            ("utf-16", Data([0xFF, 0xFE, 0x3D, 0xD8, 0, 0xDE, 0, 0]), "😀"),
-            ("utf-16le", Data([0, 0xD8]), nil),
-            ("utf-16be", Data([0xDC, 0]), nil),
-        ]
-        for (charset, data, expected) in cases {
+        func check(_ charset: String, _ data: Data, _ expected: String?) {
             clipboard.copyElsewhere(["text/plain;charset=\(charset)": data, "text/html;charset=\(charset)": data])
-            XCTAssertEqual(pasteboard.string(forType: .string), expected)
-            XCTAssertEqual(pasteboard.data(forType: .html), expected.map { Data($0.utf8) })
+            assertText(expected, for: .string, .html)
         }
+        check("utf-16le", Data([65, 0, 0, 0, 66, 0, 0, 0]), "A\0B")
+        check("utf-16be", Data([0, 65, 0, 0, 0, 66, 0, 0]), "A\0B")
+        check("utf-16", Data([0xFF, 0xFE, 0x3D, 0xD8, 0, 0xDE, 0, 0]), "😀")
+        check("utf-16le", Data([0, 0xD8]), nil)
+        check("utf-16be", Data([0xDC, 0]), nil)
     }
 
     func testClipboardPrefersUTF8AndSkipsIncompleteUTF16() {
@@ -297,8 +290,7 @@ final class DesktopPasteboardTests: XCTestCase {
         let bytes = try XCTUnwrap(bookmarks.data(using: .utf16LittleEndian))
         clipboard.copyElsewhere([format: bytes])
         XCTAssertEqual(pasteboard.types, [.url])
-        XCTAssertEqual(pasteboard.string(forType: .url), url)
-        XCTAssertEqual(pasteboard.data(forType: .url), Data(url.utf8))
+        assertText(url, for: .url)
         XCTAssertEqual(clipboard.reads, [format])
         clipboard.copyElsewhere([format: bytes, "text/uri-list": Data("file:///tmp/report\r\n".utf8)])
         XCTAssertEqual(pasteboard.filePaths, ["/tmp/report"])
