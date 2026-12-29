@@ -17,9 +17,7 @@ final class PlatformDownloadNameTests: FolderTestCase {
     }
 
     func testWindowsDeviceNamesAndSeparators() {
-        for raw in ["CON.txt", "com¹.tar.gz", "lpt9 .png", "AUX", "CONOUT$"] {
-            XCTAssertEqual(PlatformDownloadName(raw, fallbackExtension: nil, windows: true)?.fileName, "_" + raw)
-        }
+        for raw in ["CON.txt", "com¹.tar.gz", "lpt9 .png", "AUX", "CONOUT$"] { XCTAssertEqual(PlatformDownloadName(raw, fallbackExtension: nil, windows: true)?.fileName, "_" + raw) }
         XCTAssertEqual(PlatformDownloadName("a\\b:c*?.txt. ", fallbackExtension: nil, windows: true)?.fileName, "a_b_c__.txt")
         XCTAssertEqual(PlatformDownloadName("a\\b:c*?.txt", fallbackExtension: nil, windows: false)?.fileName, "a\\b:c*?.txt")
     }
@@ -171,11 +169,8 @@ final class PlatformDownloadNameTests: FolderTestCase {
     #endif
 
     func testReplacesBidiControlsAndPreservesRtlAndJoiners() {
-        let bidiScalars: [Unicode.Scalar] = [
-            "\u{061C}", "\u{200E}", "\u{200F}",
-            "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}",
-            "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
-        ]
+        let bidiScalars: [Unicode.Scalar] = ["\u{061C}", "\u{200E}", "\u{200F}", "\u{202A}", "\u{202B}", "\u{202C}",
+                                             "\u{202D}", "\u{202E}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}"]
         for windows in [false, true] {
             XCTAssertEqual(PlatformDownloadName("photo_\u{202E}gnp.js", fallbackExtension: nil, windows: windows)?.fileName, "photo__gnp.js")
             for scalar in bidiScalars {
@@ -192,18 +187,7 @@ final class PlatformDownloadNameTests: FolderTestCase {
     }
 
     func testIsDocumentHandlesRepeatedSlashesAndNonAsciiNames() {
-        let cases: [(String, Bool)] = [
-            ("a//é", false),
-            ("a//é.pdf", true),
-            ("a//é.pdf...", true),
-            ("a//é.exe", false),
-            ("dir///тест.txt", true),
-            ("a//\u{202E}b.pdf", false),
-            ("report.PDF", true),
-            ("notes.txt ", true),
-        ]
-        for (name, expected) in cases {
-            XCTAssertEqual(PlatformDownloadName.isDocument(name), expected, name.debugDescription)
-        }
+        for name in ["a//é.pdf", "a//é.pdf...", "dir///тест.txt", "report.PDF", "notes.txt "] { XCTAssertTrue(PlatformDownloadName.isDocument(name), name.debugDescription) }
+        for name in ["a//é", "a//é.exe", "a//\u{202E}b.pdf"] { XCTAssertFalse(PlatformDownloadName.isDocument(name), name.debugDescription) }
     }
 }
