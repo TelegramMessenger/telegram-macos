@@ -1,5 +1,4 @@
 import Foundation
-import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 import LoomTelegramAPI
