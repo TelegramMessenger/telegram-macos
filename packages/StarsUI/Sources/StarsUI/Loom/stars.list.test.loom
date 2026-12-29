@@ -26,6 +26,16 @@ test "Purchase remains locked until the result" {
     expectCall("payments.purchaseStars", count: 0)
 }
 
+test "Stars bought for a friend are said to be sent, not added to the own balance" {
+    set(data: ["source": "gift", "currency": "stars", "peerTitle": "Alex", "balance": 120, "options": [["id": "250", "amount": 250, "price": 399, "currency": "USD"]]])
+    tap("option.250")
+    handle("purchased")
+    expectCall("payments.purchaseStars", args: ["250"], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.toast", args: ["Stars Sent!"], count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
 test "a transaction row formats its date in the document and appends refund and TON status" {
     scenario("dated")
     expect(transactionDate(["date": 1765800000, "amount": 5, "nanos": 0, "currency": "stars", "refund": false, "failed": false, "pending": false]) == "Dec 15, 2025 at 12:00 PM")
