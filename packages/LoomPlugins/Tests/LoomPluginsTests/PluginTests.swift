@@ -1095,28 +1095,28 @@ final class PluginTests: PluginExampleTestCase {
     }
 
     func testLocalStoreReviewMetadataReachesTheConfirmationHost() throws {
-        let program = "import store\nimport plugin\non remove { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non twice { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non mixed(peer) { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); plugin.setBadge(peer, \"new\") }\nText(\"Storage\")"
+        let program = "import store\nimport plugin\non remove(review) { store.remove(\"n.42\", review) }\non twice(a, b) { store.remove(\"n.42\", a); store.remove(\"n.42\", b) }\non mixed(peer, review) { store.remove(\"n.42\", review); plugin.setBadge(peer, \"new\") }\nText(\"Storage\")"
         let (runtime, session, view) = try settingsFixture(program, grants: ["store", "chats.read"], points: [.settings, .chatListBadge])
-        var decisions: [(Bool) -> Void] = []
-        var review: LoomStoreReview?
+        var requests: [(review: LoomStoreReview?, done: (Bool) -> Void)] = []
         runtime.confirmLocalWriteWithReview = { _, _, metadata, done in
-            review = metadata
-            decisions.append(done)
+            requests.append((metadata, done))
         }
-        XCTAssertTrue(view.handle("remove"))
-        XCTAssertTrue(waitFor { decisions.count == 1 })
-        XCTAssertEqual(review?.title, "Delete note?")
-        XCTAssertEqual(review?.action, "Delete")
-        XCTAssertEqual(review?.preview, "Trip notes")
-        decisions[0](false)
-        XCTAssertTrue(view.handle("twice"))
-        XCTAssertTrue(waitFor { decisions.count == 2 })
-        XCTAssertEqual(review?.preview, "Trip notes\nTrip notes")
-        decisions[1](false)
-        XCTAssertTrue(view.handle("mixed", [.string(peer.id)]))
-        XCTAssertTrue(waitFor { decisions.count == 3 })
-        XCTAssertNil(review?.title)
-        decisions[2](false)
+        let note = Value.record(["title": .string("Delete note?"), "action": .string("Delete"), "preview": .string("Trip notes"), "confirmDelaySeconds": .int(3)])
+        let list = Value.record(["title": .string("Delete note?"), "action": .string("Delete"), "preview": .string("Trip list"), "confirmDelaySeconds": .int(5)])
+        let steps: [(String, [Value], LoomStoreReview)] = [
+            ("remove", [note], .init(title: "Delete note?", action: "Delete", preview: "Trip notes", confirmDelaySeconds: 3)),
+            ("twice", [note, note], .init(title: "Delete note?", action: "Delete", preview: "Trip notes\nTrip notes", confirmDelaySeconds: 3)),
+            ("twice", [note, list], .init(title: "Delete note?", action: "Delete", preview: "Trip notes\nTrip list", confirmDelaySeconds: 5)),
+            ("mixed", [.string(peer.id), note], .init(confirmDelaySeconds: 3)),
+            ("remove", [.record(["confirmDelaySeconds": .int(2)])], .init(confirmDelaySeconds: 2)),
+            ("remove", [.record(["title": .string("Delete note?"), "action": .string("Delete"), "confirmDelaySeconds": .int(11)])], .init(title: "Delete note?", action: "Delete")),
+        ]
+        for (event, arguments, expected) in steps {
+            XCTAssertTrue(view.handle(event, arguments))
+            XCTAssertTrue(waitFor { requests.count == 1 })
+            XCTAssertEqual(requests.first?.review, expected)
+            try XCTUnwrap(requests.popLast()).done(false)
+        }
         session.cancel()
     }
 
