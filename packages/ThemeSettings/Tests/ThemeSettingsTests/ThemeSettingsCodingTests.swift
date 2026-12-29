@@ -59,8 +59,8 @@ final class ThemeSettingsCodingTests: XCTestCase {
     func testALocalThemeAndACloudThemeWithTheSameAccentKeepTheirOwnBackgrounds() {
         let cloud = cloudTheme()
         let base = ThemePaletteSettings.defaultTheme.withUpdatedPalette(dayClassicPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xff5500))))
-        let withCloud = base.withUpdatedCloudTheme(cloud).updateWallpaper { $0.withUpdatedWallpaper(.color(1)) }.saveDefaultWallpaper()
-        let withBoth = withCloud.withUpdatedCloudTheme(nil).updateWallpaper { $0.withUpdatedWallpaper(.color(2)) }.saveDefaultWallpaper()
+        let withCloud = base.withUpdatedCloudTheme(cloud).updateWallpaper { $0.with(\.wallpaper, .color(1)) }.saveDefaultWallpaper()
+        let withBoth = withCloud.withUpdatedCloudTheme(nil).updateWallpaper { $0.with(\.wallpaper, .color(2)) }.saveDefaultWallpaper()
         XCTAssertEqual(withBoth.installDefaultWallpaper().wallpaper.wallpaper, .color(2))
         XCTAssertEqual(withBoth.withUpdatedCloudTheme(cloud).installDefaultWallpaper().wallpaper.wallpaper, .color(1))
     }
@@ -73,7 +73,7 @@ final class ThemeSettingsCodingTests: XCTestCase {
             XCTAssertTrue(next.changesLook(from: day))
             XCTAssertTrue(day.changesLook(from: next))
         }
-        for next in [day, day.withUpdatedFontSize(20), day.withUpdatedFontSize(20).withUpdatedPalette(accent), day.updateWallpaper { $0.withUpdatedWallpaper(.color(1)) }] {
+        for next in [day, day.withUpdatedFontSize(20), day.withUpdatedFontSize(20).withUpdatedPalette(accent), day.updateWallpaper { $0.with(\.wallpaper, .color(1)) }] {
             XCTAssertFalse(next.changesLook(from: day))
         }
     }
@@ -99,6 +99,23 @@ final class ThemeSettingsCodingTests: XCTestCase {
             try check(LocalWallapper(name: .dayClassic, accentColor: 0x123456, wallpaper: wallpaper, associated: present ? wallpaper : nil, cloud: cloud), ["cloud", "as"])
             try check(LocalAccentColor(name: .dayClassic, color: PaletteAccentColor(PlatformColor(0xff5500)), cloud: cloud), ["cloud"])
             try check(ThemePaletteSettings.defaultTheme.withUpdatedCloudTheme(cloud), ["cloudTheme"])
+        }
+    }
+
+    func testAnEmojiBackgroundIsReadBack() {
+        XCTAssertEqual(roundTrip(ThemeWallpaper(wallpaper: .emoticon("🎨")))?.wallpaper, .emoticon("🎨"))
+    }
+
+    func testChangingTheBlurKeepsTheOtherSettingsOfABackground() {
+        let settings = WallpaperSettings(motion: true, colors: [1, 2], intensity: 40, rotation: 90, emoticon: "🎨")
+        let image = Wallpaper.image([], settings: settings), blurred = image.withUpdatedBlurrred(true)
+        XCTAssertTrue(blurred.isBlurred)
+        XCTAssertEqual(blurred.settings.emoticon, "🎨")
+        XCTAssertFalse(image.isBlurred)
+        XCTAssertEqual(blurred.withUpdatedBlurrred(false), image)
+        for plain in [Wallpaper.none, .builtin, .color(1), .gradient(nil, [1, 2], 45), .emoticon("🎨")] {
+            XCTAssertEqual(plain.withUpdatedBlurrred(true).withUpdatedSettings(settings), plain)
+            XCTAssertFalse(plain.isBlurred)
         }
     }
 
@@ -137,7 +154,7 @@ final class ThemeSettingsCodingTests: XCTestCase {
         let cloud = TelegramWallpaper.emoticonWallpaper(emoticon: "🌙")
         func settings(_ wallpaper: Wallpaper) -> ThemePaletteSettings {
             let associated = AssociatedWallpaper(cloud: cloud, wallpaper: wallpaper)
-            return ThemePaletteSettings.defaultTheme.updateWallpaper { $0.withUpdatedAssociated(associated) }
+            return ThemePaletteSettings.defaultTheme.updateWallpaper { $0.with(\.associated, associated) }
         }
         XCTAssertNotEqual(settings(.builtin), settings(.none))
     }
@@ -185,8 +202,8 @@ final class ThemeSettingsCodingTests: XCTestCase {
     func testWallpaperReferenceChangesStorageButKeepsTheSameBackground() throws {
         let old = photo(cloudFile(1)), fresh = photo(cloudFile(2))
         XCTAssertEqual(old, fresh)
-        let current = ThemePaletteSettings.defaultTheme.updateWallpaper { $0.withUpdatedWallpaper(old) }
-        let saved = try stored(current) { $0.updateWallpaper { $0.withUpdatedWallpaper(fresh) } }
+        let current = ThemePaletteSettings.defaultTheme.updateWallpaper { $0.with(\.wallpaper, old) }
+        let saved = try stored(current) { $0.updateWallpaper { $0.with(\.wallpaper, fresh) } }
         guard case let .file(_, file, _, _, _) = saved.wallpaper.wallpaper else { return XCTFail() }
         XCTAssertEqual((file.resource as? CloudDocumentMediaResource)?.fileReference, Data([2]))
     }
@@ -253,9 +270,9 @@ final class ThemeSettingsCodingTests: XCTestCase {
         defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) } }
         let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}))
         let initial = AutoNightThemePreferences.defaultSettings
-        let night = initial.withUpdatedSchedule(.timeSensitive(from: 21, to: 8))
+        let night = initial.with(\.schedule, .timeSensitive(from: 21, to: 8))
         let steps: [((AutoNightThemePreferences) -> AutoNightThemePreferences, AutoNightThemePreferences)] = [
-            ({ $0 }, initial), ({ $0.withUpdatedSchedule(night.schedule) }, night), ({ $0.withUpdatedSystemBased(false) }, night.withUpdatedSystemBased(false)),
+            ({ $0 }, initial), ({ $0.with(\.schedule, night.schedule) }, night), ({ $0.with(\.systemBased, false) }, night.with(\.systemBased, false)),
         ]
         for (change, expected) in steps {
             _ = updateAutoNightSettingsInteractively(accountManager: accounts, change).start()

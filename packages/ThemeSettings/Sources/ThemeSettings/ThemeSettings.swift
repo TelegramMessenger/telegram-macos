@@ -155,7 +155,8 @@ public enum Wallpaper : ValueEquatable, Codable {
             let id = try container.decodeIfPresent(Int64.self, forKey: "id")
             let cr = try container.decodeIfPresent(Int32.self, forKey: "cr")
             self = .gradient(id, colors, cr)
-
+        case 7:
+            self = .emoticon(try container.decode(String.self, forKey: "e"))
         default:
             assertionFailure()
             self = .color(0xffffff)
@@ -212,15 +213,10 @@ public enum Wallpaper : ValueEquatable, Codable {
     }
     
     public func withUpdatedBlurrred(_ blurred: Bool) -> Wallpaper {
-        switch self {
-        case let .image(_, settings), let .file(_, _, settings, _, _):
-            return withUpdatedSettings(WallpaperSettings(blur: blurred, motion: settings.motion, colors: settings.colors,
-                                                         intensity: settings.intensity, rotation: settings.rotation))
-        case let .custom(path, _):
-            return .custom(path, blurred: blurred)
-        case .builtin, .color, .gradient, .none, .emoticon:
-            return self
-        }
+        if case let .custom(path, _) = self { return .custom(path, blurred: blurred) }
+        var settings = settings
+        settings.blur = blurred
+        return withUpdatedSettings(settings)
     }
     
     public func withUpdatedSettings(_ settings: WallpaperSettings) -> Wallpaper {
@@ -295,8 +291,6 @@ public extension ColorPalette {
 public extension PaletteWallpaper {
     var wallpaper: Wallpaper {
         switch self {
-        case .none:
-            return .none
         case .builtin:
             return .builtin
         case let .color(color):
@@ -343,15 +337,11 @@ private func wallpaperLinkColors(_ colors: [UInt32]) -> String {
     colors.map { String(format: "%06x", $0 & 0xffffff) }.joined(separator: colors.count > 2 ? "~" : "-")
 }
 
-public struct ThemeWallpaper : Codable, Equatable {
-    public let wallpaper: Wallpaper
-    public let associated: AssociatedWallpaper?
+public struct ThemeWallpaper : Codable, Equatable, SettingsRecord {
+    public var wallpaper: Wallpaper
+    public var associated: AssociatedWallpaper?
     
-    public init() {
-        self.wallpaper = .none
-        self.associated =  nil
-    }
-    public init(wallpaper: Wallpaper, associated: AssociatedWallpaper?) {
+    public init(wallpaper: Wallpaper = .none, associated: AssociatedWallpaper? = nil) {
         self.wallpaper = wallpaper
         self.associated =  associated
     }
@@ -367,13 +357,6 @@ public struct ThemeWallpaper : Codable, Equatable {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try encodeObjectOrNil(self.associated, in: &container, forKey: "aw")
         try container.encode(self.wallpaper, forKey: "w")
-    }
-    
-    public func withUpdatedWallpaper(_ wallpaper: Wallpaper) -> ThemeWallpaper {
-        return ThemeWallpaper(wallpaper: wallpaper, associated: self.associated)
-    }
-    public func withUpdatedAssociated(_ associated: AssociatedWallpaper?) -> ThemeWallpaper {
-        return ThemeWallpaper(wallpaper: self.wallpaper, associated: associated)
     }
     
     public var paletteWallpaper: PaletteWallpaper {
@@ -394,11 +377,7 @@ public struct ThemeWallpaper : Codable, Equatable {
                     options.append("rotation=\(rotation)")
                 }
             }
-            var optionsString = ""
-            if !options.isEmpty {
-                optionsString = "?\(options.joined(separator: "&"))"
-            }
-            return .url("https://t.me/bg/\(slug)\(optionsString)")
+            return .url("https://t.me/bg/\(slug)\(options.isEmpty ? "" : "?" + options.joined(separator: "&"))")
         case .builtin:
             return .builtin
         case let .color(color):
@@ -539,9 +518,9 @@ public struct DefaultCloudTheme : Equatable, Codable {
 
 
 
-public struct DefaultTheme : Equatable, Codable {
+public struct DefaultTheme : Equatable, Codable, SettingsRecord {
     public let local: TelegramBuiltinTheme
-    public let cloud: DefaultCloudTheme?
+    public var cloud: DefaultCloudTheme?
     public init(local: TelegramBuiltinTheme, cloud: DefaultCloudTheme?) {
         self.local = local
         self.cloud = cloud
@@ -562,10 +541,6 @@ public struct DefaultTheme : Equatable, Codable {
         try encodeObjectOrNil(self.cloud, in: &container, forKey: "dc")
     }
     
-    
-    public func updateCloud(_ f: (DefaultCloudTheme?)->DefaultCloudTheme?) -> DefaultTheme {
-        return DefaultTheme(local: self.local, cloud: f(self.cloud))
-    }
     
     var isMonochrome: Bool {
         return self.cloud == nil && self.local.isMonochrome
@@ -661,19 +636,19 @@ public struct LocalAccentColor : Equatable, Codable {
 }
 
 public struct ThemePaletteSettings: Codable, ValueEquatable {
-    public private(set) var palette: ColorPalette
-    public private(set) var bubbled: Bool
-    public private(set) var defaultIsDark: Bool
-    public private(set) var fontSize: CGFloat
-    public private(set) var defaultDark: DefaultTheme
-    public private(set) var defaultDay: DefaultTheme
-    public private(set) var associated:[DefaultTheme]
-    public private(set) var wallpapers: [LocalWallapper]
-    public private(set) var accents:[LocalAccentColor]
-    public private(set) var wallpaper: ThemeWallpaper
+    public private(set) var palette = dayClassicPalette
+    public private(set) var bubbled = false
+    public private(set) var defaultIsDark = false
+    public private(set) var fontSize: CGFloat = 13
+    public private(set) var defaultDark = DefaultTheme(local: .nightAccent, cloud: nil)
+    public private(set) var defaultDay = DefaultTheme(local: .dayClassic, cloud: nil)
+    public private(set) var associated: [DefaultTheme] = []
+    public private(set) var wallpapers = [LocalWallapper(name: .dayClassic, accentColor: dayClassicPalette.accent.argb, wallpaper: AssociatedWallpaper(cloud: nil, wallpaper: .builtin), associated: nil, cloud: nil)]
+    public private(set) var accents: [LocalAccentColor] = []
+    public private(set) var wallpaper = ThemeWallpaper()
     public private(set) var cloudTheme: TelegramTheme?
-    public private(set) var contentFilter: ContentFilter
-    public private(set) var fontFamily: ThemeFontFamily
+    public private(set) var contentFilter = ContentFilter.none
+    public private(set) var fontFamily = ThemeFontFamily.system
     public struct Skin: Codable, Equatable {
         public let id: String
         public fileprivate(set) var selected: Bool
@@ -683,21 +658,7 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
     }
     public private(set) var skin: Skin?
 
-    private init() {
-        self.palette = dayClassicPalette
-        self.bubbled = false
-        self.fontSize = 13
-        self.wallpaper = ThemeWallpaper()
-        self.defaultDark = DefaultTheme(local: .nightAccent, cloud: nil)
-        self.defaultDay = DefaultTheme(local: .dayClassic, cloud: nil)
-        self.defaultIsDark = false
-        self.wallpapers = [LocalWallapper(name: .dayClassic, accentColor: dayClassicPalette.accent.argb, wallpaper: AssociatedWallpaper(cloud: nil, wallpaper: .builtin), associated: nil, cloud: nil)]
-        self.accents = []
-        self.cloudTheme = nil
-        self.associated = []
-        self.contentFilter = .none
-        self.fontFamily = .system
-    }
+    private init() {}
     
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
@@ -932,7 +893,7 @@ public func updateThemeInteractivetly(accountManager: AccountManager<TelegramAcc
             transaction.updateSharedData(ApplicationSharedPreferencesKeys.autoNight, { entry in
                 let settings = entry?.get(AutoNightThemePreferences.self) ?? AutoNightThemePreferences.defaultSettings
                 if nightTheme.isMonochrome || settings.theme.isMonochrome {
-                    return PreferencesEntry(settings.withUpdatedTheme(nightTheme))
+                    return PreferencesEntry(settings.with(\.theme, nightTheme))
                 }
                 return entry
             })

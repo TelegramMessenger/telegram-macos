@@ -220,7 +220,7 @@ final class WallpaperPickerHost: LoomAppDataHost, LoomBoundLibrary {
         case .applyWallpaper(let id):
             guard let item = choices[id], !item.canPreview else { return }
             if case let .chat(peer, _) = source { _ = (context.engine.changeChatWallpaper(peerId: peer.id, wallpaper: nil, forBoth: false) |> deliverOnMainQueue).start(error: { [context] _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }) }
-            else { _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { $0.updateWallpaper { $0.withUpdatedWallpaper(item.wallpaper) }.saveDefaultWallpaper() }).start() }
+            else { _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { $0.updateWallpaper { $0.with(\.wallpaper, item.wallpaper) }.saveDefaultWallpaper() }).start() }
         case .deleteWallpaper(let id):
             guard let item = choices[id], let cloud = item.cloud, !item.selected, item.kind != "default", item.kind != "builtin" else { return }
             _ = TelegramCore.deleteWallpaper(account: context.account, wallpaper: cloud).start()
@@ -469,7 +469,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             })
         } else {
             _ = cropAndCache(current).start(next: { wallpaper in
-                _ = (updateThemeInteractivetly(accountManager: accountManager, f: { $0.updateWallpaper { $0.withUpdatedWallpaper(wallpaper) }.saveDefaultWallpaper().withSavedAssociatedTheme().withUpdatedBubbled(true) }) |> deliverOnMainQueue).start(completed: {
+                _ = (updateThemeInteractivetly(accountManager: accountManager, f: { $0.updateWallpaper { $0.with(\.wallpaper, wallpaper) }.saveDefaultWallpaper().withSavedAssociatedTheme().withUpdatedBubbled(true) }) |> deliverOnMainQueue).start(completed: {
                     if let cloud = source.cloudWallpaperToInstall(current) {
                         _ = installWallpaper(account: engine.account, wallpaper: cloud).start()
                         if case .link = source { _ = saveWallpaper(account: engine.account, wallpaper: cloud).start() }

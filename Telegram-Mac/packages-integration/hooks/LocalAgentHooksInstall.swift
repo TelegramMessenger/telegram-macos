@@ -192,7 +192,7 @@ func installLocalAgentHooks() {
     }
     AppActions.register(.localAgentAppearanceCommand) { localAgentAppearanceCommand($0, command: $1) }
     AppActions.register(.localAgentSetNightSchedule) { context, input in
-        updateAutoNightSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedSchedule(.timeSensitive(from: input.0, to: input.1)).withUpdatedSystemBased(false) }
+        updateAutoNightSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.schedule, .timeSensitive(from: input.0, to: input.1)).with(\.systemBased, false) }
     }
     registerForAccount(.localAgentCurrentScreen, whenUnavailable: nil) { context, _ in currentAgentScreen(context) }
     registerForAccount(.localAgentUIRoots, whenUnavailable: nil) { context, _ in agentUIRoots(context) }
@@ -510,7 +510,7 @@ private func localAgentSetAppAppearance(_ context: any AccountContextProtocol, m
     let accountManager = context.sharedContext.accountManager
     var update: Signal<Void, NoError> = .single(())
     if let mode {
-        update = update |> then(updateAutoNightSettingsInteractively(accountManager: accountManager) { $0.withUpdatedSystemBased(mode == "system").withUpdatedSchedule(nil) })
+        update = update |> then(updateAutoNightSettingsInteractively(accountManager: accountManager) { $0.with(\.systemBased, mode == "system").with(\.schedule, nil) })
         if mode != "system" {
             let dark = mode == "night"
             update = update |> then(updateThemeInteractivetly(accountManager: accountManager) { $0.withUpdatedToDefault(dark: dark).withUpdatedDefaultIsDark(dark) })

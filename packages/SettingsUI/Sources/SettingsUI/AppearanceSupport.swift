@@ -96,7 +96,7 @@ func applyDarkModeToggle(context: any AccountContextProtocol, disableAutoNight: 
         _ = context.sharedContext.accountManager.transaction { transaction -> Void in
             transaction.updateSharedData(ApplicationSharedPreferencesKeys.autoNight, { entry in
                 let settings = entry?.get(AutoNightThemePreferences.self) ?? AutoNightThemePreferences.defaultSettings
-                return PreferencesEntry(settings.withUpdatedSystemBased(false).withUpdatedSchedule(nil))
+                return PreferencesEntry(settings.with(\.systemBased, false).with(\.schedule, nil))
             })
             transaction.updateSharedData(ApplicationSharedPreferencesKeys.themeSettings, { entry in
                 PreferencesEntry(updateTheme(entry?.get(ThemePaletteSettings.self) ?? ThemePaletteSettings.defaultTheme))

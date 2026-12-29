@@ -928,7 +928,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testTheNightHasItsTimesOfTheSunAndTheLastSettingsAreForgotten() throws {
         let context = showAccount(), backend = context.loomAppData, postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
-        _ = Self.outcome(updateAutoNightSettingsInteractively(accountManager: Self.shared.accountManager) { $0.withUpdatedSchedule(.sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) })
+        _ = Self.outcome(updateAutoNightSettingsInteractively(accountManager: Self.shared.accountManager) { $0.with(\.schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) })
         var night: Value?
         let stop = backend.start(try XCTUnwrap(LoomReadRequest(.nightSchedule, []))) { night = $0.value }
         defer { stop() }
