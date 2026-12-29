@@ -32,9 +32,7 @@ final class ManagedAudioRecorder {
     }
     
     func perform(_ f: @escaping (VoiceRecorder) -> Void) {
-        self.queue.async {
-            _ = self.context.map(f)
-        }
+        self.queue.async { _ = self.context.map(f) }
     }
 
     func query<T>(_ fallback: T, _ f: @escaping (VoiceRecorder) -> T) -> Signal<T, NoError> {

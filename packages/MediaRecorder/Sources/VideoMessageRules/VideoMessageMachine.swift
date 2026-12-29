@@ -45,7 +45,7 @@ public struct VideoMessageMachine {
     public var completed: Double { segments.reduce(0) { $0 + $1.seconds } }
     public var total: Double { completed + current }
     public var isOriginalTake: Bool { currentPath == original && (result?.path ?? original) == original }
-    public var isEnding: Bool { if case .none = writer { return false } else { return phase == .pausing } }
+    public var isEnding: Bool { if case .none = writer { return false } else { return phase == .pausing || phase == .stopping } }
     public var isTrimming: Bool { if case .trim = join { return true } else { return false } }
 
     public mutating func handle(_ event: Event) -> [Effect] {

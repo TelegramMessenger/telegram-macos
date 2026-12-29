@@ -25,9 +25,7 @@ public class PreUploadManager {
     deinit { finish() }
 
     public func stopUpdates() {
-        queue.sync {
-            acceptsUpdates = false
-        }
+        queue.sync { acceptsUpdates = false }
         upload.dispose()
     }
 

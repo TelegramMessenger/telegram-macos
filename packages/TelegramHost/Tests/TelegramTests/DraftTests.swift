@@ -1,3 +1,4 @@
+import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
 import ChatUI
@@ -138,6 +139,13 @@ final class DraftTests: XCTestCase {
         for recording in [record(), film()] {
             recording.keep(in: secret, context: context, until: .now() + 10)
             XCTAssertNil(ChatRecordingState.kept(in: secret, context: context))
+        }
+        for (media, isKept) in [(Signal<[MediaSenderContainer], NoError>.single([]), false), (.never(), true)] {
+            interaction.update { $0.withRecordingState(film()) }
+            MediaRecorderHooks.setPendingRecording(interaction, media, Analytics.shared.unresolvedContext(), nil)
+            MediaRecorderHooks.clearRecordingState(interaction)
+            end()
+            XCTAssertEqual(ChatRecordingState.kept(in: .peer(friend), context: context) != nil, isKept)
         }
         interaction.update { $0.withRecordingState(film()) }
         end()

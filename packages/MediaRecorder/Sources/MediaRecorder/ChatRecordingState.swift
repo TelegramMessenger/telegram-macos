@@ -112,12 +112,26 @@ open class ChatRecordingState : ValueEquatable {
     public var pendingTrimRange: Range<Double>? { isTrimmed ? trimRange : nil }
     
     public final func keep(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) {
+        guard !hasSubmitted || Self.unsent[ObjectIdentifier(self)] != nil else { return }
         let resources = context.engine.resources, stored = DispatchSemaphore(value: 0)
         takeDraft { kind, recording in
             if chat.peerId.namespace != Namespaces.Peer.SecretChat, let recording { resources.storeResourceData(id: Self.draft(kind, chat), data: recording, synchronous: true) }
             stored.signal()
         }
         _ = stored.wait(timeout: deadline)
+    }
+
+    private static var unsent: [ObjectIdentifier: (DispatchTime) -> Void] = [:]
+
+    public static func keepUnsent(until deadline: DispatchTime) {
+        unsent.values.forEach { $0(deadline) }
+        unsent = [:]
+    }
+
+    public final func keptUntilSent(_ media: Signal<[MediaSenderContainer], NoError>, in chat: ChatLocation, context: any AccountContextProtocol) -> Signal<[MediaSenderContainer], NoError> {
+        let id = ObjectIdentifier(self)
+        Self.unsent[id] = { self.keep(in: chat, context: context, until: $0) }
+        return media |> deliverOnMainQueue |> filter { _ in Self.unsent.removeValue(forKey: id) != nil } |> afterCompleted { Self.unsent[id] = nil }
     }
 
     fileprivate func takeDraft(_ reply: @escaping (String, Data?) -> Void) { reply("", nil) }

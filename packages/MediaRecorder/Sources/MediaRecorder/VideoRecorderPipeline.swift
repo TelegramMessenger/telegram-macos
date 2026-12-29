@@ -106,7 +106,7 @@ public final class VideoRecorderPipeline {
 
     func take(_ reply: @escaping ([VideoMessageMachine.Take]) -> Void) {
         Self.queue.async {
-            guard self.restored == nil, ![.stopping, .finished, .stopped, .failed].contains(self.machine.phase) else { return reply([]) }
+            guard self.restored == nil, ![.stopped, .failed].contains(self.machine.phase) else { return reply([]) }
             self.taken = reply
             self.handle(.pause)
         }

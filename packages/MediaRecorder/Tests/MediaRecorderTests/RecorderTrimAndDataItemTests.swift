@@ -60,9 +60,7 @@ final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
     }
 
     private func decodedSampleCount(_ path: String) -> Int? {
-        guard let reader = OggOpusReader(path: path) else {
-            return nil
-        }
+        guard let reader = OggOpusReader(path: path) else { return nil }
         var buffer = [Int16](repeating: 0, count: 960 * 8)
         var total = 0
         while true {
