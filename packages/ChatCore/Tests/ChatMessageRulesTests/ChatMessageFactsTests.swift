@@ -1,28 +1,27 @@
 import ChatMessageRules
 import LoomCore
 import MessageTypes
-import Postbox
 import TelegramCore
 import XCTest
 
 final class ChatMessageFactsTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
-    private func message(_ text: String = "", media: [Media] = [], attributes: [MessageAttribute] = [], timestamp: Int32 = 100) -> Message {
-        Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1),
+    private func message(_ text: String = "", media: [EngineRawMedia] = [], attributes: [EngineMessage.Attribute] = [], timestamp: Int32 = 100) -> EngineRawMessage {
+        EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1),
                 globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp,
                 flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil,
-                text: text, attributes: attributes, media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(),
+                text: text, attributes: attributes, media: media, peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(),
                 associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func file(_ attributes: [TelegramMediaFileAttribute], mimeType: String = "application/octet-stream") -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil,
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil,
                           resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [],
                           immediateThumbnailData: nil, mimeType: mimeType, size: 2048, attributes: attributes, alternativeRepresentations: [])
     }
 
-    private func facts(_ message: Message, status: ChatMessageAccessibility.Status = .none) -> Value {
+    private func facts(_ message: EngineRawMessage, status: ChatMessageAccessibility.Status = .none) -> Value {
         let kind = ChatMessageAccessibility.kind(for: message)
         return ChatMessageAccessibility(kind: kind, isIncoming: true, authorName: "Bob", announceAuthor: false,
                                         caption: ChatMessageAccessibility.caption(for: message, kind: kind), timestamp: nil, status: status).facts
@@ -37,7 +36,7 @@ final class ChatMessageFactsTests: XCTestCase {
         let format = MessageTextEntityType.DateTimeFormat.full(timeFormat: .short, dateFormat: nil, dayOfWeek: false)
         let marks = TextEntitiesMessageAttribute(entities: [.init(range: 8 ..< 12, type: .FormattedDate(format: format, date: 1_700_000_000))])
         let text = Value.string("Call at \(formatDateTimeEntity(format: format, date: 1_700_000_000))")
-        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         XCTAssertEqual(field(facts(message("Call at noon", attributes: [marks])), "kind"), ["type": "text", "text": text])
         XCTAssertEqual(field(facts(message("Call at noon", media: [photo], attributes: [marks])), "caption"), text)
     }
@@ -53,7 +52,7 @@ final class ChatMessageFactsTests: XCTestCase {
 
     func testAMessageIsNamedAfterItsMedia() {
         let size = PixelDimensions(width: 640, height: 480)
-        let cases: [([Media], String, String, Value)] = [
+        let cases: [([EngineRawMedia], String, String, Value)] = [
             ([], "text", "text", "Caption"),
             ([file([.Audio(isVoice: true, duration: 65, title: nil, performer: nil, waveform: nil)])], "voice", "duration", 65),
             ([file([.Audio(isVoice: false, duration: 9, title: "Song", performer: "Band", waveform: nil)])], "music", "performer", "Band"),
@@ -90,7 +89,7 @@ final class ChatMessageFactsTests: XCTestCase {
 
     func testADateOfAScheduledMessageDependsOnWhereItIsShown() {
         let whenOnline = message("Hi", timestamp: scheduleWhenOnlineTimestamp)
-        func dates(_ message: Message, _ place: ChatMessageFullDate.UntilOnline) -> [Value] {
+        func dates(_ message: EngineRawMessage, _ place: ChatMessageFullDate.UntilOnline) -> [Value] {
             let facts = ChatMessageFullDate(EngineMessage(message), timeDifference: 0, untilOnline: place, signature: nil, editDate: nil).facts
             return [field(facts, "untilOnline"), field(facts, "untilOnlineTime")]
         }

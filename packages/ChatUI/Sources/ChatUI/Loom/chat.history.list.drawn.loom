@@ -20,6 +20,7 @@ meta acceptsFocus = false
 meta table = ["margin": 0.125, "keep": 1, "padViewport": true, "suppressRowMotion": true, "followScroll": true,
     "aboveNatives": true, "updateOnScroll": false, "prewarmText": false, "liftContent": true]
 
+state menuMotion = nil
 state rows = []
 state chromeHover = -1
 state senderLoading = nil
@@ -170,7 +171,7 @@ ScrollView(anchor: .bottom) {
                             if b.shimmer {
                                 PollShimmer(e: b.shimmer)
                             }
-                            DrawnReactions(chips: b.reactions ?? [], row: row.k, selecting: x && x.ck, ins: row.ins, upd: m)
+                            DrawnReactions(chips: b.reactions ?? [], row: row.k ?? row % 4294967296, selecting: x && x.ck, ins: row.ins, upd: m, menuMotion: menuMotion)
                             if b.reply {
                                 DrawnReply(reply: b.reply, key: row.k, selecting: x && x.ck, ins: row.ins, upd: m)
                             }
@@ -188,6 +189,6 @@ ScrollView(anchor: .bottom) {
             }
         }.rowHeight(historyRowHeight(row))
     }
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().id("history.rows")
 
 }.fillWidth().fillHeight().opacity(covered ? 0 : 1).id("history")

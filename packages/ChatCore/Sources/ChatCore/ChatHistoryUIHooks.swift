@@ -2,7 +2,6 @@ import InstantPageRendering
 import AppAnalytics
 import PlatformServices
 import ChatInputText
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -48,8 +47,8 @@ public enum ChatHistoryForwardResult {
 }
 
 public protocol ChatHistoryForwardMessagesObject: AnyObject {
-    func possibilityPerformTo(_ peer: Peer) -> Bool
-    func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String>
+    func possibilityPerformTo(_ peer: EngineRawPeer) -> Bool
+    func chatHistoryPerformObserved(to peerId: EnginePeer.Id, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String>
 }
 
 @available(macOS 10.15, *)
@@ -74,21 +73,19 @@ public protocol ChatWalletCardView: AnyObject {
 public struct ChatHistoryWalletHooks {
     public var withWalletAvailability: (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void = { $1(false) }
     public var walletContext: (any AccountContextProtocol) -> (any ChatWalletContext)? = { _ in nil }
-    public var showWalletTransaction: (any AccountContextProtocol, any ChatWalletContext, ChatServicePayloads.WalletTransferData, Int32, Bool, LoomModalSource) -> Void = { _, _, _, _, _, _ in }
     public var resolveTonAddress: (any AccountContextProtocol, String) -> Signal<(owner: EnginePeer?, send: (() -> Void)?)?, NoError> = { _, _ in .single((nil, nil)) }
-    public var normalizeTransferAddress: (String) -> String? = { _ in nil }
 
     public init() {}
 }
 
 public enum ChatHistoryTranslationSource {
-    case richMessage(MessageId?, InstantPage?)
-    case poll(MessageId?)
-    case message(MessageId?)
+    case richMessage(EngineMessage.Id?, InstantPage?)
+    case poll(EngineMessage.Id?)
+    case message(EngineMessage.Id?)
     case selectedText
-    case transcription(MessageId?)
+    case transcription(EngineMessage.Id?)
 
-    public var messageId: MessageId? {
+    public var messageId: EngineMessage.Id? {
         switch self {
         case let .richMessage(id, _), let .poll(id), let .message(id), let .transcription(id): return id
         case .selectedText: return nil
@@ -96,7 +93,7 @@ public enum ChatHistoryTranslationSource {
     }
 }
 
-public func showChannelParticipant(_ context: any AccountContextProtocol, _ peerId: PeerId, _ participant: RenderedChannelParticipant, analyticsContext: AnalyticsContext? = nil, source: LoomModalSource = .automatic) {
+public func showChannelParticipant(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, _ participant: RenderedChannelParticipant, analyticsContext: AnalyticsContext? = nil, source: LoomModalSource = .automatic) {
     let origin = analyticsContext.map { Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: $0).restricting(peerId: participant.peer.id).restricting(peerId: participant.participant.peerId) }
     let presentation = origin?.beginPresentation()
     defer { presentation?.end() }
@@ -104,7 +101,7 @@ public func showChannelParticipant(_ context: any AccountContextProtocol, _ peer
 }
 
 public enum ChatHistoryUIHooks {
-    public static func showShareMessagesObserved(_ context: any AccountContextProtocol, _ message: Message, groupedMessages: [Message]? = nil, analyticsContext: AnalyticsContext) {
+    public static func showShareMessagesObserved(_ context: any AccountContextProtocol, _ message: EngineRawMessage, groupedMessages: [EngineRawMessage]? = nil, analyticsContext: AnalyticsContext) {
         var origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(peerId: message.id.peerId)
         for groupedMessage in groupedMessages ?? [] {
             origin = origin.restricting(peerId: groupedMessage.id.peerId)
@@ -117,13 +114,13 @@ public enum ChatHistoryUIHooks {
             LoomScreens.present(modal, for: context.window)
         }
     }
-    public static var pushReactionPeerInfo: (any AccountContextProtocol, PeerId, MessageId, AnalyticsContext) -> Void = { _, _, _, _ in }
-    public static func pushReactionPeerInfoObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ messageId: MessageId, analyticsContext: AnalyticsContext) {
+    public static var pushReactionPeerInfo: (any AccountContextProtocol, EnginePeer.Id, EngineMessage.Id, AnalyticsContext) -> Void = { _, _, _, _ in }
+    public static func pushReactionPeerInfoObserved(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, _ messageId: EngineMessage.Id, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext).restricting(peerId: peerId)
         origin.withChatPresentation { pushReactionPeerInfo(context, peerId, messageId, origin) }
     }
-    public static var pushEditPeerInfo: (any AccountContextProtocol, PeerId) -> Void = { _, _ in }
-    public static var showFragmentAdsInfo: (any AccountContextProtocol, Message?, ChatInteraction?, LoomModalSource) -> Void = { _, _, _, _ in }
+    public static var pushEditPeerInfo: (any AccountContextProtocol, EnginePeer.Id) -> Void = { _, _ in }
+    public static var showFragmentAdsInfo: (any AccountContextProtocol, EngineRawMessage?, ChatInteraction?, LoomModalSource) -> Void = { _, _, _, _ in }
 
     public static func showTranslateModalObserved(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ text: String, _ entities: [MessageTextEntity], source: ChatHistoryTranslationSource, analyticsContext: AnalyticsContext, onToneChanged: ((TranslationTone) -> Void)?, translateEntireChat: (() -> Void)?) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: source.messageId?.peerId ?? context.peerId, inherited: analyticsContext)
@@ -145,30 +142,25 @@ public enum ChatHistoryUIHooks {
                             native: ["entities": shown, "messageId": source.messageId as Any, "richMessagePage": page as Any, "onToneChanged": tone as Any, "translateEntireChat": entire as Any, "analyticsContext": origin])
     }
 
-    public static var makeForwardMessagesObject: (any AccountContextProtocol, [Message], Bool, (([MessageId], Bool) -> Signal<[Message], NoError>)?, AnalyticsContext) -> ChatHistoryForwardMessagesObject? = { _, _, _, _, _ in nil }
+    public static var makeForwardMessagesObject: (any AccountContextProtocol, [EngineRawMessage], Bool, (([EngineMessage.Id], Bool) -> Signal<[EngineRawMessage], NoError>)?, AnalyticsContext) -> ChatHistoryForwardMessagesObject? = { _, _, _, _, _ in nil }
 
-    public static func makeForwardMessagesObjectObserved(_ context: any AccountContextProtocol, _ messages: [Message], _ album: Bool, _ getMessages: (([MessageId], Bool) -> Signal<[Message], NoError>)?, analyticsContext: AnalyticsContext) -> ChatHistoryForwardMessagesObject? {
+    public static func makeForwardMessagesObjectObserved(_ context: any AccountContextProtocol, _ messages: [EngineRawMessage], _ album: Bool, _ getMessages: (([EngineMessage.Id], Bool) -> Signal<[EngineRawMessage], NoError>)?, analyticsContext: AnalyticsContext) -> ChatHistoryForwardMessagesObject? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(messages: messages)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         let lookup = getMessages.map { lookup in
-            return { (ids: [MessageId], album: Bool) -> Signal<[Message], NoError> in
+            return { (ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError> in
                 return origin.withChatPresentation { origin.preservingPresentation(lookup(ids, album)) }
             }
         }
         return makeForwardMessagesObject(context, messages, album, lookup, origin)
     }
 
-    public static var makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void = { _, _, _, _, _, _ in { _ in } }
+    public static var makeReactionsWindow: (any AccountContextProtocol, EnginePeer.Id, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void = { _, _, _, _, _, _ in { _ in } }
     public static var wallet: Any?
 
     @available(macOS 10.15, *)
     public static var walletHooks: ChatHistoryWalletHooks {
         return wallet as? ChatHistoryWalletHooks ?? ChatHistoryWalletHooks()
     }
-}
-
-@available(macOS 10.15, *)
-public extension AppAction {
-    static var chatInputPresentWalletSend: AppAction<(ChatInteraction, ChatWalletSendRecipient, Bool, (() -> ModalMorphRegion?)?), Void> { .init("chatInput.presentWalletSend") }
 }

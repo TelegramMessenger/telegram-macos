@@ -3,7 +3,6 @@ import Strings
 import Colors
 import PlatformServices; import FoundationUtils
 import TelegramCore
-import Postbox
 import ChatInputText
 import ChatModeTypes; import MessageTypes
 import LoomCore; import LoomUI
@@ -41,7 +40,7 @@ private struct PendingInstantPageTextEmojiItem {
 public struct InstantPageTextImageItem {
     public fileprivate(set) var frame: CGRect
     public let range: NSRange
-    public let id: MediaId
+    public let id: EngineMedia.Id
 }
 
 public struct InstantPageTextFormulaItem {
@@ -212,7 +211,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
     case let .anchored(name, inner, isEmpty):
         return styled(isEmpty ? .plain("\u{200b}") : inner, .anchor(name, isEmpty))
     case let .atom(.image(id, dimensions)):
-        if let formula = styleStack.media[id] as? InstantPageStoredFormula {
+        if case let .custom(custom)? = styleStack.media[id], let formula = custom as? InstantPageStoredFormula {
             let span = styleStack.span(formula.latex)
             let color = span.color ?? .black
             let size = span.font?.pointSize ?? 16
@@ -373,7 +372,7 @@ func instantPageFirstFont(_ string: InstantPageText) -> LoomFont? {
     string.spans.lazy.compactMap(\.font).first
 }
 
-func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat, alignment: LoomTextAlignment = .natural, offset: CGPoint, media: [MediaId: Media] = [:], webpage: TelegramMediaWebpage? = nil, minimizeWidth: Bool = false, fitToWidth: Bool = false, maxNumberOfLines: Int = 0, computeRevealCharacterRects: Bool = false, trueLineBox: Bool = false, lineMetrics: InstantPageTextLineMetrics? = nil) -> (InstantPageTextItem?, [CGFloat], CGSize) {
+func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat, alignment: LoomTextAlignment = .natural, offset: CGPoint, media: [EngineMedia.Id: EngineMedia] = [:], webpage: TelegramMediaWebpage? = nil, minimizeWidth: Bool = false, fitToWidth: Bool = false, maxNumberOfLines: Int = 0, computeRevealCharacterRects: Bool = false, trueLineBox: Bool = false, lineMetrics: InstantPageTextLineMetrics? = nil) -> (InstantPageTextItem?, [CGFloat], CGSize) {
     if string.length == 0 {
         return (nil, [], CGSize())
     }
@@ -511,7 +510,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                         imageFrame.origin = imageFrame.origin.offsetBy(dx: workingLineOrigin.x + xOffset, dy: workingLineOrigin.y + yOffset)
 
                         imageFrame = positionAttachment(imageFrame)
-                        lineImageItems.append(InstantPageTextImageItem(frame: imageFrame, range: range, id: MediaId(namespace: Namespaces.Media.CloudFile, id: id)))
+                        lineImageItems.append(InstantPageTextImageItem(frame: imageFrame, range: range, id: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id)))
                     } else if let attachment = span.formula {
                         if trueLineBox {
                             let formulaAscent = attachment.rendered.size.height - attachment.rendered.descent
@@ -713,8 +712,8 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     var inlineImageHeights: [CGFloat] = []
     if webpage != nil && hasImages {
         for line in lines {
-            for image in line.imageItems where media[image.id] is TelegramMediaFile {
-                inlineImageHeights.append(image.frame.height)
+            for image in line.imageItems {
+                if case .file? = media[image.id] { inlineImageHeights.append(image.frame.height) }
             }
         }
     }

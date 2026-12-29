@@ -1,7 +1,6 @@
 import Foundation
 import ColorPalette
 import Strings
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -58,15 +57,15 @@ public struct PeerStatusStringResult: ValueEquatable {
 
     public func isValueEqual(to rhs: PeerStatusStringResult) -> Bool {
         title == rhs.title && status == rhs.status && titleColor == rhs.titleColor
-            && statusColor == rhs.statusColor && arePeerPresencesEqual(presence, rhs.presence)
+            && statusColor == rhs.statusColor && presence == rhs.presence
     }
 }
 
-public func stringStatus(for peerView: PeerView, context: any AccountContextProtocol, theme: PeerStatusStringTheme = PeerStatusStringTheme(), onlineMemberCount: Int32? = nil, memberCount preciseMemberCount: Int32? = nil, expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {
+public func stringStatus(for peerView: EngineRawPeerView, context: any AccountContextProtocol, theme: PeerStatusStringTheme = PeerStatusStringTheme(), onlineMemberCount: Int32? = nil, memberCount preciseMemberCount: Int32? = nil, expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {
     stringStatus(for: peerView, timeDifference: { context.timeDifference }, theme: theme, onlineMemberCount: onlineMemberCount, memberCount: preciseMemberCount, expanded: expanded, ignoreActivity: ignoreActivity)
 }
 
-func stringStatus(for peerView: PeerView, timeDifference: () -> TimeInterval, theme: PeerStatusStringTheme, onlineMemberCount: Int32? = nil, memberCount preciseMemberCount: Int32? = nil, expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {
+func stringStatus(for peerView: EngineRawPeerView, timeDifference: () -> TimeInterval, theme: PeerStatusStringTheme, onlineMemberCount: Int32? = nil, memberCount preciseMemberCount: Int32? = nil, expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {
     let mainPeer = peerViewMainPeer(peerView)
     let peer = (mainPeer as? TelegramChannel)?.isMonoForum == true ? peerViewMonoforumMainPeer(peerView) : mainPeer
     return peerStatusLine(peer: peer, presence: peer.flatMap { peerView.peerPresences[$0.id] as? TelegramUserPresence },
@@ -79,7 +78,7 @@ public func stringStatus(peer: EnginePeer?, presence: EnginePeer.Presence? = nil
     peerStatusLine(peer: peer?._asPeer(), presence: presence?._asPresence(), participantPresences: participantPresences.lazy.map { $0._asPresence() }, memberCount: memberCount, onlineMemberCount: onlineMemberCount, timeDifference: { timeDifference }, theme: theme, expanded: expanded, ignoreActivity: ignoreActivity)
 }
 
-private func peerStatusLine(peer: Peer?, presence: TelegramUserPresence?, participantPresences: some Sequence<TelegramUserPresence>, memberCount: Int32?, onlineMemberCount: Int32?, timeDifference: () -> TimeInterval, theme: PeerStatusStringTheme, expanded: Bool, ignoreActivity: Bool) -> PeerStatusStringResult {
+private func peerStatusLine(peer: EngineRawPeer?, presence: TelegramUserPresence?, participantPresences: some Sequence<TelegramUserPresence>, memberCount: Int32?, onlineMemberCount: Int32?, timeDifference: () -> TimeInterval, theme: PeerStatusStringTheme, expanded: Bool, ignoreActivity: Bool) -> PeerStatusStringResult {
     guard let peer else { return PeerStatusStringResult(title: "", status: "", theme: theme) }
 
     let title = peer.displayTitle
@@ -128,7 +127,7 @@ private func peerStatusLine(peer: Peer?, presence: TelegramUserPresence?, partic
     return PeerStatusStringResult(title: "", status: "", theme: theme)
 }
 
-public func peerViewMonoforumMainPeer(_ view: PeerView) -> Peer? {
+public func peerViewMonoforumMainPeer(_ view: EngineRawPeerView) -> EngineRawPeer? {
     guard let channel = view.peers[view.peerId] as? TelegramChannel, channel.isMonoForum, let linkedId = channel.linkedMonoforumId else { return nil }
     return view.peers[linkedId]
 }

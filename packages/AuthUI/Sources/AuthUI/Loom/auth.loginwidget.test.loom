@@ -67,3 +67,27 @@ test "codes with an animated emoji show it and the others keep their digits" {
     expect(contains(element("code-1").text, "34"))
     expect(!contains(element("code-0").text, "12"))
 }
+
+test "a wrong number says that the login failed" {
+    scenario("wrongNumber")
+    tap("code-1")
+    expectCall("loginWidget.verify", args: ["1", "34"], count: 1)
+    expectCall("ui.done", args: [["status": "failed"]], count: 1)
+    expectCall("ui.alert", args: ["Please try logging in to example.com again."], count: 1)
+    expect(state("verified") == false)
+}
+
+test "a check of the number without an answer says that the login failed" {
+    scenario("noAnswer")
+    tap("code-0")
+    expectCall("ui.done", args: [["status": "failed"]], count: 1)
+    expectCall("ui.alert", args: ["Please try logging in to example.com again."], count: 1)
+}
+
+test "a page that reports the result itself gets it without a second message" {
+    scenario("wrongNumber")
+    set(reportsResult: true)
+    tap("code-1")
+    expectCall("ui.done", args: [["status": "failed"]], count: 1)
+    expectCall("ui.alert", count: 0)
+}

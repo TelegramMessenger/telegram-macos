@@ -33,11 +33,11 @@ public final class FailureLedger {
     public func record(_ key: Data) -> Bool { record([key]) }
 
     @discardableResult
-    public func record(_ keys: [Data]) -> Bool {
+    public func record(_ keys: [Data], together: Bool = false) -> Bool {
         lock.withLock {
             guard keys.allSatisfy({ $0.count == Self.keyBytes }) else { return false }
-            if !keys.allSatisfy(known.contains) { unsaved.append(keys) }
-            known.formUnion(keys)
+            let added = keys.filter { known.insert($0).inserted }
+            if !added.isEmpty { unsaved += together ? [keys] : added.map { [$0] } }
             return save()
         }
     }

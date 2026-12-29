@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
@@ -22,7 +21,7 @@ final class CachedImageBytesTests: XCTestCase {
         _ = cachedImageBytes(representations, inlineThumbnail: inline, limit: 16, resourceData: { resource in
             let id = (resource as? LocalFileMediaResource)?.fileId ?? 0
             let size = Int64(cached[id]?.count ?? 0)
-            return .single(MediaResourceData(path: folder.appendingPathComponent("\(id)").path, offset: 0, size: size, complete: size > 0))
+            return .single(EngineRawMediaResourceData(path: folder.appendingPathComponent("\(id)").path, offset: 0, size: size, complete: size > 0))
         }).start(next: { result = $0 })
         return result
     }
@@ -35,9 +34,9 @@ final class CachedImageBytesTests: XCTestCase {
         for (resource, representation, identity) in [
             (cloud, CachedDiceRepresentation(emoji: "🎲", value: "3", size: CGSize(width: 40, height: 60)), "cloud:\(cloud.id.stringRepresentation)|🎲3:dice2:2"),
             (LocalFileReferenceMediaResource(localFilePath: "", randomId: 0), CachedSlotMachineRepresentation(value: .init(rawValue: 1), size: CGSize(width: 40, height: 60)), nil),
-        ] as [(MediaResource, CachedMediaResourceRepresentation, String?)] {
-            let complete = prerenderedStickerTransformation(MediaResourceData(path: path.path, offset: 0, size: 2, complete: true), resource: resource, representation: representation, scale: 1).data
-            let partial = prerenderedStickerTransformation(MediaResourceData(path: path.path, offset: 0, size: 2, complete: false), resource: resource, representation: representation, scale: 1).data
+        ] as [(EngineRawMediaResource, EngineRawCachedMediaResourceRepresentation, String?)] {
+            let complete = prerenderedStickerTransformation(EngineRawMediaResourceData(path: path.path, offset: 0, size: 2, complete: true), resource: resource, representation: representation, scale: 1).data
+            let partial = prerenderedStickerTransformation(EngineRawMediaResourceData(path: path.path, offset: 0, size: 2, complete: false), resource: resource, representation: representation, scale: 1).data
             XCTAssertEqual([complete.fullSizeData, partial.fullSizeData], [bytes, nil])
             XCTAssertEqual([complete.fullSizeIdentity, partial.fullSizeIdentity], [identity, nil])
             XCTAssertEqual([complete.fullSizeComplete, partial.fullSizeComplete], [true, false])

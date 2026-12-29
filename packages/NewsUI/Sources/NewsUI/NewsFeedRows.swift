@@ -5,7 +5,6 @@ import InputDataUI
 import TelegramUtils
 import TelegramContext
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramTheme
 import LoomUI
@@ -235,7 +234,7 @@ final class NewsFeedRows {
             records.remove(at: index)
             keyOrder.remove(at: index)
         }
-        var peers: [Peer] = []
+        var peers: [EngineRawPeer] = []
         func stub(_ post: NewsPostRowItem) -> (Int, Value) {
             let key = ensureKey(for: post.stableId)
             items[key] = post
@@ -444,7 +443,7 @@ final class NewsFeedRows {
         return result
     }
 
-    static func peerDropTarget(in view: LoomView, atWindowPoint point: NSPoint, rows: (Int) -> NewsFeedRows?) -> (message: Message, chat: Peer, rect: NSRect)? {
+    static func peerDropTarget(in view: LoomView, atWindowPoint point: NSPoint, rows: (Int) -> NewsFeedRows?) -> (message: EngineRawMessage, chat: EngineRawPeer, rect: NSRect)? {
         let local = view.convert(point, from: nil)
         guard view.bounds.contains(local),
               let row = view.deepestElement(at: local, where: { rowKey(elementId: $0.style.id) != nil }),
@@ -473,7 +472,7 @@ final class NewsFeedRows {
         var ids: [Value] = []
         var live = Set<Int>()
         var order: [Int] = []
-        var peers: [Peer] = []
+        var peers: [EngineRawPeer] = []
         let now = PlatformClock.now
         var nextRelease: Double?
         var startedMorph = false
@@ -842,7 +841,7 @@ final class NewsFeedRows {
             NewsFeedTrace.log("file \(id) download cancelled")
             return
         }
-        let status = chatMessageFileStatus(context: context, message: message, file: file.file)
+        let status = chatMessageFileStatus(context: context, messageId: message.id, file: file.file)
         _ = (status |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak self] current in
             guard let self else { return }
             if case .Local = current {

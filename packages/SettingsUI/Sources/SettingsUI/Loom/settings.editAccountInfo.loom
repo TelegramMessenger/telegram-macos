@@ -14,9 +14,11 @@ requires account
 
 import settingsRoot
 import account
+import time
 import ui
 import app
 import "./settings.namecolors.loom"
+import "telegram:refusals"
 import typedName from "telegram:typedName"
 import "telegram:avatar"
 import people from "telegram:people"
@@ -160,14 +162,17 @@ on saveBio() {
     if aboutEdited && !savingBio && !bioTooLong() {
         let draft = trim(about)
         savingBio = true
+        var reply = nil
         try {
-            await account.updateProfile(nil, nil, draft)
+            reply = await race(account.updateProfile(nil, nil, draft), time.sleep(saveReplyTimeout))
+        } catch err { reply = err }
+        let outcome = saveReplyOutcome(reply)
+        savingBio = false
+        if outcome.saved {
             if trim(about) == draft { aboutEdited = false }
-            savingBio = false
             if aboutEdited { emit("saveBio") }
-        } catch err {
-            savingBio = false
-            if visible && err != "cancelled" { ui.alert(l10n("UnknownError")) }
+        } else if visible && outcome.showError {
+            ui.alert(l10n("UnknownError"))
         }
     }
 }
@@ -186,8 +191,12 @@ on done() {
             if namesChanged || aboutChanged {
                 submitted = ["firstName": firstName, "lastName": lastName, "about": about]
                 updateSaveButton()
+                var reply = nil
                 try {
-                    await account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? about : nil)
+                    reply = await race(account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? about : nil), time.sleep(saveReplyTimeout))
+                } catch err { reply = err }
+                let outcome = saveReplyOutcome(reply)
+                if outcome.saved {
                     let unchanged = firstName == submitted.firstName && lastName == submitted.lastName && about == submitted.about
                     ui.success(1.5)
                     if unchanged && visible && data.uploadProgress == nil {
@@ -197,10 +206,10 @@ on done() {
                         submitted = nil
                         updateSaveButton()
                     }
-                } catch err {
+                } else {
                     submitted = nil
                     updateSaveButton()
-                    if err != "cancelled" { ui.alert(l10n("UnknownError")) }
+                    if outcome.showError { ui.alert(l10n("UnknownError")) }
                 }
             } else {
                 ui.done()

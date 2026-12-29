@@ -37,7 +37,7 @@ enum SettingsRootAction {
         switch id {
         case "info": return source.user != nil ? .editAccount : nil
         case "setStatus": return source.showsStatus ? .setStatus : nil
-        case "setProfileColor": return source.peer.map { .setProfileColor(EnginePeer($0)) }
+        case "setProfileColor": return source.peer.map { .setProfileColor($0) }
         case "set2Fa": return source.passwordSetupRequested && source.passwordNotConfigured ? .set2Fa(source.twoStep) : nil
         case "addAccount":
             let picker = source.accountPicker

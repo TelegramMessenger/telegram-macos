@@ -16,7 +16,7 @@ func groupTitle(a) = a.missed ? l10n("Chat.Service.DeclinedGroupCall")
     : a.incoming ? l10n("Chat.Service.IncomingGroupCall") : l10n("Chat.Service.OutgoingGroupCall")
 
 func arrowStyle(outgoing, failed, bubbled, incoming) = [
-    "icon": failed && !outgoing ? "Icon_MessageCallIncoming" : "Icon_MessageCallOutgoing",
+    "icon": outgoing ? "Icon_MessageCallOutgoing" : "Icon_MessageCallIncoming",
     "color": failed ? (bubbled ? (incoming ? "redBubbleIncoming" : "redBubbleOutgoing") : "redUI")
         : (bubbled ? "greenBubbleOutgoing" : "greenUI")
 ]

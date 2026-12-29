@@ -10,7 +10,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SharedMediaRows
 import SwiftSignalKit
 import FoundationUtils; import Colors
@@ -44,11 +43,11 @@ func listTab(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, _ t
 }
 
 struct PeerMediaRowResourceState: Equatable {
-    var status: MediaResourceStatus?
+    var status: EngineMediaResourceStatus?
     var complete = false
     var videoPath: String?
 
-    mutating func apply(status: MediaResourceStatus, complete: Bool, videoPath: String?) -> Bool {
+    mutating func apply(status: EngineMediaResourceStatus, complete: Bool, videoPath: String?) -> Bool {
         let next = PeerMediaRowResourceState(status: status, complete: complete, videoPath: videoPath)
         guard self != next else { return false }
         self = next
@@ -59,7 +58,7 @@ struct PeerMediaRowResourceState: Equatable {
 final class PeerMediaListSource: LoomPageBackend {
     weak var screen: LoomScreenController?
 
-    static func shouldPublishHistory(_ view: MessageHistoryView) -> Bool {
+    static func shouldPublishHistory(_ view: EngineRawMessageHistoryView) -> Bool {
         !view.isLoading || !view.entries.isEmpty
     }
 
@@ -95,8 +94,8 @@ final class PeerMediaListSource: LoomPageBackend {
     private var searchState = SearchState(state: .None, request: nil)
     private var requestedCount = 0
     private var waitingForHistory = false
-    private var rows: [String: Message] = [:]
-    private var items: [Message] = []
+    private var rows: [String: EngineRawMessage] = [:]
+    private var items: [EngineRawMessage] = []
     private var resources: [String: RowResource] = [:]
     private var themeOverride: ProfileColors?
     private var presentedTheme = theme
@@ -157,7 +156,7 @@ final class PeerMediaListSource: LoomPageBackend {
         }
     }
 
-    private var location: ChatLocationInput { PeerMediaHistorySupport.chatLocationInput(context: context, peerId: peerId, threadInfo: threadInfo) }
+    private var location: EngineChatLocationInput { PeerMediaHistorySupport.chatLocationInput(context: context, peerId: peerId, threadInfo: threadInfo) }
     private var mode: ChatMode { PeerMediaHistorySupport.chatMode(threadInfo: threadInfo) }
     private var provider: String { searchState.request.isEmpty ? "history" : "search" }
 
@@ -234,7 +233,7 @@ final class PeerMediaListSource: LoomPageBackend {
         onStage = false
     }
 
-    private func history(_ state: SearchState, location: ChatLocationInput) -> Signal<(PeerMediaUpdate, PeerMediaListBatch?), NoError> {
+    private func history(_ state: SearchState, location: EngineChatLocationInput) -> Signal<(PeerMediaUpdate, PeerMediaListBatch?), NoError> {
         let context = self.context
         let peerId = self.peerId
         let tags = self.tags
@@ -301,7 +300,7 @@ final class PeerMediaListSource: LoomPageBackend {
             guard let file = message.file, tags != .webPage, resources[key] == nil else { continue }
             let resource = RowResource(file.resource.id.stringRepresentation)
             resources[key] = resource
-            let status = chatMessageFileStatus(context: context, message: message, file: file)
+            let status = chatMessageFileStatus(context: context, messageId: message.id, file: file)
             let data = context.engine.observeSharedMedia(message.id, file.resource.id, tags == .voiceOrInstantVideo && isUnsent(message.flags), status)
             resource.observation.set((data |> deliverOnMainQueue).start(next: { [weak self, weak resource] status, complete, path in
                 guard let self, let resource else { return }
@@ -329,7 +328,7 @@ final class PeerMediaListSource: LoomPageBackend {
         }
     }
 
-    static func instantVideoTarget(_ image: String, rows: [String: Message], hasVideo: (String) -> Bool) -> (key: String, message: Message, file: TelegramMediaFile)? {
+    static func instantVideoTarget(_ image: String, rows: [String: EngineRawMessage], hasVideo: (String) -> Bool) -> (key: String, message: EngineRawMessage, file: TelegramMediaFile)? {
         let prefix = "peerMediaVideo:"
         guard image.hasPrefix(prefix) else { return nil }
         let key = String(image.dropFirst(prefix.count))

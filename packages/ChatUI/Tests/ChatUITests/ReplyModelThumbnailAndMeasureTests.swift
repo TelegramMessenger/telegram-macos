@@ -1,6 +1,5 @@
 import Foundation
 import InputDataUI
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatHistoryModel
@@ -8,16 +7,16 @@ import XCTest
 @testable import ChatUI
 
 private func makePhoto(id: Int64) -> TelegramMediaImage {
-    TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 480), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 480), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 }
 
 extension ChatHistoryMediaModeTests {
     func testLoomReplyThumbnailsAndCachedMeasureMatchFreshAcrossWidthsAndScripts() throws {
         let context = try sharedCardAccount()
-        let alice = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(910)), accessHash: .personal(12345), firstName: "Alice", lastName: "Smith", username: "alice")
-        let peers = SimpleDictionary<PeerId, Peer>([alice.id: alice])
-        func makeMsg(_ id: Int32, _ text: String, media: [Media] = []) -> Message {
-            makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: alice.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id, flags: [.Incoming], author: alice, text: text, media: media, peers: peers)
+        let alice = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(910)), accessHash: .personal(12345), firstName: "Alice", lastName: "Smith", username: "alice")
+        let peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([alice.id: alice])
+        func makeMsg(_ id: Int32, _ text: String, media: [EngineRawMedia] = []) -> EngineRawMessage {
+            makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: alice.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id, flags: [.Incoming], author: alice, text: text, media: media, peers: peers)
         }
         let presentation = ChatAccessoryPresentation(background: .clear, colors: .init(main: theme.colors.accent), enabledText: theme.colors.text, disabledText: theme.colors.grayText, quoteIcon: theme.icons[.message_quote_accent], pattern: nil, giftEmojiFileId: nil, app: theme)
 
@@ -27,7 +26,7 @@ extension ChatHistoryMediaModeTests {
         let replacement = ReplyModel(message: parent, replyMessageId: repMsg.id, context: context, replyMessage: repMsg, presentation: presentation)
         replacement.measureSize(260)
         let storyItem = Stories.StoredItem.item(.init(id: 42, timestamp: 100, expirationTimestamp: 2_000_000_000, media: makePhoto(id: 777), alternativeMediaList: [], mediaAreas: [], text: "Story", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, authorId: alice.id, folderIds: nil))
-        let storyModel = StoryReplyModel(message: makeMsg(4, "Nice story"), storyId: StoryId(peerId: alice.id, id: 42), story: storyItem, context: context, presentation: presentation)
+        let storyModel = StoryReplyModel(message: makeMsg(4, "Nice story"), storyId: EngineStoryId(peerId: alice.id, id: 42), story: storyItem, context: context, presentation: presentation)
         storyModel.measureSize(260, sizeToFit: false)
 
         let scale = System.backingScale
@@ -54,7 +53,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertFalse(surface.update(model: nil, frame: .zero))
         XCTAssertNil(view.element(id: "preview-reply")); XCTAssertTrue(view.subviews.isEmpty)
 
-        let samples: [(String, [Media], EngineMessageReplyQuote?, Bool)] = [
+        let samples: [(String, [EngineRawMedia], EngineMessageReplyQuote?, Bool)] = [
             ("Hi", [], nil, false), ("", [], nil, false),
             ("A much longer reply message that will definitely truncate at narrow bubble widths and stay single line when wide enough", [], nil, false),
             ("Photo caption", [makePhoto(id: 1)], nil, false), ("Side accessory photo", [makePhoto(id: 2)], nil, true),

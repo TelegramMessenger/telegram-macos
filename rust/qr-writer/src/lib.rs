@@ -2,12 +2,14 @@
 
 mod background;
 mod blocks;
+mod colors;
 mod penalty;
 mod squares;
 mod text;
 mod version;
 
 pub use background::mesh_background;
+pub use colors::{Palette, Rgb, blend, ink, oklab, pastel, swatch};
 use squares::Canvas;
 use version::Version;
 

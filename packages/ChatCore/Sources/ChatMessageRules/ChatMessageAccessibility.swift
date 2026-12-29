@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import LoomCore
 import MessageTypes
@@ -8,14 +7,10 @@ import Strings
 
 public struct ChatMessageAccessibility {
     public struct PollOption {
-        public let text: String
-        public let selected: Bool
-        public let percent: Int?
+        public let text: String, selected: Bool, percent: Int?
 
         public init(text: String, selected: Bool, percent: Int?) {
-            self.text = text
-            self.selected = selected
-            self.percent = percent
+            (self.text, self.selected, self.percent) = (text, selected, percent)
         }
     }
 
@@ -172,7 +167,7 @@ public struct ChatMessageAccessibility {
 }
 
 public extension ChatMessageAccessibility {
-    static func kind(for message: Message, revealed: Bool = false) -> Kind {
+    static func kind(for message: EngineRawMessage, revealed: Bool = false) -> Kind {
         for media in message.media {
             if media is TelegramMediaImage {
                 return .photo
@@ -216,9 +211,9 @@ public extension ChatMessageAccessibility {
                 let shown = (voted || poll.isClosed) && !(poll.hideResultsUntilClose && !poll.isClosed) && total > 0
                 let options = zip(poll.options, entries).enumerated().map { index, pair -> PollOption in
                     let percent = shown && pair.1?.count != nil ? percents[index] : nil
-                    return PollOption(text: pair.0.text, selected: pair.1?.selected ?? false, percent: percent)
+                    return PollOption(text: spokenText((pair.0.text, pair.0.entities), revealed: revealed), selected: pair.1?.selected ?? false, percent: percent)
                 }
-                return .poll(question: poll.text, anonymous: poll.publicity == .anonymous, quiz: { if case .quiz = poll.kind { true } else { false } }(), options: options, votes: total, closed: poll.isClosed)
+                return .poll(question: spokenText((poll.text, poll.textEntities), revealed: revealed), anonymous: poll.publicity == .anonymous, quiz: { if case .quiz = poll.kind { true } else { false } }(), options: options, votes: total, closed: poll.isClosed)
             }
             if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
                 return .linkPreview(text: spokenText(message.shownText, revealed: revealed), title: content.title ?? content.websiteName, description: content.text)
@@ -227,16 +222,14 @@ public extension ChatMessageAccessibility {
         return .text(spokenText(message.shownText, revealed: revealed))
     }
 
-    static func caption(for message: Message, kind: Kind, revealed: Bool = false) -> String? {
+    static func caption(for message: EngineRawMessage, kind: Kind, revealed: Bool = false) -> String? {
         switch kind {
-        case .text, .linkPreview, .poll, .contact:
-            return nil
-        default:
-            return message.text.isEmpty ? nil : spokenText(message.shownText, revealed: revealed)
+        case .text, .linkPreview, .poll, .contact: return nil
+        default: return message.text.isEmpty ? nil : spokenText(message.shownText, revealed: revealed)
         }
     }
 
-    private static func spokenText(_ shown: (text: String, entities: [MessageTextEntity]), revealed: Bool = false) -> String {
+    static func spokenText(_ shown: (text: String, entities: [MessageTextEntity]), revealed: Bool = false) -> String {
         let text = NSMutableString(string: shown.text)
         let covered = revealed ? [] : shown.entities.filter { $0.type == .Spoiler }.flatMap { $0.range.clamped(to: 0 ..< text.length) }
         for range in IndexSet(covered).rangeView.reversed() {
@@ -246,12 +239,7 @@ public extension ChatMessageAccessibility {
     }
 
     static func isConsumable(_ kind: Kind) -> Bool {
-        switch kind {
-        case .voice, .roundVideo:
-            return true
-        default:
-            return false
-        }
+        switch kind { case .voice, .roundVideo: return true; default: return false }
     }
 }
 

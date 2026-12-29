@@ -10,7 +10,7 @@ test "unloaded game has no rows, balance or amount" {
 
 test "missing returns fall back to the seven original dice outcomes" {
     set(game: ["parameters": []], funds: ["available": false])
-    expect(element("results").text == "x0 x0.3 x0.6 x1.3 x1.6 x2 x20")
+    expect(element("results").text == replace("x0 x0.3 x0.6 x1.3 x1.6 x2 x20", ".", substring(formatUnits(15, 1), 1, 2)))
     expect(element("roll.6").text == "x20")
     expect(!element("roll.7").exists)
     expect(element("preset.0.1").frame.y == element("preset.2").frame.y)
@@ -22,7 +22,7 @@ test "one preset keeps its formatted label, zero balance and tap argument" {
     scenario("preset")
     expect(element("balance").exists)
     expect(element("balance").text == "Balance\n🤡 0")
-    expect(element("results").text == "x0 x0.3 x0.6 x1.3 x1.6 x2 x20")
+    expect(element("results").text == replace("x0 x0.3 x0.6 x1.3 x1.6 x2 x20", ".", substring(formatUnits(15, 1), 1, 2)))
     expect(element("preset.1.23").frame.x == element("results").frame.x)
     expect(element("preset.1.23").frame.width == element("results").frame.width)
     expect(element("preset.1.23").frame.width + 2 * element("preset.1.23").frame.x == 340)
@@ -38,7 +38,7 @@ test "server returns and preset groups retain order and the short last row" {
     set(funds: ["available": true, "balance": 3000000000], game: ["parameters": [0, 250, 1250, 1999, -49, 2000, 20001, 999999]],
         presets: [2000000000, 100000000, 5000000000, 3300000000, 1000000000, 20000000000, 7600000000], configuredMin: 1000000000, configuredMax: 5000000000)
     expect(element("balance").text == "Balance\n🤡 3")
-    expect(element("results").text == "x0 x0.2 x1.2 x2.0 x-0.0 x2 x20.0")
+    expect(element("results").text == replace("x0 x0.2 x1.2 x2.0 x-0.0 x2 x20.0", ".", substring(formatUnits(15, 1), 1, 2)))
     expect(element("roll.0").frame.y < element("roll.4").frame.y)
     expect(element("roll.5").frame.x < element("roll.6").frame.x)
     expect(element("preset.2").frame.x < element("preset.0.1").frame.x)
@@ -58,7 +58,7 @@ test "server returns and preset groups retain order and the short last row in RT
         presets: [2000000000, 100000000, 5000000000, 3300000000, 1000000000, 20000000000, 7600000000], configuredMin: 1000000000, configuredMax: 5000000000)
     expect(element("streak").text == "قبل 🤡 אחרי")
     expect(element("balance").text == "Balance\n🤡 3")
-    expect(element("results").text == "x0 x0.2 x1.2 x2.0 x-0.0 x2 x20.0")
+    expect(element("results").text == replace("x0 x0.2 x1.2 x2.0 x-0.0 x2 x20.0", ".", substring(formatUnits(15, 1), 1, 2)))
     expect(element("roll.0").frame.y < element("roll.4").frame.y)
     expect(element("roll.5").frame.x > element("roll.6").frame.x)
     expect(element("preset.2").frame.x > element("preset.0.1").frame.x)
@@ -74,7 +74,7 @@ test "server returns and preset groups retain order and the short last row in RT
 
 test "negative, halfway and whole multipliers format exactly" {
     set(funds: ["available": false], game: ["parameters": [50, 150, -50, 999, 1000, -1000, -2147483648]])
-    expect(element("results").text == "x0.1 x0.1 x-0.1 x1.0 x1 x-1 x-2147483.6")
+    expect(element("results").text == replace("x0.1 x0.1 x-0.1 x1.0 x1 x-1 x-2147483.6", ".", substring(formatUnits(15, 1), 1, 2)))
 }
 
 test "streak preserves the suffix after the first marker" {
@@ -264,4 +264,14 @@ test "a stake of a thousand and more goes into the field without its grouping co
     set(stake: "", typed: false, game: ["parameters": [], "previousStake": 1250000000000])
     handle("change", args: ["game"])
     expect(state("stake") == "1250" && amount() == 1250000000000)
+}
+
+test "the balance shows its amount on the second line" {
+    scenario("stake-actions")
+    expect(element("balance").text == "Balance\n🤡 3")
+    expect(element("balance").frame.height > 1.5 * element("usd").frame.height)
+}
+
+test "the returns of a stake have the decimal mark of the region" {
+    expect(diceReturnLabel(1300) == "x" + formatUnits(13, 1) && diceReturnLabel(20000) == "x20")
 }

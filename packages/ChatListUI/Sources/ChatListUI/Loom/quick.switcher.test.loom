@@ -186,6 +186,27 @@ test "Quick Search starts at the first match for a new query or a missing chat" 
     expect(highlighted == "")
 }
 
+test "a new search brings the first match back into view, including after clearing the field" {
+    set(query: "a", list: ["ready": true, "query": "a", "recent": [], "peers": [
+        ["id": "1", "peerId": "1", "title": "Alice"], ["id": "2", "peerId": "2", "title": "Alex"]]])
+    handle("change", args: ["list"])
+    handle("key", args: ["up"])
+    expect(highlighted == "2")
+    set(query: "al", list: [...list, "query": "al"])
+    handle("change", args: ["list"])
+    expect(highlighted == "1")
+    expectCall("ui.scrollTop", args: [false], count: 1)
+    handle("key", args: ["down"])
+    set(list: [...list, "complete": true, "peers": list.peers + [["id": "3", "peerId": "3", "title": "Alan"]]])
+    handle("change", args: ["list"])
+    expect(highlighted == "2")
+    expectCall("ui.scrollTop", count: 1)
+    set(query: "", list: [...list, "query": "", "recent": [list.peers[0]], "peers": []])
+    handle("change", args: ["list"])
+    expect(highlighted == "1")
+    expectCall("ui.scrollTop", args: [false], count: 2)
+}
+
 test "Tab goes down the list and Shift+Tab goes back up" {
     set(query: "al", list: ["ready": true, "query": "al", "recent": [], "peers": [
         ["id": "1", "peerId": "1", "title": "Alice"], ["id": "2", "peerId": "2", "title": "Alex"], ["id": "3", "peerId": "3", "title": "Alan"]]])
@@ -256,4 +277,47 @@ test "navigation keeps undecorated peers in order and skips section headers" {
     expect(highlighted == "3")
     handle("key", args: ["return"])
     expectCall("navigate.pushChat", args: ["3", ""])
+}
+
+test "Return opens Saved Messages when a new search replaces a loading forum" {
+    handle("activate", args: ["40"])
+    type("search", "Saved")
+    set(list: [...list, "query": "Saved", "me": ["id": "7", "peerId": "7", "isSelf": true], "peers": []])
+    handle("change", args: ["list"])
+    expect(highlighted == "7")
+    handle("key", args: ["return"])
+    expectCall("navigate.pushChat", args: ["7", "Saved"], count: 1)
+}
+
+test "Return waits for the new chats even if the old topics arrive first" {
+    handle("activate", args: ["40"])
+    type("search", "Ann")
+    handle("key", args: ["return"])
+    set(topicReply: ["ready": true, "peer": "40", "generation": 1, "items": [["id": "8", "title": "Announcements"]]])
+    handle("change", args: ["topicReply"])
+    expect(!inForum())
+    expectCall("navigate.pushChat", count: 0)
+    set(list: [...list, "query": "Ann", "peers": [["id": "1", "peerId": "1", "title": "Ann"]]])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", args: ["1", "Ann"], count: 1)
+}
+
+test "reopening a loading forum accepts only its new topics and filters them" {
+    handle("activate", args: ["40"])
+    handle("queryChanged", args: [""])
+    expect(forum == "40")
+    type("search", "Dev")
+    set(list: [...list, "query": "Dev"])
+    handle("change", args: ["list"])
+    handle("key", args: ["return"])
+    expect(forumGeneration == 2)
+    set(topicReply: ["ready": true, "peer": "40", "generation": 1, "items": []])
+    handle("change", args: ["topicReply"])
+    expect(!inForum())
+    set(topicReply: ["ready": true, "peer": "40", "generation": 2, "items": [
+        ["id": "1", "title": "General"], ["id": "2", "title": "Design"]]])
+    handle("change", args: ["topicReply"])
+    type("search", "Gen")
+    handle("key", args: ["return"])
+    expectCall("navigate.openTopic", args: ["40", "1"], count: 1)
 }

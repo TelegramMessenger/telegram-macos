@@ -9,17 +9,13 @@ import WinSDK
 
 final class ArchiverContextTests: XCTestCase {
     private var root = URL(fileURLWithPath: "/")
-    private var context = ArchiverContext()
-
+    private let context = ArchiverContext()
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("tg_temp_archive_\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        context = ArchiverContext()
     }
 
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: root)
-    }
+    override func tearDown() { try? FileManager.default.removeItem(at: root) }
 
     private func source(_ id: Int64) throws -> ArchiveSource {
         try Data([1, 2, 3]).write(to: root.appendingPathComponent("file"))
@@ -31,11 +27,8 @@ final class ArchiverContextTests: XCTestCase {
         var last: ArchiveStatus?
         let disposable = context.archive(source, startIfNeeded: true).start(next: { status in
             switch status {
-            case .done, .fail:
-                last = status
-                finished.signal()
-            default:
-                break
+            case .done, .fail: last = status; finished.signal()
+            default: break
             }
         })
         defer { disposable.dispose() }
@@ -63,13 +56,11 @@ final class ArchiverContextTests: XCTestCase {
     }
 
     private func archives(of id: Int64) -> [String] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? []
-        return names.filter { $0.hasPrefix("tarchive-\(id)-") }
+        ((try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? []).filter { $0.hasPrefix("tarchive-\(id)-") }
     }
 
     func testAnArchiveOfNothingEndsWithAFailure() {
-        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: 1, path: root.path, isStagingDirectory: true))
-        XCTAssertEqual(finish(source), .fail(.zipFail))
+        XCTAssertEqual(finish(.resource(.init(randomId: 1, path: root.path, isStagingDirectory: true))), .fail(.zipFail))
     }
 
     #if !os(Windows)
@@ -91,8 +82,16 @@ final class ArchiverContextTests: XCTestCase {
 
     func testARemoveWithoutARunDoesNotCancelTheNextRun() throws {
         let source = try source(2)
+        weak var released: LocalFileArchiveMediaResource?
+        do {
+            let item = LocalFileArchiveMediaResource(randomId: 7, path: root.path)
+            released = item
+            guard case .done? = finish(.resource(item)) else { return XCTFail() }
+            context.remove(.resource(item))
+        }
         context.remove(source)
         guard case let .done(url)? = finish(source) else { return XCTFail("the archive did not finish") }
+        XCTAssertNil(released)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
         try? FileManager.default.removeItem(at: url)
     }

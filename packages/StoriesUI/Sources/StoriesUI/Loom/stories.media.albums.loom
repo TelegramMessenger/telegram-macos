@@ -6,7 +6,7 @@ meta background = "clear"
 meta acceptsFocus = false
 
 state data = ["folders": [], "selected": -1, "access": false, "albumsLimit": 16, "hasAddress": false, "ink": nil] from stories.mediaPanel()
-state pending = ["id": 0, "token": ""]
+state pending = nil
 state mutation = nil from stories.mediaPending()
 
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
@@ -51,14 +51,23 @@ on albumMenu(pick) {
 
 on deleteReady(id, token) {
     let chip = find(collections(), c => c.id == id)
-    if chip != nil {
-        pending = ["id": id, "token": token]
+    if chip?.kind == "album" && data.access && mutation == nil {
+        pending = ["id": id, "token": token, "title": chip.title]
         ui.confirm("deleteConfirmed", nil, l10n("StoryMedia.Album.ContextMenu.Delete.Confirm", chip.title), nil)
     }
 }
 
 on deleteConfirmed() {
-    if mutation == nil { stories.mediaDeleteAlbum(pending.id, pending.token) }
+    let request = pending
+    pending = nil
+    if request == nil || !data.access || mutation != nil { return }
+    let album = find(data.folders, folder => folder.id == request.id)
+    if album == nil { return }
+    if album.title == request.title {
+        stories.mediaDeleteAlbum(request.id, request.token)
+    } else {
+        stories.mediaPrepareDelete(request.id)
+    }
 }
 
 on albumRenamed() {

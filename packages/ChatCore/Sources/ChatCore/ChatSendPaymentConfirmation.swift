@@ -28,7 +28,7 @@ public func verifyChatSendPayment(for window: PlatformWindow, header: String, in
 
 private let sendPresentation = ChatPresentationDocument("chat.send.presentation")
 
-private func sendPresentationSpec(_ kind: String, _ facts: [String: Value] = [:]) -> LoomRecord? {
+func sendPresentationSpec(_ kind: String, _ facts: [String: Value] = [:]) -> LoomRecord? {
     var input = facts
     input["kind"] = .string(kind)
     return sendPresentation.record("format", input, slot: "output")

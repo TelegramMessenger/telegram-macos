@@ -28,7 +28,7 @@ final class ImageCanvasCompactionTests: XCTestCase {
         let document = try LoomScreenSource.bundled(id: "media.image_canvas", bundle: .module).document()
         let libraries = LoomLibraries([LoomTelegramLibraries.ui])
         libraries.implementAction("ui.publish") { values, _ in values.first.map(screen.perform) }
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
         runtime.set("data", screen.stateValue())
         screen.stateUpdater = { [weak runtime] in _ = runtime?.handle("canvasChanged", [$0]) }
         runtime.activateSources()
@@ -89,7 +89,7 @@ final class ImageCanvasCompactionTests: XCTestCase {
         let screen = canvasFixture(image, [])
         func element(_ name: String) -> Element {
             let node = Node(kind: .media, props: [Prop(.image, .constant(.string(name)))])
-            return LoomRuntime(document: Document(nodes: [node]), trust: .app).root
+            return LoomRustSession(document: Document(nodes: [node]), trust: .app).root
         }
 
         XCTAssertNil(screen.configuration.media)

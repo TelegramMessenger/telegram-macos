@@ -1061,3 +1061,17 @@ test "An address without a place on the map has no pin" {
     expect(element("address:a").exists && !element("pin:a").exists)
     expect(element("address:b").exists && element("pin:b").exists)
 }
+
+test "labels of a profile keep the capitals of German nouns" {
+    expect(rowLabel(["label": "Benutzername", "profileStyle": true, "language": "de"]) == "Benutzername")
+    expect(rowLabel(["label": "Mobile", "profileStyle": true, "language": "en"]) == "mobile")
+    set(data: ["fill": "background", "icon": "", "width": 380, "resizeDuration": 0, "rows": [
+        ["id": "b", "index": 0, "info": true, "profileStyle": true, "field": "phone", "label": "Telefon", "spans": [["text": "+123"]], "plain": "+123", "desc": ""]
+    ]], appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
+    expect(element("field-label:b").text == "Telefon")
+}
+
+test "the number of subscribers in a row of a channel has its thousands separator" {
+    expect(call("actionContext", [["contextCount": 12345]]) == formatNumber(12345) && count(formatNumber(12345)) > 5)
+    expect(call("actionContext", [["contextCount": 42]]) == "42")
+}

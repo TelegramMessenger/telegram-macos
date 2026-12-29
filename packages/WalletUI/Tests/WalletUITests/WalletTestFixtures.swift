@@ -16,7 +16,7 @@ enum WalletSendInputMode: String {
 }
 
 struct WalletAmountParser {
-    private let runtime: LoomRuntime
+    private let runtime: LoomRustSession
 
     init() throws {
         let folder = walletTestRepositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/Loom").resolvingSymlinksInPath()
@@ -29,7 +29,7 @@ struct WalletAmountParser {
         let libraries = LoomTelegramLibraries.registry()
         let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
                                                 modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: folder.appendingPathComponent("parser.loom").path)
-        runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
     }
 
     func nanograms(text: String, mode: WalletSendInputMode, rate: Double?, decimalSeparator: String) -> Int64? {

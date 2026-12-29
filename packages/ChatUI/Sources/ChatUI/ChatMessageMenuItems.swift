@@ -482,6 +482,7 @@ func buildChatMenuItems(
             "reschedule": .bool(loadedSelection && selectedMessages.allSatisfy { $0.pendingProcessingAttribute == nil }),
             "photos": .int(photos.count),
         ])
+        actions["selectionSendNow"] = { chatInteraction.sendScheduledNow() }
         actions["selectionReschedule"] = { rescheduleMessages(ordered, selection: selectedIds, interaction: chatInteraction) }
         actions["selectionReply"] = {
             chatInteraction.update { $0.withoutSelectionState() }
@@ -558,7 +559,7 @@ func buildChatMenuItems(
         buildChatMenuGeneralFacts(&facts, actions: &actions, customRows: &customRows, data: data, message: message, entry: entry, chatInteraction: chatInteraction, useGroupIfNeeded: useGroupIfNeeded, source: source, fromAdPromo: fromAdPromo, translationOrigin: translationOrigin, isService: isService, protected: protected)
     }
 
-    var scheduledTargets: Set<MessageId>?
+    actions["sendNow"] = { chatInteraction.sendScheduledNow(targets: [messageId], single: true) }
     if selectionIds == nil, chatInteraction.canSendScheduledMessage(data.message), data.updatingMessageMedia[messageId] == nil {
         facts["canReschedule"] = .bool(true)
         actions["rescheduleScheduled"] = { rescheduleMessages([message], selection: nil, interaction: chatInteraction) }
@@ -567,7 +568,7 @@ func buildChatMenuItems(
         let ids = Set(targets.map(\.id))
         if ids.contains(messageId), ids.count == targets.count, ids.isDisjoint(with: data.updatingMessageMedia.keys),
            targets.allSatisfy({ $0.groupingKey == message.groupingKey && chatInteraction.canSendScheduledMessage($0) }) {
-            scheduledTargets = ids
+            actions["sendScheduled"] = { chatInteraction.sendScheduledNow(targets: ids) }
             facts["scheduledCount"] = .int(ids.count)
         }
     }
@@ -575,10 +576,6 @@ func buildChatMenuItems(
         customRows[fields["custom"]?.text ?? ""]?(fields) ?? []
     }, pick: { id in
         if selectionIds != nil && (chatInteraction.presentation.selectionState?.selectedIds != selectionIds || chatInteraction.presentation.reportMode != nil) { return }
-        if let args = id.asList, args.count == 4, args[0].asString == (selectionIds == nil ? "sendScheduled" : "selectionSendNow") {
-            chatInteraction.confirmSendSelectionNow(args[1].text, ok: args[2].text, failure: args[3].text, targets: scheduledTargets)
-            return
-        }
         actions[chatMenuKey(id)]?()
     })
     if facts["ad"] == nil {
@@ -722,12 +719,6 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
     }
 
-    actions["sendNow"] = {
-        let send = { _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start() }
-        guard data.message.pendingProcessingAttribute != nil else { return send() }
-        ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in send() }
-    }
-
     if let action = data.message.media.first as? TelegramMediaAction, case .starGift = action.action {
         facts["starGift"] = .bool(true)
         facts["chatTitle"] = .string(message.peers[message.id.peerId]?.displayTitle ?? "")
@@ -738,10 +729,10 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
     }
 
-    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.isWalletAvailable, AppActions.perform(.featureHasWallet, context) == true, let recipient = chatWalletTransferRecipient(chatPeer: (message.peers[message.id.peerId] as? TelegramUser).map(EnginePeer.user), accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatHistoryUIHooks.walletHooks.normalizeTransferAddress) {
+    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.isWalletAvailable, let wallet = ChatHistoryUIHooks.walletHooks.walletContext(context), let recipient = chatWalletTransferRecipient(chatPeer: (message.peers[message.id.peerId] as? TelegramUser).map(EnginePeer.user), accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: wallet.normalizeTransferAddress) {
         facts["sendMoney"] = .bool(true)
         actions["sendMoney"] = {
-            AppActions.perform(.chatInputPresentWalletSend, context, (data.chatInteraction, recipient, false, nil))
+            wallet.presentSend(context: context, chat: data.chatInteraction, recipient: recipient, flyIntoChat: false, region: nil)
         }
     }
 

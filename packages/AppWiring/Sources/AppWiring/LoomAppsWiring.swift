@@ -8,7 +8,6 @@ import LoomCore
 import LoomSignalBridge
 import LoomTelegramAPI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -119,8 +118,7 @@ public enum TelegramLoomApps {
         } else {
             context.openChat(.peer(peerId), in: navigation)
         }
-        Platform.current.application.activate(ignoringOtherApps: true)
-        context.window.makeKeyAndOrderFront(nil)
+        context.activateAccountWindow()
         return true
     }
 
@@ -177,8 +175,7 @@ public enum TelegramLoomApps {
 
     private static func presentFailure(_ notice: LoomAppsFailureNotice) {
         guard let context else { return }
-        Platform.current.application.activate(ignoringOtherApps: true)
-        context.window.makeKeyAndOrderFront(nil)
+        context.activateAccountWindow()
         _ = LoomScreens.present(
             "alerts.loom_app_error",
             context: context,

@@ -234,8 +234,8 @@ FillScreen(bottom: 0) {
                         Row(id: "requests") {
                             RowTitle(text: l10n("CommunityView.PendingRequests"))
                             Spacer()
-                            Counter(text: str(community.pending), kind: .pending)
-                        }.accessibility(value: str(community.pending))
+                            Counter(text: formatNumber(community.pending), kind: .pending)
+                        }.accessibility(value: formatNumber(community.pending))
                     }
                 }
             }

@@ -267,7 +267,7 @@ public protocol PlatformTextEditor: PlatformTextEditing {
     var isDark: Bool { get }
     func caretRect(at index: Int) -> CGRect
     func hideCaret() -> (() -> Void)?
-    func redraw()
+    func redraw(afterEdit: Bool)
     func setAccessibilityLabel(_ label: String?)
     func keepTextAsTyped()
 }

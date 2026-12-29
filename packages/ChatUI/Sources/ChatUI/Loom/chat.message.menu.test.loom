@@ -23,6 +23,11 @@ test "A scheduled message offers send now, reschedule, edit, select and delete" 
     expect(state("items") == [["title": "Send Now", "icon": "menu_send_now", "id": "sendNow"], ["title": "Re-schedule", "icon": "menu_schedule_message", "id": "rescheduleScheduled"], ["separator": true], ["title": "Copy Text", "icon": "menu_copy", "id": "copyLayout", "key": "⌘C"], ["separator": true], ["title": "Edit", "icon": "menu_edit", "id": "edit", "key": "⌘E"], ["title": "Select", "icon": "menu_select_messages", "id": "select"], ["separator": true], ["title": "Delete", "icon": "menu_delete", "id": "delete", "destructive": true]])
 }
 
+test "The default menu can send a scheduled post that cannot change its date" {
+    handle("menu", args: [["scheduledCloud": true, "scheduled": true, "mode": "scheduled", "hasPeer": true]])
+    expect(items[0].id == "sendNow" && count(where(items, "id", "rescheduleScheduled")) == 0)
+}
+
 test "A scheduled poll or checklist offers nothing that needs the sent message" {
     handle("menu", args: [["action": false, "saved": false, "preview": false, "log": false, "storyMention": false, "mode": "scheduled", "chatMode": "scheduled", "threadMode": false, "textCopyAllowed": true, "failed": false, "unsent": false, "sending": false, "incoming": false, "protected": false, "scheduled": true, "scheduledCloud": true, "canReschedule": true, "processing": false, "hasPeer": true, "peerAlive": true, "sameChat": true, "ephemeral": false, "ephemeralNoReply": false, "canReply": false, "pollOption": true, "canDelete": true, "canEdit": false, "textLayout": false, "premium": false, "premiumBlocked": false, "fromAdPromo": false, "assistantLayout": false, "canViewAuthor": false, "showsPinnedSource": false, "translating": false, "summarizing": false, "textSelected": false, "muteTranslate": false, "translateEnabled": true, "untranslated": ["en"], "rich": false, "isPoll": true, "knownPlainPeer": true, "selectedText": false, "translations": [:], "mediaStory": false, "groupPhotos": 0, "editFiles": [], "pinned": false, "pinRule": "user", "threadRoot": false, "readStats": false, "isRead": true, "channelNotAdmin": false, "factCheck": false, "canReport": false, "updatingMedia": false, "poll": ["closed": false, "quiz": false, "voted": true, "revotingDisabled": false, "canStop": true, "canViewStats": false, "canDeleteOption": true]]])
     expect(state("items") == [["title": "Send Now", "icon": "menu_send_now", "id": "sendNow"], ["title": "Re-schedule", "icon": "menu_schedule_message", "id": "rescheduleScheduled"], ["separator": true], ["title": "Select", "icon": "menu_select_messages", "id": "select"], ["separator": true], ["title": "Delete", "icon": "menu_delete", "id": "delete", "destructive": true]])
@@ -103,10 +108,10 @@ test "selected scheduled messages offer a batch confirmation and clear selection
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "canReply": true, "selection": ["count": 3, "sendNow": true, "delete": true, "copyText": true, "photos": 0]]])
     expect(count(items) == 4 && [items[0].title, items[1].title, items[2].title, items[3].title] == ["Copy Selected as Text", "Send selected now", "Delete Selected", "Clear Selection"])
     expect(count(items) == 4 && [items[0].icon, items[1].icon, items[2].icon, items[3].icon] == ["menu_copy", "menu_send_now", "menu_delete", "menu_select_messages"])
-    expect(items[1].id == ["selectionSendNow", "Send 3 messages now?", "Send", "An error occurred, please try again later."])
+    expect(items[1].id == "selectionSendNow")
     expect(items[2].id == "selectionDelete" && items[3].id == "selectionDone")
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "selection": ["count": 1, "sendNow": true, "photos": 0]]])
-    expect(items[0].id[1] == "Send message now?")
+    expect(items[0].id == "selectionSendNow")
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "selection": ["disabled": true]]])
     expect(items == [])
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "selection": ["count": 2, "sendNow": false, "delete": false, "copyText": true, "photos": 0]]])
@@ -120,17 +125,17 @@ test "selected history uses desktop labels while the default menu preserves its 
     expect(count(items) == 3 && [items[0].title, items[1].title, items[2].title] == ["Reply", "Forward", "Done"])
 }
 
-test "desktop scheduled album confirms its full count between edit and delete and reschedules last" {
+test "desktop scheduled album offers Send Now between edit and delete and reschedules last" {
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "scheduledCloud": true, "mode": "scheduled", "hasPeer": true, "scheduledCount": 3, "canEdit": true, "canDelete": true, "canReschedule": true]])
     expect(items[0].id == "edit")
-    expect(items[1].id == ["sendScheduled", "Send 3 messages now?", "Send", "An error occurred, please try again later."])
+    expect(items[1].id == "sendScheduled")
     expect(items[1].icon == "menu_send_now" && items[2].id == "delete")
     expect(items[3].id == "select" && items[4].title == "Reschedule" && items[4].id == "rescheduleScheduled")
 }
 
 test "desktop processing permits confirmed single send but no reschedule" {
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "scheduledCloud": true, "mode": "scheduled", "hasPeer": true, "scheduledCount": 1, "canEdit": true, "canReschedule": true, "processing": true]])
-    expect(items[1].id == ["sendScheduled", "Send message now?", "Send", "An error occurred, please try again later."])
+    expect(items[1].id == "sendScheduled")
     expect(count(where(items, "id", "rescheduleScheduled")) == 0)
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "scheduledCloud": true, "mode": "scheduled", "hasPeer": true, "canEdit": true]])
     expect(count(where(items, "icon", "menu_send_now")) == 0 && count(where(items, "id", "rescheduleScheduled")) == 0)
@@ -176,4 +181,11 @@ test "selected text of a message that cannot be replied to offers no quote" {
 test "Transfer message menu offers Send Money only when sendMoney is enabled" {
     expect(firstBlock(["sendMoney": true]) == [["title": "Send Money", "icon": "menu_gram", "id": "sendMoney"]])
     expect(firstBlock(["sendMoney": false]) == [])
+}
+
+test "comments and replies are counted with a separator" {
+    handle("menu", args: [["action": false, "saved": false, "preview": false, "log": false, "storyMention": false, "mode": "history", "chatMode": "history", "threadMode": false, "textCopyAllowed": true, "failed": false, "unsent": false, "sending": false, "incoming": true, "protected": false, "scheduled": false, "scheduledCloud": false, "processing": false, "hasPeer": true, "peerAlive": true, "sameChat": true, "ephemeral": false, "ephemeralNoReply": false, "canReply": true, "pollOption": false, "canDelete": true, "canEdit": false, "textLayout": true, "premium": false, "premiumBlocked": false, "fromAdPromo": false, "assistantLayout": false, "canViewAuthor": false, "showsPinnedSource": false, "translating": false, "summarizing": false, "textSelected": false, "muteTranslate": false, "translateEnabled": true, "untranslated": ["en"], "rich": false, "isPoll": false, "knownPlainPeer": true, "selectedText": false, "translations": ["message": ["lang": "de"]], "mediaStory": false, "groupPhotos": 0, "editFiles": [], "pinned": false, "pinRule": "user", "forward": ["submenu": false], "threadRoot": false, "readStats": false, "isRead": true, "channelNotAdmin": false, "factCheck": false, "canReport": false, "updatingMedia": false, "thread": ["comments": true, "count": 1234]]])
+    expect(count(where(state("items"), "title", "View " + formatNumber(1234) + " Comments")) == 1)
+    handle("menu", args: [["action": false, "saved": false, "preview": false, "log": false, "storyMention": false, "mode": "history", "chatMode": "history", "threadMode": false, "textCopyAllowed": true, "failed": false, "unsent": false, "sending": false, "incoming": true, "protected": false, "scheduled": false, "scheduledCloud": false, "processing": false, "hasPeer": true, "peerAlive": true, "sameChat": true, "ephemeral": false, "ephemeralNoReply": false, "canReply": true, "pollOption": false, "canDelete": true, "canEdit": false, "textLayout": true, "premium": false, "premiumBlocked": false, "fromAdPromo": false, "assistantLayout": false, "canViewAuthor": false, "showsPinnedSource": false, "translating": false, "summarizing": false, "textSelected": false, "muteTranslate": false, "translateEnabled": true, "untranslated": ["en"], "rich": false, "isPoll": false, "knownPlainPeer": true, "selectedText": false, "translations": ["message": ["lang": "de"]], "mediaStory": false, "groupPhotos": 0, "editFiles": [], "pinned": false, "pinRule": "user", "forward": ["submenu": false], "threadRoot": false, "readStats": false, "isRead": true, "channelNotAdmin": false, "factCheck": false, "canReport": false, "updatingMedia": false, "thread": ["comments": false, "count": 12]]])
+    expect(count(where(state("items"), "title", "View 12 Replies")) == 1)
 }

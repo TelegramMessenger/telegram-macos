@@ -37,14 +37,7 @@ func popularPeerMenu(for type: PopularItemType, context: any AccountContextProto
             var record = facts
             record["kind"] = .string("read")
             return ChatListRowMenu(record: .record(LoomRecord(record)), perform: { id in
-                switch ChatListRowMenu.action(id) {
-                case "read":
-                    ChatListRowItem.markAsRead(context: context, peerId: peer.id)
-                case "unread":
-                    ChatListRowItem.markAsUnread(context: context, peerId: peer.id)
-                default:
-                    break
-                }
+                ChatListRowItem.setUnread(ChatListRowMenu.action(id) == "unread", context: context, peerIds: [peer.id])
             })
         }
     case .articles:

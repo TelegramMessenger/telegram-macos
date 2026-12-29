@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 public struct CodeHighlightRequest: Equatable {
     public let language: String
@@ -13,15 +14,12 @@ public struct CodeHighlightRequest: Equatable {
     }
 
     public init?(_ payload: Data) {
-        let bytes = [UInt8](payload)
-        guard bytes.count >= 5, bytes.count >= 5 + Int(bytes[0]) else { return nil }
-        let start = 1 + Int(bytes[0])
-        let count = (0 ..< 4).reduce(0) { $0 | Int(bytes[start + $1]) << ($1 * 8) }
-        guard count <= CodeHighlightLimits.maximumCodeBytes, bytes.count == start + 4 + count,
-              let language = String(bytes: bytes[1 ..< start], encoding: .utf8),
-              let code = String(bytes: bytes[(start + 4)...], encoding: .utf8) else { return nil }
-        self.init(code: code, language: language)
-        guard self.language == language else { return nil }
+        guard payload.count <= CodeHighlightLimits.maximumCodeBytes + 69 else { return nil }
+        let bytes = Array(payload)
+        var bounds = [UInt8](repeating: 0, count: 3)
+        guard telegram_code_highlight_request(0, bytes, bytes.count, &bounds, 3) == TELEGRAM_RUST_DONE else { return nil }
+        language = String(decoding: bytes[Int(bounds[0]) ..< Int(bounds[1])], as: UTF8.self)
+        code = String(decoding: bytes[Int(bounds[2])...], as: UTF8.self)
     }
 
     public var payload: Data {
@@ -46,5 +44,9 @@ public extension IsolatedOperation {
     static let codeHighlight = IsolatedOperation(
         id: .codeHighlight, maximumRequestBytes: CodeHighlightLimits.maximumCodeBytes + 69, maximumReplyBytes: CodeHighlightLimits.maximumReplyBytes,
         timeLimit: CodeHighlightLimits.watchdog, validateRequest: { CodeHighlightRequest($0) != nil },
-        validateReply: { reply, request in CodeHighlightRequest(request).flatMap { CodeHighlightLimits.decode(reply, code: $0.code) } != nil })
+        validateReply: { reply, request in
+            let input = Array(request) + reply
+            var empty: UInt8 = 0
+            return telegram_code_highlight_validate(UInt64(request.count), input, input.count, &empty, 0) == TELEGRAM_RUST_DONE
+        })
 }

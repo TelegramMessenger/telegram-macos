@@ -47,7 +47,7 @@ final class SendWindowWiringTests: WiringTestCase {
     }
 
     private func makeGif(_ id: Int64) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [],
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [],
                           videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 5_000, attributes: [.Animated], alternativeRepresentations: [])
     }
 
@@ -170,7 +170,7 @@ final class SendWindowWiringTests: WiringTestCase {
     }
 
     func testTheSendWindowKeepsTheFilesTheChatNoLongerTakes() throws {
-        let context = try start(), note = try file("note.txt"), id = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
+        let context = try start(), note = try file("note.txt"), id = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
         let chat = ChatInteraction(chatLocation: .peer(id), context: context)
         let modal = try open(chat, ["urls": [note]])
         for (membership, answers) in [(TelegramGroupMembership.Removed, [0, 1]), (.Member, [1, 1])] {

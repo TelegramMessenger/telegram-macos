@@ -1,12 +1,9 @@
 import ChatCore
-import Foundation
-import Postbox
 import TelegramCore
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
-import TelegramUtils
 import ChatModeTypes
 import InputDataUI
 import LocalAnimations
@@ -16,17 +13,17 @@ import ChatHistoryModel
 
 final class ChatInputAccessoryPreview: ChatAccessoryModel {
     enum Content {
-        case edit(Message)
+        case edit(EngineRawMessage)
         case link(TelegramMediaWebpage, String)
         case suggest(ChatInterfaceState.ChannelSuggestPost)
-        case forward([Message], Bool, captionsHidden: Bool = false, another: Bool = false)
+        case forward([EngineRawMessage], Bool, captionsHidden: Bool = false, another: Bool = false)
     }
 
-    let edit: Message?
+    let edit: EngineRawMessage?
     private(set) var menu: Value = .null
     override var modelType: ModelType { .classic }
     override var mediaInset: CGFloat { updatedMedia == nil ? 0 : plate.mediaInset }
-    override var updatedMedia: Media? {
+    override var updatedMedia: EngineRawMedia? {
         guard let edit, !edit.containsSecretMedia else { return nil }
         return edit.media.first { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.isVideo == true }
     }
@@ -34,7 +31,7 @@ final class ChatInputAccessoryPreview: ChatAccessoryModel {
     init(_ content: Content, context: any AccountContextProtocol) {
         let kind: String
         let facts: Value
-        var source: Message?
+        var source: EngineRawMessage?
         switch content {
         case let .edit(message):
             kind = "edit"
@@ -50,13 +47,7 @@ final class ChatInputAccessoryPreview: ChatAccessoryModel {
             }
         case let .suggest(data):
             kind = "suggest"
-            let mode: String
-            switch data.mode {
-            case .edit: mode = "edit"
-            case .new: mode = "new"
-            case .suggest: mode = "suggest"
-            }
-            facts = ["mode": .string(mode), "amount": data.amount.map { .string($0.fullyFormatted) } ?? .null,
+            facts = ["mode": .string(ChatInteraction.suggestionMode(data.mode)), "amount": data.amount.map { .string($0.fullyFormatted) } ?? .null,
                      "positive": .bool((data.amount?.amount.value ?? 0) > 0), "currency": .string(data.amount?.currency == .ton ? "ton" : "stars"),
                      "date": data.date.map { .int(Int($0)) } ?? .null]
         case let .forward(messages, hidden, captionsHidden, another):
@@ -112,13 +103,8 @@ final class ChatInputAccessoryResolution {
         }
         func allowsAnotherChat() -> Bool {
             guard let peer = state.peer, !peer.isCopyProtected(cachedData: state.cachedData) else { return false }
-            if panel == "reply", let replied = state.interfaceState.replyMessage {
-                let replyCachedData = replied.id.peerId == peer.id ? state.cachedData : nil
-                if replied.isCopyProtected(cachedData: replyCachedData) {
-                    return false
-                }
-            }
-            return true
+            guard panel == "reply", let replied = interface.replyMessage else { return true }
+            return !replied.isCopyProtected(cachedData: replied.id.peerId == peer.id ? state.cachedData : nil)
         }
         if panel == "suggestPost", let data = interface.suggestPost {
             model = ChatInputAccessoryPreview(.suggest(data), context: context)
@@ -166,8 +152,7 @@ final class ChatInputAccessoryResolution {
             let preview = ChatInputAccessoryPreview(.forward(interface.forwardMessages, !locked && interface.hideSendersName, captionsHidden: interface.hideCaptions, another: another), context: context)
             model = preview
             menu = preview.menu
-            let clear = { update { $0.withoutForwardMessages() } }
-            dismiss = clear
+            dismiss = { update { $0.withoutForwardMessages() } }
             pick = { [weak chatInteraction, menu] id in
                 guard let chatInteraction else { return }
                 if id == "forward.another", another {
@@ -188,12 +173,9 @@ final class ChatInputAccessoryResolution {
             }
         } else if panel == "reply", let replyMessageId = interface.replyMessageId {
             dismiss = { update { $0.withUpdatedReplyMessageId(nil).withUpdatedDismissedForceReplyId($0.replyMessageId?.messageId) } }
-            model = ReplyModel(message: nil, replyMessageId: replyMessageId.messageId, context: chatInteraction.interactionContext, replyMessage: state.interfaceState.replyMessage, quote: replyMessageId.quote, innerSubject: replyMessageId.innerSubject, dismissReply: chatInteraction.mode.customChatContents == nil ? nil : dismiss, forceClassic: true)
-
-            tap = { [weak chatInteraction] in
-                chatInteraction?.focusMessageId(nil, .init(messageId: replyMessageId.messageId, quote: replyMessageId.quote), .CenterEmpty)
-            }
-
+            let reply = ReplyModel(message: nil, replyMessageId: replyMessageId.messageId, context: chatInteraction.interactionContext, replyMessage: interface.replyMessage, quote: replyMessageId.quote, innerSubject: replyMessageId.innerSubject, dismissReply: chatInteraction.mode.customChatContents == nil ? nil : dismiss, forceClassic: true)
+            model = reply
+            tap = { [weak chatInteraction] in chatInteraction?.focusDraftReply(replyMessageId, loaded: reply.replyMessage) }
             let another = allowsAnotherChat()
             menu = ["kind": "reply", "another": .bool(another)]
             pick = { [weak chatInteraction] id in

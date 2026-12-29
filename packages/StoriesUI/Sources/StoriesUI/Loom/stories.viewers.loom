@@ -12,6 +12,7 @@ meta modalBackground = "card"
 import account
 import stories
 import ui
+import counts from "telegram:counts"
 import dates from "telegram:dates"
 import names from "telegram:names"
 import searchField from "telegram:searchfield"
@@ -31,6 +32,7 @@ func calendarDay(seconds) = formatDate(seconds, ["pattern": "yyyyMMdd"])
 func viewDate(seconds) = calendarDay(seconds) == calendarDay(story.timestamp) ? l10n("Time.TodayAt", formatDate(seconds, "time")) : dates.preciseDate(seconds)
 func seen() = story.views.seen ?? 0
 func reacted() = story.views.reacted ?? 0
+func titleText() = story.channel ? l10n("StoryViews.Title.Channel") : counts.grouped(l10n("StoryViews.Title_other", seen()), seen())
 func total() = story.channel ? reacted() + (story.views.forwarded ?? 0) : seen()
 func hasPremium() = isPremium ?? story.premium ?? false
 func expired() = !hasPremium() && story.expiresAt + 86400 < story.timestamp
@@ -111,7 +113,7 @@ component ViewersHeader() {
                     SegmentBar(titles: [l10n("StoryViewers.All"), l10n("StoryViewers.Contacts")], selected: mode, width: 240, height: 30, id: "mode")
                         .id("mode").accessibility(l10n("VoiceOver.Common.Filter"), role: "tabGroup")
                 } else {
-                    Label(story.channel ? l10n("StoryViews.Title.Channel") : l10n("StoryViews.Title_other", seen()), role: .title)
+                    Label(titleText(), role: .title)
                         .lineLimit(1).textAlign(.center).padding(top: 2)
                 }
                 HStack(spacing: 0) {

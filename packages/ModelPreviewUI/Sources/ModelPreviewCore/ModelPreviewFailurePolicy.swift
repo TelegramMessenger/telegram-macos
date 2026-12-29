@@ -36,7 +36,7 @@ struct ModelPreviewFailurePolicy {
     }
 
     func record(size: Int64, format: String, digest: Data) {
-        ledger.record([Self.key(size, format, digest), Self.key(size, format)])
+        ledger.record([Self.key(size, format, digest), Self.key(size, format)], together: true)
     }
 
     mutating func recordFailure(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {

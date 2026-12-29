@@ -13,6 +13,7 @@ import ui
 import business
 import time
 import theme
+import "./business.shared.loom"
 
 state loc = nil from business.location()
 state address = ""
@@ -66,14 +67,19 @@ on done() {
     } else if changed && saving?.loading != true {
         let point = currentPoint()
         saving = ["loading": true]
+        var failure = nil
         try {
-            await business.setLocation(address, point.lat, point.lon)
-            ui.toast(l10n("Business.Updated"))
-            ui.done()
-        } catch e {
-            if e != "cancelled" { ui.info(l10n("UnknownError")) }
+            if (await race(business.setLocation(address, point.lat, point.lon), time.sleep(businessSaveTimeout))) == true {
+                failure = "timeout"
+            } else {
+                ui.toast(l10n("Business.Updated"))
+                ui.done()
+            }
+        } catch error {
+            failure = error
         }
         saving = ["loading": false]
+        if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
     }
 }
 

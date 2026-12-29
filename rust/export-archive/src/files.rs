@@ -108,11 +108,6 @@ impl Lock {
         Ok(Self(Some(locked)))
     }
 
-    pub fn open(path: &Path) -> Result<Self, Error> {
-        let locked = system::open_locked(&system::native(path)).map_err(|error| Error::io("create", path, &error))?;
-        Ok(Self(Some(locked)))
-    }
-
     pub fn is_free(path: &Path) -> bool {
         system::is_unlocked(&system::native(path))
     }
@@ -219,14 +214,6 @@ mod system {
 
     pub fn create_locked(path: &Path) -> io::Result<File> {
         let file = OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(path)?;
-        match file.lock() {
-            Err(error) if error.kind() != io::ErrorKind::Unsupported => Err(error),
-            _ => Ok(file),
-        }
-    }
-
-    pub fn open_locked(path: &Path) -> io::Result<File> {
-        let file = OpenOptions::new().read(true).open(path)?;
         match file.lock() {
             Err(error) if error.kind() != io::ErrorKind::Unsupported => Err(error),
             _ => Ok(file),
@@ -341,12 +328,6 @@ mod system {
         OpenOptions::new().read(true).write(true).create_new(true).share_mode(SHARE_DELETE).open(path)
     }
 
-    pub fn open_locked(path: &Path) -> io::Result<File> {
-        let mut options = OpenOptions::new();
-        keep_links(options.access_mode(READ_AND_DELETE).share_mode(0));
-        options.open(path)
-    }
-
     pub fn is_unlocked(path: &Path) -> bool {
         let mut options = OpenOptions::new();
         keep_links(options.access_mode(READ_AND_DELETE).share_mode(0));
@@ -382,7 +363,8 @@ mod system {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{names, system::native};
+    use super::names;
+    use super::system::{is_valid_name, native};
     use crate::error::Error;
     use std::io;
     use std::path::Path;
@@ -393,6 +375,14 @@ mod tests {
         assert_eq!(native("C:/Users/Alice/./a//b/../Чат").as_deref(), Some(r"\\?\C:\Users\Alice\a\Чат"));
         assert_eq!(native("//server/share/a.txt").as_deref(), Some(r"\\?\UNC\server\share\a.txt"));
         assert_eq!(native(r"\\?\D:\a").as_deref(), Some(r"\\?\D:\a"));
+    }
+
+    #[test]
+    fn names_keep_the_rules_of_windows() {
+        assert!(is_valid_name("Telegram Export 2026-11-14 03.50"));
+        for name in ["a:b", "a\\b", "a/b", "a?", "a\n"] {
+            assert!(!is_valid_name(name), "{name:?}");
+        }
     }
 
     #[test]

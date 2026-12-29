@@ -1,4 +1,7 @@
 import ChatCore
+import InputDataUI
+import SceneEffects
+import TelegramContext
 import Foundation
 import CurrencyFormat
 import LoomCore
@@ -223,6 +226,56 @@ private extension WalletContext.State {
 
 @available(macOS 10.15, *)
 extension WalletContext: @retroactive ChatWalletContext {
+    public func normalizeTransferAddress(_ address: String) -> String? {
+        WalletContext.transferAddress(from: address, preserveBounce: true)
+    }
+
+    public func showTransaction(context: any AccountContextProtocol, data: ChatServicePayloads.WalletTransferData, timestamp: Int32, decrypt: Bool, source: LoomModalSource) {
+        let subject = WalletTransactionSubject(walletContext: self, transfer: data, timestamp: timestamp)
+        LoomScreens.present("wallet.transaction", context: context, state: ["fromChat": true, "decrypt": .bool(decrypt)],
+                            native: ["wallet": self, "subject": subject], source: source)
+    }
+
+    public func presentSend(context: any AccountContextProtocol, chat chatInteraction: ChatInteraction, recipient: ChatWalletSendRecipient, flyIntoChat: Bool, region: (() -> ModalMorphRegion?)?) {
+        let peerId = switch recipient {
+        case let .peer(user): user.id
+        case .address: chatInteraction.peerId
+        }
+        let origin = chatInteraction.captureAnalyticsContext().restricting(peerId: peerId)
+        let presentation = origin.beginPresentation()
+        var acceptedTransferAnimation = false
+        let willStart: ((String) -> Void)? = !flyIntoChat ? nil : { [weak chatInteraction] id in
+            let presentation = origin.beginPresentation()
+            withExtendedLifetime(presentation) { (chatInteraction?.walletTransferAnimationStorage as? any DiamondFlightReceiver)?.prepare(id: id) }
+        }
+        let animation: ((String, DiamondFlight?) -> Bool)? = !flyIntoChat ? nil : { [weak chatInteraction] id, source in
+            let presentation = origin.beginPresentation()
+            defer { withExtendedLifetime(presentation) {} }
+            acceptedTransferAnimation = (chatInteraction?.walletTransferAnimationStorage as? any DiamondFlightReceiver)?.receive(id: id, source: source) ?? false
+            return acceptedTransferAnimation
+        }
+        let completed: () -> Void = { [weak chatInteraction] in
+            let presentation = origin.beginPresentation()
+            defer { withExtendedLifetime(presentation) {} }
+            if !acceptedTransferAnimation {
+                chatInteraction?.scrollToLatest(true)
+            }
+        }
+        let modal: ModalPresentable?
+        switch recipient {
+        case let .peer(peer):
+            modal = LoomScreens.modal("wallet.send", context: context, native: ["wallet": self, "peer": EnginePeer.user(peer), "animation": animation as Any, "willStart": willStart as Any, "completed": completed])
+        case let .address(address):
+            modal = LoomScreens.modal(WalletLoomScreens.transferScreen(address), context: context, state: ["initialAddress": .string(address)], native: ["wallet": self])
+        }
+        guard let controller = modal else {
+            presentation.end()
+            return
+        }
+        controller.adoptAnalyticsPresentation(origin, presentation: presentation)
+        LoomScreens.present(controller, for: context.window, source: region.map { .region($0) } ?? .automatic)
+    }
+
     public var chatFiatRate: ChatWalletFiatRate? {
         stateValue.chatFiatRate
     }

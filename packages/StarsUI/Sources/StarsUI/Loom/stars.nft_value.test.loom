@@ -20,3 +20,14 @@ test "the average price starts where the date above it starts" {
     scenario("average")
     expect(element("average_price_value").frame.x == element("initial_sale_value").frame.x)
 }
+
+test "the numbers of gifts for sale have a thousands separator" {
+    set(data: [...data, "listedCount": 1234, "fragmentListedCount": 5678, "fragmentListedUrl": "https://fragment.com/gifts", "restrictGiftResaleToStars": false])
+    expect(contains(element("telegram_listing").text, formatNumber(1234)))
+    expect(contains(element("fragment_listing").text, formatNumber(5678)))
+}
+
+test "the first price in Stars has a thousands separator" {
+    set(data: [...data, "initialSaleStars": 12500])
+    expect(contains(prices()[1].value, formatNumber(12500) + " (~"))
+}

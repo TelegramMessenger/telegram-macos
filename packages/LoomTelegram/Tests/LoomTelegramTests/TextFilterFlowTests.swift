@@ -44,7 +44,7 @@ final class TextFilterFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.shake") { args, _ in shakes.append(args) }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), initialState: [:], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(strings: [:]), initialState: [:], libraries: libraries, trust: .app)
         func field(_ id: String) throws -> Element {
             _ = runtime.flush()
             var found: Element?

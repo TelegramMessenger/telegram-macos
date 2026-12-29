@@ -12,10 +12,9 @@ public func selectVideoAvatar(context: any AccountContextProtocol, path: String,
         signal(.single(.error))
         return
     }
-    let size = CGSize(width: max(1, contentSize.width - 20), height: max(1, contentSize.height - 20))
     let session = VideoAvatarSession(video: video, confirm: confirm)
     guard let modal = LoomScreens.modal("avatar.video", context: context, state: [
-        "windowWidth": .double(size.width), "windowHeight": .double(size.height), "backingScale": .double(context.window.backingScaleFactor),
+        "windowWidth": .double(contentSize.width), "windowHeight": .double(contentSize.height), "backingScale": .double(context.window.backingScaleFactor),
         "renderWidth": .double(video.renderSize.width), "renderHeight": .double(video.renderSize.height),
         "videoDuration": .double(video.duration), "caption": .string(caption)
     ], native: ["session": session], onResult: session.complete) else {

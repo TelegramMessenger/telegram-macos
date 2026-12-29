@@ -10,8 +10,10 @@ meta returnKey = "primary"
 meta focusState = "focused"
 
 import account
+import time
 import typedName from "telegram:typedName"
 import ui
+import "telegram:refusals"
 
 state firstName = ""
 state lastName = ""
@@ -41,12 +43,16 @@ on primary() {
     if name == original { ui.done(); return }
     let lastChanged = name.last != original.last || trim(first) == ""
     saving = true
+    var reply = nil
     try {
-        await account.updateProfile(name.first != original.first ? name.first : nil, lastChanged ? name.last : nil, nil)
+        reply = await race(account.updateProfile(name.first != original.first ? name.first : nil, lastChanged ? name.last : nil, nil), time.sleep(saveReplyTimeout))
+    } catch err { reply = err }
+    let outcome = saveReplyOutcome(reply)
+    if outcome.saved {
         ui.done(["firstName": name.first, "lastName": name.last])
-    } catch err {
+    } else {
         saving = false
-        if err != "cancelled" { ui.alert(l10n("UnknownError")) }
+        if outcome.showError { ui.alert(l10n("UnknownError")) }
     }
 }
 

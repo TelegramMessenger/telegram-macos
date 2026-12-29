@@ -24,7 +24,6 @@ import LottiePlayer
 import NewsUI
 import PeerInfoUI
 import PlatformServices
-import Postbox
 import PreviewSenderUI
 import QrStudioUI
 import SceneEffects
@@ -40,6 +39,7 @@ import WebAppUI
 public enum AppHooks {
     public static func installChat() {
         ChatUIHooks.install()
+        FeatureNavigationHooks.emptyChatTakesTyping = { PluginMount.emptyPane($0)?.page?.takeTyping() ?? false }
         ChatUIHooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
             if AttachmentComposer.add(urls, toWindowOf: chatInteraction) { return journey?.discard() ?? () }
             let modal = LoomScreens.modal("media.preview_sender", context: chatInteraction.context, state: ["asMedia": .bool(asMedia), "chatComposer": true],
@@ -143,6 +143,6 @@ public enum AppHooks {
     }
 }
 
-private func makeTopicRows<Context: AccountContextProtocol>(_ context: Context, select: @escaping (Int64?, MessageId?) -> Void) -> any ForumSidebarRowsContent {
+private func makeTopicRows<Context: AccountContextProtocol>(_ context: Context, select: @escaping (Int64?, EngineMessage.Id?) -> Void) -> any ForumSidebarRowsContent {
     ForumSidebarRows(context: context, onSelect: select, savedMedia: { savedMediaDirectory(context: context) })
 }

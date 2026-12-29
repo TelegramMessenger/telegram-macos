@@ -10,14 +10,17 @@ meta heightState = "viewportHeight"
 meta lazyMargin = 0.5
 
 import "./stories.shared.loom"
+import casing from "telegram:casing"
 import dates from "telegram:dates"
 import stories
 import storyGrid
 import ui
+import app
 import timer from "telegram:timer"
 import "./stories.spoken.loom"
 
 state width = 600
+state appLocale = nil from app.locale()
 state viewportHeight = 0
 state gridOffset = 0
 state accountPage = false
@@ -35,7 +38,7 @@ on appear() {
     emit("attach")
 }
 on total(value) {
-    emit("status", value > 0 ? lower(l10nPlural("ChatList.ArchiveStory.Count", value)) : nil)
+    emit("status", value > 0 ? casing.small(l10nPlural("ChatList.ArchiveStory.Count", value), appLocale.language) : nil)
 }
 on willAppear() { emit("resume") }
 on willDisappear() { emit("suspend") }
@@ -125,7 +128,7 @@ func albumItems(menu) = (count(menu.albums) < menu.albumsLimit ? [storyMenuEntry
 
 func storyItems(menu) = (count(albumItems(menu)) > 0 ? [["title": l10n("StoryMedia.Album.ContextMenu.AddToAlbum"), "icon": "menu_add_to_folder", "items": albumItems(menu)], storyMenuSep()] : [])
     + [menu.inProfile ? storyMenuEntry(l10n("StoryMedia.Archive"), ["archive", menu.id, false], "menu_archive") : storyMenuEntry(l10n("StoryMedia.Unarchive"), ["archive", menu.id, true], "menu_save_to_profile")]
-    + (data.archive ? [] : [storyMenuEntry(l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), ["pin", menu.id, menu.storyId], menu.pinned ? "menu_unpin" : "menu_pin")])
+    + (data.archive ? [] : [storyMenuEntry(l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), ["pin", menu.id, menu.storyId, !menu.pinned], menu.pinned ? "menu_unpin" : "menu_pin")])
     + [storyMenuEntry(l10n("Message.Context.Select"), ["select", menu.id], "menu_check_selected"), storyMenuSep(), storyMenuDanger(l10n("Message.Context.Delete"), ["delete", menu.id], "menu_delete")]
 
 on storyMenu(menu) {
@@ -136,7 +139,7 @@ on storyPick(pick) {
     if pick[0] == "album" {
         storyGrid.perform(["action": "album", "key": pick[1], "id": pick[2]])
     } else if pick[0] == "pin" {
-        emit("togglePin", pick[2])
+        if contains(data.pinnedIds, pick[2]) != pick[3] { emit("togglePin", pick[2]) }
     } else if pick[0] == "delete" {
         pendingDelete = pick[1]
         ui.confirm("deleteConfirmed", nil, l10n("Story.Confirm.Delete"), l10n("Modal.Delete"))

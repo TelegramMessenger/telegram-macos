@@ -271,7 +271,7 @@ final class AccountMediaTests: XCTestCase {
     func testAFixedFirstRunNeverSetsTheLineHeightOfALargerText() throws {
         let context = started(), parent = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil), look = theme.chat.bubble(true, true), chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), large = theme.withUpdatedFontSize(18)
         let preview = WPLayout.previewSpans(site: "Site", title: "Title", separatesBody: false, body: nil, entities: [], parent: parent, context: context, chatInteraction: chat, fontSize: 18, presentation: WPLayoutPresentation(text: look.text, activity: .init(main: look.link), link: look.link, selectText: look.selectText, renderType: .bubble, pattern: nil), parsing: nil, dotInMention: false)
-        for lines in try [preview, ChatCompactPollCard.explanationSpans(.init(text: "Why", entities: []), message: parent, context: context, interaction: chat, presentation: large, activity: .init(main: look.link), isIncoming: true, isBubbled: true).text, XCTUnwrap(ChatCompactAdCard.source(parent.withUpdatedText("Text").withUpdatedMedia([]).withUpdatedAttributes([AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)]), interaction: chat, presentation: large, isBubbled: true)).text].map({ $0.paragraph.layout(width: 300).lines }) { XCTAssertGreaterThan(lines[1].frame.minY - lines[0].frame.minY, 18) }
+        for lines in try [preview, ChatCompactPollCard.explanationSpans(.init(text: "Why", entities: []), message: parent, context: context, interaction: chat, presentation: large, activity: .init(main: look.link), isIncoming: true, isBubbled: true).text, XCTUnwrap(ChatCompactAdCard.source(EngineMessage(parent.withUpdatedText("Text").withUpdatedMedia([]).withUpdatedAttributes([AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)])), interaction: chat, presentation: large, isBubbled: true)).text].map({ $0.paragraph.layout(width: 300).lines }) { XCTAssertGreaterThan(lines[1].frame.minY - lines[0].frame.minY, 18) }
     }
 
     func testEveryChatOfTheSampleTakesAMessage() throws {
@@ -1006,22 +1006,20 @@ final class AccountMediaTests: XCTestCase {
         }
         XCTAssertNil(VideoRecorderModal.current)
 
-        let first = VideoRecorderModal.present(context, state, { _ in }, { _, _ in }, { resets += 1 })
+        let first = VideoRecorderModal.present(context, state, { _, _ in }, { resets += 1 })
         XCTAssertNotNil(first)
         XCTAssertTrue(VideoRecorderModal.current === first)
         XCTAssertTrue(values["recording"] as? ChatRecordingVideoState === state)
-        XCTAssertNotNil(values["send"])
-        XCTAssertNotNil(values["sendRecorded"])
+        XCTAssertNotNil(values["submit"])
 
         finish?("stopped")
         XCTAssertEqual(resets, 0)
         finish?("cancelled")
         XCTAssertEqual(resets, 1)
 
-        let second = VideoRecorderModal.present(context, state, { _ in }, nil, {})
+        let second = VideoRecorderModal.present(context, state, { _, _ in }, {})
         XCTAssertTrue(VideoRecorderModal.current === second)
         XCTAssertFalse(first === second)
-        XCTAssertNil(values["sendRecorded"])
     }
 
     func testAPublicShareInTheStatisticsOpensItsPostOrItsStory() throws {

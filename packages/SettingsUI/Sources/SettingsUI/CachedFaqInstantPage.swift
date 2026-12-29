@@ -1,7 +1,9 @@
 import Foundation
 import LoomCore
+import Strings
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import TelegramContext
 import TelegramLinks
 
@@ -15,15 +17,16 @@ private let refreshTimeout: Int32 = 60 * 60 * 12
 
 func cachedFaqInstantPage(context: any AccountContextProtocol) -> Signal<TelegramMediaWebpage?, NoError> {
     let faqUrl = localizedFaqUrl(), cachedUrl = extractAnchor(string: faqUrl).0
-    return cachedInstantPage(postbox: context.account.postbox, url: cachedUrl)
+    let key = Int64(bitPattern: cachedUrl.persistentHashValue)
+    return context.engine.cachedInstantPage(key, as: CachedInstantPage.self)
         |> mapToSignal { cachedInstantPage -> Signal<TelegramMediaWebpage?, NoError> in
             let updated = instantViewPage(account: context.account, url: faqUrl)
                 |> afterNext { webPage in
                     guard let webPage, case let .Loaded(content) = webPage.content, let instantPage = content.instantPage else { return }
                     let complete: Signal<TelegramMediaWebpage, NoError> = instantPage.isComplete ? .single(webPage) : actualizedWebpage(account: context.account, webpage: webPage)
-                    let _ = (complete |> mapToSignal { webPage -> Signal<Void, NoError> in
+                    let _ = (complete |> mapToSignal { webPage -> Signal<Never, NoError> in
                         guard case let .Loaded(content) = webPage.content, content.instantPage?.isComplete == true else { return .complete() }
-                        return updateCachedInstantPage(postbox: context.account.postbox, url: cachedUrl, webPage: webPage)
+                        return context.engine.storeInstantPage(key, page: CachedInstantPage(webPage: webPage, timestamp: Int32(Date.timeIntervalSinceReferenceDate)))
                     }).start()
                 }
             let now = Int32(Date.timeIntervalSinceReferenceDate)

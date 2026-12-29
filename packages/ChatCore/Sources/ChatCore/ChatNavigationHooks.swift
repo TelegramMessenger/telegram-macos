@@ -1,7 +1,6 @@
 import FeatureNavigation
 import Foundation
 import AppAnalytics
-import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices
 import TelegramCore
@@ -14,7 +13,7 @@ import InputDataUI
 import LoomCore
 
 public extension AnalyticsContext {
-    func restricting(messages: [Message]) -> AnalyticsContext {
+    func restricting(messages: [EngineRawMessage]) -> AnalyticsContext {
         messages.reduce(self) { current, message in
             let origin = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : current
             return origin.restricting(peerId: message.id.peerId)
@@ -28,7 +27,7 @@ public extension AnalyticsContext {
     }
 }
 
-public func withChatPresentation<T>(_ context: any AccountContextProtocol, _ peerId: PeerId, inherited: AnalyticsContext, _ body: (AnalyticsContext) -> T) -> T {
+public func withChatPresentation<T>(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, inherited: AnalyticsContext, _ body: (AnalyticsContext) -> T) -> T {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited)
     return origin.withChatPresentation { body(origin) }
 }
@@ -39,12 +38,12 @@ public extension AccountContextProtocol {
 
 public enum ChatNavigationHooks {
     public static var widgetWalletAvailable: (any AccountContextProtocol) -> Bool = { _ in false }
-    public static func pushGroupsInCommonObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
+    public static func pushGroupsInCommonObserved(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, analyticsContext: AnalyticsContext) {
         withChatPresentation(context, peerId, inherited: analyticsContext) {
             LoomScreens.open("profile.groupsincommon", context: context, state: ["peerId": .string(String(peerId.toInt64())), "standalone": true], native: ["analyticsContext": $0], presentation: .push)
         }
     }
-    public static func pushMessageStatsObserved(_ context: any AccountContextProtocol, _ message: Message, analyticsContext: AnalyticsContext) {
+    public static func pushMessageStatsObserved(_ context: any AccountContextProtocol, _ message: EngineRawMessage, analyticsContext: AnalyticsContext) {
         withChatPresentation(context, message.id.peerId, inherited: message.containsSecretMedia ? Analytics.shared.unresolvedContext() : analyticsContext) {
             let id = message.id, peerId = id.peerId.toInt64()
             LoomScreens.open("statistics.message", context: context, state: ["peerId": .string(String(peerId)), "postId": .string("message:\(peerId):\(id.namespace):\(id.id)")], native: ["analyticsContext": $0], presentation: .push)
@@ -92,10 +91,10 @@ public enum ChatNavigationHooks {
     }
 
     public static var reportSponsoredAd: (any AccountContextProtocol, Data, @escaping () -> Void) -> Void = { _, _, _ in }
-    public static var openVoiceChat: (any AccountContextProtocol, PeerId, CachedChannelData.ActiveCall?, PeerId?) -> Void = { _, _, _, _ in }
-    public static var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Disposable = { _, _, _ in EmptyDisposable }
+    public static var openVoiceChat: (any AccountContextProtocol, EnginePeer.Id, CachedChannelData.ActiveCall?, EnginePeer.Id?) -> Void = { _, _, _, _ in }
+    public static var startPhoneCall: (any AccountContextProtocol, EnginePeer.Id, Bool) -> Disposable = { _, _, _ in EmptyDisposable }
     public static var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<Void, NoError> = { _, _, _ in .complete() }
-    public static var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void) -> Void = { _, _, _ in }
+    public static var selectGroupCallJoiner: (any AccountContextProtocol, EnginePeer.Id, @escaping (EnginePeer.Id, Date?, Bool) -> Void) -> Void = { _, _, _ in }
     public static var openPhotoEditor: (any AccountContextProtocol, TelegramMediaImage) -> Void = { _, _ in }
     public static var editImage: (any AccountContextProtocol, URL, OpaqueEditedImageData?, AnalyticsContext, @escaping () -> Void, @escaping () -> Void) -> Signal<(URL, OpaqueEditedImageData?), NoError> = { _, _, _, _, _, _ in .never() }
 
@@ -119,7 +118,7 @@ public enum ChatNavigationHooks {
         })
     }
 
-    public static var setPeerPhoto: (any AccountContextProtocol, PeerId) -> Void = { _, _ in }
+    public static var setPeerPhoto: (any AccountContextProtocol, EnginePeer.Id) -> Void = { _, _ in }
     public static var openBrowserTab: (any AccountContextProtocol, ChatBrowserTab, AnalyticsContext?) -> Void = { _, _, _ in }
 
     public static func openBrowserTabObserved(_ context: any AccountContextProtocol, _ tab: ChatBrowserTab, analyticsContext: AnalyticsContext) {
@@ -128,9 +127,9 @@ public enum ChatNavigationHooks {
         openBrowserTab(context, tab, analyticsContext)
     }
 
-    public static var openJoinChatBotWebView: (any AccountContextProtocol, PeerId, String?, Int64, PeerId?, AnalyticsContext) -> Void = { _, _, _, _, _, _ in }
+    public static var openJoinChatBotWebView: (any AccountContextProtocol, EnginePeer.Id, String?, Int64, EnginePeer.Id?, AnalyticsContext) -> Void = { _, _, _, _, _, _ in }
 
-    public static func openJoinChatBotWebViewObserved(_ context: any AccountContextProtocol, _ botId: PeerId, _ url: String?, _ queryId: Int64, _ joinedPeerId: PeerId?, analyticsContext: AnalyticsContext) {
+    public static func openJoinChatBotWebViewObserved(_ context: any AccountContextProtocol, _ botId: EnginePeer.Id, _ url: String?, _ queryId: Int64, _ joinedPeerId: EnginePeer.Id?, analyticsContext: AnalyticsContext) {
         let inherited = joinedPeerId == nil ? Analytics.shared.unresolvedContext() : analyticsContext
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: joinedPeerId ?? botId, inherited: inherited).restricting(peerId: botId)
         origin.withChatPresentation { openJoinChatBotWebView(context, botId, url, queryId, joinedPeerId, origin) }

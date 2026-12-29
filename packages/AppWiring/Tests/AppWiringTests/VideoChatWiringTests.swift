@@ -4,7 +4,6 @@ import ChatCore
 import ChatUI
 import Foundation
 import GroupCallScreenUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
@@ -12,8 +11,8 @@ import XCTest
 
 final class VideoChatWiringTests: WiringTestCase {
     private let call = CachedChannelData.ActiveCall(id: 5, accessHash: 6, title: "Old", scheduleTimestamp: nil, subscribedToScheduled: false, isStream: false)
-    private let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), title: "Group", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
-    private var questions: [PeerId?] = []
+    private let group = TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), title: "Group", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+    private var questions: [EnginePeer.Id?] = []
 
     override func setUp() {
         super.setUp()
@@ -70,7 +69,7 @@ final class VideoChatWiringTests: WiringTestCase {
 
     func testANewVideoChatAsksWhoJoins() throws {
         let context = try openGroup()
-        var asked: [PeerId] = []
+        var asked: [EnginePeer.Id] = []
         GroupCallScreenUIHooks.makeNewVoiceChatConfirmation = { _, _ in .single(true) }
         GroupCallScreenUIHooks.selectGroupCallJoiner = { _, peer, _, scheduled in if scheduled { asked.append(peer) } }
         ChatUIHooks.createVoiceChat(context, group.id, true)

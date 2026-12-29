@@ -1,4 +1,5 @@
 import argparse
+import errno
 import functools
 import hashlib
 import os
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import files
@@ -200,10 +202,19 @@ def generated_api(cache, *, jobs=None):
             sys.exit("the pure-Swift generator is missing from the telegram-ios history")
     build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
-    if changed or not program.is_file():
+
+    def runnable():
+        return not program.is_symlink() and program.is_file() and (sys.platform == "win32" or os.access(program, os.X_OK))
+
+    ready = runnable()
+    if changed or not ready:
+        if not ready and os.path.lexists(program):
+            if not program.is_symlink() and not program.is_file():
+                sys.exit(f"cannot replace {program}: not a file")
+            program.unlink()
         revision.unlink(missing_ok=True)
         run(*build, stdout=subprocess.DEVNULL)
-        if not program.is_file():
+        if not runnable():
             sys.exit("SwiftTL did not build its program")
         revision.write_bytes(generator_stamp(extended(companion).read_bytes()))
     if saved is None or saved != (source_stamp(inputs, output) if changed else current):
@@ -301,12 +312,17 @@ def from_shims(name):
 
 
 def save(pristine, tree):
+    def listing_failed(error):
+        sys.exit(f"cannot save {PATCH.name}: {error}")
+
     target = PATCH.resolve(strict=True)
     with target.open("r+b") as previous:
         original = previous.read()
     recorded = files.sections(original)
     kept = []
-    for name in sorted(f"{part}/{name}" for part in EDITED for name in files.listed(pristine / part) | files.listed(tree / part)):
+    names = {f"{part}/{name}" for part in EDITED for root in (pristine, tree)
+             for name in files.listed(root / part, onerror=listing_failed)}
+    for name in sorted(names):
         old, new = (path.read_bytes() if path.exists() else None for path in (extended(pristine / name), extended(tree / name)))
         new = new and files.unix_newlines(new)
         if old == new or from_shims(name):
@@ -378,16 +394,42 @@ def stage(output, cache, *, jobs=None):
         package = extended(output / "Package.swift")
         content = manifest()
         if not package.is_file() or package.read_bytes() != content.encode("utf-8"):
-            if package.is_file() and package.stat().st_nlink > 1:
-                replacement = Path(scratch) / package.name
+            with tempfile.TemporaryDirectory(prefix=".stage-manifest-", dir=extended(output), ignore_cleanup_errors=True) as pending:
+                replacement = Path(pending) / package.name
                 write(replacement, content)
-                shutil.copymode(package, replacement)
+                if package.is_file():
+                    shutil.copymode(package, replacement)
                 extended(replacement).replace(package)
-            else:
-                write(package, content)
         for name in PARTS:
             files.mirror(base / name, output / name, kept=files.BUILT)
         (cache / "unfinished").unlink()
+
+
+@contextmanager
+def stage_lock(cache):
+    lock = extended(cache / "stage.lock")
+    if lock.is_symlink():
+        sys.exit(f"{lock} is a symbolic link: choose another folder")
+    with lock.open("a+b") as handle:
+        handle.seek(0)
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+            sys.exit(f"another stage.py process is using {cache.parent}: try again when it finishes")
+        try:
+            yield
+        finally:
+            if sys.platform == "win32":
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def main():
@@ -401,22 +443,28 @@ def main():
     output = options.output.resolve()
     cache = output / "cache"
     if options.save:
-        if not (cache / "base").is_dir() or not (output / "Sources").is_dir():
+        if not cache.is_dir():
             sys.exit(f"{output} has no staged engine: run stage.py without --save first")
-        if (cache / "unfinished").exists():
-            sys.exit(f"the last run of stage.py in {output} stopped before its end: run it again without --save first")
-        save(cache / "base", output)
-        return
-    check_tools()
-    check_paths(REPO, output, tempfile.gettempdir())
-    check_folder(output)
+    else:
+        check_tools()
+        check_paths(REPO, output, tempfile.gettempdir())
+        check_folder(output)
     try:
         for target in (cache, cache / "base", *(output / name for name in PARTS)):
             files.check_mirror_target(target)
     except ValueError as error:
         sys.exit(f"{error}: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
-    stage(output, cache, jobs=options.jobs)
+    with stage_lock(cache):
+        if options.save:
+            if not (cache / "base").is_dir() or not (output / "Sources").is_dir():
+                sys.exit(f"{output} has no staged engine: run stage.py without --save first")
+            if (cache / "unfinished").exists():
+                sys.exit(f"the last run of stage.py in {output} stopped before its end: run it again without --save first")
+            save(cache / "base", output)
+            return
+        check_folder(output)
+        stage(output, cache, jobs=options.jobs)
     print(output)
 
 

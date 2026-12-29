@@ -356,9 +356,7 @@ fileprivate func prepareEntries(from: [AppearanceWrapperEntry<PeerInfoEntry>]?, 
 
 final class PeerInfoView<Context: AccountContextProtocol> {
     weak var page: LoomScreenController?
-    private let initialFrame: NSRect
-    private var frame: NSRect { page?.bounds ?? initialFrame }
-    private var bounds: NSRect { frame.size.bounds }
+    private let initialSize: NSSize
     var window: PlatformWindow? { page?.window }
     private var barSlots = NavigationBarSlots()
 
@@ -380,7 +378,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     private var navigationHeaderHeight: CGFloat = 0
     private var navigationOverflow: CGFloat = 0
     init(frame frameRect: NSRect, environment: LoomUIEnvironment? = nil) {
-        initialFrame = frameRect
+        initialSize = frameRect.size
         profileBackdrop = PeerInfoBackdrop(frame: frameRect.size.bounds, environment: environment)
         pushBackdrop = PeerInfoBackdrop(frame: .zero, environment: environment)
         list = PeerInfoLoomPage(frame: frameRect.size.bounds)
@@ -392,12 +390,9 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     func attach(to page: LoomScreenController) {
         self.page = page
-        page.loomView?.onWindowChange = { [weak self] _ in
-            guard let self else { return }
-            self.updateLayout(size: self.bounds.size)
-        }
+        page.loomView?.onWindowChange = { [weak self] _ in self?.updateLayout() }
         page.set("barKey", .string("profile:bar"))
-        updateLayout(size: bounds.size)
+        updateLayout()
     }
 
     func slot(_ key: String) -> LoomNativeControl? {
@@ -466,23 +461,22 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     func profileColor(at y: CGFloat) -> PlatformColor? { profileCardAppearance.map { _ in profileBackdrop.profileGradientColor(at: y) } }
 
     private func updateProfileCover() {
-        list.setProfileCover(stops: profileCardAppearance.map { _ in profileBackdrop.hexStops }, outerSize: bounds.size,
+        list.setProfileCover(stops: profileCardAppearance.map { _ in profileBackdrop.hexStops }, outerSize: page?.bounds.size ?? initialSize,
                              pattern: showsProfilePattern, nativeLighting: hasProfileLighting)
     }
 
-    func updateLayout(size: NSSize) {
+    func updateLayout() {
         guard let page else { return }
         let reserved = ChatComponentsHooks.detachedWindowReservedWidth(window) - 12
         page.handle("layout", [cardInset, navigationHeaderHeight, navigationOverflow, reserved, Self.navigationHeight].map { .double(Double($0)) } + [.bool(page.navigationController?.hidesBarChrome(of: page) == true)])
-        guard case let .record(geometry)? = page.loomView?.value(of: "geometry") else { return }
-        func number(_ key: String) -> CGFloat { CGFloat(geometry[key]?.asDouble ?? 0) }
-        let navigationFrame = NSMakeRect(number("x"), number("y"), number("w"), number("h"))
-        navigationBar.frame = navigationFrame
-        for key in ["w", "barW"] { navigationBar.set(key, .double(navigationFrame.width)) }
-        for key in ["h", "barH"] { navigationBar.set(key, .double(navigationFrame.height)) }
+        guard case let .record(geometry)? = page.loomView?.value(of: "geometry"), geometry["w"] != nil else { return }
+        navigationBar.frame = NSMakeRect(geometry.dimension("x"), geometry.dimension("y"), geometry.dimension("w"), geometry.dimension("h"))
+        for key in ["w", "barW"] { navigationBar.set(key, .double(navigationBar.frame.width)) }
+        for key in ["h", "barH"] { navigationBar.set(key, .double(navigationBar.frame.height)) }
+        navigationBar.updateNow()
         updateProfileCover()
         updateNavigationBackdrop()
-        updateBotProfileWidgetViewport(height: number("contentH"))
+        updateBotProfileWidgetViewport(height: geometry.dimension("contentH"))
         layoutProfileIdentity()
         if bodyCardAppearance != nil { updateProfileCards() }
     }
@@ -547,25 +541,19 @@ final class PeerInfoView<Context: AccountContextProtocol> {
                 motion.mirrorKeyframes(of: "page.card-corner", onto: listView)
             }
         }
-        updateLayout(size: frame.size)
+        updateLayout()
     }
 
     func updateBotProfileWidgetViewport(height: CGFloat) {
         guard cardInset > 0, height > 0 else { return }
-        list.enumerateItems { item in
-            if let item = item as? PeerInfoBotProfileWidgetRow {
-                item.updateViewport(height: height)
-                return false
-            }
-            return true
-        }
+        list.firstRowValue { $0 as? PeerInfoBotProfileWidgetRow }?.updateViewport(height: height)
     }
 
     func updateNavigationOverflow(_ overflow: CGFloat, headerHeight: CGFloat) {
         guard navigationOverflow != overflow || navigationHeaderHeight != headerHeight else { return }
         navigationHeaderHeight = headerHeight
         navigationOverflow = overflow
-        updateLayout(size: frame.size)
+        updateLayout()
     }
 
     var hasProfileIdentity: Bool { profileIdentityItem != nil }
@@ -652,7 +640,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
                 self.attach()
             case "resize":
                 guard self.attached else { return }
-                self.surface.updateLayout(size: page.bounds.size)
+                self.surface.updateLayout()
                 self.updateProfileAppearance()
             case "closeSidebar": self.sidebarClose?()
             case "prepare": self.viewWillAppear()

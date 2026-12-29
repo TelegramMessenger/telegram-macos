@@ -1,7 +1,6 @@
 import InputDataUI
 import ChatCore
 import ColorPalette
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -29,7 +28,7 @@ struct ChatCompactCallCard {
         CGFloat(metrics[name]?.asDouble ?? 0)
     }
 
-    let message: Message
+    let message: EngineMessage
     let kind: Kind
     fileprivate let titleSource: ChatTextSpans
     fileprivate let subtitleSource: ChatTextSpans
@@ -40,7 +39,7 @@ struct ChatCompactCallCard {
     let subtitleWidth: CGFloat
     let canCall: Bool
 
-    static func handles(_ message: Message) -> Bool {
+    static func handles(_ message: EngineMessage) -> Bool {
         guard message.media.count == 1, let action = message.media.first as? TelegramMediaAction else { return false }
         switch action.action {
         case .phoneCall, .conferenceCall:
@@ -50,7 +49,7 @@ struct ChatCompactCallCard {
         }
     }
 
-    static func make(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool) -> Self? {
+    static func make(_ message: EngineMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool) -> Self? {
         guard let action = message.media.first as? TelegramMediaAction else { return nil }
         let kind: Kind
         let duration: Int32?

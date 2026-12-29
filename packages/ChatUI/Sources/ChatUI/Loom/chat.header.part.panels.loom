@@ -3,7 +3,9 @@ import messages
 import peers
 import chats
 import text
+import counts from "telegram:counts"
 import ui
+import removals from "telegram:removals"
 import "./chat.header.part.common.loom"
 import "./chat.header.part.panelcontent.loom"
 import "./chat.header.part.paneldata.loom"
@@ -24,7 +26,7 @@ func panelContentY(kind, height) = panelContentHeight(kind) == nil ? 0 : floor((
 
 func actionPending(p, id) = p.pending != nil && p.pending != "" && p.pending == (id == "blockBot" ? "block" : id)
 func actionsButtonWidth(width, p) = floor(max(0, width - p.areaInset) / max(1, count(p.buttons)))
-func pinnedDismissLabel(count) = count <= 1 ? l10n("VoiceOver.Common.Close") : l10nPlural("Chat.Title.PinnedMessages", count)
+func pinnedDismissLabel(count) = count <= 1 ? l10n("VoiceOver.Common.Close") : counts.grouped(l10nPlural("Chat.Title.PinnedMessages", count), count)
 func pinnedBannerLabel(p) {
     let current = last(filter(p.items, it => it.leaving == nil))
     return current == nil ? "" : join(filter([current.headerLabel, current.messageLabel], label => label != ""), ". ")
@@ -249,6 +251,8 @@ func botSettingsMenuItems() = [
     ["title": l10n("Chat.BotManager.Context.Revoke"), "id": "revoke", "icon": "menu_clear_history", "destructive": true]
 ]
 
+func botRevokeQuestion() = removals.question(nil, l10n("ChatToolsActions.RemoveBotThisChatTitle"), l10n("VoiceChat.RemovePeer.Confirm.OK"))
+
 func pinnedMenuItems() = [["title": l10n("Chat.Context.Pinned.Hide"), "id": "hide", "icon": "menu_unpin"]]
 
 component HeaderBotManager(p, width, ns) {
@@ -273,15 +277,15 @@ component HeaderBotManager(p, width, ns) {
             .accessibility(l10n("VoiceOver.Common.Settings"), role: "button")
             .onTap {
                 let picked = await ui.menu(botSettingsMenuItems())
-                if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" { chats.removeManagingBot(p.chatId) }
+                if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" && (await ui.ask(botRevokeQuestion())).ok { chats.removeManagingBot(p.chatId) }
             }
             .onMenu {
                 let picked = await ui.menu(botSettingsMenuItems())
-                if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" { chats.removeManagingBot(p.chatId) }
+                if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" && (await ui.ask(botRevokeQuestion())).ok { chats.removeManagingBot(p.chatId) }
             }
             .onLongPress {
                 let picked = await ui.menu(botSettingsMenuItems())
-                if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" { chats.removeManagingBot(p.chatId) }
+                if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" && (await ui.ask(botRevokeQuestion())).ok { chats.removeManagingBot(p.chatId) }
             }
     }.frame(width: width, height: 40)
         .pressOpacity(1)

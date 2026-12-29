@@ -1,7 +1,6 @@
 import Foundation
 import InputDataUI
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramUtils
 
@@ -22,15 +21,15 @@ public enum ChatServicePresentation {
         return record
     }
 
-    public static func peers(_ ids: [PeerId], in message: Message) -> Value {
+    public static func peers(_ ids: [EnginePeer.Id], in message: EngineRawMessage) -> Value {
         .list(ids.enumerated().map { index, id in
             .record(["index": .int(index), "id": .string("\(id.toInt64())"), "available": .bool(message.peers[id] != nil)])
         })
     }
 
-    public static func members(_ action: TelegramMediaActionType, in message: Message, by author: String, byAccount: Bool, names: ([PeerId]) -> String) -> String? {
+    public static func members(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, names: ([EnginePeer.Id]) -> String) -> String? {
         let common: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount), "channel": .bool(message.peers[message.id.peerId]?.isChannel == true)]
-        func change(_ ids: [PeerId], adding: Bool) -> String? {
+        func change(_ ids: [EnginePeer.Id], adding: Bool) -> String? {
             record("memberChange", common.merging(["adding": .bool(adding), "authorId": message.author.map { .string("\($0.id.toInt64())") } ?? .null,
                                                    "members": peers(ids, in: message), "names": .string(names(ids))]) { $1 })?["text"]?.asString
         }

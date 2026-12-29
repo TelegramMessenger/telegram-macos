@@ -1,19 +1,18 @@
 import Strings
 import Foundation; import LoomCore; import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import LoomUI
 import TelegramUtils
 import ChatInputText
 
 public enum ReplyThreadMode : Equatable {
-    case replies(origin: MessageId)
-    case comments(origin: MessageId)
-    case topic(origin: MessageId)
-    case savedMessages(origin: MessageId)
-    case saved(origin: MessageId)
-    public var originId: MessageId {
+    case replies(origin: EngineMessage.Id)
+    case comments(origin: EngineMessage.Id)
+    case topic(origin: EngineMessage.Id)
+    case savedMessages(origin: EngineMessage.Id)
+    case saved(origin: EngineMessage.Id)
+    public var originId: EngineMessage.Id {
         switch self {
         case let .replies(id), let .comments(id), let .topic(id), let .savedMessages(id), let .saved(id):
             return id
@@ -87,7 +86,7 @@ public enum ChatCustomContentsKind: Equatable {
     }
 }
 
-public final class ChatQueuedMessageAttribute: MessageAttribute {
+public final class ChatQueuedMessageAttribute: EngineMessage.Attribute {
     public let caption: String
     public let token: String
     public let hasFile: Bool
@@ -98,13 +97,13 @@ public final class ChatQueuedMessageAttribute: MessageAttribute {
         self.hasFile = hasFile
     }
 
-    public init(decoder: PostboxDecoder) {
+    public init(decoder: EnginePostboxDecoder) {
         caption = decoder.decodeStringForKey("caption", orElse: "")
         token = decoder.decodeStringForKey("token", orElse: "")
         hasFile = decoder.decodeBoolForKey("file", orElse: false)
     }
 
-    public func encode(_ encoder: PostboxEncoder) {
+    public func encode(_ encoder: EnginePostboxEncoder) {
         encoder.encodeString(caption, forKey: "caption")
         encoder.encodeString(token, forKey: "token")
         encoder.encodeBool(hasFile, forKey: "file")
@@ -114,12 +113,12 @@ public final class ChatQueuedMessageAttribute: MessageAttribute {
 public protocol ChatCustomComposer: AnyObject {
     var conversationId: Int32 { get }
     var composerDocument: Data? { get }
-    @discardableResult func storeComposerDocument(_ document: Data?, media: [Media]) -> Bool
+    @discardableResult func storeComposerDocument(_ document: Data?, media: [EngineRawMedia]) -> Bool
     var composerInput: ChatTextInputState { get set }
     var composerInputUpdates: Signal<ChatTextInputState, NoError> { get }
-    func editQueuedMessage(_ id: MessageId, token: String, text: String)
+    func editQueuedMessage(_ id: EngineMessage.Id, token: String, text: String)
     func flushComposer()
-    func submitComposer(_ text: String, reply: MessageId?) -> Bool
+    func submitComposer(_ text: String, reply: EngineMessage.Id?) -> Bool
 }
 
 public protocol ChatCustomContentsProtocol: AnyObject {
@@ -128,37 +127,37 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     var pasteTokenPattern: NSRegularExpression? { get }
     func pasteToken(for text: String) -> String?
     func pasteTokenInfo(_ token: String) -> (title: String, accessibilityLabel: String, text: String)?
-    func loomWidget(_ message: Message) -> ChatCustomLoomWidget?
+    func loomWidget(_ message: EngineRawMessage) -> ChatCustomLoomWidget?
     var setupPanel: Signal<ChatCustomSetupPanel?, NoError> { get }
     var messageLimit: Int? { get }
-    var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { get }
+    var historyView: Signal<(EngineRawMessageHistoryView, EngineViewUpdateType), NoError> { get }
 
-    func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?],NoError>
+    func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?],NoError>
     func deleteMessages(ids: [EngineMessage.Id])
     func editMessage(id: EngineMessage.Id, text: String)
     
-    func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError>
+    func messagesAtIds(_ ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError>
 
     func loadMore()
 
     var kindUpdated: Signal<Void, NoError> { get }
-    var avatarPeer: Peer? { get }
-    var companionPeer: Peer? { get }
-    var headerAgentPeers: [Peer] { get }
+    var avatarPeer: EngineRawPeer? { get }
+    var companionPeer: EngineRawPeer? { get }
+    var headerAgentPeers: [EngineRawPeer] { get }
     func openHeaderProfile(in navigation: LoomNavigationHost?) -> Bool
-    func showsAuthor(_ message: Message) -> Bool
-    func openAuthor(_ peerId: PeerId) -> Bool
-    func messageMenuItems(_ message: Message) -> [ContextMenuItem]
-    func cardButtons(_ message: Message) -> [ChatCustomCardButton]
-    func activity(_ message: Message) -> ChatCustomActivity?
-    func dissolvesOnRemoval(_ id: MessageId) -> Bool
-    func isThinking(_ message: Message) -> Bool
-    func isStreaming(_ message: Message) -> Bool
+    func showsAuthor(_ message: EngineRawMessage) -> Bool
+    func openAuthor(_ peerId: EnginePeer.Id) -> Bool
+    func messageMenuItems(_ message: EngineRawMessage) -> [ContextMenuItem]
+    func cardButtons(_ message: EngineRawMessage) -> [ChatCustomCardButton]
+    func activity(_ message: EngineRawMessage) -> ChatCustomActivity?
+    func dissolvesOnRemoval(_ id: EngineMessage.Id) -> Bool
+    func isThinking(_ message: EngineRawMessage) -> Bool
+    func isStreaming(_ message: EngineRawMessage) -> Bool
     var isAnswering: Bool { get }
     func stopAnswering()
 
-    func widgetRequest(messageId: MessageId, data: String, completion: @escaping (Result<String?, ChatCustomWidgetRequestError>) -> Void) -> Bool
-    func installLoomWidget(_ message: Message)
+    func widgetRequest(messageId: EngineMessage.Id, data: String, completion: @escaping (Result<String?, ChatCustomWidgetRequestError>) -> Void) -> Bool
+    func installLoomWidget(_ message: EngineRawMessage)
     var prefersDictation: Bool { get }
     var inputLockedReason: String? { get }
     var inputPlaceholder: String? { get }
@@ -166,35 +165,35 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     var headerMenuItems: [ContextMenuItem] { get }
     var headerTitleAction: (() -> Void)? { get }
     var headerAvatarBadge: Signal<Int, NoError> { get }
-    var pinnedMessages: Signal<[Message], NoError> { get }
+    var pinnedMessages: Signal<[EngineRawMessage], NoError> { get }
     var inputChips: Signal<[ChatCustomInputChip], NoError> { get }
-    var maxReadIndex: MessageIndex? { get }
-    var unreadAnchorUpdated: Signal<MessageIndex, NoError> { get }
+    var maxReadIndex: EngineMessage.Index? { get }
+    var unreadAnchorUpdated: Signal<EngineMessage.Index, NoError> { get }
     var acceptsStagedFiles: Bool { get }
     var stagedFiles: Signal<[ChatCustomStagedFile], NoError> { get }
     var hasStagedFiles: Bool { get }
     func stageFiles(_ urls: [URL])
     func removeStagedFile(_ id: Int)
     func editStagedFile(_ id: Int)
-    func sendStagedFiles(caption: String, replyTo: MessageId?)
-    func stageMedia(_ media: [Media]) -> Bool
-    func toggleChecklistItem(_ messageId: MessageId, item: Int32) -> Bool
+    func sendStagedFiles(caption: String, replyTo: EngineMessage.Id?)
+    func stageMedia(_ media: [EngineRawMedia]) -> Bool
+    func toggleChecklistItem(_ messageId: EngineMessage.Id, item: Int32) -> Bool
     var allowsReplies: Bool { get }
-    var replyRequest: Signal<MessageId?, NoError> { get }
+    var replyRequest: Signal<EngineMessage.Id?, NoError> { get }
     func replyRequestHandled()
     var inputTextRequest: Signal<String?, NoError> { get }
     func inputTextRequestHandled()
-    func setReplyAccess(current: @escaping () -> MessageId?, clear: @escaping () -> Void)
-    func focusExternalMessage(_ id: MessageId) -> Bool
+    func setReplyAccess(current: @escaping () -> EngineMessage.Id?, clear: @escaping () -> Void)
+    func focusExternalMessage(_ id: EngineMessage.Id) -> Bool
     var isWorking: Bool { get }
     var thinkingStatus: String? { get }
     var canForwardMessages: Bool { get }
-    func forwardObject(_ ids: [MessageId]) -> ShareObject?
-    func keyboardCallback(messageId: MessageId, data: MemoryBuffer?) -> Bool
+    func forwardObject(_ ids: [EngineMessage.Id]) -> ShareObject?
+    func keyboardCallback(messageId: EngineMessage.Id, data: EngineMemoryBuffer?) -> Bool
     var actionChips: Signal<[ChatCustomActionChip], NoError> { get }
-    func messageActionChips(_ message: Message) -> [ChatCustomActionChip]
+    func messageActionChips(_ message: EngineRawMessage) -> [ChatCustomActionChip]
     var inputCommands: Signal<[BotCommand], NoError>? { get }
-    var menuCommands: (bot: Peer, commands: [BotCommand])? { get }
+    var menuCommands: (bot: EngineRawPeer, commands: [BotCommand])? { get }
 }
 
 public struct ChatCustomSetupPanel: ValueEquatable {
@@ -283,9 +282,9 @@ public struct ChatCustomStagedFile: ValueEquatable {
     public let name: String
     public let size: Int64
     public let duration: Double?
-    public let media: Media?
+    public let media: EngineRawMedia?
 
-    public init(id: Int, url: URL, isImage: Bool, name: String? = nil, size: Int64 = 0, duration: Double? = nil, media: Media? = nil) {
+    public init(id: Int, url: URL, isImage: Bool, name: String? = nil, size: Int64 = 0, duration: Double? = nil, media: EngineRawMedia? = nil) {
         self.id = id
         self.url = url
         self.isImage = isImage
@@ -456,7 +455,7 @@ public enum ChatCustomWidgetRequestError: Error {
 public extension ChatCustomContentsProtocol {
     func editMessage(id: EngineMessage.Id, text: String) {}
 
-    var maxReadIndex: MessageIndex? { nil }
+    var maxReadIndex: EngineMessage.Index? { nil }
 
     var emptyNote: (title: String, text: String)? {
         return nil
@@ -474,7 +473,7 @@ public extension ChatCustomContentsProtocol {
         return nil
     }
 
-    func loomWidget(_ message: Message) -> ChatCustomLoomWidget? {
+    func loomWidget(_ message: EngineRawMessage) -> ChatCustomLoomWidget? {
         return nil
     }
 
@@ -486,9 +485,9 @@ public extension ChatCustomContentsProtocol {
         return nil
     }
 
-    var menuCommands: (bot: Peer, commands: [BotCommand])? { nil }
+    var menuCommands: (bot: EngineRawPeer, commands: [BotCommand])? { nil }
 
-    var replyRequest: Signal<MessageId?, NoError> {
+    var replyRequest: Signal<EngineMessage.Id?, NoError> {
         return .single(nil)
     }
 
@@ -502,10 +501,10 @@ public extension ChatCustomContentsProtocol {
     func inputTextRequestHandled() {
     }
 
-    func setReplyAccess(current: @escaping () -> MessageId?, clear: @escaping () -> Void) {
+    func setReplyAccess(current: @escaping () -> EngineMessage.Id?, clear: @escaping () -> Void) {
     }
 
-    func focusExternalMessage(_ id: MessageId) -> Bool {
+    func focusExternalMessage(_ id: EngineMessage.Id) -> Bool {
         return false
     }
 
@@ -521,19 +520,19 @@ public extension ChatCustomContentsProtocol {
         return false
     }
 
-    func forwardObject(_ ids: [MessageId]) -> ShareObject? {
+    func forwardObject(_ ids: [EngineMessage.Id]) -> ShareObject? {
         return nil
     }
 
-    func keyboardCallback(messageId: MessageId, data: MemoryBuffer?) -> Bool {
+    func keyboardCallback(messageId: EngineMessage.Id, data: EngineMemoryBuffer?) -> Bool {
         return false
     }
 
-    func widgetRequest(messageId: MessageId, data: String, completion: @escaping (Result<String?, ChatCustomWidgetRequestError>) -> Void) -> Bool {
+    func widgetRequest(messageId: EngineMessage.Id, data: String, completion: @escaping (Result<String?, ChatCustomWidgetRequestError>) -> Void) -> Bool {
         return false
     }
 
-    func installLoomWidget(_ message: Message) {
+    func installLoomWidget(_ message: EngineRawMessage) {
     }
 
     var prefersDictation: Bool {
@@ -556,7 +555,7 @@ public extension ChatCustomContentsProtocol {
         return []
     }
 
-    var unreadAnchorUpdated: Signal<MessageIndex, NoError> {
+    var unreadAnchorUpdated: Signal<EngineMessage.Index, NoError> {
         return .never()
     }
 
@@ -568,7 +567,7 @@ public extension ChatCustomContentsProtocol {
         return .single(0)
     }
 
-    var pinnedMessages: Signal<[Message], NoError> {
+    var pinnedMessages: Signal<[EngineRawMessage], NoError> {
         return .single([])
     }
 
@@ -597,14 +596,14 @@ public extension ChatCustomContentsProtocol {
     func editStagedFile(_ id: Int) {
     }
 
-    func sendStagedFiles(caption: String, replyTo: MessageId?) {
+    func sendStagedFiles(caption: String, replyTo: EngineMessage.Id?) {
     }
 
-    func stageMedia(_ media: [Media]) -> Bool {
+    func stageMedia(_ media: [EngineRawMedia]) -> Bool {
         return false
     }
 
-    func toggleChecklistItem(_ messageId: MessageId, item: Int32) -> Bool {
+    func toggleChecklistItem(_ messageId: EngineMessage.Id, item: Int32) -> Bool {
         return false
     }
 
@@ -616,7 +615,7 @@ public extension ChatCustomContentsProtocol {
         return .single([])
     }
 
-    func messageActionChips(_ message: Message) -> [ChatCustomActionChip] {
+    func messageActionChips(_ message: EngineRawMessage) -> [ChatCustomActionChip] {
         return []
     }
 
@@ -624,43 +623,43 @@ public extension ChatCustomContentsProtocol {
         return .never()
     }
 
-    var avatarPeer: Peer? {
+    var avatarPeer: EngineRawPeer? {
         return nil
     }
 
-    func showsAuthor(_ message: Message) -> Bool {
+    func showsAuthor(_ message: EngineRawMessage) -> Bool {
         return false
     }
 
-    func openAuthor(_ peerId: PeerId) -> Bool {
+    func openAuthor(_ peerId: EnginePeer.Id) -> Bool {
         return false
     }
 
-    func messageMenuItems(_ message: Message) -> [ContextMenuItem] {
+    func messageMenuItems(_ message: EngineRawMessage) -> [ContextMenuItem] {
         return []
     }
 
-    func cardButtons(_ message: Message) -> [ChatCustomCardButton] {
+    func cardButtons(_ message: EngineRawMessage) -> [ChatCustomCardButton] {
         return []
     }
 
-    func activity(_ message: Message) -> ChatCustomActivity? {
+    func activity(_ message: EngineRawMessage) -> ChatCustomActivity? {
         return nil
     }
 
-    func dissolvesOnRemoval(_ id: MessageId) -> Bool {
+    func dissolvesOnRemoval(_ id: EngineMessage.Id) -> Bool {
         return false
     }
 
-    func isThinking(_ message: Message) -> Bool {
+    func isThinking(_ message: EngineRawMessage) -> Bool {
         return false
     }
 
-    func isStreaming(_ message: Message) -> Bool {
+    func isStreaming(_ message: EngineRawMessage) -> Bool {
         return false
     }
 
-    var headerAgentPeers: [Peer] {
+    var headerAgentPeers: [EngineRawPeer] {
         return []
     }
 
@@ -668,7 +667,7 @@ public extension ChatCustomContentsProtocol {
         return false
     }
 
-    var companionPeer: Peer? {
+    var companionPeer: EngineRawPeer? {
         return nil
     }
 
@@ -767,7 +766,7 @@ public enum ChatMode : ValueEquatable {
         return activityCategory
     }
     
-    public var tagMask: MessageTags? {
+    public var tagMask: EngineMessage.Tags? {
         switch self {
         case .pinned:
             return .pinned
@@ -787,7 +786,7 @@ public enum ChatMode : ValueEquatable {
         return false
     }
     
-    public var originId: MessageId? {
+    public var originId: EngineMessage.Id? {
         switch self {
         case let .thread(mode):
             return mode.originId

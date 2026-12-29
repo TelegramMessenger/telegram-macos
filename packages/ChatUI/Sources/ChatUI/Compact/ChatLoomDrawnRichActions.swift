@@ -40,7 +40,7 @@ enum ChatLoomDrawnRichActions {
         if let image = media as? TelegramMediaImage {
             signal = chatMessagePhotoStatus(account: context.account, photo: image, approximateSynchronousValue: true)
         } else if let file = media as? TelegramMediaFile {
-            signal = chatMessageFileStatus(context: context, message: parent, file: file)
+            signal = chatMessageFileStatus(context: context, messageId: parent.id, file: file)
         } else {
             return nil
         }
@@ -115,7 +115,7 @@ enum ChatLoomDrawnRichActions {
     }
 
     static func key(_ media: Media, parent: Message) -> String {
-        "\(ChatLoomDrawnWebpage.messageToken(parent))/\(ChatLoomDrawnWebpage.mediaToken(media.id) ?? "m")"
+        "\(ChatLoomDrawnWebpage.messageToken(parent.id))/\(ChatLoomDrawnWebpage.mediaToken(media.id) ?? "m")"
     }
 
     static func store(_ id: String, _ disposable: Disposable) {

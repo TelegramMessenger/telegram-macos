@@ -1,4 +1,5 @@
 import ui
+import app
 import "./peer.info.card.loom"
 
 meta analytics = "peer_info"
@@ -9,6 +10,7 @@ meta accessibilityLinkFrames = true
 state agentIcons = [:]
 state pressedValue = nil
 state phoneVisible = false
+state appLocale = nil from app.locale()
 state data = ["rows": [], "width": 0, "resizeDuration": 0]
 state rowPending = nil
 
@@ -25,6 +27,6 @@ on rowPress(index, kind, card) {
 }
 
 VStack(spacing: 0, justify: .start) {
-    let rows = infoRows(data)
+    let rows = infoRows([...data, "language": appLocale.language])
     InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible], rows: rows, agentIcons: agentIcons, pending: rowPending)
 }.fillWidth()

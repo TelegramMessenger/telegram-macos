@@ -17,10 +17,7 @@ final class DesktopAudioTests: XCTestCase {
             return true
         }
 
-        func run(_ source: PlatformPCMSource) -> Bool {
-            calls.append("run")
-            return runs && isLive
-        }
+        func run(_ source: PlatformPCMSource) -> Bool { calls.append("run"); return runs && isLive }
 
         func fill(from source: PlatformPCMSource) {
             var bytes = [UInt8](repeating: 0, count: 4)
@@ -31,10 +28,7 @@ final class DesktopAudioTests: XCTestCase {
         func interrupt() { calls.append("interrupt") }
         func pause() { calls.append("pause") }
 
-        func reset(_ reposition: () -> Void) {
-            calls.append("flush")
-            reposition()
-        }
+        func reset(_ reposition: () -> Void) { calls.append("flush"); reposition() }
 
         func setSpeed(_ speed: Double) { calls.append("speed \(speed)") }
         func setVolume(_ gain: Float) { calls.append("gain \(gain)") }
@@ -48,10 +42,7 @@ final class DesktopAudioTests: XCTestCase {
 
     private final class Source: PlatformPCMSource {
         var inside: (() -> Void)?
-        func render(into bytes: inout [UInt8], count: Int) -> Int {
-            inside?()
-            return count
-        }
+        func render(into bytes: inout [UInt8], count: Int) -> Int { inside?(); return count }
     }
 
     private let device = Device()
@@ -219,5 +210,28 @@ final class DesktopAudioTests: XCTestCase {
         audio.next = second
         XCTAssertTrue(try self.output(audio).start())
         XCTAssertEqual(connections.count, 1)
+    }
+
+    func testConcurrentStartsOpenTheDeviceOnceAndNotifyOnce() throws {
+        let audio = audio()
+        let watching = audio.observeDefaultOutput {}
+        let output = try output(audio)
+        let started = DispatchSemaphore(value: 0), finished = DispatchGroup()
+        device.duringOpen = { [device] in
+            device.duringOpen = nil
+            DispatchQueue.global().async(group: finished) {
+                started.signal()
+                XCTAssertTrue(output.start())
+            }
+            XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
+            XCTAssertEqual(finished.wait(timeout: .now() + 0.05), .timedOut)
+        }
+        XCTAssertTrue(output.start())
+        XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(connections.count, 2)
+        XCTAssertEqual(ended, 1)
+        output.close()
+        XCTAssertEqual(device.calls, ["open", "speed 1.5", "gain 0.5", "run", "interrupt", "close"])
+        watching?.cancel()
     }
 }

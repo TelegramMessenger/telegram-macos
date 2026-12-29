@@ -25,3 +25,36 @@ test "a refused folder is unticked and said" {
     expect(chosen() == [3])
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "a first folder reply cannot commit a partial choice over the next save" {
+    scenario("slow")
+    tap("folder_2")
+    advance(500)
+    tap("folder_3")
+    advance(550)
+    expect(chosen() == [2, 3] && selected == [])
+    advance(500)
+    expect(chosen() == [2, 3] && selected == [2, 3])
+}
+
+test "refusing the first save preserves both pending folders on the next tap" {
+    scenario("slow")
+    set(folders: [["id": 2, "title": "Work"], ["id": 3, "title": "News"], ["id": 5, "title": "Friends"]])
+    tap("folder_2")
+    tap("folder_3")
+    handle("foldersAnswered", args: [1, [2], "failed"])
+    expect(chosen() == [2, 3])
+    expectCall("ui.info", count: 0)
+    tap("folder_5")
+    expectCall("newsSettings.setFolders", args: [[2, 3, 5]], count: 1)
+}
+
+test "a refused last folder falls back to the latest accepted set" {
+    scenario("slow")
+    tap("folder_2")
+    tap("folder_3")
+    handle("foldersAnswered", args: [1, [2], nil])
+    handle("foldersAnswered", args: [2, [2, 3], "failed"])
+    expect(chosen() == [2] && selected == [2])
+    expectCall("ui.info", count: 1)
+}

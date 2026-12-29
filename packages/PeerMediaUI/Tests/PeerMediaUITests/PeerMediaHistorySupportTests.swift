@@ -20,7 +20,7 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "peermedia." + screen, withExtension: "loomb", subdirectory: "Loom"))
         let document = try Document(data: Data(contentsOf: url))
         let environment = DefaultEnvironment(strings: ["VoiceOver.Common.Video": "Video", "VoiceOver.Common.Photo": "Photo"])
-        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["data": data, "width": 368], lazy: false, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: environment, initialState: ["data": data, "width": 368], lazy: false, trust: .app)
         _ = runtime.flush()
         var match: Element?
         runtime.root.forEachDescendant { if $0.style.id == id { match = $0 } }

@@ -60,7 +60,11 @@ func schedule() {
     return st == nil ? nil : st.invalid ? "invalid" : ["timezone": tz, "intervals": mergeIntervals(st.intervals)]
 }
 
-on edited() { changed = schedule() != hours.saved }
+on edited() {
+    let value = schedule()
+    let restored = hours.enabled && hours.saved != nil && zoneId() == hours.saved.timezone && hours.days == editable(hours.saved).days
+    changed = !restored && value != hours.saved
+}
 on change(name) {
     if name == "loaded" && loaded != nil && !hours.ready {
         hours = editable(loaded.enabled ? ["timezone": loaded.timezone, "intervals": loaded.intervals] : nil)
@@ -91,14 +95,19 @@ on done() {
         ui.info(l10n("Business.Hours.IntersectionError"))
     } else {
         saving = ["loading": true]
+        var failure = nil
         try {
-            await business.setHours(s)
-            ui.toast(l10n("Business.Updated"))
-            ui.done()
-        } catch e {
-            if e != "cancelled" { ui.info(l10n("UnknownError")) }
+            if (await race(business.setHours(s), time.sleep(businessSaveTimeout))) == true {
+                failure = "timeout"
+            } else {
+                ui.toast(l10n("Business.Updated"))
+                ui.done()
+            }
+        } catch error {
+            failure = error
         }
         saving = ["loading": false]
+        if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
     }
 }
 

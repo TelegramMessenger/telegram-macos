@@ -26,6 +26,6 @@ struct MediaDecodeFailurePolicy {
     func record(key: String, isLate: Bool = false) { (isLate ? late : ledger).record(Self.key(key)) }
 
     func record(fingerprint: String, digest: String, isLate: Bool = false) {
-        (isLate ? late : ledger).record([Self.key(fingerprint + ":" + digest), Self.key("fingerprint:" + fingerprint)])
+        (isLate ? late : ledger).record([Self.key(fingerprint + ":" + digest), Self.key("fingerprint:" + fingerprint)], together: true)
     }
 }

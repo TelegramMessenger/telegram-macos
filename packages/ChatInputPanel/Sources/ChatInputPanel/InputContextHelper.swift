@@ -7,7 +7,6 @@ import InputView
 import LockdownMode
 import ChatPermissions
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import LoomUI
 import TelegramContext
@@ -20,10 +19,10 @@ import FoundationUtils
 import Strings
 
 public enum InputContextEntry: Equatable {
-    case switchPeer(PeerId, ChatContextResultSwitchPeer)
-    case webView(botId: PeerId, text: String, url: String)
-    case message(Message)
-    case peer(Peer)
+    case switchPeer(EnginePeer.Id, ChatContextResultSwitchPeer)
+    case webView(botId: EnginePeer.Id, text: String, url: String)
+    case message(EngineRawMessage)
+    case peer(EngineRawPeer)
     case contextResult(ChatContextResultCollection, ChatContextResult, Int64)
     case contextMediaResult(Int64, ChatContextResultCollection?, InputMediaContextRow)
     case command(ChatInputCommand)
@@ -118,7 +117,7 @@ public final class InputContextHelper {
     public var getHeight: (() -> CGFloat)?
     public var fullWidthInset: CGFloat?
     public var didScroll: (() -> Void)?
-    public var launchSendFlight: ((LoomView, CGRect, LoomHostLayer?, MediaId) -> Void)?
+    public var launchSendFlight: ((LoomView, CGRect, LoomHostLayer?, EngineMedia.Id) -> Void)?
 
     public init(chatInteraction: ChatInteraction, highlightInsteadOfSelect: Bool = false) {
         self.chatInteraction = chatInteraction
@@ -273,7 +272,7 @@ public final class InputContextHelper {
             var entries: [InputContextEntry] = []
             switch result {
             case let .mentions(peers):
-                var seen: Set<PeerId> = []
+                var seen: Set<EnginePeer.Id> = []
                 for peer in peers where seen.insert(peer.id).inserted { entries.append(.peer(peer)) }
             case let .contextRequestResult(peer, results):
                 let restriction = chatInteraction.presentation.peer.flatMap { permissionText(from: $0, for: .banSendInline, cachedData: chatInteraction.presentation.cachedData) }
@@ -328,7 +327,7 @@ struct InputContextLoomRows {
     var value: Value
     let kind: String
     var entries: [String: InputContextEntry]
-    var peers: [Peer]
+    var peers: [EngineRawPeer]
     var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
     var widgetIds: Set<String> = []
 }
@@ -346,7 +345,7 @@ final class InputContextLoomWidgetHeights {
 final class InputContextLoomRecordCache {
     struct Record {
         let value: Value
-        let peer: Peer?
+        let peer: EngineRawPeer?
         var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         var widget = false
     }
@@ -401,7 +400,7 @@ final class InputContextLoomRecordCache {
     private static func buildRecord(_ entry: InputContextEntry, id: String,
                                     context: any AccountContextProtocol, width: CGFloat,
                                     timeDifference: TimeInterval, allowsWidgets: Bool, widgetHeight: CGFloat?, inlineRevision: Int64?) -> Record? {
-        var peer: Peer?
+        var peer: EngineRawPeer?
         var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         let suggestion: LoomSuggestion
         var widget = false

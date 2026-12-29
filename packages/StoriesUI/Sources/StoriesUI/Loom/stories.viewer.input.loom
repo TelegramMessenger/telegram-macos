@@ -7,6 +7,7 @@ import app
 import motion
 import text
 import ui
+import counts from "telegram:counts"
 import "telegram:starbadge"
 
 state locale = nil from app.locale()
@@ -402,13 +403,14 @@ component StoryInputIconButton(icon) {
     }.frame(width: 24, height: 24).pixelCenter("round").pressScale(1.03).pressOpacity(1)
 }
 
+func storyInputCount(key, n) = counts.grouped(l10n(key, n), n)
 func storyInputOpensViewers(seenCount) = seenCount != nil && (seenCount > 3 || seenCount == 0)
 
 component StoryInputMine(m) {
     let likeIcon = storyInputIcon("likeCount")
-    let views = m.hasStory ? l10n("Story.MyInput.Views_other", m.seenCount ?? 0) : ""
+    let views = m.hasStory ? storyInputCount("Story.MyInput.Views_other", m.seenCount ?? 0) : ""
     let reacted = m.reactedCount ?? 0
-    let likes = reacted != 0 ? l10n("Story.MyInput.Likes_other", reacted) : ""
+    let likes = reacted != 0 ? storyInputCount("Story.MyInput.Likes_other", reacted) : ""
     HStack(spacing: 0) {
         ZStack {
             HStack(spacing: 5) {

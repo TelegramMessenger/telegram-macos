@@ -52,10 +52,7 @@ public final class ChatHeaderDocumentView {
                 chatInteraction?.dismissPeerStatusOptions()
             } else if name == "selection", let chatInteraction, let kind = arguments.first?.asString {
                 switch kind {
-                case "sendNow":
-                    if arguments.count == 4, let text = arguments[1].asString, let ok = arguments[2].asString, let failure = arguments[3].asString {
-                        chatInteraction.confirmSendSelectionNow(text, ok: ok, failure: failure)
-                    }
+                case "sendNow": chatInteraction.sendScheduledNow()
                 case "delete": chatInteraction.deleteSelectedMessages()
                 case "forward": chatInteraction.forwardSelectedMessages()
                 case "cancel": chatInteraction.update { $0.withoutSelectionState().withUpdatedRepotMode(nil) }

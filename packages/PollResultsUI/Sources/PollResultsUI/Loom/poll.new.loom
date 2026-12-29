@@ -83,8 +83,11 @@ func canSubmit() = count(longFields()) == 0 && (isAddOption()
 func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
 func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit() && !adding, "loading": adding]
 
+func clockPattern() = datePattern("jm")
+func closingTime(seconds, pattern, clock, language, zone) = formatDate(seconds, ["pattern": replace(pattern, "HH:mm", clock)], language, zone)
+
 func deadlineText() = deadlineDate != nil
-    ? formatDate(deadlineDate, ["pattern": l10n("NewPoll.DateFormat")], appLocale.language)
+    ? closingTime(deadlineDate, l10n("NewPoll.DateFormat"), clockPattern(), appLocale.language, nil)
     : (deadlineTimeout == 3600 ? l10n("NewPoll.Duration.1Hour")
     : (deadlineTimeout == 10800 ? l10n("NewPoll.Duration.3Hours")
     : (deadlineTimeout == 28800 ? l10n("NewPoll.Duration.8Hours")
@@ -95,6 +98,8 @@ func deadlineText() = deadlineDate != nil
 func countrySummary() = count(countries) == 0
     ? l10n("NewPoll.CountriesNone")
     : (count(countries) == 1 ? countries[0].name : l10n("NewPoll.CountriesCount_other", count(countries)))
+
+func rewriteMedia() = [attachments.description.image, mode == "quiz" ? attachments.solution.image : nil] + map(options, o => attachments[o.id].image)
 
 func pollDraft() = [
     "question": question,
@@ -161,6 +166,7 @@ on appear() {
 }
 
 on fieldInput(id, raw, entities) {
+    if adding { return }
     if id == "question" {
         let filtered = filterText("question", raw, entities)
         question = filtered.text
@@ -184,6 +190,7 @@ on fieldInput(id, raw, entities) {
 }
 
 on openAttach(slotKey) {
+    if adding { return }
     pendingAttachSlot = slotKey
     let isOption = slotKey != "description" && slotKey != "solution"
     var items = [["id": "photoVideo", "title": l10n("NewPoll.AttachPhotoVideo"), "icon": "menu_shared_media"]]
@@ -202,7 +209,7 @@ on openAttach(slotKey) {
 
 on attachPicked(choice) {
     let slot = pendingAttachSlot
-    if slot != "" {
+    if !adding && slot != "" {
         if choice == "delete" {
             messages.removePollMedia(slot)
         } else if choice == "sticker" {
@@ -389,8 +396,9 @@ on primary() {
             pendingRewrite = nil
             messages.sendPoll(pollDraft())
         } else {
-            pendingRewrite = pollDraft()
-            messages.rewritePoll(pendingRewrite)
+            let draft = pollDraft()
+            pendingRewrite = ["draft": draft, "media": rewriteMedia()]
+            messages.rewritePoll(draft)
         }
     } else if mode == "quiz" && !hasSelectedQuizOption() {
         ui.reveal(options[0].id, false, false)
@@ -406,8 +414,8 @@ on optionRefused() {
 on rewriteFinished(replacement) {
     let requested = pendingRewrite
     pendingRewrite = nil
-    if requested != nil && requested == pollDraft() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
-        messages.sendPoll(applyRewrite(requested, replacement))
+    if requested != nil && requested.draft == pollDraft() && requested.media == rewriteMedia() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
+        messages.sendPoll(applyRewrite(requested.draft, replacement))
     }
 }
 
@@ -611,7 +619,7 @@ FormPage(sections: [
                         att: attachments[opt.id]
                     )
                 }
-            }
+            }.busy(adding)
         } else if s.id == "question" {
             Card(trailing: 0) {
                 PollInputRow(

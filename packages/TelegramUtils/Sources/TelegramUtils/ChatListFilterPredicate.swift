@@ -132,7 +132,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
                     id: .chatList(sourceId),
                     index: .chatList(ChatListIndex(pinningIndex: item.pinnedIndex.flatMap(UInt16.init), messageIndex: mappedMessageIndex)),
                     topMessage: item.topMessage,
-                    readCounters: EnginePeerReadCounters(incomingReadId: 0, outgoingReadId: 0, count: Int32(item.unreadCount), markedUnread: false),
+                    readCounters: EnginePeerReadCounters(incomingReadId: 0, outgoingReadId: 0, count: Int32(item.unreadCount), markedUnread: item.markedUnread),
                     draft: sourceId == account.peerId ? draft : nil,
                     peer: sourcePeer
                 )

@@ -5,6 +5,7 @@ meta button = "News.Settings.Done"
 
 import ui
 import newsSettings
+import time
 import "./news.settings.parts.loom"
 
 state initialInterests = nil
@@ -12,8 +13,23 @@ state interests = nil from newsSettings.interests()
 state startedInterests = false
 state interestAttemptsExhausted = false
 state picked = nil
+state pickedFrom = nil
+state revision = 0
+state saving = false
 
 func topics() = interests ?? initialInterests
+func sourceIds() = newsSettingsSelectedInterests(topics(), nil)
+func localChoice() = saving || pickedFrom == nil || sourceIds() == pickedFrom ? picked : nil
+
+on change(slot) {
+    if slot == "interests" && interests != nil && picked != nil {
+        let ids = sourceIds()
+        if (!saving && ids != pickedFrom) || (count(ids) == count(picked) && all(ids, id => contains(picked, id))) {
+            picked = nil
+            pickedFrom = nil
+        }
+    }
+}
 
 on key(name) {
     if name == "return" { emit("primary") } else { ui.pass() }
@@ -29,7 +45,10 @@ on appear() {
 }
 
 on refreshInterests(attempt) {
-    try { await newsSettings.refreshInterests() } catch err { }
+    var reply = nil
+    try { reply = await race(newsSettings.refreshInterests(), time.sleep(newsSettingsInterestRequestTimeout)) }
+    catch err { reply = err }
+    if reply == "cancelled" { return }
     if interests == nil {
         let delay = newsSettingsRetryDelay(attempt)
         if delay != nil { after(delay) { emit("refreshInterests", attempt + 1) } }
@@ -38,16 +57,24 @@ on refreshInterests(attempt) {
 }
 
 on interest(id) {
-    picked = newsSettingsToggle(newsSettingsSelectedInterests(topics(), picked), id)
-    try { await newsSettings.setInterests(picked) } catch err {
-        if err != "cancelled" {
+    let next = newsSettingsToggle(localChoice() ?? sourceIds(), id)
+    revision = revision + 1
+    let request = revision
+    pickedFrom = sourceIds()
+    picked = next
+    saving = true
+    try {
+        await newsSettings.setInterests(next)
+    } catch err {
+        if revision == request {
             picked = nil
-            ui.info(l10n("UnknownError"))
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
+    if revision == request { saving = false }
 }
 
 Screen {
     Spacer().frame(height: sectionGap)
-    NewsSettingsInterestsCard(interests: topics() ?? (interestAttemptsExhausted ? ["failed": true] : nil), picked: picked)
+    NewsSettingsInterestsCard(interests: topics() ?? (interestAttemptsExhausted ? ["failed": true] : nil), picked: localChoice())
 }

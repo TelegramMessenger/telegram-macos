@@ -94,7 +94,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         )
         let source = try loomFixture("EventStreamsAllNineTypedPayloadsAndFiltering")
         let doc = try LoomCompiler.compile(source, libraries: libs, trust: .user)
-        let rt = LoomRuntime(document: doc, libraries: libs, trust: .user)
+        let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
         rt.activateSources()
         defer { rt.stopSources() }
 
@@ -308,7 +308,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
             + handlers.map { "on \($0.0)(\($0.1)) { try { lastResult = await \($0.2) } catch e { lastError = e.code } }" }
             + [#"Text("Writer")"#]).joined(separator: "\n")
         let doc = try LoomCompiler.compile(source, libraries: libs, trust: .user)
-        let rt = LoomRuntime(document: doc, libraries: libs, trust: .user)
+        let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
 
         func invokeAndExpect(_ action: String, args: [Value] = [], expectUndoable: Bool = true) throws -> Value {
             rt.set("lastResult", .null)
@@ -565,19 +565,19 @@ final class LoomTelegramRound3Tests: XCTestCase {
 
         let noGrantLibs = engine.makeLibraries(pluginId: "p.nogrant", confirmer: approveConfirmer, grants: [TelegramReadPermission(rawValue: "messages.read")])
         let noGrantDoc = try LoomCompiler.compile(sendDocSource, libraries: noGrantLibs, trust: .user)
-        let noGrantRt = LoomRuntime(document: noGrantDoc, libraries: noGrantLibs, trust: .user)
+        let noGrantRt = LoomRustSession(document: noGrantDoc, libraries: noGrantLibs, trust: .user)
         noGrantRt.handle("go", [.string("peer:2:42"), .string("blocked")])
         XCTAssertTrue(waitFor(1.0) { noGrantRt.value(of: "errCode") == .string("ERR_PERMISSION_DENIED") })
         XCTAssertTrue(approveConfirmer.proposals.isEmpty)
 
         let bgLibs = engine.makeLibraries(pluginId: "p.bg", confirmer: approveConfirmer, isBackground: true)
-        let bgRt = LoomRuntime(document: noGrantDoc, libraries: bgLibs, trust: .user)
+        let bgRt = LoomRustSession(document: noGrantDoc, libraries: bgLibs, trust: .user)
         bgRt.handle("go", [.string("peer:2:42"), .string("bg blocked")])
         XCTAssertTrue(waitFor(1.0) { bgRt.value(of: "errCode") == .string("ERR_CONFIRMATION_UNAVAILABLE") })
         XCTAssertTrue(approveConfirmer.proposals.isEmpty)
 
         let nilConfirmerLibs = engine.makeLibraries(pluginId: "p.nil", confirmer: nil)
-        let nilRt = LoomRuntime(document: noGrantDoc, libraries: nilConfirmerLibs, trust: .user)
+        let nilRt = LoomRustSession(document: noGrantDoc, libraries: nilConfirmerLibs, trust: .user)
         nilRt.handle("go", [.string("peer:2:42"), .string("no sheet")])
         XCTAssertTrue(waitFor(1.0) { nilRt.value(of: "errCode") == .string("ERR_CONFIRMATION_UNAVAILABLE") })
 
@@ -586,7 +586,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
             done(proposal.approve(hostAuthority: wrongAuthority))
         }
         let forgedLibs = engine.makeLibraries(pluginId: "p.forged", confirmer: forgedConfirmer)
-        let forgedRt = LoomRuntime(document: noGrantDoc, libraries: forgedLibs, trust: .user)
+        let forgedRt = LoomRustSession(document: noGrantDoc, libraries: forgedLibs, trust: .user)
         let beforeForged = engine.messages(in: "peer:2:42").count
         forgedRt.handle("go", [.string("peer:2:42"), .string("forged")])
         XCTAssertTrue(waitFor(1.0) { forgedRt.value(of: "out") != .null })
@@ -596,7 +596,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
 
         let (cancelEngine, cancelConfirmer) = TelegramMockFixtures.scenario(.writeConfirmCancel)
         let cancelLibs = cancelEngine.makeLibraries(pluginId: "p.cancel", confirmer: cancelConfirmer, writeLimits: TelegramWriteLimits(burst: 5, writesPerSecond: 5, minCooldownAfterCancel: 5.0))
-        let cancelRt = LoomRuntime(document: noGrantDoc, libraries: cancelLibs, trust: .user)
+        let cancelRt = LoomRustSession(document: noGrantDoc, libraries: cancelLibs, trust: .user)
         cancelRt.handle("go", [.string("peer:2:42"), .string("cancelled text")])
         XCTAssertTrue(waitFor(1.0) { cancelRt.value(of: "out") != .null })
         XCTAssertEqual(recordField(cancelRt.value(of: "out"), "ok"), .bool(false))
@@ -606,13 +606,13 @@ final class LoomTelegramRound3Tests: XCTestCase {
 
         let (nonAdminEngine, nonAdminConfirmer) = TelegramMockFixtures.scenario(.adminPinDenied)
         let nonAdminLibs = nonAdminEngine.makeLibraries(pluginId: "p.pin", confirmer: nonAdminConfirmer)
-        let nonAdminRt = LoomRuntime(document: noGrantDoc, libraries: nonAdminLibs, trust: .user)
+        let nonAdminRt = LoomRustSession(document: noGrantDoc, libraries: nonAdminLibs, trust: .user)
         nonAdminRt.handle("tryPin", [.string("peer:2:42"), .string("message:2:42:0:7")])
         XCTAssertTrue(waitFor(1.0) { nonAdminRt.value(of: "errCode") == .string("ERR_ADMIN_REQUIRED") })
         XCTAssertTrue(nonAdminConfirmer.proposals.isEmpty)
 
         let hiddenLibs = engine.makeLibraries(pluginId: "p.hidden", confirmer: approveConfirmer)
-        let hiddenRt = LoomRuntime(document: noGrantDoc, libraries: hiddenLibs, trust: .user)
+        let hiddenRt = LoomRustSession(document: noGrantDoc, libraries: hiddenLibs, trust: .user)
         hiddenRt.handle("go", [.string("peer:0:777"), .string("hidden")])
         XCTAssertTrue(waitFor(1.0) { hiddenRt.value(of: "errCode") == .string("ERR_HIDDEN_PEER") })
 
@@ -625,7 +625,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         engine.updateVisibility(TelegramReadVisibility(hiddenPeerIds: ["peer:0:777"], isPrivate: false))
 
         let tightLibs = engine.makeLibraries(pluginId: "p.tight", confirmer: approveConfirmer, writeLimits: TelegramWriteLimits(burst: 1, writesPerSecond: 0.01, minCooldownAfterCancel: 0, maxPendingConfirmations: 1))
-        let tightRt = LoomRuntime(document: noGrantDoc, libraries: tightLibs, trust: .user)
+        let tightRt = LoomRustSession(document: noGrantDoc, libraries: tightLibs, trust: .user)
         tightRt.handle("go", [.string("peer:2:42"), .string("first")])
         XCTAssertTrue(waitFor(1.0) { tightRt.value(of: "out") != .null })
         tightRt.handle("go", [.string("peer:2:42"), .string("second")])
@@ -950,7 +950,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let libs = std.makeLibraries(pluginId: "org.example.power")
         let docSource = try loomFixture("PowerQueriesAnalyticsRankedSearchThreadsAndInsights")
         let doc = try LoomCompiler.compile(docSource, libraries: libs, trust: .user)
-        let rt = LoomRuntime(document: doc, libraries: libs, trust: .user)
+        let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
         rt.activateSources()
         defer { rt.stopSources() }
         XCTAssertTrue(waitFor(2.0) { rt.value(of: "stats") != .null && rt.value(of: "ranked") != .null })
@@ -996,11 +996,11 @@ final class LoomTelegramRound3Tests: XCTestCase {
     func testPerformanceSharedHubIncrementalOpsPaginationAndMemoryCaps() throws {
         let engine = TelegramMockFixtures.standard()
         let docSource = try loomFixture("PerformanceSharedHubIncrementalOpsPaginationAndMemoryCaps")
-        var runtimes: [LoomRuntime] = []
+        var runtimes: [LoomRustSession] = []
         for i in 0..<10 {
             let libs = engine.makeLibraries(pluginId: "org.example.sub\(i)", useSharedHub: true)
             let doc = try LoomCompiler.compile(docSource, libraries: libs, trust: .user)
-            let rt = LoomRuntime(document: doc, libraries: libs, trust: .user)
+            let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
             rt.activateSources()
             _ = rt.flush()
             runtimes.append(rt)
@@ -1166,7 +1166,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let limits = TelegramReadLimits(updateBurst: 2, updatesPerSecond: 0.01, maxPayloadBytes: 16384)
         let libraries = TelegramReadLibrary.make(backend: backend, limits: limits, now: { 0 }, clockNow: { 0 })
         let document = try LoomCompiler.compile(loomFixture("TrackedIncrementalFallbackUsesTheAdmittedUpdate"), libraries: libraries, trust: .app)
-        let view = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let view = LoomRustSession(document: document, libraries: libraries, trust: .app)
         view.activateSources()
         XCTAssertEqual(view.value(of: "messages"), .list(backend.messages))
         let second = Value.list([backend.messages[1]])
@@ -1223,7 +1223,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
 
         let draftLibs = engine.makeLibraries(pluginId: "p.draft", confirmer: confirmer, grants: [TelegramWritePermission.draftsWrite], writeLimits: writeLimits)
         let doc = try LoomCompiler.compile(source, libraries: draftLibs, trust: .user)
-        let draftRt = LoomRuntime(document: doc, libraries: draftLibs, trust: .user)
+        let draftRt = LoomRustSession(document: doc, libraries: draftLibs, trust: .user)
         draftRt.handle("doDraft")
         XCTAssertTrue(waitFor(1.0) { draftRt.value(of: "out") != .null })
         XCTAssertEqual(recordField(draftRt.value(of: "out"), "ok"), .bool(true))
@@ -1232,7 +1232,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         XCTAssertTrue(waitFor(1.0) { draftRt.value(of: "errCode") == .string("ERR_PERMISSION_DENIED") })
 
         let markLibs = engine.makeLibraries(pluginId: "p.mark", confirmer: confirmer, grants: [TelegramWritePermission.messagesMarkRead], writeLimits: writeLimits)
-        let markRt = LoomRuntime(document: doc, libraries: markLibs, trust: .user)
+        let markRt = LoomRustSession(document: doc, libraries: markLibs, trust: .user)
         markRt.handle("doMarkRead")
         XCTAssertTrue(waitFor(1.0) { markRt.value(of: "out") != .null })
         XCTAssertEqual(recordField(markRt.value(of: "out"), "ok"), .bool(true))
@@ -1250,7 +1250,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
                 peer.string == "peer:2:42" && (op == .mute || op == .unmute)
             }
         )
-        let bgRt = LoomRuntime(document: doc, libraries: bgLibs, trust: .user)
+        let bgRt = LoomRustSession(document: doc, libraries: bgLibs, trust: .user)
         bgRt.handle("doMute", [.string("peer:2:42")])
         XCTAssertTrue(waitFor(1.0) { bgRt.value(of: "errCode") == .string("ERR_CONFIRMATION_UNAVAILABLE") })
         XCTAssertNil(scheduledEngine.mutedUntil["peer:2:42"] ?? nil)
@@ -1277,7 +1277,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         )
         let source = try loomFixture("AsyncReadOverloadsFanOutAIRateLimitAndStructuredReadErrors")
         let doc = try LoomCompiler.compile(source, libraries: libs, trust: .user)
-        let rt = LoomRuntime(document: doc, libraries: libs, trust: .user)
+        let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
         rt.activateSources()
         defer { rt.stopSources() }
         _ = rt.flush()
@@ -1331,7 +1331,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         )
         let source = try loomFixture("StructuredReadErrorOnBudgetExceeded")
         let doc = try LoomCompiler.compile(source, libraries: libs, trust: .user)
-        let rt = LoomRuntime(document: doc, libraries: libs, trust: .user)
+        let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
         rt.activateSources()
         defer { rt.stopSources() }
         XCTAssertTrue(waitFor(1.0) {

@@ -1,7 +1,9 @@
 import json
 import platform
 import subprocess
+import tempfile
 import time
+from pathlib import Path
 
 import launcher
 import live
@@ -83,6 +85,10 @@ def scroll(d):
     bottom(p)
 
 
+def station_one_label(p, sender):
+    return next((e for e in p.children(sender) if e.id.startswith("senderName-") and e.text == "Station 1"), None)
+
+
 def hosted(d):
     p = d.page
     field = p.need("chat.input.text")
@@ -98,7 +104,7 @@ def hosted(d):
     stickers = [r for r in p.rows if lo.bottom <= r.frame[1] < hi.frame[1]]
     require(any(e.kind == "media" and e.frame[2] >= 80 for r in stickers for e in p.children(r)), "sticker host missing")
     sender = row(p, "Probe 123")
-    name = next((e for e in p.children(sender) if e.id.startswith("senderName-") and e.text == "Station 1"), None)
+    name = station_one_label(p, sender)
     require(name, "sender name missing")
     x, y, w, _ = name.frame
     require(any(e.kind == "media" and 10 <= e.frame[2] <= 28 and abs(e.frame[0] - x - w) < 8
@@ -281,9 +287,13 @@ def forward(d):
     d.press("peer:7770001")
     d.expect(lambda p: p.find(SAVED) and not p.find("peer:7770001"), "forward did not reach Saved Messages", 5)
     d.press(SAVED)
-    p = d.expect(lambda p: p.find("title|title") and p.find("title|title").text == "Saved Messages" and p.messages(LAST),
-                 "forwarded probe missing in destination")
-    row(p, LAST)
+
+    def forwarded(p):
+        title = p.find("title|title")
+        return (title and title.text == "Saved Messages" and p.markers() == [COUNT]
+                and p.messages(LAST) == [p.rows[-1]] and station_one_label(p, p.rows[-1]))
+
+    d.expect(forwarded, f"missing forward of {LAST} from Station 1 in Saved Messages")
 
 
 def deleted(p, targets):
@@ -365,17 +375,22 @@ def switch(d):
 
 def theme(d):
     def dark(p):
-        return p.meta.get("dark", p.meta["loom"][p.need("history").page].get("dark"))
+        history = p.find("history")
+        if history is None:
+            return None
+        value = p.meta.get("dark", p.meta["loom"][history.page].get("dark"))
+        return value if isinstance(value, bool) else None
     initial = dark(d.page)
     require(initial is not None, "missing history theme")
+    expected = not initial
     d.press(d.page.label("Settings"), "menu")
     item = "Disable Dark Mode" if initial else "Enable Dark Mode"
     p = d.expect(lambda p: p.label(item), f"{item} menu item missing")
     d.press(p.label(item))
-    p = d.read(lambda p: p.find("primary") or dark(p) != initial, 3)
+    p = d.read(lambda p: p.find("primary") or dark(p) is expected, 3)
     if p.find("modal.title") and p.find("modal.title").text == "Night Mode" and p.label("Disable"):
         d.press(p.label("Disable"))
-    p = d.expect(lambda p: p.rows and dark(p) == (not initial), "history did not change theme", 4)
+    p = d.expect(lambda p: p.rows and dark(p) is expected, "history did not change theme", 4)
     bottom(p)
 
 
@@ -509,16 +524,20 @@ def run(args):
                 check(d)
             except (Failure, ValueError, OSError, subprocess.SubprocessError) as error:
                 reset = True
-                message = "scenario deadline reached" if isinstance(error, subprocess.TimeoutExpired) else str(error)
+                message = "scenario deadline reached" if isinstance(error, subprocess.TimeoutExpired) else str(error).strip()
+                if not message:
+                    message = f"{type(error).__name__} during {d.action}"
                 result["error"] = " ".join(message.split())[:320]
                 result["lastAction"] = d.action
                 d.deadline = min(end, now + 19)
-                path = out / (name + ".png")
                 try:
                     d.remaining()
-                    d.evidence(path)
-                    if path.is_file():
-                        result["picture"] = path.name
+                    with tempfile.TemporaryDirectory(dir=out) as folder:
+                        path = Path(folder) / (name + ".png")
+                        d.evidence(path)
+                        if path.is_file() and path.stat().st_size:
+                            path.replace(out / path.name)
+                            result["picture"] = path.name
                 except (Failure, ValueError, OSError, subprocess.SubprocessError) as capture:
                     result["capture"] = str(capture)[:120]
             result["seconds"] = round(time.monotonic() - now, 2)

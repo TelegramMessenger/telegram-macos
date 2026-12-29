@@ -12,6 +12,7 @@ import navigate
 import peers
 import text
 import ui
+import counts from "telegram:counts"
 import "./affiliate.shared.loom"
 
 state bot = ""
@@ -30,7 +31,7 @@ func canPickRecipient() = any(targets ?? [], t => t.id != recipient().id)
 func targetTitle(title) = count(title) > 20 ? substring(title, 0, 17) + "..." : title
 func targetStatus(peer) = peer.kind == "user" || peer.kind == "bot" ? l10n("Chat.SendAs.PersonalAccount") : peer.kind == "group" ? l10n("Peer.Status.group") : l10n("Peer.Status.channel")
 func targetRow(peer) = ["title": targetTitle(peer.title), "id": peer.id, "avatar": peer.avatar, "status": targetStatus(peer), "ring": peer.id == recipient().id]
-func commissionText() = amounts.percent(commission / 1000.0, 1)
+func commissionText() = amounts.permille(commission)
 func substitute(template, placeholder, value) = text.replacing(template, placeholder, value) ?? template
 func displayLink(url) = utf16(url) <= 16384 ? url : substring(url, 0, 16384)
 func linkText(template, fee) = substitute(substitute(template, "{commission}", fee), "{bot}", bot)
@@ -41,7 +42,7 @@ func subtitleTemplate() = months == affiliateLifetime() ? l10n("AffiliateProgram
     l10n("AffiliateProgram.LinkSubtitleYears_any", floor(months / 12)))))
 func openedText(n) = n == 0 ? l10n("AffiliateProgram.UserCountFooter_ZeroValueHolder", bot) :
     (n == 1 ? linkText(l10n("AffiliateProgram.UserCountFooter_1"), "") :
-    l10n("AffiliateProgram.UserCountFooter_other", n, bot))
+    counts.grouped(l10n("AffiliateProgram.UserCountFooter_other", n, bot), n))
 
 on openRecipientMenu() {
     if !connecting && canPickRecipient() {

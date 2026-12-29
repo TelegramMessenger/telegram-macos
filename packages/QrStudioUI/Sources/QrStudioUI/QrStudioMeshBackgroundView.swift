@@ -11,10 +11,9 @@ func qrStudioMeshImage(colors: [QrStudioColor], size: CGSize, time: Double = 0.0
     var mesh: [Double] = []
     mesh.reserveCapacity(45)
     for color in colors {
-        let (l, a, b) = color.oklab
-        mesh.append(Double(l))
-        mesh.append(Double(a))
-        mesh.append(Double(b))
+        mesh.append(Double(color.r))
+        mesh.append(Double(color.g))
+        mesh.append(Double(color.b))
     }
     for point in QrStudioMesh.points(at: time, pull: .zero) {
         mesh.append(Double(point.x))

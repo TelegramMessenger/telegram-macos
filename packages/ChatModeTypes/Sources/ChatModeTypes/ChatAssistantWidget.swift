@@ -1,5 +1,5 @@
 import Foundation; import LoomCore; import LoomUI
-import Postbox
+import TelegramCore
 
 public struct ChatAssistantCard: Equatable {
     public enum Kind: String {
@@ -55,7 +55,7 @@ public struct ChatAssistantCard: Equatable {
     }
 }
 
-public final class ChatAssistantWidgetAttribute: MessageAttribute {
+public final class ChatAssistantWidgetAttribute: EngineMessage.Attribute {
     public enum Content {
         case card(ChatAssistantCard)
         case html(LoomPixelImage, CGSize)
@@ -67,11 +67,11 @@ public final class ChatAssistantWidgetAttribute: MessageAttribute {
         self.content = content
     }
 
-    public init(decoder: PostboxDecoder) {
+    public init(decoder: EnginePostboxDecoder) {
         content = nil
     }
 
-    public func encode(_ encoder: PostboxEncoder) {}
+    public func encode(_ encoder: EnginePostboxEncoder) {}
 }
 
 public protocol ChatEmbeddedCard: AnyObject {
@@ -81,16 +81,16 @@ public protocol ChatEmbeddedCard: AnyObject {
     func view(width: CGFloat) -> LoomView?
 }
 
-public final class ChatEmbeddedCardAttribute: MessageAttribute {
+public final class ChatEmbeddedCardAttribute: EngineMessage.Attribute {
     public let card: ChatEmbeddedCard?
 
     public init(_ card: ChatEmbeddedCard) {
         self.card = card
     }
 
-    public init(decoder: PostboxDecoder) {
+    public init(decoder: EnginePostboxDecoder) {
         card = nil
     }
 
-    public func encode(_ encoder: PostboxEncoder) {}
+    public func encode(_ encoder: EnginePostboxEncoder) {}
 }
