@@ -1,5 +1,4 @@
 import ImageDecodeXPC
-import TelegramMediaImages
 import Postbox
 import TelegramCore
 import SwiftSignalKit
