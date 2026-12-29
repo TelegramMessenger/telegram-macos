@@ -113,18 +113,14 @@ open class ChatRecordingState : ValueEquatable {
     public var pendingTrimRange: Range<Double>? { isTrimmed ? trimRange : nil }
     
     public final func keep(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) {
-        guard !hasSubmitted, let draft = takenDraft(until: deadline) else { return }
-        place = Self.store(draft, in: chat, context: context, at: place)
-    }
-
-    final func takenDraft(until deadline: DispatchTime) -> Draft? {
+        guard !hasSubmitted else { return }
         let taken = DispatchSemaphore(value: 0), draft = Atomic<Draft?>(value: nil)
         takeDraft {
             _ = draft.swap($0)
             taken.signal()
         }
         _ = taken.wait(timeout: deadline)
-        return draft.with { $0 }
+        if let draft = draft.with({ $0 }) { place = Self.store(draft, in: chat, context: context, at: place) }
     }
 
     static func store(_ draft: Draft, in chat: ChatLocation, context: any AccountContextProtocol, at place: EngineMediaResource.Id? = nil) -> EngineMediaResource.Id? {

@@ -176,7 +176,7 @@ final class VideoRecorderPipelineTests: VideoRecorderTestCase {
         stop()
         onQueue { pipeline?.take { takes.append($0.map(\.seconds)) } }
         XCTAssertEqual(takes, [[2], [2]])
-        close(path, keepsFile: false)
+        close(path, keepsFile: true)
 
         record(.ready, .prepared, .level(0, seconds: 3))
         stop()
@@ -184,7 +184,7 @@ final class VideoRecorderPipelineTests: VideoRecorderTestCase {
         XCTAssertEqual(takes, [[2], [2]])
         onQueue([.ended(seconds: 3)])
         XCTAssertEqual(takes, [[2], [2], [3]])
-        close(path, keepsFile: false)
+        close(path, keepsFile: true)
 
         pipeline = makePipeline(at: path)
         onQueue { pipeline?.restore([Data([1])], seconds: [2]) {} }

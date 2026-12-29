@@ -14,7 +14,16 @@ public final class UnsentRecording {
     private let context: any AccountContextProtocol
     private let enqueued = DispatchSemaphore(value: 0)
     private let outcome = Atomic<Outcome>(value: (false, nil))
-    private var draft: ChatRecordingState.Draft?
+    private let draft = Atomic<ChatRecordingState.Draft?>(value: nil)
+    private lazy var drafted: DispatchGroup = {
+        let drafted = DispatchGroup()
+        drafted.enter()
+        recording.takeDraft { [draft] in
+            _ = draft.swap($0)
+            drafted.leave()
+        }
+        return drafted
+    }()
     private var isPrepared = false
     private var isEnqueuing = false
 
@@ -36,12 +45,9 @@ public final class UnsentRecording {
         isPrepared = true
         media.forEach { $0.enqueuing = enqueuing }
         return Signal { [self] subscriber in
-            recording.takeDraft { draft in
-                Queue.mainQueue().async {
-                    self.draft = draft
-                    subscriber.putNext(media)
-                    subscriber.putCompletion()
-                }
+            drafted.notify(queue: .main) {
+                subscriber.putNext(media)
+                subscriber.putCompletion()
             }
             return EmptyDisposable
         }
@@ -73,12 +79,12 @@ public final class UnsentRecording {
 
     private func keep(until deadline: DispatchTime, confirmedBy confirmation: DispatchTime) {
         if isEnqueuing, enqueued.wait(timeout: confirmation) == .success, outcome.with({ $0.isSent }) { return }
-        draft = draft ?? recording.takenDraft(until: deadline)
+        _ = drafted.wait(timeout: deadline)
         store()
     }
 
     private func store() {
-        guard let draft else { return }
+        guard let draft = draft.with({ $0 }) else { return }
         let place = ChatRecordingState.store(draft, in: chat, context: context)
         removeIfStored(outcome.modify { ($0.isSent, place) })
     }
