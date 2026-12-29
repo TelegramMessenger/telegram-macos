@@ -824,6 +824,16 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(topics.map { chat.stored(in: direct.id, topic: $0)?.text }, ["first, typed on", "second"])
     }
 
+    func testUnfinishedEditReturnsOnlyToItsOwnTopic() throws {
+        let (chat, direct, topics) = try makeDirect()
+        chat.open(direct)
+        for (step, id) in [Int32(40), 39, 40, 39].enumerated() {
+            chat.pick(step % 2, of: topics)
+            XCTAssertEqual(chat.state.interfaceState.editState?.message.id.id, step < 2 ? nil : id)
+            chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: direct.id, namespace: Namespaces.Message.Cloud, id: id)) })
+        }
+    }
+
     func testTextTypedHereSurvivesThePhone() throws {
         let cases: [(name: String, old: String?, phone: String?)] = [
             ("over an empty field", nil, "from the phone"), ("over an old draft", "old", "from the phone"), ("after the phone sent it", "old", nil),
