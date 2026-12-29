@@ -81,6 +81,7 @@ class LinuxManifestDiscoveryTests(unittest.TestCase):
             self.assertEqual(tool["package_matches"](folder, {"NeverFound"}), set())
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux manifest")
+    @mock.patch.dict(os.environ, LOOM_PORTABLE="1")
     def test_real_linux_targets_exclusions_and_missing_swift(self):
         import shutil
         swift = shutil.which("swift")
