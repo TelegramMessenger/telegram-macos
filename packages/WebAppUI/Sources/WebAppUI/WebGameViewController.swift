@@ -39,7 +39,7 @@ final class WebGameSession: BrowserPage {
     private var changed: ((Value) -> Void)?
     private var view: PlatformWebView?
     private var slot: LoomHostedControl?
-    private weak var controller: LoomScreenHost?
+    private weak var controller: LoomScreenController?
     private weak var window: HandlerWindow?
 
     init(context: any AccountContextProtocol, messageId: EngineMessage.Id, gameUrl: String, browser: BrowserLinkManager, webViews: PlatformWebViews) {
@@ -57,19 +57,19 @@ final class WebGameSession: BrowserPage {
 
     var externalState: Signal<WebpageModalState, NoError> { statePromise.get() }
 
-    func attach(controller: LoomScreenHost) {
+    func attach(controller: LoomScreenController) {
         self.controller = controller
-        (controller as? LoomScreenController)?.isEmbeddedPage = true
+        controller.isEmbeddedPage = true
     }
 
     func menuItems() -> Value {
-        guard let screen = controller as? LoomScreenController else { return .list([]) }
-        _ = screen.handle("menuRequested")
-        return screen.currentState["menu"] ?? .list([])
+        guard let controller else { return .list([]) }
+        _ = controller.handle("menuRequested")
+        return controller.currentState["menu"] ?? .list([])
     }
 
     func menuPick(_ id: Value) {
-        _ = (controller as? LoomScreenController)?.handle("menuPicked", [id])
+        _ = controller?.handle("menuPicked", [id])
     }
 
     func backButtonPressed() {}
@@ -135,7 +135,7 @@ final class WebGameSession: BrowserPage {
     private func decide(_ request: PlatformWebNavigationRequest, _ reply: PlatformReply<Bool>) {
         confirmPageNavigation(of: .miniApps, to: PlatformWebNavigation(url: request.url, isLink: request.isLink, window: window)) { reply($0) }
         if LockdownMode.effectiveRule(for: .miniApps, scope: .extended) == .never, request.target != .subframe {
-            _ = (controller as? LoomScreenController)?.handle("blockedMiniApps")
+            _ = controller?.handle("blockedMiniApps")
         }
     }
 

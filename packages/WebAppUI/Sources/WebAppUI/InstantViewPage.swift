@@ -1,4 +1,3 @@
-import LoomUI
 import InputDataUI
 import Foundation
 import LoomCore
@@ -28,11 +27,11 @@ final class InstantViewPage: BrowserPage {
     }
 
     func menuItems() -> Value {
-        let serif = screen.loomView?.value(of: "serif")?.isTruthy == true
+        let serif = screen.currentState["serif"]?.isTruthy == true
         return .list([("San Francisco", false), ("Georgia", true)].map { title, isSerif in
             var record: [String: Value] = ["title": .string(title), "id": .string(isSerif ? "serif" : "sans")]
             if serif == isSerif { record["icon"] = .string("menu_check_selected") }
-            return .record(LoomRecord(record))
+            return .record(record)
         })
     }
 
@@ -68,19 +67,13 @@ final class InstantViewPage: BrowserPage {
     func didDisappear() { session.viewDidDisappear(false) }
 
     private func installKeyboard() {
-        let keys: [(KeyboardKey, PlatformModifierFlags?, HandlerPriority, (PlatformInputEvent) -> String)] = [
-            (.Escape, nil, .medium, { _ in "escape" }),
-            (.Space, nil, .low, { _ in "space" }),
-            (.Space, [.shift], .medium, { _ in "shiftSpace" }),
-            (.G, [.command], .medium, { $0.modifiers.contains(.shift) ? "findPrevious" : "findNext" }),
-            (.Return, nil, .modal, { $0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn" }),
-        ]
-        for (key, modifiers, priority, name) in keys {
-            window?.set(key, modifiers, with: self, priority: priority) { [weak self] event in
-                if key == .Escape, self?.window?.isComposingText == true { return .invokeNext }
-                return self?.screen.loomView?.handleTaking("key", [.string(name(event))]) == true ? .invoked : .rejected
-            }
-        }
+        guard let window else { return }
+        let route: (String) -> Bool = { [weak self] in self?.screen.loomView?.handleTaking("key", [.string($0)]) == true }
+        window.set(.Escape, nil, with: self, priority: .medium) { [weak window] _ in window?.isComposingText == true ? .invokeNext : (route("escape") ? .invoked : .rejected) }
+        window.set(.Space, nil, with: self, priority: .low) { _ in route("space") ? .invoked : .rejected }
+        window.set(.Space, [.shift], with: self, priority: .medium) { _ in route("shiftSpace") ? .invoked : .rejected }
+        window.set(.G, [.command], with: self, priority: .medium) { route($0.modifiers.contains(.shift) ? "findPrevious" : "findNext") ? .invoked : .rejected }
+        window.set(.Return, nil, with: self, priority: .modal) { route($0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn") ? .invoked : .rejected }
     }
 }
 
