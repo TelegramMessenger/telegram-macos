@@ -40,7 +40,8 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private var pickedFiles: [String: KeptPoll.PickedFile] = [:]
     private var kept: KeptPoll?
     private var sentPoll: Data?
-    private let arrived = DispatchSemaphore(value: 0), arrival = MetaDisposable()
+    private let arrived = DispatchSemaphore(value: 0)
+    private let arrival = MetaDisposable()
     private var waitsForNextLaunch = false
     private var quitting: PlatformObservation?
 
@@ -205,7 +206,8 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func registerVisual(key: String, pollMedia: NewPollMedia) {
-        let account = context.account, media = pollMedia.media
+        let account = context.account
+        let media = pollMedia.media
         var size: CGSize?
         let signal: (CGFloat) -> Signal<ImageDataTransformation, NoError>
         if let file = media as? TelegramMediaFile, !isSticker(file), file.isVideo || hasPreview(file) {
