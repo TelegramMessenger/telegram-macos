@@ -1,3 +1,4 @@
+use crate::colors::{gamma, linear_rgb};
 use std::sync::Mutex;
 use std::thread;
 
@@ -53,21 +54,9 @@ fn inverse(points: &[[f64; 2]; 9], x: f64, y: f64) -> [f64; 2] {
     [s, t]
 }
 
-fn bgra([light, a, b]: [f64; 3]) -> [u8; 4] {
-    fn gamma(c: f64) -> u8 {
-        let x = c.clamp(0., 1.);
-        let g = if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.powf(1. / 2.4) - 0.055 };
-        (g * 255.) as u8
-    }
-    let l = (light + 0.3963377774 * a + 0.2158037573 * b).powf(3.);
-    let m = (light - 0.1055613458 * a - 0.0638541728 * b).powf(3.);
-    let s = (light - 0.0894841775 * a - 1.2914855480 * b).powf(3.);
-    [
-        gamma(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
-        gamma(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-        gamma(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-        255,
-    ]
+fn bgra(lab: [f64; 3]) -> [u8; 4] {
+    let [r, g, b] = linear_rgb(lab).map(|c| (gamma(c) * 255.) as u8);
+    [b, g, r, 255]
 }
 
 const WIDTH: usize = 79;
