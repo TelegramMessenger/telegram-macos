@@ -339,7 +339,8 @@ test "multi-select toggles, resets search, enforces limit and removes tokens" {
     tap("2")
     tap("3")
     expect(selectedIds() == ["1", "2"])
-    expectCall("ui.beep", count: 1)
+    expectCall("ui.info", args: ["Sorry, you can't select more than 2 users"], count: 1)
+    expectCall("ui.beep", count: 0)
     handle("removeToken", args: [1])
     expect(selectedIds() == ["2"] && !isSelected("1"))
     tap("2")
@@ -413,6 +414,15 @@ test "inviting people to a bot asks once, tells why it failed and closes when it
     handle("invited", args: ["", ["1"]])
     expectCall("ui.toast", args: ["Invitation sent to at least one selected person."], count: 1)
     expectCall("ui.done", args: [["1"]], count: 1)
+}
+
+test "one person more than a bot can be sent to is refused with the limit" {
+    set(purpose: "bot.invite", bot: ["id": "77", "title": "Helper"], initialized: true, initData: ["ready": true, "selected": [], "limit": 2], selected: [["peerId": "8", "tokenId": 8], ["peerId": "9", "tokenId": 9]], selectedMap: ["8": true, "9": true],
+        list: ["ready": true, "items": [["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true]]])
+    handle("togglePeer", args: ["1"])
+    expect(selectedIds() == ["8", "9"])
+    expectCall("ui.toast", args: ["You can invite up to 2 people at a time."], count: 1)
+    expectCall("ui.beep", count: 0)
 }
 
 test "escape clears the people search before the window closes" {

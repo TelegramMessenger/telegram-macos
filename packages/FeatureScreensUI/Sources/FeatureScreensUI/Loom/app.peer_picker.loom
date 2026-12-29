@@ -153,7 +153,7 @@ on togglePeer(peerId) {
     } else {
         let change = togglePeerResult(list.items, selected, selectedMap, peerId, initData.limit)
         if change.status == "limit" {
-            if startsWith(purpose, "request.") { ui.info(l10n("SelectPeers.LimitReached", initData.limit)) } else { ui.beep() }
+            if invitesToBot() { ui.toast(inviteRefusal("tooManyUsers")) } else { ui.info(l10n("SelectPeers.LimitReached", initData.limit)) }
         } else if change.status != "noop" {
             selectedMap[change.peerId] = change.status == "added"
             selected = change.selected
