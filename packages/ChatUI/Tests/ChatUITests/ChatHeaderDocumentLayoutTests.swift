@@ -46,7 +46,7 @@ final class ChatHeaderDocumentLayoutTests: XCTestCase {
 
         let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: PeerId(1), namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, flags: [.Incoming],
                                       text: "Hi 🔥", attributes: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 3 ..< 5, type: .CustomEmoji(stickerPack: nil, fileId: 42))])])
-        let emojis = ChatBotAdContent.emojis(msg)
+        let emojis = ChatBotAdContent.emojis(EngineMessage(msg))
         XCTAssertEqual(emojis.keys.sorted(), ["42"])
         XCTAssertEqual(emojis["42"]?.fileId, 42)
         XCTAssertEqual(emojis["42"]?.emoji, "🔥")
@@ -173,7 +173,7 @@ extension ChatHistoryMediaModeTests {
         let peerID = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(52))
         let peer = TelegramUser(id: peerID, accessHash: nil, firstName: "Status", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [.isVerified], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let (badgeHeader, badgeTitle) = try makeHeaderTitle(peerId: peerID)
-        badgeTitle.updateStatus(peer, animated: false)
+        badgeTitle.updateStatus(.user(peer), animated: false)
         let rightSize = try XCTUnwrap(badgeTitle.rightStatusSize)
         var badgeState = ChatHeaderTitleParts.empty.merging(["title": .string("Status"), "av": .record(["mode": .string("none")]), "rightW": .double(rightSize.width), "rightH": .double(rightSize.height)])
         badgeTitle.update(badgeState)
@@ -190,7 +190,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(isMounted() && first.layer.superlayer === hosted.layer && view.rect(of: el).size == rightSize && view.nativeView(for: el) == nil)
         badgeTitle.updateStatus(nil, animated: false)
         XCTAssertTrue(badgeTitle.rightStatusSize == nil && first.layer.superlayer == nil)
-        badgeTitle.updateStatus(peer, animated: false)
+        badgeTitle.updateStatus(.user(peer), animated: false)
         let replacement = try XCTUnwrap(hosted.content)
         XCTAssertTrue(replacement !== first && replacement.layer.superlayer === hosted.layer && isMounted())
         badgeTitle.updateStatus(nil, animated: false); badgeState["rightW"] = .int(0); badgeTitle.update(badgeState); view.updateNow()

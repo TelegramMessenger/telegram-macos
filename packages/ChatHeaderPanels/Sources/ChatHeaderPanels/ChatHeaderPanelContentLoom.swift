@@ -10,7 +10,6 @@ import ChatInputText
 import LoomCore
 import LoomUI
 import TelegramMedia
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -253,7 +252,7 @@ final class ChatBotAdContent: ChatMediaPanel {
     static let photoSize = NSMakeSize(40, 40)
 
     private var mediaKey: String?
-    private(set) var media: Media?
+    private(set) var media: EngineMedia?
     private(set) var hidden = false
     private var transfers: (key: String, close: () -> Void) = ("", {})
     private let fetchDisposable = MetaDisposable()
@@ -264,42 +263,42 @@ final class ChatBotAdContent: ChatMediaPanel {
         fetchDisposable.dispose()
     }
 
-    static func drawnMedia(_ message: Message) -> Media? {
+    static func drawnMedia(_ message: EngineMessage) -> EngineMedia? {
         switch message.media.first {
         case let image as TelegramMediaImage:
-            return image
+            return .image(image)
         case let file as TelegramMediaFile:
-            return file
+            return .file(file)
         default:
             return nil
         }
     }
 
-    static func hidesMedia(_ message: Message) -> Bool {
-        message.isMediaSpoilered || message.containsSecretMedia
+    static func hidesMedia(_ message: EngineMessage) -> Bool {
+        message._asMessage().isMediaSpoilered || message.containsSecretMedia
     }
 
-    static func showsPlay(_ media: Media?) -> Bool {
-        guard let file = media as? TelegramMediaFile else { return false }
+    static func showsPlay(_ media: EngineMedia?) -> Bool {
+        guard case let .file(file)? = media else { return false }
         return file.isVideo && !file.isAnimated
     }
 
-    static func mediaDimensions(_ media: Media) -> CGSize {
-        if let image = media as? TelegramMediaImage {
+    static func mediaDimensions(_ media: EngineMedia) -> CGSize {
+        if case let .image(image) = media {
             return image.representationForDisplayAtSize(PixelDimensions(photoSize))?.dimensions.size ?? photoSize
         }
-        if let file = media as? TelegramMediaFile {
+        if case let .file(file) = media {
             return file.dimensions?.size ?? file.previewRepresentations.last?.dimensions.size ?? photoSize
         }
         return photoSize
     }
 
-    static func mediaKey(_ message: Message, media: Media, hidden: Bool) -> String {
+    static func mediaKey(_ message: EngineMessage, media: EngineMedia, hidden: Bool) -> String {
         let id = media.id.map { "\($0.namespace)_\($0.id)" } ?? "0"
         return "botad.\(LoomMediaImages.key(message.id)).\(id)\(hidden ? ".hidden" : "")"
     }
 
-    func update(message: Message, images: ChatHeaderPanelContentImages?, context: any AccountContextProtocol) {
+    func update(message: EngineMessage, images: ChatHeaderPanelContentImages?, context: any AccountContextProtocol) {
         guard let media = ChatBotAdContent.drawnMedia(message) else {
             self.media = nil
             mediaKey = nil
@@ -316,17 +315,17 @@ final class ChatBotAdContent: ChatMediaPanel {
         self.media = media
         self.hidden = hidden
         let account = context.account
-        let messageReference = MessageReference(message)
+        let messageReference = MessageReference(message._asMessage())
         let signal: (CGFloat) -> Signal<ImageDataTransformation, NoError>
-        let resource: MediaResource?
-        if let image = media as? TelegramMediaImage {
+        let resource: TelegramMediaResource?
+        if case let .image(image) = media {
             let reference = ImageMediaReference.message(message: messageReference, media: image)
             signal = { scale in
                 hidden ? chatSecretPhoto(account: account, imageReference: reference, scale: scale)
                     : chatMessagePhoto(account: account, imageReference: reference, scale: scale, synchronousLoad: false)
             }
             resource = image.representationForDisplayAtSize(PixelDimensions(width: 1280, height: 1280))?.resource
-        } else if let file = media as? TelegramMediaFile {
+        } else if case let .file(file) = media {
             let reference = FileMediaReference.message(message: messageReference, media: file)
             signal = { scale in
                 hidden ? chatSecretMessageVideo(account: account, fileReference: reference, scale: scale)
@@ -336,7 +335,7 @@ final class ChatBotAdContent: ChatMediaPanel {
         } else {
             return
         }
-        images?.media.update([key: LoomMediaImages.Item(media: media, dimensions: ChatBotAdContent.mediaDimensions(media), usesSharedCache: !hidden, signal: signal)])
+        images?.media.update([key: LoomMediaImages.Item(media: media._asMedia(), dimensions: ChatBotAdContent.mediaDimensions(media), usesSharedCache: !hidden, signal: signal)])
         fetchDisposable.set(fetchSignal(message: message, context: context, userInitiated: false)?.start())
         transfers.close()
         transfers = context.bindLoomTransfers(resource: { $0 == "photo" ? resource : nil }, fetch: { [weak self, weak context] _, cancel in
@@ -346,30 +345,30 @@ final class ChatBotAdContent: ChatMediaPanel {
                 return
             }
             self.fetchDisposable.set(nil)
-            if let image = media as? TelegramMediaImage {
+            if case let .image(image) = media {
                 chatMessagePhotoCancelInteractiveFetch(account: context.account, photo: image)
-            } else if let file = media as? TelegramMediaFile {
+            } else if case let .file(file) = media {
                 messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
             }
         })
     }
 
-    private func fetchSignal(message: Message, context: any AccountContextProtocol, userInitiated: Bool) -> Signal<Void, NoError>? {
-        let messageReference = MessageReference(message)
-        if let image = media as? TelegramMediaImage {
+    private func fetchSignal(message: EngineMessage, context: any AccountContextProtocol, userInitiated: Bool) -> Signal<Void, NoError>? {
+        let messageReference = MessageReference(message._asMessage())
+        if case let .image(image) = media {
             return chatMessagePhotoInteractiveFetched(account: context.account, imageReference: ImageMediaReference.message(message: messageReference, media: image))
         }
-        if let file = media as? TelegramMediaFile {
+        if case let .file(file) = media {
             return messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: messageReference, file: file, userInitiated: userInitiated)
         }
         return nil
     }
 
-    static func emojis(_ message: Message) -> [String: TextInputTextCustomEmojiAttribute] {
+    static func emojis(_ message: EngineMessage) -> [String: TextInputTextCustomEmojiAttribute] {
         var result: [String: TextInputTextCustomEmojiAttribute] = [:]
-        for entity in message.entities {
+        for entity in message._asMessage().entities {
             guard case let .CustomEmoji(_, id) = entity.type, let range = Range(NSRange(entity.range), in: message.text) else { continue }
-            let file = message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: id)] as? TelegramMediaFile
+            let file = message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id)] as? TelegramMediaFile
             result[String(id)] = TextInputTextCustomEmojiAttribute(fileId: id, file: file, emoji: String(message.text[range]))
         }
         return result
@@ -380,8 +379,8 @@ final class ChatBotAdContent: ChatMediaPanel {
         let icon = theme.icons[.chat_header_story_close]
         let name = (images as? ChatHeaderPanelContentImages)?.named.name("dismiss", image: icon)
         return .record([
-            "ad": .string(L.chat.botAdAd), "what": .string(L.chat.adWhatThis), "header": .string(message.author?.displayTitle ?? ""),
-            "body": .string(message.text), "entities": LoomInputRichText.displayRecords(message.entities),
+            "ad": .string(L.chat.botAdAd), "what": .string(L.chat.adWhatThis), "header": .string(message.author?._asPeer().displayTitle ?? ""),
+            "body": .string(message.text), "entities": LoomInputRichText.displayRecords(message._asMessage().entities),
             "mediaCount": .int(message.media.count), "dismiss": .string(name ?? ""),
             "dismissWidth": .double(icon.backingSize.width), "dismissHeight": .double(icon.backingSize.height),
             "hasAdId": .bool(message.adAttribute != nil), "premium": .bool(chatInteraction.interactionContext.isPremium),
