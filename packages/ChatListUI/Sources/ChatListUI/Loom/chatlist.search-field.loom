@@ -71,7 +71,7 @@ ZStack(alignment: .topLeading) {
         ChatSearchFieldChrome(kind: "spinner", width: rect[2], height: rect[3], color: facts.spinnerColor ?? .text, x: rect[0], y: rect[1]).cursor("pointingHand")
     } else if trailing.clear {
         ZStack(alignment: .topLeading) {
-            SearchFieldClear(image: facts.clear ?? "", width: rect[2], height: rect[3], motion: motion)
+            SearchFieldClear(image: facts.clear ?? "", width: rect[2], height: rect[3], motion: motion, idle: placement == 3 && !facts.hasText)
         }.frame(width: rect[2], height: rect[3]).offset(x: rect[0], y: rect[1])
             .accessibility(role: "none").cursor("pointingHand").id("search-clear")
             .animation(duration: resizeMotion, curve: "easeOut").aboveNatives()
