@@ -1067,13 +1067,8 @@ private final class PreviewSenderSession {
         scrollAfterTransition = true
         if !updateAttachments({ $0.add(list) }) {
             scrollAfterTransition = false
-            if !list.isEmpty {
-                switch route {
-                case .addPaste: analyticsMediaJourney?.step(.addPasteUnchanged)
-                case .addDrop: analyticsMediaJourney?.step(.addDropUnchanged)
-                default: break
-                }
-            }
+            if !list.isEmpty, route == .addPaste { analyticsMediaJourney?.step(.addPasteUnchanged) }
+            if !list.isEmpty, route == .addDrop { analyticsMediaJourney?.step(.addDropUnchanged) }
             Platform.current.sounds.beep()
         } else {
             analyticsMediaJourney?.step(route)
@@ -1081,7 +1076,10 @@ private final class PreviewSenderSession {
         }
     }
 
-    func holdDrop() { heldDrop = chat.captureDeferredSendAction() }
+    private var acceptsDrop: Bool {
+        guard let modal = hostModal, let window = modal.window else { return false }
+        return !LoomModals.blocksContent(in: window, of: modal.screen)
+    }
 
     func chooseAttachments(replacing key: String? = nil) {
         guard !pendingActions.isClosed, !sent, canAcceptAdditionalMedia() else { return }
@@ -1095,15 +1093,6 @@ private final class PreviewSenderSession {
                 if self.editedVideos.removeValue(forKey: old) != nil { PendingVideoRenders.shared.cancel(path: old.path) }
                 self.updateAttachments { $0.replace(old, with: url, keepsPreview: false) }
             }
-        }
-    }
-
-    func addDroppedFiles(_ paths: [String]) {
-        let dropAction = heldDrop
-        heldDrop = nil
-        guard !pendingActions.isClosed, !sent, canAcceptAdditionalMedia(), !paths.isEmpty, dropAction?.takeIfCurrent() == true else { return }
-        pick(paths.map { URL(fileURLWithPath: $0, isDirectory: false) }) { [weak self] urls in
-            if !urls.isEmpty { self?.insertAdditionUrls(urls, route: .addDrop) }
         }
     }
 
@@ -1153,10 +1142,6 @@ private final class PreviewSenderSession {
         guard let send = renderWait.takeSend(when: { !archiveReadiness.isRetrying && !senderOptionsPending && isCurrentMedia(preview) && !preview.isPreparing }) else { return }
         publishStateIfReady()
         send()
-    }
-
-    func cancelRender() {
-        renderWait.cancel?()
     }
 
     func setMode(_ name: String) {
@@ -2119,10 +2104,17 @@ private final class PreviewSenderSession {
         case let .setAttachmentMode(mode): setMode(mode)
         case let .groupAttachments(group): setCollage(group)
         case let .setAttachmentSpoiler(key, hidden): setSpoiler(key, hidden: hidden)
-        case .holdAttachmentDrop: holdDrop()
+        case .holdAttachmentDrop: heldDrop = acceptsDrop ? chat.captureDeferredSendAction() : nil
         case .chooseAttachments: chooseAttachments()
         case let .replaceAttachment(key): chooseAttachments(replacing: key)
-        case let .addDroppedFiles(paths): addDroppedFiles(paths)
+        case let .addDroppedFiles(paths):
+            let drop = heldDrop
+            heldDrop = nil
+            guard !pendingActions.isClosed, !sent, canAcceptAdditionalMedia(), !paths.isEmpty, acceptsDrop, drop?.takeIfCurrent() == true else { return }
+            pick(paths.map { URL(fileURLWithPath: $0, isDirectory: false) }) { [weak self] urls in
+                guard let self, self.acceptsDrop, !urls.isEmpty else { return }
+                self.insertAdditionUrls(urls, route: .addDrop)
+            }
         case let .editAttachment(key): (rowItemsByKey[key] as? MediaPreviewRowItem)?.edit()
         case let .paintAttachment(key): (rowItemsByKey[key] as? MediaPreviewRowItem)?.paint()
         case let .deleteAttachment(key): (rowItemsByKey[key] as? MediaPreviewRowItem)?.delete?()
@@ -2138,7 +2130,8 @@ private final class PreviewSenderSession {
         case let .reorderAttachments(from, to):
             if rowEntries.count == _urls.count { reorderIndex(from: from, to: to) }
         case let .openEmojiPicker(anchor): showEmoji(anchorId: anchor, call: call)
-        case .cancelMediaRender: cancelRender()
+        case .cancelMediaRender:
+            renderWait.cancel?()
         case let .openSendMenu(event, anchor, items, effects, title):
             openSendMenu(event: event, anchorId: anchor, entries: items, showEffects: effects, effectsTitle: title, call: call)
         case .clearMessageEffect: setMessageEffect(nil)

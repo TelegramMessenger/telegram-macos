@@ -2,9 +2,9 @@ import PlatformServices
 import Foundation
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramUtils
 
 public typealias SidebarFolderDropAppearance = (identity: AnyObject, selected: Bool, images: () -> [(LoomPixelImage?, LoomPixelImage?, LoomPixelImage?)])
 
@@ -25,14 +25,14 @@ public struct SidebarWindowFacts: Equatable {
 
 public protocol SidebarUIEnvironment: AnyObject {
     func showComposeMenu()
-    var filterPredicates: Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError> { get }
+    var communityCategories: Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> { get }
     func navigateToFilter(_ id: Int32)
     func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget
     func openPeerInfo(_ id: EnginePeer.Id)
     func shareFolder(_ filter: ChatListFilter)
     func deleteSharedFolder(_ filter: ChatListFilter)
     func openSharedFolderLink(filter: ChatListFilter, link: ExportedChatFolderLink?, updated: @escaping (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void)
-    func peerCanBeSharedInFolder(_ peer: Peer) -> Bool
+    func peerCanBeSharedInFolder(_ peer: EnginePeer) -> Bool
     func showFolderTagsPremium()
-    func selectPeers(defaultSelectedIds: Set<EnginePeer.Id>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([EnginePeer.Id]) -> Signal<Never, NoError>)
+    func selectPeers(defaultSelectedIds: Set<EnginePeer.Id>, categories: [TelegramFilterCategory], limit: Int, limitReachedText: String, callback: @escaping ([EnginePeer.Id]) -> Signal<Never, NoError>)
 }

@@ -1,19 +1,11 @@
 import Foundation
 import LoomCore
+import PlatformTestSupport
 import XCTest
 @testable import PeerInfoUI
 
 final class PeerInfoAvatarDropTests: XCTestCase {
-    private var folder: URL!
-
-    override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-drop-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: folder)
-    }
+    private lazy var folder = temporaryFolder("avatar-drop-")
 
     private func file(_ name: String, bytes: Int) throws -> String {
         let url = folder.appendingPathComponent(name)

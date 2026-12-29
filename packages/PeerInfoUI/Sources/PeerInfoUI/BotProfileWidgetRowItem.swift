@@ -4,7 +4,6 @@ import HostedRows
 import HTMLBubbles
 import Localization
 import TelegramTheme
-import TelegramUtils
 import PlatformServices
 import LoomUI
 import TelegramCore

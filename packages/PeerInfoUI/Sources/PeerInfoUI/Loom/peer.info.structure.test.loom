@@ -2507,8 +2507,9 @@ test "editor field estimates preserve blank input height and expand for wrapped 
 }
 
 test "Contact edit titles and progress follow the selected peer" {
-    handle("page", args: [["cached": true, "editing": true, "contact": true, "compactTitle": "Ada", "suggesting": true]])
+    handle("page", args: [["cached": true, "editing": true, "contact": true, "compactTitle": "Ada", "suggesting": 0.5]])
     expect(contains(result.roles.suggestPhoto.title, "Ada") && result.roles.suggestPhoto.loading)
+    expect(result.roles.suggestPhoto.progress == 0.5)
     expect(contains(result.roles.setPhoto.title, "Ada") && !result.roles.setPhoto.loading)
     expect(contains(result.roles.photoInfo.title, "Ada") && result.roles.resetPhoto.height == 42)
     handle("page", args: [["editing": true, "editBot": true, "address": "examplebot"]])

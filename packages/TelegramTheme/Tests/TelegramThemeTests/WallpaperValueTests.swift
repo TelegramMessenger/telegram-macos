@@ -1,7 +1,7 @@
 import Colors; import Foundation
 import ColorPalette
 import TelegramCore
-import TelegramTheme
+@testable import TelegramTheme
 import ThemeSettings
 import XCTest
 
@@ -43,5 +43,9 @@ final class WallpaperValueTests: XCTestCase {
         XCTAssertEqual(rotation, -90)
         XCTAssertFalse(backgroundExists(.image([], settings: WallpaperSettings()), palette: darkPalette))
         XCTAssertTrue(backgroundExists(wallpaper, palette: darkPalette))
+    }
+
+    func testColorsWithoutAnAlphaByteAreOpaque() {
+        XCTAssertEqual(opaqueColors([0x7fa381, 0x22330066]).map { PlatformColor($0).argb }, [0xff7fa381, 0xff330066])
     }
 }
