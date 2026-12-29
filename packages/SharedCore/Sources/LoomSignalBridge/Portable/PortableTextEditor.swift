@@ -190,8 +190,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     var surface: PlatformHost { view }
     var layout: PlatformTextLayout { textLayout }
     var isSettled: Bool { true }
-    func copySelection() { _ = editor.performCommand("copy:") }
-    func deleteSelection() { _ = editor.performCommand("delete:") }
+    func performSelectionCommand(_ command: PlatformSelectionCommand) { _ = editor.performCommand(command.rawValue) }
     func redraw() { textLayout.invalidate() }
 
     var isApplyingHistory: Bool { editor.isApplyingHistory }

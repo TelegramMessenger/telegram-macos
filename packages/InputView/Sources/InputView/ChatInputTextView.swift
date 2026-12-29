@@ -898,7 +898,7 @@ extension ChatInputTextView {
             .list(items.map { item in
                 .record(["action": item.action.map(Value.string) ?? .null, "title": .string(item.title),
                          "children": .list(item.children.map { $0.action.map(Value.string) ?? .null })])
-            }), .int(selection), .bool(selection > 0 && delegate?.inputTextCanTransform() == true),
+            }), .int(selection), .bool(textView.isEditable && textView.textStorage.length > 0 && delegate?.inputTextCanTransform() == true),
             .bool(delegate?.inputTextSimpleTransform() == true), .bool(selection > 0 && delegate?.inputTextCanTranslate() == true),
             .string(translateTitle), .list([
                 .bool(isAutomaticBulletListEnabled), .bool(isAutomaticNumberedListEnabled),
@@ -956,7 +956,7 @@ extension ChatInputTextView {
         case "toggleAutomaticNumberedList:": isAutomaticNumberedListEnabled.toggle()
         case "toggleAutomaticDashConversion:": isAutomaticDashConversionEnabled.toggle()
         case "toggleAutomaticDateDetection:": isAutomaticDateDetectionEnabled.toggle()
-        default: break
+        default: if let command = PlatformSelectionCommand(rawValue: action) { textView.performSelectionCommand(command) }
         }
     }
 
@@ -1126,11 +1126,9 @@ extension ChatInputTextView {
 
     public func cutSelection(native: () -> Void) {
         let ranges = self.tokens?.ranges(in: self.textView.string) ?? []
-        InputTextTokenRanges.cut(self.textView.selectedRange(), tokens: ranges, copy: {
-            self.textView.copySelection()
-        }, delete: {
-            self.textView.deleteSelection()
-        }, native: native)
+        InputTextTokenRanges.cut(textView.selectedRange(), tokens: ranges,
+                                 copy: { self.textView.performSelectionCommand(.copy) },
+                                 delete: { self.textView.performSelectionCommand(.delete) }, native: native)
     }
 
     public var acceptsPastedImages: Bool { delegate?.acceptsPastedImages == true }
