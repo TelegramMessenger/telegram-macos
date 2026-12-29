@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import checks
 import live
@@ -78,3 +79,41 @@ class CheckTests(unittest.TestCase):
         for number, kind in ((127, "videos"), (129, "photos")):
             self.assertEqual(rows[number - 1]["kind"], kind)
             self.assertGreaterEqual(number * 37 % 100, 72)
+
+    def check_viewer(self, kind, number, captions, *, native=False):
+        chat = dict(elements=[
+            node("m5", 0, 200, "@0.1"),
+            node("", 0, 169, "@0.1.0", kind="image" if kind == "photo" else "media"),
+            node("", 175, 20, "@0.1.1", f"Probe {number}", "text"),
+            node("composer.bounds", 208, 40, "@1"),
+        ])
+        driver = Mock(page=live.Page(dict(loom=[chat])))
+        driver.expect.return_value = driver.page
+        frames = iter(captions)
+
+        def viewer():
+            if driver.close_viewer.called:
+                return None if native else driver.page
+            text = next(frames, captions[-1])
+            panel = dict(elements=[
+                node("captionBox", 0, 40, "@0.0"),
+                node("captionScroll", 0, 40, "@0.1", kind="scroll", visible=bool(text)),
+                node("caption.7", 8, 20, "@0.1.1", text, "text", visible=bool(text)),
+            ])
+            return live.Page(dict(loom=[panel] if native else [chat, panel]))
+
+        driver.viewer.side_effect = viewer
+        with patch.object(checks, "time") as clock:
+            clock.monotonic.side_effect = range(10)
+            checks.view_media(driver, kind, number)
+        driver.close_viewer.assert_called_once_with()
+
+    def test_gallery_does_not_read_the_probe_from_the_chat_behind_it(self):
+        for kind, number in (("photo", 129), ("video", 127)):
+            for caption in ("Probe 128", ""):
+                with self.subTest(kind=kind, caption=caption), self.assertRaisesRegex(live.Failure, f"Probe {number}"):
+                    self.check_viewer(kind, number, [caption])
+
+    def test_gallery_waits_for_its_own_caption(self):
+        self.check_viewer("photo", 129, ["Probe 129"])
+        self.check_viewer("video", 127, ["", "Probe 127"], native=True)
