@@ -4426,3 +4426,10 @@ test "The button that takes the place of the input has a name for screen readers
     expect(statePanelLayout(["kind": "botStart", "title": "Start"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "Start")
     expect(statePanelLayout(["kind": "restricted", "text": "Read only"], ["width": 600, "height": 52, "motion": ["duration": 0], "pending": false, "progress": false, "palette": [:]], [], [:], []).panel.chrome.label == "")
 }
+
+test "a message over the limit names the characters to remove" {
+    handle("returnKey", args: [["length": 4098, "limit": 4096, "premium": true, "sendShortcut": true]])
+    expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove 2 characters."]])
+    handle("returnKey", args: [["length": 6000, "limit": 4096, "premium": true, "sendShortcut": true]])
+    expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove 1,904 characters."]])
+}
