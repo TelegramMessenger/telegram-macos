@@ -468,3 +468,9 @@ test "removed users are counted with a separator" {
     set(data: [...data, "kickedCount": 1234])
     expect(kickedText() == formatNumber(1234))
 }
+
+test "the income from a paid message follows the rate of the server" {
+    expect(paidMessageUsd(1000) == formatNumber(11.05) && paidMessageUsd(nil) == "0")
+    set(withdrawRate: 1000)
+    expect(paidMessageUsd(1000) == formatNumber(8.5))
+}
