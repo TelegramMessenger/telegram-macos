@@ -70,7 +70,7 @@ test "Plugin items follow the menu after a separator" {
 
 test "Sent, edited and added-by dates are written from raw timestamps" {
     expect(sentAtTitle(["sentAt": 1797435130, "now": 1797435130, "incoming": true]) == "Sent today at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute))
-    expect(sentAtTitle(["sentAt": 1797435130 - 86400 * 40, "now": 1797435130, "incoming": true]) == "Sent " + formatDate(1797435130 - 86400 * 40, "dateTimeSeconds"))
+    expect(sentAtTitle(["sentAt": 1797435130 - 86400 * 40, "now": 1797435130, "incoming": true]) == "Sent Nov " + str(dateParts(1797435130 - 86400 * 40).day) + ", 2026 at " + formatDate(1797435130 - 86400 * 40, "jms"))
     expect(contains(addedByTitle(["you": true, "date": 1797435130]), "Added by You\non "))
     expect(contains(addedByTitle(["you": false, "name": "Ann", "date": 1797435130]), " at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute)))
 }

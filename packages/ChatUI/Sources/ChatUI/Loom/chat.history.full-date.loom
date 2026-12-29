@@ -1,4 +1,6 @@
-func fullDateStamp(timestamp) = formatDate(timestamp, "dateTimeSeconds")
+import dates from "telegram:dates"
+
+func fullDateStamp(timestamp) = dates.preciseDate(timestamp)
 
 func fullDateSuffix(timestamp) = " (" + fullDateStamp(timestamp) + ")"
 

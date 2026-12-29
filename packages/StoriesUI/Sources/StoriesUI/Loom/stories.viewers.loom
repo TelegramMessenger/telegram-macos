@@ -12,6 +12,7 @@ meta modalBackground = "card"
 import account
 import stories
 import ui
+import dates from "telegram:dates"
 import names from "telegram:names"
 import searchField from "telegram:searchfield"
 
@@ -27,7 +28,7 @@ state opening = ""
 state mark = nil
 
 func calendarDay(seconds) = formatDate(seconds, ["pattern": "yyyyMMdd"])
-func viewDate(seconds) = calendarDay(seconds) == calendarDay(story.timestamp) ? l10n("Time.TodayAt", formatDate(seconds, "time")) : formatDate(seconds, "mediumDateTime")
+func viewDate(seconds) = calendarDay(seconds) == calendarDay(story.timestamp) ? l10n("Time.TodayAt", formatDate(seconds, "time")) : dates.fullDate(seconds)
 func seen() = story.views.seen ?? 0
 func reacted() = story.views.reacted ?? 0
 func total() = story.channel ? reacted() + (story.views.forwarded ?? 0) : seen()

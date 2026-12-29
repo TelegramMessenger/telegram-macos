@@ -563,13 +563,12 @@ test "the collage key joins the grid rows" {
     expect(collageRowsKey() == "3")
 }
 
-test "drafts menu titles are the draft's medium date and short time" {
+test "drafts menu titles are the draft's day in the language of the app and its short time" {
     expect(creationDraftMenu([]) == [])
     expect(creationDraftMenu([["id": "b", "createdAt": 1700000000], ["id": "a", "createdAt": 1795000000.5]]) == [
-        ["title": formatDate(1795000000.5, "dateTime"), "id": "a", "icon": "menu_file"],
-        ["title": formatDate(1700000000, "dateTime"), "id": "b", "icon": "menu_file"]
+        ["title": "Nov " + str(dateParts(1795000000).day) + ", 2026 at " + formatDate(1795000000, "time"), "id": "a", "icon": "menu_file"],
+        ["title": "Nov " + str(dateParts(1700000000).day) + ", 2023 at " + formatDate(1700000000, "time"), "id": "b", "icon": "menu_file"]
     ])
-    expect(formatDate(1795000000, "dateTime") != "")
 }
 
 test "camera dismissal swipe follows the progress and settles out before dismissing" {
