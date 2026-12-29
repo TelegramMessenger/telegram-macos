@@ -35,10 +35,10 @@ func left() = timeout() < 0 ? -1 : max(0, timeout() - elapsed)
 func limit() = info.length > 0 ? info.length : 255
 func clock(key) = l10n(key, countdown.wholeMinutes(left()), countdown.secondsOfMinute(left()))
 func fallback() = info.type == "otherSession" ? l10n("Login.SendSmsIfNotReceivedAppCode") : ""
-func option() = info.next == nil ? ""
+func option() = info.next == nil ? (info.type == "call" ? l10n("Login.PhoneDialed") : "")
     : left() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode")
     : left() > 0 ? (info.next == 1 ? clock("Login.willCall") : info.next == 0 ? clock("Login.willSendSms") : fallback())
-    : info.next == 1 && !refused ? l10n("Login.PhoneDialed") : fallback()
+    : fallback()
 func footer() = option() == "" ? l10n("CancelResetAccount.TextSMS", shownPhone()) : l10n("CancelResetAccount.TextSMS", shownPhone()) + "\n\n" + option()
 
 on appear() {
@@ -61,6 +61,7 @@ on askCode() {
     asking = true
     try {
         info = await account.nextResetCode(phone, info.hash)
+        hash = info.hash
         asking = false
         if refused {
             refused = false

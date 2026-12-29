@@ -7,8 +7,8 @@
     "tooMany": {"libraries": {"account.cancelReset": {"error": "limitExceeded"}}},
     "offline": {"libraries": {"account.cancelReset": {"error": "timeout"}}},
     "failed": {"libraries": {"account.cancelReset": {"error": "generic"}}},
-    "noCall": {"libraries": {"account.nextResetCode": {"sequence": [
-      {"error": "failed"},
+    "noCall": {"libraries": {"account.cancelReset": {"value": null}, "account.nextResetCode": {"sequence": [
+      {"error": "failed", "delayMs": 5},
       {"value": {"hash": "h2", "length": 5, "type": "call", "next": null, "timeout": null, "receivedAt": 1}, "delayMs": 500}
     ]}}},
     "called": {"libraries": {"account.nextResetCode": {"value": {"hash": "h2", "length": 5, "type": "call", "next": null, "timeout": null, "receivedAt": 1}}}}
