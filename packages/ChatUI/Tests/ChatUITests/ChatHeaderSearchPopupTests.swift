@@ -192,6 +192,30 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(keys(), Array(report.prefix(1)))
         update(.init(main: .none), animated: true)
         XCTAssertTrue(keys().isEmpty)
+
+        let match = makeChatTestMessage(stableId: 1, id: .init(peerId: context.peerId, namespace: 0, id: 1), timestamp: 1, text: "team")
+        for edit in ["team", "", "other", "dismiss"] {
+            var jumps = 0, reply: DispatchWorkItem?
+            let actions = ChatSearchInteractions(jump: { _, _ in jumps += 1 }, cancel: {}, searchRequest: { _, _, _, _ in
+                Signal { subscriber in
+                    reply = DispatchWorkItem { subscriber.putNext(([match], nil, 1)) }
+                    return EmptyDisposable
+                }
+            })
+            update(.init(main: .search(actions, nil, "team", nil, nil, .peer(context.peerId))), animated: false)
+            let controller = try XCTUnwrap(header.searchController)
+            wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in reply != nil }, object: nil)], timeout: 5)
+            let queued = try XCTUnwrap(reply)
+            DispatchQueue.global().async(execute: queued)
+            XCTAssertEqual(queued.wait(timeout: .now() + 2), .success)
+            if edit == "dismiss" { update(.init(main: .none), animated: false) }
+            else if edit != "team" { controller.searchView.setString(edit) }
+            let drained = expectation(description: "queued reply")
+            DispatchQueue.main.async { drained.fulfill() }
+            wait(for: [drained], timeout: 2)
+            XCTAssertEqual(jumps, edit == "team" ? 1 : 0, "after editing to '\(edit)'")
+            update(.init(main: .none), animated: false)
+        }
     }
 
     func testPaidMessagesPanelFollowsTheOpenDirectMessagesTopic() throws {

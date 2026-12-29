@@ -18,9 +18,7 @@ struct ChatSearchControllerButton: Equatable {
     var enabled: Bool = true
     var image: LoomPixelImage?
 
-    var width: CGFloat {
-        image?.backingSize.width ?? 0
-    }
+    var width: CGFloat { image?.backingSize.width ?? 0 }
 }
 
 final class ChatSearchController {
@@ -53,13 +51,8 @@ final class ChatSearchController {
     private var isRemoved = false
     private weak var document: ChatHeaderDocumentView?
 
-    var documentRowKey: String {
-        rowLoom?.documentKey ?? ""
-    }
-
-    var documentTagsKey: String {
-        savedTags == nil ? "" : documentRowKey
-    }
+    var documentRowKey: String { rowLoom?.documentKey ?? "" }
+    var documentTagsKey: String { savedTags == nil ? "" : documentRowKey }
 
     init?(_ chatInteraction: ChatInteraction, state: ChatHeaderState, width: CGFloat, document: ChatHeaderDocumentView) {
         guard case let .search(interactions, initialPeer, initialString, _, _, _) = state.main else { return nil }
@@ -105,9 +98,14 @@ final class ChatSearchController {
         var previousLocation = chatInteraction.presentation.chatLocation
         let locations = chatInteraction.chatLocationUpdates |> map { $0.value } |> distinctUntilChanged |> deliverOnMainQueue
         subscriptions.add(locations.start(next: { [weak self] location in
-            guard location != previousLocation else { return }
+            guard let self, location != previousLocation else { return }
             previousLocation = location
-            self?.resetSearchForLocationChange()
+            let request = self.searchView.query
+            self.parentInteractions.updateSearchRequest(SearchMessagesResultState(request, []))
+            self.inputInteraction.update { $0.clearResults() }
+            self.parentInteractions.loadingMessage.set(.single(true))
+            self.query.set(SearchStateQuery(request, nil))
+            self.parentInteractions.setLocationTag(nil)
         }))
     }
 
@@ -130,11 +128,6 @@ final class ChatSearchController {
         ]
         guard case let .record(controls)? = searchView.searchPolicy("controls", [.record(facts)]) else { return nil }
         return controls
-    }
-
-    private func showResults(_ result: ChatPresentationInputQueryResult?, selectIndex: Int?, animated: Bool) {
-        guard let document else { return }
-        inputContextHelper?.present(result: result, in: document, anchor: "glass.panels", selectIndex: selectIndex, animated: animated)
     }
 
     private func initialize(_ state: ChatHeaderState, document: ChatHeaderDocumentView) {
@@ -169,8 +162,8 @@ final class ChatSearchController {
                 if token == .none, query.isEmpty { return .single(([], nil, "", 0)) }
                 let tags: [EmojiTag] = if case let .emojiTag(tag) = token { [tag] } else { [] }
                 return self.interactions.searchRequest(query, self.inputInteraction.state.peerId, state, tags) |> map { ($0.0, $0.1, query, Int($0.2)) }
-            }
-        } |> deliverOnMainQueue
+            } |> deliverOnMainQueue
+        }
 
         disposable.set(apply.start(next: { [weak self] messages in
             guard let self else { return }
@@ -200,7 +193,9 @@ final class ChatSearchController {
             case .nextSearchResult: self.nextAction()
             case .searchFrom: self.searchView.initToken()
             case .searchCalendar: _ = self.parentInteractions.showCalendar(at: Date())
-            case .cancelSearch: self.cancelSearch()
+            case .cancelSearch:
+                self.resetResults()
+                self.interactions.cancel()
             case .selectSearchTag:
                 guard self.chatInteraction.interactionContext.isPremium, let key = args.first?.asString else { return }
                 if key.isEmpty { self.parentInteractions.setLocationTag(nil) }
@@ -309,11 +304,6 @@ final class ChatSearchController {
         }
     }
 
-    private func cancelSearch() {
-        resetResults()
-        interactions.cancel()
-    }
-
     private func resetResults() {
         inputInteraction.reset()
         parentInteractions.updateSearchRequest(SearchMessagesResultState("", []))
@@ -334,9 +324,7 @@ final class ChatSearchController {
             query.set(SearchStateQuery(searchView.query, page))
         }
         _ = searchView.field.window?.makeFirstResponder(nil)
-        if let currentMessage = inputInteraction.currentMessage {
-            interactions.jump(currentMessage, nil)
-        }
+        if let currentMessage = inputInteraction.currentMessage { interactions.jump(currentMessage, nil) }
     }
 
     private func planRow(animated: Bool = false, refresh: Bool = false) -> LoomRecord? {
@@ -390,14 +378,10 @@ final class ChatSearchController {
     }
 
     private func publishResults(animated: Bool, suggestions: (CSearchContextState) -> [EngineRawPeer] = { _ in [] }) {
-        let query = self.query
-        inputInteraction.update(animated: animated) { state in
+        inputInteraction.update(animated: animated) { [query] state in
             let messages = state.searchState.responder ? state.messages : ([], nil)
             let request = state.searchState.request
-            let peers = suggestions(state)
-            state.inputQueryResult = .searchMessages((messages.0, messages.1, { next in
-                query.set(SearchStateQuery(request, next))
-            }), peers, request)
+            state.inputQueryResult = .searchMessages((messages.0, messages.1, { query.set(SearchStateQuery(request, $0)) }), suggestions(state), request)
         }
     }
 
@@ -410,8 +394,9 @@ final class ChatSearchController {
         }
         updateSearchState(controls: controls)
         guard let peer = chatInteraction.presentation.peer else { return }
-        if value.inputQueryResult != oldValue.inputQueryResult {
-            showResults(value.inputQueryResult, selectIndex: controls?["suggestionIndex"]?.asInt, animated: animated)
+        if value.inputQueryResult != oldValue.inputQueryResult, let document {
+            inputContextHelper?.present(result: value.inputQueryResult, in: document, anchor: "glass.panels",
+                                        selectIndex: controls?["suggestionIndex"]?.asInt, animated: animated)
         }
         if let controls {
             from.hidden = controls["from"]?.isTruthy != true
@@ -484,14 +469,5 @@ final class ChatSearchController {
         parentInteractions.loadingMessage.set(.single(plan["loading"]?.isTruthy == true))
         query.set(SearchStateQuery(plan["query"]?.asString, nil))
         if plan["clearTag"]?.isTruthy == true { parentInteractions.setLocationTag(nil) }
-    }
-
-    private func resetSearchForLocationChange() {
-        let request = searchView.query
-        parentInteractions.updateSearchRequest(SearchMessagesResultState(request, []))
-        inputInteraction.update { $0.clearResults() }
-        parentInteractions.loadingMessage.set(.single(true))
-        query.set(SearchStateQuery(request, nil))
-        parentInteractions.setLocationTag(nil)
     }
 }
