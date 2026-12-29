@@ -75,6 +75,21 @@ extension TelegramEngine {
                                 count: Int) -> Signal<(ChatListView, ViewUpdateType), NoError> {
         account.viewTracker.aroundChatListView(groupId: groupId, filterPredicate: filterPredicate, index: index, count: count)
     }
+    public func loadAllChats() -> Signal<[EnginePeer]?, NoError> {
+        let groups = [PeerGroupId.root, Namespaces.PeerGroup.archive]
+        let pages = groups.map { group in
+            loomReadTailChatList(groupId: group, count: 1) |> take(1) |> mapToSignal { [self] _ in
+                storedView(.allChatListHoles(group), \AllChatListHolesView.latestHole, default: nil)
+            } |> distinctUntilChanged |> mapToSignal { [self] gap -> Signal<Bool, NoError> in
+                guard let gap else { return .single(true) }
+                let index = ChatListIndex(pinningIndex: nil, messageIndex: gap.index).successor
+                return .single(false) |> then(loomReadAroundChatList(groupId: group, filterPredicate: nil, index: index, count: 10) |> mapToSignal { _ in .never() })
+            } |> take(until: { SignalTakeAction(passthrough: !$0, complete: $0) }) |> map { _ -> [EnginePeer]? in nil }
+        }
+        return pages[0] |> then(pages[1]) |> then(account.postbox.transaction { transaction -> [EnginePeer]? in
+            groups.flatMap { transaction.chatListGetAllPeerIds(groupId: $0) }.compactMap { transaction.getPeer($0).map(EnginePeer.init) }
+        })
+    }
     public func loomReadPeerView(_ peerId: PeerId) -> Signal<PeerView, NoError> { account.viewTracker.peerView(peerId) }
     func loomReadStoredMessageIndex(_ messageId: MessageId) -> Signal<MessageIndex?, NoError> { data.get(EngineData.Item.Messages.Message(id: messageId)) |> map { $0?.index } }
     func loomReadIsOrderedMediaSaved(_ id: MediaId, listId: Int32) -> Signal<Bool, NoError> {
