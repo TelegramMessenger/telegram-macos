@@ -1,6 +1,4 @@
 import XCTest
-import LoomCore
-import PlatformServices
 @testable import ChatListUI
 
 final class ChatListFolderSwipeTests: XCTestCase {

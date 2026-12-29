@@ -1,6 +1,4 @@
 import XCTest
-import Colors
-import PlatformServices
 import LocalAnimations
 import LoomCore
 import LoomTelegram

@@ -1,5 +1,3 @@
-import FoundationUtils
-import TelegramIconsTheme
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -8,8 +6,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import LottiePlayer
-import TelegramMediaImages
 import TelegramMedia
 
 import TelegramTheme
