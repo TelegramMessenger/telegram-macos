@@ -6,11 +6,13 @@ meta width = 360
 meta analytics = "settings.general.ai_tools"
 
 import aiTools
+import app
 import ui
 
 state copied = ""
 state claudeAdded = false
 state resetJob = nil
+state appLocale = nil from app.locale()
 state bridge = ["available": false, "enabled": false, "startFailed": false, "tools": []] from aiTools.state()
 
 on pick(client) {
@@ -38,7 +40,7 @@ on toggle(id) {
 func isDone(client) = client == "claude" ? claudeAdded : copied == client
 func doneText(client) = client == "claude" ? l10n("LoomDeveloper.ToolSetup.Added") : l10n("LoomDeveloper.ToolSetup.Copied")
 func switchFooter() = bridge.startFailed ? l10n("LoomDeveloper.ToolSetupStartFailed") : (bridge.enabled ? l10n("LoomDeveloper.ToolSetup.Text") : l10n("LoomDeveloper.ToolSetup.Text") + " " + l10n("LoomDeveloper.ToolSetup.Off"))
-func toolDetail(tool) = tool.remembered ? (formatDate(tool.time, "medium") ?? "") : l10n("LoomDeveloper.ToolSetup.UntilQuit")
+func toolDetail(tool) = tool.remembered ? (formatDate(tool.time, "medium", appLocale.language) ?? "") : l10n("LoomDeveloper.ToolSetup.UntilQuit")
 
 component AgentRow(client, title, action) {
     Row(id: client) {

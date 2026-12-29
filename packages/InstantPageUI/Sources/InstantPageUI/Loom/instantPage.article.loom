@@ -221,7 +221,7 @@ func composeAuthorDateSpans(authorSpans, dateText, template) {
             ? authorSpans
             : (a < d ? p0 + authorSpans + p1 + dSpan + p2 : p0 + dSpan + p1 + authorSpans + p2))
 }
-func postEmbedDate(date) = date != 0 ? formatDate(date, "long") : ""
+func postEmbedDate(date) = date != 0 ? (formatDate(date, "long", appLocale.language) ?? "") : ""
 func blockAlign(rtl) = rtl || doc.rtl ? "trailing" : "leading"
 func articleDate(date) = date != 0 ? (formatDate(date, "long", appLocale.language) ?? "") : ""
 func authorDateAlign(b) = blockAlign(runsRTL(b.runs) || containsRTL(b.previous) || containsRTL(articleDate(b.date)))

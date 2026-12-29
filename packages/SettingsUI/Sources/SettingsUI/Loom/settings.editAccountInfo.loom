@@ -29,6 +29,7 @@ state bioJob = nil
 state savingBio = false
 state profile = nil from account.profile()
 state features = nil from app.features()
+state appLocale = nil from app.locale()
 state data = nil
 state canAdd = false from account.canAdd()
 state focus = ""
@@ -74,6 +75,11 @@ func dayStart(year, month, day) {
     let days = floor((153 * (month > 2 ? month - 3 : month + 9) + 2) / 5) + day - 1
     return (y * 365 + floor(y / 4) - floor(y / 100) + floor(y / 400) + days - 719468) * 86400
 }
+func birthdayLocale(locale) {
+    let base = locale.baseLanguage ?? ""
+    let language = base == "" ? locale.language : base
+    return language == nil ? nil : (locale.region ?? "") == "" ? language : language + "-" + locale.region
+}
 func birthdayText(birthday, locale) {
     let start = birthday == nil ? 0 : dayStart(birthday.year ?? 2000, birthday.month, birthday.day)
     let date = dateParts(start, "UTC")
@@ -88,7 +94,7 @@ func profileFields(profile) = profile == nil ? nil : [
     "aboutKnown": profile.cachedProfile != nil,
     "aboutLimit": profile.premium ? profile.premiumAboutLimit : profile.defaultAboutLimit,
     "premium": profile.premium,
-    "birthday": birthdayText(profile.cachedProfile.birthday, nil),
+    "birthday": birthdayText(profile.cachedProfile.birthday, birthdayLocale(appLocale)),
     "birthdayPrivacy": birthdayPrivacyKey(profile.birthdayPrivacy),
     "username": profileUsername(profile),
     "phone": profile.phone == nil || profile.phone == "" ? "" : app.formatPhone(profile.phone) ?? profile.phone,
@@ -112,7 +118,7 @@ func hasDraft() = submitted != nil ? firstName != submitted.firstName || lastNam
     : data != nil && (firstName != data.firstName || lastName != data.lastName || hasBioDraft())
 
 on change(name) {
-    if name == "profile" {
+    if name == "profile" || name == "appLocale" {
         layout = accountInfoLayout
         heading = layout == 1 ? l10n("Telegram.PeerInfoController") : ""
         let fields = profileFields(profile)

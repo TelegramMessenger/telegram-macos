@@ -145,7 +145,7 @@ func dayBucket(day, today) = day == today ? "today" : (day == today - 1 ? "yeste
 
 func bucketOf(ts, today) = ts == nil ? "" : (data.now - ts < 3600 ? "now" : dayBucket(dayOf(ts), today))
 
-func bucketTitle(bucket, ts) = bucket == "now" ? l10n("News.Channels.Now") : (bucket == "today" ? l10n("News.Channels.EarlierToday") : (bucket == "yesterday" ? l10n("News.Channels.Yesterday") : formatDate(ts, "medium")))
+func bucketTitle(bucket, ts) = bucket == "now" ? l10n("News.Channels.Now") : (bucket == "today" ? l10n("News.Channels.EarlierToday") : (bucket == "yesterday" ? l10n("News.Channels.Yesterday") : formatDate(ts, "medium", appLocale.language)))
 
 func headerOf(c) = ["kind": "header", "key": "h_\(c.bucket)", "title": bucketTitle(c.bucket, c.date), "bucket": c.bucket]
 
@@ -645,7 +645,7 @@ on change(slot) {
             debounce("channelRows", 0.25) { emit("channelRowsSettled") }
         }
     }
-    if (slot == "page" || slot == "data") && wideList() {
+    if (slot == "page" || slot == "data" || slot == "appLocale") && wideList() {
         refreshChannels()
     }
     if slot == "searchResponse" && searchRequest != nil && searchResponse.attempt == searchRequest.attempt {
