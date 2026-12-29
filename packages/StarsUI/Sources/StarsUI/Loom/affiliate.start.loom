@@ -42,7 +42,7 @@ on change(name) {
         prepared = true
         data = prepare(source.program)
     }
-    if name == "data" { bar = ["title": data.hasProgram ? "Affiliate.Update" : "Affiliate.Start", "enabled": !saving, "loading": saving] } }
+    if name == "data" { bar = ["title": data.hasProgram && pendingEnd() == nil ? "Affiliate.Update" : "Affiliate.Start", "enabled": !saving, "loading": saving] } }
 on update(id, value) { if id == "commission" { data["commission"] = max(minPosition(), floor(value * 1000)) } }
 on select(id, index) { if id == "duration" { data["duration"] = max(data.minDuration, durations()[index]) } }
 on done() {
@@ -109,7 +109,7 @@ SettingsPage(ready: data.ready, sections: [
     ["footer": l10n("AffiliateSetup.ExistingPrograms.Footer"), "rows": [["kind": "link", "id": "view_existing", "title": l10n("AffiliateSetup.ExistingPrograms.Action")]]],
     ["hidden": !data.hasProgram || data.ending, "rows": [["kind": "action", "id": "end", "title": l10n("AffiliateSetup.EndAction"), "color": "red"]]]
 ]) {
-    slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: [affiliateCommission(lowest()), affiliateCommission(highest())], showValue: affiliateCommission(permille())) }
+    slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: [affiliateCommission(lowest()), affiliateCommission(highest())], showValue: affiliateCommission(permille())).disabled(pendingEnd() != nil).id("commission") }
     slot section(s) {
         if s.id == "intro" {
             AffiliateCoinHero(title: l10n("AffiliateSetup.TitleNew"), subtitle: l10n("AffiliateSetup.Header.Info"))
@@ -125,7 +125,7 @@ SettingsPage(ready: data.ready, sections: [
                 Label(text: durationCaption(), role: .small, tone: .muted).offset(y: 2)
             }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34)
             Card(trailing: 0) {
-                StepSliderRow(value: findIndex(durations(), v => v == data.duration), steps: map(durations(), v => durationTitle(v)), id: "duration")
+                StepSliderRow(value: findIndex(durations(), v => v == data.duration), steps: map(durations(), v => durationTitle(v)), id: "duration").disabled(pendingEnd() != nil).id("duration.steps")
             }
         }
     }

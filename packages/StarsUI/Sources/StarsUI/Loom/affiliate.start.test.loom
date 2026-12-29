@@ -248,3 +248,13 @@ test "the cards stand in the middle of a wide page" {
 test "a commission takes the decimal mark of the region" {
     expect(affiliateCommission(155) == replace("15.5%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) && affiliateCommission(100) == "10%")
 }
+
+test "a program on its last day can't be changed" {
+    scenario("programTall")
+    expect(!element("commission").disabled && !element("duration.steps").disabled)
+    set(prepared: false, source: ["program": ["commission": 250, "months": 12, "endDate": 5000]])
+    handle("change", args: ["source"])
+    handle("change", args: ["data"])
+    expect(element("commission").disabled && element("duration.steps").disabled)
+    expect(bar.title == "Affiliate.Start" && bar.enabled)
+}
