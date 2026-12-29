@@ -1,5 +1,15 @@
 {
   "scenarios": {
+    "custom-sending": {
+      "libraries": {
+        "gifts.bidding": {
+          "value": {"ready": true, "finished": false, "round": 1, "balance": 4000, "myMinimum": 700, "myBid": 0}
+        },
+        "gifts.submitBid": {"value": null, "delayMs": 500}
+      },
+      "state": {"custom": true, "customText": "1255", "customMaximum": 4000, "customDropSize": 3},
+      "actions": [{"handle": "appear"}]
+    },
     "acquired": {
       "libraries": {
         "gifts.bidding": {
