@@ -8,6 +8,7 @@ public enum NotificationReadHooks {
     public typealias Settings<T> = (GlobalNotificationSettingsSet, (EnginePeer.Id) -> TelegramPeerNotificationSettings?, (EnginePeer.Id) -> Bool, (EnginePeer.Id) -> EngineRawPeer?, (EnginePeer.Id, Int64) -> MessageHistoryThreadData?) -> T
     public static var reactions: (TelegramEngine, @escaping Settings<[NotificationSource]>) -> Signal<[NotificationSource], NoError> = { _, _ in .single([]) }
     public static var presentations: (TelegramEngine, @escaping Settings<[String: NotificationPresentation]>) -> Signal<[String: NotificationPresentation], NoError> = { _, _ in .single([:]) }
+    public static var delivered: (TelegramEngine, @escaping ((EngineMessage.Id, Bool) -> Bool) -> [PlatformDeliveredNotification]) -> Signal<[PlatformDeliveredNotification], NoError> = { _, _ in .single([]) }
     public static var unread: (TelegramEngine, @escaping ((EngineMessage.Id, Bool) -> Bool) -> Set<String>) -> Signal<Set<String>, NoError> = { _, _ in .single([]) }
     public static var message: (TelegramEngine, EngineMessage.Id) -> Signal<(EngineMessage, Bool)?, NoError> = { _, _ in .single(nil) }
     public static var counts: (TelegramEngine) -> Signal<Void, NoError> = { _ in .complete() }

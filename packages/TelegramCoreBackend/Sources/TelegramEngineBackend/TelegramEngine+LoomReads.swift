@@ -357,8 +357,13 @@ extension TelegramEngine {
             }
         }
     }
-    public func loomReadNotificationStatus(_ isRead: @escaping (EngineMessage.Id, Bool, Transaction) -> Bool, _ read: @escaping ((EngineMessage.Id, Bool) -> Bool) -> Set<String>) -> Signal<Set<String>, NoError> {
-        account.postbox.transaction { transaction in read { isRead($0, $1, transaction) } }
+    public func loomReadNotificationStatus<T>(_ isRead: @escaping (EngineRawMessage?, Bool, (Int64) -> Int32?, (EngineMessage.Index) -> Bool) -> Bool, _ read: @escaping ((EngineMessage.Id, Bool) -> Bool) -> T) -> Signal<T, NoError> {
+        account.postbox.transaction { transaction in
+            read { id, reaction in
+                isRead(transaction.getMessage(id), reaction, { transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: $0)?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId },
+                       { transaction.getCombinedPeerReadState(id.peerId)?.isIncomingMessageIndexRead($0) ?? false })
+            }
+        }
     }
     public func loomReadNotificationMessage(_ id: EngineMessage.Id) -> Signal<(EngineMessage, Bool)?, NoError> {
         account.postbox.transaction { transaction in
