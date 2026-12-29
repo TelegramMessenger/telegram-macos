@@ -18,10 +18,9 @@ final class StoryPhotoCollageTests: XCTestCase {
                     stage.decide("resizeTile", ["x": .double(Double(point.x)), "y": .double(Double(point.y)), "w": .double(Double(bounds.width)), "h": .double(Double(bounds.height))])
                 }
                 guard case let .record(middle) = hit(CGPoint(x: frame.midX, y: frame.midY)) else { return XCTFail("\(rows) \(index)") }
-                XCTAssertEqual(try XCTUnwrap(middle["w"]?.asDouble), Double(frame.width), accuracy: 0.001)
-                XCTAssertEqual(try XCTUnwrap(middle["h"]?.asDouble), Double(frame.height), accuracy: 0.001)
-                XCTAssertEqual(try XCTUnwrap(middle["x"]?.asDouble), 0, accuracy: 0.001)
-                XCTAssertEqual(try XCTUnwrap(middle["y"]?.asDouble), 0, accuracy: 0.001)
+                for (field, expected) in [("w", Double(frame.width)), ("h", Double(frame.height)), ("x", 0), ("y", 0)] {
+                    XCTAssertEqual(try XCTUnwrap(middle[field]?.asDouble), expected, accuracy: 0.001, field)
+                }
                 for other in frames where other != frame { XCTAssertEqual(hit(CGPoint(x: other.midX, y: other.midY)), [:]) }
             }
         }

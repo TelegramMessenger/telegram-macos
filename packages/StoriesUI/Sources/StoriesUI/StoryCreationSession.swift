@@ -291,7 +291,6 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     var trimmingCollage: Bool { collageTrimIndex != nil }
 
     func layoutSublayers() {
-        let bounds = CGRect(origin: .zero, size: stageSize)
         guard bounds.width > 0, bounds.height > 0 else { return }
         withoutLayerActions {
             for sub in [previewLayer, collageOverlay] { sub.frame = bounds }
@@ -500,7 +499,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     }
 
     func setCollage(_ collage: StoryPhotoCollage?, tiles: [StoryCollageTile]) {
-        resetCollageDrag()
+        _ = endCollageDrag()
         resetCollagePlayback()
         for looper in collageLoopers.values {
             looper.invalidate()
@@ -625,12 +624,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
 
     func endCollageDrag() -> Int? {
         let start = collageDragIndex
-        resetCollageDrag()
-        return start
-    }
-
-    func resetCollageDrag() {
-        if let index = collageDragIndex, collageLayers.indices.contains(index) {
+        if let index = start, collageLayers.indices.contains(index) {
             withoutLayerActions {
                 collageLayers[index].setAffineTransform(.identity)
                 collageLayers[index].zPosition = 0
@@ -640,6 +634,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
         collageDragIndex = nil
         collageDragTarget = nil
         layoutSublayers()
+        return start
     }
 }
 
@@ -1222,7 +1217,10 @@ private final class StoryCreationSession {
             "dualReady": .bool(dualReady), "canChooseMedia": .bool(canChooseMedia), "canPhotosPicker": .bool(canPhotosPicker), "drafts": .list(draftRecords),
             "editingCollageTile": .bool(tile != nil), "editingAudibleTile": .bool(tile?.hasAudio == true),
             "collageTilePlaying": .bool(collageTilePlaying), "collageTileVolume": .double(Double(tile?.playbackVolume ?? 1)),
-            "collageClips": .list(collageTiles.map { .record(["file": .string($0.file.url.path), "values": .list([Double($0.playbackVolume), $0.range?.lowerBound ?? 0, $0.range?.upperBound ?? 0].map(Value.double) + $0.framing.values)]) }),
+            "collageClips": .list(collageTiles.map { tile in
+                let values = [Double(tile.playbackVolume), tile.range?.lowerBound ?? 0, tile.range?.upperBound ?? 0]
+                return .record(["file": .string(tile.file.url.path), "values": .list(values.map(Value.double) + tile.framing.values)])
+            }),
             "isPlaying": .bool(isPlayingVideoOrAudio), "isMuted": .bool(adjustments.muted == true), "period": .int(storyPeriod),
             "captionHeight": .double(Double(captionHeight)), "hasVideoNote": .bool(note != nil), "isDualVideoNote": .bool(note?.timing.dualVideo != nil),
             "dualInsetVisible": .bool(note?.timing.dualVideo?.showsInset == true), "noteRecording": .bool(noteRecording),
@@ -3268,7 +3266,6 @@ private final class StoryCreationSession {
         guard !busy, collageTileEdit == nil, collageTiles.indices.contains(index) else { return }
         let tile = collageTiles[index]
         collageTileEdit = (index, tile)
-        collageTilePlaying = false
         stageLayer.beginCollageTileEdit(at: index, tile: tile)
         publishState()
         guard let duration = tile.videoDuration, let range = tile.range else { return }
@@ -3300,12 +3297,16 @@ private final class StoryCreationSession {
 
     func setCollageClipVolume(_ value: Float) {
         collageTileEdit?.tile.volume = value
-        if let edit = collageTileEdit { stageLayer.updateCollageVolume(edit.tile.playbackVolume) }
+        if let edit = collageTileEdit {
+            stageLayer.updateCollageVolume(edit.tile.playbackVolume)
+        }
         publishState()
     }
 
     func finishCollageTileEdit(apply: Bool) {
-        if apply, let edit = collageTileEdit { collageTiles[edit.index] = edit.tile }
+        if apply, let edit = collageTileEdit {
+            collageTiles[edit.index] = edit.tile
+        }
         collageTileEdit = nil
         collageTilePlaying = false
         collageThumbnails.set(nil)
