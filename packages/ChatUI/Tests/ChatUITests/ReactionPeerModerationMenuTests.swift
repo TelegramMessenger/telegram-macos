@@ -2,7 +2,6 @@ import XCTest
 import Foundation
 import InputDataUI
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramUtils
 import ThemeTestSupport
@@ -13,30 +12,30 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
     private static let menuImages: Void = ["Icon_Menu_More", "Icon_Menu_Selected"].forEach(TestImages.install)
     override func setUp() { super.setUp(); UITestBootstrap.install(); applyMacEnglishStrings(); _ = Self.menuImages }
 
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private let participantId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+    private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let participantId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
 
     private func channel(rights: TelegramChatAdminRightsFlags = [], flags: TelegramChannelFlags = [], status: TelegramChannelParticipationStatus = .member, broadcast: Bool = false) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: status, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: rights.isEmpty ? nil : TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: status, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: rights.isEmpty ? nil : TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
 
     private func group(role: TelegramGroupRole = .creator(rank: nil), membership: TelegramGroupMembership = .Member) -> TelegramGroup {
-        TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 2, role: role, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 2, role: role, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
     }
 
-    private func message(peer: Peer?, canViewList: Bool = true, hasReactions: Bool = true, namespace: Int32 = Namespaces.Message.Cloud, id: Int32 = 1, reactions: [MessageReaction] = [], recentPeers: [ReactionsMessageAttribute.RecentPeer] = [], topPeers: [ReactionsMessageAttribute.TopPeer] = []) -> Message {
-        let chatId = peer?.id ?? PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
-        var peers = SimpleDictionary<PeerId, Peer>(); if let peer { peers[peer.id] = peer }
-        let attributes: [MessageAttribute] = hasReactions ? [ReactionsMessageAttribute(canViewList: canViewList, isTags: false, reactions: reactions, recentPeers: recentPeers, topPeers: topPeers)] : []
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: chatId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Message", attributes: attributes, media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func message(peer: EngineRawPeer?, canViewList: Bool = true, hasReactions: Bool = true, namespace: Int32 = Namespaces.Message.Cloud, id: Int32 = 1, reactions: [MessageReaction] = [], recentPeers: [ReactionsMessageAttribute.RecentPeer] = [], topPeers: [ReactionsMessageAttribute.TopPeer] = []) -> EngineRawMessage {
+        let chatId = peer?.id ?? EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>(); if let peer { peers[peer.id] = peer }
+        let attributes: [EngineMessage.Attribute] = hasReactions ? [ReactionsMessageAttribute(canViewList: canViewList, isTags: false, reactions: reactions, recentPeers: recentPeers, topPeers: topPeers)] : []
+        return EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: chatId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Message", attributes: attributes, media: [], peers: peers, associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    private func canModerate(_ message: Message?, participantId: PeerId? = nil, reaction: MessageReaction.Reaction? = .builtin("👍")) -> Bool {
+    private func canModerate(_ message: EngineRawMessage?, participantId: EnginePeer.Id? = nil, reaction: MessageReaction.Reaction? = .builtin("👍")) -> Bool {
         ChatPeerMenuItem.canModerate(message: message, accountPeerId: accountId, reactionPeerId: participantId ?? self.participantId, reaction: reaction)
     }
 
     func testAuthorizationMatrixAcrossChannelsGroupsAndReactions() {
-        let cases: [(Message?, PeerId?, MessageReaction.Reaction?, Bool)] = [
+        let cases: [(EngineRawMessage?, EnginePeer.Id?, MessageReaction.Reaction?, Bool)] = [
             (message(peer: channel(flags: [.isCreator])), nil, .builtin("👍"), true),
             (message(peer: channel(rights: [.canDeleteMessages])), nil, .builtin("👍"), true),
             (message(peer: channel(rights: [])), nil, .builtin("👍"), false),

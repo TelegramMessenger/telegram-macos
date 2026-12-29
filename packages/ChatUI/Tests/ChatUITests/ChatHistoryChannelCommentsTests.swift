@@ -6,7 +6,6 @@ import HostedRows
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramScreenBackend
 import TelegramTheme
@@ -14,8 +13,8 @@ import TelegramUtils
 import FoundationUtils; import Colors
 @testable import ChatUI
 
-let commentedChannelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
-private let discussionId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
+let commentedChannelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
+private let discussionId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
 
 final class ChatHistoryChannelCommentsTests: ChatUITestCase {
     func testCommentsLayoutDiscussionTransitionsAndNewsEligibility() throws {
@@ -62,20 +61,20 @@ final class ChatHistoryChannelCommentsTests: ChatUITestCase {
     }
 
     func testScrollPositionFallsBackToAlbumEntryAndClampsExtremeTimestamps() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(201))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(201))
         let peer = makeChatTestUser(id: peerId, firstName: "Alice")
-        let group = MessageGroupInfo(stableId: 50)
+        let group = EngineMessage.GroupInfo(stableId: 50)
         func item(_ id: Int32, _ ts: Int32, grouped: Bool = false) -> ChatHistoryEntry {
-            let msg = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), groupingKey: grouped ? 50 : nil, groupInfo: grouped ? group : nil, timestamp: ts, flags: [.Incoming], author: peer, text: grouped ? "" : "t", peers: SimpleDictionary([peerId: peer]))
-            return .MessageEntry(msg, MessageIndex(msg), true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(chatTheme: theme)))
+            let msg = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), groupingKey: grouped ? 50 : nil, groupInfo: grouped ? group : nil, timestamp: ts, flags: [.Incoming], author: peer, text: grouped ? "" : "t", peers: EngineSimpleDictionary([peerId: peer]))
+            return .MessageEntry(msg, EngineMessage.Index(msg), true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(chatTheme: theme)))
         }
         let m10 = item(10, 100), p20 = item(20, 200, grouped: true), p22 = item(22, 200, grouped: true), m30 = item(30, 300)
         let album = ChatHistoryEntry.groupedPhotos([p20, p22], groupInfo: group)
 
-        func anchor(_ id: Int32, _ ts: Int32) -> MessageHistoryAnchorIndex {
-            .message(MessageIndex(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: ts))
+        func anchor(_ id: Int32, _ ts: Int32) -> EngineMessageHistoryAnchorIndex {
+            .message(EngineMessage.Index(id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: ts))
         }
-        let cases: [(MessageHistoryAnchorIndex, [ChatHistoryEntry], TimeInterval, AnyHashable, AnyHashable?)] = [
+        let cases: [(EngineMessageHistoryAnchorIndex, [ChatHistoryEntry], TimeInterval, AnyHashable, AnyHashable?)] = [
             (anchor(15, 150), [m10, album, m30], 0, AnyHashable(album.stableId), nil),
             (anchor(21, 200), [m10, album, m30], 0, AnyHashable(album.stableId), nil),
             (.lowerBound, [album, m30], 0, AnyHashable(album.stableId), nil),
@@ -102,7 +101,7 @@ extension ChatHistoryMediaModeTests {
         LoomPeerAvatars.makeProvider = { TelegramPeerAvatars(account: $0, fallback: $1, roundsForumAvatars: $2, placeholderFont: $3) }
         defer { LoomPeerAvatars.makeProvider = nil }
         let context = try sharedCardAccount()
-        let repliers: [Peer] = (1 ... 3).map { makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(700 + $0))), firstName: "Replier \($0)") }
+        let repliers: [EngineRawPeer] = (1 ... 3).map { makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(700 + $0))), firstName: "Replier \($0)") }
         let message = try XCTUnwrap(makeChannelPostEntry(id: 1, hasThread: true, commentCount: 19, repliers: repliers).message)
         let comments = try XCTUnwrap(ChatCompactChrome.comments(message, isLoading: false, presentation: theme))
         XCTAssertEqual(Set(comments.peers.map(\.id)), Set(repliers.map(\.id)))
@@ -141,12 +140,12 @@ extension ChatHistoryMediaModeTests {
     }
 }
 
-func makeChannelPostEntry(id: Int32, hasThread: Bool, commentCount: Int32 = 0, repliers: [Peer] = [], text: String = "First paragraph.\n\nLast paragraph.", additionalAttributes: [MessageAttribute] = [], media: [Media] = []) -> ChatHistoryEntry {
+func makeChannelPostEntry(id: Int32, hasThread: Bool, commentCount: Int32 = 0, repliers: [EngineRawPeer] = [], text: String = "First paragraph.\n\nLast paragraph.", additionalAttributes: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = []) -> ChatHistoryEntry {
     let channel = makeChatTestChannel(id: commentedChannelId, title: "Channel", info: .broadcast(TelegramChannelBroadcastInfo(flags: [.hasDiscussionGroup])))
-    var attributes: [MessageAttribute] = [ViewCountMessageAttribute(count: 101)]
+    var attributes: [EngineMessage.Attribute] = [ViewCountMessageAttribute(count: 101)]
     if hasThread { attributes.append(ReplyThreadMessageAttribute(count: commentCount, latestUsers: repliers.map(\.id), commentsPeerId: discussionId, maxMessageId: nil, maxReadMessageId: nil)) }
-    var peers = SimpleDictionary<PeerId, Peer>([commentedChannelId: channel])
+    var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([commentedChannelId: channel])
     for replier in repliers { peers[replier.id] = replier }
-    let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: commentedChannelId, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_700_000_000 + id, flags: [.Incoming], author: channel, text: text, attributes: attributes + additionalAttributes, media: media, peers: peers)
+    let message = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: commentedChannelId, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_700_000_000 + id, flags: [.Incoming], author: channel, text: text, attributes: attributes + additionalAttributes, media: media, peers: peers)
     return .MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
 }

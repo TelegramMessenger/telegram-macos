@@ -20,7 +20,7 @@
  "packages/ChatMessageContent:tests": 2,
  "packages/ChatModeTypes": 2,
  "packages/ChatUI": 109,
- "packages/ChatUI:tests": 61,
+ "packages/ChatUI:tests": 17,
  "packages/DataUsageUI": 5,
  "packages/DataUsageUI:tests": 2,
  "packages/EmojiCatalog:tests": 1,

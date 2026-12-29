@@ -3,7 +3,6 @@ import ChatHistoryModel
 import HostedRows
 import InputDataUI
 import LoomUI
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -20,7 +19,7 @@ extension ChatHistoryMediaModeTests {
         let cases: [(ChatItemRenderType, Bool, Bool)] = [(.list, false, false), (.bubble, false, true), (.list, true, false), (.bubble, true, false)]
         for (render, round, forwarded) in cases {
             let context = TranscriptionTestContext(account: account.account, accountManager: account.accountManager)
-            let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
+            let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
             let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peer.id.toInt64()))]) as! LoomScreenController
             let controller = try XCTUnwrap(ChatController<TranscriptionTestContext>.binding(page))
             defer { withExtendedLifetime(page) {} }
@@ -32,8 +31,8 @@ extension ChatHistoryMediaModeTests {
             let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
             window.mount(model.container); defer { withExtendedLifetime(host) {} }
             let list = host.list
-            let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), resource: LocalFileReferenceMediaResource(localFilePath: "/unused/voice", randomId: 1), mimeType: round ? "video/mp4" : "audio/ogg", size: 4096, attributes: round ? [.Video(duration: 50, size: .init(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)] : [.Audio(isVoice: true, duration: 50, title: nil, performer: nil, waveform: Data(repeating: 37, count: 48))])
-            let forward = forwarded ? MessageForwardInfo(author: peer, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: nil, psaType: nil, flags: []) : nil
+            let file = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 1), resource: LocalFileReferenceMediaResource(localFilePath: "/unused/voice", randomId: 1), mimeType: round ? "video/mp4" : "audio/ogg", size: 4096, attributes: round ? [.Video(duration: 50, size: .init(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)] : [.Audio(isVoice: true, duration: 50, title: nil, performer: nil, waveform: Data(repeating: 37, count: 48))])
+            let forward = forwarded ? EngineMessage.ForwardInfo(author: peer, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: nil, psaType: nil, flags: []) : nil
             let message = bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [file], forwardInfo: forward)
             controller.mutateState { $0.transribe[message.id] = .collapsed(false) }
             interaction.transcribeAudio(message, .button)
