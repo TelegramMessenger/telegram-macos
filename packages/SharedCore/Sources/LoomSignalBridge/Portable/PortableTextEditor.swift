@@ -163,10 +163,8 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         }
         if isEditable && selects { add(.cut, "cut:") }
         if selects { add(.copy, "copy:") }
-        if isEditable {
-            let board = Platform.current.pasteboard
-            if board.hasString || host.canPasteAttachment(from: board) { add(.paste, "paste:") }
-        }
+        let board = Platform.current.pasteboard
+        if isEditable, board.hasString || board.hasRichText || host.canPasteAttachment(from: board) { add(.paste, "paste:") }
         if !editor.string.isEmpty { add(.selectAll, "selectAll:") }
         if isEditable, LoomTypesetEditor.speller != nil {
             add(.checkSpelling(isOn: editor.isContinuousSpellCheckingEnabled), "toggleContinuousSpellChecking:")
