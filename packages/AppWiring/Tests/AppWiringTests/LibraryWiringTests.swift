@@ -267,6 +267,7 @@ final class LibraryWiringTests: WiringTestCase {
         navigation.push(try chatPage(context, nil), false)
         try go(to: other)
         waitUntil("A page from another account does not count") { notices == 1 }
+        XCTAssertEqual(sent.filter { $0.event == "restoreChatSelection" }.map(\.values), [[other.loomValue]])
         XCTAssertEqual(chats, [])
         try go(to: open)
         XCTAssertEqual(chats, [open])

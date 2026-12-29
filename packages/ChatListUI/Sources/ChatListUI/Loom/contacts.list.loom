@@ -84,7 +84,9 @@ on change(slot) {
     }
 }
 
-on restoreChatSelection() { selection = shownPeer }
+on restoreChatSelection(id) {
+    if selection == id { selection = shownPeer }
+}
 
 on open(id) {
     if visible && (query == nil || (data.query == query && find(data.items, row => row.id == id) != nil)) {

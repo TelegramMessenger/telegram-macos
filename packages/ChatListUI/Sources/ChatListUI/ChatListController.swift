@@ -358,14 +358,9 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         _ = hideAccountPromoInfoChat(account: context.account, peerId: peerId).start()
     }
 
-    public func setAnimateGroupNextTransition(_ groupId: EngineChatList.Group) {
-        _ = self.animateGroupNextTransition.swap(groupId)
+    public func setAnimateGroupNextTransition(_ groupId: EngineChatList.Group) { _ = animateGroupNextTransition.swap(groupId) }
 
-    }
-
-    public override func listContains(_ id: UIChatListEntryId) -> Bool {
-        return loomRows?.has(id) ?? false
-    }
+    public override func listContains(_ id: UIChatListEntryId) -> Bool { loomRows?.has(id) ?? false }
 
     public override func listChangeSelection(_ id: UIChatListEntryId?) {
         loomRows?.selectNavigationEntry(id)
@@ -373,18 +368,50 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         if id == nil, window != nil { setHighlightEvents() } else { removeHighlightEvents() }
     }
 
+    private func canHighlight(_ item: ChatListRow) -> Bool {
+        if let row = item as? ChatListRowItem { return row.groupId == .root && row.peer?.isCommunity != true }
+        return item.stableId != AnyHashable(UIChatListEntryId.systemDeprecated) && item.stableId != AnyHashable(UIChatListEntryId.suspicious)
+    }
+
     private func selectRow(_ key: String, byClick: Bool, retry: Bool? = nil) -> (() -> Void)? {
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem) else { return nil }
+        guard let row = item as? ChatListRowItem else {
+            if item.stableId == AnyHashable(UIChatListEntryId.auction) { loomRows.select(key) }
+            return canHighlight(item) ? {} : nil
+        }
+        if row.groupId == .root, let id = row.peerId, let owner = AppActions.perform(.featureExternalContext, context, id) ?? nil, owner !== context {
+            return { self.open(with: row.entryId, openAsTopics: row.displayAsTopics) }
+        }
         let isNew = retry ?? (loomRows.selectedKey != key)
         let navigation = context.bindings.rootNavigation()
         navigation.restoreOnRefusal { [weak self] in self?.changeSelection(self?.context.openChatLocation) }
         if let page = navigation.controller as? LoomScreenController, page.leavingQuestion?(false) != nil {
-            if let row = item as? ChatListRowItem, row.groupId == .root, row.peer?.isCommunity != true, !opensInAnotherWindow(row) { loomRows.select(key) }
+            if canHighlight(row) { loomRows.select(key) }
             if page.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.selectRow(key, byClick: byClick, retry: isNew)?() }) { return {} }
         }
-        guard selectionWillChange(item: item, key: key, byClick: byClick) else { return nil }
-        if item is ChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction) { loomRows.select(key) }
-        return { self.selectionDidChange(item: item, isNew: isNew) }
+        if let peer = row.peer, peer.isCommunity {
+            if byClick, let controller = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost {
+                loomRows.pulseFocus(key)
+                if navigationController?.controller !== page { navigationController?.back(animated: false) }
+                navigationController?.push(controller)
+            }
+            return nil
+        }
+        if row.groupId != .root {
+            if byClick { loomRows.pulseFocus(key); open(with: row.entryId) }
+            return nil
+        }
+        if byClick, row.isForum || (row.peerId == context.peerId && row.displayAsTopics) {
+            if row.isTopic { loomRows.select(key) }
+            if !row.isForum { loomRows.pulseFocus(key) }
+            return { self.open(with: row.entryId, openAsTopics: row.displayAsTopics) }
+        }
+        loomRows.select(key)
+        return {
+            if !isNew, !(row.isForum && !row.isTopic), AppActions.perform(.chatHandleReselect, self.context, true) == true { return }
+            let action: ChatInitialAction? = if case let .ad(info) = row.pinnedType { .ad(info.promoInfo.content) } else { nil }
+            self.open(with: row.entryId, initialAction: action, openAsTopics: row.displayAsTopics, instantSelection: true)
+        }
     }
 
     private func openLoomRow(_ key: String) { selectRow(key, byClick: true)?() }
@@ -670,7 +697,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page), .bool(rows.highlightedKey != nil), .bool(view.firstScroll()?.scrollOffset.y ?? 0 <= 0)).asInt else { return .rejected }
                 rows.moveHighlight(step, in: view) { id in
                     guard let item = rows.item(for: id, makeItem: makeLoomItem) else { return false }
-                    return self.selectionWillChange(item: item, key: id, byClick: false)
+                    return self.canHighlight(item)
                 }
                 return .invoked
             }
@@ -781,51 +808,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         case .savedMessagesChats: page.analyticsScreen = .chatSavedChats
         case .community: break
         }
-    }
-
-    private func opensInAnotherWindow(_ row: ChatListRowItem) -> Bool {
-        guard let id = row.peerId else { return false }
-        return (AppActions.perform(.featureExternalContext, context, id) ?? nil) != nil
-    }
-
-    private func selectionWillChange(item: ChatListRow, key: String, byClick: Bool) -> Bool {
-        guard let item = item as? ChatListRowItem else {
-            return item.stableId != AnyHashable(UIChatListEntryId.systemDeprecated) && item.stableId != AnyHashable(UIChatListEntryId.suspicious)
-        }
-        if let peer = item.peer, peer.isCommunity {
-            if byClick, let controller = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost {
-                loomRows?.pulseFocus(key)
-                if navigationController?.controller !== page { navigationController?.back(animated: false) }
-                navigationController?.push(controller)
-            }
-            return false
-        }
-        if item.groupId != .root {
-            if byClick {
-                loomRows?.pulseFocus(key)
-                open(with: item.entryId)
-            }
-            return false
-        }
-        if item.isForum || (item.peerId == context.peerId && item.displayAsTopics) {
-            guard byClick else { return true }
-            if item.isTopic, !opensInAnotherWindow(item) { loomRows?.select(key) }
-            if !item.isForum { loomRows?.pulseFocus(key) }
-            open(with: item.entryId, openAsTopics: item.displayAsTopics)
-            return false
-        }
-        if opensInAnotherWindow(item) {
-            open(with: item.entryId, openAsTopics: item.displayAsTopics)
-            return false
-        }
-        return true
-    }
-
-    private func selectionDidChange(item: ChatListRow, isNew: Bool) {
-        guard let item = item as? ChatListRowItem else { return }
-        if !isNew, !(item.isForum && !item.isTopic), AppActions.perform(.chatHandleReselect, context, true) == true { return }
-        let action: ChatInitialAction? = if case let .ad(info) = item.pinnedType { .ad(info.promoInfo.content) } else { nil }
-        open(with: item.entryId, initialAction: action, openAsTopics: item.displayAsTopics, instantSelection: true)
     }
 
     private var supportSwipes: Bool {

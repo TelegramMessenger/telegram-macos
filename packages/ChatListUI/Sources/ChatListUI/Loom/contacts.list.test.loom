@@ -34,7 +34,7 @@ test "closing a thread preserves the last selected peer until the chat is cleare
     tap("1")
     advance(500)
     expect(selection == "1")
-    handle("restoreChatSelection")
+    handle("restoreChatSelection", args: ["1"])
     expect(selection == "42")
     set(location: ["peer": nil, "thread": false, "revision": 3])
     handle("change", args: ["location"])
@@ -48,12 +48,30 @@ test "a refused click returns to the shown group and the contact can ask again" 
     tap("1")
     advance(500)
     expect(selection == "1")
-    handle("restoreChatSelection")
+    handle("restoreChatSelection", args: ["1"])
     expect(selection == "-7")
     tap("2")
     advance(100)
     expectCall("navigate.chat", args: ["2"])
     expectCall("navigate.chat", count: 2)
+}
+
+test "a redirected contact can be opened again without changing the main chat" {
+    scenario("ends")
+    set(location: ["peer": "1", "thread": false])
+    handle("change", args: ["location"])
+    tap("5")
+    advance(100)
+    expect(selection == "5")
+    handle("restoreChatSelection", args: ["5"])
+    expect(selection == "1")
+    tap("5")
+    advance(100)
+    expectCall("navigate.chat", args: ["5"], count: 2)
+    handle("restoreChatSelection", args: ["2"])
+    expect(selection == "5")
+    handle("restoreChatSelection", args: ["5"])
+    expect(selection == "1")
 }
 
 test "A contact with only a number is listed under the number" {

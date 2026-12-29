@@ -475,6 +475,23 @@ final class AccountPagesTests: AccountPageTestCase {
             XCTAssertNotEqual(context.openChatLocation?.peerId, peer)
             XCTAssertTrue(Self.wait { !pages.isLocked && context.openChatLocation?.peerId == peer })
         }
+        let shown = try XCTUnwrap(rows.selectedKey), keys = rows.order.filter(rows.isChatRow)
+        XCTAssertGreaterThanOrEqual(keys.count, 3)
+        let next = keys[(try XCTUnwrap(keys.firstIndex(of: shown)) + 1) % keys.count]
+        guard case let .chatId(_, other, _)? = rows.entries[next]?.entry.stableId else { return XCTFail("Expected another chat after Alice") }
+        let presenter = ShownWindows(), previous = LoomPresentedWindow.presenter
+        LoomPresentedWindow.presenter = presenter
+        defer { LoomPresentedWindow.presenter = previous }
+        AppActions.perform(.chatListOpenPeerInNewWindow, context, other)
+        let window = try XCTUnwrap(Self.start.app?.chats.context(peerId: other, accountId: context.account.id)?.hostWindow as? PortableWindow)
+        defer { window.close() }
+        XCTAssertTrue(Self.wait { window.isVisible })
+        window.orderOut(nil)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(shell.chatList.moveListSelection?(1, true), true)
+        XCTAssertTrue(window.isVisible && window.isKeyWindow)
+        XCTAssertEqual(rows.selectedKey, shown)
+        XCTAssertEqual(context.openChatLocation?.peerId, Self.alice)
     }
 
     func testAFolderKeyShowsTheFolderInAWindowOfOneColumnAndKeepsTheChatBesideTheListOfTwo() throws {

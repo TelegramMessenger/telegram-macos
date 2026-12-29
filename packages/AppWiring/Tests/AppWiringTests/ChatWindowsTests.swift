@@ -278,6 +278,11 @@ final class ChatWindowsTests: WiringTestCase {
         defer { AppActions.unregister(.chatOpen) }
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada"), wiringUser(self.other, "Bob")], update: { $1 }) }.start()
         request(friend)
+        navigation.push(try chatPage(parents[0], .peer(other)), false)
+        waitUntil("The main chat is shown") { parents[0].openChatLocation == .peer(other) }
+        libraries.callAction("navigate.chat", [friend.loomValue], try call(from: parents[0]))
+        XCTAssertEqual(sent.filter { $0.event == "restoreChatSelection" }.map(\.values), [[friend.loomValue]])
+        XCTAssertEqual(parents[0].openChatLocation, .peer(other))
         var opened: [PeerId] = [], dialogs: [DesktopFilePanel<[URL]>] = []
         func choose(_ expected: [PeerId]) {
             opened = []

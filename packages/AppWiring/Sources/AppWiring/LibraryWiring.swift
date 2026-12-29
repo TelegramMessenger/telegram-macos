@@ -611,10 +611,12 @@ public enum AppLibrary {
             (call.ownerScreen?.hostObject("giftCatalog") as GiftCatalogAssets?)?.open(args[0].text, id: args[1].text, call: call)
         }
         accountAction("navigate.chat") { context, args, call in
-            guard let id = Int64(args[0].text) else { return }
-            confirmLockdownChatNavigation(context: context, peerId: PeerId(id)) {
-                context.bindings.rootNavigation().restoreOnRefusal { [send = call.send] in send("restoreChatSelection", []) }
-                context.openChat(.peer(PeerId(id)))
+            guard let id = args.first.flatMap(PeerId.init(loomArgument:)) else { return }
+            let restore = { [send = call.send] in send("restoreChatSelection", [id.loomValue]) }
+            confirmLockdownChatNavigation(context: context, peerId: id, cancelled: restore) {
+                if let owner = AppActions.perform(.featureExternalContext, context, id) ?? nil, owner !== context { restore() }
+                else { context.bindings.rootNavigation().restoreOnRefusal(restore) }
+                context.openChat(.peer(id))
             }
         }
         libraries.implementAsync("navigate.lockdownMessage") { args, call in
