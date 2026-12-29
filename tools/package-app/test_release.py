@@ -459,6 +459,21 @@ class ReleaseTests(unittest.TestCase):
                         signer.assert_not_called()
                     self.assertFalse((self.folder / "versions.xml").exists())
 
+    def test_a_file_instead_of_the_app_directory_is_refused_before_signing(self):
+        package = self.folder / "root-file.tar.gz"
+        information = {"CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875",
+                       "SUFeedURL": "https://example.org/versions.xml", "SUPublicEDKey": self.key}
+        entries = [("Telegram", b"file", 0o644), ("Telegram/Info.plist", plistlib.dumps(information), 0o644),
+                   ("Telegram/Telegram", b"#!/bin/sh\n", 0o755), ("Telegram/Telegram.bin", linux_program(62), 0o755)]
+        with tarfile.open(package, "w:gz") as archive:
+            for name, data, mode in entries:
+                member = tarfile.TarInfo(name)
+                member.mode, member.size = mode, len(data)
+                archive.addfile(member, io.BytesIO(data))
+        with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, "is not a package"):
+            self.run_script(package)
+        signer.assert_not_called()
+
     def test_other_files_and_addresses_are_refused(self):
         broken = self.folder / "broken.zip"
         broken.write_bytes(b"PK")

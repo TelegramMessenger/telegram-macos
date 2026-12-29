@@ -83,6 +83,8 @@ def beginnings(path, wanted):
         roots.add(parts[0])
         if parts[0] in ("", ".", "..") or len(roots) != 1:
             raise ValueError("archive must contain a single app directory")
+        if len(parts) == 1 and not directory:
+            raise ValueError("archive must contain a single app directory")
         relative = tar_path(parts[1:])
         if not directory and relative and relative[0].lower().startswith(".telegram-update") and problem is None:
             problem = f"contains reserved update path {'/'.join(relative)}"
