@@ -49,7 +49,6 @@ extension ChatLoomDrawnPoll {
     static let avatarLimit = 3
     static let timeKind = "pollTime"
     static let resultsInID = "pollTime"
-    static let addOptionFallbackHeight: CGFloat = 33
     static let resultsInHeight: CGFloat = 16
     static let actionPadding = NSMakeSize(10, 4)
 
@@ -276,7 +275,7 @@ extension ChatLoomDrawnPoll {
                 "x": .double(origin.x), "y": .double(origin.y), "width": .double(viewWidth), "inset": .double(optionInset), "leading": .double(ChatHistoryMetrics.current.pollAnswerLeading),
                 "scale": .double(scale), "spacing": .double(spacing), "optionsTop": .double(optionsTop),
                 "optionsHeight": .double(optionsHeight), "typeEnd": .double(typeFrame.maxY - origin.y),
-                "addHeight": .double(Double(options.first?.contentHeight ?? addOptionFallbackHeight)), "deadlineHeight": .double(resultsInHeight)
+                "addHeight": .double(card.addHeight), "deadlineHeight": .double(resultsInHeight)
             ]),
             .record(["icon": measure(add?.icon.backingSize), "add": measure(add?.label.layoutSize), "total": measure(card.total?.layoutSize),
                      "button": measure(action?.size), "action": measure(action?.text.layoutSize)])

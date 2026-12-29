@@ -122,6 +122,7 @@ struct ChatCompactPollCard {
     let contentSize: CGSize
 
     let answerFrames: [CGRect]
+    let addHeight: CGFloat
 
     static func handles(_ message: EngineRawMessage) -> Bool {
         guard let poll = message.media.first as? TelegramMediaPoll, !poll.options.isEmpty, !poll.text.isEmpty, !poll.title.isEmpty else { return false }
@@ -401,11 +402,11 @@ struct ChatCompactPollCard {
             "description": ChatHistoryStatus.size(foldedDescription?.size ?? description?.layoutSize),
             "explanation": ChatHistoryStatus.size(explanation?.size), "total": ChatHistoryStatus.size(total?.layoutSize),
             "options": .list(options.map { ChatHistoryStatus.size($0.contentSize) }), "bubbled": .bool(source.isBubbled),
-            "add": .bool(source.canAddOption), "deadline": .bool(source.showResultsIn), "action": .bool(source.actionText != nil)
-        ]), let contentWidth = layout["width"]?.asFiniteDouble, let height = layout["height"]?.asFiniteDouble,
+            "add": source.canAddOption ? .double(ChatLoomDrawnPoll.addOptionLabel(source.grayColor, width: width).layoutSize.height) : .null, "metrics": .record(widths), "deadline": .bool(source.showResultsIn), "action": .bool(source.actionText != nil)
+        ]), let contentWidth = layout["width"]?.asFiniteDouble, let height = layout["height"]?.asFiniteDouble, let addHeight = layout["add"]?.asFiniteDouble,
            let frames = layout["answers"]?.asList?.compactMap({ ChatHistoryStatus.rect($0) }), frames.count == options.count else { return nil }
         return Self(source: source, width: width, title: title, titleShimmer: titleShimmer, description: description, foldedDescription: foldedDescription, type: type, total: total, options: options, explanation: explanation, attached: attached,
-                    contentSize: CGSize(width: contentWidth, height: height), answerFrames: frames)
+                    contentSize: CGSize(width: contentWidth, height: height), answerFrames: frames, addHeight: addHeight)
     }
 
     static func explanationText(_ block: ExplanationSource, maxWidth: CGFloat, style: RichStyle?) -> ChatDrawnSelectableText? {
