@@ -75,6 +75,13 @@ class LintPortableTests(unittest.TestCase):
         self.assertEqual(lint.scan(self.root), {FEATURE: ["WebKit"]})
         self.assertEqual(lint.scan_drawing(self.root), {FEATURE: {"CoreGraphics": 1}})
 
+    def test_import_boundaries_follow_swift_tokens(self):
+        self.write(FEATURE, "import`AppKit`\n@_spi(SPI)import Cocoa\nimport struct`CoreGraphics`.CGPoint\nimport Metal\u0301\nimport WebKit🙂\n")
+        self.assertEqual(lint.scan(self.root), {FEATURE: ["AppKit", "Cocoa"]})
+        self.assertEqual(lint.scan_drawing(self.root), {FEATURE: {"CoreGraphics": 1}})
+        self.write(FEATURE, "import Darwin\nimport`Glibc`\n")
+        self.assertEqual(lint.scan(self.root), {})
+
     def test_platform_layers_tests_manifests_the_engine_and_the_app_are_exempt(self):
         for path in ("packages/PlatformMac/Sources/PlatformMac/A.swift", "packages/PlatformIOS/Sources/PlatformIOS/A.swift",
                      "packages/LoomAppKit/Sources/LoomAppKit/A.swift", "packages/Loom/Sources/LoomUI/A.swift",
