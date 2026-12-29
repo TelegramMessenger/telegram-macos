@@ -41,7 +41,7 @@ final class NativeMediaPlayer: UniversalVideoContentView {
     private let postbox: Postbox
     private let reference: FileMediaReference
 
-    convenience init(postbox: Postbox, reference: FileMediaReference, chunked: Bool = false, fetchAutomatically: Bool = false, preventsCapture: Bool = false) {
+    convenience init(account: Account, reference: FileMediaReference, chunked: Bool = false, fetchAutomatically: Bool = false, preventsCapture: Bool = false) {
         let view = MediaPlayerView()
         view.preventsCapture = preventsCapture
         let backend: GalleryMediaBackend
@@ -49,7 +49,7 @@ final class NativeMediaPlayer: UniversalVideoContentView {
             backend = ChunkMediaPlayerV2(
                 params: ChunkMediaPlayerV2.MediaDataReaderParams(appliesContentFilter: false),
                 source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
-                    postbox: postbox,
+                    account: account,
                     size: reference.media.size ?? 0,
                     reference: reference.resourceReference(reference.media.resource),
                     userLocation: reference.userLocation,
@@ -63,11 +63,11 @@ final class NativeMediaPlayer: UniversalVideoContentView {
                 playerSurface: view.surface
             )
         } else {
-            let player = MediaPlayer(postbox: postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
+            let player = MediaPlayer(postbox: account.postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
             player.attachPlayerView(view)
             backend = player
         }
-        self.init(postbox: postbox, reference: reference, view: view, backend: backend)
+        self.init(postbox: account.postbox, reference: reference, view: view, backend: backend)
     }
 
     init(postbox: Postbox, reference: FileMediaReference, view: MediaPlayerView = MediaPlayerView(), backend: GalleryMediaBackend) {
