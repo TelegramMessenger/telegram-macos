@@ -1,5 +1,4 @@
 import AppKit
-import LoomUI
 import PlatformServices
 
 public final class PassThroughWindow: Window {
