@@ -4,7 +4,6 @@ import Foundation
 import AppAnalytics
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import HostedRows
 import FoundationUtils
 import InputView
@@ -85,7 +84,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }
     }
 
-    func configureAgent(peer: Peer) {
+    func configureAgent(peer: EngineRawPeer) {
         guard !configuredAgent else { return }
         configuredAgent = true
         guard let service = AgentSettingsContext.forProfile(context, EnginePeer(peer)) else { return }
@@ -394,7 +393,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 
     private var editsBot: Bool { (peer as? TelegramUser)?.botInfo?.flags.contains(.canEdit) == true }
 
-    private func changes(_ mainPeer: Peer?, _ cachedData: CachedPeerData?) -> LoomRecord {
+    private func changes(_ mainPeer: EngineRawPeer?, _ cachedData: EngineCachedPeerData?) -> LoomRecord {
         let draft = (state as? UserInfoState)?.editingState, user = mainPeer as? TelegramUser, cached = cachedData as? CachedUserData
         return PeerInfoStructure.record("userChanges", [
             "bot": .bool(editsBot), "originalFirst": (user?.firstName ?? (editsBot ? nil : "")).map(Value.string) ?? .null,
@@ -404,9 +403,9 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         ])
     }
 
-    override func hasEdits(mainPeer: Peer?, cachedData: CachedPeerData?) -> Bool { changes(mainPeer, cachedData)["changed"] == .bool(true) }
+    override func hasEdits(mainPeer: EngineRawPeer?, cachedData: EngineCachedPeerData?) -> Bool { changes(mainPeer, cachedData)["changed"] == .bool(true) }
 
-    override func updateEditable(_ editable: Bool, mainPeer: Peer?, cachedData: CachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
+    override func updateEditable(_ editable: Bool, mainPeer: EngineRawPeer?, cachedData: EngineCachedPeerData?, controller: PeerInfoSession<Context>) -> Bool {
         guard let current = mainPeer as? TelegramUser else { dismissEdition(); return true }
         let bot = editsBot
         if editable {
@@ -478,12 +477,12 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 
     func sendMessage() { self.peerChat(self.effectivePeerId) }
 
-    func locationVenue(_ peer: Peer, _ location: TelegramBusinessLocation) -> Value? {
+    func locationVenue(_ peer: EngineRawPeer, _ location: TelegramBusinessLocation) -> Value? {
         guard let coordinates = location.coordinates else { return nil }
         return ["latitude": .double(coordinates.latitude), "longitude": .double(coordinates.longitude),
                 "title": .string(peer.displayTitle), "address": .string(location.address)]
     }
-    func openLocation(_ peer: Peer, _ location: TelegramBusinessLocation) {
+    func openLocation(_ peer: EngineRawPeer, _ location: TelegramBusinessLocation) {
         guard let venue = locationVenue(peer, location) else { return }
         _ = LoomModalMorphContext.withSource(rowMorphSource(129)) {
             LoomScreens.open("location.preview", context: context, state: ["venue": venue], native: ["peer": EnginePeer(peer)])
@@ -498,7 +497,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }
     }
         
-    func reportReaction(_ messageId: MessageId) {
+    func reportReaction(_ messageId: EngineMessage.Id) {
         let report = context.engine.peers.reportPeerReaction(authorId: self.peerId, messageId: messageId) |> map { _ -> Void in } |> then(.single(Void()))
         let notice = self.notice
         _ = peerInfoWork(combineLatest(context.setBlocked(peerId), report), work: PeerInfoWork.current, window: context.window).start(next: { blocked, _ in
@@ -525,7 +524,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let context = self.context
         let peerId = self.peerId
         let result = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectGroupOrChannel, source: .chats(settings: [.groups, .channels]), limit: 1)
-        |> mapToSignal { selection -> Signal<(dest: Peer, source: Peer), NoError> in
+        |> mapToSignal { selection -> Signal<(dest: EngineRawPeer, source: EngineRawPeer), NoError> in
             guard let sourceId = selection.first else { return .complete() }
             return combineLatest(context.account.postbox.loadedPeerWithId(peerId), context.account.postbox.loadedPeerWithId(sourceId)) |> map {
                 (dest: $0, source: $1)
@@ -535,7 +534,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         _ = result.start(next: { [weak self] values in
             let addAdmin:()->Void = {
                 LoomScreens.present("channel.addbot", context: context, state: ["peerId": .string(String(values.source.id.toInt64())), "adminId": .string(String(values.dest.id.toInt64()))], onResult: { [weak self] result in
-                    if let id = result.asString.flatMap(Int64.init) { self?.peerChat(PeerId(id)) }
+                    if let id = result.asString.flatMap(Int64.init) { self?.peerChat(EnginePeer.Id(id)) }
                 })
             }
             let addSimple:()->Void = {
@@ -561,9 +560,9 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         pushLoomScreen("community.intro", state: ["peerId": .int(Int(peerId.toInt64()))])
     }
 
-    func openCommunity(_ communityId: PeerId) { AppActions.perform(.featureShowCommunityView, context, communityId) }
+    func openCommunity(_ communityId: EnginePeer.Id) { AppActions.perform(.featureShowCommunityView, context, communityId) }
 
-    func removeBotFromCommunity(_ communityId: PeerId) {
+    func removeBotFromCommunity(_ communityId: EnginePeer.Id) {
         let context = self.context
         let peerId = self.peerId
         LoomAppUI.ask(L.userInfo.removeBotFromCommunity, for: context.window) { answer in
@@ -635,14 +634,14 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let pendingWork = PeerInfoWork.current
         let peer = context.account.postbox.loadedPeerWithId(peerId)
         let premiumRequired = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.IsPremiumRequiredForMessaging(id: peerId))
-        let signal = combineLatest(peer, premiumRequired) |> castError(CreateSecretChatError.self) |> deliverOnMainQueue |> mapToSignal { peer, premiumRequired -> Signal<PeerId?, CreateSecretChatError> in
+        let signal = combineLatest(peer, premiumRequired) |> castError(CreateSecretChatError.self) |> deliverOnMainQueue |> mapToSignal { peer, premiumRequired -> Signal<EnginePeer.Id?, CreateSecretChatError> in
             if !context.isPremium && premiumRequired {
                 return .fail(.premiumRequired(EnginePeer(peer)))
             }
             let confirm = LoomAppUI.confirmed(L.peerInfo.confirmStartSecretChat(peer.displayTitle), title: L.peerInfo.confirmSecretChatHeader, ok: L.peerInfo.confirmSecretChatOK, for: context.window) |> castError(CreateSecretChatError.self)
             return confirm |> filter { $0 } |> mapToSignal { _ in
                 return confirmLockdownChatSignal(context: context, peerId: peer.id, scope: .extended) |> castError(CreateSecretChatError.self)
-            } |> filter { $0 } |> mapToSignal { _ -> Signal<PeerId?, CreateSecretChatError> in
+            } |> filter { $0 } |> mapToSignal { _ -> Signal<EnginePeer.Id?, CreateSecretChatError> in
                 return peerInfoWork(context.engine.peers.createSecretChat(peerId: peer.id), work: pendingWork, window: context.window) |> map(Optional.init)
             }
         } |> deliverOnMainQueue
@@ -683,7 +682,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }
     }
 
-    func updateBlocked(peer: Peer,_ blocked:Bool, _ isBot: Bool) {
+    func updateBlocked(peer: EngineRawPeer,_ blocked:Bool, _ isBot: Bool) {
         let context = self.context
         let pendingWork = PeerInfoWork.current
         confirmBlocked(peer: peer, blocked) { [weak self] confirmed in
@@ -696,7 +695,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }
     }
 
-    func confirmBlocked(peer: Peer, _ blocked: Bool, _ answer: @escaping (Bool) -> Void) {
+    func confirmBlocked(peer: EngineRawPeer, _ blocked: Bool, _ answer: @escaping (Bool) -> Void) {
         let confirmation = PeerInfoModerationPolicy.record("block", ["blocked": .bool(blocked), "title": .string(peer.displayTitle)])
         guard case let .bool(needsDialog)? = confirmation["confirm"] else { return answer(false) }
         guard needsDialog else { return answer(true) }
@@ -704,14 +703,14 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                       ok: confirmation["button"]?.asString ?? "", for: context.window) { answer($0.ok) }
     }
 
-    func blockedRequest(peer: Peer, _ blocked: Bool) -> Signal<Never, PeerInfoHeaderActionError> {
+    func blockedRequest(peer: EngineRawPeer, _ blocked: Bool) -> Signal<Never, PeerInfoHeaderActionError> {
         let peerId = (peer as? TelegramSecretChat)?.regularPeerId ?? peer.id
         return blocked
             ? context.blockedPeersContext.add(peerId: peerId) |> mapError { _ in .failed }
             : context.blockedPeersContext.remove(peerId: peerId) |> mapError { _ in .failed }
     }
 
-    func openRestartedBot(peer: Peer, _ blocked: Bool, _ isBot: Bool) {
+    func openRestartedBot(peer: EngineRawPeer, _ blocked: Bool, _ isBot: Bool) {
         if !blocked && isBot, let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))], native: ["action": ChatInitialAction.start(parameter: "", behavior: .automatic) as Any]) as? LoomScreenController {
             pushViewController(chat)
         }
@@ -1006,7 +1005,7 @@ final class UnofficialWarningItem: PeerInfoRowItem {
     override var height: CGFloat { documentHeight > 0 ? documentHeight : super.height }
 }
 
-func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData, source: PeerInfoSession<Context>.Source, stories: PeerExpiringStoryListContext.State?, personalChannel: UserInfoPersonalChannel?, revenueState: StarsRevenueStatsContextState?, tonRevenueState: StarsRevenueStatsContextState?, webAppLocationAllowed: Bool?, savedMuicProfileState: ProfileSavedMusicContext.State?, mutedByDefault: Bool, accountPeerId: @autoclosure () -> PeerId) -> [PeerInfoEntry] {
+func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData, source: PeerInfoSession<Context>.Source, stories: PeerExpiringStoryListContext.State?, personalChannel: UserInfoPersonalChannel?, revenueState: StarsRevenueStatsContextState?, tonRevenueState: StarsRevenueStatsContextState?, webAppLocationAllowed: Bool?, savedMuicProfileState: ProfileSavedMusicContext.State?, mutedByDefault: Bool, accountPeerId: @autoclosure () -> EnginePeer.Id) -> [PeerInfoEntry] {
 
     let arguments = arguments as! UserInfoArguments<Context>
     let state = arguments.state as! UserInfoState
@@ -1039,7 +1038,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
     }
     let manager = cached?.botManagerId.flatMap { view.peers[$0] }
     let community = user?.linkedCommunityId.flatMap { view.peers[$0] }
-    let reaction: MessageId?
+    let reaction: EngineMessage.Id?
     switch source {
     case .none: reaction = nil
     case let .reaction(id): reaction = id
@@ -1186,7 +1185,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
     }
 }
 
-func canInviteBotAsAdmin(_ peer: Peer) -> Bool? {
+func canInviteBotAsAdmin(_ peer: EngineRawPeer) -> Bool? {
     if let channel = peer as? TelegramChannel {
         return channel.groupAccess.isCreator || channel.adminRights?.rights.contains(.canAddAdmins) == true
     }

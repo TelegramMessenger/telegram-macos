@@ -2,7 +2,6 @@ import TelegramEngineBackend
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
-import Postbox
 import TelegramContext
 import HiddenChats
 import ChatHistoryModel
@@ -11,8 +10,8 @@ import TelegramLinks
 
 typealias PeerMediaTabAvailability = PeerMediaTabEntry<PeerMediaCollectionMode>
 
-func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: @autoclosure () -> StoryListContext, archiveStoryListContext: StoryListContext?, tagsList: [PeerMediaCollectionMode]) -> Signal<[PeerMediaTabAvailability], NoError> {
-    let engine = context.engine, cachedDataId: Signal<PeerId, NoError> = peerId.namespace == Namespaces.Peer.SecretChat ? engine.data.subscribe(EngineItem.Peer.MainPeer(id: peerId)) |> map { $0?.id ?? peerId } |> distinctUntilChanged : .single(peerId)
+func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: @autoclosure () -> StoryListContext, archiveStoryListContext: StoryListContext?, tagsList: [PeerMediaCollectionMode]) -> Signal<[PeerMediaTabAvailability], NoError> {
+    let engine = context.engine, cachedDataId: Signal<EnginePeer.Id, NoError> = peerId.namespace == Namespaces.Peer.SecretChat ? engine.data.subscribe(EngineItem.Peer.MainPeer(id: peerId)) |> map { $0?.id ?? peerId } |> distinctUntilChanged : .single(peerId)
     let peerView = cachedDataId |> map { engine.data.subscribe(EngineItem.Peer.MainPeer(id: peerId), EngineItem.Peer.CachedData(id: $0)) } |> switchToLatest
     let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
     let plan = owner.queryPlan(hasLoom: hasLoom, hasCommonGroupsPage: hasCommonGroupsPage, opensWithoutHistory: opensWithoutHistory)
@@ -26,7 +25,7 @@ func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId,
         watch(mode, context.state |> filter { $0.isCacheRead }) { $0.totalCount > 0 }
     }
 
-    func historyTab(_ mode: PeerMediaCollectionMode, location: ChatLocationInput, tag: HistoryViewInputTag?) -> Signal<PeerMediaTabAvailability, NoError> {
+    func historyTab(_ mode: PeerMediaCollectionMode, location: EngineChatLocationInput, tag: EngineHistoryViewInputTag?) -> Signal<PeerMediaTabAvailability, NoError> {
         engine.hasMediaHistory(location: location, tag: tag) |> map { exists, loading in (mode, exists, exists || !loading) }
     }
 
@@ -78,8 +77,8 @@ func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId,
 }
 
 extension PeerMediaOwner {
-    init(_ peerId: PeerId, account: PeerId, isBot: Bool, isThread: Bool, isProfile: Bool) {
-        let kinds: [PeerId.Namespace: Kind] = [Namespaces.Peer.CloudUser: .user, Namespaces.Peer.CloudGroup: .group, Namespaces.Peer.CloudChannel: .channel, Namespaces.Peer.SecretChat: .secretChat]
+    init(_ peerId: EnginePeer.Id, account: EnginePeer.Id, isBot: Bool, isThread: Bool, isProfile: Bool) {
+        let kinds: [EnginePeer.Id.Namespace: Kind] = [Namespaces.Peer.CloudUser: .user, Namespaces.Peer.CloudGroup: .group, Namespaces.Peer.CloudChannel: .channel, Namespaces.Peer.SecretChat: .secretChat]
         self.init(kinds[peerId.namespace] ?? .other, isOwn: peerId == account, isBot: isBot, isThread: isThread, isProfile: isProfile)
     }
 }
