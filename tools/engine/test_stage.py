@@ -889,7 +889,7 @@ class ManifestPathTests(FolderTests):
                 checkout = self.root / name
                 tools = checkout / "tools/engine"
                 tools.mkdir(parents=True)
-                for file in ("stage.py", "files.py", "generated.py", "Package.swift"):
+                for file in ("stage.py", "files.py", "generated.py", "swift_environment.py", "Package.swift"):
                     shutil.copy2(stage.HERE / file, tools / file)
 
                 output = self.root / f"manifest-{index}"

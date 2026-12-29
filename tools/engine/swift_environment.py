@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import sys
 import tempfile
@@ -16,7 +18,6 @@ def swift_environment(
         yield environment
         return
 
-    # The Linux Swift driver can trap while creating a temporary file in a non-ASCII path.
     for parent in ("/tmp", "/var/tmp"):
         try:
             directory = tempfile.TemporaryDirectory(prefix="telegram-swift-", dir=parent)
