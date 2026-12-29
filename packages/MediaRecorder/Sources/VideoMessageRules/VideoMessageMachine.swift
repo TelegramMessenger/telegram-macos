@@ -177,6 +177,7 @@ public struct VideoMessageMachine {
         switch join {
         case .segments(id):
             join = .none
+            if !isOpen && valid == nil { return discard(as: .failed) }
             return valid.map { settle($0) } ?? keepSegment()
         case .trim(id):
             join = .none

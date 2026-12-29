@@ -128,7 +128,8 @@ final class VideoRecorderPipelineTests: VideoRecorderTestCase {
         let secondPath = temporaryPath()
         record(.ready, .prepared, .level(0.5, seconds: 1.2))
         stop(.ended(seconds: 1.2))
-        let first = pipeline, firstCapture: FakeCapture = capture
+        var first = pipeline
+        let firstCapture: FakeCapture = capture
         XCTAssertEqual(firstCapture.calls, ["start", "begin", "end", "stop"])
 
         kinds = []
@@ -142,7 +143,15 @@ final class VideoRecorderPipelineTests: VideoRecorderTestCase {
         XCTAssertTrue(exists(path))
         XCTAssertEqual(firstCapture.calls, ["start", "begin", "end", "stop"])
         pipeline = first
+        first = nil
         close(path, keepsFile: true)
+    }
+
+    func testIncompleteDraftKeepsItsStoredCopyAndRemovesPartialFiles() {
+        pipeline = makePipeline(at: path)
+        onQueue { pipeline?.restore([Data([1]), Data()], seconds: [1, 2]) { XCTFail("Consumed incomplete draft") } }
+        XCTAssertEqual(kinds, ["idle", "failed"])
+        XCTAssertFalse(exists(path))
     }
 
     func testATakenRecordingComesBackAndOneBeingSentIsLeftAlone() {

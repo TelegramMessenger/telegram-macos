@@ -30,9 +30,11 @@ class MediaRecorderTestCase: XCTestCase {
     }
 
     func samples(in path: String) -> [Int16] {
-        let reader = RecordedOpusReader(path: path)
+        guard let reader = RecordedOpusReader(path: path) else { XCTFail("Cannot open recording"); return [] }
         var buffer = [Int16](repeating: 0, count: voiceFrameSamples * 8), samples: [Int16] = []
-        while let count = reader?.read(&buffer), count > 0 { samples += buffer.prefix(count) }
+        var count = reader.read(&buffer)
+        while count > 0 { samples += buffer.prefix(count); count = reader.read(&buffer) }
+        XCTAssertEqual(count, 0)
         return samples
     }
 

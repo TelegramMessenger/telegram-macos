@@ -63,6 +63,7 @@ public final class VideoRecorderPipeline {
     public private(set) var thumbnail: LoomPixelImage?
     private(set) var liveUploading: PreUploadManager?
     private var trimmed: ((Bool) -> Void)?, taken: (([VideoMessageMachine.Take]) -> Void)?
+    private var restored: (() -> Void)?
     var notStored: (_ seconds: Double?, _ isSent: Bool) -> Void = { _, _ in }
     private let joining = MetaDisposable()
 
@@ -93,15 +94,19 @@ public final class VideoRecorderPipeline {
         Self.queue.async {
             guard self.machine.phase == .idle else { return }
             let paths = self.machine.files + movies.dropFirst().map { _ in temporaryMediaPath("video_message_part", "mp4") }
-            guard zip(movies, paths).allSatisfy({ (try? $0.write(to: URL(fileURLWithPath: $1))) != nil }) else { return self.handle(.failure) }
+            guard !movies.isEmpty, movies.count == seconds.count, seconds.allSatisfy({ $0 > 0 && $0 < Double(Int.max) }),
+                  zip(movies, paths).allSatisfy({ !$0.isEmpty && (try? $0.write(to: URL(fileURLWithPath: $1))) != nil }) else {
+                paths.forEach(removeFile(at:))
+                return self.handle(.failure)
+            }
+            self.restored = done
             self.handle(.restore(zip(paths, seconds).map { .init(path: $0, seconds: $1) }))
-            if self.machine.phase != .idle { done() }
         }
     }
 
     func take(_ reply: @escaping ([VideoMessageMachine.Take]) -> Void) {
         Self.queue.async {
-            guard ![.stopping, .finished, .stopped, .failed].contains(self.machine.phase) else { return reply([]) }
+            guard self.restored == nil, ![.stopping, .finished, .stopped, .failed].contains(self.machine.phase) else { return reply([]) }
             self.taken = reply
             self.handle(.pause)
         }
@@ -161,6 +166,7 @@ public final class VideoRecorderPipeline {
             case let .begin(path): capture?.begin(path)
             case .end: capture?.end()
             case let .join(id, paths, range, path):
+                if taken != nil { continue }
                 joining.set((joinedVideo(paths, range: range, to: path) |> deliverOn(Self.queue)).start(next: { [weak self] take in
                     self?.handle(.joined(id, take))
                     if range != nil { self?.finishTrim(take != nil) }
@@ -198,5 +204,6 @@ public final class VideoRecorderPipeline {
         case .stopped: statePromise.set(.stopped(thumb: thumbnail))
         case .failed: statePromise.set(.failed)
         }
+        if phase == .paused || phase == .finished || phase == .stopped { restored?(); restored = nil }
     }
 }

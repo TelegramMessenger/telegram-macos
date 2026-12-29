@@ -52,9 +52,7 @@ public struct ChatRecordingPreviewData : ValueEquatable {
 
 
 open class ChatRecordingState : ValueEquatable {
-    public func isValueEqual(to rhs: ChatRecordingState) -> Bool {
-        return self === rhs
-    }
+    public func isValueEqual(to rhs: ChatRecordingState) -> Bool { self === rhs }
     public private(set) var analyticsContext: AnalyticsContext?
     public var analyticsRecordingJourney: AnalyticsRecordingJourney?
     private var analyticsPresentation: AnalyticsPresentation?
@@ -257,9 +255,7 @@ open class ChatRecordingState : ValueEquatable {
         if let chat = chatInteraction as? ChatInteractionProtocol { LoomModals.closeAll(in: chat.interactionContext.hostWindow) }
     }
     
-    deinit {
-        submissionDisposable.dispose()
-    }
+    deinit { submissionDisposable.dispose() }
 }
 
 public final class ChatRecordingVideoState : ChatRecordingState {
@@ -340,10 +336,7 @@ public final class ChatRecordingVideoState : ChatRecordingState {
         if isCancelled { dispose() } else { pipeline.stop() }
     }
     public override func pause() { pipeline.pause() }
-    public override func resume() {
-        isResting = false
-        pipeline.resume()
-    }
+    public override func resume() { isResting = false; pipeline.resume() }
     public override func performTrim(_ range: Range<Double>) -> Signal<Bool, NoError> { pipeline.applyTrim(range) }
     public override func updatePreviewTrim(_ range: Range<Double>, updatedEnd: Bool, applied: Bool) {
         let seekTo = updatedEnd && !applied ? range.upperBound : range.lowerBound
@@ -390,11 +383,9 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     }
     
     public init(context: (any AccountContextProtocol), liveUpload: Bool, autohold: Bool) {
-        let id = arc4random64()
-        let path = temporaryMediaPath("voice_message", "ogg")
-        self.path = path
+        path = temporaryMediaPath("voice_message", "ogg")
         self.context = context
-        upload = liveUpload ? PreUploadManager(path, engine: context.engine, id: id) : nil
+        upload = liveUpload ? PreUploadManager(path, engine: context.engine, id: arc4random64()) : nil
         recorder = ManagedAudioRecorder(liveUploading: upload, path: path)
         super.init(autohold: autohold)
     }
@@ -415,33 +406,17 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     public override func start() { recorder.perform { $0.start() } }
     public override func stop() { recorder.perform { $0.stop() } }
     public override func pause() { recorder.perform { $0.pause() } }
-    public override func resume() {
-        isResting = false
-        recorder.perform { $0.resume() }
-    }
-    
-    public override func performTrim(_ range: Range<Double>) -> Signal<Bool, NoError> {
-        return recorder.query(false) { $0.applyTrim(range) }
-    }
-
-    public func compressedSnapshot() -> Signal<Data?, NoError> {
-        return recorder.query(nil) { $0.compressedSnapshot() }
-    }
+    public override func resume() { isResting = false; recorder.perform { $0.resume() } }
+    public override func performTrim(_ range: Range<Double>) -> Signal<Bool, NoError> { recorder.query(false) { $0.applyTrim(range) } }
+    public func compressedSnapshot() -> Signal<Data?, NoError> { recorder.query(nil) { $0.compressedSnapshot() } }
 
     public func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
         return recorder.query(nil) { $0.beginPCMTap(id: id, tap) }
     }
 
-    public func finishPCMTap(id: UUID) -> Signal<Data, NoError> {
-        return recorder.query(Data()) { $0.endPCMTap(id: id) }
-    }
-
-    public func endPCMTap(id: UUID) {
-        recorder.perform { _ = $0.endPCMTap(id: id) }
-    }
+    public func finishPCMTap(id: UUID) -> Signal<Data, NoError> { recorder.query(Data()) { $0.endPCMTap(id: id) } }
+    public func endPCMTap(id: UUID) { recorder.perform { _ = $0.endPCMTap(id: id) } }
     
     public override func dispose() { recorder.perform { $0.discard() } }
-    deinit {
-        recorder.perform { $0.stop() }
-    }
+    deinit { recorder.perform { $0.stop() } }
 }

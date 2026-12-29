@@ -45,6 +45,7 @@ final class VoiceMessageTests: MediaRecorderTestCase {
             XCTAssertLessThan(file.count, 8000, "30 kbit/s, not raw sound")
             let played = samples(in: path)
             XCTAssertEqual(Double(played.count) / 48000, 1, accuracy: 0.001)
+            guard played.count >= 43200 else { return XCTFail("Incomplete recording") }
             XCTAssertGreaterThan(strength(played[4800 ..< 43200], 440), 7000)
             XCTAssertLessThan(strength(played[4800 ..< 43200], 1000), 100)
         }

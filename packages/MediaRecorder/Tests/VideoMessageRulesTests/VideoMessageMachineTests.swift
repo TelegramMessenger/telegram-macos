@@ -148,6 +148,9 @@ final class VideoMessageMachineTests: XCTestCase {
         XCTAssertEqual(parts.handle(.restore(machine.segments)), [.join(1, ["a", "b"], range: nil, path: "a.joined0.mp4")])
         XCTAssertEqual(parts.handle(.start), [])
         XCTAssertEqual(parts.phase, .pausing)
+        var failed = parts
+        XCTAssertEqual(failed.handle(.joined(1, nil)).first, .publish(.failed))
+        XCTAssertNil(failed.result)
         XCTAssertEqual(parts.handle(.joined(1, .init(path: "j", seconds: 5))), [.publish(.paused)])
     }
 
