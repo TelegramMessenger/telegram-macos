@@ -50,7 +50,6 @@ state searchAnimated = true
 state searchFade = true
 state hasResponder = false
 state searchEscapeHandled = false
-state folders = nil
 state backingScale = 0
 state settingsOffset = 0
 state bottomInset = 0
@@ -845,7 +844,7 @@ component AdditionalPreferences() {
 }
 
 component SettingsHeader() {
-    let sidebar = folders.sidebar && folders.count > 0 && !(folders.count == 1 && folders.firstIsAllChats)
+    let sidebar = data.folders.sidebar && data.folders.count > 0 && !(data.folders.count == 1 && data.folders.firstIsAllChats)
     SettingsRootHeader(title: l10n("AccountViewController.Title"), hasCover: data.header != nil, modal: data.modal, sidebar: sidebar, smooth: backingScale == 1, searching: searching || query != "", scrolled: settingsOffset > 0) {
         BorderedSearchInput(text: $query)
             .frame(height: 30).fillWidth().id("search")
