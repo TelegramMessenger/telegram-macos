@@ -72,7 +72,7 @@ public enum DeliveredNotifications {
         subscriptions.add(account.stateManager.deletedMessages.start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
         subscriptions.add(postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]).start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
         let reactions = DisposableDict<EngineMessage.Id>(), follow = { (messageId: EngineMessage.Id) -> Void in
-            let seen = postbox.messageView(messageId) |> filter { $0.message?.reactionsAttribute?.hasUnseen != true } |> take(1)
+            let seen = TelegramEngine(account: account).data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> filter { $0?._asMessage().reactionsAttribute?.hasUnseen != true } |> take(1)
             reactions.set(seen.start(next: { _ in clearRead(accountId: id, postbox: postbox) }), forKey: messageId)
         }
         subscriptions.add(reactions)
@@ -81,11 +81,10 @@ public enum DeliveredNotifications {
         subscriptions.add(topics)
         subscriptions.add(posted.signal().start(next: { userInfo in
             guard case let .message(accountId, messageId, _, _)? = NotificationOpening(userInfo), accountId == id else { return }
-            _ = (postbox.transaction { $0.getMessage(messageId)?.threadId } |> deliverOnMainQueue).start(next: { [weak topics] threadId in
+            _ = (TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> map { $0?.threadId } |> deliverOnMainQueue).start(next: { [weak topics] threadId in
                 guard let topics, let threadId else { return }
-                let key = PostboxViewKey.messageHistoryThreadInfo(peerId: messageId.peerId, threadId: threadId)
-                let read = postbox.combinedView(keys: [key])
-                    |> map { ($0.views[key] as? MessageHistoryThreadInfoView)?.info?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId }
+                let read = TelegramEngine(account: account).data.subscribe(TelegramEngine.EngineData.Item.Peer.ThreadData(id: messageId.peerId, threadId: threadId))
+                    |> map { $0?.maxIncomingReadId }
                     |> distinctUntilChanged
                 topics.set(read.start(next: { _ in clearRead(accountId: id, postbox: postbox) }), forKey: "\(messageId.peerId.toInt64()) \(threadId)")
             })

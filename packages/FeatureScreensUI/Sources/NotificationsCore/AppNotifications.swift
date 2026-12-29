@@ -113,8 +113,8 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         let target = source ?? messageId, peerId = target.peerId
         let send: (String) -> Void = { [host] text in
             guard !host.isLocked() else { return }
-            _ = (account.postbox.transaction { transaction in
-                notificationReplyDestination(for: target, peer: transaction.getPeer(peerId).map(EnginePeer.init), threadId: transaction.getMessage(target)?.threadId)
+            _ = (TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Messages.Message(id: target)) |> map { peer, message in
+                notificationReplyDestination(for: target, peer: peer, threadId: message?.threadId)
             } |> mapToSignal { destination in
                 enqueueMessages(account: account, peerId: peerId, messages: [.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: destination.threadId, replyToMessageId: destination.replyTo, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
             }).start()

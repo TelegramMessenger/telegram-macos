@@ -109,7 +109,7 @@ public final class NotificationListener {
             }
             |> mapToSignal { sources, images, inAppSettings, screenIsLocked -> Signal<(([NotificationSource], [EngineMessage.Id: LoomPixelImage], InAppNotificationSettings, EnginePeer, [String: NotificationPresentation], [(PeerMessageSound, String?)]), Bool), NoError> in
                 if sources.isEmpty { return .complete() }
-                return account.postbox.loadedPeerWithId(account.peerId) |> inTime(or: .complete()) |> mapToSignal { accountPeer in
+                return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> mapToSignal { $0.map(Signal<EnginePeer, NoError>.single) ?? .never() } |> inTime(or: .complete()) |> mapToSignal { accountPeer in
                     return account.postbox.transaction { transaction -> [String: NotificationPresentation] in
                         let globalSettings = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
                         var result: [String: NotificationPresentation] = [:]
@@ -139,7 +139,7 @@ public final class NotificationListener {
                         return notificationResources(paths, lockedValue: [], initiallyLocked: screenIsLocked, screenLocked: screenLocked) |> mapToSignal { paths, locked in
                             combineLatest(settings, account.postbox.transaction { transaction in
                                 Set(sources.flatMap { source in source.messages.filter { !isReadOrDeleted($0.id, isUnseenReaction: source.isUnseenReaction, transaction: transaction) }.map(source.key) })
-                            }) |> map { settings, unread in ((sources, images, settings, EnginePeer(accountPeer), presentations.filter { unread.contains($0.key) }, paths), locked) }
+                            }) |> map { settings, unread in ((sources, images, settings, accountPeer, presentations.filter { unread.contains($0.key) }, paths), locked) }
                         }
                     }
                 }
@@ -202,15 +202,15 @@ public final class NotificationListener {
             return Set(peers.prefix(5).map { $0.id })
         }
         let signal = newStoryPeers |> mapToQueue { peers -> Signal<(([StoryNotification], InAppNotificationSettings, EnginePeer, [EnginePeer.Id: LoomPixelImage], [(PeerMessageSound, String?)]), Bool), NoError> in
-            return combineLatest(appNotificationSettings(accountManager: accountManager) |> take(1), topPeerIds, screenLocked |> take(1), account.postbox.loadedPeerWithId(account.peerId) |> take(1)) |> mapToSignal { inAppSettings, topPeerIds, isLocked, accountPeer in
+            return combineLatest(appNotificationSettings(accountManager: accountManager) |> take(1), topPeerIds, screenLocked |> take(1), engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> mapToSignal { $0.map(Signal<EnginePeer, NoError>.single) ?? .never() } |> take(1)) |> mapToSignal { inAppSettings, topPeerIds, isLocked, accountPeer in
                 guard shouldPrepareNotifications(primary: primary, notifyAllAccounts: inAppSettings.notifyAllAccounts,
                                                  enabled: inAppSettings.enabled, muteUntil: inAppSettings.muteUntil) else { return .complete() }
-                return account.postbox.transaction { transaction -> [StoryNotification] in
-                    let globalSettings = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
+                return engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.globalNotifications), EngineDataMap(peers.map { TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: $0.id) })) |> map { entry, peerSettings -> [StoryNotification] in
+                    let globalSettings = entry?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
                     let globalStorySettings = globalSettings.privateChats.storySettings
                     var result: [StoryNotification] = []
                     for peer in peers {
-                        let storySettings = (transaction.getPeerNotificationSettings(id: peer.id) as? TelegramPeerNotificationSettings)?.storySettings ?? PeerStoryNotificationSettings.default
+                        let storySettings = peerSettings[peer.id]?._asNotificationSettings().storySettings ?? PeerStoryNotificationSettings.default
                         if let presentation = storyNotificationPresentation(peerSettings: storySettings, globalSettings: globalStorySettings, isTopPeer: topPeerIds.contains(peer.id)) {
                             result.append(StoryNotification(peer: peer, hideSender: presentation.hideSender, sound: presentation.sound))
                         }
@@ -225,7 +225,7 @@ public final class NotificationListener {
                     let paths = notificationSoundPaths(notifications.lazy.map(\.sound), screenLocked: isLocked,
                                                        deviceTone: inAppSettings.tone) { sound in getNotificationToneFile(account: account, sound: sound) }
                     return storyNotificationResources(photos: photos, paths: paths, initiallyLocked: isLocked, screenLocked: screenLocked)
-                    |> map { photos, paths, locked in ((notifications, inAppSettings, EnginePeer(accountPeer), notificationPhotosByKey(photos), paths), locked) }
+                    |> map { photos, paths, locked in ((notifications, inAppSettings, accountPeer, notificationPhotosByKey(photos), paths), locked) }
                 }
             }
         }
