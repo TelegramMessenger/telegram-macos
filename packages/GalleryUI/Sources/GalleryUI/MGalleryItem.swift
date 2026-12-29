@@ -125,11 +125,8 @@ public enum GalleryEntry: Comparable {
         (peer?.id ?? message?.id.peerId).map(MediaResourceUserLocation.peer) ?? .other
     }
 
-    public func peerPhotoResource() -> MediaResourceReference {
-        guard case let .photo(_, _, image, _, peer, message, _, _, _) = self,
-              let resource = image.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource else {
-            preconditionFailure()
-        }
+    func peerPhotoResource(_ resource: TelegramMediaResource) -> MediaResourceReference {
+        guard case let .photo(_, _, image, _, peer, message, _, _, _) = self else { preconditionFailure() }
         if let message { return .media(media: .message(message: MessageReference(message), media: image), resource: resource) }
         if let reference = PeerReference(peer) { return .avatar(peer: reference, resource: resource) }
         return .standalone(resource: resource)
