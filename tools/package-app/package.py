@@ -1272,6 +1272,11 @@ class App:
     def check_source_data(self):
         for pattern in self.source_data:
             data_files(self.tree, pattern)
+        if SYSTEM == "Linux" and self.desktop:
+            for kind in ("entry", "icon"):
+                path = self.tree / self.desktop[kind]
+                if not path.is_file():
+                    sys.exit(f"desktop {kind} is not a file: {path}")
 
     def collect(self, output, products, window):
         symbols = output.with_name(f"{output.name}-symbols")
