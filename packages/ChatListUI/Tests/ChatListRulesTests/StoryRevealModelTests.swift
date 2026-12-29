@@ -121,7 +121,7 @@ final class StoryRevealModelTests: XCTestCase {
         XCTAssertEqual(snapping.handle(self.event(.none, dy: -4, momentum: .changed), tableOffset: 0), .consumed)
     }
 
-    func testGlideDecelerationInterruptionAndConstants() {
+    func testGlideDecelerationAndInterruption() {
         let model = StoryRevealModel(revealed: true)
         let decisions = self.drag(model, [-6, -8, -10])
         XCTAssertEqual(decisions.last, .consumed); XCTAssertNil(model.spring)
@@ -130,7 +130,7 @@ final class StoryRevealModelTests: XCTestCase {
         XCTAssertEqual(model.handle(self.event(.none, dy: -12, momentum: .began), tableOffset: 0), .consumed)
         let values = self.glide(model)
         XCTAssertEqual(values.last?.fraction, 0)
-        XCTAssertEqual(values.last?.offset ?? 0, glide.distance(at: glide.start + glide.duration) - glide.fromFraction * StoryRevealModel.span, accuracy: 0.01)
+        XCTAssertEqual(values.last?.offset ?? 0, CGFloat(-0.001 / log(0.998) * (glide.speed - 15)) - glide.fromFraction * StoryRevealModel.span, accuracy: 0.01)
         XCTAssertNil(model.glide); XCTAssertEqual(model.presentation, .concealed)
 
         var travel: [CGFloat] = [24] + values.map { (1 - $0.fraction) * StoryRevealModel.span + $0.offset }
@@ -170,12 +170,6 @@ final class StoryRevealModelTests: XCTestCase {
         self.drag(stateStop, [-6, -8, -10])
         stateStop.setRevealed(true, animated: true, time: self.time)
         XCTAssertNil(stateStop.glide); XCTAssertEqual(stateStop.spring?.target, 1); XCTAssertNil(stateStop.takeTableDelta())
-
-        XCTAssertEqual(StoryRevealGlide.timeConstant, 0.4995, accuracy: 0.001)
-        let g = StoryRevealGlide(start: 0, fromFraction: 1, fromOffset: 0, speed: 1000)
-        XCTAssertEqual(g.distance(at: g.duration), 1000 * StoryRevealGlide.timeConstant * (1 - 15.0 / 1000.0), accuracy: 0.01)
-        XCTAssertEqual(g.tableOffset(at: g.duration), g.distance(at: g.duration) - StoryRevealModel.span, accuracy: 0.01)
-        XCTAssertTrue(g.isFinished(at: g.duration))
     }
 
     func testWheelAxisLockAndPrecisePhaselessEvents() {
@@ -293,22 +287,7 @@ final class StoryRevealModelTests: XCTestCase {
         pres.setRevealed(false, animated: true, time: self.time); XCTAssertNil(pres.spring)
     }
 
-    func testSpringsAreCriticallyDampedBoundedAndQuick() {
-        for (from, target, velocity) in [(CGFloat(0.3), CGFloat(1), 0.0), (1, 0, 0), (0.6, 1, 8.0), (0.4, 0, -10.0), (0.45, 1, -3.0)] {
-            let spring = StoryRevealSpring(omega: target > from ? 19.0 : 22.0, target: target, from: from, velocity: velocity, start: self.time)
-            var previous = from, settledAt: Double? = nil, t = self.time
-            while t < self.time + 1.5 {
-                t += 1.0 / 240.0
-                let value = spring.value(at: t)
-                XCTAssertLessThan((target >= from ? value - target : target - value) * StoryRevealModel.span, 0.5)
-                if velocity * Double(target - from) >= 0, abs(value - target) > 0.01 {
-                    XCTAssertTrue(target >= from ? value >= previous - 1e-9 : value <= previous + 1e-9)
-                }
-                previous = value
-                if settledAt == nil, spring.isSettled(at: t) { settledAt = t - self.time }
-            }
-            XCTAssertLessThan(settledAt ?? 9, 0.55)
-        }
+    func testASnapStaysInBoundsAndStops() {
         let m = StoryRevealModel()
         self.drag(m, [4, 12, 16], dt: 1.0 / 120.0)
         XCTAssertTrue(self.settle(m, seconds: 1.0).allSatisfy { $0 >= 0 && $0 <= 1 })

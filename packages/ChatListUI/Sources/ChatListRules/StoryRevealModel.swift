@@ -40,67 +40,13 @@ package struct StoryRevealInput: Equatable {
 }
 
 package struct StoryRevealSpring: Equatable {
-    var omega: Double
     public var target: CGFloat
-    public var from: CGFloat
-    public var velocity: Double
-    public var start: Double
-
-    static let tolerance: CGFloat = 0.002
-
-    public func value(at time: Double) -> CGFloat {
-        let t = max(0, time - self.start)
-        let x0 = Double(self.from - self.target)
-        let b = self.velocity + self.omega * x0
-        return self.target + CGFloat((x0 + b * t) * exp(-self.omega * t))
-    }
-
-    public func velocity(at time: Double) -> Double {
-        let t = max(0, time - self.start)
-        let x0 = Double(self.from - self.target)
-        let b = self.velocity + self.omega * x0
-        return (b - self.omega * (x0 + b * t)) * exp(-self.omega * t)
-    }
-
-    func isSettled(at time: Double) -> Bool {
-        abs(self.value(at: time) - self.target) <= StoryRevealSpring.tolerance && abs(self.velocity(at: time)) < 0.05
-    }
+    var start: Double
 }
 
 package struct StoryRevealGlide: Equatable {
-    public var start: Double
     var fromFraction: CGFloat
-    var fromOffset: CGFloat
-    public var speed: Double
-
-    static let timeConstant: Double = -0.001 / log(0.998)
-    static let stopSpeed: Double = 15
-
-    init(start: Double, fromFraction: CGFloat, fromOffset: CGFloat, speed: Double) {
-        self.start = start
-        self.fromFraction = fromFraction
-        self.fromOffset = fromOffset
-        self.speed = speed
-    }
-
-    public var duration: Double {
-        StoryRevealGlide.timeConstant * log(max(1, self.speed / StoryRevealGlide.stopSpeed))
-    }
-
-    public func distance(at time: Double) -> CGFloat {
-        let t = min(max(0, time - self.start), self.duration)
-        return CGFloat(self.speed * StoryRevealGlide.timeConstant * (1 - exp(-t / StoryRevealGlide.timeConstant)))
-    }
-
-    public func fraction(at time: Double) -> CGFloat {
-        max(0, self.fromFraction - self.distance(at: time) / StoryRevealModel.span)
-    }
-
-    func tableOffset(at time: Double) -> CGFloat {
-        self.fromOffset + max(0, self.distance(at: time) - self.fromFraction * StoryRevealModel.span)
-    }
-
-    func isFinished(at time: Double) -> Bool { time - self.start >= self.duration }
+    var speed: Double
 }
 
 package final class StoryRevealModel {
@@ -149,12 +95,12 @@ package final class StoryRevealModel {
     private func step(_ op: Double, _ a0: Double = 0, _ a1: Double = 0, _ a2: Double = 0, _ a3: Double = 0, _ a4: Double = 0, _ a5: Double = 0, _ a6: Double = 0) -> (Bool, Double) {
         guard handle != 0 else { return (false, 0) }
         var input = (op, a0, a1, a2, a3, a4, a5, a6)
-        var out = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        guard telegram_story_reveal_step(handle, &input, 64, &out, 96) == TELEGRAM_RUST_DONE else { return (false, 0) }
+        var out = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        guard telegram_story_reveal_step(handle, &input, 64, &out, 56) == TELEGRAM_RUST_DONE else { return (false, 0) }
         let flags = UInt32(out.1)
         fraction = CGFloat(out.0)
-        spring = (flags & 1) != 0 ? StoryRevealSpring(omega: out.3, target: CGFloat(out.4), from: CGFloat(out.5), velocity: out.6, start: out.7) : nil
-        glide = (flags & 2) != 0 ? StoryRevealGlide(start: out.8, fromFraction: CGFloat(out.9), fromOffset: CGFloat(out.10), speed: out.11) : nil
+        spring = (flags & 1) != 0 ? StoryRevealSpring(target: CGFloat(out.3), start: out.4) : nil
+        glide = (flags & 2) != 0 ? StoryRevealGlide(fromFraction: CGFloat(out.5), speed: out.6) : nil
         isAnimating = (flags & 4) != 0
         isTracking = (flags & 8) != 0
         isSettledRevealed = (flags & 16) != 0

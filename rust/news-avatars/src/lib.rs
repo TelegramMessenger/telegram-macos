@@ -43,17 +43,8 @@ pub struct Placement {
     pub pinned: Vec<Pinned>,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct PlacedRow {
-    pub top: f64,
-    pub height: f64,
-    pub gallery_top: f64,
-    pub gallery_height: f64,
-    pub gallery_offset: f64,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Placed {
+enum Placed {
     Own(f64),
     End(f64),
     Pinned { owner: usize, x: f64, y: f64 },
@@ -79,40 +70,6 @@ pub struct FeedRuns {
     avatars: Vec<Option<Avatar>>,
     placed: Range<usize>,
     dirty_offsets: Vec<usize>,
-}
-
-pub fn place_run(rows: &[PlacedRow], viewport_top: f64, inset: f64) -> Option<Placed> {
-    let first = rows.first()?;
-    let last = rows.last()?;
-    let pin = viewport_top + INSET;
-    let attached = first.top + INSET;
-    let ended = last.top + last.height - SIZE - INSET;
-    let target = if pin - attached < 1.0 { attached } else { pin };
-    let y = if ended < target { ended } else { target };
-    let owner = rows
-        .iter()
-        .position(|row| row.top <= y && row.top + row.height > y)
-        .unwrap_or(0);
-    let row = &rows[owner];
-    let x = if row.gallery_height > 0.0
-        && row.gallery_top < y + SIZE
-        && row.gallery_top + row.gallery_height > y
-    {
-        -row.gallery_offset.max(0.0).min(60.0)
-    } else {
-        0.0
-    };
-    Some(if y == ended {
-        Placed::End(x)
-    } else if y == attached {
-        Placed::Own(x)
-    } else {
-        Placed::Pinned {
-            owner,
-            x,
-            y: inset + INSET,
-        }
-    })
 }
 
 fn place_group(
