@@ -1403,6 +1403,53 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertEqual(manifest.read_text(), "Telegram\n")
                 self.assertEqual(neighbor.read_text(), "keep this file")
 
+    @unittest.skipUnless(sys.platform == "linux", "needs a Linux helper script")
+    def test_uninstall_rejects_a_symlinked_helper_before_leaving_the_package(self):
+        entry = self.installed()
+        outside = self.root / "outside"
+        outside.mkdir()
+        for name in ("add-to-menu", "uninstall", "telegram.desktop", "telegram.png"):
+            shutil.copy2(self.output / name, outside / name)
+        (outside / "sentinel").write_text("keep this file")
+        (outside / package.FILES).write_text("sentinel\nadd-to-menu\nuninstall\npackage-files\n")
+        helper = self.output / "uninstall"
+        helper.unlink()
+        helper.symlink_to(outside / "uninstall")
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a regular file", result.stderr)
+        self.assertTrue((outside / "sentinel").exists())
+        self.assertTrue(entry.exists() and self.output.exists())
+
+        helper.unlink()
+        helper.write_bytes((outside / "uninstall").read_bytes())
+        helper.chmod(0o755)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists() or entry.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "needs a Linux launcher script")
+    def test_add_to_menu_rejects_a_symlinked_helper_before_writing(self):
+        self.assertEqual(self.menu("Release").returncode, 0)
+        self.output = self.root / "Release"
+        entry = self.root / "data/applications/telegram.desktop"
+        original = entry.read_bytes()
+        outside = self.root / "outside"
+        outside.mkdir()
+        for name in ("add-to-menu", "telegram.desktop"):
+            shutil.copy2(self.root / "Release" / name, outside / name)
+        helper = self.root / "Release/add-to-menu"
+        helper.unlink()
+        helper.symlink_to(outside / "add-to-menu")
+
+        result = self.script("add-to-menu", "--moved")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a regular file", result.stderr)
+        self.assertEqual(entry.read_bytes(), original)
+
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_unrepresentable_menu_path_allows_only_a_noop_remove(self):
         self.assertEqual(self.menu("Release").returncode, 0)
