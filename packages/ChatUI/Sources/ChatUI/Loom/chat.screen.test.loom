@@ -1378,6 +1378,14 @@ test "the pinned button layout measures its title and leaves the rest to the pre
     expectEvent("headerResult", args: [["title": nil, "buttonWidth": 0, "buttonHeight": 0, "previewWidth": 310]])
 }
 
+test "a long button of a pinned message leaves room for the message" {
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 356]).buttonWidth == 196)
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 356]).previewWidth == 120)
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 436]).previewWidth == 120)
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 676]).buttonWidth == pinnedButtonLayout(["telegramCall": false, "markupTitle": "Subscribe to the daily digest and get the first week free", "width": 2000]).buttonWidth)
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "Open", "width": 356]).buttonWidth == pinnedButtonLayout(["telegramCall": false, "markupTitle": "Open", "width": 2000]).buttonWidth)
+}
+
 test "The glass bar tints with the chat background at 40% and follows a chat theme's appearance; spring motion uses the ghost-frame bezier" {
     set(doc: ["on": true, "height": 62, "background": [0.2, 0.4, 0.6, 1], "chatTheme": false, "dark": true])
     expect(barTint() == [0.2, 0.4, 0.6, 0.4] && barAppearance() == "")
