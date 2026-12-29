@@ -29,3 +29,13 @@ test "self-destructing media names its sender" {
     handle("lifetime", args: [[:]])
     expect(state("line") == nil)
 }
+
+test "bold marks of a translation are not shown in a story mention and the name stays whole" {
+    scenario("korean")
+    handle("storyMention", args: [["name": "A ** B", "incoming": true]])
+    expect(state("line") == "A ** B이(가) 나를 스토리에서 언급했습니다.")
+}
+
+test "a wallpaper on its way says in percent how much of it is sent" {
+    expect(l10n("ChatService.UploadingWallpaper", "45") == "Setting new wallpaper...\n**45%**")
+}

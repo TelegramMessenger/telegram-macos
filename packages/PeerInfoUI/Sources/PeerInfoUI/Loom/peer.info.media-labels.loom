@@ -1,3 +1,5 @@
+import markdown from "telegram:markdown"
+
 export func counterText(id, count, bot) = (
     id == -1 ? l10n("SharedMedia.MediaCount_other", count) :
     id == 1 ? l10n("SharedMedia.FileCount_other", count) :
@@ -18,8 +20,8 @@ export func counterText(id, count, bot) = (
 
 export func profileMediaLabel(id, total, bot) = (
     id == 0 ? l10nPlural("PeerInfo.MediaList.Saved", total) :
-    id == 10 ? l10n("Stars.Transfer.Photos_other", total) :
-    id == 11 ? l10n("Stars.Transfer.Videos_other", total) :
+    id == 10 ? markdown.plain(l10n("Stars.Transfer.Photos_other", total)) :
+    id == 11 ? markdown.plain(l10n("Stars.Transfer.Videos_other", total)) :
     id == 3 ? l10nPlural("PeerInfo.MediaList.Audio", total) :
     id == 2 ? l10nPlural("PeerInfo.MediaList.Links", total) :
     counterText(id, total, bot)

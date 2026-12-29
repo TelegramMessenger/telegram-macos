@@ -1,5 +1,10 @@
 {
   "scenarios": {
+    "vietnamese": {
+      "strings": {
+        "SharedFolder.Tooltip.Added.Title": "Đã thêm thư mục **%@**"
+      }
+    },
     "invite": {
       "state": {
         "folder": {

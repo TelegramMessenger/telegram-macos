@@ -469,6 +469,12 @@ test "toast text wraps inside a narrow chat" {
     expect(toastPanel(["id": 1, "text": "Copied"], ["w": 700, "top": 62, "overflow": 0]).h == 36)
 }
 
+test "bold marks of a translation are neither shown nor measured in the stars notice" {
+    scenario("stars-german")
+    expect(element("star.info").text == "Du hast mit 2 Sternen reagiert.")
+    expect(starPanel(star, area).info.tw == overlayText("Du hast mit 2 Sternen reagiert.", 13, "regular", "#FFFFFFB3", 1, 100000).tw)
+}
+
 test "stars add up for one message, start again for another and undo once" {
     handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("star", args: ["a", 2, "#3E88F7FF"])

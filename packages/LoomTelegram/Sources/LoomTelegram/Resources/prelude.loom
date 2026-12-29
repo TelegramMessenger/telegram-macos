@@ -457,7 +457,7 @@ component InfoOptionItem(o, font = "medium") {
     }
 }
 component InfoOptionText(text, links = false, selectable = false, id = nil) {
-    if links { Text(text).font(.body).color(.secondary).markdown("medium").selectable(selectable).onLink { emit("link", url) }.id(id) } else { Text(text).font(.body).color(.secondary).selectable(selectable).id(id) }
+    if links { Text(text).font(.body).color(.secondary).markdown("medium").selectable(selectable).onLink { emit("link", url) }.id(id) } else { Text(text).font(.body).color(.secondary).markdown("medium").selectable(selectable).id(id) }
 }
 component InfoBox(title, text, inset = infoInset, id = nil) {
     VStack(spacing: 10, alignment: .center) {

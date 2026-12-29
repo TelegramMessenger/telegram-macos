@@ -6,3 +6,8 @@ test "the example follows its own role while the circle follows the member" {
     set(badge: "owner")
     expect(circleColor() == "premiumViolet" && exampleColor() == "premiumViolet")
 }
+
+test "bold names of a translated description come without their marks" {
+    scenario("croatian")
+    expect(element("description").text == l10n("UserTag.Info.ThisGreenTag") + " mod je oznaka administratora Ann u grupi Loom Club.")
+}

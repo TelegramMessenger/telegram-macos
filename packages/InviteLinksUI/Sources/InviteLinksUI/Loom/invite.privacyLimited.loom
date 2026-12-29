@@ -129,7 +129,7 @@ FillScreen(bottom: 10) {
         }
         VStack(spacing: 10) {
             InvitationLinkBadge()
-            Label(text: inviteText(peers), role: .primary, tone: .muted).textAlign(.center).fillWidth()
+            Label(text: inviteText(peers), role: .primary, tone: .muted).markdown().textAlign(.center).fillWidth()
         }.pixelCenter("round").padding(h: 40).fillWidth()
         SectionGap()
         if count(peers) > 0 {

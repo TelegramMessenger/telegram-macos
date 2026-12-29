@@ -207,7 +207,7 @@ component ViewerEmpty() {
         Spacer()
         VStack(spacing: 0) {
             Media("lottie:duck_empty").frame(width: 120, height: 120)
-            Label(emptyText(), role: .secondary).textAlign(.center).margin(top: 10)
+            Label(emptyText(), role: .secondary).textAlign(.center).markdown().margin(top: 10)
             if offersPremium() {
                 Label(premiumText(), role: .text, tone: .secondary).textAlign(.center).markdown().margin(top: 10)
                     .onLink { emit("premium") }

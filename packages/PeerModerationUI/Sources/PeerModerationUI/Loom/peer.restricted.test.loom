@@ -412,3 +412,12 @@ test "without an answer nothing is sent and the draft stays" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expect(hasDraft())
 }
+
+test "a restriction without an end is called the same in the row and in its menu" {
+    scenario("russian")
+    expect(contains(element("timeout").text, "Навсегда"))
+    tap("timeout")
+    expectCall("ui.menu", count: 1)
+    handle("durationPicked", args: [2147483647])
+    expect(contains(element("timeout").text, "Навсегда"))
+}

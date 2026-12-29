@@ -1,11 +1,13 @@
 meta background = "clear"
 meta acceptsFocus = false
 
+import markdown from "telegram:markdown"
+
 state line = nil
 
 func storyMention(a) = a.expired && !a.loading
     ? (a.incoming ? l10n("Chat.Service.StoryExpiredMentionTextIncoming") : l10n("Chat.Service.StoryExpiredMentionTextOutgoing", a.name))
-    : (a.incoming ? l10n("Chat.Service.StoryMentioned", a.name) : l10n("Chat.Service.StoryMentioned.You", a.name))
+    : (a.incoming ? replace(markdown.plain(l10n("Chat.Service.StoryMentioned", "{{name}}")), "{{name}}", a.name) : l10n("Chat.Service.StoryMentioned.You", a.name))
 
 func expiredMedia(kind) = [
     "image": l10n("ServiceMessage.ExpiredPhoto"),
