@@ -224,7 +224,7 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable) {
     let displayed = displayRows(arranged, newKind)
     let appendingSearchResults = newKind == "searchMessages" && kind == newKind && !resetToTop
         && count(displayed) > count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
-    let sameRows = outdated && kind == newKind && count(displayed) == count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
+    let sameRows = outdated && newKind != "emoji" && kind == newKind && count(displayed) == count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
     let key = returned
     outdated = false
     forgetKey()
