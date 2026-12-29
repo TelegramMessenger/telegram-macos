@@ -1,5 +1,5 @@
 import Foundation
-import PlatformServices
+@testable import PlatformServices
 import PlatformTestSupport
 import XCTest
 
@@ -43,6 +43,11 @@ private final class WatchedAudio: PlatformAudio {
 final class PortableSoundClockTests: XCTestCase {
     private let format = PlatformPCMFormat(sampleRate: 48000, channels: 1)
 
+    private func makeClock<A: PlatformAudio>(_ label: String, _ make: (@escaping () -> Double) -> A) -> (Locked<Double>, A, DispatchQueue, PortableSoundClock) {
+        let time = Locked(0.0), queue = DispatchQueue(label: label), audio = make { time.value }
+        return (time, audio, queue, PortableSoundClock(audio: audio, queue: queue, interval: nil, now: { time.value }))
+    }
+
     func testTheClockRunsAtItsRateAndNeverBackwardsByItself() {
         let time = Locked(0.0)
         let clock = PortableMediaClock(now: { time.value })
@@ -63,10 +68,7 @@ final class PortableSoundClockTests: XCTestCase {
     }
 
     func testSoundMovesTheClockByWhatWasPlayed() throws {
-        let time = Locked(0.0)
-        let audio = HeadlessAudio(now: { time.value })
-        let queue = DispatchQueue(label: "sound.clock.test")
-        let clock = PortableSoundClock(audio: audio, queue: queue, interval: nil, now: { time.value })
+        let (time, audio, queue, clock) = makeClock("sound.clock.test", HeadlessAudio.init(now:))
         let sound = try XCTUnwrap(clock.addSound(format, muted: false, volume: 0.5))
         sound.append(Data(repeating: 1, count: 48000 * 2), at: 3)
         clock.setRate(1, atSeconds: 3)
@@ -90,16 +92,17 @@ final class PortableSoundClockTests: XCTestCase {
         clock.removeSound(sound)
         queue.sync {}
         XCTAssertTrue(output.isClosed)
+        clock.setRate(1, atSeconds: 4)
+        XCTAssertFalse(sound.hold())
+        time.value += 1
+        XCTAssertEqual(clock.seconds, 5, accuracy: 0.001)
         clock.shutdown()
         XCTAssertNil(clock.addSound(format, muted: false, volume: 1))
     }
 
     func testAnOutputThatDiesAtOnceIsOpenedOnceASecondAndOneThatPlayedIsReopenedAtOnce() throws {
         for starts in [false, true] {
-            let time = Locked(0.0)
-            let audio = WatchedAudio(HeadlessAudio(now: { time.value }))
-            let queue = DispatchQueue(label: "sound.clock.dying")
-            let clock = PortableSoundClock(audio: audio, queue: queue, interval: nil, now: { time.value })
+            let (time, audio, queue, clock) = makeClock("sound.clock.dying") { WatchedAudio(HeadlessAudio(now: $0)) }
             func run(for seconds: Double) {
                 for _ in 0 ..< Int(seconds * 50) {
                     time.value += 0.02
@@ -131,10 +134,7 @@ final class PortableSoundClockTests: XCTestCase {
     }
 
     func testWithoutSoundToPlayTheClockWaitsAndThenGoesOn() throws {
-        let time = Locked(0.0)
-        let audio = HeadlessAudio(now: { time.value })
-        let queue = DispatchQueue(label: "sound.clock.wait")
-        let clock = PortableSoundClock(audio: audio, queue: queue, interval: nil, now: { time.value })
+        let (time, audio, queue, clock) = makeClock("sound.clock.wait", HeadlessAudio.init(now:))
         var moves = 0
         let observation = clock.clock.observe { moves += 1 }
         defer { observation?.cancel() }
