@@ -45,30 +45,28 @@ public final class ColdStartLaunchFlow {
         return launchOnce(unlocked) == .ok
     }
 
-    private func withMetadata(_ body: () -> AppEncryptionStatus) -> AppEncryptionStatus {
+    public func initialStatus() -> AppEncryptionStatus {
         guard !launched else { return .ok }
         let metadata = openAccountsMetadata()
-        return metadata == .ok ? body() : metadata
-    }
-
-    public func initialStatus() -> AppEncryptionStatus {
-        withMetadata { encryption.status() }
+        return metadata == .ok ? encryption.status() : metadata
     }
 
     public func retry() -> AppEncryptionStatus {
         guard !launched else { return .ok }
         encryption.retryAccess()
-        return withMetadata {
-            encryption.applyPasscode(AppEncryptionParameters.defaultKey())
-            let status = encryption.status()
-            guard status == .ok else {
-                return status
-            }
-            if !encryption.hasPasscode(), let unlocked = encryption.decrypt() {
-                return launchOnce(unlocked)
-            }
-            return encryption.passcodeState() == .set ? .wrongPasscode : .deviceKeyUnavailable
+        let metadata = openAccountsMetadata()
+        guard metadata == .ok else {
+            return metadata
         }
+        encryption.applyPasscode(AppEncryptionParameters.defaultKey())
+        let status = encryption.status()
+        guard status == .ok else {
+            return status
+        }
+        if !encryption.hasPasscode(), let unlocked = encryption.decrypt() {
+            return launchOnce(unlocked)
+        }
+        return encryption.passcodeState() == .set ? .wrongPasscode : .deviceKeyUnavailable
     }
 
     public func passcodeState() -> AppPasscodeState {
@@ -80,14 +78,16 @@ public final class ColdStartLaunchFlow {
         guard passcode != AppEncryptionParameters.defaultKey() else {
             return .wrongPasscode
         }
-        return withMetadata {
-            encryption.applyPasscode(passcode)
-            if let unlocked = encryption.decrypt() {
-                passcodeAccepted(passcode)
-                return launchOnce(unlocked)
-            }
-            let status = encryption.status()
-            return status == .ok ? retry() : status
+        let metadata = openAccountsMetadata()
+        guard metadata == .ok else {
+            return metadata
         }
+        encryption.applyPasscode(passcode)
+        if let unlocked = encryption.decrypt() {
+            passcodeAccepted(passcode)
+            return launchOnce(unlocked)
+        }
+        let status = encryption.status()
+        return status == .ok ? retry() : status
     }
 }

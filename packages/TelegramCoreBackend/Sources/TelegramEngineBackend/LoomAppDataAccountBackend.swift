@@ -1103,12 +1103,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let reaction = Self.reaction(Value.record(inputReaction)) else { return call.fail("invalid") }
             complete(call, engine.stickers.setSavedMessageTagTitle(reaction: reaction, title: inputTitle.asString))
         case .applyGiftCode(let inputSlug):
-            complete(call, engine.payments.applyPremiumGiftCode(slug: inputSlug), error: { error in
+            call.waiveTimeout()
+            _ = (engine.payments.applyPremiumGiftCode(slug: inputSlug) |> deliverOnMainQueue).startStandalone(error: { error in
                 switch error {
-                case .waitForExpiration: return "premiumActive"
-                case .generic: return "generic"
+                case .waitForExpiration: call.fail("premiumActive")
+                case .generic: call.fail("generic")
                 }
-            })
+            }, completed: { call.reply() })
         case .setDataSensitive: setDataSensitive(requestWrite, call)
         case .sendLoginEmailCode, .verifyLoginEmail, .nextResetCode, .cancelReset: loginWrite(requestWrite, call)
         case let .clearPaymentInfo(includeShipping, payment):
@@ -1143,7 +1144,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let currency: CurrencyAmount.Currency = inputCurrency == "TON" ? .ton : .stars
             if hooks.restrictGiftResaleToStars(), currency == .ton { return call.fail("failed") }
             let offer = CurrencyAmount(amount: StarsAmount(value: Int64(inputAmount), nanos: 0), currency: currency)
-            complete(call, engine.payments.sendStarGiftOffer(peerId: id, slug: inputSlug, amount: offer, duration: duration, allowPaidStars: inputFee.map(Int64.init)))
+            call.waiveTimeout()
+            _ = (engine.payments.sendStarGiftOffer(peerId: id, slug: inputSlug, amount: offer, duration: duration, allowPaidStars: inputFee.map(Int64.init))
+            |> deliverOnMainQueue).startStandalone(next: { _ in call.reply(.null) }, error: { _ in call.fail("failed") }, completed: { call.reply(.null) })
         case .setSponsoredEnabled(let enabled): complete(call, engine.accountData.updateAdMessagesEnabled(enabled: enabled))
         case .setUsername(let name): complete(call, engine.peers.updateAddressName(domain: .account, name: name ?? ""))
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")

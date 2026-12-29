@@ -566,7 +566,7 @@ private func replyAttribute(of message: Message) -> ReplyMessageAttribute? {
     message.attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first
 }
 
-extension NSLocking {
+private extension NSLocking {
     func synchronized<T>(_ body: () -> T) -> T {
         lock()
         defer { unlock() }
@@ -583,9 +583,17 @@ private final class TelegramReadVisibilityGate {
             return generation
         }
     }
-    func isCurrent(_ generation: UInt64) -> Bool { lock.synchronized { self.generation == generation } }
-    func perform(_ generation: UInt64, _ action: () -> Void) { lock.synchronized { if self.generation == generation { action() } } }
-    func cancel() { lock.synchronized { generation = nil } }
+    func isCurrent(_ generation: UInt64) -> Bool {
+        lock.synchronized { self.generation == generation }
+    }
+    func perform(_ generation: UInt64, _ action: () -> Void) {
+        lock.synchronized {
+            if self.generation == generation { action() }
+        }
+    }
+    func cancel() {
+        lock.synchronized { generation = nil }
+    }
 }
 
 private enum SearchCursorKey: Equatable { case messages(location: SearchMessagesLocation, query: String), hashtag(String) }
@@ -881,7 +889,8 @@ private func scheduleMessageRead<Prepared>(on queue: DispatchQueue, completion: 
     let pending = Atomic<(() -> Void)?>(value: {
         let prepared = prepare()
         guard reply.with({ $0 != nil }) else { return }
-        reply.swap(nil)?(compute(prepared))
+        let result = compute(prepared)
+        reply.swap(nil)?(result)
     })
     queue.async { pending.swap(nil)?() }
     return ActionDisposable {
@@ -1347,7 +1356,7 @@ extension LoomTelegramEngineReadBackend {
         let summarize = engine.messages.summarizeMessage(messageId: messageId, translateToLang: toLang)
         return AppValueSignal { subscriber in summarize.start(error: { _ in subscriber.putCompletion() }, completed: { subscriber.putCompletion() }) } |> then(
             engine.data.get(EngineItem.Messages.Message(id: messageId)) |> map { message in
-                let summary = messageSummaryFields(message)
+                let summary = messageSummaryFields(message?.attributes.first { $0 is SummarizationMessageAttribute } as? SummarizationMessageAttribute)
                 return TelegramPowerQueryRecords.messageSummarizeResult(messageId: project(messageId).text, toLang: toLang, summaryText: summary.text, fromLang: summary.fromLang,
                     cached: summary.text != nil, available: summary.text != nil)
             })

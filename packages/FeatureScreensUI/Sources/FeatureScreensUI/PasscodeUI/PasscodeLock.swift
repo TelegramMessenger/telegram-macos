@@ -41,13 +41,10 @@ public final class PasscodeLock: PasscodeLockSession {
 
     private func applyDeviceKeyStatus(_ status: AppEncryptionStatus, generation: UInt64, _ completion: @escaping (AppEncryptionStatus) -> Void) {
         guard passcodeCheckGeneration == generation else { return }
-        let retryCheck: () -> Void = { [weak self] in
+        if self.deviceKeyRecovery.handle(status, retry: { [weak self] in
             guard let self, self.passcodeCheckGeneration == generation else { return }
             self.checkDeviceKey(retrying: true, completion)
-        }
-        if self.deviceKeyRecovery.handle(status, retry: retryCheck, waiting: { [weak self] in
-            self?.lockModel.showRecovery(.waiting, retry: { [weak self] in self?.deviceKeyRecovery.retryNow() })
-        }) {
+        }, waiting: { [weak self] in self?.lockModel.showRecovery(.waiting, retry: { [weak self] in self?.deviceKeyRecovery.retryNow() }) }) {
             if !self.deviceKeyRecovery.isWaiting {
                 self.lockModel.hideRecovery()
                 self.lockModel.setVerifying(true)
@@ -56,10 +53,14 @@ public final class PasscodeLock: PasscodeLockSession {
         }
         switch status {
         case .deviceKeyUnavailable: break
-        case .deviceKeyMissing, .deviceKeyMismatch, .deviceKeyDamaged:
-            self.lockModel.showRecovery(ColdStartLockModel.Recovery(encryptionStatus: status))
+        case .deviceKeyMissing: self.lockModel.showRecovery(.deviceKeyMissing)
+        case .deviceKeyMismatch: self.lockModel.showRecovery(.deviceKeyMismatch)
+        case .deviceKeyDamaged: self.lockModel.showRecovery(.deviceKeyDamaged)
         case .damaged:
-            self.lockModel.showRecovery(.damaged, retry: retryCheck)
+            self.lockModel.showRecovery(.damaged, retry: { [weak self] in
+                guard let self, self.passcodeCheckGeneration == generation else { return }
+                self.checkDeviceKey(retrying: true, completion)
+            })
         default:
             self.lockModel.hideRecovery()
             self.lockModel.setVerifying(true)
@@ -167,7 +168,13 @@ public final class PasscodeLock: PasscodeLockSession {
                 guard let self else { return }
                 self.cancelChecks()
                 self.lockModel.setVerifying(false)
-                self.performErase(logout: self.logoutImpl, failedMessage: L.passcode.lockControllerEraseFailed)
+                self.lockModel.setVerifying(true)
+                _ = (self.logoutImpl() |> deliverOnMainQueue).start(next: { [weak self] loggedOut in
+                    if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self {
+                        self.lockModel.setVerifying(false)
+                        self.ask(L.passcode.lockControllerEraseFailed)
+                    }
+                })
             }
         }
         lockModel.touchIdImpl = { [weak self] in self?.callTouchId() }

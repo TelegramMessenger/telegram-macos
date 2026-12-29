@@ -513,14 +513,14 @@ func projectTranslationAvailability(config: AppConfiguration, peerView: PeerView
         manualEnabled: manualEnabled, autoEnabled: autoEnabled, summaryEnabled: summaryEnabled, peerAutoTranslate: peerAutoTranslate,
         peerTranslationHidden: peerTranslationHidden)
 }
-func messageSummaryFields(_ message: EngineMessage?) -> (fromLang: String?, text: String?) {
-    guard let summary = message?.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute else {
+func messageSummaryFields(_ summary: SummarizationMessageAttribute?) -> (fromLang: String?, text: String?) {
+    guard let summary else {
         return (nil, nil)
     }
     return (summary.fromLang, summary.summary?.text ?? summary.translated.values.first?.text)
 }
 func projectMessageSummary(_ message: EngineMessage) -> Value {
-    let summary = messageSummaryFields(message)
+    let summary = messageSummaryFields(message.attributes.last { $0 is SummarizationMessageAttribute } as? SummarizationMessageAttribute)
     let translation = message.attributes.last(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute
     return TelegramReadRecords.messageSummary(messageId: project(message.id), hasSummary: summary.text != nil, summaryText: summary.text, summaryFromLang: summary.fromLang,
         hasTranslation: translation != nil, translationText: translation?.text, translationToLang: translation?.toLang)
