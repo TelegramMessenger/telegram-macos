@@ -649,7 +649,7 @@ private func makeWebViewController(context: any AccountContextProtocol, result: 
             let thumbFile = (canBeAttach ? attach?.icons[.macOSAnimated] : nil) ?? MenuAnimation.menu_folder_bot.file
             let hasSettings = attach?.flags.contains(.hasSettings) ?? false
             if let entry = analyticsMiniAppEntry(data) { Analytics.shared.send(AnalyticsEvents.botMiniAppOpen(entry: entry)) }
-            guard let page = WebpageBrowserPage(context: context, url: url, title: bot.displayTitle, requestData: requestData, thumbFile: thumbFile, fromMenu: true, hasSettings: hasSettings, browser: makeLinkManager(unique), settings: settings, store: store) else {
+            guard let browser = makeLinkManager(unique), let page = WebpageBrowserPage(context: context, url: url, title: bot.displayTitle, requestData: requestData, thumbFile: thumbFile, fromMenu: true, hasSettings: hasSettings, browser: browser, settings: settings, store: store) else {
                 subscriber.putError(.generic)
                 return
             }
