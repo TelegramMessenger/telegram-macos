@@ -209,7 +209,7 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
         registry.setDefaultWaveName("Zeta Output (Card Z)", capture: false)
         XCTAssertEqual(devices.defaultAudioOutputID, "{0.0.0.00000000}.\(third)")
 
-        let truncated = WindowsRegistryCaptureSource.utf16Prefix("Long Named Speakers (Ultra High Definition Audio Device)", limit: 31)
+        let truncated = "Long Named Speakers (Ultra High"
         registry.setDefaultWaveName(truncated, capture: false)
         XCTAssertEqual(devices.defaultAudioOutputID, "{0.0.0.00000000}.\(second)")
 
@@ -404,19 +404,17 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
     }
 
     func testFormatAndNameHelpersRejectMalformedValues() {
-        let formatBlob = makeFormatBlob(sampleRate: 48_000)
-        XCTAssertEqual(WindowsRegistryCaptureSource.parseDeviceFormatSampleRate(formatBlob), 48_000)
-        let prefixedFormat = Data([0xff, 0xff]) + formatBlob
-        XCTAssertEqual(WindowsRegistryCaptureSource.parseDeviceFormatSampleRate(prefixedFormat.dropFirst(2)), 48_000)
-        XCTAssertNil(WindowsRegistryCaptureSource.parseDeviceFormatSampleRate(Data(count: 15)))
-        XCTAssertNil(WindowsRegistryCaptureSource.parseDeviceFormatSampleRate(Data(repeating: 0, count: 24)))
-        XCTAssertNil(WindowsRegistryCaptureSource.parseDeviceFormatSampleRate(makeFormatBlob(sampleRate: 100)))
-        XCTAssertEqual(WindowsRegistryCaptureSource.cleanDeviceDescription("@usbvideo.inf,%desc%;USB Camera"), "USB Camera")
-        XCTAssertEqual(WindowsRegistryCaptureSource.audioFriendlyName(explicit: nil, description: "Minifuse 2", adapter: "Minifuse 2", fallback: "id"), "Minifuse 2")
         XCTAssertNil(WindowsRegistryCaptureSource.normalizedGUID("invalid"))
-        XCTAssertEqual(WindowsRegistryCaptureSource.roleTimestamp(makeSystemTime(year: 2026, month: 13, day: 1, hour: 0, minute: 0, second: 0)), 0)
-        let validTime = Data([0xaa]) + makeSystemTime(year: 2026, month: 5, day: 12, hour: 12, minute: 30, second: 0)
-        XCTAssertGreaterThan(WindowsRegistryCaptureSource.roleTimestamp(validTime.dropFirst(1)), 0)
+    }
+
+    func testRustCaptureDecodersRejectTruncatedAndInvalidPackets() {
+        XCTAssertNil(RustWindowsCapture.devices([]))
+        XCTAssertNil(RustWindowsCapture.devices([2]))
+        XCTAssertNil(RustWindowsCapture.devices([0, 1, 0, 0]))
+        XCTAssertNil(RustWindowsCapture.cameraSections([2, 0, 0, 0, 0, 0, 0, 0, 0]))
+        XCTAssertNil(RustWindowsCapture.cameraSections([0, 1, 0, 0]))
+        XCTAssertEqual(RustWindowsCapture.devices([0, 0, 0, 0, 0])?.devices.count, 0)
+        XCTAssertEqual(RustWindowsCapture.cameraSections([0, 0, 0, 0, 0, 0, 0, 0, 0])?.physical.count, 0)
     }
 
     func testTheRealSystemCanBeRead() {

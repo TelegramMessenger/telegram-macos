@@ -88,11 +88,20 @@ pub fn cameras(
     sorted_virtual: &[DirectShow<'_>],
     compare: impl Fn(&Device, &Device) -> Ordering,
 ) -> Vec<Device> {
+    let (physical, virtuals) = cameras_split(sorted_physical, sorted_virtual, compare);
+    physical.into_iter().chain(virtuals).collect()
+}
+
+pub fn cameras_split(
+    sorted_physical: &[PhysicalCamera<'_>],
+    sorted_virtual: &[DirectShow<'_>],
+    compare: impl Fn(&Device, &Device) -> Ordering,
+) -> (Vec<Device>, Vec<Device>) {
     let mut seen = HashSet::new();
-    let mut devices: Vec<_> = sorted_physical.iter().filter_map(|row| physical(row, &mut seen)).collect();
-    devices.sort_by(&compare);
-    let count = devices.len();
+    let mut physical_devices: Vec<_> = sorted_physical.iter().filter_map(|row| physical(row, &mut seen)).collect();
+    physical_devices.sort_by(&compare);
     let mut virtual_ids = HashSet::new();
+    let mut virtual_devices = Vec::new();
     for row in sorted_virtual {
         if !valid_key(row.key) {
             continue;
@@ -110,9 +119,9 @@ pub fn cameras(
             (id, key)
         };
         if virtual_ids.insert(key) {
-            devices.push(Device { id, name })
+            virtual_devices.push(Device { id, name })
         }
     }
-    devices[count..].sort_by(compare);
-    devices
+    virtual_devices.sort_by(compare);
+    (physical_devices, virtual_devices)
 }

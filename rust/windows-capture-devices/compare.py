@@ -7,14 +7,23 @@ here = Path(__file__).resolve().parent
 package = here.parents[1] / "packages/PlatformServices"
 src = package / "Sources/PlatformWindows"
 types = (src / "WindowsCaptureDevices.swift").read_text()
-source = (src / "WindowsRegistryCaptureSource.swift").read_text()
+# The current app source delegates the registry results to Rust.  Keep the
+# independent Swift oracle from the parent revision for this crate comparison.
+try:
+    source = subprocess.check_output(
+        ["git", "show", "HEAD^:packages/PlatformServices/Sources/PlatformWindows/WindowsRegistryCaptureSource.swift"],
+        text=True,
+    )
+except subprocess.CalledProcessError:
+    source = (src / "WindowsRegistryCaptureSource.swift").read_text()
 tests = (package / "Tests/PlatformWindowsTests/WindowsRegistryCaptureSourceTests.swift").read_text()
 
 swift = "import Dispatch\nimport Foundation\n"
 swift += types[types.index("public enum WindowsAudioFlow"):types.index("public protocol WindowsCaptureSource")]
 swift += source[source.index("public protocol WindowsCaptureRegistry"):source.index("    public convenience init")].replace(": WindowsCaptureSource {", " {")
 swift += source[source.index("    public func audioEndpoints"):source.index("    public func observeDeviceChanges")]
-swift += source[source.index("    private func rankedEndpoints"):source.index("private final class EmptyWindowsCaptureRegistry")]
+private_start = source.index("    private func", source.index("    public func audioEndpoints"))
+swift += source[private_start:source.index("private final class EmptyWindowsCaptureRegistry")]
 swift += tests[tests.index("private final class FakeWindowsCaptureRegistry"):tests.index("final class WindowsRegistryCaptureSourceTests")]
 swift += tests[tests.index("    private let renderRoot"):tests.index("    func testListsOnlyActiveAudioEndpoints")]
 swift += r"""

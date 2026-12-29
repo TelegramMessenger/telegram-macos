@@ -5,7 +5,7 @@ mod camera;
 mod properties;
 
 pub use audio::{AudioDevice, AudioFlow, Endpoints, endpoints_for_calls, normalized_guid, output_guid};
-pub use camera::{DirectShow, PhysicalCamera, Reference, cameras};
+pub use camera::{DirectShow, PhysicalCamera, Reference, cameras, cameras_split};
 pub use properties::{role_timestamp, sample_rate};
 
 use telegram_characters::cluster_end;
