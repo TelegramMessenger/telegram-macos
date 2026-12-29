@@ -243,3 +243,18 @@ test "the left and right keys follow the arrows on screen, also in a right-to-le
     expect(keyForward("right", false) && !keyForward("left", false))
     expect(keyForward("left", true) && !keyForward("right", true))
 }
+
+test "the week starts on the day of the region" {
+    set(appLocale: ["language": "en", "dates": ["firstWeekday": 1]], month: 1769904000, displayYear: 2026, displayMonth: 2, now: 1770897600)
+    expect(pickerWeekdays(monthGrid(2026, 2).symbols) == ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"])
+    expect(element("day.1").frame.x < element("day.2").frame.x)
+    expect(element("day.1").frame.y == element("day.7").frame.y)
+    expect(element("day.8").frame.x == element("day.1").frame.x)
+    set(appLocale: ["language": "en", "dates": ["firstWeekday": 7]])
+    expect(pickerWeekdays(monthGrid(2026, 2).symbols)[0] == "SAT")
+    expect(element("day.7").frame.x < element("day.1").frame.x)
+    expect(element("day.7").frame.y == element("day.13").frame.y)
+    set(appLocale: ["language": "en", "dates": ["firstWeekday": 2]])
+    expect(pickerWeekdays(monthGrid(2026, 2).symbols)[0] == "MON")
+    expect(element("day.2").frame.y > element("day.1").frame.y)
+}

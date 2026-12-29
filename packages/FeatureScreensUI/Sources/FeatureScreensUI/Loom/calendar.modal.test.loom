@@ -257,3 +257,15 @@ test "a right-to-left interface turns the two keys around only where the arrows 
     set(showHeader: false)
     expect(!keyForward("left", true) && keyForward("right", true))
 }
+
+test "the history calendar starts its weeks on the day of the region" {
+    set(showHeader: false, appLocale: ["language": "en", "dates": ["firstWeekday": 1]], month: 1769904000, displayYear: 2026, displayMonth: 2, now: 1777032000)
+    expect(weekStart() == 1769904000)
+    expect(gridDay(1, 1) == weekStart())
+    expect(element("day.8").frame.x == element("day.1").frame.x)
+    expect(element("day.1").frame.y == element("day.7").frame.y)
+    set(appLocale: ["language": "en", "dates": ["firstWeekday": 7]])
+    expect(weekStart() == 1769817600)
+    expect(gridDay(1, 1) == weekStart())
+    expect(element("day.7").frame.x < element("day.1").frame.x)
+}
