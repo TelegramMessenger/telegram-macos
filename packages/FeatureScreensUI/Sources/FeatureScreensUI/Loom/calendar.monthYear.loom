@@ -4,6 +4,7 @@ meta width = 400
 meta fixedHeight = 220
 meta button = "Gift.Context.Show"
 meta cancelButton = "Modal.Cancel"
+meta returnKey = "primary"
 meta buttonHeight = 60
 meta background = "card"
 meta modalBackground = "card"

@@ -2,6 +2,7 @@ meta presentation = "modal"
 meta width = 320
 meta modalBackground = "card"
 meta button = "Archive.Guide.Done"
+meta returnKey = "primary"
 
 import archive
 import ui
