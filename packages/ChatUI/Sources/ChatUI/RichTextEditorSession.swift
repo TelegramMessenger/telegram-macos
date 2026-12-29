@@ -1,6 +1,7 @@
 import TelegramEngineBackend
 import PlatformServices
 import LoomTelegramAPI
+import ChatHistoryModel
 import ChatInputPanel
 import AppAnalytics
 import Foundation; import Colors
@@ -88,9 +89,11 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     let analyticsContext: AnalyticsContext
     let editor: RichTextEditorView = { _ = _richTextEditorLocalizationSetup; return RichTextEditorView() }()
     private let chat: ChatInteraction?
-    private let editing: EngineMessage?
+    private var editing: EngineMessage?
     private let priorInput: ChatTextInputState?
-    private var openedBlocks: [RichTextOutgoingBlock]?
+    private var refused: SubmittedEdit?
+    private let isPasted: Bool
+    private var opened: ComposedRichMessage?
     var isEditing: Bool { editing != nil }
     var isSecretChat: Bool { chat?.peerId.namespace == Namespaces.Peer.SecretChat }
 
@@ -100,12 +103,14 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     private let appearanceDisposable = MetaDisposable()
     private let mediaDisposable = MetaDisposable()
     private let autosaveDisposable = MetaDisposable()
+    private let messageDisposable = MetaDisposable()
 
     private var initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia])?
     private var didFocusInitial = false
     private var lastAutosavedPage: InstantPage?
     private var isConfirmingSend = false
     private var isClosed = false
+    private var gather: (() -> Void)?
 
     private(set) var contentHeight: Int = 0
     private var nextSnapshotId = 1
@@ -119,10 +124,11 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         chat: ChatInteraction? = nil,
         editing: EngineMessage? = nil,
         priorInput: ChatTextInputState? = nil,
+        refused: SubmittedEdit? = nil,
+        isPasted: Bool = false,
         analyticsContext: AnalyticsContext? = nil
     ) {
-        let captured = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
-        let presentationGuard = captured.beginPresentation()
+        let (captured, presentationGuard) = context.beginPresentation(inheriting: analyticsContext ?? Analytics.shared.unresolvedContext())
         defer { presentationGuard.end() }
 
         self.context = context
@@ -130,6 +136,8 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         self.chat = chat
         self.editing = editing
         self.priorInput = priorInput
+        self.refused = refused
+        self.isPasted = isPasted
         self.initialDraft = initialDraft
         self.lastAutosavedPage = initialDraft.flatMap { richTextInstantPage(from: $0.blocks, media: $0.media) }
         self.mediaInteraction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(0)), context: context)
@@ -142,9 +150,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
 
         editor.canvas.withPasteContext = { [analyticsContext = captured] paste in
             analyticsContext.scope?.exclude()
-            let analyticsPresentation = Analytics.shared.unresolvedContext().beginPresentation()
-            defer { analyticsPresentation.end() }
-            paste()
+            Analytics.shared.unresolvedContext().withChatPresentation(paste)
         }
 
         editor.canvas.emojiLayerProvider = { [weak context] id, size in
@@ -259,6 +265,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         }
 
         if !isEditing { chat?.storePendingRichTextEditorDraft = { [weak self] in self?.storeDraftNow() } }
+        chat?.leaveGoneArticle = { [weak self] message in if self?.editing?.id == message { self?.leaveGoneMessage(isNews: true) } }
     }
 
     deinit {
@@ -269,6 +276,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         appearanceDisposable.dispose()
         mediaDisposable.dispose()
         autosaveDisposable.dispose()
+        messageDisposable.dispose()
         emojiPopover?.close()
         emojiPopover = nil
         snapshots.removeAll()
@@ -379,7 +387,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             case "return": self.handleReturnKey(onSelected: selected)
             case "close":
                 if !self.handleCloseComposition() {
-                    screen.handle("closeRequested", [.bool((self.isEditing || self.priorInput?.inputText.isEmpty == false) && self.openedBlocks == self.editor.canvas.outgoingBlocks())])
+                    screen.handle("closeRequested", [.bool((self.isEditing || self.priorInput?.inputText.isEmpty == false) && self.isUnchanged(self.composed))])
                 }
             case "discard", "cancel": self.cancel(discard: command == "discard")
             case "sendMenu": self.showSendMenu(elementId: "send", in: view, onSelected: selected)
@@ -391,6 +399,49 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             default: break
             }
         }
+        guard let editing, let context else { return }
+        var wasThere = false
+        messageDisposable.set((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: editing.id)) |> deliverOnMainQueue).start(next: { [weak self] message in
+            guard message == nil else { return wasThere = true }
+            if let self, wasThere || self.refused != nil { self.leaveGoneMessage(isNews: wasThere) }
+        }))
+    }
+
+    private var composed: ComposedRichMessage { composeRichMessage(from: editor.canvas.outgoingBlocks(), media: mediaFileCache.media) }
+
+    private func compose(_ message: EngineMessage) -> ComposedRichMessage {
+        let (blocks, media) = message.richText.map { richTextOutgoing(from: $0.instantPage) } ?? (outgoingBlocks(fromSelection: richTextDocument(from: message).blocks), [:])
+        return composeRichMessage(from: blocks, media: media)
+    }
+
+    private var begun: ChatEditState? { refused?.edit ?? chat?.presentation.interfaceState.editState.flatMap { $0.message.id == editing?.id ? $0 : nil } }
+
+    private func isUnchanged(_ content: ComposedRichMessage) -> Bool { content == opened && begun?.changesLook != true }
+
+    private func leaveGoneMessage(isNews: Bool) {
+        guard !isClosed, let chat, let context, let editing else { return }
+        handleAppear()
+        guard !isUnchanged(composed), composed != .empty else { return cancel(discard: true) }
+        RefusedEdits.shared.drop([editing.id], account: context.peerId, in: context.account.postbox)
+        (self.editing, refused, isConfirmingSend) = (nil, nil, true)
+        gather = { [weak self] in
+            guard let self else { return }
+            gather = nil
+            chat.storePendingRichTextDraft?()
+            let input = chat.presentation.interfaceState.inputState
+            let typed = outgoingBlocks(fromSelection: richTextDocument(text: input.inputText, entities: input.messageTextEntities()).blocks)
+            let pages = [richTextInstantPage(from: editor.canvas.outgoingBlocks(), media: mediaFileCache.media), chat.richTextDraft, richTextInstantPage(from: typed, media: [:])].compactMap { $0 }
+            let (blocks, media) = richTextOutgoing(from: InstantPage(blocks: pages.flatMap(\.blocks), media: pages.reduce(into: [:]) { $0.merge($1.media) { own, _ in own } }, isComplete: true, rtl: false, url: "", views: nil))
+            mediaFileCache.media = media
+            editor.setOutgoingBlocks(blocks)
+            chat.update { $0.updatedInterfaceState { $0.withUpdatedDraft(.init()) } }
+            finalizeCancelIfNeeded(discard: false)
+            chat.saveState()
+        }
+        chat.leaveEditOfGoneMessage(editing.id, keepsText: !isPasted) { [weak self] in
+            self?.cancel(discard: false)
+            if isNews { LoomAppUI.toast(L.chat.openMessageNotExist, for: context.window) }
+        }
     }
 
     func handleAppear() {
@@ -400,8 +451,8 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             self.initialDraft = nil
             publishStatus()
         }
-        if openedBlocks == nil {
-            openedBlocks = editor.canvas.outgoingBlocks()
+        if opened == nil {
+            opened = (isPasted || refused != nil ? editing : nil).map(compose) ?? composed
             editor.canvas.moveCaretToEnd()
         }
         if !didFocusInitial, editor.view.window != nil {
@@ -461,14 +512,22 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
 
     private func finalizeCancelIfNeeded(discard: Bool) {
         guard !isClosed else { return }
+        if let gather { return gather() }
         isClosed = true
         autosaveDisposable.set(nil)
+        if let chat, let editing, let refused {
+            let postbox = chat.interactionContext.account.postbox
+            if discard {
+                RefusedEdits.shared.forget(refused, in: postbox)
+            } else {
+                RefusedEdits.shared.putBack(refused, as: outgoing(composed).map { edit(editing, $0, $1) } ?? refused.edit, in: postbox)
+            }
+        }
         guard let chat, !isEditing else { return }
         chat.storePendingRichTextEditorDraft = nil
         let origin = chat.captureAnalyticsContext(inherited: analyticsContext)
         origin.withChatPresentation {
-            let blocks = editor.canvas.outgoingBlocks()
-            let content: ComposedRichMessage = discard || !richTextOutgoingHasContent(blocks) ? .empty : composeRichMessage(from: blocks, media: mediaFileCache.media)
+            let content = discard || !richTextOutgoingHasContent(editor.canvas.outgoingBlocks()) ? .empty : composed
             switch content {
             case let .rich(page): chat.setRichTextDraft(page, analyticsContext: origin)
             case let .plain(text, entities):
@@ -477,7 +536,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                 let attributes = chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))
                 let input = Updated_ChatTextInputState(string: text, attributes: attributes).fencingPreBlocks
                 let restored = origin.isExcluded || origin.scope?.isValid != true ? input.excludingAnalytics : input
-                chat.update { $0.updatedInterfaceState { $0.withUpdatedInputState(restored.textInputState()) } }
+                chat.update { $0.updatedInterfaceState { $0.withUpdatedDraft(restored.textInputState()) } }
             case .empty:
                 chat.setRichTextDraft(nil)
                 if discard, let priorInput, !priorInput.inputText.isEmpty, chat.presentation.effectiveInput.inputText.isEmpty {
@@ -489,8 +548,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
 
     func openAI() {
         guard !isSecretChat, let context, context.isPremium else { return }
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         if editor.canvas.hasSelection {
             let selection = editor.canvas.selectedFragment()
@@ -537,8 +595,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
 
     func prepareSend(silent: Bool, schedule: ChatInteraction.Schedule?) -> (Int, String) {
         guard !isClosed, let context else { return (0, "ignore") }
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         let outgoing = editor.canvas.outgoingBlocks()
         let content = richTextOutgoingHasContent(outgoing)
@@ -564,8 +621,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
 
     private func makeSendMenuItems(onSelected: @escaping (Int, String) -> Void) -> [ContextMenuItem]? {
         guard !isClosed, !isEditing, let chat, let context else { return nil }
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         let outgoing = editor.canvas.outgoingBlocks()
         let media = mediaFileCache.media
@@ -589,36 +645,42 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         case "secretFallback":
             guard editor.canvas.outgoingBlocks() == snapshot.outgoing,
                   let fallback = secretChatRichTextFallback(from: snapshot.outgoing) else { return }
-            let attributes = fallback.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: fallback.entities)]
-            deliver(text: fallback.text, attributes: attributes, silent: snapshot.silent, schedule: nil)
+            deliver(.plain(text: fallback.text, entities: fallback.entities), silent: snapshot.silent, schedule: nil)
         case "stripFormatting":
             guard case let .rich(instantPage) = snapshot.composed else { return }
             let (text, marks) = richTextPlainPreview(from: instantPage)
             let entities = marks.filter { if case .CustomEmoji = $0.type { return false } else { return true } }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            deliver(text: text, attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)], silent: snapshot.silent, schedule: snapshot.schedule)
+            deliver(.plain(text: text, entities: entities), silent: snapshot.silent, schedule: snapshot.schedule)
         case "direct":
-            switch snapshot.composed {
-            case let .rich(instantPage):
-                deliver(text: "", attributes: [RichTextMessageAttribute(instantPage: instantPage, fullInstantPage: nil)], silent: snapshot.silent, schedule: snapshot.schedule)
-            case let .plain(text, entities):
-                deliver(text: text, attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)], silent: snapshot.silent, schedule: snapshot.schedule)
-            case .empty:
-                closeAfterSend()
-            }
+            deliver(snapshot.composed, silent: snapshot.silent, schedule: snapshot.schedule)
         default:
             break
         }
     }
 
+    private func outgoing(_ composed: ComposedRichMessage) -> (String, [EngineMessage.Attribute])? {
+        switch composed {
+        case let .rich(page): ("", [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)])
+        case let .plain(text, entities): (text, entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)])
+        case .empty: nil
+        }
+    }
+
+    private func edit(_ message: EngineMessage, _ text: String, _ attributes: [EngineMessage.Attribute]) -> ChatEditState {
+        let raw = message._asMessage(), typed = raw.withUpdatedText(text).withUpdatedAttributes(attributes)
+        return (begun ?? ChatEditState(message: raw)).withUpdated(state: ChatEditState(message: typed).inputState, article: typed.richText?.instantPage)
+    }
+
     func deleteMessage() {
         guard !isClosed, let editing, let chat else { return }
-        closeAfterSend()
+        if refused == nil { closeAfterSend() }
         chat.captureAnalyticsContext(inherited: analyticsContext).withChatPresentation { chat.deleteMessages([editing.id], nil) }
     }
 
-    private func deliver(text: String, attributes: [EngineMessage.Attribute], silent: Bool, schedule: ChatInteraction.Schedule?) {
+    private func deliver(_ content: ComposedRichMessage, silent: Bool, schedule: ChatInteraction.Schedule?) {
         guard let chat, let context, !isClosed, !isConfirmingSend else { return }
+        guard let (text, attributes) = outgoing(content) else { return closeAfterSend() }
         if !isEditing, let offer = chat.presentation.interfaceState.suggestPost, offer.amount == nil { return chat.editPostSuggestion(offer) }
         let origin = chat.captureAnalyticsContext(inherited: analyticsContext)
         let outgoing = editor.canvas.outgoingBlocks()
@@ -632,9 +694,19 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                 self.isClosed = true
                 let source = chat.captureAnalyticsContext(inherited: current)
                 source.withChatPresentation {
-                    if let message = self.editing {
+                    let isUnchanged = self.isUnchanged(content)
+                    if let message = self.editing, isUnchanged || !message._asMessage().isScheduledMessage {
+                        if !isUnchanged {
+                            let edit = self.edit(message, text, attributes)
+                            let link = chat.linkPreview(of: edit)
+                            chat.submitEdit(edit, text: text, entities: (attributes.first as? TextEntitiesMessageAttribute)?.entities ?? [], media: link.media, webpagePreview: link.look, disableUrlPreview: link.isHidden, source)
+                        } else if let refused = self.refused {
+                            RefusedEdits.shared.forget(refused, in: context.account.postbox)
+                        }
+                        if chat.presentation.interfaceState.editState?.message.id == message.id { chat.beginEditingMessage(nil) }
+                    } else if let message = self.editing {
                         let id = message.id, raw = message._asMessage()
-                        let schedule = raw.isScheduledMessage ? OutgoingScheduleInfoMessageAttribute(scheduleTime: raw.scheduleTime ?? message.timestamp, repeatPeriod: raw.scheduleRepeatPeriod) : nil
+                        let schedule = OutgoingScheduleInfoMessageAttribute(scheduleTime: raw.scheduleTime ?? message.timestamp, repeatPeriod: raw.scheduleRepeatPeriod)
                         let edit = (context as? any LoomAppDataAccountProviding)?.loomAppData.draftMessages().edit(id, text, attributes, schedule) ?? .complete()
                         _ = source.preservingPresentation(edit).start(next: { [weak chat] result in
                             guard case .done(true) = result else { return }
@@ -816,7 +888,7 @@ private enum RichMediaControls {
 }
 
 @available(macOS 12, *)
-func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: EngineMessage? = nil, seed: ChatInputRichTextEditorSeed = .empty, morphRegion: (() -> ModalMorphRegion?)? = nil) {
+func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: EngineMessage? = nil, refused: SubmittedEdit? = nil, seed: ChatInputRichTextEditorSeed = .empty, morphRegion: (() -> ModalMorphRegion?)? = nil) {
     let context = chat.interactionContext
     func present(_ origin: AnalyticsContext, fragment: Document? = nil, page: InstantPage? = nil) {
         let paste = fragment != nil || page != nil
@@ -844,7 +916,8 @@ func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: EngineMe
             }
         case "edit":
             guard let target else { return }
-            if let rich = target.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first { draft = richTextOutgoing(from: rich.instantPage) }
+            if let page = refused == nil ? target.richText?.instantPage : refused?.edit.article { draft = richTextOutgoing(from: page) }
+            else if let input = refused?.edit.inputState { document = richTextDocument(text: input.inputText, entities: input.messageTextEntities()) }
             else { document = richTextDocument(from: target) }
         case "draft": if let page = chat.richTextDraft { draft = richTextOutgoing(from: page) }
         case "text":
@@ -855,10 +928,10 @@ func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: EngineMe
         default: return
         }
         let session = EditorSession(context: context, initialDocument: document, initialDraft: draft, chat: chat, editing: target,
-                                    priorInput: plan["restore"] == .bool(true) ? input : nil, analyticsContext: origin)
+                                    priorInput: plan["restore"] == .bool(true) ? input : nil, refused: refused, isPasted: paste, analyticsContext: origin)
         guard LoomScreens.open("chat.rich_editor", context: context, state: ["isEditing": .bool(session.isEditing),
             "isSecretChat": .bool(session.isSecretChat), "status": session.currentStatusValue()], native: ["session": session],
-            source: morphRegion.map { .region($0) } ?? .automatic) != nil else { return }
+            source: morphRegion.map { .region($0) } ?? (refused == nil ? .automatic : .region { nil })) != nil else { return }
         if plan["source"] == .string("draft") { chat.setRichTextDraft(nil, persist: false) }
         if plan["clear"] == .bool(true) { RichTextComposerPasteMerge.clearComposer(chat) }
     }
@@ -871,7 +944,7 @@ func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: EngineMe
         let origin = chat.captureAnalyticsContext(sourcePeerId: id.peerId)
         _ = origin.preservingPresentation((context as? any LoomAppDataAccountProviding)?.loomAppData.draftMessages().load(id) ?? .complete()).start(next: { message in
             guard let message, message.id == id, original == chat.presentation.interfaceState.editState?.message.id,
-                  let rich = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first else { return }
+                  let rich = message.richText else { return }
             let current = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : chat.captureAnalyticsContext(inherited: origin).restricting(peerId: id.peerId)
             current.withChatPresentation { present(current, page: rich.instantPage) }
         })

@@ -60,14 +60,6 @@ public struct RowSpec: Hashable, Codable {
         self.isArrival = isArrival
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case key
-        case heightPx
-        case flags
-        case order
-        case isArrival
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedHeight = try container.decode(Px.self, forKey: .heightPx)

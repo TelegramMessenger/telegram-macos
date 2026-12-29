@@ -46,8 +46,7 @@ enum ChatInputAttachMenu {
         let context = chatInteraction.interactionContext
         let presentation = chatInteraction.presentation
         guard let peer = presentation.peer else { return nil }
-        let analyticsContext = chatInteraction.captureAnalyticsContext()
-        let analyticsPresentation = analyticsContext.beginPresentation()
+        let (analyticsContext, analyticsPresentation) = chatInteraction.captureAnalyticsContext().presenting()
         defer { analyticsPresentation.end() }
 
         let editState = presentation.interfaceState.editState
@@ -199,16 +198,13 @@ extension ChatInteraction {
         let text = draft.inputText
         let editMessageId = presentation.interfaceState.editState?.message.id
         guard !text.isEmpty else { return }
-        let analyticsContext = captureAnalyticsContext()
-        let presentation = analyticsContext.beginPresentation()
+        let (analyticsContext, presentation) = captureAnalyticsContext().presenting()
         defer { presentation.end() }
         let context = interactionContext
         let apply: (ChatTextInputState, Bool) -> Void = { [weak self] translated, send in
             guard let self, self.presentation.state == .normal || self.presentation.state == .editing,
-                  (self.presentation.interfaceState.editState?.loadingState ?? EditStateLoading.none) == EditStateLoading.none,
                   self.presentation.interfaceState.editState?.message.id == editMessageId else { return }
-            let current = self.captureAnalyticsContext(inherited: analyticsContext)
-            let presentation = current.beginPresentation()
+            let (current, presentation) = self.captureAnalyticsContext(inherited: analyticsContext).presenting()
             defer { presentation.end() }
             let input = current.isExcluded || current.scope?.isValid != true ? translated.excludingAnalytics : translated
             let end = input.inputText.utf16.count

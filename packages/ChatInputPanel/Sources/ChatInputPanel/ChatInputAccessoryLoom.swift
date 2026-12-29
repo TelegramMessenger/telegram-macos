@@ -92,7 +92,6 @@ final class ChatInputAccessoryResolution {
     var dismiss: (() -> Void)?
     var menu: Value = .null
     var pick: ((String) -> Void)?
-    var editLoading: EditStateLoading?
     var ready = false
     var measuredWidth: CGFloat?
 
@@ -130,7 +129,6 @@ final class ChatInputAccessoryResolution {
             }
         } else if panel == "edit", let edit = interface.editState {
             model = ChatInputAccessoryPreview(.edit(edit.message), context: context)
-            editLoading = edit.loadingState
             dismiss = { [weak chatInteraction] in chatInteraction?.cancelEditing(userInitiated: true) }
             menu = ["kind": "edit", "media": .bool(!edit.message.media.isEmpty), "inverted": .bool(edit.invertMedia), "added": .bool(edit.addedMedia)]
             pick = { [menu] id in

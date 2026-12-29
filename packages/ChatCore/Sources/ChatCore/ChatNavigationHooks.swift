@@ -21,10 +21,10 @@ public extension AnalyticsContext {
     }
 
     func withChatPresentation<T>(_ body: () -> T) -> T {
-        let presentation = beginPresentation()
-        defer { presentation.end() }
-        return body()
+        withPresentation(body)
     }
+
+    func presenting() -> (AnalyticsContext, AnalyticsPresentation) { (self, beginPresentation()) }
 }
 
 public func withChatPresentation<T>(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, inherited: AnalyticsContext, _ body: (AnalyticsContext) -> T) -> T {
@@ -34,6 +34,10 @@ public func withChatPresentation<T>(_ context: any AccountContextProtocol, _ pee
 
 public extension AccountContextProtocol {
     var entertainmentPanel: (any ChatEntertainmentPanel)? { (bindings.entertainment() as? LoomScreenController)?.host() }
+
+    func beginPresentation(inheriting inherited: AnalyticsContext) -> (AnalyticsContext, AnalyticsPresentation) {
+        Analytics.shared.captureContext(engine: engine, peerId: peerId, inherited: inherited).presenting()
+    }
 }
 
 public enum ChatNavigationHooks {
@@ -72,8 +76,7 @@ public enum ChatNavigationHooks {
     }
 
     public static func showUserTagInfoObserved(_ context: any AccountContextProtocol, _ tag: String, _ authorName: String, _ groupName: String, _ badgeType: AdminBadgeType, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
+        let (origin, presentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { presentation.end() }
         let badge = badgeType == .owner ? "owner" : badgeType == .admin ? "admin" : "member"
         let state: [String: Value] = [
@@ -105,9 +108,7 @@ public enum ChatNavigationHooks {
         let resolved = Atomic(value: false)
         let finish: (Bool) -> Void = { wasCancelled in
             guard !resolved.swap(true) else { return }
-            let delivery = analyticsContext.beginPresentation()
-            defer { delivery.end() }
-            if wasCancelled { cancelled() } else { dismissed() }
+            analyticsContext.withChatPresentation(wasCancelled ? cancelled : dismissed)
         }
         let result = editImage(context, url, data, analyticsContext, { finish(true) }, { finish(false) })
         return analyticsContext.preservingPresentation(result |> map { value in
@@ -122,9 +123,7 @@ public enum ChatNavigationHooks {
     public static var openBrowserTab: (any AccountContextProtocol, ChatBrowserTab, AnalyticsContext?) -> Void = { _, _, _ in }
 
     public static func openBrowserTabObserved(_ context: any AccountContextProtocol, _ tab: ChatBrowserTab, analyticsContext: AnalyticsContext) {
-        let presentation = analyticsContext.beginPresentation()
-        defer { presentation.end() }
-        openBrowserTab(context, tab, analyticsContext)
+        analyticsContext.withChatPresentation { openBrowserTab(context, tab, analyticsContext) }
     }
 
     public static var openJoinChatBotWebView: (any AccountContextProtocol, EnginePeer.Id, String?, Int64, EnginePeer.Id?, AnalyticsContext) -> Void = { _, _, _, _, _, _ in }

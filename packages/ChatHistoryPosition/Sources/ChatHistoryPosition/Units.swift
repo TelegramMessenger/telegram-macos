@@ -13,10 +13,6 @@ public struct PixelScale: Hashable, Codable {
         self.init(factor: Int64(bounded))
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case factor
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decoded = try container.decode(Int64.self, forKey: .factor)

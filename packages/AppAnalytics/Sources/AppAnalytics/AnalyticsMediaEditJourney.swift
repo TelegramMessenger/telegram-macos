@@ -22,9 +22,6 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
     private var pendingMode: Spec.MediaMode?
     private var pendingEntry: Spec.EntryPoint?
     private var replacementCount = 0
-    private var attempt = 0
-    private var allowsRetry = false
-    private var editingActive = true
 
     public init(context: AnalyticsContext, entry: Spec.EntryPoint, mode: Spec.MediaMode, source: AnalyticsScreen? = nil) {
         scope = Self.eligibleScope(for: context, source: source)
@@ -40,11 +37,6 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
 
     public func beginReplacement(entry: Spec.EntryPoint, mode: Spec.MediaMode) -> Int? {
         scope?.perform { () -> Int? in
-            if stage == .submitting, allowsRetry, editingActive {
-                stage = .editing
-                retryPending = true
-                flow?.step(.supersedeSubmission)
-            }
             guard stage == .editing else { return nil }
             guard generation < 256 else {
                 discard()
@@ -120,33 +112,24 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
         }
     }
 
-    public func beginSubmission(scheduled: Bool, allowsRetry: Bool) -> AnalyticsMediaEditSubmission? {
+    public func beginSubmission(scheduled: Bool) -> AnalyticsMediaEditSubmission? {
         scope?.perform { () -> AnalyticsMediaEditSubmission? in
             guard stage == .editing else { return nil }
-            guard pendingReplacement == nil, replacementCount > 0, attempt < 256 else {
+            guard pendingReplacement == nil, replacementCount > 0 else {
                 discard()
                 return nil
             }
             stage = .submitting
-            attempt += 1
-            self.allowsRetry = allowsRetry
             consumeRetry(param: .retryCount, step: .retry)
             flow?.set(scheduled: scheduled)
             flow?.step(.submit)
-            return AnalyticsMediaEditSubmission(journey: self, attempt: attempt)
+            return AnalyticsMediaEditSubmission(journey: self)
         } ?? nil
     }
 
     public func endEditing() {
         scope?.policy.sync {
-            editingActive = false
             if stage != .submitting { discard() }
-        }
-    }
-
-    public func cancelSubmission() {
-        transition(when: { stage == .submitting && allowsRetry && editingActive }, to: .editing, step: .cancelSubmission) { _ in
-            retryPending = true
         }
     }
 
@@ -158,31 +141,20 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
         endObservation()
     }
 
-    fileprivate func complete(attempt: Int, buildResult: () -> Result?) {
+    fileprivate func complete(buildResult: () -> Result?) {
         scope?.perform {
-            guard stage == .submitting, self.attempt == attempt else { return }
+            guard stage == .submitting else { return }
             let result = buildResult()
-            guard stage == .submitting, self.attempt == attempt, scope?.isValid == true else { return }
+            guard stage == .submitting, scope?.isValid == true else { return }
             switch result {
             case .applied?:
                 finish(step: .applied, .success)
             case let .failed(reason)?:
-                if allowsRetry && editingActive {
-                    flow?.set(lastBlocker: reason)
-                    flow?.step(.rejected)
-                    stage = .editing
-                    retryPending = true
-                } else {
-                    finish(step: .rejected) { $0.set(lastBlocker: reason) }
-                }
+                finish(step: .rejected) { $0.set(lastBlocker: reason) }
             case nil:
                 discard()
             }
         }
-    }
-
-    fileprivate func end(attempt: Int) {
-        discardIf { stage == .submitting && self.attempt == attempt }
     }
 
     private func clearPending() {
@@ -196,9 +168,6 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
         clearPending()
         generation = 0
         replacementCount = 0
-        attempt = 0
-        allowsRetry = false
-        editingActive = false
     }
 
     deinit {
@@ -208,22 +177,16 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
 
 public final class AnalyticsMediaEditSubmission {
     private let journey: AnalyticsMediaEditJourney
-    private let attempt: Int
 
-    fileprivate init(journey: AnalyticsMediaEditJourney, attempt: Int) {
+    fileprivate init(journey: AnalyticsMediaEditJourney) {
         self.journey = journey
-        self.attempt = attempt
     }
 
     public func complete(buildResult: () -> AnalyticsMediaEditJourney.Result?) {
-        journey.complete(attempt: attempt, buildResult: buildResult)
-    }
-
-    public func discard() {
-        journey.end(attempt: attempt)
+        journey.complete(buildResult: buildResult)
     }
 
     deinit {
-        journey.end(attempt: attempt)
+        journey.discardIf { journey.stage == .submitting }
     }
 }

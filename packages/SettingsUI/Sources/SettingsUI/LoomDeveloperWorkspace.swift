@@ -41,7 +41,7 @@ public enum LoomDeveloperHooks {
     public static var dictatorState: (() -> Signal<LoomDeveloperDictatorState, NoError>)?
     public static var dictatorAction: ((any AccountContextProtocol, PlatformWindow, String) -> Void)?
     public static var linkStudioProject: ((any AccountContextProtocol, String?, URL?, @escaping ([String], [String: Data], [String: Data]) -> Void) -> Void)?
-    public static var screens: (() -> LoomDeveloperScreenHost?)?
+    public static var screens: (() -> LoomDeveloperResolverScreens?)?
     public static var screenCompletion: (() -> LoomCompletionData)?
     public static var fetchScreens: ((@escaping () -> Void) -> Void)?
     public static var screenTool: ((String, [String: Any], @escaping ([String: Any]) -> Void) -> Void)?

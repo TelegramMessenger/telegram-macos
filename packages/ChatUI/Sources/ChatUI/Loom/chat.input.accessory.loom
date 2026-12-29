@@ -7,7 +7,7 @@ meta acceptsFocus = false
 
 meta structuralAnimation = 0
 
-state acc = ["width": 0, "height": 0, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil]
+state acc = ["width": 0, "height": 0, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0]
 
 on update(value) {
     acc = value

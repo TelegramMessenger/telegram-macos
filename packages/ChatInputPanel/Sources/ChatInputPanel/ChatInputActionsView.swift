@@ -32,7 +32,7 @@ enum ChatInputActionsShared {
     static func setKeyboardClosed(_ closed: Bool, _ chatInteraction: ChatInteraction) {
         let keyboardId = chatInteraction.presentation.keyboardButtonsMessage?.id
         chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedMessageActionsState {
-            $0.withUpdatedClosedButtonKeyboardMessageId(closed ? keyboardId : nil)
+            $0.closedButtonKeyboardMessageId = closed ? keyboardId : nil
         } } }
     }
 }

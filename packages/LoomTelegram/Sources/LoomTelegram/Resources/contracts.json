@@ -5376,13 +5376,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "acc: nil, idp: nil"
     },
-    "ComposerAccessoryProgress": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The loading spinner or upload ring in the composer accessory panel.",
-      "parameters": ["p", "idp"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "p: nil, idp: nil"
-    },
     "ChatInputStagedThumb": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The rounded photo thumbnail of a file staged in the composer.",

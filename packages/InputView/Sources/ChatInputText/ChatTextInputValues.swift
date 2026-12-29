@@ -69,15 +69,6 @@ public final class TextInputTextCustomEmojiAttribute: Hashable, Codable {
         self.color = nil
     }
 
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(self.collectionId, forKey: .collectionId)
-        try container.encode(self.fileId, forKey: .fileId)
-        try container.encodeIfPresent(self.file, forKey: .file)
-        try container.encodeIfPresent(self.emoji, forKey: .emoji)
-
-    }
-
     public func hasSameRendering(as other: TextInputTextCustomEmojiAttribute) -> Bool {
         fileId == other.fileId && file == other.file && emoji == other.emoji && color == other.color
     }

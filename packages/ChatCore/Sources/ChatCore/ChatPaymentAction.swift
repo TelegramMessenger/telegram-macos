@@ -14,8 +14,7 @@ public final class ChatPaidMediaPurchase {
 
     public func open(context: any AccountContextProtocol, messageId: EngineMessage.Id, image: TelegramMediaImage, photoCount: Int, videoCount: Int, analyticsContext: AnalyticsContext, progress: LoomSpinnerBinding? = nil) {
         guard !active.swap(true) else { return }
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
+        let (origin, presentation) = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext).presenting()
         defer { presentation.end() }
         let pending = MetaDisposable()
         request.set(pending)
@@ -48,8 +47,7 @@ public final class ChatPaidMediaPurchase {
 }
 
 func openChatMessagePayment(context: any AccountContextProtocol, messageId: EngineMessage.Id, invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext) {
-    let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext)
-    let presentation = origin.beginPresentation()
+    let (origin, presentation) = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext).presenting()
     defer { presentation.end() }
     if let receiptMessageId = invoice.receiptMessageId {
         withChatPresentation(context, receiptMessageId.peerId, inherited: origin) { showPaymentReceipt(receiptMessageId, invoice: invoice, context: context, analyticsContext: $0) }

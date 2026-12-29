@@ -482,9 +482,10 @@ private func applyingUpdatingMedia(_ updating: ChatUpdatingMessageMedia, to mess
     } else if updating.invertMediaAttribute == nil, wasInverted {
         attributes.removeAll { $0 is InvertMediaMessageAttribute }
     }
-    if updating.entities != nil || wasInverted != (updating.invertMediaAttribute != nil) {
-        message = message.withUpdatedAttributes(attributes)
+    if updating.richText != nil || message.richText != nil {
+        attributes = attributes.filter { !($0 is RichTextMessageAttribute || $0 is TextEntitiesMessageAttribute && updating.entities == nil) } + (updating.richText.map { [$0] } ?? [])
     }
+    message = message.withUpdatedAttributes(attributes)
     if case let .update(media) = updating.media {
         message = message.withUpdatedMedia([media.media])
     }

@@ -20,8 +20,7 @@ extension ChatController {
                 if let contents = strongSelf.mode.customChatContents, contents.openAuthor(peerId) {
                     return
                 }
-                let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
-                let presentation = origin.beginPresentation()
+                let (origin, presentation) = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext).presenting()
                 defer { presentation.end() }
                 
                 var album: Int32?
@@ -152,8 +151,7 @@ extension ChatController {
 }
 
 func pushPeerMedia(from source: LoomScreenController?, context: any AccountContextProtocol, peerId: EnginePeer.Id, thread: ThreadInfo?, inherited: AnalyticsContext) {
-    let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited)
-    let presentation = origin.beginPresentation()
+    let (origin, presentation) = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited).presenting()
     let page = LoomScreens.controller("peerinfo.media", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["thread": thread as Any, "analytics": origin]) as? LoomScreenHost
     presentation.end()
     guard let page else { return }

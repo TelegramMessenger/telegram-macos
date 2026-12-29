@@ -11,17 +11,10 @@ public enum ParagraphListSelection: Equatable {
 @available(macOS 12, *)
 public struct ParagraphFormatState: Equatable {
     public var style: ParagraphStyleName?
-    public var list: ParagraphListSelection
+    public var list: ParagraphListSelection = .none
     public var alignment: TextAlignment?
-    public var blockQuoteDepth: Int
-    public var isPullQuote: Bool
-    public init(style: ParagraphStyleName? = nil, list: ParagraphListSelection = .none, alignment: TextAlignment? = nil, blockQuoteDepth: Int = 0, isPullQuote: Bool = false) {
-        self.style = style
-        self.list = list
-        self.alignment = alignment
-        self.blockQuoteDepth = blockQuoteDepth
-        self.isPullQuote = isPullQuote
-    }
+    public var blockQuoteDepth: Int = 0
+    public var isPullQuote: Bool = false
 }
 
 @available(macOS 12, *)

@@ -2034,45 +2034,42 @@ test "The effect artwork plays over the composer's trailing corner until Swift t
     expect(!element("chat.input.effect.playback").exists)
 }
 
-test "edit loading blocks typing and editing an existing message bypasses the welcome limit" {
-    handle("inputAccess", args: ["editing", true, false, false, false, nil, nil])
-    expectEvent("composerResult", args: [["enabled": false]])
-    handle("inputAccess", args: ["editing", false, false, true, true, 1, 1])
+test "editing an existing message bypasses the welcome limit" {
+    handle("inputAccess", args: ["editing", false, true, true, 1, 1])
     expectEvent("composerResult", args: [["enabled": true]])
 }
 
 test "a full welcome list blocks input even when transcribing" {
-    handle("inputAccess", args: ["recording", false, true, false, true, 2, 2])
+    handle("inputAccess", args: ["recording", true, false, true, 2, 2])
     expectEvent("composerResult", args: [["enabled": false]])
 }
 
 test "missing welcome history does not disable an otherwise writable field" {
-    handle("inputAccess", args: ["normal", false, false, false, true, 2, nil])
+    handle("inputAccess", args: ["normal", false, false, true, 2, nil])
     expectEvent("composerResult", args: [["enabled": true]])
 }
 
 test "selected messages lock the field unless the skin moves the selection into the header" {
-    handle("inputAccess", args: ["selecting", false, false, false, false, nil, nil])
+    handle("inputAccess", args: ["selecting", false, false, false, nil, nil])
     expectEvent("composerResult", args: [["enabled": false]])
     set(stripMetrics: ["tokens": ["selectionInHeader": 1]])
-    handle("inputAccess", args: ["selecting", false, false, false, false, nil, nil])
+    handle("inputAccess", args: ["selecting", false, false, false, nil, nil])
     expectEvent("composerResult", args: [["enabled": true]])
-    expect(composerMeasure(["w": 400, "edge": 12, "attach": 30, "gap": 8, "send": 30, "inset": 6, "textGap": 4, "actions": 0, "chips": false, "inField": false, "kind": "selecting", "loading": false]).lines)
+    expect(composerMeasure(["w": 400, "edge": 12, "attach": 30, "gap": 8, "send": 30, "inset": 6, "textGap": 4, "actions": 0, "chips": false, "inField": false, "kind": "selecting"]).lines)
 }
 
 test "transcribing allows text unless restricted" {
-    handle("inputAccess", args: ["recording", false, true, false, false, nil, nil])
+    handle("inputAccess", args: ["recording", true, false, false, nil, nil])
     expectEvent("composerResult", args: [["enabled": true]])
-    handle("inputAccess", args: ["recording", false, true, true, false, nil, nil])
+    handle("inputAccess", args: ["recording", true, true, false, nil, nil])
     expectEvent("composerResult", args: [["enabled": false]])
 }
 
-test "multiline tools follow loading, editing, privacy and editor availability" {
-    expect(measureLines("editing", false) && !measureLines("editing", true) && !measureLines("recording", false))
+test "multiline tools follow editing, privacy and editor availability" {
+    expect(measureLines("editing") && !measureLines("recording"))
     set(composition: ["kind": "normal", "draft": 0, "minimum": 40, "measured": 76, "accessory": 22, "chips": 38, "lines": 4, "editor": true])
     expect(composerContent(composition).height == 136 && composerContent(composition).ai && composerContent(composition).expand)
     expect(!composerContent(mergeRecord(composition, ["secret": true])).ai)
-    expect(!composerContent(mergeRecord(composition, ["loading": true])).ai)
     expect(!composerContent(mergeRecord(composition, ["kind": "selecting"])).ai)
     expect(!composerContent(mergeRecord(composition, ["lines": 3])).expand)
     expect(!composerContent(mergeRecord(composition, ["kind": "editing"])).expand)

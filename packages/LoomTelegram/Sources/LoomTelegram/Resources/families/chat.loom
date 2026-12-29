@@ -4004,16 +4004,6 @@ component ComposerAccessoryPreview(acc, idp) {
         }
     }
 }
-component ComposerAccessoryProgress(p, idp) {
-    ZStack {
-        if p.kind == "loading" {
-            Spinner().frame(width: 20, height: 20).color(p.color).id(idp + "progressSpinner")
-        } else {
-            RadialProgress("impossible", progress: p.value, twist: true).frame(width: 20, height: 20).background("#00000000").color(p.color).id(idp + "progressRadial")
-        }
-    }
-        .frame(width: 20, height: 20)
-}
 component ChatInputStagedThumb(name) {
     Picture(name: name).frame(width: 64, height: 64).contentMode("fill").cornerRadius(12, curve: "continuous").clip()
 }

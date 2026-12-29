@@ -99,8 +99,6 @@ test "Accessory preview places measured spans, poll and quote in the same row" {
     expect(acc.pollX == 52 && acc.pollY == 22.5 && acc.quoteX == 198 && acc.label == "Reply. Hello")
     expect(acc.headerW == 144 && acc.messageW == 183)
     expect(accessoryContent([...acc, "quoteW": 0], 220).headerW == 168 && accessoryContent(acc, 20).messageW == 0)
-    expect(accessoryProgress(0).kind == "radial" && accessoryProgress(0.5).value == 0.5)
-    expect(accessoryProgress("loading").kind == "loading" && accessoryProgress(nil) == nil)
 }
 
 test "The preview stripe keeps the quote palette and dash phase" {

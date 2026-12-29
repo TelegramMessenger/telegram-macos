@@ -1,30 +1,30 @@
 scenario "default" {
     library("ui.menu", ["value": "link.large"])
-    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "link", "below": true, "defaultLarge": true, "sizeOverride": false]])
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "menu": ["kind": "link", "below": true, "defaultLarge": true, "sizeOverride": false]])
 }
 
 scenario "linkPlain" {
-    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "link", "below": false, "defaultLarge": nil, "sizeOverride": false]])
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "menu": ["kind": "link", "below": false, "defaultLarge": nil, "sizeOverride": false]])
 }
 
 scenario "forward" {
-    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "forward", "authors": 2, "hidden": true, "captions": 1, "captionsHidden": false, "another": true]])
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "menu": ["kind": "forward", "authors": 2, "hidden": true, "captions": 1, "captionsHidden": false, "another": true]])
 }
 
 scenario "forwardProtected" {
-    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "forward", "authors": 1, "hidden": false, "captions": 0, "captionsHidden": false, "another": false]])
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "menu": ["kind": "forward", "authors": 1, "hidden": false, "captions": 0, "captionsHidden": false, "another": false]])
 }
 
 scenario "edit" {
-    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "edit", "media": true, "inverted": true, "added": true]])
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "menu": ["kind": "edit", "media": true, "inverted": true, "added": true]])
 }
 
 scenario "reply" {
-    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": true, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "reply", "another": true]])
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": true, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "menu": ["kind": "reply", "another": true]])
 }
 
 scenario "none" {
-    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "none"]])
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "menu": ["kind": "none"]])
 }
 
 scenario "stripe" {

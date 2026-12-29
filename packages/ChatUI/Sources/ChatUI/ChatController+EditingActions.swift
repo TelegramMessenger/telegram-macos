@@ -30,8 +30,7 @@ extension ChatController {
         let peerId: PeerId = self.chatInteraction.peerId
         chatInteraction.updateEditingMessageMedia = { [weak self] exts, asMedia in
             guard let self, let messageId = self.chatInteraction.presentation.interfaceState.editState?.message.id else { return }
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
-            let analyticsPresentation = analyticsContext.beginPresentation()
+            let (analyticsContext, analyticsPresentation) = self.chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId).presenting()
             defer { analyticsPresentation.end() }
             let replacement = self.chatInteraction.beginMediaReplacement(entry: .replacementPicker, mode: asMedia ? .media : .file, context: analyticsContext)
             let editingSessionId = self.editingSessionId
@@ -62,15 +61,15 @@ extension ChatController {
             }
             guard self?.mode != .preview else { return }
             if message != nil { self?.textSendFlight?.finishAll() }
-            if #available(macOS 12, *), let self = self, let message = message, message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
-                showRichTextEditor(chatInteraction: self.chatInteraction, editing: EngineMessage(message))
+            if #available(macOS 12, *), let self = self, let message = message, message.richText != nil || RefusedEdits.shared.refused(message.id, account: context.peerId)?.article != nil {
+                showRichTextEditor(chatInteraction: self.chatInteraction, editing: EngineMessage(message), refused: RefusedEdits.shared.take(message.id, account: context.peerId))
                 return
             }
 
             let process:()->Void = { [weak self] in
                 if let message = message {
                     let refused = RefusedEdits.shared.take(message.id, account: context.peerId)
-                    if refused != nil { RefusedEdits.shared.forget(message.id, in: context.account.postbox) }
+                    if let refused { RefusedEdits.shared.forget(refused, in: context.account.postbox) }
                     self?.chatInteraction.update {
                         $0.updatedInterfaceState { current in
                             var state = current.withEditMessage(message)
@@ -119,8 +118,7 @@ extension ChatController {
 
         chatInteraction.editEditingMessagePhoto = { [weak self] media in
             guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState else { return }
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: editState.message.id.peerId)
-            let analyticsPresentation = analyticsContext.beginPresentation()
+            let (analyticsContext, analyticsPresentation) = self.chatInteraction.captureAnalyticsContext(sourcePeerId: editState.message.id.peerId).presenting()
             defer { analyticsPresentation.end() }
             let replacement = self.chatInteraction.beginMediaReplacement(entry: .photoEditor, mode: .media, context: analyticsContext)
             if let resource = media.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource {

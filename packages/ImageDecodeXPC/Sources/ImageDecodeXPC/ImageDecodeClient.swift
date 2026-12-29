@@ -188,13 +188,6 @@ public final class ImageDecodeClient {
             hasher.combine(state.3)
             return hasher.finalize()
         }
-
-        func hash(into hasher: inout Hasher) {
-            hasher.combine(address)
-            hasher.combine(count)
-            hasher.combine(digest)
-            hasher.combine(options)
-        }
     }
 
     private struct CachedResult {

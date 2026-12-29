@@ -47,7 +47,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
             .withUpdatedInputState(ChatTextInputState(inputText: "draft"))
             .withUpdatedReplyMessageId(reply)
             .withUpdatedForwardMessageIds([m1, m2])
-            .withUpdatedMessageActionsState { _ in actions }
+            .withUpdatedMessageActionsState { $0 = actions }
             .withAddedDismissedPinnedIds([m3])
             .withUpdatedEffectiveComposeDisableUrlPreview("https://t.me")
             .withUpdatedHistoryScrollState(scroll)
@@ -105,7 +105,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
             .withRevealedSpoiler(m2)
             .withUpdatedLinkBelowMessage(false)
             .withUpdatedLargeMedia(true)
-            .withUpdatedMessageActionsState { $0.withUpdatedClosedButtonKeyboardMessageId(nil) }
+            .withUpdatedMessageActionsState { $0.closedButtonKeyboardMessageId = nil }
         XCTAssertEqual(updated.dismissedPinnedMessageId, [m3, m1])
         XCTAssertEqual(updated.dismissedForceReplyId, m1)
         XCTAssertTrue(updated.themeEditing)
@@ -126,14 +126,13 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertTrue(replaced.hasUnsavedChanges)
         XCTAssertTrue(replaced.originalMedia === replacement)
         let withMedia = editState.withUpdatedMedia(image, editedData: OpaqueEditedImageData(7))
-            .withUpdatedLoadingState(.progress(0.5)).withUpdatedInvertMedia(true)
+            .withUpdatedInvertMedia(true)
         XCTAssertTrue(replaced.withUpdatedMedia(image, editedData: withMedia.editedData).originalMedia === replacement)
         XCTAssertNil(withMedia.withUpdatedMedia(replacement).editedData)
         XCTAssertNil(withMedia.withUpdatedMedia(image).editedData)
         XCTAssertTrue(withMedia.canEditMedia)
         XCTAssertTrue(withMedia.addedMedia)
         XCTAssertEqual(withMedia.message.stableVersion, 1)
-        XCTAssertEqual(withMedia.loadingState, .progress(0.5))
         XCTAssertEqual(withMedia.editedData?.unwrap(as: Int.self), 7)
         XCTAssertTrue(withMedia.invertMedia)
         XCTAssertNotEqual(editState, withMedia)

@@ -88,9 +88,9 @@ final class DraftTests: XCTestCase {
             edits.restore(context.peerId, from: context.account.postbox)
             _ = read(context.account.postbox.transaction { _ in })
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-            guard edits.next(in: place, over: .init().withUpdatedInputState(.init(inputText: field))) != nil else { return nil }
-            edits.forget(message.id, in: context.account.postbox)
-            return edits.take(message.id, account: context.peerId)?.reopened(in: .init()).editState?.inputState.inputText
+            guard edits.next(in: place, over: .init().withUpdatedInputState(.init(inputText: field))) != nil, let refused = edits.take(message.id, account: context.peerId) else { return nil }
+            edits.forget(refused, in: context.account.postbox)
+            return refused.reopened(in: .init()).editState?.inputState.inputText
         }
         type("typed before the edit")
         edit("an open edit"); end()

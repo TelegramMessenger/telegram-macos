@@ -1,57 +1,30 @@
 import Foundation
 
 public struct LoomStoreLimits: Equatable {
-    public var maxBytes: Int
-    public var maxKeys: Int
-    public var maxKeyBytes: Int
-    public var opsPerSecond: Double
-    public var opsBurst: Double
-
-    public init(maxBytes: Int = 1 << 20, maxKeys: Int = 5000, maxKeyBytes: Int = 256, opsPerSecond: Double = 64, opsBurst: Double = 256) {
-        self.maxBytes = maxBytes
-        self.maxKeys = maxKeys
-        self.maxKeyBytes = maxKeyBytes
-        self.opsPerSecond = opsPerSecond
-        self.opsBurst = opsBurst
-    }
+    public var maxBytes: Int = 1 << 20
+    public var maxKeys: Int = 5000
+    public var maxKeyBytes: Int = 256
+    public var opsPerSecond: Double = 64
+    public var opsBurst: Double = 256
 }
 
 public struct LoomStoreConfiguration: Equatable {
-    public var limits: [LoomStoreNamespace.Kind: LoomStoreLimits]
-    public var accountMaxBytes: Int
-    public var accountMaxNamespaces: Int
-    public var untrustedMaxBytes: Int
-    public var untrustedMaxNamespaces: Int
-    public var untrustedOpsPerSecond: Double
-    public var untrustedOpsBurst: Double
-    public var maxPendingBatches: Int
-    public var flushDelay: TimeInterval
-    public var untrustedFlushDelay: TimeInterval
-    public var preloadBytes: Int
-    public var xpcRequestsPerSecond: Double
-    public var xpcRequestsBurst: Double
-    public var xpcMaxRequestBytes: Int
-    public var xpcMaxOps: Int
-    public var xpcMaxProtocolErrors: Int
-
-    public init(limits: [LoomStoreNamespace.Kind: LoomStoreLimits] = [.app: LoomStoreLimits(maxBytes: 4 << 20)], accountMaxBytes: Int = 64 << 20, accountMaxNamespaces: Int = 2000, untrustedMaxBytes: Int = 16 << 20, untrustedMaxNamespaces: Int = 500, untrustedOpsPerSecond: Double = 256, untrustedOpsBurst: Double = 1024, maxPendingBatches: Int = 64, flushDelay: TimeInterval = 0.25, untrustedFlushDelay: TimeInterval = 2, preloadBytes: Int = 256 << 10, xpcRequestsPerSecond: Double = 32, xpcRequestsBurst: Double = 128, xpcMaxRequestBytes: Int = 2 << 20, xpcMaxOps: Int = 256, xpcMaxProtocolErrors: Int = 8) {
-        self.limits = limits
-        self.accountMaxBytes = accountMaxBytes
-        self.accountMaxNamespaces = accountMaxNamespaces
-        self.untrustedMaxBytes = untrustedMaxBytes
-        self.untrustedMaxNamespaces = untrustedMaxNamespaces
-        self.untrustedOpsPerSecond = untrustedOpsPerSecond
-        self.untrustedOpsBurst = untrustedOpsBurst
-        self.maxPendingBatches = maxPendingBatches
-        self.flushDelay = flushDelay
-        self.untrustedFlushDelay = untrustedFlushDelay
-        self.preloadBytes = preloadBytes
-        self.xpcRequestsPerSecond = xpcRequestsPerSecond
-        self.xpcRequestsBurst = xpcRequestsBurst
-        self.xpcMaxRequestBytes = xpcMaxRequestBytes
-        self.xpcMaxOps = xpcMaxOps
-        self.xpcMaxProtocolErrors = xpcMaxProtocolErrors
-    }
+    public var limits: [LoomStoreNamespace.Kind: LoomStoreLimits] = [.app: LoomStoreLimits(maxBytes: 4 << 20)]
+    public var accountMaxBytes: Int = 64 << 20
+    public var accountMaxNamespaces: Int = 2000
+    public var untrustedMaxBytes: Int = 16 << 20
+    public var untrustedMaxNamespaces: Int = 500
+    public var untrustedOpsPerSecond: Double = 256
+    public var untrustedOpsBurst: Double = 1024
+    public var maxPendingBatches: Int = 64
+    public var flushDelay: TimeInterval = 0.25
+    public var untrustedFlushDelay: TimeInterval = 2
+    public var preloadBytes: Int = 256 << 10
+    public var xpcRequestsPerSecond: Double = 32
+    public var xpcRequestsBurst: Double = 128
+    public var xpcMaxRequestBytes: Int = 2 << 20
+    public var xpcMaxOps: Int = 256
+    public var xpcMaxProtocolErrors: Int = 8
 
     public static let `default` = LoomStoreConfiguration()
 

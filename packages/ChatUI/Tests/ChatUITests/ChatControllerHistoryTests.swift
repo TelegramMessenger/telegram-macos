@@ -287,6 +287,7 @@ extension ChatHistoryMediaModeTests {
         let chat = OpenChat(try openAccount(at: root.path), isMain: isMain)
         addTeardownBlock {
             chat.close()
+            chat.navigation.close(animated: false)
             chat.window.close()
             try? FileManager.default.removeItem(at: root)
         }
@@ -1308,7 +1309,7 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertEqual(isShown(), button == "cancel", "\(kind) \(index)")
                 }
                 if index < 2 { chat.navigation.back(animated: false) }
-                XCTAssertTrue(!isShown() && answers.isEmpty, "\(kind) \(index)")
+                XCTAssertTrue(!isShown() && answers.isEmpty && chat.reach { !chat.navigation.isLocked }, "\(kind) \(index)")
             }
         }
     }

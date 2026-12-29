@@ -222,7 +222,7 @@ final class ChatPromoLoomView: ChatHeaderLoomPanelView {
         switch action {
         case .dismissPromo:
             FastSettings.removePromoTitle(for: chatInteraction.peerId)
-            chatInteraction.update { $0.withoutInitialAction() }
+            chatInteraction.update { $0.updatedInitialAction(nil) }
         case .openPromo:
             guard case let .promo(kind) = headerState.main else { return }
             switch kind {

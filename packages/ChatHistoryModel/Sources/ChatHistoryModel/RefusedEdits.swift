@@ -1,5 +1,6 @@
 import ChatInputText
 import ChatModeTypes
+import Foundation
 import InAppSettings
 import Postbox
 import SwiftSignalKit
@@ -21,7 +22,10 @@ public struct SubmittedEdit {
         public init(account: PeerId, peer: PeerId, thread: Int64?) { (self.account, self.peer, self.thread, mode, contents) = (account, peer, thread, .history, nil) }
     }
 
-    let number: Int, edit: ChatEditState, place: Place, composer: ChatInterfaceState
+    public let edit: ChatEditState
+    let number: Int, place: Place, composer: ChatInterfaceState
+
+    func with(_ edit: ChatEditState) -> SubmittedEdit { SubmittedEdit(edit: edit, number: number, place: place, composer: composer) }
 
     func fits(_ now: ChatInterfaceState) -> Bool {
         now.editState == nil && (now.suggestPost == nil || now.suggestPost == composer.draftOffer)
@@ -39,7 +43,7 @@ private struct UnsentEdits: Codable {
 }
 
 private struct UnsentEdit: Codable {
-    let message: MessageId, thread: Int64?, text: ChatTextInputState, hidesLinkOf: String?, isLinkBelow: Bool, isMediaLarge: Bool?
+    let message: MessageId, thread: Int64?, text: ChatTextInputState, hidesLinkOf: String?, isLinkBelow: Bool, isMediaLarge: Bool?, article: Data?
 
     func composer(_ transaction: Transaction) -> ChatInterfaceState {
         let stored = thread.map { transaction.getPeerChatThreadInterfaceState(message.peerId, threadId: $0) } ?? transaction.getPeerChatInterfaceState(message.peerId)
@@ -47,7 +51,10 @@ private struct UnsentEdit: Codable {
     }
 
     func edit(_ transaction: Transaction) -> ChatEditState? {
-        transaction.getMessage(message).map { ChatEditState(message: $0, state: text, disableUrlPreview: hidesLinkOf, linkBelowMessage: isLinkBelow, largeMedia: isMediaLarge) }.flatMap { $0.changesDraft ? $0 : nil }
+        guard let message = transaction.getMessage(message) else { return nil }
+        let page = article.map { InstantPage(decoder: PostboxDecoder(buffer: MemoryBuffer(data: $0))) }
+        let edit = ChatEditState(message: message, state: text, disableUrlPreview: hidesLinkOf, linkBelowMessage: isLinkBelow, largeMedia: isMediaLarge, article: page)
+        return edit.changesDraft || edit.changesArticle ? edit : nil
     }
 }
 
@@ -63,41 +70,53 @@ public final class RefusedEdits {
     public init() {}
 
     public func submit(_ edit: ChatEditState, in place: SubmittedEdit.Place, over composer: ChatInterfaceState) -> SubmittedEdit {
-        take(edit.message.id, account: place.account)
+        waiting.removeAll { $0.place.account == place.account && $0.edit.message.id == edit.message.id && isNewest($0) }
         number += 1
         newest[Key(account: place.account, message: edit.message.id)] = number
-        return SubmittedEdit(number: number, edit: edit.withUpdatedLoadingState(.none), place: place, composer: composer)
+        return SubmittedEdit(edit: edit, number: number, place: place, composer: composer)
     }
 
-    public func refuse(_ refused: SubmittedEdit) -> Bool? {
+    public func refuse(_ refused: SubmittedEdit, stored: Message? = nil) -> Bool? {
         guard isNewest(refused) else { return nil }
-        waiting.append(refused)
+        waiting.append(refused.with(refused.edit.rebased(on: stored)))
         count.set(waiting.count)
         return !waiting.contains { $0.number == refused.number }
     }
 
+    public func putBack(_ refused: SubmittedEdit, as edit: ChatEditState, in postbox: Postbox) {
+        waiting.insert(refused.with(edit), at: waiting.firstIndex { $0.number > refused.number } ?? waiting.endIndex)
+        if isNewest(refused) { keep(refused.with(edit), in: postbox) }
+    }
+
     public func next(in place: SubmittedEdit.Place, over composer: ChatInterfaceState) -> Message? {
-        waiting.first { $0.place == place && $0.fits(composer) }?.edit.message
+        waiting.first { $0.place == place && $0.fits(composer) }.flatMap { refused($0.edit.message.id, account: place.account) }?.message
     }
 
     @discardableResult public func take(_ message: MessageId, account: PeerId) -> SubmittedEdit? {
-        waiting.firstIndex { $0.edit.message.id == message && $0.place.account == account }.map { waiting.remove(at: $0) }
+        waiting.lastIndex { $0.edit.message.id == message && $0.place.account == account }.map { waiting.remove(at: $0) }
     }
+
+    public func refused(_ message: MessageId, account: PeerId) -> ChatEditState? { waiting.last { $0.edit.message.id == message && $0.place.account == account }?.edit }
 
     private func isNewest(_ edit: SubmittedEdit) -> Bool { newest[Key(account: edit.place.account, message: edit.edit.message.id)] == edit.number }
 
     public func keep(_ submitted: SubmittedEdit, in postbox: Postbox) {
         guard submitted.place.mode == .history else { return }
-        let edit = submitted.edit
-        let unsent = UnsentEdit(message: edit.message.id, thread: submitted.place.thread, text: edit.inputState, hidesLinkOf: edit.disableUrlPreview, isLinkBelow: edit.linkBelowMessage, isMediaLarge: edit.largeMedia)
+        let edit = submitted.edit, article = edit.article.map { PostboxEncoder().encodeObjectToRawData($0).data }
+        let unsent = UnsentEdit(message: edit.message.id, thread: submitted.place.thread, text: edit.inputState, hidesLinkOf: edit.disableUrlPreview,
+                                isLinkBelow: edit.linkBelowMessage, isMediaLarge: edit.largeMedia, article: article)
         change(in: postbox) { ($0.filter { $0.message != unsent.message } + [unsent]).suffix(UnsentEdits.limit) }
     }
 
     public func forget(_ submitted: SubmittedEdit, in postbox: Postbox) {
-        if isNewest(submitted) { forget(submitted.edit.message.id, in: postbox) }
+        if isNewest(submitted) { change(in: postbox) { $0.filter { $0.message != submitted.edit.message.id } } }
     }
 
-    public func forget(_ message: MessageId, in postbox: Postbox) { change(in: postbox) { $0.filter { $0.message != message } } }
+    public func drop(_ messages: [MessageId], account: PeerId, in postbox: Postbox) {
+        waiting.removeAll { $0.place.account == account && messages.contains($0.edit.message.id) }
+        messages.forEach { newest[Key(account: account, message: $0)] = nil }
+        change(in: postbox) { $0.filter { !messages.contains($0.message) } }
+    }
 
     private func change(in postbox: Postbox, _ change: @escaping ([UnsentEdit]) -> [UnsentEdit]) {
         _ = postbox.updateSetting(ApplicationSpecificPreferencesKeys.unsentEdits, default: UnsentEdits()) { UnsentEdits(edits: change($0.edits)) }.startStandalone()

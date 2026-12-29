@@ -34,15 +34,13 @@ final class RichTextEditorCoordinator {
 
     static func presentEmojiPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: EmojiFileCache,
                                    in view: LoomView, element id: String, analyticsContext: AnalyticsContext) -> LoomPopoverHandle? {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true, "glassSurface": true]) as? LoomScreenController else { return nil }
         emojis.analyticsContext = origin
         emojis.onResult = { [weak editor, weak emojis] result in
             guard let editor else { return }
-            let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-            let presentation = current.beginPresentation()
+            let (current, presentation) = context.beginPresentation(inheriting: origin)
             defer { presentation.end() }
             editor.makeEditorFirstResponder()
             if case let .record(record) = result, let file = emojis?.stickerFiles.file(record["file"]?.text ?? "") {
@@ -86,8 +84,7 @@ final class RichTextEditorCoordinator {
             sheetPresentation = origin.beginPresentation()
         }) { response in
             defer { sheetPresentation?.end() }
-            let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-            let analyticsPresentation = current.beginPresentation()
+            let (current, analyticsPresentation) = context.beginPresentation(inheriting: origin)
             defer { analyticsPresentation.end() }
             if let shown { Analytics.shared.screens.hideStandalone(owner: shown) }
             guard let urls = response.value else { return FeatureFilePanelsHooks.announceFailure(of: response, for: (window as? PlatformWindow) ?? InputDataUIHooks.mainWindow()) }
@@ -96,8 +93,7 @@ final class RichTextEditorCoordinator {
     }
 
     static func presentImagePicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         guard let window = editor.view.window else { return }
         presentOpenPanel(for: window, context: context, origin: origin, allowsMultipleSelection: true) { urls, current in
@@ -128,8 +124,7 @@ final class RichTextEditorCoordinator {
     }
 
     static func presentFilePicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         guard let window = editor.view.window else { return }
         presentOpenPanel(for: window, context: context, origin: origin, contentTypes: nil, allowsMultipleSelection: false) { urls, current in
@@ -140,13 +135,11 @@ final class RichTextEditorCoordinator {
     }
 
     static func presentLocationPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache, interaction: ChatInteraction, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         interaction.selectLocation(analyticsContext: origin) { [weak editor] map in
             guard let editor else { return }
-            let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-            let analyticsPresentation = current.beginPresentation()
+            let (current, analyticsPresentation) = context.beginPresentation(inheriting: origin)
             defer { analyticsPresentation.end() }
             let mediaID = cache.store(map)
             editor.makeEditorFirstResponder()
@@ -155,12 +148,10 @@ final class RichTextEditorCoordinator {
     }
 
     static func presentAudioPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         FeatureFilePanelsHooks.filePanel(with: MediaFileKinds.soundExtensions, allowMultiple: false, for: context.window, analyticsContext: origin, completion: { [editor] paths in
-            let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-            let analyticsPresentation = current.beginPresentation()
+            let (current, analyticsPresentation) = context.beginPresentation(inheriting: origin)
             defer { analyticsPresentation.end() }
             guard let path = paths?.first else { return }
             let media = generateMedia(path: path, context: context)
@@ -298,8 +289,7 @@ final class RichTextEditorCoordinator {
     }
 
     static func presentEditorContextMenu(_ editor: RichTextEditorView, media: EditorMediaContext?, hasSelection: Bool, event: PlatformInputEvent, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         let focused: (@escaping () -> Void) -> () -> Void = { apply in { editor.makeEditorFirstResponder(); apply() } }
         var actions: [String: () -> Void] = [
@@ -471,8 +461,7 @@ final class RichTextEditorCoordinator {
     }
 
     static func presentAddToGroupPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, groupID: String?, convertBlockID: String?, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         let targetBlockID = groupID ?? convertBlockID
         let targetTileIndex: Int? = groupID == nil ? nil : 0
@@ -581,8 +570,7 @@ final class RichTextEditorCoordinator {
     static func presentMediaTileMenu(_ editor: RichTextEditorView, context ctx: MediaControlsContext,
                                      tileIndex: Int, event: PlatformInputEvent?, accountContext context: any AccountContextProtocol,
                                      cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         let isGroup = (ctx.kind == .collage || ctx.kind == .slider)
         guard let tileIndex = editor.mediaTileIndex(forBlock: ctx.blockID, controlIndex: tileIndex) else { return }
@@ -623,8 +611,7 @@ final class RichTextEditorCoordinator {
     private static func presentReplacePicker(_ editor: RichTextEditorView, ctx: MediaControlsContext,
                                              tileIndex: Int, isGroup: Bool, originalMediaID: String, accountContext context: any AccountContextProtocol,
                                              cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         guard let window = editor.view.window,
               editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == originalMediaID else { return }
@@ -652,8 +639,7 @@ final class RichTextEditorCoordinator {
                                            tileIndex: Int, isGroup: Bool, mediaID: String,
                                            accountContext context: any AccountContextProtocol,
                                            cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let analyticsPresentation = origin.beginPresentation()
+        let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         guard editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID,
               case let .image(image)? = cache.media[mediaID],
@@ -666,8 +652,7 @@ final class RichTextEditorCoordinator {
             |> take(1)
             |> deliverOnMainQueue
             |> mapToSignal { [weak editor] data -> Signal<Media, NoError> in
-                let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-                let analyticsPresentation = current.beginPresentation()
+                let (current, analyticsPresentation) = context.beginPresentation(inheriting: origin)
                 defer { analyticsPresentation.end() }
                 guard let editor,
                       editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID,
@@ -676,8 +661,7 @@ final class RichTextEditorCoordinator {
                 let editResult = ChatNavigationHooks.editImageObserved(context, url, nil, analyticsContext: current)
                 return current.preservingPresentation(editResult |> take(1) |> deliverOnMainQueue
                     |> mapToSignal { [weak editor] new, _ -> Signal<Media, NoError> in
-                        let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-                        let analyticsPresentation = current.beginPresentation()
+                        let (current, analyticsPresentation) = context.beginPresentation(inheriting: origin)
                         defer { analyticsPresentation.end() }
                         guard let editor, new != url,
                               editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID else { return .complete() }

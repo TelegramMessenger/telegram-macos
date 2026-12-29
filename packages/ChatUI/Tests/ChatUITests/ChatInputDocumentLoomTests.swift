@@ -221,7 +221,7 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         UITestBootstrap.install()
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 52)), host = try makeHost(frame: root.bounds, in: root)
         var dismissals = 0
-        let acc = ChatInputPartScreen(kind: "accessory", state: ["acc": ["content": "", "dismiss": "", "thumb": "", "progress": ""]], images: nil); acc.onEvent = { event, _ in if event == "partDismiss" { dismissals += 1 } }; acc.role = "accessory"
+        let acc = ChatInputPartScreen(kind: "accessory", state: ["acc": ["content": "", "dismiss": "", "thumb": ""]], images: nil); acc.onEvent = { event, _ in if event == "partDismiss" { dismissals += 1 } }; acc.role = "accessory"
         let attach = ChatInputPartScreen(kind: "iconbutton", state: ["s": .record(LoomRecord(["icon": .string("attach"), "iw": .int(24), "ih": .int(24), "tap": .bool(true), "press": .int(1)]))], images: nil); attach.role = "attach"
         host.attach(acc, animated: false); host.attach(attach, animated: false)
         func place(shown: Bool, motion: Value = .null) {
@@ -236,7 +236,7 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         for (title, preview, hasTap) in [("Edit Message", "Original text", false), ("Reply to Alice", "An earlier message", true), ("Forward Message", "Text to forward", false)] {
             var firstY: CGFloat?, parts: [Element] = []
             acc.onRender = { [weak acc, weak host] in if firstY == nil, let a = acc, let h = host, let p = h.view.element(id: a.prefix + "panel") { firstY = h.view.absoluteFrame(p).minY } }
-            let rec: Value = .record(LoomRecord(["width": 518, "height": 36, "canDismiss": true, "hasTap": .bool(hasTap), "thumb": .string(""), "progress": .string(""),
+            let rec: Value = .record(LoomRecord(["width": 518, "height": 36, "canDismiss": true, "hasTap": .bool(hasTap), "thumb": .string(""),
                                                  "content": .record(LoomRecord(["line": "line", "left": 8, "media": 0, "cutout": 0, "lineY": 0, "lineH": 36, "width": 420, "scale": 2, "header": spans(title), "headerH": 17, "headerW": 160, "title": .string(title), "message": spans(preview), "messageH": 17, "messageW": 160, "text": .string(preview), "poll": "", "pollH": 0, "quote": "", "quoteW": 0]))]))
             host.batch { XCTAssertTrue(acc.handle("update", [rec])); place(shown: true, motion: motion); place(shown: true, motion: motion) }
             let attachFrame = try XCTUnwrap(host.placement("attach")?.inputFrame("frame")), accFrame = try XCTUnwrap(host.placement("accessory")?.inputFrame("frame")), accBox = try XCTUnwrap(host.view.element(id: acc.prefix + "box"))

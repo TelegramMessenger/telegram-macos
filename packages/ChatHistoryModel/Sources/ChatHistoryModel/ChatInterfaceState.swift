@@ -10,16 +10,12 @@ import TelegramUtils
 import TelegramMediaImages
 
 public struct ChatInterfaceSelectionState: Equatable {
-    public let selectedIds: Set<MessageId>
+    public var selectedIds: Set<MessageId>
     public let lastSelectedId: MessageId?
 
     public init(selectedIds: Set<MessageId>, lastSelectedId: MessageId?) {
         self.selectedIds = selectedIds
         self.lastSelectedId = lastSelectedId
-    }
-
-    public func withUpdatedSelectedIds(_ ids: Set<MessageId>) -> ChatInterfaceSelectionState {
-        ChatInterfaceSelectionState(selectedIds: ids, lastSelectedId: lastSelectedId)
     }
 }
 
@@ -38,8 +34,8 @@ public struct ChatInterfaceMessageActionsState: Codable, Equatable {
     private static let closedKeyboardKeys: MessageIdKeys = ("cb.p", "cb.n", "cb.i")
     private static let processedReplyKeys: MessageIdKeys = ("pb.p", "pb.n", "pb.i")
 
-    public let closedButtonKeyboardMessageId: MessageId?
-    public let processedSetupReplyMessageId: MessageId?
+    public var closedButtonKeyboardMessageId: MessageId?
+    public var processedSetupReplyMessageId: MessageId?
 
     public var isEmpty: Bool { closedButtonKeyboardMessageId == nil && processedSetupReplyMessageId == nil }
 
@@ -78,14 +74,6 @@ public struct ChatInterfaceMessageActionsState: Codable, Equatable {
             try container.encodeNil(forKey: keys.id)
         }
     }
-
-    public func withUpdatedClosedButtonKeyboardMessageId(_ id: MessageId?) -> ChatInterfaceMessageActionsState {
-        ChatInterfaceMessageActionsState(closedButtonKeyboardMessageId: id, processedSetupReplyMessageId: processedSetupReplyMessageId)
-    }
-
-    public func withUpdatedProcessedSetupReplyMessageId(_ id: MessageId?) -> ChatInterfaceMessageActionsState {
-        ChatInterfaceMessageActionsState(closedButtonKeyboardMessageId: closedButtonKeyboardMessageId, processedSetupReplyMessageId: id)
-    }
 }
 
 public struct ChatInterfaceHistoryScrollState: Codable, Equatable {
@@ -118,12 +106,6 @@ public struct ChatInterfaceHistoryScrollState: Codable, Equatable {
     }
 }
 
-public enum EditStateLoading: Equatable {
-    case none
-    case loading
-    case progress(Float)
-}
-
 public struct OpaqueEditedImageData: ValueEquatable {
     private let value: Any
     private let isEqual: (Any) -> Bool
@@ -142,15 +124,15 @@ public final class ChatEditState: ValueEquatable {
     public let originalMedia: Media?
     public let message: Message
     public let editMedia: RequestEditMessageMedia
-    public let loadingState: EditStateLoading
     public let editedData: OpaqueEditedImageData?
     public let invertMedia: Bool
     public let addedMedia: Bool
     public let disableUrlPreview: String?
     public let linkBelowMessage: Bool
     public let largeMedia: Bool?
+    public let article: InstantPage?
 
-    public init(message: Message, originalMedia: Media? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool? = nil) {
+    public init(message: Message, originalMedia: Media? = nil, state: ChatTextInputState? = nil, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool? = nil, article: InstantPage? = nil) {
         self.message = message
         self.originalMedia = originalMedia ?? message.anyMedia
         if let state {
@@ -166,18 +148,21 @@ public final class ChatEditState: ValueEquatable {
             self.inputState = Updated_ChatTextInputState(string: message.text, attributes: attributes).fencingPreBlocks.textInputState()
         }
         self.invertMedia = invertMedia ?? message.invertMedia
-        self.loadingState = loadingState
         self.editMedia = editMedia
         self.editedData = editedData
         self.addedMedia = addedMedia
         self.disableUrlPreview = disableUrlPreview
         self.linkBelowMessage = linkBelowMessage ?? !(message.webpagePreviewAttribute?.leadingPreview ?? false)
         self.largeMedia = largeMedia ?? message.webpagePreviewAttribute?.forceLargeMedia
+        self.article = article
     }
 
     public var hasNewText: Bool { !inputState.inputText.isEmpty && changesText }
 
+    var changesArticle: Bool { article != message.richText?.instantPage }
+
     var changesText: Bool {
+        if article != nil { return changesArticle }
         let sent = ChatEditState(message: message).inputState
         return sent.inputText != inputState.inputText || sent.messageTextEntities() != inputState.messageTextEntities()
     }
@@ -186,23 +171,25 @@ public final class ChatEditState: ValueEquatable {
         !message.media.isEmpty && (message.media[0] is TelegramMediaImage || message.media[0] is TelegramMediaFile) && message.pendingProcessingAttribute == nil
     }
 
-    private func copy(message: Message? = nil, originalMedia: Media?? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading? = nil, editMedia: RequestEditMessageMedia? = nil, editedData: OpaqueEditedImageData?? = nil, invertMedia: Bool? = nil, addedMedia: Bool? = nil, disableUrlPreview: String?? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool?? = nil) -> ChatEditState {
+    private func copy(message: Message? = nil, originalMedia: Media?? = nil, state: ChatTextInputState? = nil, editMedia: RequestEditMessageMedia? = nil, editedData: OpaqueEditedImageData?? = nil, invertMedia: Bool? = nil, addedMedia: Bool? = nil, disableUrlPreview: String?? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool?? = nil, article: InstantPage?? = nil) -> ChatEditState {
         ChatEditState(
             message: message ?? self.message, originalMedia: originalMedia ?? self.originalMedia,
-            state: state ?? self.inputState, loadingState: loadingState ?? self.loadingState,
+            state: state ?? self.inputState,
             editMedia: editMedia ?? self.editMedia, editedData: editedData ?? self.editedData,
             invertMedia: invertMedia ?? self.invertMedia, addedMedia: addedMedia ?? self.addedMedia,
             disableUrlPreview: disableUrlPreview ?? self.disableUrlPreview,
-            linkBelowMessage: linkBelowMessage ?? self.linkBelowMessage, largeMedia: largeMedia ?? self.largeMedia
+            linkBelowMessage: linkBelowMessage ?? self.linkBelowMessage, largeMedia: largeMedia ?? self.largeMedia, article: article ?? self.article
         )
     }
 
-    var changesDraft: Bool {
+    private var changesPreview: Bool {
         let preview = message.webpagePreviewAttribute
-        return changesText || linkBelowMessage == (preview?.leadingPreview ?? false) || largeMedia != preview?.forceLargeMedia
+        return linkBelowMessage == (preview?.leadingPreview ?? false) || largeMedia != preview?.forceLargeMedia
             || (disableUrlPreview != nil && message.media.contains { $0 is TelegramMediaWebpage })
     }
-    public var hasUnsavedChanges: Bool { editMedia != .keep || invertMedia != message.invertMedia || changesDraft }
+    var changesDraft: Bool { changesText || changesPreview }
+    public var changesLook: Bool { editMedia != .keep || invertMedia != message.invertMedia || changesPreview }
+    public var hasUnsavedChanges: Bool { changesText || changesLook }
 
     public func withUpdatedMedia(_ media: Media, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
         if media === originalMedia, self.editedData == nil, editedData == nil { return self }
@@ -218,8 +205,8 @@ public final class ChatEditState: ValueEquatable {
         ChatEditState(message: message.withUpdatedMedia([]), state: inputState, disableUrlPreview: disableUrlPreview, linkBelowMessage: linkBelowMessage, largeMedia: largeMedia)
     }
 
-    public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState { copy(loadingState: loadingState) }
-    public func withUpdated(state: ChatTextInputState) -> ChatEditState { copy(state: state) }
+    func rebased(on message: Message?) -> ChatEditState { editMedia == .keep ? copy(message: message) : self }
+    public func withUpdated(state: ChatTextInputState, article: InstantPage? = nil) -> ChatEditState { copy(state: state, article: .some(article)) }
     public func withUpdatedDisableUrlPreview(_ disableUrlPreview: String?) -> ChatEditState { copy(disableUrlPreview: .some(disableUrlPreview)) }
     public func withUpdatedLinkBelowMessage(_ value: Bool) -> ChatEditState { copy(linkBelowMessage: value) }
     public func withUpdatedLargeMedia(_ value: Bool?) -> ChatEditState { copy(largeMedia: .some(value)) }
@@ -227,7 +214,7 @@ public final class ChatEditState: ValueEquatable {
 
     public func isValueEqual(to rhs: ChatEditState) -> Bool {
         message.id == rhs.message.id && message.stableId == rhs.message.stableId && inputState == rhs.inputState
-            && loadingState == rhs.loadingState && editMedia == rhs.editMedia && editedData == rhs.editedData
+            && article == rhs.article && editMedia == rhs.editMedia && editedData == rhs.editedData
             && invertMedia == rhs.invertMedia && addedMedia == rhs.addedMedia && disableUrlPreview == rhs.disableUrlPreview
             && linkBelowMessage == rhs.linkBelowMessage && largeMedia == rhs.largeMedia
     }
@@ -238,7 +225,7 @@ public enum ChatUnfinishedEdits {
     private static let all = Atomic<[Kept]>(value: [])
 
     public static func keep(_ state: ChatEditState?, in place: SubmittedEdit.Place, of postbox: Postbox) {
-        let kept = state.map { [Kept(edit: SubmittedEdit(number: 0, edit: $0, place: place, composer: .init()), postbox: postbox)] } ?? []
+        let kept = state.map { [Kept(edit: SubmittedEdit(edit: $0, number: 0, place: place, composer: .init()), postbox: postbox)] } ?? []
         _ = all.modify { $0.filter { $0.postbox != nil && ($0.edit.place != place || $0.postbox !== postbox) } + kept }
     }
 
@@ -407,7 +394,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         return withUpdatedReplyMessageId(reply).withUpdatedReplyMessage(reply.flatMap { messages[$0.messageId]?._asMessage() }).withUpdatedForwardMessageIds(forwards).withUpdatedForwardMessages(forwards.compactMap { messages[$0]?._asMessage() })
     }
     public func withUpdatedTimestamp(_ timestamp: Int32) -> ChatInterfaceState { updating { $0.timestamp = timestamp } }
-    public func withUpdatedMessageActionsState(_ f: (ChatInterfaceMessageActionsState) -> ChatInterfaceMessageActionsState) -> ChatInterfaceState { updating { $0.messageActionsState = f($0.messageActionsState) } }
+    public func withUpdatedMessageActionsState(_ f: (inout ChatInterfaceMessageActionsState) -> Void) -> ChatInterfaceState { updating { f(&$0.messageActionsState) } }
     public func withUpdatedHistoryScrollState(_ state: ChatInterfaceHistoryScrollState?) -> ChatInterfaceState { updating { $0.historyScrollState = state } }
     public func withUpdatedThemeEditing(_ editing: Bool) -> ChatInterfaceState { updating { $0.themeEditing = editing } }
     public func withRevealedSpoiler(_ messageId: MessageId) -> ChatInterfaceState { updating { $0.revealedSpoilers.insert(messageId) } }

@@ -9,27 +9,10 @@ public struct LoomDeveloperScreen: Equatable {
     public let overridden: Bool
     public let refusal: String?
 
-    public init(id: String, group: String, note: String? = nil, overridden: Bool, refusal: String?) {
-        self.id = id
-        self.group = group
-        self.note = note
-        self.overridden = overridden
-        self.refusal = refusal
-    }
-
     public var file: String { id + ".loom" }
 }
 
-public protocol LoomDeveloperScreenHost: AnyObject {
-    func screens() -> [LoomDeveloperScreen]
-    func screen(_ id: String) -> LoomDeveloperScreen?
-    func source(of id: String) -> String?
-    func check(id: String, source: String) -> [LoomDeveloperDiagnostic]
-    func apply(id: String, source: String) throws
-    func revert(id: String) throws
-}
-
-public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
+public final class LoomDeveloperResolverScreens {
     private let resolver: () -> LoomScreenResolver
     private let bundled: () -> [String: URL]
     private let notes: () -> [String: String]
@@ -180,11 +163,11 @@ public final class LoomDeveloperScreenRunner: LoomDeveloperKindRunner {
     public private(set) var runningKey: String?
     public private(set) var diagnostics: [LoomDeveloperDiagnostic] = []
     public var onChange: (() -> Void)?
-    public let host: LoomDeveloperScreenHost
+    public let host: LoomDeveloperResolverScreens
     public let drafts: URL
     private var journal = LoomDeveloperLog()
 
-    public init(host: LoomDeveloperScreenHost, drafts: URL) {
+    public init(host: LoomDeveloperResolverScreens, drafts: URL) {
         self.host = host
         self.drafts = drafts
     }

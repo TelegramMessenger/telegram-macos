@@ -1765,11 +1765,11 @@ func layoutFieldButtons(w, h, settings, move, animated, now) {
 
 func welcomeFull(limit, history) = limit != nil && history != nil && history >= limit
 
-on inputAccess(given, loading, transcribing, restricted, welcome, limit, history) {
+on inputAccess(given, transcribing, restricted, welcome, limit, history) {
     let kind = composerKind(given)
     let full = welcome && welcomeFull(limit, history)
     let writable = (kind == "normal" || transcribing) && !restricted && !full
-    emit("composerResult", ["enabled": !loading && (kind == "editing" || writable)])
+    emit("composerResult", ["enabled": kind == "editing" || writable])
 }
 
 func composerReturnKey(s) = s.silent && s.marked ? "pass"
@@ -2482,19 +2482,19 @@ func composerContent(c) {
     let base = c.draft > 0 ? slot : field ? c.measured : c.minimum
     let action = composerBar(stripMetrics) && (kind == "action" || kind == "botStart" || kind == "newsChannel")
     let height = action ? composerRowHeight() : c.draft <= 0 && kind == "selecting" ? c.minimum : base == nil ? nil : base + c.accessory + c.chips
-    let ai = measureLines(kind, c.loading) && c.lines >= 4 && !c.secret
+    let ai = measureLines(kind) && c.lines >= 4 && !c.secret
     let expand = ((ai && kind == "normal") || c.preview) && c.editor && !c.assistant
     return ["height": height, "slot": slot, "ai": ai, "expand": expand]
 }
 
-func measureLines(kind, loading) = (kind == "normal" || kind == "editing") && !loading
+func measureLines(kind) = kind == "normal" || kind == "editing"
 
 func composerMeasure(m) {
     let left = (m.chips ? 0 : m.attach + m.gap) + (m.menu == nil ? 0 : m.menu + m.gap)
     let outside = m.chips || m.inField ? 0 : m.gap + m.send
     let inside = !m.chips && m.inField ? m.inset + m.send + m.textGap : 0
     let available = m.w - 2 * m.edge - left - outside
-    return ["text": max(0, available - (m.textInset ?? 12) + 2 - composerSendAsInset(m.sendAs) - (m.chips ? 0 : m.actions + inside)), "inside": inside, "lines": measureLines(composerKind(m.kind), m.loading)]
+    return ["text": max(0, available - (m.textInset ?? 12) + 2 - composerSendAsInset(m.sendAs) - (m.chips ? 0 : m.actions + inside)), "inside": inside, "lines": measureLines(composerKind(m.kind))]
 }
 
 func composerStack(f) {

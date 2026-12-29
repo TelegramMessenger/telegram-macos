@@ -18,8 +18,8 @@ final class RefusedEditsTests: XCTestCase {
                 associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    private func edit(_ id: Int32, _ text: String, loading: EditStateLoading = .none, media: RequestEditMessageMedia = .keep) -> ChatEditState {
-        ChatEditState(message: message(id), state: ChatTextInputState(inputText: text), loadingState: loading, editMedia: media)
+    private func edit(_ id: Int32, _ text: String, media: RequestEditMessageMedia = .keep) -> ChatEditState {
+        ChatEditState(message: message(id), state: ChatTextInputState(inputText: text), editMedia: media)
     }
 
     private func composer(_ text: String = "", forwards: [EngineMessage.Id] = [], reply: Int32? = nil, edit: ChatEditState? = nil, offer: ChatInterfaceState.ChannelSuggestPost? = nil) -> ChatInterfaceState {
@@ -37,10 +37,10 @@ final class RefusedEditsTests: XCTestCase {
         XCTAssertEqual(edits.refuse(submitted), false)
     }
 
-    func testTheEditComesBackWithItsTextAndMediaAndIsNoLongerLoading() {
+    func testTheEditComesBackWithItsTextAndMedia() {
         let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 5), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let media = RequestEditMessageMedia.update(.standalone(media: photo))
-        refuse(edit(7, "typed", loading: .progress(0.2), media: media))
+        refuse(edit(7, "typed", media: media))
         XCTAssertEqual(edits.next(in: place(), over: composer())?.id, message(7).id)
         XCTAssertEqual(edits.take(message(7).id, account: me)?.reopened(in: composer()).editState, edit(7, "typed", media: media))
         XCTAssertNil(edits.next(in: place(), over: composer()))

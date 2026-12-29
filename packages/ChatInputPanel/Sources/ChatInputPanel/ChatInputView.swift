@@ -265,8 +265,7 @@ public final class ChatInputView {
         chatInteraction.flushRichTextDraft = { [weak self] in
             self?.cancelInlineRichDraftStore()
             guard let self, let preview = self.container.richDraftPreview, preview.isInlineEditing, let blocks = preview.currentOutgoing() else { return }
-            let origin = self.chatInteraction.captureAnalyticsContext()
-            let presentation = origin.beginPresentation()
+            let (origin, presentation) = self.chatInteraction.captureAnalyticsContext().presenting()
             defer { presentation.end() }
             switch composeRichMessage(from: blocks, media: preview.currentMedia()) {
             case let .rich(page): self.chatInteraction.setRichTextDraft(page, analyticsContext: origin)
@@ -1083,8 +1082,8 @@ public final class ChatInputView {
         let presentation = chatInteraction.presentation
         let custom = chatInteraction.mode.customChatContents
         return ChatInputRootPlanner.shared.resolve("inputAccess", [
-            .string(Self.stateKind(chatState, reporting: presentation.reportMode != nil)), .bool(presentation.interfaceState.editState.map { $0.loadingState != .none } ?? false),
-            .bool(isTranscribing), .bool(presentation.textRestriction != nil), .bool(custom?.kind == .welcomeMessages),
+            .string(Self.stateKind(chatState, reporting: presentation.reportMode != nil)), .bool(isTranscribing),
+            .bool(presentation.textRestriction != nil), .bool(custom?.kind == .welcomeMessages),
             custom?.messageLimit.map(Value.int) ?? .null, presentation.historyCount.map(Value.int) ?? .null
         ], document: document)["enabled"]?.isTruthy == true
     }

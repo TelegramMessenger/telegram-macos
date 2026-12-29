@@ -917,7 +917,7 @@ public final class ChatPresentationInterfaceState: Equatable {
             snapshot.keyboardButtonsMessage = keyboard
             guard let keyboard else { return }
             if processed {
-                snapshot.interfaceState = snapshot.interfaceState.withUpdatedMessageActionsState { $0.withUpdatedProcessedSetupReplyMessageId(keyboard.id) }
+                snapshot.interfaceState = snapshot.interfaceState.withUpdatedMessageActionsState { $0.processedSetupReplyMessageId = keyboard.id }
             }
             if reply {
                 snapshot.interfaceState = snapshot.interfaceState.withUpdatedReplyMessageId(.init(messageId: keyboard.id, quote: nil, innerSubject: nil))
@@ -971,7 +971,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public func withUpdatedSelectedMessages(_ ids:Set<EngineMessage.Id>) -> ChatPresentationInterfaceState {
-        return updating { $0.selectionState = self.selectionState?.withUpdatedSelectedIds(ids) }
+        return updating { $0.selectionState?.selectedIds = ids }
     }
     
     public func withToggledSelectedMessage(_ messageId: EngineMessage.Id) -> ChatPresentationInterfaceState {
@@ -998,10 +998,6 @@ public final class ChatPresentationInterfaceState: Equatable {
          return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: [], lastSelectedId: nil) }
     }
 
-    public func withoutInitialAction() -> ChatPresentationInterfaceState {
-        return updating { $0.initialAction = nil }
-    }
-    
     public func withUpdatedIsEmojiSection(_ isEmojiSection:Bool) -> ChatPresentationInterfaceState {
         return updating { $0.isEmojiSection = isEmojiSection }
     }

@@ -17,8 +17,8 @@ final class AnalyticsMediaEditJourneyTests: AnalyticsFlowTestCase {
         let j = task(analytics); prepare(j, entry: entry, mode: mode); return j
     }
 
-    private func submit(_ task: AnalyticsMediaEditJourney, scheduled: Bool = false, retry: Bool = false) -> AnalyticsMediaEditSubmission? {
-        task.beginSubmission(scheduled: scheduled, allowsRetry: retry)
+    private func submit(_ task: AnalyticsMediaEditJourney, scheduled: Bool = false) -> AnalyticsMediaEditSubmission? {
+        task.beginSubmission(scheduled: scheduled)
     }
 
     func testReplacementsLifetimesFailuresAndUnknownCompletion() throws {
@@ -27,7 +27,7 @@ final class AnalyticsMediaEditJourneyTests: AnalyticsFlowTestCase {
         prepare(journey, entry: .dropTarget)
         let selection = try XCTUnwrap(journey.beginReplacement(entry: .replacementPicker, mode: .file))
         journey.cancelledSelection(selection)
-        let request = try XCTUnwrap(submit(journey, retry: true)); XCTAssertTrue(sent.isEmpty)
+        let request = try XCTUnwrap(submit(journey)); XCTAssertTrue(sent.isEmpty)
         analytics.setSink({ [unowned self] name, value in
             XCTAssertEqual(name, AnalyticsEventName.flowEnd.rawValue)
             if case let .dictionary(data) = value { self.sent.append(data); self.events.append((name, data)) }
@@ -47,7 +47,7 @@ final class AnalyticsMediaEditJourneyTests: AnalyticsFlowTestCase {
         let second = try XCTUnwrap(superseded.beginReplacement(entry: .replacementPicker, mode: .file))
         superseded.appliedReplacement(first); superseded.cancelledSelection(first)
         superseded.appliedReplacement(second); superseded.appliedReplacement(second)
-        try XCTUnwrap(submit(superseded, scheduled: true, retry: true)).complete { .applied }
+        try XCTUnwrap(submit(superseded, scheduled: true)).complete { .applied }
         assertPayload(["replacement_count": .string("1"), "media_mode": .string("file"), "scheduled": .bool(true)], steps: ["paste", "supersede_replacement", "open_picker", "apply_replacement", "submit", "applied"])
 
         XCTAssertNil(submit(task(analytics)))
@@ -91,20 +91,12 @@ final class AnalyticsMediaEditJourneyTests: AnalyticsFlowTestCase {
         assertPayload(["replacement_count": .string("4_plus")]); XCTAssertEqual(steps().count, 50)
         let overflow = task(analytics); for _ in 0..<257 { prepare(overflow) }; XCTAssertNil(submit(overflow))
 
-        let retried = prepared(analytics); retried.blocked(.captionLimit); retried.blocked(.captionLimit)
-        for _ in 0..<255 { try XCTUnwrap(submit(retried, scheduled: true, retry: true)).complete { .failed(.requestFailed) } }
-        try XCTUnwrap(submit(retried, scheduled: true, retry: true)).complete { .applied }
-        assertPayload(["retry_count": .string("4_plus")]); XCTAssertEqual(steps().count, 50)
-        let retryOverflow = prepared(analytics)
-        for _ in 0..<256 { try XCTUnwrap(submit(retryOverflow, scheduled: true, retry: true)).complete { .failed(.requestFailed) } }
-        XCTAssertNil(submit(retryOverflow, scheduled: true, retry: true)); retryOverflow.cancel()
-
         let rejected = task(analytics)
         for _ in 0..<257 { rejected.rejectedReplacement(entry: .clipboard, reason: .fileUnavailable) }
-        rejected.cancel(); XCTAssertEqual(sent.count, 2)
+        rejected.cancel(); XCTAssertEqual(sent.count, 1)
     }
 
-    func testCancellationsEditorFlowScheduledRetriesAndDetachedEdits() throws {
+    func testCancellationsEditorFlowAndDetachedEdits() throws {
         let analytics = editHub()
         let cancelled = prepared(analytics); cancelled.cancel(); assertPayload(["outcome": .string("cancelled")])
 
@@ -127,50 +119,22 @@ final class AnalyticsMediaEditJourneyTests: AnalyticsFlowTestCase {
         let unresolved = prepared(analytics); _ = unresolved.beginReplacement(entry: .photoEditor, mode: .media)
         unresolved.discard(); unresolved.cancel(); XCTAssertNil(submit(unresolved))
 
-        let retried = prepared(analytics)
-        var first: AnalyticsMediaEditSubmission? = try XCTUnwrap(submit(retried, scheduled: true, retry: true))
-        first?.complete { .failed(.requestFailed) }; first = nil; XCTAssertEqual(sent.count, 3)
-        prepare(retried, entry: .replacementPicker, mode: .file)
-        try XCTUnwrap(submit(retried, scheduled: true, retry: true)).complete { .applied }
-        assertPayload(["entry_point": .string("clipboard"), "retry_count": .string("1"), "replacement_count": .string("2_3"), "media_mode": .string("file")], steps: ["paste", "apply_replacement", "submit", "rejected", "open_picker", "apply_replacement", "retry", "submit", "applied"])
+        let disposed = prepared(analytics); var dispReq: AnalyticsMediaEditSubmission? = try XCTUnwrap(submit(disposed, scheduled: true))
+        XCTAssertNotNil(dispReq); dispReq = nil; XCTAssertNil(submit(disposed, scheduled: true)); disposed.cancel()
 
-        let uploadCancel = prepared(analytics)
-        var oldUpload: AnalyticsMediaEditSubmission? = try XCTUnwrap(submit(uploadCancel, scheduled: true, retry: true))
-        uploadCancel.cancelSubmission(); uploadCancel.cancelSubmission()
-        let nextUpload = try XCTUnwrap(submit(uploadCancel, scheduled: true, retry: true))
-        oldUpload?.complete { XCTFail("Old result must remain unevaluated"); return .applied }; oldUpload?.discard(); oldUpload = nil
-        nextUpload.complete { .applied }
-        assertPayload(["retry_count": .string("1")], steps: ["paste", "apply_replacement", "submit", "cancel_submission", "retry", "submit", "applied"])
-
-        let superseded = prepared(analytics); let supFirst = try XCTUnwrap(submit(superseded, scheduled: true, retry: true))
-        prepare(superseded, entry: .dropTarget); let supSecond = try XCTUnwrap(submit(superseded, scheduled: true, retry: true))
-        supFirst.complete { XCTFail("Superseded upload must not resolve the new draft"); return .failed(.permission) }; supFirst.discard(); supSecond.complete { .applied }
-        assertPayload(["retry_count": .string("1")], steps: ["paste", "apply_replacement", "submit", "supersede_submission", "drop", "apply_replacement", "retry", "submit", "applied"])
-
-        let disposed = prepared(analytics); var dispReq: AnalyticsMediaEditSubmission? = try XCTUnwrap(submit(disposed, scheduled: true, retry: true))
-        XCTAssertNotNil(dispReq); dispReq = nil; disposed.cancelSubmission(); XCTAssertNil(submit(disposed, scheduled: true, retry: true)); disposed.cancel()
-
-        let endedOwner = prepared(analytics); let endedReq = try XCTUnwrap(submit(endedOwner, scheduled: true, retry: true))
+        let endedOwner = prepared(analytics); let endedReq = try XCTUnwrap(submit(endedOwner, scheduled: true))
         endedOwner.endEditing(); endedReq.complete { .failed(.requestFailed) }
-        assertPayload(["outcome": .string("fail")]); XCTAssertNil(submit(endedOwner, scheduled: true, retry: true))
-
-        let cancelledAfterFail = prepared(analytics); let failReq = try XCTUnwrap(submit(cancelledAfterFail, scheduled: true, retry: true))
-        failReq.complete { .failed(.permission) }; cancelledAfterFail.cancel(); failReq.discard()
-        assertPayload(["outcome": .string("cancelled"), "last_blocker": .string("permission")])
+        assertPayload(["outcome": .string("fail")]); XCTAssertNil(submit(endedOwner, scheduled: true))
 
         let detachedFail = prepared(analytics); try XCTUnwrap(submit(detachedFail, scheduled: true)).complete { .failed(.requestFailed) }
         assertPayload(["scheduled": .bool(true), "outcome": .string("fail")]); XCTAssertNil(submit(detachedFail, scheduled: true))
 
         let detachedCancel = prepared(analytics); let detReq = try XCTUnwrap(submit(detachedCancel, scheduled: true))
-        detachedCancel.cancelSubmission(); XCTAssertNil(detachedCancel.beginReplacement(entry: .clipboard, mode: .media))
+        XCTAssertNil(detachedCancel.beginReplacement(entry: .clipboard, mode: .media))
         detachedCancel.endEditing(); detReq.complete { .applied }
         assertPayload(["scheduled": .bool(true)], steps: ["paste", "apply_replacement", "submit", "applied"])
 
-        let activeRetry = prepared(analytics)
-        try XCTUnwrap(submit(activeRetry, retry: true)).complete { .failed(.requestFailed) }; XCTAssertEqual(sent.count, 10)
-        try XCTUnwrap(submit(activeRetry, retry: true)).complete { .applied }
-        assertPayload(["scheduled": .bool(false), "retry_count": .string("1"), "outcome": .string("success")])
-        XCTAssertEqual(sent.count, 11)
+        XCTAssertEqual(sent.count, 6)
     }
 
     func testRejectedAndFailedReplacements() throws {
@@ -195,7 +159,7 @@ final class AnalyticsMediaEditJourneyTests: AnalyticsFlowTestCase {
         staleFail.failedReplacement(old, reason: .preparation); staleFail.appliedReplacement(current)
         try XCTUnwrap(submit(staleFail)).complete { .applied }; assertPayload(["last_blocker": nil, "retry_count": .string("0")])
 
-        let duringUpload = prepared(analytics); let uploadReq = try XCTUnwrap(submit(duringUpload, scheduled: true, retry: true))
+        let duringUpload = prepared(analytics); let uploadReq = try XCTUnwrap(submit(duringUpload, scheduled: true))
         duringUpload.rejectedReplacement(entry: .clipboard, reason: .permission); uploadReq.complete { .applied }
         assertPayload(["last_blocker": nil], steps: ["paste", "apply_replacement", "submit", "applied"]); XCTAssertEqual(sent.count, 5)
     }

@@ -295,14 +295,6 @@ public enum TelegramLoomPlugins {
         PluginMount.binding(navigation.controller)?.page?.keepsInNavigation == true
     }
 
-    public static func closeDock(_ context: any AccountContextProtocol) {
-        existing(context)?.interface.panels.closeDocked()
-    }
-
-    public static func retargetDock(_ context: any AccountContextProtocol, peer: PeerId) -> Bool {
-        existing(context)?.interface.panels.retargetDocked(.sidePanel(pluginPeer(peer))) ?? false
-    }
-
     public static func pluginChatKind(_ peer: Peer?) -> LoomPluginChatKind? {
         switch peer {
         case let user as TelegramUser: user.botInfo != nil ? .bots : .users

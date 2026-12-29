@@ -1529,21 +1529,22 @@ snapshot that was sent (window of one runloop turn, not worth a fix on its own).
 
 #### CHAT-M3. Edit submission lifecycle
 
-Files: `CIS:182-260` (`EditStateLoading: none | loading | progress(Float)`), `CC:4857-4985`, `CI:159-243`, `CI:1169-1201`,
-`CC:12635-12640`.
+Files: `ChatController+SendingActions.swift` (`editMessage`, `submitEdit`), `RichTextEditorSession.swift` (`deliver`),
+`RefusedEdits.swift`, `ChatInterfaceInteraction.swift` (`beginEditingMessage`, `cancelEditing`).
 
-States: NotEditing → Editing(none) → [scheduled edit] Editing(loading/progress) → NotEditing (completed) or Editing(none)
-(error/cancel).
+States: NotEditing → Editing → NotEditing (submitted or cancelled) → Editing again (refused).
 
-Invariants: async completions apply only if `isCurrentMediaEditSubmission(id)` and the edited message id is unchanged
-(`CC:4950`, `4964`, `4973`); a change of edited message id bumps `editingSessionId` and disposes all media/edit
-disposables (`CC:12635-12640`, `CI:402-408`).
+Invariants: a change from the message field and one from the article editor both go through `submitEdit`. Until the server
+has answered, the message shows the change and `RefusedEdits` keeps it on disk, with its article if it has one. A change of
+edited message id bumps `editingSessionId` and disposes all media disposables.
 
-Transitions: send in Editing → immediate (`pendingUpdateMessageManager.add`, then `beginEditingMessage(nil)`)
-`CC:4914-4936`, or scheduled (`requestEditMessage` with progress) `CC:4936-4983`; Cancel in loading → disposes and goes
-back to Editing(none) (`CI:1180-1186`); Cancel in none → Normal (with confirm if text changed, `CI:1187-1196`).
-
-Gap: nothing observes the edited message itself; if it is deleted the machine stays in Editing (CHAT-B7).
+Transitions: send in Editing → `submitEdit` (`pendingUpdateMessageManager.add`) if anything differs from the message, then
+`beginEditingMessage(nil)`; refused → Editing with the refused text, or the article editor with the refused article;
+Cancel → Normal (with confirm if text changed). An article that the engine leaves out, because the message has a link preview,
+counts as refused. A refused change is compared with the message as it is stored, and an article editor that closes without an
+answer puts it back. If the message is deleted under a changed article, the article, the text of the edit and the draft become one
+draft, and an earlier change that still waits for its answer is dropped. A scheduled message goes from the article editor to the
+server directly, with its time and repeat period.
 
 #### CHAT-M4. Slow-mode lock
 

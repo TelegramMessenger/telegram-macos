@@ -93,8 +93,7 @@ final class ChatInputAccessoryProvider {
             images.emojis = content?.emojis ?? [:]
             let value: Value = [
                 "width": loomD(update.size.width), "height": loomD(update.size.height), "canDismiss": true,
-                "menu": publication.menu, "hasTap": .bool(publication.tap != nil), "content": content?.value ?? .string(""), "thumb": .string(images.thumbs.name),
-                "progress": ChatInputAccessoryLoomContent.progress(publication.editLoading)
+                "menu": publication.menu, "hasTap": .bool(publication.tap != nil), "content": content?.value ?? .string(""), "thumb": .string(images.thumbs.name)
             ]
             if screen.value(of: "acc") != value { screen.handle("update", [value]) }
         }
@@ -194,14 +193,6 @@ enum ChatInputAccessoryLoomContent {
               !model.isSummarize else { return false }
         let presentation = model.presentation
         return model.modelType == .classic && model.drawLine && !model.isSideAccessory && presentation.pattern == nil && presentation.giftEmojiFileId == nil && presentation.background.alphaComponent == 0 && model.measuredHistoryMessage != nil
-    }
-
-    static func progress(_ state: EditStateLoading?) -> Value {
-        switch state {
-        case .loading?: return "loading"
-        case let .progress(value)?: return .double(Double(value))
-        default: return .null
-        }
     }
 
     private struct Facts: LoomEncodableRecord {

@@ -245,16 +245,14 @@ extension ChatHistoryRowActions {
         defer { presentation.end() }
         if adminBadgeCanEdit, let authorId = adminBadgeAuthorId, let channel = chatInteraction.peer as? TelegramChannel {
             let peerId = channel.id
-            let targetOrigin = origin.restricting(peerId: peerId).restricting(peerId: authorId)
-            let presentation = targetOrigin.beginPresentation()
+            let (targetOrigin, presentation) = origin.restricting(peerId: peerId).restricting(peerId: authorId).presenting()
             defer { presentation.end() }
             let fetchParticipant = context.peerChannelMemberCategoriesContextsManager.fetchParticipant(peerId: peerId, participantId: authorId)
             let waiting = message.map { chatInteraction.messageWait(fetchParticipant, on: $0.id) } ?? withLoomSpinner(fetchParticipant, progress: LoomSpinnerBinding.current, window: context.window)
             guard let waiting else { return }
             _ = targetOrigin.preservingPresentation(waiting).start(next: { rendered in
                 guard let rendered = rendered else { return }
-                let deliveredOrigin = targetOrigin.restricting(peerId: rendered.peer.id).restricting(peerId: rendered.participant.peerId)
-                let presentation = deliveredOrigin.beginPresentation()
+                let (deliveredOrigin, presentation) = targetOrigin.restricting(peerId: rendered.peer.id).restricting(peerId: rendered.participant.peerId).presenting()
                 defer { presentation.end() }
                 showChannelParticipant(context, peerId, rendered, analyticsContext: deliveredOrigin, source: morphRegion.map { .region($0) } ?? .automatic)
             })
@@ -297,13 +295,11 @@ extension ChatHistoryRowActions {
         let peerId = chatInteraction.peerId
         let isTags = context.peerId == peerId
         let inherited = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId)
-        let origin = inherited.restricting(peerId: peer.id)
-        let presentation = origin.beginPresentation()
+        let (origin, presentation) = inherited.restricting(peerId: peer.id).presenting()
         defer { presentation.end() }
 
         let openSavedTagsPremium: () -> Void = {
-            let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: origin)
-            let presentation = origin.beginPresentation()
+            let (origin, presentation) = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: origin).presenting()
             defer { presentation.end() }
             context.showPremium(.saved_tags, features: true, analyticsContext: origin)
         }
