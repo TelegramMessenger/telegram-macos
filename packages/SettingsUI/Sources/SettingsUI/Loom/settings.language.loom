@@ -23,6 +23,7 @@ state focus = ""
 state downloading = ""
 state applied = nil
 state removing = ""
+state menuIgnored = nil
 state mark = nil
 
 func matches(pack, typed) = names.fits(pack.title + "\n" + pack.localized, typed)
@@ -119,13 +120,17 @@ on key(name, modifiers, repeated) {
     }
 }
 on select(id) {
-    if id == "doNotTranslate" { ui.menu("ignore", ignoreMenu()) }
+    if id == "doNotTranslate" {
+        menuIgnored = map(ignoredLanguages(), language => first(language.codes))
+        ui.menu("ignore", ignoreMenu())
+    }
 }
-on menu(id) {
-    if id == "doNotTranslate" { ui.menu("ignore", ignoreMenu()) }
-}
+on menu(id) { emit("select", id) }
 on ignore(code) {
+    let shown = menuIgnored
+    menuIgnored = nil
     if code == impliedCode() { return }
+    if shown != nil && contains(shown, code) != any(ignoredLanguages(), language => first(language.codes) == code) { return }
     let stored = zip(data.ignoredCodes, ignoredTranslations())
     let matches = filter(stored, pair => first(pair[1].codes) == code)
     if count(matches) == 0 {
