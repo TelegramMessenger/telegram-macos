@@ -1091,34 +1091,34 @@ extension ChatController {
         }
 
         chatInteraction.sendCommand = { [weak self] command in
-            let deferredSendAction = self?.chatInteraction.captureDeferredSendAction()
-            let schedulingAnalyticsContext = self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
-            if let strongSelf = self,
-               let contents = strongSelf.mode.customChatContents as? HTMLDemoChatContents,
-               contents.handleGameCommand("/" + command.command.text) {
+            guard let strongSelf = self else { return }
+            let text = "/" + command.command.text
+            if let contents = strongSelf.mode.customChatContents as? HTMLDemoChatContents, contents.handleGameCommand(text) {
                 strongSelf.chatInteraction.updateInput(with: "")
                 return
             }
-            if let strongSelf = self, strongSelf.mode.customChatContents?.inputCommands != nil {
-                strongSelf.chatInteraction.updateInput(with: "/" + command.command.text)
+            if strongSelf.mode.customChatContents?.inputCommands != nil {
+                strongSelf.chatInteraction.updateInput(with: text)
                 strongSelf.chatInteraction.sendMessage(false, nil, nil)
                 return
             }
-            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer, strongSelf.canSend() {
+            if let peer = strongSelf.chatInteraction.peer, strongSelf.canSend() {
+                let deferredSendAction = strongSelf.chatInteraction.captureDeferredSendAction()
+                let schedulingAnalyticsContext = strongSelf.chatInteraction.captureAnalyticsContext()
+                let draft = strongSelf.chatInteraction.presentation.state == .normal ? strongSelf.chatInteraction.presentation.effectiveInput : nil
                 func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
-                    var commandText = "/" + command.command.text
-                    if controller.chatInteraction.peerId.namespace != Namespaces.Peer.CloudUser, let addressName = command.peer.addressName, !addressName.isEmpty {
-                        commandText += "@" + addressName
-                    }
-                    let input = ChatTextInputState(inputText: commandText)
+                    let name = command.peer.addressName ?? ""
+                    let input = ChatTextInputState(inputText: text + (peerId.namespace == Namespaces.Peer.CloudUser || name.isEmpty ? "" : "@" + name))
                     confirmChatPaidMessages(controller.chatInteraction, count: chatPaidMessageTextCount(input), analyticsContext: schedulingAnalyticsContext, invoke: {
                         let ephemeralBotPeerId = command.command.isEphemeral ? command.peer.id : nil
                         let sendObservation = controller.makeMessageSendObservation(.text, analyticsContext: schedulingAnalyticsContext.restricting(peerId: peerId), scheduled: atDate != nil, silent: false)
                         _ = (Sender.enqueue(input: input, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, ephemeralBotPeerId: ephemeralBotPeerId, observedResult: { expectedCount, ids in
                             sendObservation?.complete(expectedCount: expectedCount, ids: ids)
                         }) |> deliverOnMainQueue).start(completed: scrollAfterSend)
-                        if controller.chatInteraction.presentation.effectiveInput.inputText.hasPrefix("/") {
-                            controller.chatInteraction.updateInput(with: "")
+                        if let draft, controller.chatInteraction.presentation.state == .normal, controller.chatInteraction.presentation.effectiveInput == draft,
+                           let (range, kind, _) = textInputStateContextQueryRangeAndType(draft), kind == .command {
+                            let end = range.upperBound.utf16Offset(in: draft.inputText) + (draft.inputText[range.upperBound...].hasPrefix(" ") ? 1 : 0)
+                            _ = controller.chatInteraction.appendText("", selectedRange: 0 ..< end)
                         }
                         clearWhenSent(controller, atDate: atDate)
                     })

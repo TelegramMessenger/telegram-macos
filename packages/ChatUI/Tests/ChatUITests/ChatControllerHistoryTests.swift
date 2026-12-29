@@ -26,6 +26,7 @@ import XCTest
 
 private let cloud = Namespaces.Message.Cloud
 private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
+private let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
 private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), firstName: "Boris")
 
 private let effect = AvailableMessageEffects.MessageEffect(id: 7, isPremium: false, emoticon: "", staticIcon: nil, effectSticker: .init(localTestFile(9, mime: "image/webp", attributes: [])), effectAnimation: nil)
@@ -1052,7 +1053,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testContactsAndFilesLeaveTheTypedTextAndTheForward() throws {
-        let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5), replied = MessageId(peerId: anna.id, namespace: cloud, id: 6)
+        let replied = MessageId(peerId: anna.id, namespace: cloud, id: 6)
         for (keepsReply, send) in try contactAndFileSends() {
             for text in ["abc", ""] {
                 let chat = try openAnna(30), interaction = chat.chat.chatInteraction
@@ -1113,10 +1114,10 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testABotCommandLeavesTheTypedTextAndTheForward() throws {
-        let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
-        for (typed, kept) in [("abc", "abc"), ("/st", ""), ("", "")] {
+        for (typed, kept) in [("abc", "abc"), ("/st", ""), ("/st abc", "abc"), ("", "")] {
             let chat = try openAnna(30), interaction = chat.chat.chatInteraction
             chat.type(typed, forwarding: [forwarded], in: anna)
+            if typed == "/st abc" { interaction.update { $0.withUpdatedEffectiveInputState($0.effectiveInput.withUpdatedRange(3 ..< 3)) } }
             interaction.update { $0.updatingHeader { $0.botMenu = .init(commands: [], revealed: true, menuButton: .commands) } }
             interaction.sendCommand(ChatInputCommand(peer: EnginePeer(anna), command: .init(text: "settings", description: "")))
             chat.assertReachesAndSettles { chat.sent.map(\.text) == ["/settings"] }
@@ -1153,7 +1154,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnInlineResultClearsItsQueryAndLeavesTheForwardUntilItsMessageIsGone() throws {
-        let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         FastSettings.toggleChannelMessagesMuted(anna.id, account: chat.context.peerId)
         addTeardownBlock { FastSettings.toggleChannelMessagesMuted(anna.id, account: chat.context.peerId) }
@@ -1184,19 +1184,19 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testASendLeavesAnEditAndTheTextUnderIt() throws {
-        let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
         for (index, send) in try sendsWithoutTheText().enumerated() {
             let suggested = ChatInterfaceState.ChannelSuggestPost(amount: nil, date: nil, mode: .suggest(MessageId(peerId: anna.id, namespace: cloud, id: 30)))
-            for (edit, post, stays) in [("new words", nil, true), ("/new", nil, true), ("", nil, index == 0), ("new words", suggested, index == 0), ("new words", offer, true), ("", offer, index == 0)] as [(String, ChatInterfaceState.ChannelSuggestPost?, Bool)] {
+            for (edit, post, stays) in [("new words", nil, true), ("/new", nil, true), ("/new words", nil, true), ("", nil, index == 0), ("new words", suggested, index == 0), ("new words", offer, true), ("", offer, index == 0)] as [(String, ChatInterfaceState.ChannelSuggestPost?, Bool)] {
                 let chat = try openAnna(30), interaction = chat.chat.chatInteraction, label = "\(index) \(edit) \(String(describing: post?.mode))"
                 chat.context.myPeer = makeChatTestUser(id: chat.context.peerId, firstName: "Me")
                 chat.type("abc", forwarding: [forwarded], in: anna)
                 var deleted: [MessageId] = []
                 interaction.deleteMessages = { ids, _ in deleted += ids }
                 let edited = try chat.shownMessage(30)
+                let input = ChatTextInputState(inputText: edit)
                 interaction.update {
                     $0.updatedInterfaceState {
-                        $0.withEditMessage(edited).withUpdatedInputState(ChatTextInputState(inputText: edit))
+                        $0.withEditMessage(edited).withUpdatedInputState(edit == "/new words" ? input.withUpdatedRange(4 ..< 4) : input)
                             .withUpdatedSuggestPost(post)
                     }
                 }
@@ -1214,7 +1214,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testATextFromOutsideBecomesTheDraftAndLeavesAnEdit() throws {
-        let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5), text = ChatTextInputState(inputText: "from outside")
+        let text = ChatTextInputState(inputText: "from outside")
         for (action, draft, forwards) in [
             (.forward(messageIds: [forwarded], text: nil, behavior: .automatic), "abc", [forwarded]),
             (.forward(messageIds: [forwarded], text: text, behavior: .automatic), "from outside", [forwarded]),
@@ -1231,7 +1231,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnythingSentRightAfterATextStillClearsTheText() throws {
-        let place = try XCTUnwrap(PlatformCoordinate(latitude: 1, longitude: 2)), forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
+        let place = try XCTUnwrap(PlatformCoordinate(latitude: 1, longitude: 2))
         let sends = try sendsWithoutTheText() + [{ $0.sendLocation(place, nil) }, { $0.sendInlineResult(cats.0, cats.1) }]
         for (index, send) in sends.enumerated() {
             let chat = try openAnna(30), interaction = chat.chat.chatInteraction
@@ -1518,7 +1518,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAStickerSendsTheTextAndTheForwardOnlyWhenItGoesNow() throws {
-        let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
         let sticker = localTestFile(9, mime: "image/webp", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)])
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         chat.type("abc", forwarding: [forwarded], in: anna)
