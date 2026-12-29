@@ -13,14 +13,14 @@ private let customWallpaperMaxFileSize = 10 * 1024 * 1024
 let customWallpaperMaxPixelSide: CGFloat = 4096
 private let customWallpaperDownscaledQuality: Float = 0.9
 
-func importCustomWallpaperImage(postbox: Postbox, path: String) -> Signal<[TelegramMediaImageRepresentation]?, NoError> {
+func importCustomWallpaperImage(account: Account, path: String) -> Signal<[TelegramMediaImageRepresentation]?, NoError> {
     let read = Signal<Data?, NoError> { subscriber in
         subscriber.putNext(customWallpaperData(path: path))
         subscriber.putCompletion()
         return EmptyDisposable
     } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
     return read |> mapToSignal { data -> Signal<[TelegramMediaImageRepresentation]?, NoError> in
-        return data.map { importWallpaperImage(postbox: postbox, data: $0) } ?? .single(nil)
+        return data.map { importWallpaperImage(account: account, data: $0) } ?? .single(nil)
     } |> deliverOnMainQueue
 }
 
@@ -51,7 +51,7 @@ final class WallpaperImport {
             guard let self else { return }
             self.panelOpen = false
             guard self.revision == current, let path = paths?.first else { return }
-            let load = importCustomWallpaperImage(postbox: context.account.postbox, path: path)
+            let load = importCustomWallpaperImage(account: context.account, path: path)
             self.work.set(load.start(next: { [weak self] images in
                 guard self?.revision == current else { return }
                 completion(images.map { .image($0, settings: WallpaperSettings()) })
