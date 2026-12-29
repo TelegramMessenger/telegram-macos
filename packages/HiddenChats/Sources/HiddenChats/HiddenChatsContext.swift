@@ -1,6 +1,5 @@
 import Foundation
 import HiddenSpace
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 
@@ -189,11 +188,7 @@ public final class HiddenChatsContext {
             if watched.isEmpty {
                 return .single([:])
             }
-            let key: PostboxViewKey = .associatedPeerIds(peerIds: watched)
-            let secretChats = engine.account.postbox.combinedView(keys: [key])
-            |> map { views -> [EnginePeer.Id: Set<EnginePeer.Id>] in
-                return (views.views[key] as? AssociatedPeerIdsView)?.associatedPeerIds ?? [:]
-            }
+            let secretChats = engine.peers.associatedPeerIds(peerIds: watched)
             let linked = HiddenChatsContext.linkedPeers(account: account, peerIds: watched)
             return combineLatest(secretChats, linked)
             |> map { secretChats, linked -> [EnginePeer.Id: Set<EnginePeer.Id>] in
@@ -242,25 +237,24 @@ public final class HiddenChatsContext {
         if visibility.isPrivate || visibility.hiddenPeerIds.isEmpty {
             return .single(.unaffected)
         }
-        let postbox = self.engine.account.postbox
+        let engine = self.engine
         let peerIds = visibility.hiddenPeerIds
-        let unreadItems = peerIds.map { UnreadMessageCountsItem.peer(id: $0, handleThreads: true) } + [UnreadMessageCountsItem.total(nil)]
-        return postbox.unreadMessageCountsView(items: unreadItems)
-        |> mapToSignal { unread -> Signal<HiddenChatsArchiveState, NoError> in
-            return postbox.transaction { transaction -> HiddenChatsArchiveState in
-                var count = 0
-                for peerId in peerIds {
-                    guard let (groupId, _) = transaction.getPeerChatListIndex(peerId), groupId == Namespaces.PeerGroup.archive else {
-                        continue
-                    }
-                    let messages = unread.count(for: .peer(id: peerId, handleThreads: true)) ?? 0
-                    let markedUnread = transaction.getCombinedPeerReadState(peerId)?.markedUnread ?? false
-                    if messages > 0 || markedUnread {
-                        count += 1
-                    }
+        return engine.data.subscribe(
+            EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Messages.PeerUnreadState(id: $0) }),
+            EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Messages.ChatListIndex(id: $0) }),
+            EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Messages.ChatListGroup(id: $0) }),
+            TelegramEngine.EngineData.Item.Messages.TotalReadCounters()
+        )
+        |> mapToSignal { unread, indices, groups, _ -> Signal<HiddenChatsArchiveState, NoError> in
+            let count = peerIds.reduce(into: 0) { total, peerId in
+                guard (indices[peerId] ?? nil) != nil, (groups[peerId] ?? nil) == .archive else { return }
+                if let state = unread[peerId], state.count > 0 || state.isMarkedUnread {
+                    total += 1
                 }
-                let hasVisible = transaction.chatListGetAllPeerIds(groupId: Namespaces.PeerGroup.archive).contains(where: { !peerIds.contains($0) })
-                return HiddenChatsArchiveState(hiddenUnread: count, hasVisibleChats: hasVisible)
+            }
+            return engine.messages.chatListPeerIds(groupId: .archive)
+            |> map { archived in
+                HiddenChatsArchiveState(hiddenUnread: count, hasVisibleChats: archived.contains(where: { !peerIds.contains($0) }))
             }
         }
         |> distinctUntilChanged

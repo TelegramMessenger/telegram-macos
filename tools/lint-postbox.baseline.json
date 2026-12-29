@@ -22,7 +22,6 @@
  "packages/GalleryUI:tests": 1,
  "packages/GroupCallScreenUI": 3,
  "packages/HTMLBubbles": 3,
- "packages/HiddenChats": 1,
  "packages/InAppSettings": 3,
  "packages/InAppSettings:tests": 1,
  "packages/InlineStickerLayer": 12,
