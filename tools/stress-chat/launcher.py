@@ -330,7 +330,12 @@ def _new_profile():
 
 
 def launch(args, rate, rows=None):
-    return _launch(args, rate, _new_profile(), rows)
+    profile = _new_profile()
+    try:
+        return _launch(args, rate, profile, rows)
+    except BaseException:
+        stop(profile)
+        raise
 
 
 @contextmanager
