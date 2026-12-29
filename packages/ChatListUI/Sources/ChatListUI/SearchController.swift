@@ -444,7 +444,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         case "control":
             if isRecent, let rawId = row.peerId {
                 _ = context.engine.peers.removeRecentlySearchedPeer(peerId: EnginePeer.Id(rawId)).start()
-            } else if let rawId = row.peerId, let peer = payload.renderedPeersById[rawId]?.peer ?? payload.peersById[rawId] {
+            } else if let rawId = row.peerId, let peer = payload.renderedPeersById[rawId]?.peer?._asPeer() ?? payload.peersById[rawId] {
                 setPeerAsTag?(EnginePeer(peer))
             }
         case "miniApp":
