@@ -212,7 +212,7 @@ public enum Sender {
     }
 
     private static func passOn(_ mark: URL, engine: TelegramEngine) {
-        let waiting = engine.messages.unsentMessageIds() |> take(1) |> mapToSignal { engine.messages.messagesAtIds(Array($0)) }
+        let waiting = engine.messages.unsentMessageIds() |> take(1) |> mapToSignal { engine.data.get(EngineDataList($0.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:)))) }
         _ = waiting.start(next: { messages in
             for case let (message, _, folder)? in messages.map(queuedArchive) where mark.lastPathComponent.hasPrefix(folder.lastPathComponent + ".") {
                 let id = message.id
