@@ -558,8 +558,11 @@ def fingerprints(program, path):
 
 def compare(swift, rust, path):
     cases = split(path.read_bytes(), True)
+    if not cases:
+        raise SystemExit("no generated cases")
     expected, found = fingerprints(swift, path), fingerprints(rust, path)
-    assert len(expected) == len(found) == len(cases)
+    if len(expected) != len(cases) or len(found) != len(cases):
+        raise SystemExit(f"expected {len(cases)} replies each, got Swift {len(expected)} and Rust {len(found)}")
     different = [case for case, left, right in zip(cases, expected, found) if left != right]
     for kind in sorted({kind for kind, _ in cases}):
         count, faults = (sum(case[0] == kind for case in some) for some in (cases, different))
@@ -601,6 +604,8 @@ def main():
     parser.add_argument("--time", action="store_true", help="measure both")
     parser.add_argument("--record", action="store_true", help="write the answers of Swift into the tests")
     arguments = parser.parse_args()
+    if not arguments.record and arguments.share <= 0:
+        parser.error("--share must be positive")
     sys.stdout.reconfigure(line_buffering=True)
     out = arguments.out.resolve()
     out.mkdir(exist_ok=True, parents=True)
@@ -609,7 +614,13 @@ def main():
     path = out / "cases.bin"
     subprocess.run([str(rust), "cases", str(seed), str(share), str(path)], check=True)
     if arguments.record:
-        answers = b"".join(length(value & 0xFFFFFFFF) for value in fingerprints(swift, path))
+        count = len(split(path.read_bytes(), True))
+        if not count:
+            raise SystemExit("no generated cases")
+        values = fingerprints(swift, path)
+        if len(values) != count:
+            raise SystemExit(f"expected {count} Swift replies, got {len(values)}")
+        answers = b"".join(length(value & 0xFFFFFFFF) for value in values)
         (crate / "tests/swift.hashes").write_bytes(answers)
         return
     faults = compare(swift, rust, path)
