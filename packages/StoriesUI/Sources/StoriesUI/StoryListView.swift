@@ -295,13 +295,13 @@ final class StoryListView {
         case "mute": arguments?.interaction.toggleMuted()
         case "noSound": arguments?.actions?.showTooltipText(L.story.controlsVideoNoSound, "menu_speaker_muted")
         case "volume":
-            if let event = chrome?.currentEvent, let anchor = chrome?.headerAnchor(values.first), let interaction = arguments?.interaction {
+            if let anchor = chrome?.headerAnchor(values.first), let event = chrome?.currentEvent ?? anchor.centeredMenuEvent(), let interaction = arguments?.interaction {
                 let menu = StoryVolumeLoomMenu.make(volume: interaction.presentation.isMuted ? 0 : interaction.presentation.volume,
                     keep: { [weak interaction] in interaction?.keepVolume($0) }) { [weak interaction] in interaction?.setVolume($0) }
                 LoomMenuHost.present(menu, event: event, for: anchor)
             }
         case "more":
-            if let event = chrome?.currentEvent, let anchor = chrome?.headerAnchor(values.first), let story, let plan = arguments?.actions?.storyContextMenu(story) {
+            if let anchor = chrome?.headerAnchor(values.first), let event = chrome?.currentEvent ?? anchor.centeredMenuEvent(), let story, let plan = arguments?.actions?.storyContextMenu(story) {
                 StoryViewerLoomMenus.show(plan, event: event, for: anchor)
             }
         case "privacy":
@@ -641,7 +641,7 @@ final class StoryListView {
     }
 
     private func showMusicMenu(anchor: LoomPresentationHost?) {
-        guard let file = self.musicFile, let context = self.context, let event = chrome?.currentEvent, let anchor else { return }
+        guard let file = self.musicFile, let context = self.context, let anchor, let event = chrome?.currentEvent ?? anchor.centeredMenuEvent() else { return }
         let arguments = self.arguments
         var options = LoomMenuHost.Options()
         options.blocksParentInput = true
