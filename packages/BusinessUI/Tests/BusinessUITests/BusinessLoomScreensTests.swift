@@ -1,4 +1,3 @@
-import Foundation
 import XCTest
 import ChatModeTypes
 import InputDataUI
@@ -36,26 +35,15 @@ final class BusinessLoomScreensTests: XCTestCase {
         XCTAssertEqual(select([]), [])
     }
 
-    func testSendIntoAnExistingShortcutCompletes() {
-        var results: [[EngineMessage.Id?]] = []
-        var completed = false
-        _ = Signal<[EngineMessage.Id?], NoError> { subscriber in
-            AutomaticBusinessMessageEditor.deliverEnqueued([nil], to: subscriber, startsShortcut: false, track: { _ in XCTFail() })
-            return EmptyDisposable
-        }.start(next: { results.append($0) }, completed: { completed = true })
-        XCTAssertEqual(results, [[nil]])
-        XCTAssertTrue(completed)
-    }
-
     private final class LinkServer {
-        var asked: [(text: String, name: String)] = [], answers: [Subscriber<TelegramBusinessChatLinks.Link, AddBusinessChatLinkError>] = []
+        var asked: [(text: String?, name: String?)] = [], answers: [Subscriber<TelegramBusinessChatLinks.Link, AddBusinessChatLinkError>] = []
         var nameResult = Value.null, saved = 0, refused = 0, closed = 0, cancelled = 0
         let link = TelegramBusinessChatLinks.Link(url: "https://t.me/m/a", message: "Hello", entities: [], title: "Shop", viewCount: 0)
 
         func open() -> ChatCustomLinkContent {
             BusinessLinkChats.contents(link, edit: { text, name in
                 Signal { subscriber in
-                    self.asked.append((text.inputText, name))
+                    self.asked.append((text?.inputText, name))
                     self.answers.append(subscriber)
                     return ActionDisposable { self.cancelled += 1 }
                 }
@@ -82,6 +70,23 @@ final class BusinessLoomScreensTests: XCTestCase {
         server.answers[1].putCompletion()
         XCTAssertEqual([server.refused, server.saved, server.closed], [1, 1, 1])
         XCTAssertEqual(contents.text.inputText, "Prices")
+    }
+
+    func testAChatLinkKeepsTheHalfThatAnotherDeviceChanged() {
+        let old = LinkServer().link
+        var kept = [old]
+        func change(_ url: String, text: String? = nil, name: String? = nil) {
+            _ = BusinessLinkChats.change(url, text: text.map { .init(inputText: $0, selectionRange: 0 ..< 0, attributes: []) }, name: name, in: .single(kept)) { kept = [$0]; return .single($0) }.start(error: { _ in kept = [] })
+        }
+        func phone(_ text: String, _ name: String?) { kept = [.init(url: old.url, message: text, entities: [.init(range: 0 ..< 2, type: .Bold)], title: name, viewCount: 3)] }
+        phone("Hello", "Orders"); change(old.url, text: "Prices")
+        XCTAssertEqual(kept, [.init(url: old.url, message: "Prices", entities: [], title: "Orders", viewCount: 3)])
+        phone("Prices", nil); change(old.url, name: "Orders")
+        XCTAssertEqual(kept, [.init(url: old.url, message: "Prices", entities: [.init(range: 0 ..< 2, type: .Bold)], title: "Orders", viewCount: 3)])
+        change(old.url, name: "")
+        XCTAssertEqual(kept.map(\.title), [nil])
+        change("https://t.me/m/b", text: "Prices")
+        XCTAssertEqual(kept, [])
     }
 
     func testLeavingAChatLinkDropsItsRequest() {

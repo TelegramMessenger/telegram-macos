@@ -30,3 +30,19 @@ test "closing the name editor without an edit keeps a refreshed link" {
     expectCall("business.renameLink", count: 0)
     expect(links.items[0].name == "Deliveries" && renaming == "")
 }
+
+test "a new name stays while the links are read from the server again" {
+    set(source: [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    set(renaming: "a")
+    handle("renamed", args: ["Prices "])
+    set(source: [["link": "a", "name": "Orders", "text": "Hello", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    expect(links.items[0].name == "Prices " && links.items[0].text == "Hello")
+    set(source: [["link": "a", "name": "Prices", "text": "Hello", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    expect(links.items[0].name == "Prices")
+    set(source: [["link": "a", "name": "Phone", "text": "Hello", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    expect(links.items[0].name == "Phone")
+}

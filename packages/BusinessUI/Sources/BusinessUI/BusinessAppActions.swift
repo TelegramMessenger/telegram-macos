@@ -28,7 +28,7 @@ public enum BusinessCustomChats {
 
 public enum BusinessLinkChats {
     typealias Link = TelegramBusinessChatLinks.Link
-    typealias Edit = (_ text: ChatTextInputState, _ name: String) -> Signal<Link, AddBusinessChatLinkError>
+    typealias Edit = (_ text: ChatTextInputState?, _ name: String?) -> Signal<Link, AddBusinessChatLinkError>
 
     private final class Request {
         let answer = MetaDisposable()
@@ -37,11 +37,26 @@ public enum BusinessLinkChats {
         deinit { answer.dispose() }
     }
 
+    static func edit(_ context: any AccountContextProtocol, _ url: String, text: ChatTextInputState? = nil, name: String? = nil) -> Signal<Link, AddBusinessChatLinkError> {
+        let account = context.engine.accountData, links = account.refreshBusinessChatLinks() |> map { _ -> TelegramBusinessChatLinks? in } |> then(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.BusinessChatLinks(id: context.peerId)))
+        return change(url, text: text, name: name, in: links |> map { $0?.links ?? [] }) {
+            account.editBusinessChatLink(url: url, message: $0.message, entities: $0.entities, title: $0.title)
+        } |> deliverOnMainQueue
+    }
+
+    static func change(_ url: String, text: ChatTextInputState?, name: String?, in links: Signal<[Link], NoError>, send: @escaping (Link) -> Signal<Link, AddBusinessChatLinkError>) -> Signal<Link, AddBusinessChatLinkError> {
+        links |> castError(AddBusinessChatLinkError.self) |> mapToSignal { links in
+            guard let link = links.first(where: { $0.url == url }) else { return .fail(.generic) }
+            let title = name ?? link.title ?? ""
+            return send(Link(url: url, message: text?.inputText ?? link.message, entities: text?.messageTextEntities() ?? link.entities, title: title.isEmpty ? nil : title, viewCount: link.viewCount))
+        }
+    }
+
     public static func open(context: any AccountContextProtocol, url: String) {
         _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.BusinessChatLinks(id: context.peerId)) |> deliverOnMainQueue).startStandalone(next: { result in
             guard let link = result?.links.first(where: { $0.url == url }) else { return }
             let contents = contents(link, edit: { text, name in
-                pendingToast(context.engine.accountData.editBusinessChatLink(url: url, message: text.inputText, entities: text.messageTextEntities(), title: name.isEmpty ? nil : name) |> deliverOnMainQueue, for: context.window)
+                pendingToast(Self.edit(context, url, text: text, name: name), for: context.window)
             }, askName: { name, answer in
                 LoomScreens.open("business.linkname", context: context, state: ["name": .string(name)], presentation: .modal, onResult: answer)
             }, saved: { LoomAppUI.toast(L.business.linksTooltipSaved, for: context.window) }, refused: { LoomAppUI.info(L.unscoped.unknownError, for: context.window) })
@@ -58,7 +73,7 @@ public enum BusinessLinkChats {
                 guard let name = result.asString, let contents, !request.isRunning, contents.name != name else { return }
                 let previous = contents.name
                 contents.name = name
-                _ = edit(contents.text, name).startStandalone(error: { [weak contents] _ in
+                _ = edit(nil, name).startStandalone(error: { [weak contents] _ in
                     if let contents, contents.name == name { contents.name = previous }
                     refused()
                 })
@@ -68,7 +83,7 @@ public enum BusinessLinkChats {
             guard let contents, !request.isRunning else { return }
             guard contents.text != input else { return close() }
             request.isRunning = true
-            request.answer.set((edit(input, contents.name) |> afterDisposed { [weak request] in request?.isRunning = false }).start(next: { [weak contents] _ in
+            request.answer.set((edit(input, nil) |> afterDisposed { [weak request] in request?.isRunning = false }).start(next: { [weak contents] _ in
                 contents?.text = input.withUpdatedRange(input.inputText.length ..< input.inputText.length)
                 saved()
                 close()
