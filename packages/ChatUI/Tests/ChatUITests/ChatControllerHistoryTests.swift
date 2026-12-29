@@ -311,9 +311,7 @@ extension ChatHistoryMediaModeTests {
         ChatUIHooks.showPreviewSender = { _, _, _, _, _, _, validate, _ in current = validate }
         weak var left = chat.chat
         let interaction = chat.chat.chatInteraction
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try Data([0]).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
+        let file = try smallFile()
         interaction.presentPreviewSenderWithJourney?([file], true, nil, interaction.captureAnalyticsContext(), nil)
         for _ in 1 ... 2 {
             let box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
@@ -395,9 +393,7 @@ extension ChatHistoryMediaModeTests {
 
     func testARecordingGoesToItsChatAfterTheChatWasLeft() throws {
         let replied = MessageId(peerId: anna.id, namespace: cloud, id: 6), chat = try openAnna(30), media = Promise<[MediaSenderContainer]>()
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try Data([0]).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
+        let file = try smallFile()
         weak var left = chat.chat
         chat.type("abc", replyingTo: replied, in: anna)
         chat.chat.chatInteraction.submitRecording(media.get(), analyticsContext: chat.chat.chatInteraction.captureAnalyticsContext(), request: nil)
@@ -409,6 +405,19 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.sent.map { $0.attributes.lazy.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first }, [replied])
         XCTAssertEqual(chat.text, "abc")
         XCTAssertNil(chat.state.interfaceState.replyMessageId)
+    }
+
+    func testARecordingThatIsNotSentKeepsTheReply() throws {
+        let replied = MessageId(peerId: anna.id, namespace: cloud, id: 6), chat = try openAnna(30), interaction = chat.chat.chatInteraction
+        chat.type("", replyingTo: replied, in: anna)
+        for nothing in [.single([]), .complete()] as [Signal<[MediaSenderContainer], NoError>] {
+            interaction.submitRecording(nothing, analyticsContext: interaction.captureAnalyticsContext(), request: nil)
+            chat.settle()
+            XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, replied)
+        }
+        chat.close()
+        chat.open(anna)
+        XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, replied)
     }
 
     func testAHiddenChatEndsAtOnceWhenItIsLeftWithABoxOpen() throws {
@@ -1016,10 +1025,15 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(inserted(), before)
     }
 
-    private func contactAndFileSends(_ schedule: ChatInteraction.Schedule? = nil) throws -> [(keepsReply: Bool, send: (ChatInteraction) -> Void)] {
+    private func smallFile() throws -> URL {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data([0]).write(to: file)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        return file
+    }
+
+    private func contactAndFileSends(_ schedule: ChatInteraction.Schedule? = nil) throws -> [(keepsReply: Bool, send: (ChatInteraction) -> Void)] {
+        let file = try smallFile()
         return [(true, { $0.shareSelfContact(nil) }), (false, { $0.sendRecordingMediaObserved([MediaSenderContainer(path: file.path, isFile: true)], analyticsContext: $0.captureAnalyticsContext(), request: nil, schedule: schedule) })]
     }
 

@@ -456,7 +456,7 @@ public final class ChatInteraction {
     private weak var heir: ChatInteraction?
     private var drafts = DraftSaves(stored: SavedDraft())
     private let startBotDisposable:MetaDisposable = MetaDisposable()
-    private var isStartingBot = false
+    private var isStartingBot = false, pendingRecordings = 0
     private let requestSessionId:MetaDisposable = MetaDisposable()
     public let editDisposable = MetaDisposable()
     
@@ -494,7 +494,8 @@ public final class ChatInteraction {
         let schedule = recordingSchedule
         recordingSchedule = nil
         let send = pendingRecordingSend?() ?? { [weak self] in self?.sendRecordingMediaObserved($0, analyticsContext: $1, request: $2, schedule: $3) ?? $2?.end() }
-        _ = (media |> deliverOnMainQueue).start(next: { send($0, analyticsContext, request, schedule) })
+        pendingRecordings += 1
+        _ = (media |> deliverOnMainQueue).start(next: { send($0, analyticsContext, request, schedule) }, completed: { [weak self] in self?.pendingRecordings -= 1 })
     }
     
     private let _presentation: Atomic<ChatPresentationInterfaceState>
@@ -1673,6 +1674,7 @@ public final class ChatInteraction {
     }
 
     private func finishSession() {
+        if pendingRecordings > 0 { update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } } }
         if isRestored, storesDraft { saveState() }
         cancelMessageWaits()
         composerUpdates.dispose()

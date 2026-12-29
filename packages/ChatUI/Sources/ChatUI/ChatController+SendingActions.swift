@@ -132,9 +132,7 @@ extension ChatController {
                 ]), case .record = spec {
                     LoomAsk.present(for: context.window, spec: spec, appName: appName, images: nil) { answer in
                         guard case let .record(result) = answer, result["button"] == .string("third") else { return }
-                        let presentation = analyticsContext.beginPresentation()
-                        defer { presentation.end() }
-                        AppActions.perform(.featureShowPremiumLimit, context, (.caption(text.length), nil))
+                        analyticsContext.withChatPresentation { AppActions.perform(.featureShowPremiumLimit, context, (.caption(text.length), nil)) }
                     }
                 }
                 return
@@ -838,21 +836,15 @@ extension ChatController {
             recordingRequest?.restrict(to: analyticsContext)
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
-            if customChatContents != nil {
-                recordingRequest?.end()
-                journey?.discard()
-            }
+            let endAnalytics = { journey?.discard(); recordingRequest?.end() }
+            if customChatContents != nil { endAnalytics() }
             if media.isEmpty {
                 recordingRequest?.fail(.preparation)
                 journey?.fail(.emptySelection)
                 self?.chatInteraction.voiceSendFlight?.cancel()
                 return
             }
-            guard let target = target ?? self?.chatInteraction.sendTarget else {
-                journey?.discard()
-                recordingRequest?.end()
-                return
-            }
+            guard let target = target ?? self?.chatInteraction.sendTarget else { return endAnalytics() }
             func enqueue(analyticsContext: AnalyticsContext, atDate: Date?, repeatPeriod: Int32?) {
                 let submission = journey?.beginSubmission(parts: 1, via: .direct, scheduled: atDate != nil, silent: false)
                 let resultGroup = submission?.group(part: 0, count: 1)
@@ -884,21 +876,14 @@ extension ChatController {
                     let analyticsContext = self?.chatInteraction.captureAnalyticsContext(inherited: analyticsContext) ?? Analytics.shared.unresolvedContext()
                     journey?.restrict(to: analyticsContext)
                     recordingRequest?.restrict(to: analyticsContext)
-                    let analyticsPresentation = analyticsContext.beginPresentation()
-                    defer { analyticsPresentation.end() }
-                    journey?.step(.cancelSchedule)
-                    journey?.cancel()
-                    recordingRequest?.step(.cancelSchedule)
-                    recordingRequest?.cancel()
-                }, dismissed: {
-                    journey?.discard()
-                    recordingRequest?.end()
-                })
+                    analyticsContext.withChatPresentation {
+                        journey?.step(.cancelSchedule); journey?.cancel()
+                        recordingRequest?.step(.cancelSchedule); recordingRequest?.cancel()
+                    }
+                }, dismissed: endAnalytics)
             case .history, .thread, .scheduled, .customChatContents:
                 enqueue(analyticsContext: analyticsContext, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod)
-            case .pinned, .customLink, .preview:
-                journey?.discard()
-                recordingRequest?.end()
+            case .pinned, .customLink, .preview: endAnalytics()
             }
         }
 
@@ -906,7 +891,6 @@ extension ChatController {
         chatInteraction.sendRecordingMediaWithAnalytics = { sendMediaWithAnalytics($0, nil, $1, $2, $3, nil) }
         chatInteraction.pendingRecordingSend = { [unowned chatInteraction] in
             let target = chatInteraction.sendTarget
-            chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } }
             return { sendMediaWithAnalytics($0, nil, $1, $2, $3, target) }
         }
 
