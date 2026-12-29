@@ -43,6 +43,7 @@ func playback(data) {
         "hasBars": !track.stopped,
         "cover": track.cover == nil ? "" : ((track.profileCover ? "profile-artwork:" : "playlist-cover:") + track.cover),
         "title": track.title == "" ? track.artist : track.title,
+        "artist": track.title == "" ? "" : track.artist,
         "played": timeline.played == nil ? " " : timer.timerText(timeline.played),
         "remaining": timeline.remaining == nil ? " " : timer.timerText(timeline.remaining)
     ]

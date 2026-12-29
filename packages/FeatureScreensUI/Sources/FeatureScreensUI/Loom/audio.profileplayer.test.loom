@@ -173,7 +173,7 @@ test "track facts become labels, cover sources and times in the document" {
     set(compact: false)
     set(playbackData: ["track": ["trackId": "x", "title": "", "artist": "M83", "cover": "9", "profileCover": true, "stopped": false], "timeline": ["phase": "paused", "position": 65.9, "length": 3790.9]])
     handle("change", args: ["playbackData"])
-    expect(playback.title == "M83" && playback.artist == "M83" && playback.cover == "profile-artwork:9" && playback.hasBars)
+    expect(playback.title == "M83" && playback.artist == "" && playback.cover == "profile-artwork:9" && playback.hasBars)
     expect(playback.played == "01:05" && playback.remaining == "1:02:05")
     set(playbackData: ["track": ["trackId": "y", "title": "Next", "artist": "", "cover": "8", "profileCover": false, "stopped": true], "timeline": ["phase": "paused"]])
     handle("change", args: ["playbackData"])
@@ -182,6 +182,22 @@ test "track facts become labels, cover sources and times in the document" {
     set(playbackData: nil)
     handle("change", args: ["playbackData"])
     expect(playback == nil && element("playPause").disabled)
+}
+
+test "a song without tags is named once in the full player" {
+    set(compact: false)
+    set(playbackData: ["track": ["trackId": "x", "title": "", "artist": "interview.mp3", "order": "normal"], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    expect(element("title").text == "interview.mp3" && element("artist").text == "" && element("artist").frame.width == 0)
+    expect(element("barTitle").text == "interview.mp3" && element("barArtist").text == "")
+    set(playbackData: ["track": ["trackId": "y", "title": "Midnight City", "artist": "M83", "order": "normal"], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    expect(element("title").text == "Midnight City" && element("artist").text == "M83")
+}
+
+test "the order button of a chat queue is on in reverse order and when shuffled" {
+    expect(!orderShown("chat", "normal") && orderShown("chat", "reversed") && orderShown("chat", "random"))
+    expect(!orderShown("profile", "normal") && !orderShown("profile", "reversed") && orderShown("profile", "random"))
 }
 
 test "playback that keeps its clock leaves a held scrubber alone until the track really changes" {
