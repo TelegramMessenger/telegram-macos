@@ -14,44 +14,20 @@ public func signInContents(_ engine: TelegramEngineUnauthorized) -> Signal<Unaut
 extension LoomAppDataAccountBackend {
     func loginWrite(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
         switch requestWrite.fields {
-        case .sendLoginEmailCode(let inputEmail): complete(call, sendLoginEmailChangeCode(account: engine.account, email: inputEmail) |> take(1), value: { data in
-                .record(["email": .string(data.email), "length": .integer(data.length)])
-            }, error: { error in
-                switch error {
-                case .limitExceeded: return "limitExceeded"
-                case .generic, .codeExpired: return "generic"
-                case .timeout: return "timeout"
-                case .invalidEmail: return "invalidEmail"
-                case .emailNotAllowed: return "emailNotAllowed"
-                }
-            })
+        case .sendLoginEmailCode(let inputEmail):
+            complete(call, sendLoginEmailChangeCode(account: engine.account, email: inputEmail) |> take(1), value: {
+                .record(["email": .string($0.email), "length": .integer($0.length)])
+            }, error: { $0 == .codeExpired ? "generic" : String(describing: $0) })
         case .verifyLoginEmail(let inputField):
             let code = hooks.secretText(inputField, call)
             guard !code.isEmpty else { return call.fail("empty") }
-            complete(call, verifyLoginEmailChange(account: engine.account, code: .emailCode(code)), error: { error in
-                switch error {
-                case .limitExceeded: return "limitExceeded"
-                case .invalidCode: return "invalidCode"
-                case .generic: return "generic"
-                case .codeExpired: return "codeExpired"
-                case .timeout: return "timeout"
-                case .invalidEmailToken: return "invalidEmailToken"
-                case .emailNotAllowed: return "emailNotAllowed"
-                }
-            })
+            complete(call, verifyLoginEmailChange(account: engine.account, code: .emailCode(code)), error: { String(describing: $0) })
         case .nextResetCode(let inputPhone, let inputHash): complete(call, engine.auth.requestNextCancelAccountResetOption(phoneNumber: inputPhone, phoneCodeHash: inputHash) |> take(1), value: {
                 Self.resetCodeRecord($0, now: Date().timeIntervalSince1970)
             })
         case .cancelReset(let inputHash, let inputField):
             let code = String(hooks.secretText(inputField, call).filter { $0.isASCII && $0.isNumber })
-            complete(call, engine.auth.requestCancelAccountReset(phoneCodeHash: inputHash, phoneCode: code), error: { error in
-                switch error {
-                case .generic: return "generic"
-                case .invalidCode: return "invalidCode"
-                case .codeExpired: return "expired"
-                case .limitExceeded: return "limitExceeded"
-                }
-            })
+            complete(call, engine.auth.requestCancelAccountReset(phoneCodeHash: inputHash, phoneCode: code), error: { $0 == .codeExpired ? "expired" : String(describing: $0) })
         default: call.fail("unsupported")
         }
     }
