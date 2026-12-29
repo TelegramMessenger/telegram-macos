@@ -84,6 +84,26 @@ test "a name that could not be saved still asks" {
     expect(hasDraft())
 }
 
+test "a pending username save keeps the submitted name through late input" {
+    scenario("available")
+    set(saving: true)
+    expect(element("name").disabled)
+    set(name: "ada_next")
+    handle("input", args: ["name", "ada_next"])
+    expect(name == "adanew" && query == "adanew" && hasDraft())
+    handle("done")
+    expectCall("account.setUsername", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a refused username save lets the next edit through" {
+    scenario("saveFails")
+    handle("done")
+    expect(!element("name").disabled)
+    type("name", "_next")
+    expect(name == "adanew_next" && query == "adanew_next" && hasDraft())
+}
+
 test "a saved name leaves without a question" {
     scenario("available")
     handle("done", args: [])
