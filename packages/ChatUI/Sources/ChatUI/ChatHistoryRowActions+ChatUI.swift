@@ -440,11 +440,8 @@ extension ChatHistoryRowActions {
 
     private static func orderedReactionItems(context: any AccountContextProtocol, isTags: Bool, threadId: Int64?) -> Signal<[RecentReactionItem], NoError> {
         let base: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
-            func items(for collectionId: Int32) -> [RecentReactionItem] {
-                view.orderedItemListsViews.first(where: { $0.collectionId == collectionId })?.items.compactMap { $0.contents.get(RecentReactionItem.self) } ?? []
-            }
-            let defaults = items(for: Namespaces.OrderedItemList.CloudDefaultTagReactions)
-            let top = items(for: Namespaces.OrderedItemList.CloudTopReactions)
+            let defaults = Reactions.recentItems(view.lists.first { $0.0 == Namespaces.OrderedItemList.CloudDefaultTagReactions })
+            let top = Reactions.recentItems(view.lists.first { $0.0 == Namespaces.OrderedItemList.CloudTopReactions })
             let allItems = defaults + top
             let allRecords = allItems.enumerated().map { Value.record(reactionRecord(recentReaction($0.element), source: "recent", index: $0.offset)) }
             let raw: Value = .record(["tags": .bool(isTags), "premium": .bool(context.isPremium),

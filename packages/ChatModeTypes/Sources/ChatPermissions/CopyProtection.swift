@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -16,23 +15,18 @@ public extension EngineRawPeer {
 
 public extension EngineRawMessage {
     func isCopyProtected(cachedData: EngineCachedPeerData?, peer: EngineRawPeer? = nil) -> Bool {
-        if self.isCopyProtected() {
-            return true
-        }
-        return (peer ?? self.peers[self.id.peerId])?.isCopyProtected(cachedData: cachedData) == true
-    }
-}
-
-public extension Postbox {
-    func isCopyProtected(_ media: AnyMediaReference) -> Signal<Bool, NoError> {
-        guard case let .message(message, _) = media, let id = message.id else { return .single(false) }
-        return transaction { transaction in
-            transaction.getMessage(id)?.isCopyProtected() == true || transaction.getPeer(id.peerId)?.isCopyProtected(cachedData: transaction.getPeerCachedData(peerId: id.peerId)) == true
-        }
+        isCopyProtected() || (peer ?? peers[id.peerId])?.isCopyProtected(cachedData: cachedData) == true
     }
 }
 
 public extension TelegramEngine {
+    func isCopyProtected(_ media: AnyMediaReference) -> Signal<Bool, NoError> {
+        guard case let .message(message, _) = media, let id = message.id else { return .single(false) }
+        return data.get(EngineData.Item.Messages.Message(id: id), EngineData.Item.Peer.Peer(id: id.peerId), EngineData.Item.Peer.CachedData(id: id.peerId)) |> map { message, peer, cached in
+            message?._asMessage().isCopyProtected() == true || peer?._asPeer().isCopyProtected(cachedData: cached) == true
+        }
+    }
+
     func copyProtectedChats(_ ids: Set<EnginePeer.Id>) -> Signal<Set<EnginePeer.Id>, NoError> {
         let users = ids.filter { $0.namespace == Namespaces.Peer.CloudUser }
         guard !users.isEmpty else { return .single([]) }
