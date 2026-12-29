@@ -14,7 +14,7 @@ class MGalleryVideoItem: MGalleryItem {
     var startTime: TimeInterval = 0
     private let playback: SVideoController
     private let playbackRetention = GalleryPlaybackRetention()
-    private var isPausedGlobalPlayer = false
+    private var isPausedGlobalPlayer = false, staysPaused = false
     private let updateMagnifyDisposable = MetaDisposable()
     private let rotateDisposable = MetaDisposable()
     private let dimensionsDisposable = MetaDisposable()
@@ -47,6 +47,7 @@ class MGalleryVideoItem: MGalleryItem {
                 closeGalleryViewer(false)
                 showPipVideo(control: control, panel: panel, viewer: viewer, item: self, origin: origin)
             } else if panel == nil {
+                self.staysPaused = isPausedInPip
                 exitPictureInPicture()
             }
         }
@@ -90,7 +91,7 @@ class MGalleryVideoItem: MGalleryItem {
         isPausedGlobalPlayer = APController.current(context)?.pause() ?? false
         playbackRetention.appeared()
         keepPlayer()
-        playback.play(startTime)
+        if !staysPaused { playback.play(startTime) }
         playback.activate()
         startTime = 0
         updateMagnifyDisposable.set((magnify.get() |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _ in
@@ -104,6 +105,7 @@ class MGalleryVideoItem: MGalleryItem {
 
     override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
+        staysPaused = false
         deactivateMediaControls()
         if isPausedGlobalPlayer { _ = APController.current(context)?.play() }
         if playback.isLoaded {

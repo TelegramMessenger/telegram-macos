@@ -299,6 +299,17 @@ final class GalleryWiringTests: OfflineWindowTests {
         }
     }
 
+    func testAFilmComesBackToTheViewerPausedOnlyIfThePersonPausedIt() throws {
+        for (pause, plays) in [({}, true), ({ self.item?.togglePlayerOrPause() }, false), ({ pausepip() }, true)] as [(() -> Void, Bool)] {
+            try withFilm { _, video in
+                XCTAssertTrue(Self.wait(10) { self.item?.isPlaying == true })
+                pause()
+                video.interactions?.togglePictureInPicture()
+                XCTAssertTrue(viewer?.pager.selectedItem === item && item?.isPlaying == plays)
+            }
+        }
+    }
+
     func testAFilmTurnedOnItsSideKeepsTheLimitsOfItsOwnMonitor() throws {
         try withFilm { film, _ in
             let upright = film.limits.maximum
