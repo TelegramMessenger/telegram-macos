@@ -14,6 +14,10 @@ extension ChatController {
         let chatInteraction = self.chatInteraction
         let peerId: EnginePeer.Id = self.chatInteraction.peerId
         let safety = ChatPeerSafety(context.engine) { context.setBlocked($0) }
+        let leave = { [weak self] in
+            guard let navigation = self?.navigationController, navigation.openChatLocation?.peerId == peerId else { return }
+            navigation.back()
+        }
         chatInteraction.addContact = { [weak self] in
             if let peerId = self?.chatInteraction.presentation.mainPeer?.id {
                 LoomScreens.open("chat.newcontact", context: context, state: ["peerId": .string(String(peerId.toInt64()))], presentation: .modal)
@@ -38,9 +42,7 @@ extension ChatController {
                         let report = result[0] == .bool(true), deleteChat = result[1] == .bool(true)
                         let perform = {
                             let signal = safety.block(peer.id, in: chatInteraction.peerId, report: report, deleteChat: deleteChat)
-                            _ = withLoomSpinner(signal, progress: progress, window: context.window).start(next: {
-                                if deleteChat { context.bindings.rootNavigation().back() }
-                            })
+                            _ = withLoomSpinner(signal, progress: progress, window: context.window).start(next: { if deleteChat { leave() } })
                         }
                         if deleteChat {
                             confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.confirm.delete, information: peer.compactDisplayTitle, action: L.confirm.delete) { if $0 { perform() } }
@@ -113,12 +115,7 @@ extension ChatController {
             |> mapToSignal { _ in
                 return confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: L.chat.confirmReportSpamHeader, information: title, action: L.message.contextReport)
             }
-            |> filter { $0 }
-            |> mapToSignal { _ in
-                return safety.reportSpam(peerId)
-                }).start(next: { [weak self] in
-                    self?.navigationController?.back()
-                }))
+            |> filter { $0 }).start(next: { _ in _ = safety.reportSpam(peerId).start(next: leave) }))
         }
     }
 }
