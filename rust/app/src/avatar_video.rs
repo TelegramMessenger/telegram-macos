@@ -8,7 +8,7 @@ border! {
     fill telegram_avatar_video_frame = frame;
 }
 
-fn words<const N: usize>(bytes: &[u8]) -> Option<[u64; N]> {
+pub(crate) fn words<const N: usize>(bytes: &[u8]) -> Option<[u64; N]> {
     let (chunks, []) = bytes.as_chunks::<8>() else {
         return None;
     };
@@ -20,7 +20,7 @@ fn floats<const N: usize>(bytes: &[u8]) -> Option<[f64; N]> {
     words(bytes).map(|words| words.map(f64::from_bits))
 }
 
-fn write<const N: usize>(output: &mut [u8], words: [u64; N]) -> bool {
+pub(crate) fn write<const N: usize>(output: &mut [u8], words: [u64; N]) -> bool {
     let (chunks, []) = output.as_chunks_mut::<8>() else {
         return false;
     };

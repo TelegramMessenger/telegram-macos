@@ -1109,6 +1109,8 @@ dependencies = [
  "telegram-images",
  "telegram-input-context",
  "telegram-installed-fonts",
+ "telegram-isolated-frame",
+ "telegram-isolated-session",
  "telegram-jpeg-writer",
  "telegram-language-model",
  "telegram-link-parts",
