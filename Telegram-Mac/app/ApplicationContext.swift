@@ -10,7 +10,6 @@ import ChatListUI
 import AppAnalytics
 import InputDataUI
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import HiddenChats
 import StoriesUI
@@ -155,7 +154,7 @@ final class AuthorizedApplicationContext: NSObject {
                 _ = SettingsAgentAppearance.applyTheme(context: context, id: theme).start()
             }
             Queue.mainQueue().after(0.5) { [weak context] in
-                context?.openChat(.peer(PeerId(raw)))
+                context?.openChat(.peer(EnginePeer.Id(raw)))
                 NSLog("StressChat: opened \(raw)")
             }
         }

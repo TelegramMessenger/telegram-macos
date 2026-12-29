@@ -16,7 +16,6 @@ import LoomTelegramAPI
 import TelegramCoreBackend
 import LoomUI
 import ModelPreviewCore
-import Postbox
 import SettingsUI
 import FeatureScreensUI
 import StarsUI
@@ -182,7 +181,7 @@ extension TelegramLoomPlugins {
         ChatPluginHooks.messageMenu = points.contains(.messageMenu) ? { context, message in
             existing(context)?.menu(.messageMenu(pluginMessage(message))) ?? []
         } : nil
-        let chatMenu: ((any AccountContextProtocol, PeerId) -> [ContextMenuItem])? =
+        let chatMenu: ((any AccountContextProtocol, EnginePeer.Id) -> [ContextMenuItem])? =
             points.isDisjoint(with: [.chatMenu, .sidePanel, .floatingPanel, .chatListBadge, .page, .modal]) ? nil : { context, peer in
                 guard let service = existing(context) else { return [] }
                 let peer = pluginPeer(peer)
@@ -192,7 +191,7 @@ extension TelegramLoomPlugins {
         ChatPluginHooks.chatMenu = chatMenu
         ChatListPluginHooks.menu = chatMenu
         ChatPluginHooks.header = points.contains(.chatHeader) ? { context, peerId, peer in
-            existing(context)?.interface.header(for: pluginPeer(peerId), kind: pluginChatKind(peer)).map { LoomViewSlot($0) }
+            existing(context)?.interface.header(for: pluginPeer(peerId), kind: pluginChatKind(peer.map(EnginePeer.init))).map { LoomViewSlot($0) }
         } : nil
         ChatPluginHooks.hasSidePanel = points.contains(.sidePanel) ? { context, peer in
             existing(context)?.hasSidePanel(pluginPeer(peer)) ?? false
@@ -362,11 +361,11 @@ extension TelegramLoomPlugins {
         runtime.openChatAction = { [weak context, weak runtime] peer, message in
             guard let context, let runtime, runtime.available, runtime.isPeerVisible(peer),
                   let parsed = TelegramReadPeerID(peer.id) else { return false }
-            let peerId = PeerId(namespace: ._internalFromInt32Value(parsed.namespace), id: ._internalFromInt64Value(parsed.id))
+            let peerId = EnginePeer.Id(namespace: ._internalFromInt32Value(parsed.namespace), id: ._internalFromInt64Value(parsed.id))
             let navigation = context.bindings.rootNavigation()
             let above = TelegramLoomPlugins.keepsPluginPage(navigation)
             if let message, let parsedMsg = TelegramReadMessageID(message.id) {
-                let messageId = MessageId(peerId: peerId, namespace: parsedMsg.namespace, id: parsedMsg.id)
+                let messageId = EngineMessage.Id(peerId: peerId, namespace: parsedMsg.namespace, id: parsedMsg.id)
                 if let chat = ChatController.binding(navigation.controller), chat.chatLocation.peerId == peerId, chat.mode == .history {
                     chat.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
                 } else {
@@ -415,7 +414,7 @@ extension TelegramLoomPlugins {
                 completion(false)
                 return
             }
-            func share(_ context: AccountContext, _ selected: PeerId? = nil) -> ShareImageObject { ShareImageObject(context, png: request.image, caption: request.caption, preview: request.preview, selected: selected) }
+            func share(_ context: AccountContext, _ selected: EnginePeer.Id? = nil) -> ShareImageObject { ShareImageObject(context, png: request.image, caption: request.caption, preview: request.preview, selected: selected) }
             preselectedPeer(context, request.peer, for: share(context)) { [weak context, weak runtime] selected in
                 guard let context, runtime?.available == true,
                       let modal = LoomScreens.modal("share.modal", context: context, native: ["share": share(context, selected), "completion": completion]) else {
@@ -449,7 +448,7 @@ extension TelegramLoomPlugins {
         }
     }
 
-    static func setCurrentScreen(_ context: AccountContext, peer: PeerId?, screen: String, view: PlatformHost? = nil) {
+    static func setCurrentScreen(_ context: AccountContext, peer: EnginePeer.Id?, screen: String, view: PlatformHost? = nil) {
         guard let service = existing(context) else { return }
         service.runtime.setCurrentScreen(peer.map(pluginPeer), screen: screen)
         service.showContextOverlay(screen: screen, peer: peer.map(pluginPeer), view: view)
@@ -523,17 +522,17 @@ extension TelegramLoomPlugins {
         existing(context)?.interface.panels.closeDocked()
     }
 
-    static func retargetDock(_ context: AccountContext, peer: PeerId) -> Bool {
+    static func retargetDock(_ context: AccountContext, peer: EnginePeer.Id) -> Bool {
         existing(context)?.interface.panels.retargetDocked(.sidePanel(pluginPeer(peer))) ?? false
     }
 
-    static func pluginChatKind(_ peer: Peer?) -> LoomPluginChatKind? {
+    static func pluginChatKind(_ peer: EnginePeer?) -> LoomPluginChatKind? {
         switch peer {
-        case let user as TelegramUser:
+        case let .user(user):
             return user.botInfo != nil ? .bots : .users
-        case is TelegramGroup:
+        case .legacyGroup:
             return .groups
-        case let channel as TelegramChannel:
+        case let .channel(channel):
             if case .group = channel.info {
                 return .groups
             }
@@ -954,18 +953,18 @@ private final class TelegramStudioPresenter: AssistantStudioPresenter {
     }
 }
 
-private func preselectedPeer(_ context: AccountContext, _ peer: LoomPluginPeer?, for share: ShareImageObject, completion: @escaping (PeerId?) -> Void) {
+private func preselectedPeer(_ context: AccountContext, _ peer: LoomPluginPeer?, for share: ShareImageObject, completion: @escaping (EnginePeer.Id?) -> Void) {
     guard let peer, let parsed = TelegramReadPeerID(peer.id) else {
         completion(nil)
         return
     }
-    let peerId = PeerId(namespace: ._internalFromInt32Value(parsed.namespace), id: ._internalFromInt64Value(parsed.id))
+    let peerId = EnginePeer.Id(namespace: ._internalFromInt32Value(parsed.namespace), id: ._internalFromInt64Value(parsed.id))
     _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { found in
         completion(found.flatMap { share.possibilityPerformTo($0._asPeer()) ? peerId : nil })
     })
 }
 
-private func pluginBotID(_ username: String, context: AccountContext) -> Signal<PeerId?, NoError> {
+private func pluginBotID(_ username: String, context: AccountContext) -> Signal<EnginePeer.Id?, NoError> {
     namedPeer(username, context: context) |> take(1) |> map { peer in
         guard case let .user(user)? = peer, user.botInfo != nil else { return nil }
         return user.id

@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatUI
@@ -115,7 +114,7 @@ private func chatWalletFiatRate(_ state: WalletContext.State) -> ChatWalletFiatR
 
 @available(macOS 10.15, *)
 extension WalletContext: @retroactive ChatWalletContext {
-    public func openChatTonConnectRequest(sessionId: Int64, messageId: MessageId) {
+    public func openChatTonConnectRequest(sessionId: Int64, messageId: EngineMessage.Id) {
         self.openTonConnectRequest(sessionId: sessionId, messageId: messageId)
     }
 

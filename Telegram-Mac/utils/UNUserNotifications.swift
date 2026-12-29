@@ -3,7 +3,6 @@ import Foundation
 import AppWiring
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import FeatureScreensUI
 import ApiCredentials
 import AIAssistantUI
