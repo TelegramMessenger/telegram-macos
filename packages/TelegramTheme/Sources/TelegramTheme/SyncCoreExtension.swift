@@ -1,9 +1,8 @@
 import Foundation
 import TelegramCore
 import LoomUI; import Colors
-import Postbox
 
-extension Peer {
+extension EngineRawPeer {
     /// Effective `displayForumAsTabs` for UI decisions: forces `true` when
     /// the chat-list column is in `.minimisize`, because the narrow layout
     /// can't render the forum subview hierarchy and tabs are the only way

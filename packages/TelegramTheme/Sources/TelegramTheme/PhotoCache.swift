@@ -3,7 +3,6 @@ import Strings
 import SwiftSignalKit
 import TelegramCore
 import ColorPalette
-import Postbox
 import Colors
 import LoomUI
 import PlatformServices
@@ -62,9 +61,9 @@ public enum AppearanceThumbSource : Int32 {
 }
 
 public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
-    case avatar(PeerId, TelegramMediaImageRepresentation, PeerNameColor?, NSSize, CGFloat, Bool, Bool)
-    case emptyAvatar(PeerId, String, PlatformColor, NSSize, CGFloat, Bool, Bool)
-    case media(Media, TransformImageArguments, CGFloat, UInt?)
+    case avatar(EnginePeer.Id, TelegramMediaImageRepresentation, PeerNameColor?, NSSize, CGFloat, Bool, Bool)
+    case emptyAvatar(EnginePeer.Id, String, PlatformColor, NSSize, CGFloat, Bool, Bool)
+    case media(EngineRawMedia, TransformImageArguments, CGFloat, UInt?)
     case slot(SlotMachineValue, TransformImageArguments, CGFloat)
     case background(Wallpaper, ColorPalette, NSSize)
     case theme(ThemeSource, Bool, AppearanceThumbSource)
@@ -356,22 +355,22 @@ public func purgeImageCachesForMemoryPressure() {
     #endif
 }
 
-public func cachedPeerPhotoImage(_ peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> LoomPixelImage? {
+public func cachedPeerPhotoImage(_ peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> LoomPixelImage? {
     let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, peerNameColor, size, scale, isForum, isMonoforum)
     return peerPhotoCache.cachedImage(for: entry)
 }
 
-public func cachePeerPhoto(image:LoomPixelImage, peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
+public func cachePeerPhoto(image:LoomPixelImage, peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
     let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, peerNameColor, size, scale, isForum, isMonoforum)
     return .single(peerPhotoCache.cacheImage(image, for: entry))
 }
 
-public func cachedEmptyPeerPhotoImage(_ peerId:PeerId, symbol: String, color: PlatformColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> LoomPixelImage? {
+public func cachedEmptyPeerPhotoImage(_ peerId:EnginePeer.Id, symbol: String, color: PlatformColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> LoomPixelImage? {
     let entry:PhotoCacheKeyEntry = .emptyAvatar(peerId, symbol, color, size, scale, isForum, isMonoforum)
     return peerPhotoCache.cachedImage(for: entry)
 }
 
-public func cacheEmptyPeerPhoto(image:LoomPixelImage, peerId:PeerId, symbol: String, color: PlatformColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
+public func cacheEmptyPeerPhoto(image:LoomPixelImage, peerId:EnginePeer.Id, symbol: String, color: PlatformColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
     let entry:PhotoCacheKeyEntry = .emptyAvatar(peerId, symbol, color, size, scale, isForum, isMonoforum)
     return .single(peerPhotoCache.cacheImage(image, for: entry))
 }
@@ -390,7 +389,7 @@ private func cachePhoto(_ result: TransformImageResult, for key: @autoclosure ()
     }
 }
 
-public func cachedMedia(media: Media, arguments: TransformImageArguments, scale: CGFloat, positionFlags: UInt? = nil) -> Signal<TransformImageResult?, NoError> {
+public func cachedMedia(media: EngineRawMedia, arguments: TransformImageArguments, scale: CGFloat, positionFlags: UInt? = nil) -> Signal<TransformImageResult?, NoError> {
     let entry: PhotoCacheKeyEntry = .media(media, arguments, scale, positionFlags)
     if arguments.imageSize.width <= 60, let file = media as? TelegramMediaFile {
         if file.isStaticSticker || file.isAnimatedSticker {
@@ -407,7 +406,7 @@ public func cachedSlot(value: SlotMachineValue, arguments: TransformImageArgumen
     return .single(stickersCache.cachedImage(for: .slot(value, arguments, scale)).map { TransformImageResult($0, true) })
 }
 
-public func cacheMedia(_ result: TransformImageResult, media: Media, arguments: TransformImageArguments, scale: CGFloat, positionFlags: UInt? = nil) -> Void {
+public func cacheMedia(_ result: TransformImageResult, media: EngineRawMedia, arguments: TransformImageArguments, scale: CGFloat, positionFlags: UInt? = nil) -> Void {
     guard result.image != nil else { return }
     let entry: PhotoCacheKeyEntry = .media(media, arguments, scale, positionFlags)
     if arguments.imageSize.width <= 60, let file = media as? TelegramMediaFile, file.isSmallStickerCacheable {
