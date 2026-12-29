@@ -425,6 +425,40 @@ test "multiple choice polls still wait for option uploads" {
     expectCall("messages.rewritePoll", count: 1)
 }
 
+test "poll settings alone count as unsaved until put back" {
+    expect(!hasDraft())
+    tap("multipleChoice")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 1)
+    tap("multipleChoice")
+    expect(!hasDraft())
+
+    handle("toggleLimitDuration")
+    handle("deadlinePicked", args: [3600])
+    expect(hasDraft())
+    handle("toggleLimitDuration")
+    expect(!hasDraft())
+
+    set(preset: ["isChannel": true, "isQuiz": nil])
+    handle("open", args: ["restrictToSubscribers"])
+    expect(hasDraft())
+    handle("open", args: ["restrictToSubscribers"])
+    expect(!hasDraft())
+    handle("toggleLimitByCountry")
+    handle("countriesPicked", args: [[["id": "RO", "name": "Romania"]]])
+    expect(hasDraft())
+    handle("toggleLimitByCountry")
+    expect(!hasDraft())
+}
+
+test "a preset quiz is unchanged until a correct answer is selected" {
+    set(preset: ["isChannel": false, "isQuiz": true])
+    handle("appear")
+    expect(!hasDraft())
+    handle("selectQuiz", args: ["opt_1"])
+    expect(hasDraft())
+}
+
 test "a quiz with only an explanation counts as unsaved" {
     handle("toggleQuiz")
     handle("fieldInput", args: ["explanation", "Because A", []])

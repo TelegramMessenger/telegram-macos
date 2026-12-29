@@ -483,7 +483,9 @@ TELEGRAM_RUST_ANSWER(telegram_export_text_json_step);
 TELEGRAM_RUST_ANSWER(telegram_export_text_chat);
 TELEGRAM_RUST_ANSWER(telegram_update_delta_open);
 TELEGRAM_RUST_ANSWER(telegram_update_delta_expand_bzip2);
-TELEGRAM_RUST_ANSWER(telegram_update_delta_patch);
+TELEGRAM_RUST_ANSWER(telegram_update_delta_patch_open);
+TELEGRAM_RUST_ANSWER(telegram_update_delta_patch_start);
+TELEGRAM_RUST_ANSWER(telegram_update_delta_patch_part);
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_video_captions_pcm_open);
 TELEGRAM_RUST_ANSWER(telegram_video_captions_phrases);
