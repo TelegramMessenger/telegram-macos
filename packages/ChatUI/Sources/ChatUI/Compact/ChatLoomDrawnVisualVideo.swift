@@ -179,7 +179,7 @@ final class ChatLoomVisualPlayerConfig {
     let source: String
     let file: TelegramMediaFile
     let reference: FileMediaReference
-    let engine: TelegramEngine
+    let account: Account
     let corners: LoomImageOptions
     let fill: Bool
     let protected: Bool
@@ -193,12 +193,12 @@ final class ChatLoomVisualPlayerConfig {
         return isLite(mode == .autoplay && file.isVideo && file.isAnimated ? .gif : .video)
     }
 
-    init(source: String, file: TelegramMediaFile, reference: FileMediaReference, engine: TelegramEngine, corners: LoomImageOptions, fill: Bool, protected: Bool,
+    init(source: String, file: TelegramMediaFile, reference: FileMediaReference, account: Account, corners: LoomImageOptions, fill: Bool, protected: Bool,
          mode: Mode = .autoplay, lite: Bool = false) {
         self.source = source
         self.file = file
         self.reference = reference
-        self.engine = engine
+        self.account = account
         self.corners = corners
         self.fill = fill
         self.protected = protected
@@ -266,9 +266,9 @@ final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
         surface.corners = config.corners
         let player: any ChatDrawnVideoAutoplayPlayer
         if config.mode == .autoplay, shouldUseChunkedVideoPlayer(file: config.reference.media) {
-            player = ChatVideoChunkedAutoplayPlayer(engine: config.engine, fileReference: config.reference, volume: 0.0, surface: surface)
+            player = ChatVideoChunkedAutoplayPlayer(account: config.account, fileReference: config.reference, volume: 0.0, surface: surface)
         } else {
-            player = MediaPlayer(engine: config.engine, userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
+            player = MediaPlayer(engine: TelegramEngine(account: config.account), userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
                                  reference: config.reference.resourceReference(config.reference.media.resource), streamable: config.file.isStreamable,
                                  video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
         }

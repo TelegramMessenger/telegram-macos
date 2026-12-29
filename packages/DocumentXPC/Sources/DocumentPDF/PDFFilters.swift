@@ -47,7 +47,9 @@ enum PDFFilters {
         case "FlateDecode", "Fl": return inflate(bytes, limit).flatMap { predict($0, values, budget, limit, integer: integer) }
         case "LZWDecode", "LZW": return predict(LZWReader.expand(bytes, in: 0 ..< bytes.count, size: limit, growsEarly: integer(values["EarlyChange"]) != 0) { !budget.spend(1 << 16) }, values, budget, limit, integer: integer)
         case "ASCII85Decode", "A85": return ascii85(bytes, limit)
-        case "ASCIIHexDecode", "AHx": return hex(bytes)
+        case "ASCIIHexDecode", "AHx":
+            var lexer = PDFLexer(bytes)
+            return lexer.readHex()
         case "RunLengthDecode", "RL": return budget.spend(bytes.count, 64) ? runs(bytes, limit) : nil
         case "Crypt": return bytes
         default: return nil
@@ -61,43 +63,32 @@ enum PDFFilters {
         return BoundedInflate.decompress(bytes, in: start ..< bytes.count, format: .raw, maximumOutputSize: limit, allowsTrailingBytes: true, keepsPartialOutput: true)
     }
 
-    private static func hex(_ bytes: [UInt8]) -> [UInt8] {
-        var output: [UInt8] = [], high: UInt8?
-        for byte in bytes {
-            if byte == 0x3E { break }
-            guard let digit = PDFLexer.hex(byte) else { continue }
-            if let first = high {
-                output.append(first << 4 | digit)
-                high = nil
-            } else {
-                high = digit
-            }
-        }
-        if let high { output.append(high << 4) }
-        return output
-    }
-
     private static func ascii85(_ bytes: [UInt8], _ limit: Int) -> [UInt8]? {
+        guard limit >= 0 else { return nil }
         var output: [UInt8] = [], group: UInt64 = 0, count = 0
-        output.reserveCapacity(bytes.count / 5 * 4)
+        output.reserveCapacity(min(limit, bytes.count / 5 * 4))
+        func append(_ value: UInt64, _ n: Int) -> Bool {
+            guard n <= limit - output.count else { return false }
+            for index in 0 ..< n { output.append(UInt8(truncatingIfNeeded: value >> UInt64(24 - index * 8))) }
+            return true
+        }
         for byte in bytes {
             if byte == 0x7E { break }
             if byte == 0x7A, count == 0 {
-                guard output.count < limit else { return nil }
-                output += [0, 0, 0, 0]
+                guard append(0, 4) else { return nil }
                 continue
             }
             guard (0x21 ... 0x75).contains(byte) else { continue }
             group = group * 85 + UInt64(byte - 0x21)
             count += 1
             if count == 5 {
-                for shift in [24, 16, 8, 0] { output.append(UInt8(truncatingIfNeeded: group >> UInt64(shift))) }
+                guard append(group, 4) else { return nil }
                 (group, count) = (0, 0)
             }
         }
         if count > 1 {
             for _ in count ..< 5 { group = group * 85 + 84 }
-            for index in 0 ..< count - 1 { output.append(UInt8(truncatingIfNeeded: group >> UInt64(24 - index * 8))) }
+            guard append(group, count - 1) else { return nil }
         }
         return output
     }

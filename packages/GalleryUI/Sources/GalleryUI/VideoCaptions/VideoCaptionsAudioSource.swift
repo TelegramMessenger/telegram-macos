@@ -72,7 +72,7 @@ extension VideoCaptionsReader {
             HLS(file: VideoCaptionAudioFile(engine: engine, file: hls.file, userLocation: userLocation),
                 playlistSize: hls.playlist.media.size, playlist: Signal { subscriber in
                     let quality = HLSNativeQualityFile(level: 0, file: hls.file, playlistFile: hls.playlist, size: hls.file.media.size ?? 0)
-                    let loader = HLSNativePlaylistLoader(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: [quality], startLevel: 0)
+                    let loader = HLSNativePlaylistLoader(engine: engine, userLocation: userLocation, files: [quality], startLevel: 0)
                     loader.onPlaylist = { _, playlist in subscriber.putNext(playlist) }
                     loader.onPlaylistRejected = { _ in subscriber.putNext(nil) }
                     loader.start()

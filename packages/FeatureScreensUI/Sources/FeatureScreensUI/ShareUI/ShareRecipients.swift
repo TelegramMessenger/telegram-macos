@@ -153,7 +153,7 @@ extension ShareHost {
                 }
                 emit(.record(["ready": .bool(true), "selected": .list(list)]))
             }).dispose
-        case .shareItems(let query, let focused, let inputFolderId, let kind, let inputDestinationPeerId, let mono, let multiple):
+        case .shareItems(let query, let focused, let inputFolderId, let kind, let inputDestinationPeerId, let mono, let multiple, let chatLimit):
             let folderId = Int32(inputFolderId), peerId = Int64(inputDestinationPeerId).map(EnginePeer.Id.init)
             if !query.isEmpty { analyticsForwardJourney?.searchUsed(if: true) }
             let scope = peerId.map { "\(kind):\($0.toInt64())" } ?? ""
@@ -164,7 +164,7 @@ extension ShareHost {
             }
             if kind == "forum", let peerId { return subscribeForumTopics(peerId: peerId, isMonoforum: mono, update: update) }
             if kind == "community", let peerId { return subscribeCommunityChats(peerId: peerId, update: update) }
-            if query.isEmpty { return (!multiple && focused) ? subscribeFocusedPeers(update: update) : subscribeChatList(folderId: folderId, update: update) }
+            if query.isEmpty { return (!multiple && focused) ? subscribeFocusedPeers(update: update) : subscribeChatList(folderId: folderId, limit: Int(chatLimit), update: update) }
             return subscribeSearch(query: query, folderId: folderId, update: update)
         default: return nil
         }
@@ -242,7 +242,11 @@ extension ShareHost {
         }
     }
 
-    private func subscribeChatList(folderId: Int32, update: @escaping (Value) -> Void) -> () -> Void {
+    private func subscribeChatList(folderId: Int32, limit: Int, update output: @escaping (Value) -> Void) -> () -> Void {
+        var moreAfter = 0
+        let update: (Value) -> Void = {
+            if case let .record(fields) = $0 { output(.record(fields.merging(["moreAfter": .int(moreAfter)]) { $1 })) }
+        }
         let filter = filtersById[folderId] ?? .allChats
         if ShareAITargets.isFolder(filter) {
             return (aiTargets |> deliverOnMainQueue).start(next: { [weak self] targets in
@@ -256,7 +260,7 @@ extension ShareHost {
         let topIds = (share.additionTopItems?.items ?? []).map(\.peer.id)
         let fullSignal = combineLatest(predicateSig, visibility |> take(1))
             |> mapToSignal { [engine = context.engine] predicate, visibility in
-                engine.loomReadTailChatList(groupId: .root, filterPredicate: predicate, count: 50) |> map { (EngineChatList($0.0, accountPeerId: engine.account.peerId), visibility) }
+                engine.loomReadTailChatList(groupId: .root, filterPredicate: predicate, count: limit) |> map { (EngineChatList($0.0, accountPeerId: engine.account.peerId), visibility) }
             }
             |> mapToSignal { [weak self] list, visibility -> Signal<(EngineChatList, [EnginePeer.Id: PeerStatusStringResult], Peer, HiddenChatsVisibility, [EnginePeer.Id: CachedPeerData]), NoError> in
                 guard let self else { return .complete() }
@@ -264,6 +268,7 @@ extension ShareHost {
             } |> onMainQueue(until: { list, _, _, _, _ in !list.isLoading || !list.items.isEmpty })
         return subscribeWithPremiumCheck(fullSignal, update: update) { session, values in
             let (list, presences, selfPeer, visibility, cachedData) = values
+            moreAfter = list.hasEarlier ? limit : 0
             var prefixRows: [Value] = [], allPeers: [Peer] = [selfPeer], checkPremiumIds: [EnginePeer.Id] = [], seen = Set<EnginePeer.Id>(), sepIndex = 0
             if let addition = session.share.additionTopItems {
                 let colors = session.activeTheme.colors

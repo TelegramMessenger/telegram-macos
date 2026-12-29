@@ -233,7 +233,7 @@ if profileMediaList == 1 {
         if query != "" {
             ActionRow(title: l10n("SearchField.Search"), id: "searchAll", color: "accent").onTap { emit("barButton", "search") }
         }
-    }
+    }.onChange(of: query) { mark = nil }
 } else {
     SettingsScreen {
         if !data.ready {

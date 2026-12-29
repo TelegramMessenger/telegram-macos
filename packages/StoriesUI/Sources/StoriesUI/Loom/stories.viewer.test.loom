@@ -781,6 +781,25 @@ test "Playback and arrows step through items before changing peers" {
     expectCall("ui.publish", args: [["openPage", "storyViewer:page:3", false]], count: 1)
 }
 
+test "the empty side margin on the left closes the story at mid-height" {
+    scenario("firstStory")
+    expect(element("prevBackdrop").exists && !element("nextBackdrop").exists)
+    expect(abs(element("prevBackdrop").frame.y - navY()) < 1)
+    expect(abs(element("prevBackdrop").frame.height - halfHeight()) < 1)
+    tap("prevBackdrop")
+    expect(closing)
+    expectCall("ui.publish", args: [["prepareClose"]], count: 1)
+}
+
+test "the empty side margin on the right also closes the story" {
+    scenario("lastStory")
+    expect(element("nextBackdrop").exists && !element("prevBackdrop").exists)
+    expect(abs(element("nextBackdrop").frame.x - (vw() - halfSize())) < 1)
+    tap("nextBackdrop")
+    expect(closing)
+    expectCall("ui.publish", args: [["prepareClose"]], count: 1)
+}
+
 test "Back at the beginning restarts and advancing beyond the last story closes" {
     set(data: ["ready": true])
     handle("advanceStory", args: [true])

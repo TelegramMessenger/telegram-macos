@@ -134,11 +134,10 @@ func topicGapInset(vertical, gap) = vertical ? columnWidth() + gap : 0
 
 func selectionChanges(f) {
     let reloadHistory = f.tagChanged || f.showAll != f.wasShowingAll
-    let refreshMenu = f.selectionChanged || f.reportChanged
     return [
         "presenceChanged": f.selecting != f.wasSelecting,
         "actionsChanged": f.selectionChanged,
-        "menu": refreshMenu ? (f.selecting ? "done" : "menu") : nil,
+        "menu": f.selectionChanged ? (f.selecting ? "done" : "menu") : nil,
         "historyFilter": reloadHistory ? (f.showAll ? "all" : "tag") : nil
     ]
 }
@@ -153,12 +152,11 @@ func chromePresentation(f) {
     let pinVisibilityChanged = f.hidePin != f.oldHidePin
     let peerArrived = f.peer && !f.oldPeer
     let sidebarChanged = f.createTopics != f.oldCreateTopics || topicModeChanged || f.topicsChanged || f.locationChanged || f.sidebar != f.oldSidebar || f.title != f.oldTitle
-    let headerChanged = any(f.headerFacts, changed => changed) || pinVisibilityChanged || f.reportChanged || threadChanged || f.historyCount != f.oldHistoryCount || topicModeChanged || (f.topicsChanged && f.topicMode == "horizontal")
+    let headerChanged = any(f.headerFacts, changed => changed) || pinVisibilityChanged || threadChanged || f.historyCount != f.oldHistoryCount || topicModeChanged || (f.topicsChanged && f.topicMode == "horizontal")
     return [
         "sidebar": sidebarChanged ? ["mode": f.sidebar != nil, "saved": f.sidebar == "saved", "wasSaved": f.oldSidebar == "saved"] : nil,
         "header": headerChanged,
         "forcePin": pinVisibilityChanged,
-        "reportSearch": f.reportChanged,
         "emptyHistory": peerArrived || f.inaccessible != f.oldInaccessible || f.paidChanged
     ]
 }
@@ -190,7 +188,6 @@ func primaryPanel(f) {
         reopensTopic(f) ? "restart" :
         f.photo ? "photo" :
         asksRequests(f) ? "requests" :
-        f.reporting ? "none" :
         f.promo ? "promo" : peerPanel(f)
 }
 
@@ -313,7 +310,7 @@ on unread(value) {
 func historySearchPlan(f) {
     let empty = f.thread ? f.rows == (f.bubbles ? 4 : 3) : f.empty
     let search = f.botForum ? !f.pinned && !f.threadId && f.messages > 0 : !f.scheduled && !empty
-    return ["available": !f.report && !f.preview && !f.custom && search, "closePinned": f.pinned && f.empty]
+    return ["available": !f.preview && !f.custom && search, "closePinned": f.pinned && f.empty]
 }
 
 on historySearch(f) {
@@ -1259,13 +1256,8 @@ on statusDots(active) {
     }
 }
 
-func headerSelecting() = selectionInHeader(stripMetrics) && (selection.report == true
-    || ((selection.count ?? 0) > 0 && (selection.canForward == true || selection.canDelete == true || selection.canSendNow == true)))
-
-func reportHeader(reason) = ["spam": l10n("ReportReason.Spam"), "fake": l10n("ReportReason.Fake"),
-    "violence": l10n("ReportReason.Violence"), "porno": l10n("ReportReason.Porno"), "childAbuse": l10n("ReportReason.ChildAbuse"),
-    "copyright": l10n("ReportReason.Copyright"), "personalDetails": l10n("ReportReason.PersonalDetails"),
-    "illegalDrugs": l10n("ReportReason.Drugs"), "custom": l10n("ReportReason.Other")][reason] ?? l10n("ChatTitle.ReportMessages")
+func headerSelecting() = selectionInHeader(stripMetrics) && (selection.count ?? 0) > 0
+    && (selection.canForward == true || selection.canDelete == true || selection.canSendNow == true)
 
 func headerActionMetrics(action) {
     let font = ["size": 13, "weight": "semibold"]
@@ -1281,7 +1273,7 @@ func selectionTransition(selected) {
 }
 
 on headerSelection(f) {
-    let hadActions = headerSelecting() && selection.report != true
+    let hadActions = headerSelecting()
     selection = f.selection
     returningFromSelection = hadActions && !headerSelecting()
 }
@@ -1292,10 +1284,8 @@ func headerSelectionButtons(f) {
     return selection.canSendNow == true ? [["name": "sendNow", "title": title, "n": f.count, "label": title, "enabled": true]] + filter(buttons, a => a.name != "forward") : buttons
 }
 
-func composerSelectionTapped(name) = !selectionInHeader(stripMetrics) || name == "report"
-
 on chatInputSelectionTap(name) {
-    if composerSelectionTapped(name) {
+    if !selectionInHeader(stripMetrics) {
         emit("partTap", first(composerParts, p => p.kind == "selection").key, name)
     } else {
         headerSelectionTapped(name)
@@ -1305,11 +1295,11 @@ on chatInputSelectionTap(name) {
 func headerSelectionTapped(name) {
     let f = selectionFacts(selection ?? [:])
     let p = selectionPresentation(f.canDelete, f.canForward, f.count, f.restriction)
-    if name == "sendNow" && headerSelecting() && selection.report != true && selection.canSendNow == true {
+    if name == "sendNow" && headerSelecting() && selection.canSendNow == true {
         emit("selection", "sendNow")
     }
     let a = selectionAction(name, f.canDelete, p.forwardEnabled, f.canForward, f.restriction)
-    if a.kind != "none" && (selection.report != true || a.kind == "cancel") {
+    if a.kind != "none" {
         emit("selection", a.kind, a.text ?? "")
     }
 }
@@ -1331,11 +1321,11 @@ component HeaderSelectionBar() {
         if headerSelecting() {
             let f = selectionFacts(selection)
             ZStack(alignment: .topLeading) {
-                ChatSelectionActions(key: "selection", actions: selection.report == true ? [] : map(headerSelectionButtons(f), a => headerActionMetrics(a)),
-                    cancel: selection.report == true ? ["report": reportHeader(selection.reason), "prompt": l10n("PeerInfo.Report.SelectMessages"), "label": l10n("Navigation.Cancel")] : headerActionMetrics(["title": l10n("Navigation.Cancel"), "label": l10n("Navigation.Cancel")]), width: width, height: headerSelectionBand(),
+                ChatSelectionActions(key: "selection", actions: map(headerSelectionButtons(f), a => headerActionMetrics(a)),
+                    cancel: headerActionMetrics(["title": l10n("Navigation.Cancel"), "label": l10n("Navigation.Cancel")]), width: width, height: headerSelectionBand(),
                     label: selectionPresentation(f.canDelete, f.canForward, f.count, f.restriction).text)
             }.frame(width: width, height: headerSelectionBand())
-                .transition(selection.report == true ? "" : selectionTransition(true)).id("bar.selectedActions")
+                .transition(selectionTransition(true)).id("bar.selectedActions")
         } else if doc.bar == true {
             ZStack(alignment: .topLeading) {
                 HeaderBarContent()
@@ -1977,7 +1967,7 @@ on accessoryText(kind, facts) {
 
 func composerCanEdit(kind) = kind == "normal" || kind == "editing"
 
-func composerKind(kind) = kind == "reporting" ? "selecting" : kind == "selecting" && selectionInHeader(stripMetrics) ? "normal" : kind
+func composerKind(kind) = kind == "selecting" && selectionInHeader(stripMetrics) ? "normal" : kind
 
 func composerTransition(v) {
     let kind = composerKind(v.kind)
@@ -3001,7 +2991,7 @@ func selectionPanel(raw, w, h, inset, deleteIcon, forwardIcon, motion) {
     let frames = selectionFrames(w, h, inset)
     let c = selectionCountFrames(w, frames.contentHeight, p.text, frames.textWidth)
     let panel = [
-        "w": w, "h": h, "motion": motion ?? ["duration": 0], "report": raw.report == true,
+        "w": w, "h": h, "motion": motion ?? ["duration": 0],
         "delete": selectionButton(frames.delete, deleteIcon, p.deleteAlpha, f.canDelete, p.deleteLabel),
         "forward": selectionButton(frames.forward, forwardIcon, p.forwardAlpha, p.forwardEnabled, p.forwardLabel),
         "count": [
@@ -3020,7 +3010,7 @@ on selectionLayout(raw, w, h, inset, deleteIcon, forwardIcon, motion) {
 on selectionTap(action, raw, currentCanForward) {
     let f = selectionFacts(raw)
     let p = selectionPresentation(f.canDelete, f.canForward, f.count, f.restriction)
-    emit("composerResult", action == "report" && raw.report == true && f.count > 0 ? ["kind": "report"] : selectionAction(action, f.canDelete, p.forwardEnabled, currentCanForward, f.restriction))
+    emit("composerResult", selectionAction(action, f.canDelete, p.forwardEnabled, currentCanForward, f.restriction))
 }
 
 on composerSelection(canDelete, canForward, count, restriction) {
@@ -3419,7 +3409,7 @@ component ChatInputDocumentPart(p) {
             ChatInputNewsPart(key: p.key, st: panelState(quietState(p)))
         }
         if p.kind == "selection" {
-            ChatInputSelectionPart(key: p.key, st: panelState([...p.st, "glass": [...p.st.glass, "hidden": isQuiet(p.key)], "s": [...p.st.s, "reportAction": selectionInHeader(stripMetrics)]]))
+            ChatInputSelectionPart(key: p.key, st: panelState([...p.st, "glass": [...p.st.glass, "hidden": isQuiet(p.key)]]))
         }
         if p.kind == "keyboard" {
             RoundedScroll(width: p.w, height: p.h, radius: p.cr) {

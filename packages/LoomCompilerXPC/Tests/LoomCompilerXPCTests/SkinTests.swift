@@ -90,7 +90,7 @@ extension LoomCompilerXPCTests {
                           "webapp.transferdata", "premium.status", "webapp.emojistatus_permission"]
         let consent = ["webapp.terms_header", "peer.permission_rights", "channel.admin", "community.admins.rights",
                        "chat.delete_group_messages", "boost.reassign", "calls.joinvoicechat", "settings.developer",
-                       "report.reason", "report.detail", "main.update", "settings.aitools"]
+                       "report.complicated", "report.detail", "main.update", "settings.aitools"]
         for protected in [ids, additional, consent] {
             let files = Dictionary(uniqueKeysWithValues: (protected + ["example"]).map { ($0, "Text(1)") })
             let package = try client.compileSkin(skinData(["replacements": files]), build: 15)

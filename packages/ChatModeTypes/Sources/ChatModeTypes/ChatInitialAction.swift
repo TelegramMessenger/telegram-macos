@@ -18,7 +18,6 @@ public enum ChatInitialAction : Equatable {
     case ad(EngineChatList.AdditionalItem.PromoInfo.Content)
     case source(EngineMessage.Id, Int32?)
     case closeAfter(Int32)
-    case selectToReport(reason: ReportReasonValue)
     case joinVoiceChat(_ joinHash: String?)
     case attachBot(_ bot: String, _ payload: String?, _ choose:[String]?)
     case makeWebview(appname: String, command: String?)

@@ -10,14 +10,14 @@ final class DirectPlaybackTests: XCTestCase {
     private func withResource(size: Int64 = 0, _ body: (ChunkMediaPlayerV2.SourceDescription.ResourceDescription) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
-        try body(.init(engine: engine, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, fetchAutomatically: false))
+        let account = try OfflineAccount.open(at: root.path).account
+        try body(.init(account: account, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, fetchAutomatically: false))
     }
 
     func testAnEmptyVoiceMessageDoesNotBlockTheQueueOrRepeat() throws {
         try withResource { res in
-            res.engine.resources.storeResourceData(id: EngineMediaResource.Id(res.reference.resource.id), data: Data(), synchronous: true)
-            let player = MediaPlayer(engine: res.engine, userLocation: .other, userContentType: .audio, reference: res.reference,
+            res.account.postbox.mediaBox.storeResourceData(res.reference.resource.id, data: Data(), synchronous: true)
+            let player = MediaPlayer(engine: TelegramEngine(account: res.account), userLocation: .other, userContentType: .audio, reference: res.reference,
                                      streamable: false, video: false, preferSoftwareDecoding: true, enableSound: true, fetchAutomatically: false, appliesContentFilter: false)
             let received = expectation(description: "The empty media file is rejected")
             var failure: MediaPlayerStatus?, ordinaryPause: MediaPlayerStatus?

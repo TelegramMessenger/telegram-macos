@@ -1,0 +1,84 @@
+component BoxPage(sections: [PageSection], ready = true) {
+    Screen {
+        if ready {
+            Card(trailing: 0) {
+                inline for s in sections {
+                    inline for r in s.rows {
+                        if r.kind == "checks" {
+                            VStack(spacing: 0) {
+                                VStack(spacing: 0) {
+                                    for item in r.value key item.id {
+                                        ChoiceRow(id: item.id, title: item.title, on: item.on, multiple: true).onTap { emit("toggle", item.id) }
+                                    }
+                                }.fillWidth().id(r.id + "_all")
+                            }.fillWidth().id(r.id)
+                        }
+                    }
+                }
+                inline for s in sections {
+                    inline for r in s.rows {
+                        if r.kind == "selector" && r.option != nil {
+                            VStack(spacing: 4, alignment: .leading) {
+                                HStack(spacing: 0) {
+                                    Spacer()
+                                    Label(text: "\(r.title): \(r.value)", role: .row).lineLimit(1).id(r.id + "Text")
+                                }.fillWidth()
+                                StepControl(value: r.option.index, steps: r.option.steps, variant: "inline", id: r.id).id(r.id + "Slider")
+                            }.padding(h: rowInset, v: 8).fillWidth().id(r.id)
+                        }
+                    }
+                }
+                inline for s in sections {
+                    inline for r in s.rows {
+                        if r.kind == "folder" {
+                            HStack(spacing: 0) {
+                                HStack(spacing: 4) {
+                                    Label(text: "\(r.title):", role: .row).lineLimit(1)
+                                    Label(text: r.value, role: .row, tone: .accent).lineLimit(1).accessibility("\(r.title), \(r.value)", role: "button").onTap { emit("pickFolder") }.id(r.id)
+                                }
+                                Spacer()
+                            }.padding(h: rowInset, v: 8).fillWidth()
+                        }
+                    }
+                }
+                inline for s in sections {
+                    if any(s.rows, r => r.kind == "selector" && r.option == nil) {
+                        HStack(spacing: 0) {
+                            inline for r in s.rows {
+                                if r.kind == "selector" && r.option == nil {
+                                    if find(s.rows, x => x.kind == "selector" && x.option == nil).id != r.id {
+                                        Label(text: ",", role: .row)
+                                        Spacer().frame(width: 4)
+                                    }
+                                    HStack(spacing: 4) {
+                                        Label(text: "\(r.title):", role: .row).lineLimit(1)
+                                        Label(text: r.value, role: .row, tone: .accent).lineLimit(1).accessibility("\(r.title), \(r.value)", role: "button").onTap { emit("select", r.id) }.id(r.id)
+                                    }
+                                }
+                            }
+                            Spacer()
+                        }.padding(h: rowInset, v: 8).fillWidth()
+                    }
+                }
+                inline for s in sections {
+                    inline for r in s.rows {
+                        if contains(["link", "value", "action", "check", "input"], r.kind) { KitRow(r: r) { slot row(x) { slot row(x) { } } } }
+                    }
+                }
+                for s, i in sections key i {
+                    for r in s.rows key r.id {
+                        if !contains(["checks", "folder", "switch", "selector", "link", "value", "action", "check", "input"], r.kind) { slot row(r) { } }
+                    }
+                }
+                inline for s in sections {
+                    inline for r in s.rows {
+                        if r.kind == "switch" {
+                            ChoiceRow(id: r.id, title: r.title, on: r.value, multiple: true).onTap { emit("toggle", r.id) }
+                            if s.footer != nil { Footer(text: s.footer, bold: false) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
