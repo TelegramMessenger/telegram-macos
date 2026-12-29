@@ -148,36 +148,48 @@ def target_chunks(text):
     return chunks
 
 
+def manifest_paths(text):
+    from lint_deps_manifest import Call, ManifestError, SList, evaluate
+    try:
+        package = evaluate(text).get("package")
+    except ManifestError:
+        return {}
+    targets = package.arg("targets") if isinstance(package, Call) else None
+    if not isinstance(targets, SList):
+        return {}
+    result = {}
+    for item in targets.values():
+        if not isinstance(item, Call):
+            continue
+        for key in ("sources", "exclude"):
+            paths = item.arg(key)
+            if not isinstance(paths, SList):
+                continue
+            values = paths.values()
+            if all(isinstance(v, str) for v in values):
+                result.setdefault(item.arg("name"), {})[key] = values
+    return result
+
+
 def targets_of(package_dir):
     import tgdocs_modules as tm
-    from lint_deps_manifest import Call, ManifestError, SList, evaluate, mac_graph
+    from lint_deps_manifest import ManifestError, mac_graph
     manifest = os.path.join(package_dir, "Package.swift")
     text = read(manifest)
     try:
         text = mac_graph(text)
     except ManifestError:
         pass
-    source_lists = {}
-    try:
-        package = evaluate(text).get("package")
-        targets = package.arg("targets") if isinstance(package, Call) else None
-        if isinstance(targets, SList):
-            for item in targets.values():
-                if isinstance(item, Call) and isinstance(item.arg("sources"), SList):
-                    values = item.arg("sources").values()
-                    if all(isinstance(v, str) for v in values):
-                        source_lists[item.arg("name")] = values
-    except ManifestError:
-        pass
+    target_paths = manifest_paths(text)
     info = tm.parse_manifest(ROOT, manifest, text)
     chunks = target_chunks(text)
     for target in info["targets"]:
-        if target["name"] in source_lists:
-            target["sources"] = source_lists[target["name"]]
+        target.update(target_paths.get(target["name"], {}))
         chunk = chunks.get(target["name"], "")
         target["package_identity"] = re.sub(r"\W", "_", os.path.basename(package_dir).lower())
-        exclude = re.search(r"exclude:\s*\[([^\]]*)\]", chunk)
-        target["exclude"] = re.findall(r'"([^"]+)"', exclude.group(1)) if exclude else []
+        if "exclude" not in target:
+            exclude = re.search(r"exclude:\s*\[([^\]]*)\]", chunk)
+            target["exclude"] = re.findall(r'"([^"]+)"', exclude.group(1)) if exclude else []
         if os.path.normpath(os.path.join(ROOT, target["path"])) == os.path.normpath(package_dir):
             target["exclude"].append("Package.swift")
         swift = re.sub(r"\b(?:linkerSettings|cSettings|cxxSettings)\s*:.*?(?=\bswiftSettings\s*:|\Z)", "", chunk, flags=re.S)

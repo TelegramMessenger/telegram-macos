@@ -131,12 +131,49 @@ class SourceTests(unittest.TestCase):
                         self.assertEqual([(t["path"], t["exclude"], t["defines"]) for t in targets],
                                          [("packages/Gallery/Sources/Full", ["Docs"], ["MAC_HOST"])])
 
+    def test_exclude_uses_only_the_active_paths_inside_the_list(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory, "packages/Video")
+            for name in ("Mac", "Portable", "Common"):
+                folder = package / "Sources" / name
+                folder.mkdir(parents=True)
+                (folder / (name + ".swift")).touch()
+            (package / "Package.swift").write_text(
+                'let portable = Context.environment["LOOM_PORTABLE"] == "1"\n'
+                'let package = Package(name: "Video", targets: [\n'
+                '  .target(name: "Video", path: "Sources", exclude: [portable ? "Mac" : "Portable"])])\n'
+            )
+            resolve = tgcheck["resolve"]
+            with patch.dict(resolve.__globals__, ROOT=directory):
+                targets, problem = resolve("Video")
+                self.assertIsNone(problem)
+                self.assertEqual([Path(p).name for p in tgcheck["sources"](targets[0])],
+                                 ["Common.swift", "Mac.swift"])
+
+    def test_named_exclusions_apply_with_explicit_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory, "packages/Player")
+            folder = package / "Sources/Player"
+            folder.mkdir(parents=True)
+            for name in ("Shared", "Native", "Other"):
+                (folder / (name + ".swift")).touch()
+            (package / "Package.swift").write_text(
+                'let excluded = ["Other.swift"]\n'
+                'let package = Package(name: "Player", targets: [\n'
+                '  .target(name: "Player", exclude: excluded, sources: ["Native.swift", "Other.swift"])])\n'
+            )
+            resolve = tgcheck["resolve"]
+            with patch.dict(resolve.__globals__, ROOT=directory):
+                targets, problem = resolve("Player")
+                self.assertIsNone(problem)
+                self.assertEqual(tgcheck["sources"](targets[0]), [str(folder / "Native.swift")])
+
     def test_unhandled_compiler_condition_keeps_best_effort_discovery(self):
         with tempfile.TemporaryDirectory() as directory:
             package = Path(directory, "packages/Demo")
             package.mkdir(parents=True)
             (package / "Package.swift").write_text(
-                'let package = Package(name: "Demo", targets: [.target(name: "Demo")])\n'
+                'let package = Package(name: "Demo", targets: [.target(name: "Demo", exclude: ["Docs"])])\n'
                 '#if swift(>=6.0)\nlet extra = true\n#endif\n'
             )
             resolve = tgcheck["resolve"]
@@ -144,6 +181,7 @@ class SourceTests(unittest.TestCase):
                 targets, problem = resolve("Demo")
                 self.assertIsNone(problem)
                 self.assertEqual([t["name"] for t in targets], ["Demo"])
+                self.assertEqual(targets[0]["exclude"], ["Docs"])
 
     def test_package_lookup_stops_at_the_checkout_boundary(self):
         with tempfile.TemporaryDirectory() as directory:
