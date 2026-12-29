@@ -1,11 +1,11 @@
 import FeatureNavigation
 import InputDataUI
-import LoomTelegram
+import LoomCore; import LoomTelegram; import LoomTelegramAPI; import SwiftSignalKit; import TelegramEngineBackend
 import TelegramContext
 import TelegramCore
 import TelegramTheme
 
-final class BoostsOverview: LoomBoundLibrary {
+final class BoostsOverview: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol, peer: EngineRawPeer, boosts: ChannelBoostStatus, arguments: LoomScreenArguments
 
     init?(_ arguments: LoomScreenArguments) {
@@ -26,6 +26,24 @@ final class BoostsOverview: LoomBoundLibrary {
             target: source.facts, location: location, infoOnly: arguments.native("infoOnly") ?? false, onlyFeatures: arguments.native("onlyFeatures") ?? false,
             linkPrefix: context.meUrlPrefix, colorLevels: context.peerNameColors.displayOrder.map { context.peerNameColors.nameColorsChannelMinRequiredBoostLevel[$0] })
         screen.state.merge(["status": status.loomValue, "facts": facts.loomValue]) { $1 }
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .boost(inputPeer, inputSlot) = write.fields else { return false }
+        guard let target = backend.peerId(inputPeer), let slot = Int32(exactly: inputSlot) else { call.reply(.null); return true }
+        let peers = backend.engine.peers
+        let request = peers.applyChannelBoost(peerId: target, slots: [slot]) |> then(.single(nil)) |> take(1)
+            |> mapToSignal { updated -> Signal<(ChannelBoostStatus?, MyBoostStatus?), NoError> in
+                guard let updated else { return .single((nil, nil)) }
+                return (peers.getChannelBoostStatus(peerId: target) |> then(.single(nil)) |> take(1)) |> map { ($0, updated) }
+            }
+        backend.complete(call, request, value: { boosts, myStatus in
+            guard let myStatus else { return .null }
+            let slots = myStatus.boosts.map { BoostStatusFacts.Slot(id: $0.slot, peerId: $0.peer.map { String($0.id.toInt64()) }) }
+            if let boosts { return BoostStatusFacts(level: boosts.level, count: boosts.boosts, floor: boosts.currentLevelBoosts, next: boosts.nextLevelBoosts, boosted: boosts.boostedByMe, slots: slots).loomValue }
+            return ["slots": .list(slots.map { ["id": .int(Int($0.id)), "peerId": $0.peerId.map(Value.string) ?? .null] })]
+        })
+        return true
     }
 }
 
