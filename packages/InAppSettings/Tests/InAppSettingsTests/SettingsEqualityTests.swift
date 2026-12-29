@@ -1,6 +1,6 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 import XCTest
 @testable import InAppSettings
 
@@ -22,8 +22,8 @@ final class SettingsEqualityTests: XCTestCase {
     func testObservedSettingsKeepDefaultsKeysAndUpdates() throws {
         let key = ApplicationSpecificPreferencesKeys.stickerSettings, unrelated = ApplicationSpecificPreferencesKeys.autoplayMedia
         let initial = StickerSettings.defaultSettings, updated = initial.with(\.dynamicPackOrder, false)
-        let value = try XCTUnwrap(PreferencesEntry(updated)), invalid = try XCTUnwrap(PreferencesEntry(AdditionalSettings.defaultSettings))
-        let entries = ValuePromise<[ValueBoxKey: PreferencesEntry]>([:])
+        let value = try XCTUnwrap(EnginePreferencesEntry(updated)), invalid = try XCTUnwrap(EnginePreferencesEntry(AdditionalSettings.defaultSettings))
+        let entries = ValuePromise<[EngineRawValueBoxKey: EnginePreferencesEntry]>([:])
         var observed: [StickerSettings] = []
         let subscription = readObservedSetting(entries.get(), key: key, default: initial, entries: { $0 }).start(next: { observed.append($0) })
         entries.set([unrelated: value])

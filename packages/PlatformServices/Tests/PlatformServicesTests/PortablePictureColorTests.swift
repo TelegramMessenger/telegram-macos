@@ -5,17 +5,6 @@ import XCTest
 final class PortablePictureColorTests: XCTestCase {
     private let pictures = Platform.headless().pictures
 
-    private func picture(_ bytes: [UInt8], colorSpace: PlatformColorSpace = .sRGB) throws -> PlatformPicture {
-        let pixels = PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: colorSpace)
-        let image = try XCTUnwrap(PlatformImage(width: bytes.count / 4, height: 1, pixels: pixels))
-        return pictures.picture(image)
-    }
-
-    private func render(_ picture: PlatformPicture, linear: Bool = false) throws -> Data {
-        let image = try XCTUnwrap(pictures.renderer(managesColor: linear).image(picture, in: picture.extent))
-        return try XCTUnwrap(image.pixels).premultipliedRGBA
-    }
-
     private func cube(
         dimension: Int = 2,
         _ rgba: (Float, Float, Float) -> [Float]
@@ -38,13 +27,13 @@ final class PortablePictureColorTests: XCTestCase {
     }
 
     func testStoryFadeInLinearRendererPreservesAlpha() throws {
-        let source = try picture([0, 32, 96, 128, 0, 0, 0, 0])
+        let source = try pictures.testPicture([0, 32, 96, 128, 0, 0, 0, 0])
         let fade: CGFloat = 0.9
         let result = source.applying(.encodeSRGB)
             .applying(.polynomial(0.2878 * fade, 1 - 1.1603 * fade, 1.708 * fade, -0.9772 * fade))
             .applying(.decodeSRGB)
 
-        XCTAssertEqual(try render(result, linear: true), Data([33, 42, 92, 128, 0, 0, 0, 0]))
+        XCTAssertEqual(try pictures.renderedData(result, linear: true), Data([33, 42, 92, 128, 0, 0, 0, 0]))
     }
 
     private func finish(_ source: PlatformPicture, vignette: Double, grain: Double) throws -> Data {
@@ -52,7 +41,7 @@ final class PortablePictureColorTests: XCTestCase {
             .applying(.vignetteAndGrain(vignette: vignette, grain: grain))
             .applying(.decodeSRGB)
         XCTAssertEqual(result.extent, source.extent)
-        return try render(result, linear: true)
+        return try pictures.renderedData(result, linear: true)
     }
 
     func testVignetteShadesStraightColorAroundTheCenterOfTheExtent() throws {
@@ -77,7 +66,7 @@ final class PortablePictureColorTests: XCTestCase {
         let grain = try finish(black, vignette: -1, grain: 1)
         let moved = black.transformed(by: AffineTransform(translationByX: 9, byY: -6))
 
-        XCTAssertEqual(try finish(black, vignette: 0, grain: 1), try render(black))
+        XCTAssertEqual(try finish(black, vignette: 0, grain: 1), try pictures.renderedData(black))
         XCTAssertEqual(try finish(black, vignette: -1, grain: 1), grain)
         XCTAssertEqual(try finish(moved, vignette: -1, grain: 1), grain)
         let pixels = stride(from: 0, to: grain.count, by: 4)
@@ -87,58 +76,58 @@ final class PortablePictureColorTests: XCTestCase {
     }
 
     func testCubeInterpolatesProductsOfDifferentAxes() throws {
-        let source = try picture([64, 128, 192, 255])
+        let source = try pictures.testPicture([64, 128, 192, 255])
         let table = cube { red, green, blue in [red * green, green * blue, blue * red, 1] }
 
-        XCTAssertEqual(try render(source.applying(.colorCube(table, dimension: 2))), Data([32, 96, 48, 255]))
+        XCTAssertEqual(try pictures.renderedData(source.applying(.colorCube(table, dimension: 2))), Data([32, 96, 48, 255]))
     }
 
     func testCubeInterpolatesPremultipliedValuesBeforeAlphaMask() throws {
-        let source = try picture([64, 0, 0, 128])
+        let source = try pictures.testPicture([64, 0, 0, 128])
         let table = cube { red, _, _ in [0.75 * red, 0, 0.25 * (1 - red), 0.25 + 0.5 * red] }
         let mask = pictures.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 0.5)).cropped(to: source.extent)
-        let clear = try picture([0, 0, 0, 0])
+        let clear = try pictures.testPicture([0, 0, 0, 0])
         let result = source.applying(.colorCube(table, dimension: 2)).applying(.masked(mask, over: clear, byAlpha: true))
 
-        XCTAssertEqual(try render(result), Data([24, 0, 8, 32]))
+        XCTAssertEqual(try pictures.renderedData(result), Data([24, 0, 8, 32]))
     }
 
     func testIdentityCubeAndNeutralColorControlsKeepPixelBytes() throws {
         let bytes: [UInt8] = [41, 90, 197, 255, 74, 3, 119, 147, 0, 0, 0, 0]
-        let source = try picture(bytes)
+        let source = try pictures.testPicture(bytes)
         let table = cube(dimension: 3) { red, green, blue in [red, green, blue, 1] }
 
-        XCTAssertEqual(try render(source.applying(.colorCube(table, dimension: 3))), Data(bytes))
-        XCTAssertEqual(try render(source.applying(.colorControls(brightness: 0, contrast: 1, saturation: 1))), Data(bytes))
+        XCTAssertEqual(try pictures.renderedData(source.applying(.colorCube(table, dimension: 3))), Data(bytes))
+        XCTAssertEqual(try pictures.renderedData(source.applying(.colorControls(brightness: 0, contrast: 1, saturation: 1))), Data(bytes))
         XCTAssertEqual(try finish(source, vignette: 0, grain: 0), Data(bytes))
     }
 
     func testBrightnessMovesStraightChannelsAndClampsToAlpha() throws {
-        let source = try picture([40, 80, 140, 160])
+        let source = try pictures.testPicture([40, 80, 140, 160])
         let result = source.applying(.colorControls(brightness: 0.2, contrast: 1, saturation: 1))
 
-        XCTAssertEqual(try render(result), Data([72, 112, 160, 160]))
+        XCTAssertEqual(try pictures.renderedData(result), Data([72, 112, 160, 160]))
     }
 
     func testNeutralColorControlsKeepWideGamutUntilAfterBlur() throws {
-        let source = try picture([0, 0, 0, 255, 255, 0, 0, 255], colorSpace: .displayP3)
+        let source = try pictures.testPicture([0, 0, 0, 255, 255, 0, 0, 255], colorSpace: .displayP3)
         let blurred = source.applying(.blur(sigma: 1))
         let adjusted = source.applying(.colorControls(brightness: 0, contrast: 1, saturation: 1))
             .applying(.blur(sigma: 1))
 
-        let expected = try render(blurred, linear: true)
+        let expected = try pictures.renderedData(blurred, linear: true)
         XCTAssertEqual(expected, Data([163, 0, 0, 255, 238, 0, 0, 255]))
-        XCTAssertEqual(try render(adjusted, linear: true), expected)
+        XCTAssertEqual(try pictures.renderedData(adjusted, linear: true), expected)
         for contrast in [1 + 1.0 / 67_108_864, 1.00001] {
             let near = source.applying(.colorControls(brightness: 0, contrast: contrast, saturation: 1))
                 .applying(.blur(sigma: 1))
-            XCTAssertEqual(try render(near, linear: true), expected)
+            XCTAssertEqual(try pictures.renderedData(near, linear: true), expected)
         }
     }
 
     private func check(_ bytes: [UInt8], _ effects: [PlatformPictureEffect], _ expected: [UInt8], tolerance: Int, linear: Bool = false, line: UInt = #line) throws {
-        let result = effects.reduce(try picture(bytes)) { $0.applying($1) }
-        let output = try render(result, linear: linear)
+        let result = effects.reduce(try pictures.testPicture(bytes)) { $0.applying($1) }
+        let output = try pictures.renderedData(result, linear: linear)
         XCTAssertEqual(output.count, expected.count, line: line)
         for (index, byte) in output.enumerated() {
             let alpha = index | 3
@@ -223,7 +212,7 @@ final class PortablePictureColorTests: XCTestCase {
     }
 
     func testIncompleteAndNonfiniteColorEffectsAreRejected() throws {
-        let source = try picture([0, 0, 0, 255])
+        let source = try pictures.testPicture([0, 0, 0, 255])
         let finite = cube { red, green, blue in [red, green, blue, 1] }
         let nonfinite = cube { red, green, blue in [red + green + blue == 3 ? .nan : red, green, blue, 1] }
         let renderer = pictures.renderer(managesColor: false)
@@ -235,5 +224,16 @@ final class PortablePictureColorTests: XCTestCase {
         XCTAssertNil(renderer.image(source.applying(.highlightShadow(highlights: 1, shadows: .infinity)), in: source.extent))
         XCTAssertNil(renderer.image(source.applying(.toneCurve([0, .nan, 0.5, 0.75, 1])), in: source.extent))
         XCTAssertNil(renderer.image(source.applying(.colorControls(brightness: 0, contrast: 1, saturation: .nan)), in: source.extent))
+    }
+}
+
+extension PlatformPictures {
+    func testPicture(_ bytes: [UInt8], colorSpace: PlatformColorSpace = .sRGB) throws -> PlatformPicture {
+        let pixels = PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: colorSpace)
+        return picture(try XCTUnwrap(PlatformImage(width: bytes.count / 4, height: 1, pixels: pixels)))
+    }
+
+    func renderedData(_ picture: PlatformPicture, linear: Bool = false) throws -> Data {
+        try XCTUnwrap(renderer(managesColor: linear).image(picture, in: picture.extent)?.pixels).premultipliedRGBA
     }
 }

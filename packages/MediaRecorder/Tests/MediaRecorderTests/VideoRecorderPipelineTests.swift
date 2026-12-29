@@ -154,7 +154,7 @@ final class VideoRecorderPipelineTests: VideoRecorderTestCase {
         XCTAssertFalse(exists(path))
     }
 
-    func testATakenRecordingComesBackAndOneBeingSentIsLeftAlone() {
+    func testATakenRecordingComesBackAlsoWhenItIsBeingSent() {
         var takes: [[Double]] = [], movie: Data?, restored = false
         record(.ready, .prepared, .level(0, seconds: 2))
         onQueue {
@@ -175,7 +175,15 @@ final class VideoRecorderPipelineTests: VideoRecorderTestCase {
         XCTAssertEqual(capture.calls, [])
         stop()
         onQueue { pipeline?.take { takes.append($0.map(\.seconds)) } }
-        XCTAssertEqual(takes, [[2], []])
+        XCTAssertEqual(takes, [[2], [2]])
+        close(path, keepsFile: true)
+
+        record(.ready, .prepared, .level(0, seconds: 3))
+        stop()
+        onQueue { pipeline?.take { takes.append($0.map(\.seconds)) } }
+        XCTAssertEqual(takes, [[2], [2]])
+        onQueue([.ended(seconds: 3)])
+        XCTAssertEqual(takes, [[2], [2], [3]])
         close(path, keepsFile: true)
 
         pipeline = makePipeline(at: path)
@@ -183,7 +191,19 @@ final class VideoRecorderPipelineTests: VideoRecorderTestCase {
         assertPaused(2)
         pipeline?.dispose()
         onQueue { pipeline?.take { takes.append($0.map(\.seconds)) } }
-        XCTAssertEqual(takes, [[2], [], []])
+        XCTAssertEqual(takes, [[2], [2], [3], []])
+        close(path, keepsFile: false)
+
+        takes = []
+        pipeline = makePipeline(at: path)
+        onQueue { pipeline?.restore([Data([1])], seconds: [2]) {} }
+        assertPaused(2)
+        onQueue { pipeline?.resume() }
+        onQueue([.ready, .prepared, .level(0, seconds: 1)])
+        stop()
+        onQueue { pipeline?.take { takes.append($0.map(\.seconds)) } }
+        onQueue([.ended(seconds: 1)])
+        XCTAssertEqual(takes, [[2, 1]])
         close(path, keepsFile: false)
     }
 }

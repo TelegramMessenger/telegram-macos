@@ -143,3 +143,16 @@ test "the arrows and return open a person among the requests" {
     key("return")
     expectCall("navigate.peer", args: ["11"], count: 1)
 }
+
+test "return starts at the first result after clearing and retyping the search" {
+    scenario("repeatSearch")
+    handle("toggleSearch")
+    handle("search", args: ["an"])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "11")
+    handle("search", args: [""])
+    handle("search", args: ["an"])
+    handle("key", args: ["return"])
+    expectCall("navigate.peer", args: ["10"], count: 1)
+}

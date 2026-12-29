@@ -155,3 +155,13 @@ test "the tag of an admin whose rights can't be edited begins at the left, as th
     expect(element("rank-shown").frame.x <= element("changeInfo").frame.x)
     expect(element("rank-shown").frame.width >= element("changeInfo").frame.width)
 }
+
+test "return in the title of an admin saves as Save does" {
+    set(info: ["kind": "group", "creator": true, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "none", "admin": false, "rights": nil, "editable": false], loaded: true)
+    type("rank", "Editor")
+    focus("rank")
+    key("return")
+    key("return")
+    expect(updating)
+    expectCall("channelAdmin.upgrade", count: 1)
+}

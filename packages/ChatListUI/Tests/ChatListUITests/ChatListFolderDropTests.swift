@@ -6,47 +6,34 @@ import LoomUI
 @testable import ChatListUI
 
 final class ChatListFolderDropTests: XCTestCase {
-    private func user(_ id: Int64 = 100, namespace: EnginePeer.Id.Namespace = Namespaces.Peer.CloudUser) -> TelegramUser {
-        TelegramUser(id: EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Drop", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-    }
-    private func state(groupId: EnginePeerGroupId? = .root, contact: Bool = false) -> SearchPeerFolderState {
-        .init(groupId: groupId, isMuted: false, isUnread: false, isContact: contact, hasUnreadMention: false, communityCategories: [:])
-    }
-    private func folder(categories: ChatListFilterPeerCategories = [], included: [EnginePeer.Id] = [], excluded: [EnginePeer.Id] = [], pinned: [EnginePeer.Id] = [], shared: Bool = false) -> ChatListFilter {
-        var peers = ChatListFilterIncludePeers(); peers.setPeers(included)
-        for id in pinned { _ = peers.addPinnedPeer(id) }
-        return .filter(id: 7, title: ChatFolderTitle(text: "Work", entities: [], enableAnimations: false), emoticon: nil,
-                       data: ChatListFilterData(isShared: shared, hasSharedLinks: shared, categories: categories, excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: peers, excludePeers: excluded, color: nil))
-    }
-
     func testFolderDropEligibilityLimitsSharedAndSpecialChats() throws {
-        let peer = EnginePeer(user()), others = [user(101).id, user(102).id]
+        let peer = EnginePeer(folderPeer(name: "Drop")), others = [folderPeer(101, name: "Drop").id, folderPeer(102, name: "Drop").id]
         let community = EnginePeer(TelegramCommunity(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(200)), accessHash: nil, title: "C", photo: [], creationDate: 0, participationStatus: .member, flags: TelegramCommunityFlags(), collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil))
-        let secret = EnginePeer(user(300, namespace: Namespaces.Peer.SecretChat))
+        let secret = EnginePeer(folderPeer(300, namespace: Namespaces.Peer.SecretChat, name: "Drop"))
 
         let eligibility: [(ChatListFilter, EnginePeer, SearchPeerFolderState, Bool)] = [
-            (folder(), peer, state(), true), (folder(included: [peer.id]), peer, state(), false), (folder(pinned: [peer.id]), peer, state(), false),
-            (folder(categories: [.contacts]), peer, state(contact: true), false), (folder(categories: [.contacts]), peer, state(contact: false), true),
-            (folder(categories: [.contacts], included: others, excluded: [peer.id]), peer, state(contact: true), true),
-            (folder(shared: true), peer, state(), true), (folder(shared: true), community, state(), false), (folder(), community, state(), true),
-            (.allChats, peer, state(groupId: Namespaces.PeerGroup.archive), true), (.allChats, peer, state(groupId: .root), false),
-            (folder(), secret, state(), false), (.allChats, secret, state(groupId: Namespaces.PeerGroup.archive), false), (folder(), peer, state(groupId: nil), false),
+            (folder(7), peer, folderState(), true), (folder(7, included: [peer.id]), peer, folderState(), false), (folder(7, pinned: [peer.id]), peer, folderState(), false),
+            (folder(7, categories: [.contacts]), peer, folderState(contact: true), false), (folder(7, categories: [.contacts]), peer, folderState(contact: false), true),
+            (folder(7, categories: [.contacts], included: others, excluded: [peer.id]), peer, folderState(contact: true), true),
+            (folder(7, shared: true, hasSharedLinks: true), peer, folderState(), true), (folder(7, shared: true, hasSharedLinks: true), community, folderState(), false), (folder(7), community, folderState(), true),
+            (.allChats, peer, folderState(groupId: Namespaces.PeerGroup.archive), true), (.allChats, peer, folderState(groupId: .root), false),
+            (folder(7), secret, folderState(), false), (.allChats, secret, folderState(groupId: Namespaces.PeerGroup.archive), false), (folder(7), peer, folderState(groupId: nil), false),
         ]
         for (f, p, s, expected) in eligibility { XCTAssertEqual(chatListFolderDropIsEligible(f, peer: p, state: s), expected) }
 
-        if case let .updated(d) = chatListFolderDropUpdate(folder(), peer: peer, state: state(), limit: 100) { XCTAssertEqual(d.includePeers.peers, [peer.id]) } else { XCTFail() }
-        XCTAssertEqual(chatListFolderDropUpdate(folder(included: [peer.id]), peer: peer, state: state(), limit: 100), .unchanged)
-        XCTAssertEqual(chatListFolderDropUpdate(folder(pinned: [peer.id]), peer: peer, state: state(), limit: 100), .unchanged)
-        XCTAssertEqual(chatListFolderDropUpdate(folder(shared: true), peer: community, state: state(), limit: 100), .unchanged)
-        XCTAssertEqual(chatListFolderDropUpdate(.allChats, peer: peer, state: state(groupId: Namespaces.PeerGroup.archive), limit: 100), .unchanged)
+        if case let .updated(d) = chatListFolderDropUpdate(folder(7), peer: peer, state: folderState(), limit: 100) { XCTAssertEqual(d.includePeers.peers, [peer.id]) } else { XCTFail() }
+        XCTAssertEqual(chatListFolderDropUpdate(folder(7, included: [peer.id]), peer: peer, state: folderState(), limit: 100), .unchanged)
+        XCTAssertEqual(chatListFolderDropUpdate(folder(7, pinned: [peer.id]), peer: peer, state: folderState(), limit: 100), .unchanged)
+        XCTAssertEqual(chatListFolderDropUpdate(folder(7, shared: true, hasSharedLinks: true), peer: community, state: folderState(), limit: 100), .unchanged)
+        XCTAssertEqual(chatListFolderDropUpdate(.allChats, peer: peer, state: folderState(groupId: Namespaces.PeerGroup.archive), limit: 100), .unchanged)
 
-        if case let .updated(d) = chatListFolderDropUpdate(folder(categories: [.contacts], included: others, excluded: [peer.id]), peer: peer, state: state(contact: true), limit: 2) {
+        if case let .updated(d) = chatListFolderDropUpdate(folder(7, categories: [.contacts], included: others, excluded: [peer.id]), peer: peer, state: folderState(contact: true), limit: 2) {
             XCTAssertEqual(d.includePeers.peers, others); XCTAssertTrue(d.excludePeers.isEmpty)
         } else { XCTFail() }
-        XCTAssertEqual(chatListFolderDropUpdate(folder(included: others), peer: peer, state: state(), limit: 2), .includeLimitReached)
-        XCTAssertEqual(chatListFolderDropUpdate(folder(included: [others[0]], pinned: [others[1]]), peer: peer, state: state(), limit: 2), .includeLimitReached)
-        if case let .updated(d) = chatListFolderDropUpdate(folder(included: others), peer: peer, state: state(), limit: 3) { XCTAssertEqual(Set(d.includePeers.peers), Set(others + [peer.id])) } else { XCTFail() }
-        if case let .updated(d) = chatListFolderDropUpdate(folder(shared: true), peer: peer, state: state(), limit: 100) { XCTAssertTrue(d.isShared && d.includePeers.peers == [peer.id]) } else { XCTFail() }
+        XCTAssertEqual(chatListFolderDropUpdate(folder(7, included: others), peer: peer, state: folderState(), limit: 2), .includeLimitReached)
+        XCTAssertEqual(chatListFolderDropUpdate(folder(7, included: [others[0]], pinned: [others[1]]), peer: peer, state: folderState(), limit: 2), .includeLimitReached)
+        if case let .updated(d) = chatListFolderDropUpdate(folder(7, included: others), peer: peer, state: folderState(), limit: 3) { XCTAssertEqual(Set(d.includePeers.peers), Set(others + [peer.id])) } else { XCTFail() }
+        if case let .updated(d) = chatListFolderDropUpdate(folder(7, shared: true, hasSharedLinks: true), peer: peer, state: folderState(), limit: 100) { XCTAssertTrue(d.isShared && d.includePeers.peers == [peer.id]) } else { XCTFail() }
     }
 
     func testReorderablePinnedRowsAndDragStartGuards() throws {

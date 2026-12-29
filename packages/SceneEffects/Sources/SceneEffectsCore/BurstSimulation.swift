@@ -24,22 +24,29 @@ public struct BurstSimulation {
     }
 
     private var handle: Handle
-    private var count: Int
-    private var hasFirstStep: Bool
-    public private(set) var hidden: Bool
-    public var firstStep: Double? { hasFirstStep ? 1.0 / 60 : nil }
+    private var status: SIMD4<UInt32>
+    private var count: Int { Int(status[2]) }
+    public var hidden: Bool { status[1] != 0 }
+    public var firstStep: Double? { status[3] != 0 ? 1.0 / 60 : nil }
 
     public var particles: [Particle] {
         guard !hidden, count > 0 else { return [] }
-        var raw = [UInt64](repeating: 0, count: count * 9)
-        var empty: UInt8 = 0
-        guard telegram_particles_burst_read(handle.id, &empty, 0, &raw, count * 72) == TELEGRAM_RUST_DONE else { return [] }
         var result: [Particle] = []
         result.reserveCapacity(count)
+        forEachParticle { result.append($1) }
+        return result
+    }
+
+    @inline(__always)
+    package func forEachParticle(_ visit: (Int, Particle) -> Void) {
+        guard !hidden, count > 0 else { return }
+        var raw = [UInt64](repeating: 0, count: count * 9)
+        var empty: UInt8 = 0
+        guard telegram_particles_burst_read(handle.id, &empty, 0, &raw, count * 72) == TELEGRAM_RUST_DONE else { return }
         for index in 0 ..< count {
             let base = index * 9
             let w5 = raw[base + 5], w6 = raw[base + 6], w7 = raw[base + 7], w8 = raw[base + 8]
-            result.append(Particle(
+            visit(index, Particle(
                 sprite: Int(UInt32(truncatingIfNeeded: w5)),
                 size: CGSize(width: CGFloat(Double(bitPattern: raw[base])), height: CGFloat(Double(bitPattern: raw[base + 1]))),
                 mass: Float(bitPattern: UInt32(truncatingIfNeeded: w5 >> 32)),
@@ -51,7 +58,6 @@ public struct BurstSimulation {
                 opacity: Float(bitPattern: UInt32(truncatingIfNeeded: w8))
             ))
         }
-        return result
     }
 
     public init(_ effect: Effect, size: CGSize, stars: Bool = false, reduceMotion: Bool, seed: UInt64) {
@@ -59,26 +65,19 @@ public struct BurstSimulation {
         var args = SIMD4<UInt64>(flags, Double(size.width).bitPattern, Double(size.height).bitPattern, seed)
         let answer = telegram_particles_burst_open(0, &args, 32)
         handle = Handle(answer.object ?? 0)
-        let meta = answer.length
-        hidden = (meta & 1) != 0
-        hasFirstStep = (meta & 2) != 0
-        count = meta >> 2
+        status = SIMD4(0, UInt32(answer.length & 1), UInt32(answer.length >> 2), UInt32((answer.length >> 1) & 1))
     }
 
     public mutating func advance(_ duration: Double, reduceMotion: Bool) -> Bool {
-        let currentID = handle.id
         if !isKnownUniquelyReferenced(&handle) {
             var empty: UInt8 = 0
-            if let copy = telegram_particles_burst_open(currentID, &empty, 0).object {
-                handle = Handle(copy)
-            }
+            guard let copy = telegram_particles_burst_open(handle.id, &empty, 0).object else { return true }
+            handle = Handle(copy)
         }
         var args = SIMD2<UInt64>(duration.bitPattern, reduceMotion ? 1 : 0)
-        var status = SIMD4<UInt32>()
-        guard telegram_particles_burst_advance(handle.id, &args, 16, &status, 16) == TELEGRAM_RUST_DONE else { return true }
-        hidden = status[1] != 0
-        count = Int(status[2])
-        hasFirstStep = status[3] != 0
+        var next = SIMD4<UInt32>()
+        guard telegram_particles_burst_advance(handle.id, &args, 16, &next, 16) == TELEGRAM_RUST_DONE else { return true }
+        status = next
         return status[0] != 0
     }
 

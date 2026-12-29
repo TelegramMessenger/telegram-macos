@@ -101,7 +101,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             }
             if let action = card.source.actionText, card.source.actionEnabled, card.source.rules.button != .none { choices.append((action, "poll:action")) }
         }
-        let actions = drawnActions(choices, markup: markup, comments: chrome.comments) { [weak self] in self?.activate($0) ?? false }
+        let actions = drawnActions(choices, markup: markup, comments: chrome.comments, reservingMenu: chatInteraction.isLogInteraction) { [weak self] in self?.activate($0) ?? false }
         return actions.isEmpty ? nil : actions
     }
 
@@ -559,9 +559,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             ChatHistoryRowActions.share(message, interaction: chatInteraction)
             return true
         case .comments:
-            guard let comments = chrome.comments else { return false }
-            ChatCompactChrome.openComments(comments, interaction: chatInteraction)
-            return true
+            return ChatCompactChrome.openComments(chrome.comments, interaction: chatInteraction)
         case .verification:
             return openVerification()
         default:

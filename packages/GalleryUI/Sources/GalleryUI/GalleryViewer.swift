@@ -954,7 +954,7 @@ public class GalleryViewer {
             } }
             let actions = ["shareItem": share(nil), "shareAlbum": share(messages)]
             let facts = albumFacts(current: message, members: messages)
-            if let event = Platform.current.input.currentEvent {
+            if let event = GalleryMenuPresentation.event(at: control) {
                 controls.showMenu("prepareShareMenu", facts: facts, actions: actions, options: .init(event: event, anchor: control, betterInside: true))
             }
         } else {

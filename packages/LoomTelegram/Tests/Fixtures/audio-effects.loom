@@ -1,0 +1,49 @@
+title "Audio: sound effects"
+import audio
+
+state volume = 0.8
+state pan = 0.0
+state pitch = 1.0
+state voices = 0
+state last = "–"
+state hits = 0
+state sounds = ["blip", "coin", "jump", "hit", "laser", "explosion", "powerup", "step"]
+
+on start { audio.preload(["builtin:coin", "builtin:laser", "builtin:hit", "builtin:jump"]) }
+
+on key(code) {
+    if code == "space" { audio.play("builtin:coin", volume, pan, pitch); last = "coin"; voices = audio.voices() }
+}
+
+VStack(spacing: 12, alignment: .leading) {
+    VStack(spacing: 2, alignment: .leading) {
+        Text("Sound effects").font(.title)
+        Text("Built-in sounds are synthesized once into PCM buffers and played by a pool of voices on one AVAudioEngine. Click a sound, drag the sliders, or click here and press Space").font(.caption).color(.secondary)
+    }
+    Wrap(8) {
+        for s in sounds key s {
+            Button(s) { audio.play("builtin:" + s, volume, pan, pitch); last = s; voices = audio.voices() }.id("sfx." + s)
+        }
+    }
+    HStack(spacing: 10) { Text("Volume \(fixed(volume, 2))").frame(width: 110); Slider(value: $volume, min: 0, max: 1).frame(width: 240).id("sfx.volume") }
+    HStack(spacing: 10) { Text("Pan \(fixed(pan, 2))").frame(width: 110); Slider(value: $pan, min: -1, max: 1).frame(width: 240).id("sfx.pan") }
+    HStack(spacing: 10) { Text("Pitch \(fixed(pitch, 2))").frame(width: 110); Slider(value: $pitch, min: 0.5, max: 2).frame(width: 240).id("sfx.pitch") }
+    Wrap(8) {
+        Button("Rapid fire ×12") {
+            for i in range(12) { audio.play("builtin:laser", volume, pan, 0.8 + i * 0.05) }
+            last = "laser ×12"
+            voices = audio.voices()
+        }.id("sfx.burst")
+        Button("Footsteps") {
+            for i in range(6) { after(i * 0.18) { audio.play("builtin:step", volume, i % 2 == 0 ? -0.4 : 0.4, 0.9 + random(i, 5) * 0.05) } }
+            last = "steps"
+        }.id("sfx.steps")
+        Button("Hit (declarative)") { hits += 1 }.id("sfx.trigger")
+        Button("Stop all") { audio.stopAll(); voices = 0 }.id("sfx.stop")
+    }
+    HStack(spacing: 8) {
+        Circle().fill(hits % 2 == 0 ? "#4c8bf5" : "#e5484d").frame(width: 14, height: 14).sound("builtin:hit", trigger: hits, volume: 0.9)
+        Text("Last: \(last) · voices playing: \(voices) · hits: \(hits)").font(.caption).monospaced("digits").id("sfx.status")
+    }
+    Text("A sound keeps at most 4 copies at once (voices: on .sound), so Rapid fire stops its oldest lasers instead of piling up. Apps get 32 voices per view, plugins 16, message widgets 4.").font(.caption).color(.secondary)
+}.padding(20).audio(volume: 1)

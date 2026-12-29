@@ -29,3 +29,11 @@ test "a typed community name counts as unsaved until the community is there" {
     set(phase: "finished")
     expect(!hasDraft())
 }
+
+test "return in the name creates the community as the button does" {
+    type("title", "Makers")
+    focus("title")
+    key("return")
+    key("return")
+    expectCall("peers.createCommunity", count: 1)
+}

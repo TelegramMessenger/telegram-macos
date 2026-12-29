@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -370,17 +371,51 @@ def analyze(folder, trace):
             detector.add(frame)
         findings.extend(detector.findings)
         detector.findings.clear()
-    for index, hit in enumerate(findings, 1):
-        item = folder / f"{index:04}-{hit['gesture']}-{hit['id']}"
-        item.mkdir(exist_ok=True)
-        for label, image in zip(("before", "during", "after"), hit["images"]):
-            shutil.copyfile(folder / "frames" / image, item / f"{label}.jpg")
-        hit["folder"] = item.name
-        (item / "finding.json").write_text(json.dumps(hit, indent=2) + "\n")
     report = {"frames": total, "source": trace["source"], "findings": findings,
               "gestures": {name: len(items) for name, items in trace["groups"]}}
-    (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    with tempfile.TemporaryDirectory(dir=folder) as path:
+        staged = Path(path)
+        for index, hit in enumerate(findings, 1):
+            item = staged / f"{index:04}-{hit['gesture']}-{hit['id']}"
+            item.mkdir()
+            for label, image in zip(("before", "during", "after"), hit["images"]):
+                shutil.copyfile(folder / "frames" / image, item / f"{label}.jpg")
+            hit["folder"] = item.name
+            (item / "finding.json").write_text(json.dumps(hit, indent=2) + "\n")
+        (staged / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+        publish(folder, staged, findings)
     print(f"{len(findings)} candidates in {total} frames · {folder / 'report.json'}")
+
+
+def publish(folder, staged, findings):
+    backups = Path(tempfile.mkdtemp(dir=folder))
+
+    def finish_rollback():
+        if any(backups.iterdir()):
+            raise OSError(f"Could not restore all previous evidence. See {backups}")
+        backups.rmdir()
+
+    with ExitStack() as rollback:
+        rollback.callback(finish_rollback)
+        for hit in findings:
+            item = folder / hit["folder"]
+            if not item.exists():
+                item.mkdir()
+                rollback.callback(item.rmdir)
+            for source in (staged / item.name).iterdir():
+                target = item / source.name
+                if target.is_dir():
+                    raise IsADirectoryError(target)
+                if target.exists() or target.is_symlink():
+                    previous = backups / f"{item.name}-{source.name}"
+                    target.replace(previous)
+                    rollback.callback(previous.replace, target)
+                else:
+                    rollback.callback(target.unlink, missing_ok=True)
+                source.replace(target)
+        (staged / "report.json").replace(folder / "report.json")
+        rollback.pop_all()
+    shutil.rmtree(backups)
 
 
 def run(args):
@@ -401,7 +436,7 @@ def run(args):
     frames = folder / "frames"
     frames.mkdir()
     args.frames = frames
-    trace = {"groups": [], "count": args.count, "hard": args.hard, "night": args.night, "rate": 100 if args.hard else 10 if args.rate is None else args.rate}
+    trace = {"groups": [], "count": args.count, "hard": args.hard, "night": args.night, "rate": launcher.rates(args, [10])[0]}
     with launcher.session(args, trace["rate"]):
         trace["plan"] = json.loads((launcher.SEED / "stress.json").read_text())["rows"]
         time.sleep(2)

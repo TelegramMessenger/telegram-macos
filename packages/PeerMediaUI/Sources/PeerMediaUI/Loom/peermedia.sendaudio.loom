@@ -14,6 +14,7 @@ import messages
 import media
 import account
 import ui
+import counts from "telegram:counts"
 import searchField from "telegram:searchfield"
 
 state searchButton = ["image": "theme:Icon_TouchBar_Search:accentIcon", "label": "VoiceOver.Common.Search"]
@@ -36,6 +37,7 @@ state playback = nil from media.audio()
 func hasDraft() = count(picks) > 0 || comment != ""
 func searching() = query != ""
 func captionLimit() = limits != nil ? limits.current.captionLength : 1024
+func captionExcess() = utf16(comment) - captionLimit()
 func waiting() = searching() && (results.query != query || results.tracks == nil)
 func browseLoaded() = !browse.savedLoading && browse.shared != nil
 func empty() = searching() ? !waiting() && count(results.tracks) == 0 : browseLoaded() && count(browse.saved) == 0 && count(browse.shared) == 0
@@ -119,7 +121,14 @@ on toggleMusic(id) {
     ui.publish(picks)
 }
 on submitMusic(silent) {
-    if count(picks) > 0 { ui.publish(["tracks": picks, "caption": comment, "silent": silent]) }
+    if count(picks) > 0 {
+        let extra = captionExcess()
+        if extra > 0 {
+            ui.info(counts.grouped(l10n("Chat.Input.Error.MessageTooLong_other", extra), extra))
+        } else {
+            ui.publish(["tracks": picks, "caption": comment, "silent": silent])
+        }
+    }
 }
 
 component Track(track, separator) {
@@ -256,10 +265,10 @@ if mediaSendDialog == 1 {
         }
         if count(picks) > 0 {
             Separator().fillWidth()
-            TextFieldFrame(focused: focusedField == "caption", composer: true, placeholder: l10n("PreviewSender.Dialog.Caption"), filled: comment != "") {
+            TextFieldFrame(focused: focusedField == "caption", error: captionExcess() > 0, composer: true, placeholder: l10n("PreviewSender.Dialog.Caption"), filled: comment != "") {
                 slot input(fill, hint) {
                     TextInput(text: $comment, placeholder: hint, size: 14, fill: fill)
-                        .id("caption").limit(captionLimit()).lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5)
+                        .id("caption").lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5)
                         .onTap { emit("submitMusic", false) }
                 }
             }.margin(h: 7, v: 5)
@@ -273,7 +282,7 @@ if mediaSendDialog == 1 {
             }
         }.padding(h: 10).fillWidth().frame(height: 54)
     }.fillWidth().fillHeight()
-    }
+    }.onChange(of: query) { mark = nil }
 } else {
 ZStack {
     Screen {
@@ -322,5 +331,5 @@ ZStack {
             }.fillWidth()
         }
     }
-}
+}.onChange(of: query) { mark = nil }
 }

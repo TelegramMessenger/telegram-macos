@@ -25,6 +25,7 @@ state scrollY = 0
 state session = ""
 state appLocale = nil from app.locale()
 state sensitivity = nil from media.sensitivity(session)
+state premium = false from account.isPremium()
 state needVerification = false from account.config("need_age_video_verification")
 state verificationCountry = "" from account.config("verify_age_country")
 state data = ["ready": false, "loading": true, "query": "", "external": false, "selected": nil, "embedded": false, "section": nil, "items": []] from media.shared(session)
@@ -51,7 +52,8 @@ func standardQuality(size) = reduce([480, 720, 1080, 1440, 2160], 360, (best, q)
 
 func saveItem(item) {
     let hls = item.qualities
-    let original = hls.premium && hls.originalBytes != nil ? [qualityItem(item, -1, l10n("Gallery.Context.Original"), hls.originalBytes)] : []
+    let canSaveOriginal = (hls.premium ?? premium) && hls.originalBytes != nil
+    let original = canSaveOriginal ? [qualityItem(item, -1, l10n("Gallery.Context.Original"), hls.originalBytes)] : []
     let variants = map(sortBy(hls.variants ?? [], "height"), q => q.bytes != nil ? qualityItem(item, q.height, "\(standardQuality(q.height))p", q.bytes) : nil)
     let choices = original + filter(variants, choice => choice != nil)
     return count(choices) > 0 ? ["title": l10n("Gallery.Context.SaveVideo"), "icon": "menu_save_as", "items": choices] : menuItem(item, "save", "Context.SaveMedia", "menu_save_as", false)
@@ -200,26 +202,28 @@ on sensitiveAccepted() {
     pending = ""
 }
 
+func photoCanSave(item) = !item.copyProtected && !item.processing && (item.hasFile || item.hasImage || item.media != nil)
+
+func photoMenu(item) {
+    let removable = mediaCanDelete(item)
+    return filter([
+        item.forward ? menuItem(item, "forward", "Message.Context.Forward", "menu_forward", false) : nil,
+        menuItem(item, "showMessage", "Message.Context.Goto", "menu_show_message", false),
+        photoCanSave(item) ? saveItem(item) : nil,
+        removable ? ["separator": true] : nil,
+        removable ? menuItem(item, "delete", "Message.Context.Delete", "menu_delete", true) : nil
+    ], entry => entry != nil)
+}
+
 on menu(item) {
-    var items = []
-    if item.forward { items = items + [menuItem(item, "forward", "Message.Context.Forward", "menu_forward", false)] }
-    items = items + [menuItem(item, "showMessage", "Message.Context.Goto", "menu_show_message", false)]
-    if !item.copyProtected && !item.processing && item.media != nil { items = items + [saveItem(item)] }
-    if item.delete {
-        items = items + [["separator": true], menuItem(item, "delete", "Message.Context.Delete", "menu_delete", true)]
-    }
-    ui.menu("menuPicked", items)
+    ui.menu("menuPicked", photoMenu(item))
 }
 
 on menuPicked(picked) {
-    if picked.action == "forward" {
-        ui.publish(["action": "forward", "id": picked.message])
-    } else if picked.action == "showMessage" {
-        ui.publish(["action": "showMessage", "id": picked.message])
-    } else if picked.action == "save" {
+    if picked.action == "save" {
         save(picked)
-    } else if picked.action == "delete" {
-        ui.publish(["action": "delete", "id": picked.message])
+    } else if mediaMessageCommand(picked.action, true) {
+        ui.publish(["action": picked.action, "id": picked.message])
     }
 }
 

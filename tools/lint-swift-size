@@ -80,6 +80,13 @@ def materialized_targets(paths):
     return targets
 
 
+def line_count(blob):
+    lines = blob.count(b"\n")
+    if b"\r" in blob:
+        lines += blob.count(b"\r") - blob.count(b"\r\n")
+    return lines
+
+
 def measure(revision=None):
     if revision:
         command = ["git", "ls-tree", "-rz", revision]
@@ -142,11 +149,11 @@ def measure(revision=None):
             if path in targets:
                 sources[path] = blob
         unit = unit_of(path)
-        units[unit] = units.get(unit, 0) + blob.count(b"\n")
+        units[unit] = units.get(unit, 0) + line_count(blob)
     for path, blob in copies:
         if sources.get(materialized[path]) != blob:
             unit = unit_of(path)
-            units[unit] = units.get(unit, 0) + blob.count(b"\n")
+            units[unit] = units.get(unit, 0) + line_count(blob)
     return units
 
 

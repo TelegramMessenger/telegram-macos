@@ -44,7 +44,7 @@ final class LibraryWiringTests: WiringTestCase {
             "navigate.accountsLimit", "navigate.addAccount", "navigate.addTon", "navigate.back", "navigate.boost", "navigate.businessLink", "navigate.businessMessage", "navigate.export", "navigate.giftStore",
             "navigate.giveaway", "navigate.mediaLimit", "navigate.passcode", "navigate.postStats", "navigate.premium", "navigate.quickReply", "navigate.quickSwitcher", "navigate.savedChat", "navigate.storage",
             "navigate.switchAccount", "navigate.upgradedChat", "peers.get", "ui.checkSecret", "ui.confetti", "ui.confirmDestructive", "ui.focusVisible", "ui.pickCalendarDay", "ui.pickDate", "ui.pickDay",
-            "ui.pickFolder", "ui.pickPeers", "ui.pickTimeRange", "ui.popover", "ui.showAdMenu", "widgetHiddenSpace.hideChats", "widgetHiddenSpace.leave",
+            "ui.pickChats", "ui.pickFolder", "ui.pickPeers", "ui.pickTimeRange", "ui.popover", "ui.showAdMenu", "widgetHiddenSpace.hideChats", "widgetHiddenSpace.leave",
         ]
         let before = Set(LoomTelegramLibraries.registry().unimplemented)
         XCTAssertEqual(names.filter { !before.contains($0) }, [])
@@ -107,12 +107,15 @@ final class LibraryWiringTests: WiringTestCase {
     }
 
     func testTheChatPickerKeepsItsLimitAndNeverOffersTheOwnAccount() throws {
-        watch("share.modal")
-        watch("app.peer_picker", asModal: true)
+        watch("share.modal", "app.peer_picker", asModal: true)
+        OpenedScreen.answer = .null
         let context = try account()
+        var replies: [Value?] = []
         func pick(_ options: [String: Value]) throws -> ShareObject {
-            let count = opened.count
-            try act("ui.pickPeers", [.string("picked"), .record(options)], from: context)
+            let count = opened.count, token = LoomCallToken { replies.append(try? $0.get()) }
+            let base: [String: Value] = ["kinds": ["users"], "status": "contact", "excludeSelf": true]
+            XCTAssertNil(libraries.invokeAsync("ui.pickChats", [.record(base.merging(options) { $1 })], try call(from: context, token: token)))
+            XCTAssertTrue(token.waivesTimeout)
             waitUntil("The picker opens") { opened.count > count }
             return try XCTUnwrap(OpenedScreen.opened.last?.native("share"))
         }
@@ -127,19 +130,46 @@ final class LibraryWiringTests: WiringTestCase {
         XCTAssertEqual(share.additionTopItems?.items.count, 1)
         XCTAssertEqual(share.defaultSelectedIds, [EnginePeer.Id(42), category])
         XCTAssertEqual(share.excludePeerIds, [context.peerId])
-        XCTAssertEqual(sent.count, 0)
-
+        XCTAssertTrue(replies.isEmpty)
         _ = share.perform(to: [EnginePeer.Id(42), category], threadId: nil).start()
-        XCTAssertEqual(sent.map(\.event), ["picked"])
-        XCTAssertEqual(sent.first?.values, [.list([.string("42"), .string("contacts")])])
+        XCTAssertEqual(replies, [.list([.string("42"), .string("contacts")])])
         XCTAssertEqual(try pick(["selected": .list((1 ... 600).map { .string(String($0)) })]).defaultSelectedIds.count, 500)
     }
 
+    func testStoragePickerExcludesExistingExceptionsAndRepliesNilOnClose() throws {
+        watch("share.modal", asModal: true)
+        OpenedScreen.answer = .null
+        let context = try account()
+        for category in ["privateChats", "stories", "groups", "channels"] {
+            var answer: Value?
+            let count = opened.count, token = LoomCallToken { answer = try? $0.get() }
+            let people = category == "privateChats" || category == "stories"
+            let options: Value = ["kinds": people ? ["users", "bots"] : [.string(category)], "exclude": ["77"], "excludeSelf": .bool(!people), "single": true]
+            XCTAssertNil(libraries.invokeAsync("ui.pickChats", [options], try call(from: context, token: token)))
+            waitUntil("The storage picker opens") { opened.count > count }
+            let picker = try XCTUnwrap(OpenedScreen.opened.last), share: ShareObject = try XCTUnwrap(picker.native("share"))
+            XCTAssertNil(answer)
+            XCTAssertEqual(share.excludePeerIds, category == "groups" || category == "channels" ? [context.peerId, EnginePeer.Id(77)] : [EnginePeer.Id(77)])
+            XCTAssertFalse(share.multipleSelection || share.hasInteraction || share.selectTopics)
+            let close: (Bool) -> Void = try XCTUnwrap(picker.native("completion"))
+            close(false)
+            XCTAssertEqual(answer, .null)
+        }
+    }
+
     func testAMalformedChatPickerDoesNotOpen() throws {
-        watch("share.modal")
+        watch("share.modal", asModal: true)
         let context = try account()
         for args in [[], [.string("picked")], [.int(1), .record([:])], [.string("picked"), .string("users")], [.string("picked"), .record([:]), .null]] as [[Value]] { try act("ui.pickPeers", args, from: context) }
+        let inputs: [[Value]] = [[], [.string("users")], [.record([:])], [.record([:]), .null]]
+        var replies = Array(repeating: [Value?](), count: inputs.count)
+        for (index, args) in inputs.enumerated() {
+            let token = LoomCallToken { replies[index].append(try? $0.get()) }
+            let error = libraries.invokeAsync("ui.pickChats", args, try call(from: context, token: token))
+            XCTAssertEqual(error, args.count == 1 ? nil : "ui.pickChats takes 1 arguments, not \(args.count)")
+        }
         settle()
+        XCTAssertEqual(replies, [[], [.null], [.null], []])
         XCTAssertEqual(opened, [])
     }
 

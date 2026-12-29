@@ -38,7 +38,7 @@ public enum PathBlend: String {
         case .darken: return each { min($0, $1) }
         case .lighten: return each { max($0, $1) }
         case .difference: return each { abs($0 - $1) }
-        case .dodge: return each { (bgr ? $0 <= 0 : $0 == 0) ? 0 : $1 >= 1 ? 1 : min(1, $0 / (1 - $1)) }
+        case .dodge: return each { $0 <= 0 ? 0 : $1 >= 1 ? 1 : min(1, $0 / (1 - $1)) }
         case .burn: return each { $0 >= 1 ? 1 : $1 <= 0 ? 0 : 1 - min(1, (1 - $0) / $1) }
         case .softLight:
             return each { b, s in

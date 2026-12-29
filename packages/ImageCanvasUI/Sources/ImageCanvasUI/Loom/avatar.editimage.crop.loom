@@ -532,3 +532,4 @@ ZStack(alignment: .topLeading) {
     }
 }
     .frame(width: cw, height: ch)
+    .layoutDirection(.leftToRight)

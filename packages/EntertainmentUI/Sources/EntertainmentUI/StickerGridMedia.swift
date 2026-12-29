@@ -42,7 +42,7 @@ public final class StickersPanelChat {
     }
 }
 
-public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAppDataHost {
+public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     static func collectionId(_ key: String) -> EngineItemCollectionId? {
         let parts = key.split(separator: "_")
         guard parts.count == 2, let namespace = Int32(parts[0]), let id = Int64(parts[1]) else { return nil }
@@ -145,7 +145,15 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries([LoomTelegramLibraries.stickerPanel, LoomTelegramLibraries.ui])
-        LoomMediaCommand.install(libraries, host: self)
+        for name in LoomMediaCommand.actions {
+            libraries.implementAction(name) { args, call in if let command = LoomMediaCommand.decode(name, args) { self.perform(command, call) } }
+        }
+        libraries.implementSource("stickerPanel.mediaReleased") { _, _, emit in self.observeRelease(emit) }
+        libraries.implementSource("stickerPanel.mediaViewport") { args, call, emit in
+            guard args.count == 2, case let .bool(includeOffset)? = args.last else { return {} }
+            emit(self.viewport(call, scrolled: call.previous?.first != args.first, includeOffset))
+            return {}
+        }
         if #available(macOS 14.0, *) { screen.state["canCreate"] = true }
         (screen.libraries, screen.layers, screen.images) = (libraries, layers, avatars)
     }
@@ -257,23 +265,23 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
         call.complete(signal, value: Value.string)
     }
 
-    public func observeRelease(_ update: @escaping (Bool, Value?, Double) -> Void) -> () -> Void {
+    private func observeRelease(_ emit: @escaping (Value) -> Void) -> () -> Void {
         lifecycle.attach(release: { [weak self] in
             let position = self?.view?.scrollPosition()
             self?.release()
-            update(true, position?.key, Double(position?.offset ?? 0))
-        }, rebuild: { update(false, nil, 0) })
+            emit(["active": true, "position": position.map { ["key": $0.key, "offset": .double(Double($0.offset))] } ?? .null])
+        }, rebuild: { emit(["active": false]) })
         return { [weak self] in self?.lifecycle.invalidate() }
     }
 
-    public func viewport(_ call: LoomCall, scrolled: Bool) -> (Value, Double)? {
+    private func viewport(_ call: LoomCall, scrolled: Bool, _ includeOffset: Bool) -> Value {
         view = call.origin as? LoomView
         if scrolled { self.scrolled() }
-        guard let view, let scroll = view.firstScroll() else { return nil }
-        return (view.scrollPosition(of: scroll)?.key ?? .null, Double(scroll.scrollOffset.y))
+        guard let view, let scroll = view.firstScroll() else { return .null }
+        return ["key": view.scrollPosition(of: scroll)?.key ?? .null, "offset": includeOffset ? .double(Double(scroll.scrollOffset.y)) : .null]
     }
 
-    public func perform(_ command: LoomMediaCommand, _ call: LoomCall) {
+    private func perform(_ command: LoomMediaCommand, _ call: LoomCall) {
         switch command {
         case let .visibility(event): visibility(event)
         case let .scroll(header, section, revision, event):

@@ -23,7 +23,7 @@ final class HLSNativeEnvironmentTests: MediaBoxTestCase {
     private var progress: [Int64] = [], outcomes: [HLSLoadOutcome] = []
 
     private func makeEnvironment() -> HLSNativeEnvironment {
-        let environment = HLSNativeEnvironment(mediaBox: box, userLocation: .other, files: [HLSNativeQualityFile(level: 0, file: file, playlistFile: file, size: 4000)], partStore: parts)
+        let environment = HLSNativeEnvironment(engine: engine, userLocation: .other, files: [HLSNativeQualityFile(level: 0, file: file, playlistFile: file, size: 4000)], partStore: parts)
         var known = 0
         environment.onDiskStateKnown = { known += 1 }
         XCTAssertEqual(environment.missingBytes(level: 0, range: 0 ..< 1000), 1000)
@@ -52,7 +52,7 @@ final class HLSNativeEnvironmentTests: MediaBoxTestCase {
     }
 
     func testBytesOnDiskNeedNoRequestAndDoNotCompleteInline() {
-        box.storeResourceData(file.media.resource.id, data: Data(count: 4000), synchronous: true)
+        engine.resources.storeResourceData(id: EngineMediaResource.Id(file.media.resource.id), data: Data(count: 4000), synchronous: true)
         let environment = makeEnvironment()
         _ = load(environment, 0 ..< 4000)
         XCTAssertEqual(outcomes, [])
@@ -85,12 +85,12 @@ final class HLSNativeEnvironmentTests: MediaBoxTestCase {
     }
 
     func testALoadThatJoinsAnotherFetchDoesNotMeasureTheLink() {
-        let preload = fetchedMediaResource(mediaBox: box, userLocation: .other, userContentType: .video, reference: file.resourceReference(file.media.resource), range: (0 ..< 2000, .default)).start()
+        let preload = engine.resources.fetch(reference: file.resourceReference(file.media.resource), userLocation: .other, userContentType: .video, range: (0 ..< 2000, .default)).start()
         defer { preload.dispose() }
         wait("the preload runs") { server.active == 1 }
         let environment = makeEnvironment()
         var isFetching = false
-        let status = (box.resourceStatus(file.media.resource) |> deliverOnMainQueue).start(next: { if case .Fetching(true, _) = $0 { isFetching = true } })
+        let status = (engine.resources.status(resource: EngineMediaResource(file.media.resource)) |> deliverOnMainQueue).start(next: { if case .Fetching(true, _) = $0 { isFetching = true } })
         defer { status.dispose() }
         wait("the fetch is known") { isFetching }
         _ = load(environment, 0 ..< 2000)

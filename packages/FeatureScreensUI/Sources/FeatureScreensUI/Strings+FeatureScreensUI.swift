@@ -10,6 +10,11 @@ enum L {
         static var cancel: String { Localization.translate(key: "Alert.Cancel", hash: 0x3ba0fae77bb80253) }
     }
 
+    enum business {
+        static var messageContact: String { Localization.translate(key: "Business.Message.Contact", hash: 0x65d1e59f342a6463) }
+        static var messageNonContact: String { Localization.translate(key: "Business.Message.NonContact", hash: 0xa032beaf90de3a56) }
+    }
+
     enum chat {
         static var sendMessageErrorFlood: String { Localization.translate(key: "Chat.SendMessageErrorFlood", hash: 0x559dcd13a4f4d47d) }
         static var sendMessageSlowmodeError: String { Localization.translate(key: "Chat.SendMessageSlowmodeError", hash: 0xde2663fde5373615) }

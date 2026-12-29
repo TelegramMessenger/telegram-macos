@@ -6,7 +6,7 @@ extension FontBytes {
         var ids = [0], at = start + 1
         while ids.count < glyphs, let first = uint(at, 2), let left = uint(at + 2, size) {
             if left == 0 { ids.append(first) }
-            else { ids += first ... first + min(left, glyphs - ids.count) }
+            else { ids += first ... first + min(left, glyphs - ids.count - 1) }
             at += 2 + size
         }
         return ids

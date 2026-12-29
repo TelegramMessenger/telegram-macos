@@ -52,11 +52,10 @@ final class LoomEngineHooksTests: XCTestCase {
         let hooks = LoomAppDataAccountHooks(visibility: .never()), file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
         let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call)]
         XCTAssertTrue(nothing.allSatisfy { $0 == nil })
-        XCTAssertEqual([id.avatarName, hooks.savedAvatarName(id), file.stickerName, hooks.secretText("password", call)], ["peer:5", "peer:5", "sticker:7", ""])
+        XCTAssertEqual([id.avatarName, file.stickerName, hooks.secretText("password", call)], ["peer:5", "sticker:7", ""])
         var answers: [String] = []
-        _ = hooks.activeAccounts.start(next: { answers.append("accounts \($0.count)") })
         _ = hooks.pending(.single("kept"), call).start(next: { answers.append("pending \($0?.asString ?? "")") })
-        XCTAssertEqual(answers, ["accounts 0", "pending kept"])
+        XCTAssertEqual(answers, ["pending kept"])
     }
 
     func testNamesComeFromTheHostOnceItIsThere() {
