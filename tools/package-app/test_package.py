@@ -835,7 +835,8 @@ class TelegramPackageTests(unittest.TestCase):
             target = "x86_64-unknown-linux-gnu"
             helper = root / "webkit/target" / target / "release/loom-webkit"
             helper.parent.mkdir(parents=True)
-            helper.touch(mode=0o755)
+            helper.write_bytes(b"stub")
+            helper.chmod(0o755)
             with patch.object(script, "WINDOW", root / "gpui"), patch.object(script, "run", return_value=f"host: {target}\n"):
                 script.build_webkit(products, 1)
             package.copy_links(products, root / ".build", output)
@@ -1631,6 +1632,13 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root / "data").exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
+    def test_a_file_with_a_line_break_is_refused_before_writing_the_uninstall_manifest(self):
+        self.put("output/notes\nbackup")
+        with self.assertRaisesRegex(SystemExit, "package file name contains a line break"):
+            package.list_files(self.output)
+        self.assertFalse((self.output / package.FILES).exists())
+
     def script(self, name, *arguments):
         return subprocess.run(["sh", str(self.output / name), *arguments], env=os.environ | {"XDG_DATA_HOME": str(self.root / "data"), "XDG_CONFIG_HOME": str(self.root / "config")}, capture_output=True, text=True)
 
@@ -1727,6 +1735,17 @@ class LinuxPackageTests(unittest.TestCase):
                     self.assertFalse(entry.exists())
                 else:
                     self.assertEqual(entry.read_text(encoding="utf-8"), original)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_reads_the_menu_tryexec_with_spaces_around_equals(self):
+        entry = self.installed()
+        entry.write_text(f"[Desktop Entry]\nTryExec = {self.output}/Telegram\n")
+
+        result = self.script("uninstall")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(entry.exists())
 
     def test_the_start_entry_the_app_writes_is_the_one_uninstall_removes(self):
         source = (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux/DesktopAutostart.swift").read_text("utf-8")
@@ -2033,6 +2052,21 @@ class LinuxPackageTests(unittest.TestCase):
                 else:
                     self.assertEqual(entry.read_bytes() if entry.exists() else None, previous)
                     self.assertEqual(generated, [])
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_autostart_follows_a_moved_release_when_path_has_equals(self):
+        self.installed("Release=old")
+        self.put("Release=old/Telegram.bin", b"binary").chmod(0o755)
+        autostart = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop",
+                             f"[Desktop Entry]\nTryExec={self.output}/Telegram\nExec=\"{self.output}/Telegram\"\n")
+        moved = self.output.rename(self.root / "Release moved")
+        self.output = moved
+        result = self.script("add-to-menu", "--moved")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(autostart.read_text(),
+                         f"[Desktop Entry]\nTryExec={moved}/Telegram\nExec=\"{moved}/Telegram\"\n")
+        self.assertIn(f"TryExec={moved}/Telegram",
+                      (self.root / "data/applications/telegram.desktop").read_text())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_entry_survives_a_missing_template_and_follows_the_next_start(self):

@@ -2,7 +2,7 @@ import AppAnalytics
 import Foundation
 import LoomCore
 import SwiftSignalKit
-import Postbox
+import TelegramCore
 
 import LoomUI; import FoundationUtils
 import InAppSettings
@@ -18,12 +18,12 @@ public extension AccountContextProtocol {
 
     func composeCreateSecretChat() {
         guard !isFrozen else { return freezeAlert() }
-        let window = window, engine = engine, postbox = account.postbox
+        let window = window, engine = engine
         let select = LoomPeerPicker.present(window: window, context: self, title: L.compose.selectSecretChat, limit: 1, confirmation: { peerIds in
             guard let peerId = peerIds.first else { return .single(false) }
-            return postbox.loadedPeerWithId(peerId) |> deliverOnMainQueue |> mapToSignal { LoomAppUI.confirmed(L.compose.confirmStartSecretChat($0.displayTitle), for: window) }
+            return engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue |> mapToSignal { LoomAppUI.confirmed(L.compose.confirmStartSecretChat($0?._asPeer().displayTitle ?? ""), for: window) }
         })
-        let authorized = select |> mapToSignal { peerIds -> Signal<PeerId, NoError> in
+        let authorized = select |> mapToSignal { peerIds -> Signal<EnginePeer.Id, NoError> in
             guard let peerId = peerIds.first else { return .complete() }
             return confirmLockdownChatSignal(context: self, peerId: peerId, scope: .extended) |> filter { $0 } |> map { _ in peerId }
         }
@@ -40,13 +40,13 @@ public extension AccountContextProtocol {
     }
 }
 
-public func createGroup<Context: AccountContextProtocol>(with context: Context, selectedPeers:Set<PeerId> = Set()) {
+public func createGroup<Context: AccountContextProtocol>(with context: Context, selectedPeers:Set<EnginePeer.Id> = Set()) {
     weak var navigation: LoomNavigationHost?
     guard let members = LoomScreens.controller("create.group.members", context: context,
         state: ["initialPeers": .list(selectedPeers.map { .string(String($0.toInt64())) })],
         native: ["title": L.compose.selectUsers, "okTitle": L.compose.next], onResult: { value in
             guard let ids = value.asList else { return }
-            createGroupDirectly(with: context, selectedPeers: ids.compactMap { Int64($0.text).map(PeerId.init) }, navigation: navigation)
+            createGroupDirectly(with: context, selectedPeers: ids.compactMap { Int64($0.text).map(EnginePeer.Id.init) }, navigation: navigation)
         }) as? LoomScreenController else { return }
     navigation = showCompose(members, skinPresentation: "group.create", context: context)
 }
@@ -65,7 +65,7 @@ private func presentedModally(_ navigation: LoomNavigationHost?, context: any Ac
     return navigation
 }
 
-private func pushGroupCreation(context: any AccountContextProtocol, navigation: LoomNavigationHost? = nil, members: [PeerId], name: String = "", requires: CreateGroupRequires = [], supergroup: Bool = false, created: @escaping (PeerId) -> Void) {
+private func pushGroupCreation(context: any AccountContextProtocol, navigation: LoomNavigationHost? = nil, members: [EnginePeer.Id], name: String = "", requires: CreateGroupRequires = [], supergroup: Bool = false, created: @escaping (EnginePeer.Id) -> Void) {
     let flow = AnalyticsFlow<AnalyticsFlows.CreateGroup>(engine: context.engine)
     let ids = Value.list(members.map { .string(String($0.toInt64())) })
     guard let page = LoomScreens.controller("group.create", context: context, state: [
@@ -77,13 +77,13 @@ private func pushGroupCreation(context: any AccountContextProtocol, navigation: 
             flow.step(step)
         } else if case let .list(values) = result, let raw = values.first.flatMap({ Int64($0.text) }) {
             flow.finish(.success)
-            created(PeerId(raw))
+            created(EnginePeer.Id(raw))
         }
     }]) as? LoomScreenController else { return }
     (navigation ?? context.bindings.rootNavigation()).push(page)
 }
 
-public func createGroupDirectly<Context: AccountContextProtocol>(with context: Context, selectedPeers: [PeerId] = [], requires: CreateGroupRequires = [], navigation: LoomNavigationHost? = nil, onCreate: @escaping (PeerId) -> Void = { _ in }) {
+public func createGroupDirectly<Context: AccountContextProtocol>(with context: Context, selectedPeers: [EnginePeer.Id] = [], requires: CreateGroupRequires = [], navigation: LoomNavigationHost? = nil, onCreate: @escaping (EnginePeer.Id) -> Void = { _ in }) {
     pushGroupCreation(context: context, navigation: navigation, members: selectedPeers, requires: requires, created: { [weak navigation] peerId in
         presentedModally(navigation, context: context)?.modal?.close()
         context.openChat(.peer(peerId))
@@ -91,7 +91,7 @@ public func createGroupDirectly<Context: AccountContextProtocol>(with context: C
     })
 }
 
-public func createSupergroup<Context: AccountContextProtocol>(with context: Context, defaultText: String, onCreate: @escaping (PeerId) -> Void) {
+public func createSupergroup<Context: AccountContextProtocol>(with context: Context, defaultText: String, onCreate: @escaping (EnginePeer.Id) -> Void) {
     pushGroupCreation(context: context, members: [], name: defaultText, supergroup: true, created: onCreate)
 }
 
@@ -100,7 +100,7 @@ public func createChannel<Context: AccountContextProtocol>(with context: Context
     let show: (LoomScreenHost) -> Void = { controller in
         if let navigation { navigation.push(controller) } else { navigation = showCompose(controller, skinPresentation: "channel.create", context: context) }
     }
-    let onComplete: (PeerId) -> Void = { peerId in
+    let onComplete: (EnginePeer.Id) -> Void = { peerId in
         FastSettings.markChannelIntroHasSeen()
         let root = context.bindings.rootNavigation(), flow = presentedModally(navigation, context: context) ?? root
         root.removeAll()

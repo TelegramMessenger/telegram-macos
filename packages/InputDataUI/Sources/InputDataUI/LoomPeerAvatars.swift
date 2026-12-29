@@ -15,6 +15,7 @@ public protocol LoomPeerAvatarSource: LoomImageSource {
 }
 
 public extension LoomPeerAvatarSource {
+    func update(_ peers: [EnginePeer]) { update(peers.map { $0._asPeer() }) }
     func replacePeers<S: Sequence>(_ peers: S) where S.Element == Peer { replacePeers(Array(peers)) }
 }
 

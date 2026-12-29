@@ -4,7 +4,6 @@ meta host = "PollResultsUI.PollScreen"
 meta button = "Modal.Send"
 meta closeButton = true
 meta returnKey = "returnPressed"
-meta width = 340
 meta height = 300
 meta titleState = "titleKey"
 meta buttonState = "button"
@@ -445,13 +444,13 @@ component PollAttachButton(slotKey, att, type) {
 component PollInputRow(id, value, entities, placeholder, limit, counter = true, a11y = "", leftIcon = "", leftWidth = 0, leftSelectable = false, leftId = "", leftSelected = false, attachKey = "", att = nil) {
     let type = att == nil ? "icon" : previewType(att)
     let hasAttach = attachKey != ""
-    let leadingPad = 14 + (leftWidth > 0 ? leftWidth + 14 : 0)
+    let leadingPad = rowInset + (leftWidth > 0 ? leftWidth + 14 : 0)
     let rightTextInset = !hasAttach ? 0 : (type == "icon" ? 35 : (type == "thumb" ? 29 : 26))
     let trailingPad = 18 + (isPremium ? 24 : 0) + rightTextInset
     ZStack(alignment: .topTrailing) {
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
-                TextFieldFrame(focused: focusedField == id, placeholder: placeholder, filled: value != "", inline: true) {
+                TextFieldFrame(focused: focusedField == id, placeholder: placeholder, filled: value != "", inline: true, rich: true) {
                     slot input(fill, hint) {
                         RichFieldInput(placeholder: hint, value: value, options: ["entities": entities, "transforms": false, "linkHosts": [], "counter": counter], limit: limit, id: id, fill: fill)
                             .accessibility(a11y != "" ? a11y : placeholder)
@@ -480,7 +479,7 @@ component PollInputRow(id, value, entities, placeholder, limit, counter = true, 
                     } else {
                         Icon(name: leftIcon)
                     }
-                }.padding(leading: 14).pixelCenter("round").fillHeight()
+                }.padding(leading: rowInset).pixelCenter("round").fillHeight()
             }
         }.fillWidth()
 

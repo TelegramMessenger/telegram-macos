@@ -6,10 +6,16 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PACKAGES = HERE.parents[1] / "packages"
-ROW = (PACKAGES / "ChatCore/Sources/ChatCore/ChatCompactRowGeometry.swift").read_text()
-CARD = (PACKAGES / "ChatUI/Sources/ChatUI/Compact/ChatCompactCardGeometry.swift").read_text()
-STREAM = (PACKAGES / "ChatCompactRows/Sources/ChatCompactRules/ChatCompactStreamReveal.swift").read_text()
+REVISION = "c0a39f1f72a5c2862e5b8dc2a0fa7d7b20ec2cc7"
+
+
+def swift_source(path):
+    return subprocess.check_output(["git", "show", f"{REVISION}:packages/{path}"], cwd=HERE, encoding="utf-8")
+
+
+ROW = swift_source("ChatCore/Sources/ChatCore/ChatCompactRowGeometry.swift")
+CARD = swift_source("ChatUI/Sources/ChatUI/Compact/ChatCompactCardGeometry.swift")
+STREAM = swift_source("ChatCompactRows/Sources/ChatCompactRules/ChatCompactStreamReveal.swift")
 
 
 def section(source, start, end):
@@ -194,6 +200,8 @@ def main(folder):
     recorded = []
     with inputs.open() as f, (folder / "swift.txt").open() as s, (folder / "rust.txt").open() as r:
         for i, (case, expected, actual) in enumerate(zip(f, s, r, strict=True)):
+            if expected == "\n" or actual == "\n" or not expected.endswith("\n") or not actual.endswith("\n"):
+                raise SystemExit(f"Incomplete answer for case {i}")
             if expected != actual:
                 differences += 1
                 if differences <= 3:

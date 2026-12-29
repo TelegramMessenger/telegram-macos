@@ -123,7 +123,7 @@ config=${XDG_CONFIG_HOME:-}
 case $config in /*) ;; *) config=$HOME/.config ;; esac
 autostart=$config/autostart/@AUTOSTART@.desktop
 runnable() { [ -f "$1" ] && [ -x "$1" ]; }
-started_by() { sed -n 's/\r$//; s/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
+started_by() { desktop_try_exec "$applications/$1"; }
 desktop_try_exec() {
     LC_ALL=C awk '
         { sub(/\r$/, "") }
@@ -169,7 +169,6 @@ forget_links() {
 move_autostart() {
     [ -f "$autostart" ] && [ ! -L "$autostart" ] && runnable "$here/Telegram.bin" && runnable "$here/Telegram" || return 0
     case $listed in /*/Telegram) ;; *) return 0 ;; esac
-    case $listed:$here in *=*) return 0 ;; esac
     [ -z "$(printf '%s' "$listed$here" | LC_ALL=C tr -cd '\001-\037\177')" ] || return 0
     old_argument=$(printf '%s' "$listed" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g; s/\t/\\t/g')
     old_prefix=
@@ -549,6 +548,8 @@ def add_menu_entry(tree, desktop, output):
 
 def list_files(output):
     names = [path.relative_to(output).as_posix() + ("/" if path.is_dir() else "") for path in sorted(output.rglob("*"), reverse=True)]
+    if any("\n" in name for name in names):
+        sys.exit("a package file name contains a line break, which uninstall cannot represent")
     (output / FILES).write_text("\n".join([*names, FILES, ""]))
 
 

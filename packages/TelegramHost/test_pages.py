@@ -735,6 +735,24 @@ final class Host {
                 self.assertNotIn("| Machine |", text)
                 self.assertNotIn(long + "”", text)
 
+    def test_report_cells_keep_pipes_backslashes_and_line_breaks_in_one_row(self):
+        sample = r"macOS | left\|right" + "\r\nnext\rlast\nend"
+        results = self.follow("page-opens a", shown("a", 1, text=sample), "page-closed a", "page-end")[0].results
+        with patch.object(pages.sys, "platform", "linux"):
+            report = pages.table({"a": {"id": "a"}}, {}, {"day": results, "night": results}, {}, Code())
+        rendered = r"macOS \| left\\\|right next last end"
+        self.assertIn(f"| {rendered} | 1: `a` |", report.splitlines())
+        self.assertIn(f"| `a` | yes | one text: “{rendered}” |  |  |  |  |", report.splitlines())
+
+    def test_the_saved_report_keeps_lf_line_endings_on_every_system(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "report.md"
+            pages.save(target, "| a |\n| b |\n")
+            self.assertEqual(target.read_bytes(), b"| a |\n| b |\n")
+            with patch.object(Path, "write_text") as write:
+                pages.save(target, "x\ny")
+            write.assert_called_once_with("x\ny", encoding="utf-8", newline="\n")
+
     def test_the_list_of_pages_has_one_line_for_each_page_on_every_system(self):
         requests, lists = [{"id": "a"}, {"id": "b"}], []
 
@@ -935,6 +953,11 @@ final class Host {
         self.assertEqual(pages.clean(r"C:\work\Telegram\Source.swift:42 /tmp/A+B.swift"), "Source.swift:42 A+B.swift")
         self.assertEqual(pages.clean("/tmp/" + "a" * 32000 + "/B.swift failed"), "B.swift failed")
 
+    def test_a_link_in_the_log_keeps_its_scheme_and_its_slashes(self):
+        self.assertEqual(pages.clean("retry https://api.telegram.org/bot1/getMe failed"), "retry https://api.telegram.org/bot1/getMe failed")
+        self.assertEqual(pages.clean("open file:///tmp/x/y.plist failed"), "open file:///tmp/x/y.plist failed")
+        self.assertEqual(pages.clean("at https://example.com and /tmp/a/b.swift"), "at https://example.com and b.swift")
+
     def test_only_the_diagnostics_used_by_the_reports_are_kept(self):
         warnings = [f"warning {n:04}" for n in reversed(range(1000))]
         events = ["page-opens sample", "page-press", "libEGL error", "write failed", *warnings, "z error",
@@ -1014,6 +1037,20 @@ class PageSelectionTests(unittest.TestCase):
         self.assertEqual(self.survey(["chat.screen"], False, documents=documents), (0, {"chat.screen"}, ""))
         selected.read_text.assert_called_once_with(encoding="utf-8")
         skipped.read_text.assert_not_called()
+
+    def refuse(self, program):
+        with patch.object(sys, "argv", ["pages.py", "--program", str(program)]):
+            with self.assertRaises(SystemExit) as stopped:
+                pages.main()
+        return stopped.exception.code
+
+    def test_a_program_in_a_missing_folder_is_refused_before_the_pages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary) / "nope" / "debug"
+            self.assertEqual(self.refuse(folder / "Telegram"),
+                             f"There is no folder beside the program: {folder}. Pass --program with the path printed by build.py.")
+            folder.mkdir(parents=True)
+            self.assertEqual(self.refuse(folder / "Telegram"), "There are no pages beside the program")
 
     def test_only_refuses_every_unknown_request_before_launching_pages(self):
         for click in (False, True):

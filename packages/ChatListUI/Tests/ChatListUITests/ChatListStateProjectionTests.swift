@@ -1,7 +1,6 @@
 import XCTest
 import LoomUI; import Colors
 import TelegramTheme
-import Postbox
 import TelegramCore
 @testable import ChatListUI
 
@@ -14,7 +13,7 @@ final class ChatListStateProjectionTests: ChatListTestCase {
         ignored.filterData = FilterData(filter: state.filterData.filter, tabs: state.filterData.tabs, sidebar: true, showTags: state.filterData.showTags, request: .Initial(100, nil), badges: .init(total: 42, filters: []), requestTimestamp: state.filterData.requestTimestamp, isTop: false)
         XCTAssertNotEqual(state, ignored); XCTAssertEqual(ChatListStateProjection(state), ChatListStateProjection(ignored))
 
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
         var voice = state; voice.activities = .init(activities: [PeerActivitySpace(peerId: peerId, category: .voiceChat): []])
         XCTAssertEqual(ChatListStateProjection(state), ChatListStateProjection(voice))
 

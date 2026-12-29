@@ -26,6 +26,7 @@ state measuresDirectory = profileMediaList == 1
 state query = ""
 state mark = nil
 state adding = ""
+state asking = []
 state removing = []
 state bar = moderationBarState(false, false, false)
 state contactRowsCache = []
@@ -45,7 +46,8 @@ func barState() = moderationBarState(editing, false, false)
 func showHideMembers() = data.canAddMembers == true && data.isChannel != true && data.membersHidden != nil && (data.memberCount ?? 1) >= (data.hiddenMembersMinSize ?? 1)
 func canEditTag(r) = data.isChannel != true && (data.canManageRanks == true || (r.id == data.accountId && data.canEditOwnRank == true))
 func isRemovable(r) = r.removable == true
-func isRemoving(r) = contains(removing, r.id) || (data.removingId != nil && r.id == data.removingId)
+func isBeingRemoved(id) = contains(removing, id) || (data.removingId != nil && id == data.removingId)
+func isRemoving(r) = isBeingRemoved(r.id)
 func menuItems(r) = (canEditTag(r) ? [["title": l10n("Channel.Member.EditTag"), "id": ["peer": r.id, "action": "editTag"], "icon": "menu_tag_rename"]] : [])
     + [["title": l10n("Chat.Context.Peer.OpenInfo"), "id": ["peer": r.id, "action": "openInfo"], "icon": "menu_open_profile"]]
     + (isRemovable(r) ? [["separator": true], ["title": l10n("Confirm.Delete"), "id": ["peer": r.id, "action": "remove"], "destructive": true, "icon": "menu_delete"]] : [])
@@ -104,22 +106,28 @@ on memberMenu(id, section, index) {
     }
 }
 
-on button(id) {
+on button(id) { emit("remove", id) }
+
+func canRemove(id, isSearchHit) {
     let r = row(id)
-    if r != nil && isRemovable(r) && !isRemoving(r) {
-        let answer = await ui.ask(removals.member(r.title, data.isChannel))
-        if answer.ok { emit("remove", id) }
-    }
+    let isAllowed = isSearchHit || r == nil || isRemovable(r)
+    return isAllowed && !isBeingRemoved(id)
 }
 
-on remove(id) {
-    let r = row(id)
-    if r != nil && isRemovable(r) && !isRemoving(r) {
-        removing = removing + [id]
-        try { await peers.setBanned(peerId, id, true) } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+on remove(id, searchName) {
+    let isSearchHit = searchName != nil
+    let name = searchName ?? row(id).title
+    if name != nil && !contains(asking, id) && canRemove(id, isSearchHit) {
+        asking = asking + [id]
+        let answer = await ui.ask(removals.member(name, data.isChannel))
+        asking = filter(asking, x => x != id)
+        if answer.ok && canRemove(id, isSearchHit) {
+            removing = removing + [id]
+            try { await peers.setBanned(peerId, id, true) } catch err {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            removing = filter(removing, x => x != id)
         }
-        removing = filter(removing, x => x != id)
     }
 }
 

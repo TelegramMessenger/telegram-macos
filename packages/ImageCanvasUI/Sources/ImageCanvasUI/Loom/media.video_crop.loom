@@ -26,6 +26,7 @@ state aspect = "none"
 state selection = nil
 state box = nil
 state drag = nil
+state opened = nil
 state closing = false
 
 func aspects() = [
@@ -99,6 +100,17 @@ func resized(c, r, cx, cy, W, H) = c == "l" ? rect(cx, r.y, (W - cx) - (W - (r.x
     : crop.resized(c, r, cx, cy, W, H))))
 func dragged(d, r, px, py, W, H) = d.mode == "move" ? rect(d.ox - (d.px - ceil(px)), d.oy - (d.py - ceil(py)), r.w, r.h) : resized(d.mode, r, min(max(0, ceil(px)), W), min(max(0, ceil(py)), H), W, H)
 
+func result() = ["degrees": degrees, "mirrored": mirrored, "crop": selectedCrop()]
+func near(a, b) = abs(a - b) < 0.000001
+func sameCrop(a, b) = a == nil || b == nil ? a == b : near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h)
+func changed() = degrees != opened.degrees || mirrored != opened.mirrored || !sameCrop(selectedCrop(), opened.crop)
+
+on appear() {
+    if opened == nil {
+        opened = result()
+    }
+}
+
 func commitCrop(r, W, H) {
     box = boxed(r, W, H)
     selection = normalized(r, W, H)
@@ -169,15 +181,27 @@ on reset() {
 on done() {
     if !closing {
         closing = true
-        ui.done(["degrees": degrees, "mirrored": mirrored, "crop": selectedCrop()])
+        ui.done(result())
     }
 }
 
 on cancel() {
     if !closing {
-        closing = true
-        ui.done(nil)
+        if changed() {
+            ui.confirm("discard", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+        } else {
+            emit("discard")
+        }
     }
+}
+
+on discard() {
+    closing = true
+    ui.done(nil)
+}
+
+on close() {
+    emit("cancel")
 }
 
 component CropBox() {

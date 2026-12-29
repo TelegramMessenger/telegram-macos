@@ -100,3 +100,8 @@ test "escape clears the member search before the window closes" {
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
 }
+
+test "member search sits directly under the title without a second field inset" {
+    expect(element("top").frame.y == (element("top").frame.x == 0 ? 48 : 64))
+    expect(element("top").frame.height <= 52)
+}

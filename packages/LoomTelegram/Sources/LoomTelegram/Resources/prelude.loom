@@ -739,7 +739,7 @@ component FilledSearchInput(text, fill) {
     SearchField(l10n("SearchField.Search"), text: text).background(fill)
 }
 component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, counter = false, transforms = true, linkHosts = [], placeholderLines = 1, emoji = false, play = "loop", inline = false, padded = true) {
-    let inset = padded ? (inline ? 14 : rowInset) : 0
+    let inset = padded ? rowInset : 0
     HStack(spacing: 0) {
         TextFieldFrame(focused: focusedField == id, error: counter && limit > 0 && utf16(text) > limit, placeholder: placeholder, filled: text != "", inline: inline, rich: true) {
             slot input(fill, hint) {
@@ -3338,10 +3338,11 @@ component StickerSilhouetteBlock(color, radius) {
     Rect().fill(color).cornerRadius(radius)
 }
 component MemberPickerCard(placeholder, text, tokens) {
+    let inset = min(pageInset, 10)
     VStack(spacing: 0, alignment: .leading) {
         HStack(spacing: 0) {
             RecipientInput(placeholder: placeholder, text: text, tokens: tokens).fillWidth()
-        }.padding(h: 10, v: 10).fillWidth().id("top")
+        }.padding(h: inset, v: inset).fillWidth().id("top")
         content
     }.background(.card).cornerRadius(16, curve: "continuous").clip()
 }

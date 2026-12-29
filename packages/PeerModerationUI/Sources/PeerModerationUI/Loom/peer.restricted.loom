@@ -52,6 +52,7 @@ func hasException() = banFlags != nil
 func submitsUnedited(participant, isChannel, banFlags) = participant == "member" ? banFlags == nil : participant == "" && isChannel == true
 func flags() = editedFlags ?? initialFlags()
 func restricted(flags) = unionFlags(completeRights(flags), chat.defaults)
+func draft() = ["editedFlags": editedFlags, "editedUntil": editedUntil, "editedInterval": editedInterval]
 func changedUntil() = editedUntil != nil && until() != initialUntil()
 func hasDraft() = !finished && available() && (restricted(flags()) != restricted(initialFlags()) || changedUntil())
 func clock() = max(reference, floor(now + timeDifference))
@@ -129,7 +130,7 @@ on apply(result) {
             if ban.flags == nil ? hasException() && merged == chat.defaults : merged == ban.flags && end == ban.until {
                 ui.done()
             } else {
-                ui.done(["flags": merged, "until": end])
+                ui.done(["flags": merged, "until": end, "draft": draft()])
             }
         }
     } catch _ {

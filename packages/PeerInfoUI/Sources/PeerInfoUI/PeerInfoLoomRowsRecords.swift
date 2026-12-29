@@ -124,8 +124,8 @@ extension PeerInfoLoomRowsItem {
 
     private func communityRecord(_ row: CommunityInfoRowItem, index: Int, scale: CGFloat) -> Value {
         .record(row.record(id: rowId(at: index), index: index, kind: "community").merging([
-            "chatCount": .int(Int(row.chatCount)), "hiddenLink": .bool(row.hiddenLink), "name": .string(row.peer?.displayTitle ?? ""), "scale": .double(scale),
-            "avatar": row.peer == nil ? .null : .record(["image": .string(LoomPeerAvatars.name(row.communityId)), "stack": .bool(row.peer is TelegramCommunity)]),
+            "chatCount": .int(Int(row.chatCount)), "hiddenLink": .bool(row.hiddenLink), "name": .string(row.peer?._asPeer().displayTitle ?? ""), "scale": .double(scale),
+            "avatar": row.peer == nil ? .null : .record(["image": .string(LoomPeerAvatars.name(row.communityId)), "stack": .bool(row.peer.map { if case .community = $0 { true } else { false } } ?? false)]),
             "hasCard": .bool(row.cardLayout != nil),
         ]))
     }

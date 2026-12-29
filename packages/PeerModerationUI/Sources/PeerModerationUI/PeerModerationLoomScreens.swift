@@ -269,12 +269,12 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
             let manager = context.peerChannelMemberCategoriesContextsManager
             let data = screen.loomView?.value(of: "data")
             let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
-            let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { [self] peer, closeSearch in
+            let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { [self, weak screen] peer, closeSearch in
                 guard let participant = participants.with({ $0[peer.id] }) else {
                     return .single([ContextMenuItem(L.chat.contextPeerOpenInfo, handler: { closeSearch(); openInfo(peer.id) }, itemImage: "menu_open_profile")])
                 }
                 return .single(memberMenuItems(participant, data: data, accountId: context.peerId, beforeAction: closeSearch, openEditTag: openEditTag, removeMember: { memberId in
-                    _ = context.setRights(TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0), of: [memberId], in: self.peerId).startStandalone()
+                    screen?.handle("remove", [memberId.loomValue, .string(participant.peer._asPeer().displayTitle)])
                 }, openInfo: openInfo))
             })
             let picker = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSearchMembers, source: source, limit: 1, query: args.first?.text ?? "")

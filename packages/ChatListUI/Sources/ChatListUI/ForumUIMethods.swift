@@ -2,7 +2,6 @@ import Foundation
 import InputDataUI
 import AppAnalytics
 import TelegramCore
-import Postbox
 import FoundationUtils; import Colors
 import LoomUI
 import SwiftSignalKit
@@ -16,11 +15,11 @@ import HiddenChats
 
 
 public struct ForumUI {
-    public static func open(_ peerId: PeerId, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, navigationStyle: ViewControllerStyle? = nil) {
+    public static func open(_ peerId: EnginePeer.Id, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, navigationStyle: ViewControllerStyle? = nil) {
         open(peerId, addition: addition, context: context, threadId: threadId, fullWidth: fullWidth, initialAction: initialAction, analyticsContext: nil, navigationStyle: navigationStyle)
     }
 
-    public static func open(_ peerId: PeerId, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil) {
+    public static func open(_ peerId: EnginePeer.Id, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil) {
         let origin = ForumNavigationOrigin(context: context, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }
@@ -73,11 +72,11 @@ public struct ForumUI {
             if context.layout == .single { context.bindings.rootNavigation().gotoEmpty(navigationStyle != ViewControllerStyle.none) }
         })
     }
-    public static func openTopic(_ threadId: Int64, peerId: PeerId, context: any AccountContextProtocol, messageId: MessageId? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
+    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
         return openTopic(threadId, peerId: peerId, context: context, messageId: messageId, animated: animated, addition: addition, initialAction: initialAction, isMonoforum: isMonoforum, analyticsContext: nil, navigationStyle: navigationStyle)
     }
 
-    public static func openTopic(_ threadId: Int64, peerId: PeerId, context: any AccountContextProtocol, messageId: MessageId? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
+    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
         let origin = ForumNavigationOrigin(context: context, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }
@@ -120,7 +119,7 @@ public struct ForumUI {
                 chatLocation = .thread(result.message)
                 updatedMode = .thread(mode:  .topic(origin: threadMessageId))
             } else {
-                chatLocation = .makeSaved(peerId, peerId: PeerId(threadId), isMonoforum: true)
+                chatLocation = .makeSaved(peerId, peerId: EnginePeer.Id(threadId), isMonoforum: true)
                 updatedMode = .history
             }
             ChatListAppActions.navigateToChatObserved(context, chatLocation, updatedMode, .init(messageId: messageId), initialAction, chatLocationContextHolder, addition, navigationStyle ?? (animated ? .push : nil), analyticsContext: origin.context, callback: { controller in
@@ -136,7 +135,7 @@ public struct ForumUI {
         return origin.preserving(ready.get())
     }
     
-    public static func openSavedMessages(_ threadId: Int64, context: any AccountContextProtocol, messageId: MessageId? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
+    public static func openSavedMessages(_ threadId: Int64, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
         
         let controller = context.bindings.rootNavigation().controller
         
@@ -156,7 +155,7 @@ public struct ForumUI {
         return ready.get()
     }
     
-    public static func openInfo(_ peerId: PeerId, context: any AccountContextProtocol) {
+    public static func openInfo(_ peerId: EnginePeer.Id, context: any AccountContextProtocol) {
         let navigation = context.bindings.rootNavigation()
         if let current = chatListProfile(navigation.controller), current.peerId == peerId, current.threadInfo == nil { return }
         context.openProfile(peerId, in: navigation)

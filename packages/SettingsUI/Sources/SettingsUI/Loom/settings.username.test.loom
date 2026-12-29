@@ -67,3 +67,26 @@ test "one username too many says to hide one first" {
     expect(pending.lovelace == nil)
     expectCall("ui.info", args: ["Too many usernames are shown already; hide one first."], count: 1)
 }
+
+test "a typed name asks before the page is left, until it is saved or typed back" {
+    handle("change", args: ["usernames"])
+    expect(!hasDraft())
+    type("name", "new")
+    expect(hasDraft())
+    set(name: "")
+    type("name", "ada")
+    expect(!hasDraft())
+}
+
+test "a name that could not be saved still asks" {
+    scenario("saveFails")
+    handle("done", args: [])
+    expect(hasDraft())
+}
+
+test "a saved name leaves without a question" {
+    scenario("available")
+    handle("done", args: [])
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}

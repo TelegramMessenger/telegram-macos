@@ -8,7 +8,6 @@ import InputView
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -56,13 +55,13 @@ final class ChatLoomDrawnTextRun {
     let range: NSRange
     let frame: CGRect
     let layout: ChatDrawnSelectableText
-    let messageId: MessageId?
+    let messageId: EngineMessage.Id?
 
     var lineCount: Int {
         layout.lineCount
     }
 
-    init(kind: Kind, part: String, range: NSRange, frame: CGRect, layout: ChatDrawnSelectableText, messageId: MessageId? = nil) {
+    init(kind: Kind, part: String, range: NSRange, frame: CGRect, layout: ChatDrawnSelectableText, messageId: EngineMessage.Id? = nil) {
         self.kind = kind
         self.part = part
         self.range = range
@@ -151,7 +150,7 @@ enum ChatLoomDrawnHostText {
         CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: TelegramTextLayout.quoteHeaderHeight + 2)
     }
 
-    static func runs(part: String, layout: ChatDrawnSelectableText, origin: CGPoint, fold: ChatLoomDrawnTextFold?, messageId: MessageId?,
+    static func runs(part: String, layout: ChatDrawnSelectableText, origin: CGPoint, fold: ChatLoomDrawnTextFold?, messageId: EngineMessage.Id?,
                      spoilers: [(range: NSRange, frame: CGRect)], quotes: [TelegramTextLayout.Quote]) -> [ChatLoomDrawnTextRun] {
         var runs: [ChatLoomDrawnTextRun] = []
         for spoiler in spoilers {

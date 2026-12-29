@@ -103,9 +103,6 @@ final class ChatSearchController {
         }))
         subscriptions.add((parentInteractions.loadingMessage.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.searchView.isLoading = $0 }))
         if let initialPeer { selectSender(initialPeer) }
-        Queue.mainQueue().justDispatch { [weak self] in
-            self?.applySearchResponder(false)
-        }
         var previousLocation = chatInteraction.presentation.chatLocation
         let locations = chatInteraction.chatLocationUpdates |> map { $0.value } |> distinctUntilChanged |> deliverOnMainQueue
         subscriptions.add(locations.start(next: { [weak self] location in
@@ -300,8 +297,7 @@ final class ChatSearchController {
         searchView.completeToken(peer.compactDisplayTitle)
     }
 
-    func applySearchResponder(_ animated: Bool = false) {
-        guard !isRemoved else { return }
+    func applySearchResponder(_ animated: Bool) {
         searchView.presentationView.layoutSubtreeIfNeeded()
         if searchView.state == .Focus, let window = searchView.field.window as? HandlerWindow, window.focusTarget !== searchView.field.textInput {
             window.makeFirstResponder(searchView.field.textInput)

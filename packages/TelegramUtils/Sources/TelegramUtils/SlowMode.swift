@@ -1,13 +1,13 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 
 public struct SlowMode: Equatable {
     public let validUntil: Int32?
     public let timeout: Int32?
-    public let sendingIds: [MessageId]
+    public let sendingIds: [EngineMessage.Id]
 
-    public init(validUntil: Int32? = nil, timeout: Int32? = nil, sendingIds: [MessageId] = []) {
+    public init(validUntil: Int32? = nil, timeout: Int32? = nil, sendingIds: [EngineMessage.Id] = []) {
         self.validUntil = validUntil
         self.timeout = timeout.flatMap { $0 > 0 ? $0 : nil }
         self.sendingIds = sendingIds

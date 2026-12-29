@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 
 public protocol FolderSharingUIEnvironment: AnyObject {

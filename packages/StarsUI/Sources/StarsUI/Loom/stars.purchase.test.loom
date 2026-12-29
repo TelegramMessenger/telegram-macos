@@ -31,3 +31,32 @@ test "a bot subscription badge is sized from its count in the document" {
     expect(badgeSize(1).width >= badgeSize(1).height)
     expect(badgeSize(25000).width > badgeSize(25000).height)
 }
+
+test "the price is grouped in every sentence and on the button, as the balance beside it" {
+    set(checkout: ["kind": "bot", "item": "Sample Invoice", "merchant": ["kind": "bot", "title": "Example Merchant"], "count": 12750, "balance": 15000, "balanceNanos": 0])
+    expect(endsWith(element("balance").text, "15,000"))
+    expect(price(checkout) == "for 12,750 Stars")
+    expect(contains(descriptionFor(checkout, "Example Merchant"), "for 12,750 Stars"))
+    expect(endsWith(payTitle(checkout, "⭐️"), "12,750"))
+    expect(contains(successFor([...checkout, "merchantTitle": "Example Merchant"]), "for 12,750 Stars"))
+}
+
+test "a single Star keeps its own form" {
+    expect(price(["kind": "bot", "count": 1]) == "for 1 Star")
+}
+
+test "a subscription groups its price and leaves the digits in a name alone" {
+    expect(descriptionFor(["kind": "subscription", "count": 2500], "Club 2500")
+        == "Do you want to subscribe for **Club 2500** for **2,500** Stars per month?")
+    expect(descriptionFor(["kind": "botSubscription", "item": "2500 coins", "count": 2500], "Bot 2500")
+        == "Do you want to subscribe to **2500 coins** in **Bot 2500** for **2,500** Stars per month?")
+    expect(descriptionFor(["kind": "botSubscription", "item": "{merchant}", "count": 2500], "{item}")
+        == "Do you want to subscribe to **{merchant}** in **{item}** for **2,500** Stars per month?")
+}
+
+test "the badge, the question and the button of a subscription write the price as the balance, in any region" {
+    set(checkout: ["kind": "botSubscription", "item": "Club", "merchant": ["kind": "bot", "title": "Bot"], "count": 2500, "balance": 2500, "balanceNanos": 0], merchantTitle: "Bot")
+    expect(endsWith(element("balance").text, element("badge").text))
+    expect(contains(descriptionFor(checkout, "Bot"), "**" + element("badge").text + "**"))
+    expect(contains(payTitle(checkout, ""), element("badge").text))
+}

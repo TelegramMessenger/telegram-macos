@@ -214,6 +214,14 @@ on change(name) {
     }
 }
 
+on paste(id, text) {
+    if id == "phoneCode" && startsWith(trim(text), "+") && count(digits(text)) > 4 {
+        editNumber(text)
+    } else {
+        ui.pass()
+    }
+}
+
 on fieldKey(name, id) {
     if name == "tab" {
         ui.focus(id == "phoneCode" ? "phoneNumber" : "phoneCode", true)

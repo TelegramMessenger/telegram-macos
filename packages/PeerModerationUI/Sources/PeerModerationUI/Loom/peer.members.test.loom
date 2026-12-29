@@ -151,6 +151,103 @@ test "a refused removal is said and the member can be removed again" {
     expectCall("peers.setBanned", args: ["100", "30", true], count: 2)
 }
 
+test "the menu removes a member after a yes" {
+    handle("picked", args: [["peer": "32", "action": "remove"]])
+    expectCall("ui.ask", args: [["title": nil, "text": "Are you sure you want to remove Regular from the group?", "ok": "Remove", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("peers.setBanned", args: ["100", "32", true], count: 1)
+}
+
+test "after a no the member stays, from the menu, the red button, the directory and the search" {
+    scenario("declined")
+    handle("picked", args: [["peer": "32", "action": "remove"]])
+    handle("remove", args: ["32"])
+    handle("button", args: ["32"])
+    handle("remove", args: ["77", "Found"])
+    expectCall("ui.ask", count: 4)
+    expectCall("peers.setBanned", count: 0)
+}
+
+test "a found member who is not in the list is asked about by name" {
+    set(data: [...data, "isChannel": true])
+    handle("remove", args: ["77", "Found"])
+    expectCall("ui.ask", args: [["title": nil, "text": "Do you want to remove Found from the channel?", "ok": "Remove", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("peers.setBanned", args: ["100", "77", true], count: 1)
+    handle("remove", args: ["78"])
+    expectCall("ui.ask", count: 1)
+}
+
+test "the search removes a member whom the loaded list still calls protected" {
+    scenario("slowAnswer")
+    handle("remove", args: ["31"])
+    expectCall("ui.ask", count: 0)
+    handle("remove", args: ["31", "New name"])
+    expectCall("ui.ask", args: [["title": nil, "text": "Are you sure you want to remove New name from the group?", "ok": "Remove", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("peers.setBanned", count: 0)
+    advance(200)
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.setBanned", args: ["100", "31", true], count: 1)
+}
+
+test "a member who can no longer be removed when the answer comes stays" {
+    scenario("slowAnswer")
+    handle("picked", args: [["peer": "32", "action": "remove"]])
+    set(data: [...data, "recent": [[...data.recent[2], "removable": false]]])
+    advance(200)
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.setBanned", count: 0)
+}
+
+test "two clicks before the answer ask once and remove once" {
+    scenario("slowAnswer")
+    handle("remove", args: ["32"])
+    handle("remove", args: ["32"])
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.setBanned", count: 0)
+    advance(200)
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.setBanned", args: ["100", "32", true], count: 1)
+}
+
+test "a second click during the question removes nobody again after the member is gone" {
+    scenario("slowAnswer")
+    handle("remove", args: ["32"])
+    advance(60)
+    handle("picked", args: [["peer": "32", "action": "remove"]])
+    advance(60)
+    expectCall("peers.setBanned", args: ["100", "32", true], count: 1)
+    set(data: [...data, "recent": [data.recent[0]]])
+    advance(200)
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.setBanned", count: 1)
+}
+
+test "another member can be asked about while a question is open" {
+    scenario("slowAnswer")
+    handle("remove", args: ["32"])
+    handle("remove", args: ["31", "Found"])
+    expectCall("ui.ask", count: 2)
+    advance(200)
+    expectCall("peers.setBanned", args: ["100", "32", true], count: 1)
+    expectCall("peers.setBanned", args: ["100", "31", true], count: 1)
+}
+
+test "another member is asked about and removed while a removal is running" {
+    scenario("slowRemoval")
+    handle("remove", args: ["30"])
+    handle("picked", args: [["peer": "32", "action": "remove"]])
+    expectCall("ui.ask", count: 2)
+    expectCall("peers.setBanned", args: ["100", "32", true], count: 1)
+}
+
+test "a member who leaves the loaded list before the answer is removed all the same" {
+    scenario("slowAnswer")
+    handle("picked", args: [["peer": "32", "action": "remove"]])
+    set(data: [...data, "recent": [data.recent[0]]])
+    advance(200)
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.setBanned", args: ["100", "32", true], count: 1)
+}
+
 test "directory close navigates back and edit toggles the shared bar state" {
     handle("closeDirectory")
     expectCall("navigate.back", count: 1)

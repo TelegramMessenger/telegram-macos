@@ -1,6 +1,5 @@
 import AccountTestSupport
 import Localization
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -38,7 +37,7 @@ final class AppLanguageTests: XCTestCase {
     }
 
     private func store(_ settings: LocalizationSettings, in accounts: AccountManager<TelegramAccountManagerTypes>) {
-        _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in PreferencesEntry(settings) } }.start()
+        _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in EnginePreferencesEntry(settings) } }.start()
     }
 
     private func assertShown(_ settings: LocalizationSettings, line: UInt = #line) {
@@ -78,7 +77,7 @@ final class AppLanguageTests: XCTestCase {
 
     func testALanguageThatTheLaunchHasShownIsNotShownTwice() throws {
         _ = try keepStrings()
-        let accounts = accounts(), launch = LaunchLocalization(PreferencesEntry(russian))
+        let accounts = accounts(), launch = LaunchLocalization(EnginePreferencesEntry(russian))
         var changes = 0, shown: [String] = []
         let language = AppLanguage(in: folder) { changes += 1 }
         store(russian, in: accounts)

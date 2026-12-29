@@ -384,9 +384,10 @@ class ReplayTests(unittest.TestCase):
 
             photo = frames / "black.jpg"
             intact = photo.read_bytes()
-            for truncated in (intact[:-2], intact[:len(intact) // 2]):
-                with self.subTest(length=len(truncated)):
-                    photo.write_bytes(truncated)
+            half = intact[:len(intact) // 2]
+            for damaged in (intact[:-2], half, half + intact[-2:]):
+                with self.subTest(length=len(damaged)):
+                    photo.write_bytes(damaged)
                     with self.assertRaises(ValueError):
                         glitches.analyze(folder, trace(True))
                     self.assertEqual(report.read_bytes(), first)

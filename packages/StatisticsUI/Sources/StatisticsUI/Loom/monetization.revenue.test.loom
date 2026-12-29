@@ -143,3 +143,30 @@ test "a Stars withdrawal that fails for an unknown reason says so" {
     handle("withdrawalChecked", args: ["unknown"])
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "only an edited withdrawal asks before closing the revenue sheet" {
+    expectCall("ui.unsaved", args: [true], count: 0)
+    set(amountEntry: true, withdrawalMinimum: 1000, withdrawalMaximum: 50000, amount: "50000")
+    handle("appear")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("input", args: ["25000"])
+    expectCall("ui.unsaved", args: [true])
+    handle("appear")
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("ui.done", args: [25000])
+    expect(!hasDraft())
+}
+
+test "restoring the channel withdrawal amount closes without asking" {
+    set(amountEntry: true, withdrawalMaximum: 50000, amount: "50000")
+    handle("appear")
+    handle("input", args: [""])
+    expect(hasDraft())
+    handle("input", args: ["50000"])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}

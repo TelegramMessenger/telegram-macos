@@ -250,8 +250,9 @@ def patch(pixels, bounds, row, tile=False):
 
 
 def decode(samples, folder, plan):
-    cmd = ["ffmpeg", "-loglevel", "error", "-threads", "2", "-filter_threads", "1", "-f", "image2pipe", "-vcodec", "mjpeg",
-           "-i", "pipe:0", "-vf", f"scale={WIDTH}:{HEIGHT}", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"]
+    cmd = ["ffmpeg", "-loglevel", "error", "-xerror", "-threads", "2", "-filter_threads", "1",
+           "-f", "image2pipe", "-vcodec", "mjpeg", "-err_detect", "explode", "-i", "pipe:0",
+           "-vf", f"scale={WIDTH}:{HEIGHT}", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         def feed():
             with proc.stdin:

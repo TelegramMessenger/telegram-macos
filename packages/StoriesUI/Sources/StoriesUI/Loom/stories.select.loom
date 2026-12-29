@@ -24,6 +24,7 @@ state data = nil from stories.albumItems()
 state width = 380
 state selection = []
 state submitted = false
+state unsaved = false from ui.unsaved(hasDraft())
 
 func isReady() = data.folderId > 0 && data.folderId <= 2147483647 &&
     data.list.isCached == false && data.album.isCached == false && data.album.hasMore == false &&
@@ -36,6 +37,7 @@ func choice(id) = find(selection, s => s.id == id)
 func isSelected(id) = choice(id) != nil ? choice(id).on : isMember(id)
 func selectedCount() = max(0, max(0, data.albumTotal ?? 0) + count(filter(selection, s => s.on && !isMember(s.id))) - count(filter(selection, s => !s.on && isMember(s.id))))
 func changes() = filter(selection, s => s.on != isMember(s.id))
+func hasDraft() = !submitted && count(changes()) > 0
 func known(id) = any(data.items, s => s.id == id && s.selectable) || isMember(id)
 func selectionLimit() = max(0, albumLimit ?? data.limit ?? 1000)
 func overLimit() = any(changes(), s => s.on) && selectedCount() > selectionLimit()

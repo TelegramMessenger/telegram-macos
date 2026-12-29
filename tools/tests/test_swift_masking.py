@@ -101,6 +101,18 @@ class MaskSourceTests(unittest.TestCase):
         source = "let half = total / 2; NSSound.beep()\n"
         self.assertIn("NSSound.beep()", swift_masking.mask_source(source))
 
+    def test_bare_regex_in_an_expression_does_not_hide_following_code(self):
+        source = r"let r = /a\/b; import Postbox; rest/; let next = match(/NSWindow/)"
+        masked = swift_masking.mask_source(source)
+        self.assert_preserves_layout(source, masked)
+        self.assertNotIn("Postbox", masked)
+        self.assertNotIn("NSWindow", masked)
+        self.assertIn("let next = match(", masked)
+
+    def test_division_and_unclosed_slashes_do_not_start_a_regex(self):
+        for line in ("let a = x/y; visible(); let b = x/y", "let r = /missing; visible()", "let r = / first; visible() /"):
+            self.assertEqual(swift_masking.mask_source(line), line)
+
     def test_comments_inside_interpolation_stay_masked_without_comment_masking(self):
         source = 'let s = "\\(foo(/* hidden */ bar()))" // real\n'
         masked = swift_masking.mask_source(source, mask_comments=False)

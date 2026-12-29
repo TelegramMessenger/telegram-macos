@@ -1,12 +1,11 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatListRules
 
 final class ChatListSearchScopeTests: XCTestCase {
     func testSearchTagsScopeLocationAndTargetFlags() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
-        let communityId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(99))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+        let communityId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(99))
         let scopeCases: [(SearchTags, SearchControllerMessaagesSourceValue, Int64?, TelegramSearchPeersScope)] = [
             (.init(messageTags: nil, peerTag: nil, listType: .channels), .privateChats, nil, .channels),
             (.init(messageTags: nil, peerTag: nil, listType: .bots), .groupChats, nil, .everywhere),
@@ -47,7 +46,7 @@ final class ChatListSearchScopeTests: XCTestCase {
     }
 
     func testThePageFollowsTheTypedTextAndTheTab() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(99))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(99))
         let chats = SearchTags(messageTags: nil, peerTag: nil), photos = SearchTags(messageTags: .photoOrVideo, peerTag: nil)
         func list(_ type: SearchTags.ListType) -> SearchTags { .init(messageTags: nil, peerTag: nil, listType: type) }
         let all: AppSearchOptions = [.chats, .messages], home = SearchControllerTarget.common(.root)

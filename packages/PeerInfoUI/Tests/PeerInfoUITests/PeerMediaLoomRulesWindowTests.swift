@@ -5,7 +5,6 @@ import LoomCore
 import LoomAppKit; import FoundationUtils; import Colors
 import LoomUI
 import PeerInfoRules
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramLinks

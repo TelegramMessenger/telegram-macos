@@ -54,10 +54,10 @@ test "public links copy and share without invitation usage" {
 }
 
 test "exhausted links expire and revoked links only summarize usage" {
-    expect(expired(data.active[1]))
-    expect(!usable(data.active[1]))
-    expect(usage(data.active[1]) == "10 joined • expired")
-    expect(usage(data.revoked[0]) == "no one joined")
+    expect(expired(activeLinks()[1]))
+    expect(!usable(activeLinks()[1]))
+    expect(usage(activeLinks()[1]) == "10 joined • expired")
+    expect(usage(revokedLinks()[0]) == "no one joined")
     expect(expired(["expires": now]))
 }
 
@@ -94,12 +94,50 @@ test "revoking a link of a channel speaks of the channel" {
 }
 
 test "another admin without a permanent link has no card that loads forever" {
-    set(data: ["ready": true, "isAdmin": true, "isChannel": true, "primary": nil, "publicURL": nil, "joined": [], "active": nil, "revoked": [], "creators": [], "peer": data.peer])
+    set(data: ["ready": true, "isAdmin": true, "isChannel": true, "primary": nil, "username": nil, "joined": [], "active": nil, "revoked": [], "creators": [], "peer": data.peer])
     expect(element("primary").exists)
-    set(data: ["ready": true, "isAdmin": true, "isChannel": true, "primary": nil, "publicURL": nil, "joined": [], "active": [["url": "https://t.me/+A", "revoked": false, "permanent": false, "approval": false, "joined": 1]], "revoked": [], "creators": [], "peer": data.peer])
+    set(data: ["ready": true, "isAdmin": true, "isChannel": true, "primary": nil, "username": nil, "joined": [], "active": [["url": "https://t.me/+A", "revoked": false, "permanent": false, "approval": false, "joined": 1]], "revoked": [], "creators": [], "peer": data.peer])
     expect(!element("primary").exists)
 }
 
 test "delete all stands above the card of the revoked links, not beyond its edge" {
     expect(element("delete_all").frame.x + element("delete_all").frame.width == element("revoked_header").frame.x + element("revoked_header").frame.width - 34)
+}
+
+test "derived active and revoked lists filter nil entries, exclude primary, and sort revoked newest first" {
+    set(data: ["ready": true, "isAdmin": false, "isChannel": false, "primary": ["url": "https://t.me/+P", "revoked": false, "permanent": true, "approval": false, "joined": 3], "username": nil, "joined": [], "active": [nil, ["url": "https://t.me/+P", "revoked": false, "permanent": true, "approval": false, "joined": 3], ["url": "https://t.me/+A", "revoked": false, "permanent": false, "approval": false, "joined": 1], ["url": nil]], "revoked": [nil, ["url": "https://t.me/+1", "revoked": true, "date": 1], ["url": "https://t.me/+3", "revoked": true, "date": 3], ["url": "https://t.me/+2", "revoked": true, "date": 2]], "creators": [], "peer": data.peer])
+    expect(count(activeLinks()) == 1 && activeLinks()[0].url == "https://t.me/+A")
+    expect(count(revokedLinks()) == 3 && revokedLinks()[0].url == "https://t.me/+3" && revokedLinks()[1].url == "https://t.me/+2" && revokedLinks()[2].url == "https://t.me/+1")
+    expect(element("revoked:https://t.me/+3").frame.y < element("revoked:https://t.me/+2").frame.y)
+    expect(element("revoked:https://t.me/+2").frame.y < element("revoked:https://t.me/+1").frame.y)
+}
+
+test "unloaded active list stays nil while public URL respects prefix and admin flag" {
+    set(data: ["ready": true, "isAdmin": false, "isChannel": false, "primary": nil, "username": "designchat", "joined": [], "active": nil, "revoked": [], "creators": [], "peer": data.peer], urlPrefix: nil)
+    expect(activeLinks() == nil)
+    expect(publicURL() == "https://t.me/designchat")
+    set(urlPrefix: "https://telegram.me/")
+    expect(publicURL() == "https://telegram.me/designchat")
+    set(data: [...data, "isAdmin": true])
+    expect(publicURL() == nil)
+    set(data: [...data, "isAdmin": false, "username": ""])
+    expect(publicURL() == nil)
+}
+
+test "link start, paid flag, and load more are derived from raw fields" {
+    expect(linkStart(["date": 9, "start": 12]) == 12)
+    expect(linkStart(["date": 9, "start": nil]) == 9)
+    expect(linkStart(["date": nil, "start": nil]) == 0)
+    expect(isPaid(["price": ["stars": 100, "nanos": 0]]))
+    expect(!isPaid(["price": nil]))
+    set(data: [...data, "moreActive": false, "moreRevoked": false])
+    expect(!canLoadMore())
+    handle("scrollEnd")
+    expectCall("peers.moreInviteLinks", count: 0)
+    set(data: [...data, "moreActive": true, "moreRevoked": false])
+    expect(canLoadMore())
+    set(data: [...data, "moreActive": false, "moreRevoked": true])
+    expect(canLoadMore())
+    handle("scrollEnd")
+    expectCall("peers.moreInviteLinks", count: 1)
 }

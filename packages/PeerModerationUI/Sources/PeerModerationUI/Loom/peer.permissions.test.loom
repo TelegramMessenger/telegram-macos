@@ -143,11 +143,24 @@ test "a group shows its slow mode and no removed users row" {
 
 test "editing an exception keeps its member and writes only once" {
     tap("7")
-    expect(state("editingMember") == "7")
+    expect(state("editingException").memberId == "7")
     expectCall("ui.modal", count: 1)
     handle("rightsEdited", args: [["flags": 4, "until": 1000]])
     handle("rightsEdited", args: [["flags": 4, "until": 1000]])
     expectCall("peers.setMemberRights", args: ["42", "7", 4, 1000], count: 1)
+}
+
+test "a refused exception reopens the same choices without submitting them again" {
+    scenario("refused")
+    handle("restrict", args: ["7", nil])
+    handle("rightsEdited", args: [["flags": 33718400, "until": 1800086400, "draft": ["editedFlags": 32768, "editedUntil": nil, "editedInterval": nil]]])
+    expectCall("ui.modal", count: 1)
+    advance(200)
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.modal", args: ["peer.restricted", ["peerId": "42", "memberId": "7", "participant": "member", "banFlags": nil, "banUntil": nil,
+        "bannedBy": nil, "bannedAt": nil, "editedFlags": 32768, "editedUntil": nil, "editedInterval": nil], "rightsEdited"], count: 1)
+    handle("rightsEdited", args: [nil])
+    expectCall("peers.setMemberRights", count: 1)
 }
 
 test "cancelling the picker or editor never writes" {

@@ -59,6 +59,7 @@ test "Stars show cents only when they have some, and the biggest balance stays e
     expect(stars(10, 5000000) == "10.01")
     expect(stars(10, 1000000) == "10.00")
     expect(stars(1000000000, 0) == "1,000,000,000")
+    expect(groupStars("Unlock for 12750", 12750) == "Unlock for 12,750" && starsLabel(12750) == "12,750 Stars")
     expect(stars(123456, 780000000) == "123,456.78")
     expect(stars(5, 125000000) == "5.12")
     expect(stars(12, 999999999) == "13.00")

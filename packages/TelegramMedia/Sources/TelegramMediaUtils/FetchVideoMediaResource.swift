@@ -1,12 +1,12 @@
 import TelegramMediaImages
 import Foundation
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 import TelegramHelpers
 import TelegramMediaResources
 import TelegramUtils
 
-func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     if let events = PendingVideoRenders.shared.events(for: resource.path) {
         return Signal { subscriber in
             subscriber.putNext(.reset)
@@ -45,7 +45,7 @@ func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<Medi
     return copyMovMediaResource(resource: resource)
 }
 
-private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
         let exportPath = temporaryMediaFolder + "\(resource.randomId).mp4"
@@ -64,7 +64,7 @@ private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Sign
     }
 }
 
-func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
         let source: ArchiveSource = .resource(resource)
@@ -83,7 +83,7 @@ func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signa
     }
 }
 
-func fetchLottieSoundData(resource: LottieSoundMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+func fetchLottieSoundData(resource: LottieSoundMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
         let remuxedPath = temporaryMediaFolder + "\(UUID().uuidString).mp4"

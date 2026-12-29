@@ -5,7 +5,6 @@ import ImageDecodeXPC
 @testable import InputDataUI
 import LoomAppKit; import Colors
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -23,7 +22,7 @@ final class PeerInfoAvatarUploadWindowTests: XCTestCase {
         let window = Window(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let context = EntryTestContext(window: window)
-        let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(55))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(55))
         var selected = 0
         FeatureFilePanelsHooks.presentFilePanel = { _, _, _, suppliedWindow, _, _, _, callback in XCTAssertTrue(suppliedWindow === window); selected += 1; callback(nil) }
         defer { FeatureFilePanelsHooks.presentFilePanel = panel }

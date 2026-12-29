@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 
 public protocol AnalyticsValue {
     var json: JSON { get }
@@ -257,7 +256,7 @@ extension AnalyticsScreen {
 }
 
 public extension AnalyticsValues.PeerType {
-    init(peer: Peer, accountPeerId: PeerId? = nil) {
+    init(peer: EngineRawPeer, accountPeerId: EnginePeer.Id? = nil) {
         if let accountPeerId = accountPeerId, peer.id == accountPeerId {
             self = .savedMessages
         } else if peer is TelegramSecretChat {

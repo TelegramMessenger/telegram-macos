@@ -1,7 +1,6 @@
 import ColorPalette
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaImages

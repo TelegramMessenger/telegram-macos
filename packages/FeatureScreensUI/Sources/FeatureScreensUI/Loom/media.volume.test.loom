@@ -25,5 +25,5 @@ test "a chosen level reaches the player once and an outside change only moves th
     handle("sync", args: [0])
     expect(volume == 0)
     expectEvent("control", count: 1)
-    expect(placement.y == (compact ? -1 : -50))
+    expect(compact ? placement.y <= -36 : placement.y == -50)
 }

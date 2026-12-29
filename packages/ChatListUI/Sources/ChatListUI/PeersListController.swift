@@ -1,6 +1,5 @@
 import PlatformServices; import Foundation
 import FoundationUtils
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import InAppSettings
@@ -218,7 +217,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         if let loomView = list.loomView {
             ChatListDropTarget.register(loomView) { [weak list] point in
                 list?.loomView?.chatListDropTarget(atWindowPoint: point) { id in
-                    guard let id = Int64(id), let peer = (list?.images as? any LoomPeerAvatarSource)?.peer(PeerId(id)) else { return nil }
+                    guard let id = Int64(id), let peer = (list?.images as? any LoomPeerAvatarSource)?.peer(EnginePeer.Id(id)) else { return nil }
                     return .peer(peer)
                 }
             }
@@ -284,7 +283,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     public static func openSearch(in navigation: LoomNavigationHost, context: Context, source: LoomScreenController, query: String, peerId: String?, isSuperTag: Bool, cached: CachedSearchMessages?) {
-        let peer = peerId.flatMap(Int64.init).flatMap { (source.images as? any LoomPeerAvatarSource)?.peer(PeerId($0)) }.map { EnginePeer($0) }
+        let peer = peerId.flatMap(Int64.init).flatMap { (source.images as? any LoomPeerAvatarSource)?.peer(EnginePeer.Id($0)) }.map { EnginePeer($0) }
         if let page = navigation.controller as? LoomScreenController, page.screenId == "chatlist.community" {
             CommunityDialogs.openGlobalSearch(in: page, context: context, query: query, peer: peer, cached: cached, isSuperTag: isSuperTag)
         } else {
@@ -302,7 +301,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             let broadcast: Bool
             if case let .channel(channel) = peer, case .broadcast = channel.info { broadcast = true } else { broadcast = false }
             let mode = self.commands.decide("chooseHashtag", .bool(peer != nil), .bool(broadcast),
-                                            .bool(peer?._asPeer().addressName?.isEmpty == false), .bool(isSuperTag))
+                                            .bool(peer?.addressName?.isEmpty == false), .bool(isSuperTag))
             self.makeHashtag(.init(mode: mode.asInt == -5 ? .hashtagPublicPosts : .hashtagThisChat, peer: peer, text: query), cached: cached)
             self.pane.searchView.change(state: .Focus, false)
         }
@@ -607,7 +606,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func listContains(_ id: UIChatListEntryId) -> Bool { false }
     public func listChangeSelection(_ id: UIChatListEntryId?) {}
 
-    public func changeSelection(_ location: ChatLocation?, globalForumId: PeerId?) {
+    public func changeSelection(_ location: ChatLocation?, globalForumId: EnginePeer.Id?) {
         guard !isContacts else { return }
         let aiChat = location.flatMap { AppActions.perform(.chatListOpenedAIChat, context, $0.peerId) ?? nil }
         if previousLocation != location || previousAIChat != aiChat {
@@ -632,7 +631,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         case ("empty", _): row = .empty
         case ("topic", .thread(let data)): row = .chatId(.forum(data.threadId), peer, -1)
         case ("saved", .thread(let data)):
-            let saved = PeerId(data.threadId)
+            let saved = EnginePeer.Id(data.threadId)
             row = .chatId(.chatList(saved), saved, -1)
         case ("forum", _): row = .forum(peer)
         default: row = .chatId(.chatList(peer), peer, -1)
@@ -787,7 +786,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         return pages.tags[pages.container.pager.selectedIndex].searchTags(state.peerTag?.id, hashtag: state.hashtag)
     }
 
-    public func open(with entryId: UIChatListEntryId, messageId:MessageId? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false) ->Void {
+    public func open(with entryId: UIChatListEntryId, messageId:EngineMessage.Id? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false) ->Void {
 
         let navigation = context.bindings.rootNavigation()
         let selectionStyle: ViewControllerStyle? = (instantSelection || context.layout != .single) ? ViewControllerStyle.none : nil
@@ -942,7 +941,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         updateHighlight(context.globalLocationId?.peerId)
     }
 
-    private func updateHighlight(_ peerId: PeerId?) {
+    private func updateHighlight(_ peerId: EnginePeer.Id?) {
         guard !mode.isForumLike else { return }
         changeState { current in
             current.selectedForum = peerId

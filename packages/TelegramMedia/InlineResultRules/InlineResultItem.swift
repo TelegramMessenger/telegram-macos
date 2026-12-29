@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 public enum InlineResultItem {

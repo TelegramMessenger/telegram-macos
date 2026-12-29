@@ -2,7 +2,6 @@ import FoundationUtils
 import HTMLBubbles
 import InputDataUI
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import InAppSettings
 import TelegramContext
@@ -36,7 +35,7 @@ struct ChatListFeed {
         let appConfiguration: AppConfiguration
         let hasAuctionBids: Bool
         let simLimited: Bool
-        let pendingRemovals: Set<PeerId>
+        let pendingRemovals: Set<EnginePeer.Id>
     }
 
     init(context: any AccountContextProtocol, mode: PeerListMode, state: Signal<PeerListState, NoError>,

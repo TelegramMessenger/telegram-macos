@@ -501,7 +501,7 @@ on primary() {
                         await gifts.send(hideName(), includeUpgrade, count, messageText, messageEntities)
                         ui.confetti(true)
                         canClose = true
-                        ui.closeModals()
+                        ui.closeModals(true)
                     } catch err {
                         sending = false
                         canClose = true
@@ -569,7 +569,7 @@ on confirmPremStars() {
 
 on premStarsBought(code, message) {
     if code == "done" {
-        ui.closeModals()
+        ui.closeModals(true)
     } else if code == "invoiceNotExists" {
         ui.toast(l10n("Payments.Invoice.NotExists"))
     } else if code == "alreadyPaid" {

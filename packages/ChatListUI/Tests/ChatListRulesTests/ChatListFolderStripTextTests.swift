@@ -1,5 +1,4 @@
 import PlatformServices
-import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatListRules

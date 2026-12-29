@@ -852,16 +852,89 @@ class PublicSourcesTests(unittest.TestCase):
 
 
 class GeneratedTests(FolderTests):
+    def prepare_lean(self, ios):
+        self.git("init", "-q")
+        sub = ios / "submodules"
+        package = sub / "TelegramCore/SyncCore"
+        script = self.put("scripts/prepare-lean-sync-core.py", b"prepare")
+        driver = self.put("submodules/telegram-ios/build-system/lean/lean_build.py", b"driver")
+        exports = self.put("submodules/telegram-ios/third-party/lean-runtime/runtime_lean_exports.txt", b"exports")
+        ignored = self.put(package / ".gitignore", b"SwiftPMGenerated/\n.swiftpm-work/\n")
+        source = self.put(package / "Core.lean", b"old")
+        core = self.put(package / "SwiftPMGenerated/src/core.c", b"core")
+        other = self.put(core.parent / "other.c", b"other")
+        swift = self.put(sub / "TelegramCore/Sources/State/Core/SwiftPMGenerated/SyncCoreBindings.swift", b"core swift")
+        index = self.put(sub / "Postbox/Sources/SwiftPMGenerated/SyncIndexBindings.swift", b"index swift")
+
+        def digest(path):
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+
+        inputs = {"lean": f"Lean (version {generated.LEAN}, Release)", "toolchain": "/offline",
+                  "package": {path.name: digest(path) for path in (source, ignored)}, "driver": {driver.name: digest(driver)},
+                  "preparation": digest(script), "runtimeExports": digest(exports)}
+        outputs = {path.relative_to(sub).as_posix(): digest(path) for path in (core, other, swift, index)}
+        stamp = self.put(".build/lean-sync-core-generation/state.json", json.dumps({"inputs": inputs, "outputs": outputs}).encode())
+        return source, core, swift, index, stamp
+
+    def test_prepared_lean_is_reused_only_as_a_complete_matching_set(self):
+        ios = self.root / "submodules/telegram-ios"
+        sub = ios / "submodules"
+        source, core, swift, index, stamp = self.prepare_lean(ios)
+        script = self.root / "scripts/prepare-lean-sync-core.py"
+        base, cache = self.root / "base", self.root / "cache"
+        cache.mkdir()
+
+        def generate(output):
+            for name in ("SyncCore/src/core.c", "TelegramCore/SyncCoreBindings.swift", "Postbox/SyncIndexBindings.swift"):
+                self.put(output / name, source.read_bytes())
+
+        def check(expected):
+            stage.copy_generated(base, cache, jobs=2)
+            staged = ("LeanSyncCoreC/src/core.c", "TelegramCore/State/Core/SwiftPMGenerated/SyncCoreBindings.swift",
+                      "Postbox/SwiftPMGenerated/SyncIndexBindings.swift")
+            self.assertEqual([(base / "Sources" / name).read_bytes() for name in staged], expected)
+
+        with patch.object(stage, "REPO", self.root), patch.object(stage, "IOS", ios), patch.object(stage, "SUB", sub), \
+                patch.object(generated, "flat_serialization"), patch.object(generated, "SyncCore") as lean, patch.object(generated, "tool", side_effect=AssertionError):
+            lean.return_value.generate.side_effect = generate
+            prepared = [path.read_bytes() for path in (core, swift, index)]
+            check(prepared)
+            lean.assert_not_called()
+            for path, change in ((core, None), (swift, b"wrong"), (index, b""), (stamp, None), (stamp, b"{"), (stamp, b"[]"), (script, b"changed")):
+                with self.subTest(path=path, change=change):
+                    original = path.read_bytes()
+                    if change is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(change)
+                    check([b"old"] * 3)
+                    path.write_bytes(original)
+            self.assertEqual(lean.call_count, 1)
+            self.assertEqual(lean.call_args.kwargs, {"jobs": 2})
+            self.put(source.parent / ".swiftpm-work/work", b"new")
+            check(prepared)
+            self.assertEqual(lean.call_count, 1)
+            added = self.put(source.parent / "Added.lean", b"new")
+            check([b"old"] * 3)
+            added.unlink()
+            source.write_bytes(b"new")
+            check([b"new"] * 3)
+            self.assertEqual(lean.call_count, 3)
+
+    def test_lean_tool_finds_the_preparation_cache_without_path(self):
+        with patch.dict(os.environ, {"LEAN_TOOLCHAIN": ""}), patch("shutil.which", return_value=None), patch.object(Path, "home", return_value=self.root), \
+                patch("platform.system", return_value="Darwin"), patch("platform.machine", return_value="arm64"), patch.object(generated, "EXE", ""):
+            lean = self.root / f"Library/Caches/TelegramBuild/Lean/lean-{generated.LEAN}-darwin_aarch64/bin/lean"
+            with patch.object(generated, "version", side_effect=lambda path: generated.LEAN if path == lean else None):
+                self.assertEqual(generated.tool("lean", self.root), lean)
+
     @unittest.skipUnless(platform.system() == "Darwin" and platform.machine() == "arm64", "uses scripts/flatc")
     def test_prepared_flat_sources_match_clean_generation_after_model_changes(self):
         prepare = runpy.run_path(str(stage.REPO / "scripts/prepare-flat-serialization.py"))["prepare"]
-        (self.root / "scripts").mkdir()
-        (self.root / "scripts/flatc").symlink_to(stage.REPO / "scripts/flatc")
         ios = self.root / "submodules/telegram-ios"
         sub = ios / "submodules"
-        for name in ("TelegramCore/SyncCore/SwiftPMGenerated/src/core.c", "TelegramCore/Sources/State/Core/SwiftPMGenerated/SyncCoreBindings.swift",
-                     "Postbox/Sources/SwiftPMGenerated/SyncIndexBindings.swift"):
-            self.put(f"submodules/telegram-ios/submodules/{name}", b"prepared")
+        self.prepare_lean(ios)
+        (self.root / "scripts/flatc").symlink_to(stage.REPO / "scripts/flatc")
         flat = sub / "TelegramCore/FlatSerialization"
         models = flat / "Models"
         models.mkdir(parents=True)
@@ -881,7 +954,8 @@ class GeneratedTests(FolderTests):
         prepare(self.root)
         with patch.object(stage, "REPO", self.root), patch.object(stage, "IOS", ios), patch.object(stage, "SUB", sub), \
                 patch.object(generated, "SyncCore", side_effect=AssertionError), patch("shutil.which", return_value=None):
-            with patch.object(generated, "tool", side_effect=AssertionError), patch.object(subprocess, "run", side_effect=AssertionError):
+            listing = files.git(sub / "TelegramCore/SyncCore", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+            with patch.object(generated, "git", return_value=listing), patch.object(generated, "tool", side_effect=AssertionError), patch.object(subprocess, "run", side_effect=AssertionError):
                 compare()
             (self.root / ".build/flat-serialization.stamp").unlink()
             compare()

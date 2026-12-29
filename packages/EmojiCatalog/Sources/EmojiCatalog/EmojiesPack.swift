@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 
 public struct EmojiesPack: Equatable {
@@ -81,7 +80,7 @@ public extension StickerPackCollectionInfo {
     func thumbnailFile(topItem: StickerPackItem? = nil, preview: Bool = false) -> TelegramMediaFile? {
         guard let thumbnail else { return topItem?.file._parse() }
         return TelegramMediaFile(
-            fileId: MediaId(namespace: 0, id: id.id),
+            fileId: EngineMedia.Id(namespace: 0, id: id.id),
             partialReference: nil,
             resource: thumbnail.resource,
             previewRepresentations: [thumbnail],
