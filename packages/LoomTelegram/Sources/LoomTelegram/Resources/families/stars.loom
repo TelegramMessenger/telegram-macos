@@ -240,7 +240,7 @@ component StarsAmountPlate(width, tail, tint, height) {
     Rect().gradient(colors: tint == nil ? ["#ffac04", "#ffca35"] : [tint, tint], angle: -17)
         .frame(width: width, height: height)
         .mask { Path(outline).contentMode("original").fill("#ffffff").frame(width: width, height: height) }
-        .value(tail).hitThrough().accessibility(role: "none")
+        .flipsForRightToLeft().value(tail).hitThrough().accessibility(role: "none")
 }
 component StarsAmountBubble(width, tail, tint, inset, badgeId) {
     ZStack {
