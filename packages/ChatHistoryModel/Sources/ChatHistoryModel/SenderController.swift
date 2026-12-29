@@ -72,7 +72,7 @@ public enum Sender {
         return input.splitParts(limit: 4096).lazy.filter { !$0.inputText.isEmpty }.count
     }
 
-    public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, mediaPreview: TelegramMediaWebpage? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil, observedResult: ((Int, [MessageId?]) -> Void)? = nil) -> Signal<[MessageId?],NoError> {
+    public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, mediaPreview: TelegramMediaWebpage? = nil, emptyHandler:(()->Void)? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil, observedResult: ((Int, [MessageId?]) -> Void)? = nil) -> Signal<[MessageId?],NoError> {
         let dynamicEmojiOrder = context.stickerSettings.dynamicPackOrder
         let emojiText = input.inputText.fixed
         var input = preparedText(input)
@@ -102,7 +102,10 @@ public enum Sender {
         if let customChatContents {
             return observe(customChatContents.enqueueMessages(messages: mapped))
         }
-        guard !mapped.isEmpty else { return .complete() }
+        guard !mapped.isEmpty else {
+            DispatchQueue.main.async { emptyHandler?() }
+            return .complete()
+        }
 
         let inlineMedia = input.inlineMedia.map { $0.key }
         let allowsEphemeralBot = atDate == nil && suggestPost == nil && replyStoryId == nil
@@ -134,23 +137,23 @@ public enum Sender {
     }
 
     public static func enqueue(messages: [EnqueueMessage], context: any AccountContextProtocol, peerId: PeerId, customChatContents: ChatCustomContentsProtocol? = nil) -> Signal<[MessageId?], NoError> {
-        let removeFilms: ([MessageId?]) -> Void = { ids in
-            for case let (.message(_, _, _, reference, _, _, _, _, _, _), _?) in zip(messages, ids) {
-                ((reference?.media as? TelegramMediaFile)?.resource as? LocalFileVideoMediaResource)?.removeFile { context.account.postbox.mediaBox.completedResourceStoragePath($0) != nil }
+        let takeFiles: ([MessageId?]) -> Void = { ids in
+            for case let (.message(_, _, _, reference?, _, _, _, _, _, _), _?) in zip(messages, ids) {
+                let resource = (reference.media as? TelegramMediaFile)?.resource
+                (resource as? LocalFileVideoMediaResource)?.removeFile { context.account.postbox.mediaBox.completedResourceStoragePath($0) != nil }
+                if let archive = resource as? LocalFileArchiveMediaResource, archive.isStagingDirectory {
+                    _ = context.engine.resources.fetch(reference: reference.resourceReference(archive), userLocation: .peer(peerId), userContentType: .file).start()
+                }
             }
         }
         if let customChatContents {
             let ids = customChatContents.enqueueMessages(messages: messages)
-            return customChatContents.kind.isLocalConversation ? ids : ids |> beforeNext(removeFilms)
+            return customChatContents.kind.isLocalConversation ? ids : ids |> beforeNext(takeFiles)
         }
         return Signal<Void, NoError>.single(()) |> deliverOnMainQueue |> mapToSignal {
-            for case let .message(_, _, _, reference?, _, _, _, _, _, _) in messages {
-                guard let archive = (reference.media as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource, archive.isStagingDirectory else { continue }
-                _ = context.engine.resources.fetch(reference: reference.resourceReference(archive), userLocation: .peer(peerId), userContentType: .file).start()
-            }
             PendingChatRemovals.get(context).clearBeforeSending(to: peerId)
             return context.account.postbox.transaction { ($0.getPeerCachedData(peerId: peerId) as? CachedChannelData)?.sendAsPeerId.map { [SendAsMessageAttribute(peerId: $0)] } ?? [] }
-        } |> mapToSignal { sendAs in enqueueMessages(account: context.account, peerId: peerId, messages: messages.map { $0.withUpdatedAttributes { $0 + sendAs } }) } |> beforeNext(removeFilms)
+        } |> mapToSignal { sendAs in enqueueMessages(account: context.account, peerId: peerId, messages: messages.map { $0.withUpdatedAttributes { $0 + sendAs } }) } |> beforeNext(takeFiles)
     }
     
     public struct PreparedImage {
