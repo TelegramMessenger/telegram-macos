@@ -126,24 +126,26 @@ public enum Sender {
     }
 
     public static func enqueue(messages: [EnqueueMessage], context: any AccountContextProtocol, peerId: EnginePeer.Id, customChatContents: ChatCustomContentsProtocol? = nil) -> Signal<[EngineMessage.Id?], NoError> {
-        let takeFiles: ([EngineMessage.Id?]) -> Void = { ids in
+        let removeFilms: ([EngineMessage.Id?]) -> Void = { ids in
+            for case let (.message(_, _, _, reference, _, _, _, _, _, _), _?) in zip(messages, ids) {
+                ((reference?.media as? TelegramMediaFile)?.resource as? LocalFileVideoMediaResource)?.removeFile { context.account.postbox.mediaBox.completedResourceStoragePath($0) != nil }
+            }
+        }
+        let storeArchives: ([EngineMessage.Id?]) -> Void = { ids in
             for case let (.message(_, _, _, reference?, _, _, _, _, _, _), id?) in zip(messages, ids) {
-                let resource = (reference.media as? TelegramMediaFile)?.resource
-                (resource as? LocalFileVideoMediaResource)?.removeFile { context.account.postbox.mediaBox.completedResourceStoragePath($0) != nil }
-                if let archive = resource as? LocalFileArchiveMediaResource, archive.isStagingDirectory {
-                    let isPacked: Signal<Void, NoError> = context.engine.resources.fetch(reference: reference.resourceReference(archive), userLocation: .peer(peerId), userContentType: .file, reportResultStatus: true) |> map { _ in () } |> `catch` { _ in .single(()) }
-                    _ = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { $0 != nil } |> distinctUntilChanged |> mapToSignal { $0 ? isPacked : .single(()) } |> take(1)).start()
-                }
+                guard let archive = (reference.media as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource, archive.isStagingDirectory else { continue }
+                let isPacked: Signal<Void, NoError> = context.engine.resources.fetch(reference: reference.resourceReference(archive), userLocation: .peer(peerId), userContentType: .file, reportResultStatus: true) |> map { _ in () } |> `catch` { _ in .single(()) }
+                _ = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { $0 != nil } |> distinctUntilChanged |> mapToSignal { $0 ? isPacked : .single(()) } |> take(1)).start()
             }
         }
         if let customChatContents {
             let ids = customChatContents.enqueueMessages(messages: messages)
-            return customChatContents.kind.isLocalConversation ? ids : ids |> beforeNext(takeFiles)
+            return customChatContents.kind.isLocalConversation ? ids : ids |> beforeNext(removeFilms) |> beforeNext(storeArchives)
         }
         return Signal<Void, NoError>.single(()) |> deliverOnMainQueue |> mapToSignal {
             PendingChatRemovals.get(context).clearBeforeSending(to: peerId)
             return context.account.postbox.transaction { ($0.getPeerCachedData(peerId: peerId) as? CachedChannelData)?.sendAsPeerId.map { [SendAsMessageAttribute(peerId: $0)] } ?? [] }
-        } |> mapToSignal { sendAs in enqueueMessages(account: context.account, peerId: peerId, messages: messages.map { $0.withUpdatedAttributes { $0 + sendAs } }) } |> beforeNext(takeFiles)
+        } |> mapToSignal { sendAs in enqueueMessages(account: context.account, peerId: peerId, messages: messages.map { $0.withUpdatedAttributes { $0 + sendAs } }) } |> beforeNext(removeFilms) |> beforeNext(storeArchives)
     }
     
     public struct PreparedImage {
@@ -370,27 +372,56 @@ public enum Sender {
     }
 
     public static func enqueue(media:[EngineRawMedia], caption: ChatTextInputState, context: any AccountContextProtocol, peerId:EnginePeer.Id, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: EngineStoryId? = nil, isCollage: Bool = false, additionText: ChatTextInputState? = nil, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, query: String? = nil, collectionId: EngineItemCollectionId? = nil, isSpoiler: Bool = false, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, leadingText: Bool = false, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, spoilerIndices: Set<Int> = [], observedResult: ((Int, [EngineMessage.Id?]) -> Void)? = nil) ->Signal<[EngineMessage.Id?],NoError> {
-        let dynamicEmojiOrder = context.stickerSettings.dynamicPackOrder
+        
+        let dynamicEmojiOrder: Bool = context.stickerSettings.dynamicPackOrder
+        
+        
         var attributes: [EngineMessage.Attribute] = [textEntities(for: caption, peerId: peerId)] + deliveryAttributes(peerId, account: context.peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, effect: messageEffect, suggestPost: suggestPost, paidStars: sendPaidMessageStars)
-        if leadingText { attributes.append(InvertMediaMessageAttribute()) }
+        let caption = Atomic(value: caption)
+        if isSpoiler {
+            attributes.append(MediaSpoilerMessageAttribute())
+        }
+        if leadingText {
+            attributes.append(InvertMediaMessageAttribute())
+        }
+                
         let groupingKeys = isCollage ? media.albums.flatMap { [Int64?](repeating: arc4random64(), count: $0.count) } : media.map { _ in nil }
-        let upCollections = dynamicEmojiOrder ? collectionId.map { [$0] } ?? [] : []
-        let captionIndex = media.firstIndex(where: \.isInteractiveMedia) ?? media.count - 1
+        
+        var upCollections:[EngineItemCollectionId] = []
+        if let collectionId = collectionId, dynamicEmojiOrder {
+            upCollections.append(collectionId)
+        }
+        
         var messages: [EnqueueMessage] = []
+        let pictures = media.map(\.isInteractiveMedia)
+        let inlineMdeia = caption.with { $0.inlineMedia }
         for (i, media) in media.enumerated() {
+            let text = pictures[i] || i == pictures.count - 1 ? caption.swap(.init()).inputText : ""
             var messageAttributes = attributes
-            if isSpoiler || spoilerIndices.contains(i) && canHaveSpoiler(media) { messageAttributes.append(MediaSpoilerMessageAttribute()) }
-            messages.append(EnqueueMessage.message(text: i == captionIndex ? caption.inputText : "", attributes: messageAttributes, inlineStickers: caption.inlineMedia, mediaReference: AnyMediaReference.standalone(media: media), threadId: threadId, replyToMessageId: replyId, replyToStoryId: replyStoryId, localGroupingKey: groupingKeys[i], correlationId: nil, bubbleUpEmojiOrStickersets: upCollections))
-        }
-        if let additionText {
-            let input = additionText.attributes.isEmpty ? ChatTextInputState(inputText: additionText.inputText.trimmed) : additionText
-            let texts = input.splitParts(limit: 4096).map { part -> EnqueueMessage in
-                let attributes = [textEntities(for: part, peerId: peerId)] + deliveryAttributes(peerId, account: context.peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, paidStars: sendPaidMessageStars)
-                return .message(text: part.inputText, attributes: attributes, inlineStickers: part.inlineMedia, mediaReference: nil, threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: dynamicEmojiOrder ? part.upstairCollections : [])
+            if !isSpoiler, spoilerIndices.contains(i), canHaveSpoiler(media) {
+                messageAttributes.append(MediaSpoilerMessageAttribute())
             }
-            messages.insert(contentsOf: texts, at: 0)
+            messages.append(EnqueueMessage.message(text: text, attributes: messageAttributes, inlineStickers: inlineMdeia, mediaReference: AnyMediaReference.standalone(media: media), threadId: threadId, replyToMessageId: replyId, replyToStoryId: replyStoryId, localGroupingKey: groupingKeys[i], correlationId: nil, bubbleUpEmojiOrStickersets: dynamicEmojiOrder ? upCollections : []))
         }
-        return enqueue(messages: messages, context: context, peerId: peerId, customChatContents: customChatContents) |> deliverOnMainQueue |> take(1) |> beforeNext { [count = messages.count] in observedResult?(count, $0) }
+        
+        if let input = additionText {
+            var input:ChatTextInputState = input
+            
+            if input.attributes.isEmpty {
+                input = ChatTextInputState(inputText: input.inputText.trimmed)
+            }
+            let mapped = input.splitParts(limit: 4096).map { subState -> EnqueueMessage in
+
+                let attributes: [EngineMessage.Attribute] = [textEntities(for: subState, peerId: peerId)] + deliveryAttributes(peerId, account: context.peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, paidStars: sendPaidMessageStars)
+                return EnqueueMessage.message(text: subState.inputText, attributes: attributes, inlineStickers: subState.inlineMedia, mediaReference: nil, threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: dynamicEmojiOrder ? subState.upstairCollections : [])
+            }
+            messages.insert(contentsOf: mapped, at: 0)
+        }
+        let expectedCount = messages.count
+        return enqueue(messages: messages, context: context, peerId: peerId, customChatContents: customChatContents) |> deliverOnMainQueue |> take(1) |> map { ids in
+            observedResult?(expectedCount, ids)
+            return ids
+        }
     }
 
     private static func textEntities(for state: ChatTextInputState, peerId: EnginePeer.Id) -> TextEntitiesMessageAttribute {
