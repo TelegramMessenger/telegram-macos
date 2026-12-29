@@ -174,7 +174,7 @@ final class DesktopSessionEventStreamTests: XCTestCase {
     }
 }
 
-private final class FakeChangeBus {
+final class FakeChangeBus {
     private let listeners = Listeners<(DesktopSessionChange, @escaping () -> Void) -> Void>()
     var handlerCount: Int { listeners.count }
     func observe(_ handler: @escaping (DesktopSessionChange, @escaping () -> Void) -> Void) -> PlatformObservation { listeners.add(handler) }

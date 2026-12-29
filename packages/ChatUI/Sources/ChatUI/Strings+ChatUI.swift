@@ -228,10 +228,6 @@ enum L {
         static var savedMessages: String { Localization.translate(key: "Peer.SavedMessages", hash: 0xeb9eb149f3bc1707) }
     }
 
-    enum peerInfo {
-        static var channelReported: String { Localization.translate(key: "PeerInfo.ChannelReported", hash: 0xc20cb85143e7eed1) }
-    }
-
     enum plugins {
         static var pressEscToExit: String { Localization.translate(key: "Plugins.PressEscToExit", hash: 0xd6f643527424ddf5) }
     }

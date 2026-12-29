@@ -1,0 +1,28 @@
+title "Haptics: trackpad feedback"
+import haptic
+
+state level = 1
+state coins = 0
+state snapped = 0
+state last = "–"
+
+VStack(spacing: 12, alignment: .leading) {
+    VStack(spacing: 2, alignment: .leading) {
+        Text("Haptic feedback").font(.title)
+        Text("Taps play on a Force Touch trackpad while a finger rests on it, and only when this window is in front. Add-ons feel them within 2 s of a click, key or command, at most 8 a second").font(.caption).color(.secondary)
+    }
+    Wrap(8) {
+        Button("Harvest") { coins += 3; last = "generic"; haptic.tap("generic") }.id("haptic.generic")
+        Button("Snap") { snapped += 1; last = "alignment"; haptic.tap("alignment", "drawCompleted") }.id("haptic.alignment")
+        Button("Level up") {
+            level += 1
+            last = "levelChange pattern"
+            haptic.pattern(["levelChange", 90, "generic", 90, "levelChange"])
+        }.id("haptic.level")
+        Button("Drumroll") {
+            last = "pattern ×8"
+            haptic.pattern(["generic", 40, "generic", 40, "generic", 40, "generic", 80, "alignment", 80, "alignment", 120, "levelChange", 160, "levelChange"])
+        }.id("haptic.drumroll")
+    }
+    Text("Level \(level) · \(coins) coins · \(snapped) snaps · last: \(last)").monospaced("digits").id("haptic.status")
+}.padding(20)

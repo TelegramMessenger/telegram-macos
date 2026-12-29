@@ -104,4 +104,11 @@ final class OpenTypeOutlinesTests: XCTestCase {
         XCTAssertEqual(FontBytes([2, 0, 10, 0, 2]).cffCharset(at: 0, glyphs: 5), [0, 10, 11, 12])
         XCTAssertEqual(FontBytes([0, 0, 10, 0, 11]).cffCharset(at: 0, glyphs: 3), [0, 10, 11])
     }
+
+    func testColorDodgeClampsNegativeBaseRegardlessOfOrder() {
+        for bgr in [false, true] {
+            XCTAssertEqual(PathBlend.dodge.mix(SIMD4(-0.5, 0, 0.25, 1), SIMD4(1, 0.5, 0.5, 1), bgr: bgr), SIMD4(0, 0, 0.5, 1))
+            XCTAssertEqual(PathBlend.dodge.mix(SIMD4(-0.5, 0, 0.25, 1), SIMD4(0.5, 1, 0.5, 1), bgr: bgr), SIMD4(0, 0, 0.5, 1))
+        }
+    }
 }

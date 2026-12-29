@@ -213,4 +213,4 @@ component PickerBody() {
 
 ScrollPage {
     PickerBody()
-}
+}.onChange(of: query) { mark = nil }

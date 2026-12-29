@@ -35,9 +35,8 @@ func headerMenu(f) = f.preview == nil ? f.menu : !f.preview && (f.done || !f.bot
 func headerCompanions(ids) = count(ids) > 4 ? slice(ids, 0, 3) + [last(ids)] : ids
 
 func headerPeer(f) {
-    let history = f.history && !f.report
     let call = f.group ? f.participants == 0 && !f.scheduled : f.canCall && !f.deleted && !f.own && !f.monoforum
-    return ["call": f.custom || (history && f.peer && call), "status": f.peer && !f.report && (f.saved || (f.history && !f.own))]
+    return ["call": f.custom || (f.history && f.peer && call), "status": f.peer && (f.saved || (f.history && !f.own))]
 }
 
 

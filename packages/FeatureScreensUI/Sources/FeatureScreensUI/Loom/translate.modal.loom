@@ -331,8 +331,10 @@ on translationFailed(id, limited) {
 }
 
 func changeMode(mode) {
-    data["mode"] = mode
-    request()
+    if mode != data.mode || !data.isTranslating {
+        data["mode"] = mode
+        request()
+    }
 }
 
 func chooseStyle(id) {
@@ -612,7 +614,7 @@ Screen {
         let isStyleMode = data.isInputMode && data.mode == "style"
         let isLoading = awaitingResult()
         let showEmojify = data.isInputMode && data.mode != "fix" && !data.limitExceeded
-        let showCopy = hasTranslated() && !isLoading && data.canCopy
+        let showCopy = hasTranslated() && !isLoading && !promptWaiting() && data.canCopy
         let toLangLabel = toLanguageLabel()
 
         Spacer().frame(height: 10)

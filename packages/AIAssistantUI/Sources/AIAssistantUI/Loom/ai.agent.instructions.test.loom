@@ -7,6 +7,18 @@ test "save shakes empty instructions, even while saving" {
     expectCall("ui.shake", args: ["instructions"], count: 2)
 }
 
+test "saving the first instructions keeps the correction open" {
+    handle("appear")
+    set(instructions: "Be brief")
+    tap("save")
+    set(instructions: "Be brief and cite sources")
+    handle("saved", args: ["", ["id": 7, "instructions": "Be brief"]])
+    expectCall("ui.done", count: 0)
+    expect(!saving && hasDraft())
+    set(instructions: "Be brief")
+    expect(!hasDraft())
+}
+
 test "save sends the trimmed instructions once" {
     set(instructions: " Be brief. ")
     tap("save")

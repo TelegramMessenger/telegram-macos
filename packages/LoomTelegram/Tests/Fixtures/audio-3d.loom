@@ -1,0 +1,39 @@
+title "Audio: positional sound in 3D"
+import audio
+
+state yaw = 0.0
+state hrtf = false
+state reach = 30.0
+state beeps = 0
+state orbiting = true
+
+on key(code) {
+    if code == "left" { yaw -= 15 }
+    if code == "right" { yaw += 15 }
+    if code == "space" { audio.playAt("builtin:explosion", [0, 0.5, 0], 0.9) }
+}
+
+on start { every(0.8) { beeps += 1 } }
+
+VStack(spacing: 10, alignment: .leading) {
+    VStack(spacing: 2, alignment: .leading) {
+        Text("Positional sound in 3D").font(.title)
+        Text("Click the scene first · ← → move the camera around (the listener) · Space explodes at the centre. The red engine orbits; the blue beacon ticks from its corner").font(.caption).color(.secondary)
+    }
+    Wrap(8) {
+        Segments(titles: ["Panning", "HRTF"], selected: hrtf ? 1 : 0, compact: true).frame(width: 180, height: 28).onChange { hrtf = newValue == 1 }.id("pos3d.mode")
+        Button(orbiting ? "Stop orbit" : "Orbit") { orbiting = !orbiting }.id("pos3d.orbit")
+        Text("Range \(round(reach))").frame(width: 80)
+        Slider(value: $reach, min: 5, max: 60).frame(width: 160).id("pos3d.range")
+    }
+    Scene3D(camera: .perspective(fov: 50, position: [sin(yaw * 0.01745) * 12, 6, cos(yaw * 0.01745) * 12], target: [0, 0, 0]), background: "#10141c") {
+        Light(.ambient, intensity: 0.45)
+        Light(.directional, intensity: 0.9, direction: [-0.4, -1, -0.5])
+        Mesh(.plane).size([24, 1, 24]).color("#2a3142")
+        Mesh(.cylinder).size([0.6, 1, 0.6]).position([0, 0.5, 0]).color("#9aa3b5")
+        Group {
+            Mesh(.box).size([1.2, 0.6, 0.8]).position([5, 0.4, 0]).color("#e5484d").sound("builtin:engine", loop: true, volume: 0.8, pitch: 1.1).id("engine")
+        }.spin(orbiting ? [0, 40, 0] : [0, 0, 0])
+        Mesh(.sphere).size([0.7, 0.7, 0.7]).position([-6, 0.35, -6]).color("#4c8bf5").sound("builtin:blip", trigger: beeps, volume: 0.9).id("beacon")
+    }.frame(width: 600, height: 380).cornerRadius(14).audio(range: reach, spatial: hrtf ? "hrtf" : "panning").id("pos3d.scene")
+}.padding(20)

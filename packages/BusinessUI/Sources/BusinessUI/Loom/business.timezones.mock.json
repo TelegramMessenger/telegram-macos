@@ -1,0 +1,18 @@
+{
+  "width": 370,
+  "height": 450,
+  "scenarios": {
+    "keyboardSearch": {
+      "state": {
+        "data": {
+          "ready": true,
+          "timezones": [
+            {"id": "Africa/Algiers", "title": "Algiers", "utcOffset": 3600},
+            {"id": "Asia/Almaty", "title": "Almaty", "utcOffset": 18000}
+          ],
+          "selected": {"id": "Europe/London", "title": "London", "utcOffset": 0}
+        }
+      }
+    }
+  }
+}

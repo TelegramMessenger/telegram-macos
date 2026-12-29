@@ -72,7 +72,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public func toggleSelection() {
         chatInteraction.update { state in
-            state.isSelecting ? state.withoutSelectionState().withUpdatedRepotMode(nil) : state.withSelectionState()
+            state.isSelecting ? state.withoutSelectionState() : state.withSelectionState()
         }
         context.window.refocus()
     }
