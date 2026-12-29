@@ -102,6 +102,28 @@ class RenderCompareTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "another.*45"):
             measure(listing + f"  45 {binary}\n")
 
+    def test_process_identity_is_preserved_across_the_interval(self):
+        interval = Interval.__new__(Interval)
+        interval.gpu = {}
+        main_before = sample(started=10, instructions=900_000_000)
+        main_after = sample(started=10, instructions=1_000_000_000)
+        helper_before = sample(started=20, instructions=500_000_000)
+        helper_after = sample(started=20, instructions=520_000_000)
+        interval.before = {"ca": {42: main_before, 99: helper_before}}
+        for name, after_map, pid in (
+            ("helper disappeared", {42: main_after}, 99),
+            ("helper PID reused", {42: main_after, 99: sample(started=30, instructions=10_000_000)}, 99),
+            ("main PID reused", {42: sample(started=30, instructions=10_000_000), 99: helper_after}, 42),
+        ):
+            with self.subTest(case=name):
+                app = types.SimpleNamespace(side="ca", pid=42, measure=lambda m=after_map: m)
+                with self.assertRaisesRegex(SystemExit, f"process {pid}"):
+                    interval.of(app, {})
+        app = types.SimpleNamespace(side="ca", pid=42, measure=lambda: {42: main_after, 99: helper_after})
+        self.assertEqual(interval.of(app, {})["app_instructions"], 120.0)
+        app.measure = lambda: {42: main_after, 99: helper_after, 100: sample(started=40, instructions=50_000_000)}
+        self.assertEqual(interval.of(app, {})["app_instructions"], 170.0)
+
     def test_incomplete_process_samples_are_rejected(self):
         interval = Interval.__new__(Interval)
         interval.gpu = {}
