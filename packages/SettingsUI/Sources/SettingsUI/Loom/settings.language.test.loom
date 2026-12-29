@@ -142,6 +142,31 @@ test "Do Not Translate lists the translated names in the order of these names" {
     expect(ignoredLanguages()[0].codes == ["de"] && ignoredLanguages()[1].codes == ["es"])
 }
 
+test "an unavailable language list times out and a late catalog replaces the error" {
+    set(data: [...data, "official": [], "saved": []])
+    expect(!element("language-list-error").exists && !element("search").exists)
+    set(listTimedOut: true)
+    expect(element("language-list-error").exists && !element("search").exists)
+    expect(element("doNotTranslate").exists)
+    set(data: [...data, "official": [["code": "de", "title": "German", "localized": "Deutsch"]]])
+    handle("change", args: ["data"])
+    expect(!element("language-list-error").exists && element("pack.de").exists)
+}
+
+test "the language list waits only while both catalogs are empty" {
+    set(data: [...data, "official": [], "saved": []])
+    expect(listLoadDelay() == 20)
+    set(data: [...data, "translateChats": !data.translateChats])
+    expect(listLoadDelay() == 20)
+    set(data: [...data, "saved": [["code": "custom", "title": "My Pack", "localized": "My Pack"]]])
+    handle("change", args: ["data"])
+    expect(listLoadDelay() == 0)
+    set(listTimedOut: true)
+    expect(!element("language-list-error").exists && element("pack.custom").exists)
+    set(data: [...data, "saved": []])
+    expect(listLoadDelay() == 20)
+}
+
 test "editing a language search clears its keyboard choice" {
     set(packs: ["saved": [], "official": [
         ["code": "de", "title": "German", "localized": "Deutsch"],
