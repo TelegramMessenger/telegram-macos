@@ -35,7 +35,7 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
         markup.map { $0.source.height + (isBubbled ? ChatCompactChrome.markupInset : ChatHistoryMetrics.defaultContentInnerInset) } ?? 0
     }
     private var fullDateFacts: ChatMessageFullDate {
-        ChatMessageFullDate(parent, timeDifference: context.timeDifference,
+        ChatMessageFullDate(EngineMessage(parent), timeDifference: context.timeDifference,
                             signature: (listChrome?.channel ?? mediaChrome?.channel)?.signatureName,
                             editDate: (listChrome?.marks ?? mediaChrome?.marks)?.edit?.date, includesForward: false)
     }
@@ -112,8 +112,9 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
 
         let parameters = Self.audioParameters(file, message: message, entry: entry, interaction: interaction, presentation: presentation,
                                               incoming: incoming, secret: message.containsSecretMedia)
+        lazy var engineMessage = EngineMessage(message)
         let transcribesLocally = entry.additionalData.usesLocalVoiceTranscription
-        if let round = parameters as? ChatMediaVideoMessageLayoutParameters, transcribesLocally || canTranscribeMessage(message, context: context) {
+        if let round = parameters as? ChatMediaVideoMessageLayoutParameters, transcribesLocally || canTranscribeMessage(engineMessage, context: context) {
             round.transcribe = { [weak interaction] in interaction?.transcribeAudio(message, .button) }
             let state: ChatMediaVoiceLayoutParameters.TranscribeState
             let pending: Bool
@@ -135,7 +136,7 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
             round.transcribeData = .init(state: state, transcript: nil, isPending: pending, fontColor: bubbled ? presentation.chatServiceItemTextColor : round.presentation.activityBackground,
                                           backgroundColor: bubbled ? presentation.chatServiceItemColor : presentation.colors.accent.withAlphaComponent(0.1))
         }
-        let reply = !bubbled ? list?.reply : ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
+        let reply = !bubbled ? list?.reply : ChatCompactReply(engineMessage, entry: entry, interaction: interaction, presentation: presentation,
                                      incoming: incoming, bubbled: true, hasBubble: kind == .music)
         self.file = file
         self.kind = kind

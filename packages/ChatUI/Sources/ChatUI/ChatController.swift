@@ -844,7 +844,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         self.run(.failures, (context.account.pendingMessageManager.failedMessageErrorEvents(peerId: chatInteraction.peerId, isScheduled: self.mode == .scheduled)
         |> deliverOnMainQueue).start(next: { [weak self] code in
             guard let self else { return }
-            let failure = ChatSendFailure.spec(code: code, peer: self.chatInteraction.presentation.mainPeer)
+            let failure = ChatSendFailure.spec(code: code, peer: self.chatInteraction.presentation.mainPeer.map { ($0.isChannel, $0.compactDisplayTitle) })
             let text = failure?["text"]?.asString ?? code
             let title = failure?["title"]?.asString ?? ""
             if let moreInfo = failure?["more"]?.asString {

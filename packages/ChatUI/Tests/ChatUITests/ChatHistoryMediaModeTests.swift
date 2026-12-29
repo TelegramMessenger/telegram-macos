@@ -36,7 +36,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(123))
         let channel = makeChatTestChannel(id: peerId, title: "News", info: .broadcast(.init(flags: [])))
         let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 42), timestamp: 0, author: channel, text: "intro 1:30")
-        let spans = try XCTUnwrap(ChatMessageEntities.bodySpans(message.text, entities: [.init(range: 0 ..< 5, type: .Spoiler)], message: message, context: context, fontSize: 13,
+        let spans = try XCTUnwrap(ChatMessageEntities.bodySpans(message.text, entities: [.init(range: 0 ..< 5, type: .Spoiler)], message: EngineMessage(message), context: context, fontSize: 13,
             openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in }, applyProxy: { _ in }, textColor: .black, linkColor: .black, monospacedCode: .black,
             openPhoneNumber: nil, openTonAddress: nil, ignoreLinks: false, spoilers: true, mediaDuration: 120))
         XCTAssertEqual(spans.spoilerRanges, [NSRange(location: 0, length: 5)])

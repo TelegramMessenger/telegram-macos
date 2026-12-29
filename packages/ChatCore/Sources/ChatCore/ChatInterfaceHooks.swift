@@ -1,7 +1,6 @@
 import AppAnalytics
 import Foundation
 import LoomUI
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -16,6 +15,6 @@ public protocol ChatInterfaceController: AnyObject {
 }
 
 public extension AppAction {
-    static var chatInterfaceMakeGroupCallPanelData: AppAction<(PeerId, Bool, GroupCallSummary), Signal<GroupCallPanelData?, GetCurrentGroupCallError>> { .init("chatInterface.makeGroupCallPanelData") }
+    static var chatInterfaceMakeGroupCallPanelData: AppAction<(EnginePeer.Id, Bool, GroupCallSummary), Signal<GroupCallPanelData?, GetCurrentGroupCallError>> { .init("chatInterface.makeGroupCallPanelData") }
     static var chatInterfaceNewsFeedEnabled: AppAction<Void, Signal<Bool, NoError>> { .init("chatInterface.newsFeedEnabled") }
 }

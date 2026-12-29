@@ -1,23 +1,19 @@
-import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramUtils
 import AppAnalytics
 
-public func chatAnalyticsEnqueueResult(_ ids: [MessageId?]) -> AnalyticsFlows.ChatMediaCompose.SubmissionResult? {
+public func chatAnalyticsEnqueueResult(_ ids: [EngineMessage.Id?]) -> AnalyticsFlows.ChatMediaCompose.SubmissionResult? {
     guard !ids.isEmpty else { return nil }
     if ids.allSatisfy({ $0 != nil }) { return .accepted }
     return ids.contains(where: { $0 != nil }) ? .partiallyAccepted : .rejected
 }
 
-public func chatAnalyticsMessageKind(_ media: Media?) -> AnalyticsValues.MessageKind {
-    guard let media else {
-        return .text
-    }
-    if media is TelegramMediaImage {
+public func chatAnalyticsMessageKind(_ media: EngineMedia?) -> AnalyticsValues.MessageKind {
+    switch media {
+    case .image?:
         return .photo
-    }
-    if let file = media as? TelegramMediaFile {
+    case let .file(file)?:
         if file.isInstantVideo {
             return .videoMessage
         }
@@ -37,30 +33,26 @@ public func chatAnalyticsMessageKind(_ media: Media?) -> AnalyticsValues.Message
             return .music
         }
         return .file
-    }
-    if let map = media as? TelegramMediaMap {
+    case let .geo(map)?:
         return map.liveBroadcastingTimeout != nil ? .liveLocation : .location
-    }
-    if media is TelegramMediaPoll {
+    case .poll?:
         return .poll
-    }
-    if media is TelegramMediaTodo {
+    case .todo?:
         return .checklist
-    }
-    if media is TelegramMediaContact {
+    case .contact?:
         return .contact
-    }
-    if media is TelegramMediaDice {
+    case .dice?:
         return .dice
+    default:
+        return .text
     }
-    return .text
 }
 
 public func chatAnalyticsMessageKind(_ result: ChatContextResult) -> AnalyticsValues.MessageKind {
     switch result {
     case let .internalReference(reference):
         if let file = reference.file {
-            return chatAnalyticsMessageKind(file)
+            return chatAnalyticsMessageKind(.file(file))
         }
         if reference.image != nil {
             return .photo
@@ -70,9 +62,9 @@ public func chatAnalyticsMessageKind(_ result: ChatContextResult) -> AnalyticsVa
     }
     switch result.message {
     case let .mapLocation(media, _):
-        return chatAnalyticsMessageKind(media)
+        return chatAnalyticsMessageKind(.geo(media))
     case let .contact(media, _):
-        return chatAnalyticsMessageKind(media)
+        return chatAnalyticsMessageKind(.contact(media))
     default:
         break
     }
@@ -96,7 +88,7 @@ public func chatAnalyticsMessageKind(_ result: ChatContextResult) -> AnalyticsVa
     }
 }
 
-public func chatAnalyticsReact(_ value: MessageReaction.Reaction, message: Message, isTags: Bool, via: AnalyticsValues.Via) {
+public func chatAnalyticsReact(_ value: MessageReaction.Reaction, message: EngineMessage, isTags: Bool, via: AnalyticsValues.Via) {
     if isTags {
         return
     }

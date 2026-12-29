@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 
 public enum ChatWalletSendRecipient {
@@ -6,14 +5,13 @@ public enum ChatWalletSendRecipient {
     case address(String)
 }
 
-public func chatWalletTransferRecipient(chatPeer: Peer?, accountPeerId: PeerId, peerAddress: String, normalizeAddress: (String) -> String?) -> ChatWalletSendRecipient? {
-    guard let user = chatPeer as? TelegramUser, user.id.namespace == Namespaces.Peer.CloudUser else {
+public func chatWalletTransferRecipient(chatPeer: EnginePeer?, accountPeerId: EnginePeer.Id, peerAddress: String, normalizeAddress: (String) -> String?) -> ChatWalletSendRecipient? {
+    guard let peer = chatPeer, case let .user(user) = peer, user.id.namespace == Namespaces.Peer.CloudUser else {
         return nil
     }
     if user.id.isTelegramNotifications {
         return normalizeAddress(peerAddress).map(ChatWalletSendRecipient.address)
     }
-    let peer = EnginePeer(user)
     guard user.id != accountPeerId, !peer.isService, !peer.isDeleted, user.botInfo == nil, !user.flags.contains(.isSupport) else {
         return nil
     }

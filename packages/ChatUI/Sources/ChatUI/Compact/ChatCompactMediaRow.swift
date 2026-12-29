@@ -294,7 +294,7 @@ extension ChatDrawnMediaGroup where Self: ChatCompactBubbleItem {
 
 extension ChatCompactMediaChromeRow {
     var fullDate: String {
-        ChatMessageFullDate(parent, timeDifference: context.timeDifference, untilOnline: .replacesText,
+        ChatMessageFullDate(EngineMessage(parent), timeDifference: context.timeDifference, untilOnline: .replacesText,
                             signature: (listChrome?.channel ?? mediaChrome?.channel)?.signatureName,
                             editDate: (listChrome?.marks ?? mediaChrome?.marks)?.edit?.date).text
     }

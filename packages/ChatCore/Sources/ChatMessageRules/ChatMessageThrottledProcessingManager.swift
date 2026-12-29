@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 
 public let messagesViewQueue = Queue(name: "messagesViewQueue", qos: .utility)
@@ -14,15 +14,15 @@ public final class ChatMessageThrottledProcessingManager {
     private let delay: Double
     private let submitInterval: Double?
     
-    public var process: ((Set<MessageId>) -> Void)?
+    public var process: ((Set<EngineMessage.Id>) -> Void)?
     
     private let timerDisposable = MetaDisposable()
     private var timerActive = false
     private var timerToken: UInt64 = 0
-    private var processedList: [MessageId] = []
-    private var processed: [MessageId: Double] = [:]
-    private var buffer = Set<MessageId>()
-    private var latest: [MessageId] = []
+    private var processedList: [EngineMessage.Id] = []
+    private var processed: [EngineMessage.Id: Double] = [:]
+    private var buffer = Set<EngineMessage.Id>()
+    private var latest: [EngineMessage.Id] = []
     private var isActive: Bool = true
     private struct ActivityState {
         var isActive = true
@@ -92,7 +92,7 @@ public final class ChatMessageThrottledProcessingManager {
         }
     }
     
-    public func add(_ messageIds: [MessageId]) {
+    public func add(_ messageIds: [EngineMessage.Id]) {
         self.queue.async { [weak self] in
             guard let self else { return }
             self.latest = messageIds
@@ -100,7 +100,7 @@ public final class ChatMessageThrottledProcessingManager {
         }
     }
     
-    private func enqueue(_ messageIds: [MessageId]) {
+    private func enqueue(_ messageIds: [EngineMessage.Id]) {
         guard self.isActive, !messageIds.isEmpty else { return }
         let timestamp = self.now()
         

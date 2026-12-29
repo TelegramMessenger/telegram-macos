@@ -2,7 +2,6 @@ import TelegramCore
 import InAppSettings
 import InlineStickerLayer
 import Foundation; import InputTextView
-import Postbox
 import TelegramTheme
 import TelegramUtils
 import TelegramMedia
@@ -20,15 +19,11 @@ public class ChatFileLayoutParameters : ChatMediaGalleryParameters {
     public let isCopyProtected: Bool
     public static let modelPreviewSpacing: CGFloat = 8, modelPreviewWidth: CGFloat = 320
     public static func modelPreviewHeight(_ width: CGFloat) -> CGFloat { floor(min(240, width * 0.75)) }
-    public init(fileName:String, hasThumb: Bool, presentation: ChatMediaPresentation, media: Media, automaticDownload: Bool, isIncoming: Bool, autoplayMedia: AutoplayMediaPreferences, isChatRelated: Bool = false, isCopyProtected: Bool, isRevealed: Bool? = nil) {
+    public init(fileName:String, hasThumb: Bool, presentation: ChatMediaPresentation, media: TelegramMediaFile, automaticDownload: Bool, isIncoming: Bool, autoplayMedia: AutoplayMediaPreferences, isChatRelated: Bool = false, isCopyProtected: Bool, isRevealed: Bool? = nil) {
         self.fileName = fileName
         self.hasThumb = hasThumb
         self.isCopyProtected = isCopyProtected
-        
-        let file = media as! TelegramMediaFile
-        
-        
-        labels = Self.labels(file: file, presentation: presentation, isIncoming: isIncoming, isChatRelated: isChatRelated, isCopyProtected: isCopyProtected)
+        labels = Self.labels(file: media, presentation: presentation, isIncoming: isIncoming, isChatRelated: isChatRelated, isCopyProtected: isCopyProtected)
         super.init(presentation: presentation, media: media, automaticDownload: automaticDownload, autoplayMedia: autoplayMedia, isRevealed: isRevealed)
         
     }

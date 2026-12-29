@@ -2,7 +2,6 @@ import ChatHistoryModel
 import Foundation
 import InputDataUI
 import LoomCore
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -68,25 +67,25 @@ private enum ChatReplyAccessoryPolicy {
 
 public enum ChatHistoryReply {
 
-    public static func hasReference(_ message: Message) -> Bool {
-        message.replyAttribute != nil || message.storyAttribute != nil || message.quoteAttribute != nil
+    public static func hasReference(_ attributes: [EngineMessage.Attribute]) -> Bool {
+        attributes.contains { $0 is ReplyMessageAttribute || $0 is ReplyStoryAttribute || $0 is QuotedReplyMessageAttribute }
     }
 
-    public static func isExpiredStoryMessage(_ message: Message) -> Bool {
+    public static func isExpiredStoryMessage(_ message: EngineMessage) -> Bool {
         guard message.media.count == 1, let story = message.media.first as? TelegramMediaStory else { return false }
-        return !story.isMention && message.isExpiredStory
+        return !story.isMention && message._asMessage().isExpiredStory
     }
 
-    public static func make(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    public static func make(_ message: EngineMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                      incoming: Bool, bubbled: Bool, hasBubble: Bool, includesSummary: Bool) -> ChatAccessoryModel? {
         let route = ChatReplyAccessoryPolicy.entry(includesSummary: includesSummary, hasSummary: entry.additionalData.summarize != nil,
-                                                   hasReference: hasReference(message))
+                                                   hasReference: hasReference(message.attributes))
         if route == .checkStandaloneStory && !isExpiredStoryMessage(message) { return nil }
         let context = interaction.interactionContext
         let accessoryPresentation = {
             let background = hasBubble ? presentation.chat.bubble(incoming, bubbled).background
                 : bubbled ? presentation.colors.bubbleBackground_incoming : .clear
-            return presentation.chat.historyReplyPresentation(message: message, context: context, app: presentation,
+            return presentation.chat.historyReplyPresentation(message: message._asMessage(), context: context, app: presentation,
                                                                incoming: incoming, bubbled: bubbled, hasBubble: hasBubble, background: background)
         }
         if route == .summary {
@@ -95,7 +94,7 @@ public enum ChatHistoryReply {
         return make(message, entry: entry, interaction: interaction, bubbled: bubbled, hasBubble: hasBubble, presentation: accessoryPresentation)
     }
 
-    static func makeSummary(_ messageId: MessageId, interaction: ChatInteraction, presentation: ChatAccessoryPresentation, isSide: Bool) -> SummarizeReplyModel {
+    static func makeSummary(_ messageId: EngineMessage.Id, interaction: ChatInteraction, presentation: ChatAccessoryPresentation, isSide: Bool) -> SummarizeReplyModel {
         let model = SummarizeReplyModel(context: interaction.interactionContext, presentation: presentation, dismiss: { [weak interaction] in
             interaction?.clearSummarize(messageId)
         })
@@ -103,9 +102,10 @@ public enum ChatHistoryReply {
         return model
     }
 
-    public static func make(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, bubbled: Bool, hasBubble: Bool,
+    public static func make(_ source: EngineMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, bubbled: Bool, hasBubble: Bool,
                      presentation: () -> ChatAccessoryPresentation) -> ChatAccessoryModel? {
         let context = interaction.interactionContext
+        let message = source._asMessage()
         let threadId = interaction.chatLocation.threadId
         let plainHeader = interaction.mode.customChatContents != nil
         let replyTranslate = entry.additionalData.replyTranslate
@@ -118,7 +118,7 @@ public enum ChatHistoryReply {
             return model
         }
 
-        func expired(_ storyId: StoryId) -> ExpiredStoryReplyModel {
+        func expired(_ storyId: EngineStoryId) -> ExpiredStoryReplyModel {
             let model = ExpiredStoryReplyModel(message: message, storyId: storyId, context: context,
                                               presentation: presentation())
             model.isSideAccessory = isSide
@@ -128,7 +128,7 @@ public enum ChatHistoryReply {
         var replyModel: ChatAccessoryModel?
         for attribute in message.attributes {
             switch attribute {
-            case let reply as ReplyMessageAttribute where !ChatMessageEligibility.hidesReply(to: reply, in: message, threadId: threadId):
+            case let reply as ReplyMessageAttribute where !ChatMessageEligibility.hidesReply(to: reply, in: source, threadId: threadId):
                 let quote = reply.isQuote ? reply.quote : nil
                 let resolved = message.associatedMessages[reply.messageId]
                 let story = resolved?.isExpiredStory == true ? resolved?.media.first as? TelegramMediaStory : nil
@@ -179,7 +179,7 @@ public enum ChatHistoryReply {
             }
         }
         for source in ChatReplyAccessoryPolicy.expiredPrecedence {
-            let storyId: StoryId?
+            let storyId: EngineStoryId?
             let isExpired: Bool
             switch source {
             case .message:
@@ -197,15 +197,15 @@ public enum ChatHistoryReply {
         return replyModel
     }
 
-    public static func open(_ message: Message, interaction: ChatInteraction) {
-        if let replyAttribute = message.replyAttribute {
+    public static func open(_ message: EngineMessage, interaction: ChatInteraction) {
+        if let replyAttribute = message.attributes.first(where: { $0 is ReplyMessageAttribute }) as? ReplyMessageAttribute {
             if message.id.peerId == repliesPeerId, let threadMessageId = replyAttribute.threadMessageId {
                 interaction.openReplyThread(threadMessageId, false, true, .comments(origin: replyAttribute.messageId))
             } else {
                 interaction.focusMessageId(message.id, .init(messageId: replyAttribute.messageId, quote: replyAttribute.quote), .CenterEmpty)
             }
-        } else if message.quoteAttribute != nil {
-            let id = MessageId(peerId: .init(0), namespace: 0, id: 0)
+        } else if message.attributes.contains(where: { $0 is QuotedReplyMessageAttribute }) {
+            let id = EngineMessage.Id(peerId: .init(0), namespace: 0, id: 0)
             interaction.focusMessageId(id, .init(messageId: id, string: nil), .CenterEmpty)
         }
     }
@@ -216,7 +216,7 @@ public final class ChatCompactReply {
     private let hasBubble: Bool
     public private(set) var frame = CGRect.zero
 
-    public init?(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    public init?(_ message: EngineMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
           incoming: Bool, bubbled: Bool, hasBubble: Bool, includesSummary: Bool = false) {
         guard let model = ChatHistoryReply.make(message, entry: entry, interaction: interaction, presentation: presentation,
                                                  incoming: incoming, bubbled: bubbled, hasBubble: hasBubble, includesSummary: includesSummary) else { return nil }
@@ -271,7 +271,7 @@ public final class ChatCompactReply {
             row.chatInteraction.openStory(message.id, attribute.storyId)
         } else {
             row.chatInteraction.focusInputField()
-            ChatHistoryReply.open(message, interaction: row.chatInteraction)
+            ChatHistoryReply.open(EngineMessage(message), interaction: row.chatInteraction)
         }
     }
 }

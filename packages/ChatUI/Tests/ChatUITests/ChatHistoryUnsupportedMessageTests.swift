@@ -29,7 +29,7 @@ final class ChatHistoryUnsupportedMessageTests: ChatUITestCase {
         XCTAssertNil(ChatMessageEligibility.unsupportedMessage(in: entry(message(text: "Hello"))))
         let captioned = message(text: "Caption", media: [unsupported])
         XCTAssertNil(ChatMessageEligibility.unsupportedMessage(in: entry(captioned)))
-        XCTAssertTrue(ChatMessageEligibility.hasUnsupportedAttachment(captioned))
+        XCTAssertTrue(ChatMessageEligibility.hasUnsupportedAttachment(EngineMessage(captioned)))
         XCTAssertEqual(ChatHistoryContentFallbackItem.summary(for: captioned, restrictedText: nil), "Caption")
 
         XCTAssertNil(ChatMessageEligibility.unsupportedMessage(in: .groupedPhotos([entry(message(media: [unsupported])), entry(message(text: "Caption"))], groupInfo: MessageGroupInfo(stableId: 1))))

@@ -197,7 +197,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         } else if bubbled, let source = ChatCompactInvoiceCard.source(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming),
                   let invoice = ChatCompactInvoiceCard.make(source, blockWidth: blockWidth,
                                                             corners: ChatCompactInvoiceCard.corners(isIncoming: isIncoming, neighbors: neighbors,
-                                                                                                    hasHeader: chrome.header != nil || ChatHistoryReply.hasReference(message))) {
+                                                                                                    hasHeader: chrome.header != nil || ChatHistoryReply.hasReference(message.attributes))) {
             card = .invoice(invoice)
         } else if let source = ChatCompactGiveawayCard.source(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isBubbled: bubbled),
                   let giveaway = ChatCompactGiveawayCard.make(source, blockWidth: blockWidth) {
@@ -219,9 +219,10 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard let stamp = ChatHostSelectableText(dateString, width: 10_000), stamp.host.lines.count == 1 else { return nil }
             date = stamp
         }
-        let fullDate = ChatMessageFullDate(message, timeDifference: context.timeDifference, untilOnline: .replacesTime,
+        let engineMessage = EngineMessage(message)
+        let fullDate = ChatMessageFullDate(engineMessage, timeDifference: context.timeDifference, untilOnline: .replacesTime,
                                            signature: (list?.channel ?? chrome.channel)?.signatureName, editDate: (list?.marks ?? chrome.marks)?.edit?.date)
-        let item = ChatCompactCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, isRead: isRead,
+        let item = ChatCompactCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: engineMessage, isRead: isRead,
                                        isIncoming: isIncoming, statusLook: statusLook, itemType: itemType, chrome: chrome, card: card, date: date, fullDate: fullDate, neighbors: neighbors,
                                        channelCommentButton: channelCommentButton, list: list)
         guard item.measure(size.width) else { return nil }
@@ -247,7 +248,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         }
         let chrome = ChatCompactChrome.Layout(chat: .channel, peer: nil, header: nil, avatarInset: 0)
         guard let statusLook = ChatHistoryStatus.look(.init(incoming: true), presentation: presentation) else { return nil }
-        let item = ChatCompactCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, isRead: isRead,
+        let item = ChatCompactCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: EngineMessage(message), isRead: isRead,
                                        isIncoming: true, statusLook: statusLook, itemType: itemType, chrome: chrome, card: card, date: nil, fullDate: nil,
                                        neighbors: ChatCompactChrome.neighbors(itemType: itemType),
                                        channelCommentButton: channelCommentButton, list: nil)
@@ -263,11 +264,12 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         callRequest.dispose()
     }
 
-    private init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message engineMessage: EngineMessage,
                  isRead: Bool, isIncoming: Bool, statusLook: ChatHistoryStatus.Look, itemType: ChatItemType, chrome: ChatCompactChrome.Layout, card: Card, date: ChatHostSelectableText?, fullDate: ChatMessageFullDate?,
                  neighbors: MessageBubbleImageNeighbors, channelCommentButton: Bool?, list: ChatCompactChrome.List?) {
+        let message = engineMessage._asMessage()
         self.firstMessage = message
-        let compactReply = list != nil ? list?.reply : ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
+        let compactReply = list != nil ? list?.reply : ChatCompactReply(engineMessage, entry: entry, interaction: interaction, presentation: presentation,
                                              incoming: isIncoming, bubbled: true, hasBubble: true)
         self.isRead = isRead
         let delivery = ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil)
