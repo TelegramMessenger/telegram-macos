@@ -187,6 +187,10 @@ on removeConfirmed(choice) {
     let target = removing
     removing = ""
     if choice == 0 && target != "" && any(packs.saved, pack => pack.code == target) {
+        if downloading == target {
+            downloading = ""
+            time.cancelAwaits()
+        }
         language.remove(target)
     }
 }
