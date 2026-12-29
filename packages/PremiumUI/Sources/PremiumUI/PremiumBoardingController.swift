@@ -5,7 +5,7 @@ import InAppSettings
 import FeatureNavigation
 import InputDataUI
 import LoomCore
-import PlatformServices
+import Colors
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit
