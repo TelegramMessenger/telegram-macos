@@ -9,7 +9,8 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
 import FoundationUtils
-import TelegramCore; import TelegramEngineBackend
+import TelegramCore
+import TelegramEngineBackend
 import Postbox
 import TelegramMedia; import OnDeviceSpeech
 import TelegramContext

@@ -1,6 +1,10 @@
 import AccountTestSupport
 import Foundation
-import LoomCore; import LoomTelegramAPI; import SwiftSignalKit; import TelegramCore; import TelegramEngineBackend
+import LoomCore
+import LoomTelegramAPI
+import SwiftSignalKit
+import TelegramCore
+import TelegramEngineBackend
 import XCTest
 @testable import ChatUI
 
