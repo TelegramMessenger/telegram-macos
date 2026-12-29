@@ -52,15 +52,10 @@ public struct LoomCaptionBody {
         let rasterBounds = CGRect(origin: .zero, size: shape.size).insetBy(dx: -Self.rasterOutset.width, dy: -Self.rasterOutset.height)
         let spoilerMask = spoilerRects.isEmpty ? nil : CGRect(origin: .zero, size: rasterBounds.size)
         let decoration = Self.decoration(for: blocks, chrome: chrome(blocks, shape.size), clip: spoilerMask == nil ? nil : rasterBounds)
-        let shapedLines = shape.lines.map(\.line)
-        func makeLayout(emojis: [(range: NSRange, id: String, rect: CGRect)]) -> LoomHostTextLayout? {
-            LoomHostTextLayout(lines: shapedLines, origins: origins, size: shape.size,
-                               lineHeight: shape.lineHeight, string: content.shaped.string, paletteIdentity: 0, supported: true,
-                               spoilers: spoilerRects, spoilerColor: spoilerColor,
-                               emojis: emojis,
-                               decoration: decoration, lineFills: lineFills, spoilerMaskBounds: spoilerMask)
-        }
-        guard var layout = makeLayout(emojis: []) else {
+        guard let layout = LoomHostTextLayout(lines: shape.lines.map(\.line), origins: origins, size: shape.size,
+                                              lineHeight: shape.lineHeight, string: content.shaped.string, paletteIdentity: 0, supported: true,
+                                              spoilers: spoilerRects, spoilerColor: spoilerColor,
+                                              decoration: decoration, lineFills: lineFills, spoilerMaskBounds: spoilerMask) else {
             let source = content.text as NSString
             let plain = LoomCoreTextBackend.Label(spans: content.runs.map { run in
                 LoomCoreTextBackend.Label.Span(source.substring(with: run.range), font: run.font ?? style.font, color: run.ink ?? style.color)
@@ -79,10 +74,7 @@ public struct LoomCaptionBody {
             }
             index += 1
         }
-        if !emojis.isEmpty, let resolved = makeLayout(emojis: emojis) {
-            layout = resolved
-        }
-        self.layout = layout
+        self.layout = layout.withEmojis(emojis)
     }
 
     private static func decoration(for blocks: [(frame: CGRect, data: TextViewBlockQuoteData)], chrome: ((LoomDrawingContext) -> Void)?, clip: CGRect?) -> LoomHostTextDecoration? {
