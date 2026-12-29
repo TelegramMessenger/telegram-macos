@@ -75,22 +75,19 @@ private final class TextRevealHandle {
         return id
     }
 
-    func reveal(_ budgets: [Int]) -> [(count: Int, width: CGFloat, height: CGFloat)] {
-        guard !budgets.isEmpty, let id = handle() else { return [] }
-        let input = budgets.map { Int64($0) }
-        var out = [UInt64](repeating: 0, count: budgets.count * 3)
-        guard telegram_text_reveal_run(id, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return [] }
-        return (0 ..< budgets.count).map { (Int(out[$0 * 3]), CGFloat(Double(bitPattern: out[$0 * 3 + 1])), CGFloat(Double(bitPattern: out[$0 * 3 + 2]))) }
+    func reveal(_ budget: Int) -> CGSize {
+        guard let id = handle() else { return .zero }
+        var out = [UInt64](repeating: 0, count: 3)
+        guard telegram_text_reveal_run(id, [Int64(budget)], 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return .zero }
+        return CGSize(width: Double(bitPattern: out[1]), height: Double(bitPattern: out[2]))
     }
-
-    func reveal(_ budget: Int) -> (count: Int, width: CGFloat, height: CGFloat) { reveal([budget]).first ?? (0, 0, 0) }
 }
 
 extension InstantPageV2RevealCostMap {
     fileprivate struct Entry {
         enum Kind {
-            case text(TextRevealHandle), nonText, codeBlock(TextRevealHandle)
-            case details(title: TextRevealHandle, body: InstantPageV2RevealCostMap?)
+            case text(TextRevealHandle), nonText, codeBlock
+            case details(body: InstantPageV2RevealCostMap?)
             case table(rows: [TableRow])
         }
 
@@ -211,8 +208,7 @@ private func revealedExtent(entry: InstantPageV2RevealCostMap.Entry, item: Insta
         if revealedCount <= start { return nil }
         if revealedCount >= end { return item.frame }
         if case .text = item {
-            let measured = handle.reveal(revealedCount - start)
-            return CGRect(x: item.frame.minX, y: item.frame.minY, width: measured.width, height: measured.height)
+            return CGRect(origin: item.frame.origin, size: handle.reveal(revealedCount - start))
         }
         return item.frame
     case .nonText:
@@ -221,7 +217,7 @@ private func revealedExtent(entry: InstantPageV2RevealCostMap.Entry, item: Insta
     case .codeBlock:
         if revealedCount < start { return nil }
         return item.frame
-    case let .details(_, body):
+    case let .details(body):
         if revealedCount <= start { return nil }
         if case let .details(detailsItem) = item {
             var bounds = CGRect(
@@ -275,7 +271,7 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
             kind = .text(TextRevealHandle(text.textItem))
         case let .codeBlock(block):
             cursor += textInkWidth(block.textItem)
-            kind = .codeBlock(TextRevealHandle(block.textItem))
+            kind = .codeBlock
         case let .details(details):
             cursor += textInkWidth(details.titleTextItem)
             var body: InstantPageV2RevealCostMap? = nil
@@ -286,7 +282,7 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
                 cursor = innerCursor
                 body = InstantPageV2RevealCostMap(total: innerTotal, topLevelEntries: innerEntries)
             }
-            kind = .details(title: TextRevealHandle(details.titleTextItem), body: body)
+            kind = .details(body: body)
         case let .table(table):
 
             if let titleLayout = table.titleSubLayout {
@@ -325,14 +321,6 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
 }
 
 
-public enum InstantPageV2ItemReveal {
-    case full
-    case hidden
-    case clipText(charCount: Int)
-    case details(titleCharacterCount: Int, body: InstantPageV2RevealCostMap?, cursor: Int, isVisible: Bool)
-    case table
-}
-
 public struct InstantPageV2RevealPlan {
     public let delay: Double?
     public let kept: [Int]?
@@ -361,7 +349,7 @@ extension InstantPageV2RevealCostMap {
             case let (.table(rows), .table(table)):
                 words += [4, Double(table.titleFrame?.height ?? 0).bitPattern, UInt64(rows.count)]
                 for row in rows { words += [UInt64(row.startCount), Double(row.maxY).bitPattern] }
-            case let (.details(_, body), .details(block)):
+            case let (.details(body), .details(block)):
                 words += [5, Double(block.titleFrame.maxY).bitPattern]
                 if let body, let inner = block.innerLayout, block.isExpanded {
                     guard body.appendRevealItems(inner, to: &words, minimum: { _ in lower }) else { return false }
@@ -427,41 +415,5 @@ extension InstantPageV2RevealCostMap {
             animations[index] = track
         }
         return offset == bytes.count ? InstantPageV2RevealPlan(delay: delay, kept: kept, animations: animations) : nil
-    }
-
-    public func resolvedReveal(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int] = [:]) -> [InstantPageV2ItemReveal] {
-        let firstUnfinished = self.firstUnfinishedDraftSegment(draftCursors)
-        return layout.items.enumerated().map { index, item in
-            guard index < topLevelEntries.count else { return .full }
-            guard let cursor = self.itemCursor(at: index, revealedCount: revealedCount, draftCursors: draftCursors,
-                                               firstUnfinishedSegment: firstUnfinished) else { return .hidden }
-            return resolveEntry(topLevelEntries[index], item: item, revealedCount: cursor)
-        }
-    }
-}
-
-private func resolveEntry(_ entry: InstantPageV2RevealCostMap.Entry, item: InstantPageV2LaidOutItem, revealedCount: Int) -> InstantPageV2ItemReveal {
-    if revealedCount == Int.max { return .full }
-    let (start, end) = (entry.start, entry.end)
-    switch (entry.kind, item) {
-    case let (.text(handle), .text(block)):
-        if block.isThinking { return revealedCount >= start ? .full : .hidden }
-        if revealedCount >= end { return .full }
-        if revealedCount <= start { return .hidden }
-        return .clipText(charCount: handle.reveal(revealedCount - start).count)
-    case let (.codeBlock(handle), .codeBlock):
-        if revealedCount < start { return .hidden }
-        if revealedCount >= end { return .full }
-        return .clipText(charCount: handle.reveal(revealedCount - start).count)
-    case (.nonText, _):
-        return revealedCount >= end ? .full : .hidden
-    case let (.details(title, body), .details(block)):
-        let width = textInkWidth(block.titleTextItem), local = max(0, min(revealedCount - start, width))
-        let count = local >= width ? block.titleTextItem.text.length : title.reveal(local).count
-        return .details(titleCharacterCount: count, body: body, cursor: revealedCount, isVisible: revealedCount > start)
-    case (.table, .table):
-        if revealedCount <= start { return .hidden }
-        return revealedCount >= end ? .full : .table
-    default: return .full
     }
 }

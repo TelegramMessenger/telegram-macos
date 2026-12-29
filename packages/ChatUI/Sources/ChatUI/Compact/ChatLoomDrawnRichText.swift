@@ -1105,13 +1105,4 @@ extension ChatLoomDrawnRichTextReveal {
         case .anchor: return nil
         }
     }
-
-    static func characters(_ reveal: InstantPageV2ItemReveal) -> Int? {
-        switch reveal {
-        case .full: return fullCount
-        case .hidden: return 0
-        case let .clipText(count): return count
-        case .details, .table: return nil
-        }
-    }
 }
