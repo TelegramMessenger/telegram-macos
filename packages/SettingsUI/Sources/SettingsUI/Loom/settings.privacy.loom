@@ -232,7 +232,7 @@ component PrivacyRow(id, title, value, loading, shimmerWidth, height) {
             RowTitle(text: title)
             Spacer()
             RowTrailing(pending: contains(sending, id)) {
-                if loading { ValueShimmer(width: shimmerWidth) } else { RowValue(text: value).lineLimit(1).padding(leading: 16) }
+                if loading { ValueShimmer(width: shimmerWidth) } else { RowValue(text: value).textAlign(.trailing).padding(leading: 16, top: 3, bottom: 3).id(id + ".value") }
                 RowNext()
             }
         }
