@@ -760,7 +760,11 @@ on peerMenuPicked(id, peerId) {
     } else if id == "unmuteForMe" || id == "unmutePeer" {
         calls.mutePeer(peerId, false)
     } else if id == "removeFromCall" || id == "stopCalling" {
-        calls.removeFromCall(peerId)
+        let inCall = () => any(data.callMembers, m => m.peerId == peerId && m.hasState)
+        let asks = id == "removeFromCall" && inCall()
+        if !asks || (await ui.ask([...removals.question(nil, l10n("AIConversation.ProfileController.RemoveAgent", member.title), l10n("VoiceChat.RemovePeer.Confirm.OK")), "palette": "call"])).ok && inCall() {
+            calls.removeFromCall(peerId)
+        }
     } else if id == "discardInvite" {
         calls.discardInvite(peerId)
     } else if id == "remove" {
