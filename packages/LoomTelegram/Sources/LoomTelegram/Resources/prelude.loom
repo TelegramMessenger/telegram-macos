@@ -915,7 +915,7 @@ component TextButton(title, size = 13, weight = "regular", color = "accent", bac
         .pressScale(scale).pressOpacity(1).cornerRadius(radius, curve: "continuous").clip().disabled(!enabled || loading).cursor(cursor)
 }
 component InviteLinkButton(title, id, enabled = true) {
-    Button { Text(title).font(.body).fontWeight("medium").color(.accentText).lineLimit(1).textAlign(.center).fillWidth() }
+    Button { Text(title).font(.body).fontWeight("medium").color(.accentText).lineLimit(1).textAlign(.center).fillWidth().opacity(enabled ? 1 : 0.5) }
         .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
         .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous").disabled(!enabled).id(id)
 }
@@ -930,7 +930,7 @@ component InviteLinkBox(id, text, url = nil, copy = nil, menu = nil, textColor =
             Spacer()
             if pending {
                 ZStack { RowSpinner(size: 18) }.frame(width: 20, height: 20).id(id + "Pending")
-            } else {
+            } else if target != nil {
                 MoreActionsButton(press: 0.8).accessibility(l10n("VoiceOver.Common.More"))
                     .id(id + "More").tapOnPress().onTap { emit("linkMenu", target) }
             }
@@ -3555,7 +3555,7 @@ component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth 
         TextButton(title: title, weight: "medium", color: ink, height: 40, scale: 1.03, enabled: enabled, loading: loading)
             .fillWidth().glass(radius: 20, tint: "accent", interactive: true)
     } else if variant == "solid" {
-        TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1) }
+        TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1).opacity(enabled ? 1 : 0.5) }
             .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
             .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous")
     } else if variant == "glass" || variant == "glassFilled" {

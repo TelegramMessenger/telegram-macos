@@ -55,6 +55,21 @@ test "permanent link strips https prefix and removing the username saves nothing
     expect(state("busy") == "")
 }
 
+test "a permanent link that is still loading offers nothing to copy, share or open" {
+    set(data: [
+        "ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
+    ])
+    expect(contains(element("link").text, "Loading"))
+    expect(!element("linkMore").exists)
+    expect(element("linkCopy").disabled && element("linkShare").disabled)
+    set(data: [...data, "link": ["url": "https://t.me/+secret", "joined": 2]])
+    expect(element("linkMore").exists)
+    expect(!element("linkCopy").disabled && !element("linkShare").disabled)
+}
+
 test "legacy group saves new username and skips confirmation when staying private" {
     set(peerId: "100", data: [
         "ready": true, "kind": "group", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
