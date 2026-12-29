@@ -224,10 +224,6 @@ enum ChatListLoomRows {
     struct TopicTitleLayout {
         private var metrics = LoomPreviewMetrics()
 
-        static func measure(_ title: String, _ font: FontSpec) -> CGFloat {
-            LoomTextMetrics.containerSize(title, font: font).width
-        }
-
         mutating func frame(_ title: String, font: FontSpec, width: CGFloat) -> CGRect {
             metrics.frame(title, font: font, revision: LoomTextMetrics.fontsRevision, width: width) {
                 topicTitleFrame(title, font: font, width: width)
@@ -295,9 +291,11 @@ enum ChatListLoomRows {
         let displaysAsTabs = message.peers[message.id.peerId]?.displayForumAsTabs
         let fastTrack = isFastTrack(first, displaysAsTabs: displaysAsTabs)
         let primary = ColorRef.rgba(rgba(colors.text))
+        let topicIconGap = String(repeating: " ", count: LoomSkinHost.tokens["chatRowTopicIconSpaces"] ?? 1)
         let title = clown + topicIconGap + first.effectiveTitle
-        let titleWidth = cache?.titles.width(title, font: font) ?? TopicTitleLayout.measure(title, font)
-        let shortened = title.prefixWithDots(max(0, Int((width - 10) / (titleWidth / CGFloat(title.utf16.count)) - 3)))
+        let titleWidth = cache?.titles.width(title, font: font) ?? LoomTextMetrics.containerSize(title, font: font).width
+        let limit = max(0, Int((width - 10) / (titleWidth / CGFloat(title.utf16.count)) - 3))
+        let shortened = title.prefixWithDots(limit)
         let hasIcon = shortened.hasPrefix(clown)
         let titleText = (hasIcon && first.threadPeer != nil ? " " : "") + (hasIcon ? String(shortened.dropFirst()) : shortened)
 
@@ -359,7 +357,6 @@ enum ChatListLoomRows {
         return result
     }
 
-    private static var topicIconGap: String { String(repeating: " ", count: LoomSkinHost.tokens["chatRowTopicIconSpaces"] ?? 1) }
     static let avatarEmojiPrefix = "avatar."
     static let signatureAvatarPrefix = "signature."
 
