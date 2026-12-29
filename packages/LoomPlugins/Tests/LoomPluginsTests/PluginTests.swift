@@ -1114,7 +1114,7 @@ final class PluginTests: PluginExampleTestCase {
     }
 
     func testOptInStoreAutosaveSkipsSetReviewButStillReviewsRemoval() throws {
-        let program = "import store\non set { store.set(\"draft\", \"Meet at 5\") }\non remove { store.remove(\"draft\") }\nText(\"Storage\")"
+        let program = "import store\non set { store.set(\"draft\", \"Meet at 5\") }\non mixed { store.set(\"draft\", \"Meet at 6\"); store.remove(\"draft\") }\non remove { store.remove(\"draft\") }\non clear { store.clear() }\nText(\"Storage\")"
         let package = try LoomPluginPackage(files: files(source: program, grants: ["store"]))
         let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
         try install(package, into: registry)
@@ -1128,9 +1128,24 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertTrue(view.handle("set"))
         XCTAssertTrue(waitFor { storage.get("draft") == .string("Meet at 5") })
         XCTAssertTrue(decisions.isEmpty)
-        XCTAssertTrue(view.handle("remove"))
+        XCTAssertTrue(view.handle("mixed"))
         XCTAssertTrue(waitFor { decisions.count == 1 })
+        pump()
+        XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
         decisions[0](false)
+        XCTAssertTrue(view.handle("remove"))
+        XCTAssertTrue(waitFor { decisions.count == 2 })
+        decisions[1](false)
+        XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
+        XCTAssertTrue(view.handle("mixed"))
+        XCTAssertTrue(waitFor { decisions.count == 3 })
+        decisions[2](true)
+        XCTAssertTrue(waitFor { storage.get("draft") == nil })
+        XCTAssertTrue(view.handle("set"))
+        XCTAssertTrue(waitFor { storage.get("draft") == .string("Meet at 5") })
+        XCTAssertTrue(view.handle("clear"))
+        XCTAssertTrue(waitFor { decisions.count == 4 })
+        decisions[3](false)
         XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
         session.cancel()
     }
