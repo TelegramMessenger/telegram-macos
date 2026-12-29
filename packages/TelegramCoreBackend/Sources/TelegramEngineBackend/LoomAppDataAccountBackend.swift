@@ -641,24 +641,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 let fallback = reaction(available?.reactions.first { $0.isEnabled })
                 return LoomAppDataUpdate(.record(["selected": selected, "fallback": fallback]), native: files)
             }
-        case .availableReactions:
-            return engine.stickers.availableReactions() |> map { available in
-                guard let available else { return LoomAppDataUpdate(.null) }
-                var files: [TelegramMediaFile] = []
-                let items = available.reactions.map { item -> Value in
-                    files.append(item.activateAnimation._parse())
-                    let (id, reaction) = item.value.loomReaction
-                    return .record([
-                        "id": .string(id),
-                        "title": .string(item.title),
-                        "isEnabled": .bool(item.isEnabled),
-                        "isPremium": .bool(item.isPremium),
-                        "fileId": .string(String(item.activateAnimation.fileId.id)),
-                        "reaction": reaction,
-                    ])
-                }
-                return LoomAppDataUpdate(.list(items), native: files)
-            }
         case .stickerPacks(let inputKind):
             guard let namespace = stickerPackNamespaces[inputKind] else { return nil }
             return engine.data.subscribe(EngineItem.ItemCollections.InstalledPackInfos(namespace: namespace)) |> map { entries in
