@@ -241,7 +241,7 @@ enum ChatLoomDrawnRowActions {
             switch items[region.index] {
             case let .full(full):
                 let parameters = compact.paidParameters
-                return VisualCell(parent: message, media: full.media, parameters: parameters.indices.contains(region.index) ? parameters[region.index] : nil)
+                return VisualCell(parent: message, media: full.media._asMedia(), parameters: parameters.indices.contains(region.index) ? parameters[region.index] : nil)
             case let .preview(preview):
                 return VisualCell(parent: message, media: nil, parameters: nil, preview: preview.image)
             }

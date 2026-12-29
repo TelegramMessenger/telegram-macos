@@ -1,6 +1,5 @@
 import PlatformServices
 import TelegramCore
-import Postbox
 import LoomUI; import Colors
 import LocalAnimations
 import TelegramUtils
@@ -10,7 +9,7 @@ import ChatModeTypes
 
 enum ChatPaidMediaItem {
     struct Full {
-        let media: Media
+        let media: EngineMedia
         let position: PlatformCorners
         let rect: NSRect
     }
@@ -31,7 +30,7 @@ func makePaidPreviewItem(media: TelegramExtendedMedia, rect: CGRect, position: P
         let arguments = TransformImageArguments(corners: corners, imageSize: dimensions?.size ?? rect.size, boundingSize: rect.size)
         return .preview(ChatPaidMediaItem.Preview(arguments: arguments, image: .init(imageId: .init(namespace: 0, id: 0), representations: [], immediateThumbnailData: immediateThumbnailData, reference: nil, partialReference: nil, flags: []), rect: rect))
     case let .full(media):
-        return .full(ChatPaidMediaItem.Full(media: media, position: position, rect: rect))
+        return .full(ChatPaidMediaItem.Full(media: EngineMedia(media), position: position, rect: rect))
     }
     
 }
@@ -47,9 +46,8 @@ enum ChatPaidMedia {
         }
     }
 
-    static func presentation(_ message: Message, media: TelegramMediaPaidContent, preview: Bool) -> Presentation? {
-        let admin = messageMainPeer(.init(message))?._asPeer().isAdmin == true
-        guard let plan = ChatCompactPaidPresentation.label(amount: media.amount, preview: preview, admin: admin, symbol: clown) else { return nil }
+    static func presentation(isAdmin: Bool, media: TelegramMediaPaidContent, preview: Bool) -> Presentation? {
+        guard let plan = ChatCompactPaidPresentation.label(amount: media.amount, preview: preview, admin: isAdmin, symbol: clown) else { return nil }
         return Presentation(label: label(plan).paragraph.layout(width: .greatestFiniteMagnitude), unlock: plan.kind == "unlock")
     }
 
@@ -72,7 +70,7 @@ enum ChatPaidMedia {
         }
     }
 
-    static func buy(_ media: TelegramMediaPaidContent, messageId: MessageId, image: TelegramMediaImage, payment: ChatPaidMediaPurchase, interaction: ChatInteraction) {
+    static func buy(_ media: TelegramMediaPaidContent, messageId: EngineMessage.Id, image: TelegramMediaImage, payment: ChatPaidMediaPurchase, interaction: ChatInteraction) {
         let videoCount = media.extendedMedia.filter {
             switch $0 {
             case let .full(media):
