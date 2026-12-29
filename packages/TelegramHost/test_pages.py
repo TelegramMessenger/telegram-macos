@@ -974,6 +974,15 @@ final class Host {
             with self.subTest(page=name):
                 self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
 
+    def test_invite_qr_gets_the_link_and_channel_flag_from_its_caller(self):
+        source = 'state isChannel = false\nstate link = ""'
+        qr = pages.request({"id": "invite.qr"}, source)["state"]
+        self.assertEqual(qr.get("link"), "https://t.me/+Chan")
+        self.assertIs(qr.get("isChannel"), True)
+        preview = pages.request({"id": "invite.joinPreview"}, source)["state"]
+        self.assertNotIn("link", preview)
+        self.assertNotIn("isChannel", preview)
+
     def test_failed_invitation_has_a_channel_and_a_recipient(self):
         header = {"id": "invite.privacyLimited", "requires": ["account", "peerId"]}
         state = pages.request(header, 'state peerId = ""\nstate ids = []')["state"]
