@@ -457,7 +457,7 @@ on submit(id) {
 on promptChanged() {
     if trim(customPrompt) != data.customPrompt {
         data["customPrompt"] = trim(customPrompt)
-        request()
+        if data.mode == "style" && data.styleId == "prompt" { request() }
     }
 }
 
