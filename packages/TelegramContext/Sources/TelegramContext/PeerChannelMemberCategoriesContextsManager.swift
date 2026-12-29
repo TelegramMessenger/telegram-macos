@@ -159,7 +159,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
         
         return self.impl.syncWith({ impl in
             return impl.getContext(peerId: peerId, key: key, requestUpdate: requestUpdate, updated: updated) {
-                PeerChannelMemberCategoriesContext.makeContext(engine: self.engine, account: self.account, peerId: peerId, key: key)
+                PeerChannelMemberCategoriesContext.makeContext(engine: self.engine, peerId: peerId, key: key)
             }
         })
 
@@ -295,7 +295,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
     }
 
     public func updateChatRank(peerId: PeerId, memberId: PeerId, rank: String?, participant: RenderedChannelParticipant) -> Signal<Void, UpdateChatRankError> {
-        let account = self.account
+        let engine = self.engine
         return Signal { [weak self] subscriber in
             guard let strongSelf = self else {
                 subscriber.putCompletion()
@@ -314,18 +314,15 @@ public final class PeerChannelMemberCategoriesContextsManager {
                     }
                     let updated = RenderedChannelParticipant(participant: updatedParticipant, peer: participant.peer, peers: participant.peers, presences: participant.presences)
                     self?.impl.with { $0.replayRank(peerId: peerId, memberId: memberId, previous: participant.participant, updated: updated) }
-                    let _ = account.postbox.transaction { transaction in
-                        let entryId = cachedChannelAdminRanksEntryId(peerId: peerId)
-                        var ranks = transaction.retrieveItemCacheEntry(id: entryId)?.get(CachedChannelAdminRanks.self)?.ranks ?? [:]
+                    let _ = engine.itemCache.update(collectionId: 100, id: CachedChannelAdminRanks.cacheKey(peerId: peerId)) { (current: CachedChannelAdminRanks?) -> CachedChannelAdminRanks? in
+                        var ranks = current?.ranks ?? [:]
                         switch ranks[memberId] {
                         case .owner: ranks[memberId] = .owner(rank)
                         case .admin: ranks[memberId] = .admin(rank)
                         case .member: ranks[memberId] = .member(rank)
                         case nil: ranks[memberId] = CachedChannelAdminRank(participant: updatedParticipant)
                         }
-                        if let entry = CodableEntry(CachedChannelAdminRanks(ranks: ranks)) {
-                            transaction.putItemCacheEntry(id: entryId, entry: entry)
-                        }
+                        return CachedChannelAdminRanks(ranks: ranks)
                     }.start()
                     subscriber.putCompletion()
                 }

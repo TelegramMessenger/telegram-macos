@@ -3,7 +3,6 @@ import DocumentXPC
 import ImageDecodeXPC
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import LoomUI; import LoomCore
 import LottiePlayer
@@ -69,7 +68,7 @@ private let stickerRepresentationQueue = Queue(queue: ImageDecodeClient.stickerR
 
 private let cacheThreadPool = ThreadPool(threadCount: 1, threadPriority: 0.1)
 
-public func fetchCachedResourceRepresentation(account: Account, resource: MediaResource, representation: CachedMediaResourceRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+public func fetchCachedResourceRepresentation(account: Account, resource: EngineRawMediaResource, representation: EngineRawCachedMediaResourceRepresentation) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     if let representation = representation as? CachedStickerAJpegRepresentation {
         return fetchCachedStickerAJpegRepresentation(account: account, resource: resource, representation: representation)
     } else if let representation = representation as? CachedAnimatedStickerRepresentation {
@@ -78,10 +77,10 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
         return fetchCachedScaledImageRepresentation(account: account, resource: resource, representation: representation)
     } else if representation is CachedVideoFirstFrameRepresentation {
         let fromResource = TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource))
-            |> mapToSignal { data -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+            |> mapToSignal { data -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
                 if data.isComplete {
                     return fetchCachedVideoFirstFrameRepresentation(resource: resource, resourceData: data)
-                        |> `catch` { _ -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+                        |> `catch` { _ -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
                             return .complete()
                     }
                 } else if let size = resource.size, size > 0 {
@@ -97,13 +96,13 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
                 return EmptyDisposable
             }
             |> runOn(cacheThreadPool)
-            |> mapToSignal { frame -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+            |> mapToSignal { frame -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
                 if let frame = frame {
-                    let file = TempBox.shared.tempFile(fileName: "frame.jpg")
+                    let file = EngineTempBox.shared.tempFile(fileName: "frame.jpg")
                     if (try? PlatformFiles.store(frame, to: URL(fileURLWithPath: file.path))) != nil {
                         return .single(.tempFile(file))
                     }
-                    TempBox.shared.dispose(file)
+                    EngineTempBox.shared.dispose(file)
                 }
                 return fromResource
             }
@@ -146,7 +145,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
         let resourceSignal = TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource))
         
         return combineLatest(resourceSignal, modelSignal, patternSignal)
-            |> mapToSignal { data, modelData, patternData -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+            |> mapToSignal { data, modelData, patternData -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
                 guard data.isComplete, modelData?.isComplete != false, patternData?.isComplete != false else { return .complete() }
                 return fetchCachedPatternWallpaperMaskRepresentation(resourceData: data, representation: representation, patternData: patternData)
         }
@@ -181,7 +180,7 @@ func imageWithEightBitChannels(_ image: LoomPixelImage) -> LoomPixelImage? {
 func imageWithEightBitChannels(_ image: LoomPixelImage) -> LoomPixelImage? { image }
 #endif
 
-private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: EngineMediaResource.ResourceData, representation: CachedPatternWallpaperMaskRepresentation, patternData: EngineMediaResource.ResourceData?) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: EngineMediaResource.ResourceData, representation: CachedPatternWallpaperMaskRepresentation, patternData: EngineMediaResource.ResourceData?) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     return Signal { subscriber in
         guard let data = resourceData.read(), data.count <= 8 * 1024 * 1024 else {
             subscriber.putCompletion()
@@ -209,14 +208,14 @@ private enum FetchVideoFirstFrameError {
     case generic
 }
 
-private func videoFirstFrameData(account: Account, resource: MediaResource, chunkSize: Int64) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+private func videoFirstFrameData(account: Account, resource: EngineRawMediaResource, chunkSize: Int64) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     guard let size = resource.size else { return .complete() }
     return TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource), incremental: true)
         |> filter { $0.isComplete || $0.availableSize >= chunkSize }
         |> take(1)
-        |> mapToSignal { data -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+        |> mapToSignal { data -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
             fetchCachedVideoFirstFrameRepresentation(resource: resource, resourceData: data)
-                |> `catch` { _ -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+                |> `catch` { _ -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
                     guard !data.isComplete, data.availableSize < size else { return .complete() }
                     let nextChunkSize = data.availableSize + min(data.availableSize, size - data.availableSize)
                     return videoFirstFrameData(account: account, resource: resource, chunkSize: nextChunkSize)
@@ -224,15 +223,15 @@ private func videoFirstFrameData(account: Account, resource: MediaResource, chun
         }
 }
 
-private func requiresIsolatedVideoThumbnail(_ resource: MediaResource) -> Bool {
+private func requiresIsolatedVideoThumbnail(_ resource: EngineRawMediaResource) -> Bool {
     !(resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource || resource is LocalFileVideoMediaResource || resource is LocalFileGifMediaResource || resource is LocalBundleResource)
 }
 
-private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: String, quality: Float, webm: Bool = false, identity: String? = nil) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
+private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: String, quality: Float, webm: Bool = false, identity: String? = nil) -> Signal<EngineCachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
     isolatedMediaThumbnail(path: path, maximumSize: size, webm: webm, identity: identity) |> castError(FetchVideoFirstFrameError.self) |> mapToSignal { image in storedThumbnail(type: type, quality: quality, failure: .generic) { image } }
 }
 
-private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, resourceData: EngineMediaResource.ResourceData) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
+private func fetchCachedVideoFirstFrameRepresentation(resource: EngineRawMediaResource, resourceData: EngineMediaResource.ResourceData) -> Signal<EngineCachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
     let size = CGSize(width: 800, height: 800)
     #if canImport(AVFoundation) && !LOOM_PORTABLE
     if requiresIsolatedVideoThumbnail(resource) {
@@ -244,7 +243,7 @@ private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, r
     #endif
 }
 
-private func storedThumbnail<Failure>(type: String, quality: Float, failure: Failure? = nil, on pool: ThreadPool = cacheThreadPool, _ make: @escaping () -> LoomPixelImage?) -> Signal<CachedMediaResourceRepresentationResult, Failure> {
+private func storedThumbnail<Failure>(type: String, quality: Float, failure: Failure? = nil, on pool: ThreadPool = cacheThreadPool, _ make: @escaping () -> LoomPixelImage?) -> Signal<EngineCachedMediaResourceRepresentationResult, Failure> {
     Signal { subscriber in
         if let path = make().flatMap({ writeCachedImageFile($0, type: type, quality: quality) }) {
             subscriber.putNext(.temporaryPath(path))
@@ -256,23 +255,22 @@ private func storedThumbnail<Failure>(type: String, quality: Float, failure: Fai
     } |> runOn(pool)
 }
 
-private func fetchCachedAnimatedStickerRepresentation(account: Account, resource: MediaResource, representation: CachedAnimatedStickerRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-   
-    let data: Signal<MediaResourceData, NoError>
+private func fetchCachedAnimatedStickerRepresentation(account: Account, resource: EngineRawMediaResource, representation: CachedAnimatedStickerRepresentation) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
+    let data: Signal<EngineMediaResource.ResourceData, NoError>
     if let resource = resource as? LocalBundleResource {
-        data = LocalBundleResources.data(name: resource.name, ext: resource.ext)
+        data = LocalBundleResources.data(name: resource.name, ext: resource.ext) |> map(EngineMediaResource.ResourceData.init)
     } else {
-        data = account.postbox.mediaBox.resourceData(resource, option: .complete(waitUntilFetchStatus: false))
+        data = TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource))
     }
 
     if representation.isVideo {
-        return data |> filter { $0.complete } |> take(1) |> mapToSignal { resourceData in
+        return data |> filter { $0.isComplete } |> take(1) |> mapToSignal { resourceData in
             isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: representation.size.width * 2, height: representation.size.height * 2), type: "public.png", quality: 0.4, webm: true)
             |> `catch` { _ in .complete() }
         }
     }
 
-    return data |> filter { $0.complete } |> take(1) |> deliverOn(stickerRepresentationQueue) |> mapToSignal { resourceData in
+    return data |> filter { $0.isComplete } |> take(1) |> deliverOn(stickerRepresentationQueue) |> mapToSignal { resourceData in
         guard let data = resourceData.read() else {
             return .complete()
         }
@@ -311,12 +309,12 @@ func staticStickerImage(_ data: Data, client: ImageDecodeClient = .shared) -> Si
       |> `catch` { _ in .complete() }
 }
 
-private func fetchCachedStickerAJpegRepresentation(account: Account, resource: MediaResource, representation: CachedStickerAJpegRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+private func fetchCachedStickerAJpegRepresentation(account: Account, resource: EngineRawMediaResource, representation: CachedStickerAJpegRepresentation) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     let local = (resource as? LocalFileReferenceMediaResource).map { Signal<String, NoError>.single($0.localFilePath) }
     let path = local ?? (TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource))
         |> filter { $0.isComplete } |> map { $0.storagePath })
     return path |> take(1) |> deliverOn(cacheThreadPool) |> mapToSignal { path in
-        guard let data = MediaBoxContent.read(path: path) else { return .complete() }
+        guard let data = EngineMediaBoxContent.read(path: path) else { return .complete() }
         return staticStickerImage(data) |> mapToSignal { image in
             storedThumbnail(type: "public.png", quality: representation.size == nil ? 0.6 : 0.3) {
                 guard let size = representation.size else { return image }
@@ -352,7 +350,7 @@ internal func scaledImageRepresentationSourceData(_ resourceData: EngineMediaRes
     resourceData.isComplete ? resourceData.read() : nil
 }
 
-private func fetchCachedScaledImageRepresentation(account: Account, resource: MediaResource, representation: CachedScaledImageRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+private func fetchCachedScaledImageRepresentation(account: Account, resource: EngineRawMediaResource, representation: CachedScaledImageRepresentation) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     return TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource)) |> deliverOn(cacheThreadPool) |> mapToSignal { resourceData in
         guard let data = scaledImageRepresentationSourceData(resourceData) else { return .complete() }
         return cachedScaledPhotoImage(data, isLocal: resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource)
@@ -360,17 +358,17 @@ private func fetchCachedScaledImageRepresentation(account: Account, resource: Me
     }
 }
 
-private func storedScaledImage(_ image: @escaping @autoclosure () -> LoomPixelImage?, size: CGSize) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+private func storedScaledImage(_ image: @escaping @autoclosure () -> LoomPixelImage?, size: CGSize) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     storedThumbnail(type: "public.jpeg", quality: 0.5) { image().flatMap { drawnImage([$0], size: size, scale: System.backingScale) } }
 }
 
-private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, resource: MediaResource, representation: CachedScaledVideoFirstFrameRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    return account.postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedVideoFirstFrameRepresentation(), complete: true) |> mapToSignal { firstFrame -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, resource: EngineRawMediaResource, representation: CachedScaledVideoFirstFrameRepresentation) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
+    return TelegramEngine(account: account).resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: CachedVideoFirstFrameRepresentation(), complete: true) |> mapToSignal { firstFrame -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
         return storedScaledImage(firstFrame.read().flatMap { isolatedCGImage(data: $0) }, size: representation.size)
     }
 }
 
-private func fetchCachedBlurredWallpaperRepresentation(resourceData: EngineMediaResource.ResourceData) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+private func fetchCachedBlurredWallpaperRepresentation(resourceData: EngineMediaResource.ResourceData) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     return storedThumbnail(type: "public.jpeg", quality: 0.5) {
         guard let data = resourceData.read(),
               let image = isolatedCGImage(data: data, displayColorSpace: .displayP3).flatMap(jpegReencodedImage) else { return nil }
@@ -378,7 +376,7 @@ private func fetchCachedBlurredWallpaperRepresentation(resourceData: EngineMedia
     }
 }
 
-private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation: CachedSlotMachineRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation: CachedSlotMachineRepresentation) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     return storedThumbnail(type: "public.png", quality: 0.4, on: lottieThreadPool) {
         var images: [LoomPixelImage] = []
         for (data, frame) in data {
@@ -391,7 +389,7 @@ private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation
     }
 }
 
-private func fetchCachedDiceRepresentation(data: Data, representation: CachedDiceRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+private func fetchCachedDiceRepresentation(data: Data, representation: CachedDiceRepresentation) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     return storedThumbnail(type: "public.png", quality: 0.4, on: lottieThreadPool) {
         guard !data.isEmpty, let renderer = LottieRemoteHooks.makeRenderer(data) else { return nil }
         let frame = representation.value == diceIdle ? 0 : max(0, renderer.endFrame() - 1)

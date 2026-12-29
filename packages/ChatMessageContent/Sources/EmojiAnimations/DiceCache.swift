@@ -3,7 +3,6 @@ import Strings
 import TelegramContext
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import FoundationUtils
 import PlatformServices
 
@@ -74,7 +73,7 @@ public struct EmojiesSoundConfiguration : Equatable {
         base64.append(contentsOf: repeatElement(UInt8(ascii: "="), count: padding))
         guard let fileReference = Data(base64Encoded: Data(base64)) else { return nil }
         let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: accessHash, size: nil, fileReference: fileReference, fileName: nil)
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 0), partialReference: nil, resource: resource,
+        return TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 0), partialReference: nil, resource: resource,
                                  previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                  mimeType: "audio/ogg", size: nil, attributes: [], alternativeRepresentations: [])
     }
@@ -108,20 +107,6 @@ private func emojiEffectKey(_ item: StickerPackItem, file: TelegramMediaFile) ->
     return (emojiStickerText(file) ?? item.getStringRepresentationsOfIndexKeys().first)?.withoutColorizer
 }
 
-private func localStickerPackItems(transaction: Transaction, collectionId: ItemCollectionId) -> [StickerPackItem]? {
-    if transaction.getItemCollectionInfo(collectionId: collectionId) is StickerPackCollectionInfo {
-        let items = transaction.getItemCollectionItems(collectionId: collectionId)
-        if !items.isEmpty {
-            return items.compactMap { $0 as? StickerPackItem }
-        }
-    }
-    let entryId = ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.cachedStickerPacks, key: CachedStickerPack.cacheKey(collectionId))
-    if let cached = transaction.retrieveItemCacheEntry(id: entryId)?.get(CachedStickerPack.self), cached.info != nil {
-        return cached.items
-    }
-    return nil
-}
-
 private func loadedStickerItems(engine: TelegramEngine, reference: StickerPackReference) -> Signal<[StickerPackItem]?, NoError> {
     return engine.stickers.loadedStickerPack(reference: reference, forceActualized: false)
     |> filter { result in
@@ -142,22 +127,6 @@ private func diceFiles(_ items: [StickerPackItem], emoji: String) -> [EmojiFile]
         return (symbol.withoutColorizer, file)
     }
 }
-
-private func stickerPackSlice<T>(postbox: Postbox, engine: TelegramEngine, reference: StickerPackReference, collectionId: ItemCollectionId, extract: @escaping ([StickerPackItem]) -> T, empty: T) -> Signal<T, NoError> {
-    return postbox.transaction { transaction -> T? in
-        return localStickerPackItems(transaction: transaction, collectionId: collectionId).map(extract)
-    }
-    |> mapToSignal { local -> Signal<T, NoError> in
-        if let local = local {
-            return .single(local)
-        }
-        return loadedStickerItems(engine: engine, reference: reference)
-        |> map { $0.map(extract) ?? empty }
-    }
-}
-
-private let animatedEmojiCollectionId = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmoji, id: 0)
-private let emojiEffectsCollectionId = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmojiAnimations, id: 0)
 
 final class AnimatedEmojiStore {
     static var validationInterval: TimeInterval = 10 * 60
@@ -310,7 +279,6 @@ private func sameEmojiFiles(_ lhs: [EmojiFile], _ rhs: [EmojiFile]) -> Bool {
 private let diceCacheApplicationIsActive = Atomic<Bool>(value: true)
 
 open class DiceCache {
-    private let postbox: Postbox
     private let engine: TelegramEngine
     private let holder: IdleReleaseHolder<DiceCacheState>
     private var activityObservers: [NSObjectProtocol] = []
@@ -355,15 +323,16 @@ open class DiceCache {
     }
 
     open var animatedEmojies: Signal<[String: StickerPackItem], NoError> {
-        return stickerPackSlice(postbox: postbox, engine: engine, reference: .animatedEmoji, collectionId: animatedEmojiCollectionId, extract: { items -> [String: StickerPackItem] in
+        return loadedStickerItems(engine: engine, reference: .animatedEmoji)
+        |> map { items -> [String: StickerPackItem] in
             var result: [String: StickerPackItem] = [:]
-            for item in items {
+            for item in items ?? [] {
                 if let key = animatedEmojiKey(item) {
                     result[key] = item
                 }
             }
             return result
-        }, empty: [:])
+        }
     }
 
     private func animatedEmojies(state: DiceCacheState, keys: Set<String>) -> Signal<[String: StickerPackItem], NoError> {
@@ -393,9 +362,7 @@ open class DiceCache {
 
     private func readAnimatedEmojies(state: DiceCacheState, wanted: Set<String>) -> Signal<[String: StickerPackItem], NoError> {
         let store = state.animatedEmoji
-        return postbox.transaction { transaction -> StickerPackRead? in
-            return readStickerPack(transaction: transaction, collectionId: animatedEmojiCollectionId, wanted: wanted)
-        }
+        return engine.stickers.localStickerPackSlice(reference: .animatedEmoji, keys: wanted)
         |> map { [weak self] read -> [String: StickerPackItem] in
             guard let read = read else {
                 if store.currentIndex == nil {
@@ -425,15 +392,13 @@ open class DiceCache {
         guard store.beginRemoteFetch() else {
             return
         }
-        let postbox = self.postbox
-        store.remoteDisposable.set((engine.stickers.loadedStickerPack(reference: .animatedEmoji, forceActualized: false)
+        let stickers = engine.stickers
+        store.remoteDisposable.set((stickers.loadedStickerPack(reference: .animatedEmoji, forceActualized: false)
         |> mapToSignal { result -> Signal<Void, NoError> in
             guard case let .result(_, items, _) = result else {
                 return .complete()
             }
-            return postbox.transaction { transaction -> StickerPackRead? in
-                return readStickerPack(transaction: transaction, collectionId: animatedEmojiCollectionId, wanted: [])
-            }
+            return stickers.localStickerPackSlice(reference: .animatedEmoji, keys: [])
             |> map { read -> Void in
                 if let read = read {
                     store.publish(keys: read.keys, hash: read.hash)
@@ -450,12 +415,13 @@ open class DiceCache {
             return
         }
         let hash = store.currentIndex?.hash
-        store.validationDisposable.set((postbox.transaction { transaction -> StickerPackRead? in
-            if let hash = hash, readStickerPackHash(transaction: transaction, collectionId: animatedEmojiCollectionId) == hash {
-                return nil
+        let stickers = engine.stickers
+        let check = hash.map { expected in
+            stickers.localStickerPackHash(reference: .animatedEmoji) |> mapToSignal { current in
+                current == expected ? .single(nil) : stickers.localStickerPackSlice(reference: .animatedEmoji, keys: [])
             }
-            return readStickerPack(transaction: transaction, collectionId: animatedEmojiCollectionId, wanted: [])
-        }).start(next: { read in
+        } ?? stickers.localStickerPackSlice(reference: .animatedEmoji, keys: [])
+        store.validationDisposable.set(check.start(next: { read in
             if let read = read {
                 store.publish(keys: read.keys, hash: read.hash)
             }
@@ -463,8 +429,11 @@ open class DiceCache {
         }))
     }
 
-    public init(postbox: Postbox, engine: TelegramEngine) {
-        self.postbox = postbox
+    public convenience init(postbox: Any, engine: TelegramEngine) {
+        self.init(engine: engine)
+    }
+
+    public init(engine: TelegramEngine) {
         self.engine = engine
         let actualized = Atomic<Bool>(value: false)
         let releasedWhileIdle = Atomic<Bool>(value: false)
@@ -472,7 +441,7 @@ open class DiceCache {
         self.holder = IdleReleaseHolder(idleTimeout: 5 * 60, canRelease: {
             return !diceCacheApplicationIsActive.with { $0 }
         }, load: {
-            return DiceCache.load(postbox: postbox, engine: engine, actualize: !actualized.swap(true))
+            return DiceCache.load(engine: engine, actualize: !actualized.swap(true))
         }, release: { state in
             _ = releasedWhileIdle.swap(true)
             resourcesQueue.async {
@@ -514,7 +483,7 @@ open class DiceCache {
         }
     }
 
-    private static func load(postbox: Postbox, engine: TelegramEngine, actualize: Bool) -> DiceCacheState {
+    private static func load(engine: TelegramEngine, actualize: Bool) -> DiceCacheState {
         let state = DiceCacheState()
         let appConfig = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
 
@@ -545,7 +514,7 @@ open class DiceCache {
             if files.isEmpty {
                 return .complete()
             }
-            let signals = files.map { file -> Signal<FetchResourceSourceType, FetchResourceError> in
+            let signals = files.map { file in
                 return engine.resources.fetch(reference: emojiResourceReference(file), userLocation: .other, userContentType: .other)
             }
             return combineLatest(signals) |> ignoreValues |> `catch` { _ -> Signal<Never, NoError> in return .complete() }
@@ -603,20 +572,17 @@ open class DiceCache {
         }
         let cache = state.emojiFiles
         let generation = cache.generation
-        let postbox = self.postbox
         let engine = self.engine
         if effects {
-            return stickerPackSlice(postbox: postbox, engine: engine, reference: .animatedEmojiAnimations, collectionId: emojiEffectsCollectionId, extract: { items -> [EmojiFile] in
+            return loadedStickerItems(engine: engine, reference: .animatedEmojiAnimations)
+            |> map { items -> [EmojiFile] in
                 var files: [EmojiFile] = []
-                for item in items {
+                for item in items ?? [] {
                     let file = item.file._parse()
                     if let emoji = emojiEffectKey(item, file: file), emoji == key {
                         files.append((emoji, file))
                     }
                 }
-                return files
-            }, empty: [])
-            |> map { files -> [EmojiFile] in
                 cache.set([cacheKey: files], ifGeneration: generation)
                 return files
             }

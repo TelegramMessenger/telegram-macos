@@ -7,7 +7,6 @@ import LockdownDialogs
 import LockdownMode
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import LoomUI; import LoomCore; import LoomSignalBridge; import PlatformServices
 import Foundation
 import InAppSettings
@@ -23,14 +22,14 @@ public final class QuickLookPreview {
     private weak var delegate:InteractionContentViewProtocol?
     private var context: (any AccountContextProtocol)!
     private var file: TelegramMediaFile!
-    private var message: Message?
+    private var message: EngineRawMessage?
     private let disposable:MetaDisposable = MetaDisposable()
     private var documentRequest: DocumentCancellation?
     private var documentGeneration = UUID()
     private var generatedPreview: URL?
-    private var protectedCopy: MediaBoxPlaintextLease?
+    private var protectedCopy: AnyObject?
 
-    public func show(context: any AccountContextProtocol, with file: TelegramMediaFile, of message: Message?, _ delegate:InteractionContentViewProtocol? = nil) {
+    public func show(context: any AccountContextProtocol, with file: TelegramMediaFile, of message: EngineRawMessage?, _ delegate:InteractionContentViewProtocol? = nil) {
         if lockdownFileRule(file) == .never {
             explainLockdownFileBlock(for: context.window)
         } else if lockdownFileRule(file) == .ask {
@@ -54,18 +53,17 @@ public final class QuickLookPreview {
         }
     }
 
-    private static func copy(_ file: TelegramMediaFile, of message: Message?, context: any AccountContextProtocol) -> Signal<(String?, MediaBoxPlaintextLease?), NoError> {
-        let postbox = context.account.postbox
+    private static func copy(_ file: TelegramMediaFile, of message: EngineRawMessage?, context: any AccountContextProtocol) -> Signal<(String?, AnyObject?), NoError> {
         return context.engine.markingCopyProtected(message.map { [$0] } ?? []) |> mapToSignal { messages in
             guard messages.contains(where: { $0.containsSecretMedia || $0.isCopyProtected() }) else { return copyToDownloads(file, engine: context.engine) |> map { ($0, nil) } }
-            return postbox.mediaBox.resourceData(file.resource) |> take(1) |> deliverOn(Queue()) |> map { data in
-                let lease = data.complete ? downloadName(file).flatMap { data.lease(fileName: $0.fileName) } : nil
+            return context.engine.resources.data(resource: EngineMediaResource(file.resource)) |> take(1) |> deliverOn(Queue()) |> map { data in
+                let lease = data.isComplete ? downloadName(file).flatMap { data.lease(fileName: $0.fileName) } : nil
                 return (lease?.path, lease)
             }
         }
     }
 
-    private func present(context: any AccountContextProtocol, with file: TelegramMediaFile, of message: Message?, _ delegate:InteractionContentViewProtocol?) {
+    private func present(context: any AccountContextProtocol, with file: TelegramMediaFile, of message: EngineRawMessage?, _ delegate:InteractionContentViewProtocol?) {
         resetDocumentPreview()
         self.context = context
         self.file = file
@@ -163,7 +161,7 @@ public final class QuickLookPreview {
             && PlatformDownloadName.isDocument(file.fileName ?? "") && fileContentMismatch(path: path.path, fileName: file.fileName, allowsExtension: { _ in false }) == nil
     }
 
-    static func refuseInLockdown(context: any AccountContextProtocol, file: TelegramMediaFile, of message: Message?) {
+    static func refuseInLockdown(context: any AccountContextProtocol, file: TelegramMediaFile, of message: EngineRawMessage?) {
         guard LockdownMode.effectiveRule(for: .riskyFiles) != .never else {
             explainLockdownFileBlock(for: context.window)
             return

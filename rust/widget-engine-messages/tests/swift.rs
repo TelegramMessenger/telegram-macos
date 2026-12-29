@@ -7,9 +7,11 @@ use common::round_trip;
 
 #[test]
 fn widget_engine_wire_and_event() {
+    let mut kinds = [0; 24];
     for line in include_str!("swift.txt").lines() {
         let (kind, hex) = line.split_once('|').unwrap();
-        let kind = kind.parse().unwrap();
+        let kind = kind.parse::<u16>().unwrap();
+        kinds[usize::from(kind)] += 1;
         let mut bytes: Vec<_> =
             (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
         assert_eq!(round_trip(kind, &bytes).unwrap(), bytes);
@@ -19,6 +21,8 @@ fn widget_engine_wire_and_event() {
         bytes.push(0);
         assert_eq!(round_trip(kind, &bytes), None);
     }
+    assert_eq!(kinds[0], 180);
+    assert_eq!(kinds[1..], [10; 23]);
 }
 
 #[test]

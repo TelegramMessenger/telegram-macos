@@ -73,7 +73,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         if !isExternal {
             subscriptions.add(CacheStorageEnforcement.enforce(accountManager: sharedContext.accountManager) { [weak files = postbox.mediaBox] in files?.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) })
             observeFreeSpace()
-            subscriptions.add((postbox.timestampBasedMessageAttributesView(tag: 1) |> mapToSignal { _ in postbox.removeExpiredMedia() } |> delay(2.0, queue: .mainQueue())).start())
+            subscriptions.add((postbox.timestampBasedMessageAttributesView(tag: 1) |> mapToSignal { _ in engine.resources.removeExpiredMedia() } |> delay(2.0, queue: .mainQueue())).start())
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let bundled = CountriesConfiguration(countries: loadCountryCodes())
@@ -108,7 +108,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         guard !restricted else { return }
         subscriptions.add(askForLanguage(context))
         subscriptions.add(showLimitedAccountNotices(context, isAllowed: isActive))
-        subscriptions.add(applyUpdateTextIfNeeded(account.postbox).start())
+        subscriptions.add(applyUpdateTextIfNeeded(engine).start())
     }
 
     private func observeFreeSpace() {
@@ -124,8 +124,8 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     private func observeChatThemes() {
-        let postbox = account.postbox
-        let prepared = preparedChatThemes(presentation: themeSignal, themes: engine.themes.getChatThemes(accountManager: sharedContext.accountManager), cacheWallpaper: { moveWallpaperToCache(postbox: postbox, wallpaper: $0) })
+        let engine = self.engine
+        let prepared = preparedChatThemes(presentation: themeSignal, themes: engine.themes.getChatThemes(accountManager: sharedContext.accountManager), cacheWallpaper: { moveWallpaperToCache(engine: engine, wallpaper: $0) })
         subscriptions.add(((prepared |> then(.complete() |> suspendAwareDelay(20.0 * 60.0, queue: .concurrentDefaultQueue()))) |> restart).start(next: { [weak self] in
             _ = self?.emoticonThemesValue.swap($0)
             self?.chatThemesValue.set(.single($0))

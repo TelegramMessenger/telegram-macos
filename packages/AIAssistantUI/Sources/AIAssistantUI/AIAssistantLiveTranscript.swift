@@ -1,5 +1,5 @@
 import Foundation
-import Postbox
+import TelegramCore
 import LocalAgent
 import PlatformServices
 
@@ -57,7 +57,7 @@ public final class AIAssistantLiveTranscript {
         sessions[key]?.speakingChanged(names)
     }
 
-    static func setSpeakerPeers(_ peers: [String: Peer], key: String) {
+    static func setSpeakerPeers(_ peers: [String: EngineRawPeer], key: String) {
         sessions[key]?.contents?.speakerPeers.merge(peers) { _, new in new }
     }
 

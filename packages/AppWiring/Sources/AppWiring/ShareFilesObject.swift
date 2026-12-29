@@ -6,7 +6,6 @@ import InputDataUI
 import InputView
 import Localization
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -23,9 +22,9 @@ public final class ShareFilesObject: ShareChatPicker {
     public override var selectTopics: Bool { false }
     public override var messagesCount: Int { urls.count }
 
-    public override func possibilityPerformTo(_ peer: Peer) -> Bool { !peerIsChannelForum(peer) && super.possibilityPerformTo(peer) }
+    public override func possibilityPerformTo(_ peer: EngineRawPeer) -> Bool { !peerIsChannelForum(peer) && super.possibilityPerformTo(peer) }
 
-    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
+    public override func perform(to peerIds: [EnginePeer.Id], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [EnginePeer.Id: StarsAmount] = [:]) -> Signal<Never, String> {
         guard let peerId = peerIds.first else { return .complete() }
         return pickedFiles(urls) |> deliverOnMainQueue |> castError(String.self) |> mapToSignal { [context, urls] files in
             let read = files.compactMap { $0 }.filter { !$0.isEmpty }

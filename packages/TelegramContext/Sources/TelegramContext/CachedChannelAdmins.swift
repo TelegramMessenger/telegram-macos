@@ -1,6 +1,4 @@
-import Postbox
 import TelegramCore
-
 import SwiftSignalKit
 
 
@@ -47,16 +45,16 @@ public enum CachedChannelAdminRank: Codable, Equatable {
 
 public final class CachedChannelAdminRanks: Codable {
     private struct DictionaryKey: Codable, Hashable {
-        public var key: PeerId
+        public var key: EnginePeer.Id
 
-        public init(_ key: PeerId) {
+        public init(_ key: EnginePeer.Id) {
             self.key = key
         }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: StringCodingKey.self)
 
-            self.key = PeerId(try container.decode(Int64.self, forKey: "k"))
+            self.key = EnginePeer.Id(try container.decode(Int64.self, forKey: "k"))
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -66,18 +64,18 @@ public final class CachedChannelAdminRanks: Codable {
         }
     }
     
-    public let ranks: [PeerId: CachedChannelAdminRank]
+    public let ranks: [EnginePeer.Id: CachedChannelAdminRank]
     
-    public init(ranks: [PeerId: CachedChannelAdminRank]) {
+    public init(ranks: [EnginePeer.Id: CachedChannelAdminRank]) {
         self.ranks = ranks
     }
     
     private struct DecodedRanks: Decodable {
-        let values: [PeerId: CachedChannelAdminRank]
+        let values: [EnginePeer.Id: CachedChannelAdminRank]
 
         init(from decoder: Decoder) throws {
             var entries = try decoder.unkeyedContainer()
-            var ranks: [PeerId: CachedChannelAdminRank] = [:]
+            var ranks: [EnginePeer.Id: CachedChannelAdminRank] = [:]
             if let count = entries.count, count > 2 {
                 ranks.reserveCapacity(count / 2)
             }
@@ -110,22 +108,18 @@ public final class CachedChannelAdminRanks: Codable {
         try container.encode(mappedDict, forKey: "ranks")
     }
     
-    public static func cacheKey(peerId: PeerId) -> ValueBoxKey {
-        let key = ValueBoxKey(length: 8)
+    public static func cacheKey(peerId: EnginePeer.Id) -> EngineRawValueBoxKey {
+        let key = EngineRawValueBoxKey(length: 8)
         key.setInt64(0, value: peerId.toInt64())
         return key
     }
 }
 
 
-public func cachedChannelAdminRanksEntryId(peerId: PeerId) -> ItemCacheEntryId {
-    return ItemCacheEntryId(collectionId: 100, key: CachedChannelAdminRanks.cacheKey(peerId: peerId))
+public func cachedChannelAdminRanksEntryId(peerId: EnginePeer.Id) -> EngineItemCacheEntryId {
+    return EngineItemCacheEntryId(collectionId: 100, key: CachedChannelAdminRanks.cacheKey(peerId: peerId))
 }
 
-func updateCachedChannelAdminRanks(postbox: Postbox, peerId: PeerId, ranks: Dictionary<PeerId, CachedChannelAdminRank>) -> Signal<Void, NoError> {
-    return postbox.transaction { transaction -> Void in
-        if let entry = CodableEntry(CachedChannelAdminRanks(ranks: ranks)) {
-            transaction.putItemCacheEntry(id: ItemCacheEntryId(collectionId: 100, key: CachedChannelAdminRanks.cacheKey(peerId: peerId)), entry: entry)
-        }
-    }
+func updateCachedChannelAdminRanks(engine: TelegramEngine, peerId: EnginePeer.Id, ranks: [EnginePeer.Id: CachedChannelAdminRank]) -> Signal<Never, NoError> {
+    engine.itemCache.put(collectionId: 100, id: CachedChannelAdminRanks.cacheKey(peerId: peerId), item: CachedChannelAdminRanks(ranks: ranks))
 }

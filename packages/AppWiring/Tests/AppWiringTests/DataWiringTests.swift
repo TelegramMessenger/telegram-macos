@@ -65,7 +65,7 @@ final class DataWiringTests: WiringTestCase {
         let disposable = (context.hooks.visibility |> deliverOnMainQueue).start(next: { latest = $0 })
         defer { disposable.dispose() }
         waitUntil("Nothing is hidden at first") { latest?.isVisible(friend) == true }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("The chat is hidden") { latest?.isVisible(friend) == false }
         XCTAssertEqual(latest?.hiddenPeerIds, [friend])
         XCTAssertEqual(latest?.allowsActivity(from: friend), false)
@@ -84,7 +84,7 @@ final class DataWiringTests: WiringTestCase {
         let reads: [(LoomAppDataRead, [Value])] = [(.historyVisibility, [key]), (.groupsInCommon, [key]), (.expandedPhoto, [key]), (.avatarVideo, [key]), (.onlineCounts, [key, "recent"]), (.recommendedBots, [key]), (.recommendedChannels, [key])]
         for (read, values) in reads { _ = page.observe(try XCTUnwrap(LoomReadRequest(read, values)), call, backend) { shown[read] = $0.value } }
         waitUntil("The open pages show the chat") { [.historyVisibility, .groupsInCommon].allSatisfy { (read: LoomAppDataRead) in shown[read].map { $0 != .null } == true } }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("Hiding the chat clears the open pages") { shown.count == reads.count && shown.values.allSatisfy { $0 == .null } }
     }
 
@@ -110,7 +110,7 @@ final class DataWiringTests: WiringTestCase {
         let stops = [page.observe(source, call, backend) { answers.append($0.value) }, page.observe(programs, call, backend) { _ in }]
         defer { stops.forEach { $0?() } }
         waitUntil("The visible chat is answered and keeps its lists") { answers.last != nil && answers.last != .null && lists() == 1 }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { $0.adding([friend]) }.start()
         waitUntil("The chat hidden under an open page empties it") { answers.last == .null && lists() == 0 }
         _ = page.observe(programs, call, backend) { late.append($0.value) }
         waitUntil("A page opened for a hidden chat is empty") { late == [.null] }
@@ -244,9 +244,9 @@ final class DataWiringTests: WiringTestCase {
         waitUntil("The chat is kept forever") { timeouts() == [2_147_483_647] }
         try perform(.setStorageExceptionTimeout, [id, 604_800])
         waitUntil("The chat is kept for a week") { timeouts() == [604_800] }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("A hidden chat isn't listed") { timeouts() == [] }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.removing([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.removing([friend]) }.start()
         waitUntil("It keeps its period") { timeouts() == [604_800] }
         try perform(.removeStorageExceptions, [.list([id])])
         waitUntil("No chat is left") { timeouts() == [] }

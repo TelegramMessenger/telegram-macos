@@ -1,7 +1,6 @@
 import XCTest
 import Foundation
 import LoomUI; import FoundationUtils; import Colors
-import Postbox
 import TelegramCore
 import TelegramUtils
 import TelegramMedia
@@ -12,8 +11,8 @@ import LoomCore
 
 final class ChatListLockdownPreviewTests: XCTestCase {
     private let suite = "ChatListLockdownPreviewTests-\(UUID().uuidString)", previous = LockdownMode.defaults
-    private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(8_810_001))
-    private let strangerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(8_810_002))
+    private let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(8_810_001))
+    private let strangerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(8_810_002))
     private let emojiFileId: Int64 = 5_368_324_170_671_202_286
     private let messageText = "Hi \u{1F600} there"
 
@@ -34,14 +33,14 @@ final class ChatListLockdownPreviewTests: XCTestCase {
         LockdownMode.isEnabled = enabled; LockdownMode.setRule(media, for: .media)
     }
 
-    private func user(_ id: PeerId) -> TelegramUser {
+    private func user(_ id: EnginePeer.Id) -> TelegramUser {
         TelegramUser(id: id, accessHash: nil, firstName: "Nick", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private var entities: [MessageTextEntity] { [MessageTextEntity(range: 3 ..< 5, type: .CustomEmoji(stickerPack: nil, fileId: emojiFileId))] }
 
-    private func message(incoming: Bool, id: Int32 = Int32.random(in: 1000 ..< Int32.max)) -> Message {
-        Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: strangerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user(incoming ? strangerId : accountId), text: messageText, attributes: [TextEntitiesMessageAttribute(entities: entities)], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func message(incoming: Bool, id: Int32 = Int32.random(in: 1000 ..< Int32.max)) -> EngineRawMessage {
+        EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: strangerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user(incoming ? strangerId : accountId), text: messageText, attributes: [TextEntitiesMessageAttribute(entities: entities)], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func embeddedPreview() -> ChatListPreviewText {
@@ -104,8 +103,8 @@ final class ChatListLockdownPreviewTests: XCTestCase {
         XCTAssertTrue(ChatListLockdownPreview.text(preview, message: nil, restricts: { _ in true }) == preview)
         XCTAssertTrue(ChatListLockdownPreview.text(preview, message: message(incoming: true), restricts: { _ in false }) == preview)
 
-        let bundled = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 5), partialReference: nil, resource: LocalBundleResource(name: "Icon_Star", ext: "", color: nil), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])
-        let topic = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 6), partialReference: nil, resource: ForumTopicIconResource(title: "T", bgColors: [PlatformColor(0xff0000)], strokeColors: [PlatformColor(0x0000ff)], iconColor: 0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: nil, attributes: [], alternativeRepresentations: [])
+        let bundled = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 5), partialReference: nil, resource: LocalBundleResource(name: "Icon_Star", ext: "", color: nil), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])
+        let topic = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 6), partialReference: nil, resource: ForumTopicIconResource(title: "T", bgColors: [PlatformColor(0xff0000)], strokeColors: [PlatformColor(0x0000ff)], iconColor: 0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: nil, attributes: [], alternativeRepresentations: [])
         var icons = ChatListPreviewText("a")
         for (id, orig, file) in [(Int64(5), "*", bundled), (6, "~~6~~", topic), (7, "~~7~~", nil)] as [(Int64, String, TelegramMediaFile?)] {
             icons.append(ChatListPreviewText(clown, style: .emoji(fileId: id, text: orig, file: file)))

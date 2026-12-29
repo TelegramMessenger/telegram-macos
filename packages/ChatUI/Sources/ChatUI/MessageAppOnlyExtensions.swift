@@ -1,9 +1,8 @@
 import TelegramCore
-import Postbox
 import TelegramTheme
 import TelegramUtils
 
-extension Message {
+extension EngineRawMessage {
     func newReactions(with reaction: UpdateMessageReaction, isTags: Bool) -> [UpdateMessageReaction] {
         var updated:[UpdateMessageReaction] = []
         if let reactions = self.effectiveReactions(isTags: isTags) {
@@ -13,7 +12,7 @@ extension Message {
                     case let .builtin(emoji):
                         return .builtin(emoji)
                     case let .custom(fileId):
-                        let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
+                        let mediaId = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)
                         let file = self.associatedMedia[mediaId] as? TelegramMediaFile
                         return .custom(fileId: fileId, file: file)
                     case .stars:

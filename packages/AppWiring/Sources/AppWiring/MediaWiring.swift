@@ -11,7 +11,6 @@ import LoomUI
 import LottiePlayer
 import NewsUI
 import PlatformServices
-import Postbox
 import PremiumUI
 import SwiftSignalKit
 import TelegramContext
@@ -77,7 +76,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
         case "peerStatus":
             let parts = value.split(separator: ":")
             guard let raw = parts.first.flatMap({ Int64($0) }) else { return nil }
-            return LoomPeerStatusMedia(PeerId(raw), left: parts.contains("left"), selected: parts.contains("selected"), context: context)
+            return LoomPeerStatusMedia(EnginePeer.Id(raw), left: parts.contains("left"), selected: parts.contains("selected"), context: context)
         default: return nil
         }
     }
@@ -318,7 +317,7 @@ private final class LoomStickerFileMedia: LoomMediaContent {
     private var shown: (file: TelegramMediaFile, size: CGSize, tint: PlatformColor?, inline: Bool)?
     private let stillWatch = MetaDisposable()
     private var stillFallback: SimpleLayer?
-    private var retriedStills = Set<MediaId>()
+    private var retriedStills = Set<EngineMedia.Id>()
 
     convenience init(_ source: LoomStickerSource, context: any AppAccountContext) {
         self.init(context: context)
@@ -370,11 +369,11 @@ private final class LoomStickerFileMedia: LoomMediaContent {
     private func watchStill(_ file: TelegramMediaFile, tinted: Bool, context: any AppAccountContext) {
         guard source?.inline == false, source?.play == false, !tinted, file.isCustomEmoji else { stillWatch.set(nil); return }
         let fileId = file.fileId
-        let completed = context.account.postbox.mediaBox.resourceData(file.resource) |> filter(\.complete) |> take(1) |> delay(2.0, queue: .mainQueue()) |> deliverOnMainQueue
+        let completed = context.engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter(\.isComplete) |> take(1) |> delay(2.0, queue: .mainQueue()) |> deliverOnMainQueue
         stillWatch.set(completed.start(next: { [weak self] in self?.checkStill(fileId, data: $0) }))
     }
 
-    private func checkStill(_ fileId: MediaId, data: MediaResourceData) {
+    private func checkStill(_ fileId: EngineMedia.Id, data: EngineMediaResource.ResourceData) {
         guard source?.play == false, let shown, shown.tint == nil, shown.file.fileId == fileId, let player, player.contents == nil else { return }
         traceMissingStill(shown.file, data: data)
         showStillFallback(shown.file, size: shown.size)
@@ -382,7 +381,7 @@ private final class LoomStickerFileMedia: LoomMediaContent {
         stillWatch.set(poll.start(next: { [weak self] in self?.resolveStillFallback(fileId) }))
     }
 
-    private func resolveStillFallback(_ fileId: MediaId) {
+    private func resolveStillFallback(_ fileId: EngineMedia.Id) {
         guard let shown, shown.file.fileId == fileId, stillFallback != nil, player?.contents != nil else { return }
         removeStillFallback()
         stillWatch.set(nil)
@@ -404,23 +403,23 @@ private final class LoomStickerFileMedia: LoomMediaContent {
         player?.isHidden = false
     }
 
-    private func traceMissingStill(_ file: TelegramMediaFile, data: MediaResourceData) {
+    private func traceMissingStill(_ file: TelegramMediaFile, data: EngineMediaResource.ResourceData) {
         #if DEBUG
-        let head = MediaBoxContent.read(path: data.storagePath, offset: 0, count: 16).map { $0.map { String(format: "%02x", $0) }.joined() } ?? "unreadable"
+        let head = EngineMediaBoxContent.read(path: data.storagePath, offset: 0, count: 16).map { $0.map { String(format: "%02x", $0) }.joined() } ?? "unreadable"
         let route: String = if file.mimeType == "image/webp" {
             "inline-layer(webp)"
         } else if file.isVideoSticker || file.fileName == "webm-preview" {
             "inline-layer(video)"
         } else { "inline-layer(lottie)" }
         let dimensions = file.dimensions.map { "\($0.width)x\($0.height)" } ?? "none"
-        let line = "sticker still missing: resource=\(file.resource.id.stringRepresentation) mime=\(file.mimeType) fileName=\(file.fileName ?? "none") size=\(file.size.map { String($0) } ?? "none") stored=\(data.size) dimensions=\(dimensions) animated=\(file.isAnimatedSticker) video=\(file.isVideoSticker) route=\(route) head=\(head) attempt=\(retriedStills.contains(file.fileId) ? 2 : 1)"
+        let line = "sticker still missing: resource=\(file.resource.id.stringRepresentation) mime=\(file.mimeType) fileName=\(file.fileName ?? "none") size=\(file.size.map { String($0) } ?? "none") stored=\(data.availableSize) dimensions=\(dimensions) animated=\(file.isAnimatedSticker) video=\(file.isVideoSticker) route=\(route) head=\(head) attempt=\(retriedStills.contains(file.fileId) ? 2 : 1)"
         if !NewsTraceMonitor.log(line) { NSLog("%@", line) }
         #endif
     }
 }
 
 private final class LoomPeerStatusMedia: LoomSlotControl {
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let left: Bool
     private let selected: Bool
     private weak var context: (any AppAccountContext)?
@@ -431,7 +430,7 @@ private final class LoomPeerStatusMedia: LoomSlotControl {
     var view: LoomPlatformView { badge.view }
     var nativeHost: LoomHost { view }
 
-    init?(_ peerId: PeerId, left: Bool, selected: Bool, context: any AppAccountContext) {
+    init?(_ peerId: EnginePeer.Id, left: Bool, selected: Bool, context: any AppAccountContext) {
         guard let badge = LoomPeerStatusBadge(context: context.loomUI.context) else { return nil }
         self.peerId = peerId
         self.left = left
@@ -456,7 +455,7 @@ private final class LoomPeerStatusMedia: LoomSlotControl {
         }
     }
 
-    private func screenPeer() -> Peer? {
+    private func screenPeer() -> EngineRawPeer? {
         var parent = view.superview
         while let current = parent {
             if current is LoomView { return (LoomScreenController.owner(of: current)?.images as? any LoomPeerAvatarSource)?.peer(peerId) }
@@ -473,17 +472,17 @@ final class LoomAudioObserver: APDelegate {
 
     init(_ update: @escaping (Value) -> Void) { self.update = update }
 
-    static func messageId(_ key: String) -> MessageId? {
+    static func messageId(_ key: String) -> EngineMessage.Id? {
         let parts = key.split(separator: "_")
         guard parts.count == 3, let peer = Int64(parts[0]), let namespace = Int32(parts[1]), let id = Int32(parts[2]) else { return nil }
-        return MessageId(peerId: PeerId(peer), namespace: namespace, id: id)
+        return EngineMessage.Id(peerId: EnginePeer.Id(peer), namespace: namespace, id: id)
     }
 
     static func record(_ controller: APController?) -> LoomRecord {
         guard let song = controller?.currentSong else { return ["id": .string(""), "inlineId": .string(""), "playing": .bool(false)] }
-        let (id, inlineId): (MessageId?, Int64?) = switch song.stableId {
+        let (id, inlineId): (EngineMessage.Id?, Int64?) = switch song.stableId {
         case let .message(message): (message.id, nil)
-        case let .id(value): (value.base as? MessageId, value.base as? Int64)
+        case let .id(value): (value.base as? EngineMessage.Id, value.base as? Int64)
         }
         let phase: String = switch song.state {
         case .waiting: "waiting"

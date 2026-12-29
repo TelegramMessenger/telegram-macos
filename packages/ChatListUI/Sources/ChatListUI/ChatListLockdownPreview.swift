@@ -1,11 +1,10 @@
 import Foundation
 import ChatModeTypes
-import Postbox
 import TelegramCore
 import TelegramMedia
 
 enum ChatListLockdownPreview {
-    static func text(_ text: ChatListPreviewText, message: Message?, draft: EngineChatList.Draft? = nil, restricts: (Message) -> Bool = LockdownContentPolicy.restricts) -> ChatListPreviewText {
+    static func text(_ text: ChatListPreviewText, message: EngineRawMessage?, draft: EngineChatList.Draft? = nil, restricts: (EngineRawMessage) -> Bool = LockdownContentPolicy.restricts) -> ChatListPreviewText {
         if let draft, !draft.text.isEmpty {
             return text
         }

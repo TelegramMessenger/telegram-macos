@@ -284,7 +284,7 @@ class MGalleryPhotoItem: MGalleryItem {
 
     override func export(for window: PlatformWindow) -> MediaExport? {
         if let file = entry.file, file.resource.id == media.representations.last?.resource.id { return export(file, for: window) }
-        return MediaExport(entry.reference(for: media), from: context.account.postbox, for: window)
+        return MediaExport(entry.reference(for: media), from: context.engine, for: window)
     }
 
     override func releaseResources() {

@@ -2,7 +2,6 @@ import Foundation
 import ChatCore
 import ChatHistoryModel
 import TelegramCore
-import Postbox
 import Colors; import FoundationUtils
 import InAppSettings
 import ChatModeTypes
@@ -33,7 +32,7 @@ public class WPArticleLayout: WPLayout {
     public private(set) var groupLayout: GroupedLayout?
     public private(set) var parameters:[ChatMediaLayoutParameters] = []
 
-    public init(with content: TelegramMediaWebpageLoadedContent, context: any AccountContextProtocol, chatInteraction:ChatInteraction, parent:Message, fontSize: CGFloat, presentation: WPLayoutPresentation, approximateSynchronousValue: Bool, downloadSettings: AutomaticMediaDownloadSettings, autoplayMedia: AutoplayMediaPreferences, theme: TelegramPresentationTheme, mayCopyText: Bool, entities: [MessageTextEntity]? = nil, adAttribute: AdMessageAttribute? = nil) {
+    public init(with content: TelegramMediaWebpageLoadedContent, context: any AccountContextProtocol, chatInteraction:ChatInteraction, parent:EngineRawMessage, fontSize: CGFloat, presentation: WPLayoutPresentation, approximateSynchronousValue: Bool, downloadSettings: AutomaticMediaDownloadSettings, autoplayMedia: AutoplayMediaPreferences, theme: TelegramPresentationTheme, mayCopyText: Bool, entities: [MessageTextEntity]? = nil, adAttribute: AdMessageAttribute? = nil) {
         
         var content = content
         
@@ -67,7 +66,7 @@ public class WPArticleLayout: WPLayout {
         
         if let mediaCount = mediaCount, mediaCount > 1 {
             let webpage = parent.media[0] as! TelegramMediaWebpage
-            let cover: Media? = (content.file as Media?) ?? content.image
+            let cover: EngineRawMedia? = (content.file as EngineRawMedia?) ?? content.image
             let start = cover == nil ? 0 : 1
             var instantMedias = instantPageMedias(for: webpage).suffix(10).enumerated().map { index, media in
                 media.withUpdatedIndex(index + start)
@@ -76,11 +75,11 @@ public class WPArticleLayout: WPLayout {
                 instantMedias.insert(InstantPageMedia(index: 0, media: cover, webpage: webpage, url: nil, caption: nil, credit: nil), at: 0)
             }
 
-            var messages:[Message] = []
+            var messages:[EngineRawMessage] = []
             let groupingKey = arc4random64()
             for i in 0 ..< instantMedias.count {
                 let media = instantMedias[i].media
-                let message = parent.withUpdatedMedia([media]).withUpdatedStableId(UInt32.random(in: .min ... .max)).withUpdatedId(MessageId(peerId: chatInteraction.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i))).withUpdatedGroupingKey(groupingKey)
+                let message = parent.withUpdatedMedia([media]).withUpdatedStableId(UInt32.random(in: .min ... .max)).withUpdatedId(EngineMessage.Id(peerId: chatInteraction.peerId, namespace: Namespaces.Message.Local, id: EngineMessage.Id.Id(i))).withUpdatedGroupingKey(groupingKey)
                 messages.append(message)
                 
                 weak var weakParameters:ChatMediaGalleryParameters?

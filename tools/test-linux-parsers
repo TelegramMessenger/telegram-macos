@@ -477,12 +477,8 @@ def run(entry, scratch, prefix):
                 env["WIDGET_SANDBOX_DEBUG_UNOPTIMIZED"] = "1"
         with tempfile.TemporaryFile() as output:
             code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, env=env).returncode
-            try:
-                count = executed(report, test_output(output, code))
-                failed = bool(code) or report_failed(report)
-            except (ElementTree.ParseError, OSError, LookupError, ValueError) as error:
-                print(f"cannot read {entry['suite']} test report: {error}", file=sys.stderr)
-                count, failed = 0, True
+            count = executed(report, test_output(output, code))
+            failed = bool(code) or report_failed(report)
     result = "failed" if failed else "passed" if count else "failed: no tests ran"
     return targets, count, result
 

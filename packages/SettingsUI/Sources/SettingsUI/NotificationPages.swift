@@ -8,7 +8,6 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -241,8 +240,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
             exceptions.removeAll()
             change { $0 = .defaultSettings }
             let unset = TelegramPeerNotificationSettings(muteState: .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
-            _ = context.account.postbox.transaction { $0.updateCurrentPeerNotificationSettings(($0.getAllPeerNotificationSettings() ?? [:]).mapValues { _ in unset }); $0.resetAllPeerNotificationSettings(unset) }.start()
-            _ = resetPeerNotificationSettings(network: context.account.network).start()
+            _ = context.engine.peers.resetAllPeerNotificationSettings(to: EnginePeer.NotificationSettings(unset)).start()
         case .toggleNotificationCategory("stories"): change { $0.privateChats.storySettings.mute = $0.privateChats.storySettings.mute == .unmuted ? .default : .unmuted }
         case let .toggleNotificationCategory(category): change { $0[keyPath: Self.settings(category)].enabled.toggle() }
         case .toggleImportantStories: change { $0.privateChats.storySettings.mute = $0.privateChats.storySettings.mute == .muted ? .default : .muted }

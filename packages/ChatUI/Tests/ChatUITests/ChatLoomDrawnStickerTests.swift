@@ -172,7 +172,7 @@ extension ChatHistoryMediaModeTests {
             let missing = sticker(9_100_001)
             let prepared = expectation(description: "prepared off main")
             DispatchQueue.global().async {
-                InlineStickerResourceState.prepare(missing.resource, mediaBox: context.account.postbox.mediaBox)
+                InlineStickerResourceState.prepare(missing.resource, engine: context.engine)
                 prepared.fulfill()
             }
             wait(for: [prepared], timeout: 5)
