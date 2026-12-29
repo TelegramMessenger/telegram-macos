@@ -1,11 +1,15 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::future::{Future, poll_fn};
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll, Waker};
 
-use crate::pdf_image::PdfImageHeader;
-use crate::pdf_scan::{Filter, PdfStreamScan, Structure, encoded_bytes, hides_filter};
+use crate::pdf_scan::{Filter, PdfStreamScan, Structure, encoded_bytes};
 
 pub const MAXIMUM_BYTES: i64 = 512 * 1024 * 1024;
 pub const MAXIMUM_OBJECTS: usize = 16384;
 pub const MAXIMUM_DEPTH: usize = 64;
+pub const LIST_PART: usize = 256;
 const FLATE_FACTOR: i64 = 1032;
 const PARSED_OBJECT_FACTOR: i64 = 256;
 
@@ -15,52 +19,58 @@ pub enum Refusal {
     Busy,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Object {
+    pub identity: u64,
+    pub count: usize,
+    pub handle: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
-    Dictionary(usize),
-    Array(usize),
-    Stream(usize),
+    Dictionary(Object),
+    Array(Object),
+    Stream(Object),
     Name(Vec<u8>),
-    String,
+    Other,
     Integer(i64),
-    Real,
     Boolean(bool),
     Null,
     Missing,
     Unreadable,
+    Absent,
 }
 
-#[derive(Debug, Default)]
-pub struct Dictionary {
-    entries: Vec<(String, Value)>,
-    sorted: Vec<usize>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Other,
+    Content,
+    Parent,
 }
 
-impl Dictionary {
-    pub fn new(entries: Vec<(String, Value)>) -> Self {
-        let mut sorted: Vec<usize> = (0..entries.len()).collect();
-        sorted.sort_by(|&a, &b| entries[a].0.cmp(&entries[b].0));
-        Self { entries, sorted }
-    }
+pub type Entry = (Key, Value);
 
-    fn get(&self, key: &str) -> Option<&Value> {
-        let first = self.sorted.partition_point(|&at| self.entries[at].0.as_str() < key);
-        let (name, value) = &self.entries[*self.sorted.get(first)?];
-        (name == key).then_some(value)
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Done,
+    Refuse,
+    Reserve(i64),
+    Content(u64),
+    Dictionary(u64),
+    List(u64, usize),
+    Names(u64),
+    Stream(u64),
+    Parameters(u64),
+    Ancestor(u64),
+    Measure(u64),
+    Image(u64),
 }
 
 #[derive(Debug)]
-pub struct Stream {
-    pub dictionary: Option<usize>,
-    pub image_content: Option<Vec<u8>>,
-}
-
-#[derive(Debug, Default)]
-pub struct Objects {
-    pub dictionaries: Vec<Dictionary>,
-    pub arrays: Vec<Vec<Value>>,
-    pub streams: Vec<Stream>,
+pub enum Message {
+    Page(Value),
+    InlineImage(Value, i64),
+    Reply(Vec<Entry>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -99,7 +109,7 @@ impl<'a> WorkingSet<'a> {
         Ok(())
     }
 
-    fn measure(&self, factor: i64, inflate: impl FnOnce(i64) -> Measured) -> Result<Measured, Refusal> {
+    pub fn measure(&self, factor: i64, inflate: impl FnOnce(i64) -> Measured) -> Result<Measured, Refusal> {
         let limit = (self.maximum - self.bytes) / factor;
         let measured = inflate(limit);
         if measured.complete && measured.length > limit {
@@ -147,193 +157,258 @@ fn raster_bytes(width: i64, height: i64, bits_per_component: i64) -> i64 {
     width * height * ((bits_per_component + 7) / 8 * 8).max(8)
 }
 
-type Measure<'a> = Box<dyn FnMut(&[u8], i64) -> Measured + 'a>;
-
-pub struct PdfBudget<'a> {
-    objects: &'a Objects,
-    input_bytes: i64,
-    measure: Measure<'a>,
-    encoded: Option<&'a HashMap<usize, Vec<u8>>>,
-    dictionaries: HashSet<usize>,
-    content_dictionaries: HashSet<usize>,
-    content_identities: HashSet<usize>,
-    streams: HashSet<usize>,
-    content_streams: Vec<usize>,
-    visited: usize,
+#[derive(Default)]
+struct Mail {
+    asks: Vec<Ask>,
+    reply: Option<Vec<Entry>>,
 }
 
-impl<'a> PdfBudget<'a> {
-    pub fn new(objects: &'a Objects, input_bytes: i64, measure: impl FnMut(&[u8], i64) -> Measured + 'a) -> Self {
-        Self {
-            objects,
+#[derive(Clone, Default)]
+struct Host(Arc<Mutex<Mail>>);
+
+impl Host {
+    fn mail(&self) -> MutexGuard<'_, Mail> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn tell(&self, ask: Ask) {
+        self.mail().asks.push(ask);
+    }
+
+    async fn ask(&self, ask: Ask) -> Vec<Entry> {
+        self.tell(ask);
+        poll_fn(|_| self.mail().reply.take().map_or(Poll::Pending, Poll::Ready)).await
+    }
+
+    async fn values<const N: usize>(&self, ask: Ask) -> Result<[Value; N], Refusal> {
+        let values: Vec<Value> = self.ask(ask).await.into_iter().map(|(_, value)| value).collect();
+        values.try_into().map_err(|_| Refusal::Limit)
+    }
+}
+
+type Work<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+enum State {
+    Idle(Budget),
+    Running(Work<'static, Result<Budget, Refusal>>),
+    Ended,
+}
+
+pub struct PdfBudget {
+    host: Host,
+    state: State,
+}
+
+impl PdfBudget {
+    pub fn new(input_bytes: i64) -> Self {
+        let host = Host::default();
+        let budget = Budget {
+            host: host.clone(),
             input_bytes,
-            measure: Box::new(measure),
-            encoded: None,
             dictionaries: HashSet::new(),
             content_dictionaries: HashSet::new(),
             content_identities: HashSet::new(),
             streams: HashSet::new(),
-            content_streams: Vec::new(),
             visited: 0,
+            waiting: 0,
+        };
+        Self { host, state: State::Idle(budget) }
+    }
+
+    pub fn step(&mut self, message: Message) -> Option<Vec<Ask>> {
+        let mut work: Work<_> = match (std::mem::replace(&mut self.state, State::Ended), message) {
+            (State::Idle(mut budget), Message::Page(Value::Dictionary(page))) => {
+                Box::pin(async move { budget.page(page).await.map(|()| budget) })
+            }
+            (State::Idle(mut budget), Message::InlineImage(Value::Stream(stream), bytes)) => {
+                Box::pin(async move { budget.stream(stream, 0, false, Some(bytes)).await.map(|()| budget) })
+            }
+            (State::Running(work), Message::Reply(entries)) => {
+                self.host.mail().reply = Some(entries);
+                work
+            }
+            _ => return None,
+        };
+        match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Pending => self.state = State::Running(work),
+            Poll::Ready(Ok(budget)) => {
+                self.state = State::Idle(budget);
+                self.host.tell(Ask::Done);
+            }
+            Poll::Ready(Err(_)) => self.host.tell(Ask::Refuse),
         }
+        Some(std::mem::take(&mut self.host.mail().asks))
+    }
+}
+
+struct Budget {
+    host: Host,
+    input_bytes: i64,
+    dictionaries: HashSet<u64>,
+    content_dictionaries: HashSet<u64>,
+    content_identities: HashSet<u64>,
+    streams: HashSet<u64>,
+    visited: usize,
+    waiting: usize,
+}
+
+impl Budget {
+    fn has_room(&self, count: usize) -> bool {
+        count <= MAXIMUM_OBJECTS.saturating_sub(self.visited + self.waiting)
     }
 
-    pub fn content_streams(&self) -> &[usize] {
-        &self.content_streams
+    fn reserve(&self, bytes: i64) {
+        self.host.tell(Ask::Reserve(bytes));
     }
 
-    pub fn reserve_page(
-        &mut self,
-        set: &mut WorkingSet,
-        page: usize,
-        encoded: &'a HashMap<usize, Vec<u8>>,
-    ) -> Result<(), Refusal> {
-        self.encoded = Some(encoded);
-        self.dictionary(set, page, 0, false, true)?;
+    async fn page(&mut self, page: Object) -> Result<(), Refusal> {
+        self.dictionary(page, 0, false, true).await?;
         let mut ancestor = page;
         let mut inherited = HashSet::new();
-        while inherited.insert(ancestor) {
-            let dictionary = self.look(ancestor)?;
-            if let Some(&Value::Dictionary(resources)) = dictionary.get("Resources") {
-                self.dictionary(set, resources, 0, false, false)?;
+        while inherited.insert(ancestor.identity) {
+            let [resources, parent] = self.host.values(Ask::Ancestor(ancestor.handle)).await?;
+            if let Value::Dictionary(resources) = resources {
+                self.dictionary(resources, 0, false, false).await?;
                 break;
             }
             if inherited.len() > MAXIMUM_DEPTH {
                 return Err(Refusal::Limit);
             }
-            let Some(&Value::Dictionary(parent)) = dictionary.get("Parent") else { break };
+            let Value::Dictionary(parent) = parent else { break };
             ancestor = parent;
         }
         Ok(())
     }
 
-    pub fn reserve_inline_image(
-        &mut self,
-        set: &mut WorkingSet,
-        stream: usize,
-        content_bytes: i64,
-    ) -> Result<(), Refusal> {
-        self.stream(set, stream, 0, false, Some(content_bytes))
-    }
-
-    fn look(&self, dictionary: usize) -> Result<&'a Dictionary, Refusal> {
-        self.objects.dictionaries.get(dictionary).ok_or(Refusal::Limit)
-    }
-
-    fn value(&mut self, set: &mut WorkingSet, value: &'a Value, depth: usize, content: bool) -> Result<(), Refusal> {
-        self.visited += 1;
-        if self.visited > MAXIMUM_OBJECTS || depth > MAXIMUM_DEPTH {
-            return Err(Refusal::Limit);
-        }
-        match *value {
-            Value::Dictionary(dictionary) => self.dictionary(set, dictionary, depth, content, false),
-            Value::Stream(stream) => self.stream(set, stream, depth, content, None),
-            Value::Array(list) => {
-                let list = self.objects.arrays.get(list).ok_or(Refusal::Limit)?;
-                if list.len() > MAXIMUM_OBJECTS - self.visited {
-                    return Err(Refusal::Limit);
-                }
-                for item in list {
-                    self.value(set, item, depth + 1, content)?;
-                }
-                Ok(())
+    async fn walk(&mut self, entries: Vec<Entry>, depth: usize, content: bool) -> Result<(), Refusal> {
+        for (key, value) in entries {
+            self.waiting = self.waiting.saturating_sub(1);
+            self.visited += 1;
+            if self.visited > MAXIMUM_OBJECTS || depth > MAXIMUM_DEPTH {
+                return Err(Refusal::Limit);
             }
-            Value::Missing | Value::Unreadable => Err(Refusal::Limit),
-            _ => Ok(()),
+            match value {
+                Value::Dictionary(_) | Value::Stream(_) | Value::Array(_) => {
+                    self.open(value, depth, content || key == Key::Content).await?;
+                }
+                Value::Missing | Value::Unreadable | Value::Absent => return Err(Refusal::Limit),
+                _ => {}
+            }
         }
+        Ok(())
     }
 
-    fn dictionary(
+    fn open(&mut self, value: Value, depth: usize, content: bool) -> Work<'_, Result<(), Refusal>> {
+        Box::pin(async move {
+            match value {
+                Value::Dictionary(dictionary) => self.dictionary(dictionary, depth, content, false).await,
+                Value::Stream(stream) => self.stream(stream, depth, content, None).await,
+                Value::Array(list) => {
+                    if !self.has_room(list.count) {
+                        return Err(Refusal::Limit);
+                    }
+                    self.waiting += list.count;
+                    for start in (0..list.count).step_by(LIST_PART) {
+                        let items = self.host.ask(Ask::List(list.handle, start)).await;
+                        self.walk(items, depth + 1, content).await?;
+                    }
+                    Ok(())
+                }
+                _ => Err(Refusal::Limit),
+            }
+        })
+    }
+
+    async fn dictionary(
         &mut self,
-        set: &mut WorkingSet,
-        identity: usize,
+        dictionary: Object,
         depth: usize,
         content: bool,
         skip_parent: bool,
     ) -> Result<(), Refusal> {
         if content {
-            if !self.content_dictionaries.insert(identity) {
+            if !self.content_dictionaries.insert(dictionary.identity) {
                 return Ok(());
             }
-            self.dictionaries.insert(identity);
-        } else if !self.dictionaries.insert(identity) {
+            self.dictionaries.insert(dictionary.identity);
+        } else if !self.dictionaries.insert(dictionary.identity) {
             return Ok(());
         }
-        let dictionary = self.look(identity)?;
-        if depth > MAXIMUM_DEPTH || dictionary.entries.len() > MAXIMUM_OBJECTS - self.visited {
+        if depth > MAXIMUM_DEPTH || !self.has_room(dictionary.count) {
             return Err(Refusal::Limit);
         }
-        for (key, value) in &dictionary.entries {
-            if skip_parent && key == "Parent" {
-                continue;
-            }
-            self.value(set, value, depth + 1, content || key == "Contents" || key == "CharProcs")?;
-        }
-        Ok(())
+        let mut entries = self.host.ask(Ask::Dictionary(dictionary.handle)).await;
+        entries.retain(|(key, _)| !skip_parent || *key != Key::Parent);
+        self.waiting += entries.len();
+        self.walk(entries, depth + 1, content).await
     }
 
-    fn stream(
+    async fn stream(
         &mut self,
-        set: &mut WorkingSet,
-        identity: usize,
+        stream: Object,
         depth: usize,
         content: bool,
         inline_bytes: Option<i64>,
     ) -> Result<(), Refusal> {
-        let stream = self.objects.streams.get(identity).ok_or(Refusal::Limit)?;
-        let at = stream.dictionary.ok_or(Refusal::Limit)?;
-        let dictionary = self.look(at)?;
-        let subtype = self.name(dictionary.get("Subtype"));
-        let image = inline_bytes.is_some() || subtype.is_some_and(|name| name == b"Image");
+        let [dictionary, encoded, subtype, pattern, width, height, bits, filter, parameters] =
+            self.host.values(Ask::Stream(stream.handle)).await?;
+        let Value::Dictionary(dictionary) = dictionary else { return Err(Refusal::Limit) };
+        let (is_image, is_form) = match subtype {
+            Value::Name(name) => (name == b"Image", name == b"Form"),
+            _ => (false, false),
+        };
+        let image = inline_bytes.is_some() || is_image;
         if !image
-            && (content
-                || subtype.is_some_and(|name| name == b"Form")
-                || dictionary.get("PatternType") == Some(&Value::Integer(1)))
-            && self.content_identities.insert(identity)
+            && (content || is_form || pattern == Value::Integer(1))
+            && self.content_identities.insert(stream.identity)
         {
-            self.content_streams.push(identity);
+            self.host.tell(Ask::Content(stream.handle));
         }
-        if inline_bytes.is_none() && !self.streams.insert(identity) {
+        if inline_bytes.is_none() && !self.streams.insert(stream.identity) {
             return Ok(());
         }
+        let size = (width, height);
         let mut raster = 0;
         if image {
-            let (width, height) = self.size(dictionary)?;
-            if !(1..=65536).contains(&width) || !(1..=65536).contains(&height) {
+            let (Value::Integer(width @ 1..=65536), Value::Integer(height @ 1..=65536)) = size else {
                 return Err(Refusal::Limit);
-            }
-            let bits = match pair(dictionary, "BitsPerComponent", "BPC") {
-                Some(&Value::Integer(bits)) => bits,
-                Some(_) => return Err(Refusal::Limit),
-                None => 8,
             };
-            if !(1..=32).contains(&bits) {
-                return Err(Refusal::Limit);
-            }
+            let bits = match bits {
+                Value::Integer(bits @ 1..=32) => bits,
+                Value::Absent => 8,
+                _ => return Err(Refusal::Limit),
+            };
             raster = raster_bytes(width, height, bits);
-            set.reserve(raster)?;
+            self.reserve(raster);
         }
-        let encoded = match inline_bytes {
-            None => self.encoded.and_then(|streams| streams.get(&identity)).map(Vec::as_slice),
-            Some(_) => None,
+        let encoded = match encoded {
+            Value::Integer(encoded) if inline_bytes.is_none() => Some(encoded),
+            _ => None,
         };
-        let mut expanded = inline_bytes.or(encoded.map(|data| data.len() as i64)).unwrap_or(self.input_bytes);
+        let mut expanded = inline_bytes.or(encoded).unwrap_or(self.input_bytes);
         if !(0..=MAXIMUM_BYTES / 2).contains(&expanded) {
             return Err(Refusal::Limit);
         }
-        let filters = self.filters(dictionary)?;
-        for (index, &filter) in filters.iter().enumerate() {
-            let parameters = self.parameters(dictionary, index)?;
-            predictor(set, parameters)?;
-            let last = index + 1 == filters.len();
-            let factor = match filter {
-                b"FlateDecode" | b"Fl" => match encoded.filter(|data| index == 0 && !hides_filter(data)) {
-                    Some(data) => {
-                        let measure = &mut self.measure;
-                        let measured = set.measure(2, |limit| measure(data, limit))?;
-                        if measured.complete {
-                            let rest = (data.len() as i64).saturating_sub(measured.consumed);
-                            expanded = measured.length.saturating_add(rest.saturating_mul(FLATE_FACTOR));
+        let filters = self.filters(filter).await?;
+        let parameters = match parameters {
+            Value::Array(list) if !filters.is_empty() && list.count <= 8 => {
+                self.host.ask(Ask::List(list.handle, 0)).await.into_iter().map(|(_, value)| value).collect()
+            }
+            Value::Null | Value::Missing | Value::Absent => vec![Value::Null; filters.len()],
+            Value::Dictionary(parameters) => vec![Value::Dictionary(parameters)],
+            _ => Vec::new(),
+        };
+        let mut has_header = false;
+        for (index, filter) in filters.iter().enumerate() {
+            let parameters = self.parameters(parameters.get(index)).await?;
+            let last = image && index + 1 == filters.len();
+            let factor = match filter.as_slice() {
+                b"FlateDecode" | b"Fl" => match encoded.filter(|_| index == 0) {
+                    Some(encoded) => {
+                        let measured: Result<[Value; 2], _> = self.host.values(Ask::Measure(stream.handle)).await;
+                        if let Ok([Value::Integer(length), Value::Integer(consumed)]) = measured {
+                            let rest = encoded.saturating_sub(consumed);
+                            expanded = length.saturating_add(rest.saturating_mul(FLATE_FACTOR));
                             1
                         } else {
                             FLATE_FACTOR
@@ -344,22 +419,19 @@ impl<'a> PdfBudget<'a> {
                 b"LZWDecode" | b"LZW" => 4096,
                 b"RunLengthDecode" | b"RL" => 128,
                 b"ASCIIHexDecode" | b"AHx" | b"ASCII85Decode" | b"A85" => 1,
-                b"DCTDecode" | b"DCT" | b"JPXDecode" => {
-                    if !image || !last {
-                        return Err(Refusal::Limit);
-                    }
+                b"DCTDecode" | b"DCT" | b"JPXDecode" if last => {
+                    has_header = true;
                     1
                 }
-                b"CCITTFaxDecode" | b"CCF" => {
-                    let parameters = parameters.filter(|_| image && last).ok_or(Refusal::Limit)?;
-                    let (Some(&Value::Boolean(false)), Some(&Value::Integer(columns)), Some(&Value::Integer(rows))) =
-                        (parameters.get("EndOfBlock"), parameters.get("Columns"), parameters.get("Rows"))
-                    else {
-                        return Err(Refusal::Limit);
-                    };
-                    let (width, height) = self.size(dictionary)?;
-                    if columns <= 0 || rows <= 0 || columns > width || rows > height {
-                        return Err(Refusal::Limit);
+                b"CCITTFaxDecode" | b"CCF" if last => {
+                    let (Value::Integer(width), Value::Integer(height)) = size else { return Err(Refusal::Limit) };
+                    match parameters {
+                        Some(Parameters {
+                            columns: Value::Integer(columns),
+                            rows: Value::Integer(rows),
+                            end_of_block: Value::Boolean(false),
+                        }) if (1..=width).contains(&columns) && (1..=height).contains(&rows) => {}
+                        _ => return Err(Refusal::Limit),
                     }
                     expanded = expanded.max(raster);
                     1
@@ -374,77 +446,55 @@ impl<'a> PdfBudget<'a> {
         if expanded > MAXIMUM_BYTES / 2 {
             return Err(Refusal::Limit);
         }
-        set.reserve(expanded.saturating_mul(2))?;
-        self.dictionary(set, at, depth + 1, false, false)?;
-        if image && filters.iter().any(|&name| matches!(name, b"DCTDecode" | b"DCT" | b"JPXDecode")) {
-            let header = stream.image_content.as_deref().and_then(PdfImageHeader::parse).ok_or(Refusal::Limit)?;
-            let real = raster_bytes(header.width, header.height, header.bits_per_component);
-            set.reserve((real - raster).max(0))?;
+        self.reserve(expanded.saturating_mul(2));
+        self.dictionary(dictionary, depth + 1, false, false).await?;
+        if has_header {
+            let header = self.host.values(Ask::Image(stream.handle)).await?;
+            let [Value::Integer(width), Value::Integer(height), Value::Integer(bits)] = header else {
+                return Err(Refusal::Limit);
+            };
+            self.reserve((raster_bytes(width, height, bits) - raster).max(0));
         }
         Ok(())
     }
 
-    fn size(&self, dictionary: &Dictionary) -> Result<(i64, i64), Refusal> {
-        match (pair(dictionary, "Width", "W"), pair(dictionary, "Height", "H")) {
-            (Some(&Value::Integer(width)), Some(&Value::Integer(height))) => Ok((width, height)),
-            _ => Err(Refusal::Limit),
-        }
+    async fn filters(&self, value: Value) -> Result<Vec<Vec<u8>>, Refusal> {
+        let names = match value {
+            Value::Absent => return Ok(Vec::new()),
+            Value::Name(name) => return Ok(vec![name]),
+            Value::Array(list) if list.count <= 8 => self.host.ask(Ask::Names(list.handle)).await,
+            _ => return Err(Refusal::Limit),
+        };
+        let name = |(_, value)| if let Value::Name(name) = value { Ok(name) } else { Err(Refusal::Limit) };
+        names.into_iter().map(name).collect()
     }
 
-    fn name(&self, value: Option<&'a Value>) -> Option<&'a [u8]> {
-        match value {
-            Some(Value::Name(name)) => Some(name),
-            _ => None,
+    async fn parameters(&self, value: Option<&Value>) -> Result<Option<Parameters>, Refusal> {
+        let dictionary = match value {
+            Some(Value::Null) => return Ok(None),
+            Some(Value::Dictionary(dictionary)) => dictionary,
+            _ => return Err(Refusal::Limit),
+        };
+        let [predictor, columns, colors, bits, rows, end_of_block] =
+            self.host.values(Ask::Parameters(dictionary.handle)).await?;
+        let integer = |value: &Value, usual| if let &Value::Integer(value) = value { value } else { usual };
+        let predictor = integer(&predictor, 1);
+        if !matches!(predictor, 1 | 2 | 10..=15) {
+            return Err(Refusal::Limit);
         }
-    }
-
-    fn filters(&self, dictionary: &'a Dictionary) -> Result<Vec<&'a [u8]>, Refusal> {
-        let Some(value) = pair(dictionary, "Filter", "F") else { return Ok(Vec::new()) };
-        if let Some(name) = self.name(Some(value)) {
-            return Ok(vec![name]);
+        let (width, colors, bits) = (integer(&columns, 1), integer(&colors, 1), integer(&bits, 8));
+        if !(1..=65536).contains(&width) || !(1..=32).contains(&colors) || !matches!(bits, 1 | 2 | 4 | 8 | 16) {
+            return Err(Refusal::Limit);
         }
-        let &Value::Array(list) = value else { return Err(Refusal::Limit) };
-        let names = self.objects.arrays.get(list).filter(|names| names.len() <= 8).ok_or(Refusal::Limit)?;
-        names.iter().map(|name| self.name(Some(name)).ok_or(Refusal::Limit)).collect()
-    }
-
-    fn parameters(&self, dictionary: &'a Dictionary, index: usize) -> Result<Option<&'a Dictionary>, Refusal> {
-        match pair(dictionary, "DecodeParms", "DP") {
-            None | Some(Value::Null | Value::Missing) => Ok(None),
-            Some(&Value::Dictionary(parameters)) if index == 0 => self.look(parameters).map(Some),
-            Some(&Value::Array(list)) => {
-                let list = self.objects.arrays.get(list).filter(|list| list.len() <= 8).ok_or(Refusal::Limit)?;
-                match list.get(index) {
-                    Some(Value::Null) => Ok(None),
-                    Some(&Value::Dictionary(parameters)) => self.look(parameters).map(Some),
-                    _ => Err(Refusal::Limit),
-                }
-            }
-            Some(_) => Err(Refusal::Limit),
+        if predictor != 1 {
+            self.reserve((width * colors * bits + 7) / 8 * 4);
         }
+        Ok(Some(Parameters { columns, rows, end_of_block }))
     }
 }
 
-fn pair<'a>(dictionary: &'a Dictionary, key: &str, alternate: &str) -> Option<&'a Value> {
-    dictionary.get(key).or_else(|| dictionary.get(alternate))
-}
-
-fn predictor(set: &mut WorkingSet, parameters: Option<&Dictionary>) -> Result<(), Refusal> {
-    let Some(parameters) = parameters else { return Ok(()) };
-    let integer = |key, usual| match parameters.get(key) {
-        Some(&Value::Integer(value)) => value,
-        _ => usual,
-    };
-    let predictor = integer("Predictor", 1);
-    if !matches!(predictor, 1 | 2 | 10..=15) {
-        return Err(Refusal::Limit);
-    }
-    let (columns, colors, bits) = (integer("Columns", 1), integer("Colors", 1), integer("BitsPerComponent", 8));
-    if !(1..=65536).contains(&columns) || !(1..=32).contains(&colors) || !matches!(bits, 1 | 2 | 4 | 8 | 16) {
-        return Err(Refusal::Limit);
-    }
-    if predictor != 1 {
-        set.reserve((columns * colors * bits + 7) / 8 * 4)?;
-    }
-    Ok(())
+struct Parameters {
+    columns: Value,
+    rows: Value,
+    end_of_block: Value,
 }
