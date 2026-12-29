@@ -269,7 +269,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private var placements: [String: Placement] = [:]
     private var adPlacements: [String: Data] = [:]
     private var selectable: [String] = []
-    private var lastSelected = ""
+    private(set) var lastSelected = ""
     private var highlighted: String { screen?.loomView?.value(of: "highlighted")?.asString ?? "" }
     private var impressions: [String: Data] = [:]
     private var visibilityWatch: PlatformWindowWatch?

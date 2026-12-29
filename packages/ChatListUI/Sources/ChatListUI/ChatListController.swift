@@ -112,14 +112,13 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     private var makeLoomItem: ((AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow)?
 
     override func attach() {
-        super.attach()
         #if DEBUG
         NotificationCenter.default.post(name: Notification.Name("LaunchTimeline.mark"), object: "chatList.viewDidLoad")
         #endif
 
         setupStoryPreloading()
         setupLoomList(arguments: rowActions)
-        setupGlobalPeerHighlight()
+        super.attach()
 
         let feed = ChatListFeed(context: context, mode: mode, state: stateUpdater,
                                 subscriptions: subContext, nextGroup: animateGroupNextTransition)
@@ -249,18 +248,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         pane.updateScrollerInset(animated: false)
     }
 
-    private func setupGlobalPeerHighlight() {
-        let previousLocation = Atomic<ChatLocation?>(value: nil)
-        subscriptions.add((context.globalPeerHandler.get() |> deliverOnMainQueue).start(next: { [weak self] location in
-            if previousLocation.swap(location) != location {
-                self?.loomRows?.closeIdleReveal()
-            }
-            self?.removeHighlightEvents()
-            self?.updateHighlightEvents(location != nil)
-            if location == nil, self?.window != nil { self?.setHighlightEvents() }
-        }))
-    }
-
     private func setupFolderPager(feed: ChatListFeed) {
         guard let folderPager, let makeLoomItem else { return }
         let initialSize = self.atomicSize
@@ -382,37 +369,30 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     public override func listChangeSelection(_ id: UIChatListEntryId?) {
         loomRows?.selectNavigationEntry(id)
+        updateHighlightEvents(id != nil)
+        if id == nil, window != nil { setHighlightEvents() } else { removeHighlightEvents() }
     }
 
-    private func openLoomRow(_ key: String) {
-        guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem),
-              selectionWillChange(item: item, byClick: true) else { return }
-        let isNew = loomRows.selectedKey != key
-        if item is ChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction), !context.bindings.rootNavigation().asksWhenReplaced {
-            loomRows.select(key)
+    private func selectRow(_ key: String, byClick: Bool, retry: Bool? = nil) -> (() -> Void)? {
+        guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem) else { return nil }
+        let isNew = retry ?? (loomRows.selectedKey != key)
+        let navigation = context.bindings.rootNavigation()
+        navigation.restoreOnRefusal { [weak self] in self?.changeSelection(self?.context.openChatLocation) }
+        if let page = navigation.controller as? LoomScreenController, page.leavingQuestion?(false) != nil {
+            if let row = item as? ChatListRowItem, row.groupId == .root, row.peer?.isCommunity != true, !opensInAnotherWindow(row) { loomRows.select(key) }
+            if page.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.selectRow(key, byClick: byClick, retry: isNew)?() }) { return {} }
         }
-        selectionDidChange(row: -1, item: item, isNew: isNew)
+        guard selectionWillChange(item: item, key: key, byClick: byClick) else { return nil }
+        if item is ChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction) { loomRows.select(key) }
+        return { self.selectionDidChange(item: item, isNew: isNew) }
     }
+
+    private func openLoomRow(_ key: String) { selectRow(key, byClick: true)?() }
 
     private func moveLoomSelection(_ direction: Int, wraps: Bool) -> Bool {
-        guard let loomRows, let makeLoomItem else {
-            return false
-        }
-        let rows = loomRows.order.filter { loomRows.isChatRow($0) }
-        let selection = ChatListKeyboardSelection.move(
-            rows: rows, selected: loomRows.selectedKey, direction: direction, wraps: wraps,
-            in: loomRows.screen.loomView, topInset: pane.navigationHeight
-        ) { key -> (item: ChatListRow, isNew: Bool)? in
-            guard let item = loomRows.item(for: key, makeItem: makeLoomItem), selectionWillChange(item: item, byClick: false) else {
-                return nil
-            }
-            let isNew = loomRows.selectedKey != key
-            if !context.bindings.rootNavigation().asksWhenReplaced { loomRows.select(key) }
-            return (item, isNew)
-        }
-        if let selection {
-            selectionDidChange(row: -1, item: selection.item, isNew: selection.isNew)
-        }
+        guard let rows = loomRows, makeLoomItem != nil else { return false }
+        ChatListKeyboardSelection.move(rows: rows.order.filter(rows.isChatRow), selected: rows.selectedKey, direction: direction, wraps: wraps,
+                                       in: rows.screen.loomView, topInset: pane.navigationHeight) { selectRow($0, byClick: false) }?()
         return true
     }
 
@@ -632,9 +612,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             }
         }
 
-        if context.bindings.rootNavigation().stack.count == 1 {
-            setHighlightEvents()
-        }
+        if context.openChatLocation == nil { setHighlightEvents() }
     }
 
     private func swipeableFolders(in state: PeerListState) -> FilterData? {
@@ -692,7 +670,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page), .bool(rows.highlightedKey != nil), .bool(view.firstScroll()?.scrollOffset.y ?? 0 <= 0)).asInt else { return .rejected }
                 rows.moveHighlight(step, in: view) { id in
                     guard let item = rows.item(for: id, makeItem: makeLoomItem) else { return false }
-                    return self.selectionWillChange(item: item, byClick: false)
+                    return self.selectionWillChange(item: item, key: id, byClick: false)
                 }
                 return .invoked
             }
@@ -760,11 +738,9 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func returnKeyAction() -> KeyHandlerResult {
-        if let loomRows, let key = loomRows.highlightedKey, commands.decide("returnList", .bool(context.window.hasTextResponder)).isTruthy {
-            openLoomRow(key)
-            return .invoked
-        }
-        return .rejected
+        guard let key = loomRows?.highlightedKey, commands.decide("returnList", .bool(context.window.hasTextResponder)).isTruthy else { return .rejected }
+        openLoomRow(key)
+        return .invoked
     }
 
     public override func escapeKeyAction() -> KeyHandlerResult {
@@ -790,7 +766,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         case .forum, .savedMessagesChats, .community:
             downloadsSummary = nil
         }
-        super.init(context, followGlobal: !modal, mode: mode, searchOptions: [.messages, .chats])
+        super.init(context, followsNavigation: !modal, mode: mode, searchOptions: [.messages, .chats])
 
     }
 
@@ -807,14 +783,15 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
     }
 
-    private func selectionWillChange(item: ChatListRow, byClick: Bool) -> Bool {
+    private func opensInAnotherWindow(_ row: ChatListRowItem) -> Bool {
+        guard let id = row.peerId else { return false }
+        return (AppActions.perform(.featureExternalContext, context, id) ?? nil) != nil
+    }
+
+    private func selectionWillChange(item: ChatListRow, key: String, byClick: Bool) -> Bool {
         guard let item = item as? ChatListRowItem else {
             return item.stableId != AnyHashable(UIChatListEntryId.systemDeprecated) && item.stableId != AnyHashable(UIChatListEntryId.suspicious)
         }
-        let key = ChatListLoomRows.key(item.entryId)
-        let reselect: () -> Void = { [weak self] in self?.openLoomRow(key) }
-        if (context.bindings.rootNavigation().controller as? LoomScreenController)?.asksBeforeLeaving(isReplaced: false, then: reselect) == true { return false }
-
         if let peer = item.peer, peer.isCommunity {
             if byClick, let controller = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost {
                 loomRows?.pulseFocus(key)
@@ -832,32 +809,27 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         if item.isForum || (item.peerId == context.peerId && item.displayAsTopics) {
             guard byClick else { return true }
+            if item.isTopic, !opensInAnotherWindow(item) { loomRows?.select(key) }
             if !item.isForum { loomRows?.pulseFocus(key) }
             open(with: item.entryId, openAsTopics: item.displayAsTopics)
             return false
         }
-        if let peerId = item.peerId, (AppActions.perform(.featureExternalContext, context, peerId) ?? nil) != nil {
+        if opensInAnotherWindow(item) {
             open(with: item.entryId, openAsTopics: item.displayAsTopics)
             return false
         }
         return true
     }
 
-    private func selectionDidChange(row: Int, item: ChatListRow, isNew: Bool) {
-        let instant = row == -1 && loomRows != nil
+    private func selectionDidChange(item: ChatListRow, isNew: Bool) {
         guard let item = item as? ChatListRowItem else { return }
-        if !isNew, !(item.isForum && !item.isTopic), AppActions.perform(.chatHandleReselect, context, instant) == true { return }
-        context.updateGlobalPeer()
+        if !isNew, !(item.isForum && !item.isTopic), AppActions.perform(.chatHandleReselect, context, true) == true { return }
         let action: ChatInitialAction? = if case let .ad(info) = item.pinnedType { .ad(info.promoInfo.content) } else { nil }
-        open(with: item.entryId, initialAction: action, openAsTopics: item.displayAsTopics, instantSelection: instant)
+        open(with: item.entryId, initialAction: action, openAsTopics: item.displayAsTopics, instantSelection: true)
     }
 
     private var supportSwipes: Bool {
-        guard let window = self.window else {
-            return false
-        }
-        let point = window.pointerLocation
-        guard let view = page?.view else { return false }
+        guard let point = window?.pointerLocation, let view = page?.view else { return false }
         let hitTestView = view.hitTest(view.convert(point, from: nil))
         return !LoomSwipeTracker.isConsumed(at: point, startingAt: hitTestView, parent: \.superview)
     }

@@ -57,7 +57,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     public var changed: (() -> Void)?
     public var hasDock: () -> Bool = { false }
     public var showsDock: ((Bool, Bool) -> Bool)?
-    public private(set) var hasSelectedChat = false
+    public var hasSelectedChat: Bool { pages.openChatLocation != nil }
 
     private unowned let context: Context
     private weak var window: (any HandlerWindow)?
@@ -238,11 +238,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     public func follow() {
         layoutObservation = MainSplitLoomLayout.observe { [weak self] in self?.apply($0) }
-        subscriptions.add((context.globalPeerHandler.get() |> deliverOnMainQueue).start(next: { [weak self] location in
-            guard let self else { return }
-            hasSelectedChat = location != nil
-            updateTrailing()
-        }))
+        subscriptions.add(pages.openChatLocations.start(next: { [weak self] _ in self?.updateTrailing() }))
         subscriptions.add(combineLatest(queue: .mainQueue(), chatListFilterPreferences(engine: context.engine), context.layoutValue).start(next: { [weak self] in self?.show($0, layout: $1) }))
     }
 

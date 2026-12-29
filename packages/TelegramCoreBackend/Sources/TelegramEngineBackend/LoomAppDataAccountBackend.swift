@@ -1176,7 +1176,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .giftAuctionBid: call.send("auctionBidOpened", [false])
         case .createWallet: call.send("createFailed", [.null])
         case .prepareDeposit: call.send("moved", [false, .null])
-        case .refreshSelection: hooks.context?.updateGlobalPeer()
         case .reorderFolders(let from, let to):
             _ = engine.peers.updateChatListFiltersInteractively { filters in
                 guard filters.indices.contains(from), filters.indices.contains(to) else { return filters }
