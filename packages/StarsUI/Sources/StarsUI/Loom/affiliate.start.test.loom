@@ -249,6 +249,15 @@ test "a commission takes the decimal mark of the region" {
     expect(affiliateCommission(155) == replace("15.5%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) && affiliateCommission(100) == "10%")
 }
 
+test "A duration change asks before leaving program setup" {
+    set(prepared: false, source: ["program": nil])
+    handle("change", args: ["source"])
+    handle("select", args: ["duration", 3])
+    expectCall("ui.unsaved", args: [true], count: 1)
+    handle("select", args: ["duration", 1])
+    expect(openedTerms == [commission(), data.duration])
+}
+
 test "a program on its last day can't be changed" {
     set(prepared: false, source: ["program": ["commission": 250, "months": 12, "endDate": 5000]])
     handle("change", args: ["source"])

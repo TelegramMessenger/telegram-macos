@@ -17,6 +17,8 @@ state peerId = ""
 state source = nil from peers.starRefProgram(peerId)
 state minimumConfig = nil from account.config("starref_min_commission_permille")
 state maximumConfig = nil from account.config("starref_max_commission_permille")
+state openedTerms = nil
+state unsaved = false from ui.unsaved(openedTerms != nil && openedTerms != [commission(), data.duration])
 state prepared = false
 state pending = nil
 state saving = false
@@ -42,6 +44,7 @@ on change(name) {
     if name == "source" && source != nil && !prepared {
         prepared = true
         data = prepare(source.program)
+        openedTerms = [commission(), data.duration]
     }
     if name == "data" || name == "source" { bar = ["title": running() ? "Affiliate.Update" : "Affiliate.Start", "enabled": !saving, "loading": saving] } }
 on update(id, value) { if id == "commission" && pendingEnd() == nil { data["commission"] = max(minPosition(), floor(value * 1000)) } }
@@ -78,8 +81,10 @@ on save(wanted) {
             if !cancelled { ui.info(l10n("UnknownError")) }
         } else if wanted.commission == nil {
             ui.toast(l10n("AffiliateSetup.ToastTerminated.Text"), l10n("AffiliateSetup.ToastTerminated.Title"))
+            openedTerms = nil
             ui.done()
         } else {
+            openedTerms = nil
             emit("applied", nil)
         }
     }
