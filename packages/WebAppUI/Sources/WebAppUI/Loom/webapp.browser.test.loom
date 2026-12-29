@@ -117,6 +117,17 @@ test "a page that did not open says whether lockdown keeps it closed" {
     expect(element("error").text == "Mini apps and games are blocked by your Lockdown Mode settings.")
 }
 
+test "a page that did not open can be opened again from where it says so" {
+    scenario("failed")
+    tap("reload")
+    expectCall("ui.publish", args: [["reload"]], count: 1)
+}
+
+test "a page that lockdown keeps closed does not offer to open it again" {
+    scenario("blocked")
+    expect(element("error").exists && !element("reload").exists)
+}
+
 test "the page address is the host, path, query and fragment without a trailing slash, as urlWithoutScheme built it" {
     expect(pageAddress(["host": "core.telegram.org", "path": "/api/", "query": "", "fragment": ""]) == "core.telegram.org/api")
     expect(pageAddress(["host": "core.telegram.org", "path": "/", "query": "", "fragment": ""]) == "core.telegram.org")
