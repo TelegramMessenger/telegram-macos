@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore; import LoomUI
+import LoomCore
 
 public protocol DesktopWindow: LoomHostWindow {
     var isMainWindow: Bool { get }
