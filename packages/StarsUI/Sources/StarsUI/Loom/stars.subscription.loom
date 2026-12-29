@@ -24,14 +24,24 @@ func isBot(s) = s.peer.kind == "bot"
 func peerName(s) = people.readyTitle(s.peer)
 func heroImage(s) = s.photo ?? (s.peer.avatar == "" ? "" : s.peer.avatar + ":letters:20")
 
-func dateLabel(s) = l10n(s.status == "active" ? "Star.SubScreen.Row.Renew" : s.status == "expired" || s.renewDate <= app.now() ? "Star.SubScreen.Row.Expired" : "Star.SubScreen.Row.Expires")
+func hasEnded(s) = s.status == "expired" || (s.status == "cancelled" && s.renewDate <= app.now())
+func dateLabel(s) = l10n(s.status == "active" ? "Star.SubScreen.Row.Renew" : hasEnded(s) ? "AIAssistant.ChatContents.Expired" : "Wallet.TransactionController.Expires")
 
-func action(s) = s.status == "active" ? (isBot(s) ? "Star.SubScreen.Action.Bot" : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Open")) : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Renew")
+func action(s, ended) {
+    if ended { return "Star.SubScreen.Action.Renew" }
+    if s.status == "active" && isBot(s) { return "Star.SubScreen.Action.Bot" }
+    if s.refulfil { return "Star.SubScreen.Action.Join" }
+    return s.status == "active" ? "Star.SubScreen.Action.Open" : "Star.SubScreen.Action.Renew"
+}
+
+func subscriptionButton(s, ended) {
+    let renewable = !ended || (s.inviteHash ?? "") != ""
+    return ["title": action(s, ended), "enabled": renewable, "hidden": !renewable, "collapsed": !renewable]
+}
 
 on change(name) {
     if name == "subscription" && subscription != nil {
-        let renewable = subscription.status != "expired" || (subscription.inviteHash ?? "") != ""
-        button = ["title": action(subscription), "enabled": renewable, "hidden": !renewable, "collapsed": !renewable]
+        button = subscriptionButton(subscription, hasEnded(subscription))
     }
 }
 
@@ -54,7 +64,9 @@ on cancel() {
 
 on primary() {
     if button.enabled && !finished {
-        if subscription.status == "expired" {
+        if hasEnded(subscription) {
+            button = subscriptionButton(subscription, true)
+            if !button.enabled { return }
             finished = true
             navigate.invite(subscription.inviteHash)
             ui.done()

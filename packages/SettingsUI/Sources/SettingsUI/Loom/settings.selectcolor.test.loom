@@ -624,3 +624,10 @@ test "wearing and removing a gift restores its previous status file before its n
     handle("openCollection", args: [-1])
     expect(picks().statusFile == "5" && picks().status == "emoji:5" && picks().profileColor == "2" && beforeGift == nil)
 }
+
+test "the success text names what was changed" {
+    set(data: [...data, "source": "group"])
+    expect(successText() == "Your group appearance has been updated!")
+    set(data: [...data, "source": "channel"])
+    expect(successText() == "Your channel appearance has been updated!")
+}

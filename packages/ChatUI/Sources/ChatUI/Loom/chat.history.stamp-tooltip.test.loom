@@ -1,29 +1,29 @@
 test "the tooltip is the corrected time with the signature and the edit date" {
     handle("fullDate", args: [["timestamp": 1000, "timeDifference": 40, "signature": "Editor", "editDate": 2000]])
-    expect(state("text") == "Editor, " + formatDate(960, "dateTimeSeconds") + " (" + formatDate(2000, "dateTimeSeconds") + ")")
+    expect(state("text") == "Editor, " + (dateParts(960).year == 1969 ? "Dec 31, 1969 at " : "Jan 1, 1970 at ") + formatDate(960, "jms") + " (" + (dateParts(2000).year == 1969 ? "Dec 31, 1969 at " : "Jan 1, 1970 at ") + formatDate(2000, "jms") + ")")
 }
 
 test "a forward date is added only for an unedited message outside the cloud" {
     handle("fullDate", args: [["timestamp": 1000, "forwardDate": 500]])
-    expect(state("text") == formatDate(1000, "dateTimeSeconds") + " (" + formatDate(500, "dateTimeSeconds") + ")")
+    expect(state("text") == (dateParts(1000).year == 1969 ? "Dec 31, 1969 at " : "Jan 1, 1970 at ") + formatDate(1000, "jms") + " (" + (dateParts(500).year == 1969 ? "Dec 31, 1969 at " : "Jan 1, 1970 at ") + formatDate(500, "jms") + ")")
     handle("fullDate", args: [["timestamp": 1000, "forwardDate": 500, "cloud": true]])
-    expect(state("text") == formatDate(1000, "dateTimeSeconds"))
+    expect(state("text") == (dateParts(1000).year == 1969 ? "Dec 31, 1969 at " : "Jan 1, 1970 at ") + formatDate(1000, "jms"))
     handle("fullDate", args: [["timestamp": 1000, "forwardDate": 500, "edited": true]])
-    expect(state("text") == formatDate(1000, "dateTimeSeconds"))
+    expect(state("text") == (dateParts(1000).year == 1969 ? "Dec 31, 1969 at " : "Jan 1, 1970 at ") + formatDate(1000, "jms"))
 }
 
 test "scheduled until online replaces the whole text or only the time" {
     handle("fullDate", args: [["timestamp": 1000, "untilOnline": true, "signature": "Editor"]])
     expect(state("text") == "Scheduled until online")
     handle("fullDate", args: [["timestamp": 1000, "untilOnlineTime": true, "signature": "Editor", "editDate": 2000]])
-    expect(state("text") == "Editor, Scheduled until online (" + formatDate(2000, "dateTimeSeconds") + ")")
+    expect(state("text") == "Editor, Scheduled until online (" + (dateParts(2000).year == 1969 ? "Dec 31, 1969 at " : "Jan 1, 1970 at ") + formatDate(2000, "jms") + ")")
 }
 
 test "the auto-delete countdown follows the date after a blank line" {
     handle("tooltip", args: [["timestamp": 1000, "autoDeleteIn": "00:59:00"]])
-    expect(state("text") == formatDate(1000, "dateTimeSeconds") + "\n\nAuto-Deletes in 00:59:00")
+    expect(state("text") == (dateParts(1000).year == 1969 ? "Dec 31, 1969 at " : "Jan 1, 1970 at ") + formatDate(1000, "jms") + "\n\nAuto-Deletes in 00:59:00")
     handle("tooltip", args: [["timestamp": 1000]])
-    expect(state("text") == formatDate(1000, "dateTimeSeconds"))
+    expect(state("text") == (dateParts(1000).year == 1969 ? "Dec 31, 1969 at " : "Jan 1, 1970 at ") + formatDate(1000, "jms"))
 }
 
 test "scheduled labels cover every supported repeat period" {
@@ -66,4 +66,9 @@ test "edit labels respect visibility, relative days and the primary time setting
     expect(editLabel(["scheduled": true]) == nil)
     expect(editLabel(["log": true]) == nil)
     expect(editTime(["primary": true, "hidden": true, "today": true, "clock": "19:04"]) == nil)
+}
+
+test "the dates of a message are written in the language of the app with the clock of the system" {
+    handle("fullDate", args: [["timestamp": 1763380800, "editDate": 1763380860]])
+    expect(state("text") == "Nov " + str(dateParts(1763380800).day) + ", 2025 at " + formatDate(1763380800, "jms") + " (Nov " + str(dateParts(1763380860).day) + ", 2025 at " + formatDate(1763380860, "jms") + ")")
 }

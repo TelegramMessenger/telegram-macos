@@ -11,7 +11,7 @@ func newsSettingsFoldersValue(s, folders) {
 
 func newsSettingsExceptionsValue(s, languages) {
     let exceptions = newsSettingsExceptions(s)
-    return newsSettingsCountLabel(count(exceptions), l10n("News.Settings.NoExceptions"), count(exceptions) == 1 ? newsSettingsLanguageTitle(languages, exceptions[0]) : nil)
+    return newsSettingsCountLabel(count(exceptions), l10n("AIConversation.ProfileController.None"), count(exceptions) == 1 ? newsSettingsLanguageTitle(languages, exceptions[0]) : nil)
 }
 
 func newsSettingsToggle(list, id) = contains(list, id) ? filter(list, item => item != id) : list + [id]

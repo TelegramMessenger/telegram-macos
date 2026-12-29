@@ -11,6 +11,7 @@ enum L {
     }
 
     enum generalSettings {
+        static var spellingCheckSpellingAutomatically: String { Localization.translate(key: "GeneralSettings.Spelling.CheckSpellingAutomatically", hash: 0xbff98b8164562d9e) }
         static var spellingCheckWhileTyping: String { Localization.translate(key: "GeneralSettings.Spelling.CheckWhileTyping", hash: 0x37c87621dc985e57) }
     }
 

@@ -206,7 +206,7 @@ on auctionContinue(id) {
             checking = id
             try {
                 let prepared = await gifts.prepareUpgrade(auction.giftId)
-                if prepared { navigate.giftItem("preparedAuction", id) }
+                if prepared { navigate.giftItem("preparedAuction", id) } else { ui.info(l10n("UnknownError")) }
             } catch err {
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }

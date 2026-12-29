@@ -32,6 +32,7 @@ state emojiPackLevel = nil from account.config("group_emoji_stickers_level_min")
 state audioTranscriptionLevel = nil from account.config("group_transcribe_level_min")
 state heading = ""
 state applying = false
+state thanked = false
 
 let adminTitles = [
     "nameColor": "ChannelBoost.EnableColors", "nameIcon": "ChannelBoost.NameIcon",
@@ -47,6 +48,8 @@ func peerId() = facts.peer.id
 func avatar() = "peer:" + peerId() + ":letters:12"
 func boostLink() = facts.linkPrefix + (facts.peer.username ?? "c/" + facts.peer.channelId) + "?boost"
 func admin() = facts.infoOnly && facts.peer.creator
+func requested() = facts.infoOnly && !thanked && (facts.target.kind == "reactions" || featureText() != nil)
+func showsLink() = status.next != nil && (admin() || requested() || (facts.infoOnly && !status.boosted))
 func samePeer() = facts.location == peerId()
 func appliedBoostCount() = count(status.slots, slot => slot.peerId == peerId())
 func firstFreeSlot() = find(status.slots, slot => slot.peerId == nil).id
@@ -55,7 +58,8 @@ func baseTitle() = group() ? "ChannelBoost.Title.Group" : "ChannelBoost.Title.Ch
 func adminTitle() = adminTitles[facts.target.kind] ?? baseTitle()
 func titleForStatus() =
     status.next == nil ? l10n("ChannelBoost.MaxLevelReached") :
-    status.boosted ? (samePeer() ? l10n("ChannelBoost.YouBoostedChannel", facts.peer.compactTitle) : l10n("ChannelBoost.YouBoostedOtherChannel")) :
+    requested() ? l10n(adminTitle()) :
+    status.boosted ? (samePeer() ? l10n("ChannelBoost.YouBoostedChannel", facts.peer.compactTitle) : l10n(group() ? "ChannelBoost.YouBoostedOtherChannel.Group" : "ChannelBoost.YouBoostedOtherChannel")) :
     admin() ? l10n(adminTitle()) :
     status.level == 0 ? l10n(baseTitle()) :
     l10n(group() ? "ChannelBoost.HelpUpgradeGroup" : "ChannelBoost.HelpUpgradeChannel")
@@ -66,9 +70,10 @@ func reached() = l10n(group() ? "ChannelBoost.BoostedChannelReachedLevel.Group" 
 func featureText() = [
     "nameColor": "ChannelBoost.EnableColorsText",
     "nameIcon": "ChannelBoost.EnableNameIconLevelText",
-    "profileColor": "ChannelBoost.EnableProfileColorLevelText",
-    "profileIcon": "ChannelBoost.EnableProfileIconLevelText",
+    "profileColor": group() ? "ChannelBoost.EnableProfileColorLevelText.Group" : "ChannelBoost.EnableProfileColorLevelText",
+    "profileIcon": group() ? "ChannelBoost.EnableProfileIconLevelText.Group" : "ChannelBoost.EnableProfileIconLevelText",
     "emojiStatus": group() ? "ChannelBoost.EnableEmojiStatusLevelText.Group" : "ChannelBoost.EnableEmojiStatusLevelText",
+    "emojiPack": "ChannelBoost.EnableEmojiPackLevelText",
     "wallpaper": group() ? "ChannelBoost.EnableWallpapersText.Group" : "ChannelBoost.EnableWallpapersText",
     "autotranslation": "ChannelBoost.EnableAutoTranslationText",
     "noAds": "ChannelBoost.EnableNoAdsLevelText"
@@ -80,8 +85,10 @@ func infoText() =
     l10n(group() ? "ChannelBoost.IncreaseLimitText.Group" : "ChannelBoost.IncreaseLimitText.Channel", more())
 func overviewText() =
     status.next == nil ? l10n(group() ? "ChannelBoost.MaxLevelReachedText.Group" : "ChannelBoost.MaxLevelReachedText.Channel", str(status.level)) :
+    requested() ? infoText() :
     status.boosted ? (status.level > 0 ? reached() :
-        remaining() == 0 ? l10n("ChannelBoost.EnabledStoriesForChannelText") : l10n("ChannelBoost.EnableStoriesMoreRequired", more())) :
+        remaining() == 0 ? l10n(group() ? "ChannelBoost.EnabledStoriesForChannelText.Group" : "ChannelBoost.EnabledStoriesForChannelText") :
+        l10n(group() ? "ChannelBoost.EnableStoriesMoreRequired.Group" : "ChannelBoost.EnableStoriesMoreRequired", more())) :
     facts.infoOnly ? infoText() :
     remaining() == 0 ? reached() : l10n("ChannelBoost.BoostedChannelMoreRequired.New", more())
 func description() {
@@ -141,6 +148,7 @@ on accept() {
                     "boosted": updated.boosted ?? status.boosted,
                     "slots": updated.slots ?? status.slots,
                 ]
+                thanked = true
                 ui.confetti()
             } else {
                 ui.info(l10n("UnknownError"))
@@ -184,7 +192,7 @@ FillScreen(bottom: facts.onlyFeatures || (admin() && status.next != nil) ? 20 : 
             BoostMeter(width: 340, fraction: progress())
             Label(text: description(), role: .text).markdown("medium").textAlign(.center).padding(top: 10).fillWidth()
         }.pixelCenter("round").padding(h: infoInset, top: 10).fillWidth()
-        if admin() && status.next != nil {
+        if showsLink() {
             SectionGap()
             Card(trailing: 0) {
                 ZStack(alignment: .trailing) {
@@ -194,8 +202,10 @@ FillScreen(bottom: facts.onlyFeatures || (admin() && status.next != nil) ? 20 : 
                         .onTap { ui.copy(boostLink(), l10n("Share.Link.Copied")) }
                 }.pixelCenter("round")
             }
+        }
+        if admin() && status.next != nil {
             Spacer().frame(height: 10)
-            Label(text: l10n("Boost.GetBoosts"), role: .text).accessibility(role: "").markdown("medium").textAlign(.center)
+            Label(text: l10n(group() ? "Boost.GetBoosts.Group" : "Boost.GetBoosts"), role: .text).accessibility(role: "").markdown("medium").textAlign(.center)
                 .padding(h: 27, top: 6, bottom: 5).fillWidth().id("giveaway").onLink { navigate.giveaway(peerId(), nil, group()) }
         } else {
             BoostAcceptButton(status: status, group: group(), boostGradient: boostGradient, applying: applying)

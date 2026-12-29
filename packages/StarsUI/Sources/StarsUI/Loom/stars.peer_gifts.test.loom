@@ -54,3 +54,36 @@ test "an accepted collection change confirms the removal" {
     advance(500)
     expectCall("ui.toast", args: ["Gift removed from **Favourites**"], count: 1)
 }
+
+test "a gift pinned at the limit says so and replaces no other pin" {
+    set(menuGiftKey: "new", data: [...data, "pinnedCount": 6, "gifts": [["key": "new", "pinned": false], ["key": "old", "pinned": true]]])
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", count: 0)
+    expectCall("ui.toast", args: ["You can pin up to 6 gifts. Unpin one first."], count: 1)
+    set(menuGiftKey: "old")
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", args: ["old"], count: 1)
+}
+
+test "a gift is pinned while there is room under the limit of the account" {
+    set(pinnedLimit: 8, menuGiftKey: "new", data: [...data, "pinnedCount": 7, "gifts": [["key": "new", "pinned": false]]])
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", args: ["new"], count: 1)
+    set(data: [...data, "pinnedCount": 8])
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", count: 1)
+}
+
+test "a new collection at the limit says so before it asks for a name" {
+    set(menuGiftKey: "card", data: [...data, "collectionsLimit": 2, "collections": [["id": 1, "title": "One"], ["id": 2, "title": "Two"]], "gifts": [["key": "card", "collectionIds": []]]])
+    handle("inventoryMenu", args: [["action": "addCollection"]])
+    handle("giftMenuPicked", args: ["newCollection"])
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.toast", args: ["You can have up to 2 collections. Delete one first."], count: 2)
+}
+
+test "a new collection asks for a name while there is room" {
+    set(data: [...data, "collectionsLimit": 2, "collections": [["id": 1, "title": "One"]]])
+    handle("inventoryMenu", args: [["action": "addCollection"]])
+    expectCall("ui.ask", count: 1)
+}

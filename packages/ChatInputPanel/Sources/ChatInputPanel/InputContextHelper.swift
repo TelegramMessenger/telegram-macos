@@ -277,7 +277,7 @@ public final class InputContextHelper {
                 for peer in peers where seen.insert(peer.id).inserted { entries.append(.peer(peer)) }
             case let .contextRequestResult(peer, results):
                 let restriction = chatInteraction.presentation.peer.flatMap { permissionText(from: $0, for: .banSendInline, cachedData: chatInteraction.presentation.cachedData) }
-                for row in inlineResultRows(results, bot: peer, width: initialSize.width, restriction: restriction) {
+                for row in inlineResultRows(results, bot: EnginePeer(peer), width: initialSize.width, restriction: restriction) {
                     switch row {
                     case let .restricted(text): entries.append(.inlineRestricted(text))
                     case let .switchPeer(bot, action): entries.append(.switchPeer(bot, action))

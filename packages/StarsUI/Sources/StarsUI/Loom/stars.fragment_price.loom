@@ -21,6 +21,8 @@ state initialAmount = nil
 state configMin = nil from account.config("ton_stargift_resale_amount_min")
 state configMax = nil from account.config("ton_stargift_resale_amount_max")
 state locale = nil from app.locale()
+state openedText = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 let defaultMinimum = 10000000
 let defaultMaximum = 1000000000000000
@@ -66,11 +68,14 @@ func priceLabel(amount) = locale == nil ? nil : formatUnits(amount, 9, 9, 0, loc
 
 func buttonFor(text) = ["title": changing ? "FragmentGift.Price.SavePrice" : "Star.Nft.Sell.Button.Sell", "enabled": validAmount(text) != nil, "destructive": false]
 
+func hasDraft() = openedText != nil && amountText != openedText
+
 on appear() {
     if initialAmount != nil && amountText == "" {
         amountText = inputText(initialAmount)
     }
     accepted = amountText
+    openedText = amountText
     button = buttonFor(amountText)
 }
 

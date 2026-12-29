@@ -1,22 +1,21 @@
 import Foundation
-import Postbox
 import TelegramCore
 
 struct ChatAds {
     struct Feed: Equatable {
-        var fixed: Message?
-        var inserted: [Message] = []
+        var fixed: EngineMessage?
+        var inserted: [EngineMessage] = []
     }
 
     private(set) var feed = Feed()
-    private var waiting: [Message] = []
+    private var waiting: [EngineMessage] = []
     private var spacing: Int?
     private var postsLeft = 0
     private var distanceLeft = CGFloat.zero
-    private var seen = Set<MessageId>()
+    private var seen = Set<EngineMessage.Id>()
     private var lastId: Int32 = 0
 
-    mutating func load(_ messages: [Message], spacing: Int?, viewHeight: CGFloat) {
+    mutating func load(_ messages: [EngineMessage], spacing: Int?, viewHeight: CGFloat) {
         feed = Feed(fixed: messages.first)
         guard let spacing else { return }
         waiting = messages
@@ -24,7 +23,7 @@ struct ChatAds {
         self.spacing = spacing
     }
 
-    mutating func pass(_ messages: [MessageId], rowHeight: CGFloat, viewHeight: CGFloat) -> Int {
+    mutating func pass(_ messages: [EngineMessage.Id], rowHeight: CGFloat, viewHeight: CGFloat) -> Int {
         guard let spacing else { return 0 }
         var due = 0
         for id in messages where id.namespace == Namespaces.Message.Cloud && seen.insert(id).inserted {
@@ -41,14 +40,14 @@ struct ChatAds {
         guard !waiting.isEmpty else { return }
         let ad = waiting.removeFirst()
         lastId += 1
-        feed.inserted.append(ad.withUpdatedStableId(stableId: UInt32.max - 1 - UInt32(lastId)).withUpdatedTimestamp(timestamp)
-            .withUpdatedId(id: MessageId(peerId: ad.id.peerId, namespace: ad.id.namespace, id: lastId)))
-        guard feed.fixed?.adAttribute?.opaqueId == ad.adAttribute?.opaqueId else { return }
-        feed.fixed = waiting.first?.withUpdatedStableVersion(stableVersion: UInt32(lastId + 1))
+        feed.inserted.append(EngineMessage(ad._asMessage().withUpdatedStableId(stableId: UInt32.max - 1 - UInt32(lastId)).withUpdatedTimestamp(timestamp)
+            .withUpdatedId(id: EngineMessage.Id(peerId: ad.id.peerId, namespace: ad.id.namespace, id: lastId))))
+        guard feed.fixed?._asMessage().adAttribute?.opaqueId == ad._asMessage().adAttribute?.opaqueId else { return }
+        feed.fixed = waiting.first.map { EngineMessage($0._asMessage().withUpdatedStableVersion(stableVersion: UInt32(lastId + 1))) }
     }
 
     mutating func drop(_ opaqueId: Data) {
-        waiting.removeAll { $0.adAttribute?.opaqueId == opaqueId }
+        waiting.removeAll { $0._asMessage().adAttribute?.opaqueId == opaqueId }
     }
 }
 

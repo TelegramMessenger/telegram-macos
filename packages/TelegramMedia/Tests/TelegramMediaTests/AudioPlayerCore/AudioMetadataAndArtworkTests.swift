@@ -42,7 +42,7 @@ final class AudioMetadataAndArtworkTests: XCTestCase {
         XCTAssertNil(peerMediaMusicArtworkResource(makeTestFile(id: 10, mimeType: "audio/ogg", attributes: [audio("Voice", "Speaker", duration: 12)])))
 
         let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [], tags: [.music], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [mp3], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        guard case let .message(_, cover) = peerMediaMusicArtworkReference(mp3, message: message, resource: external) else { return XCTFail() }
+        guard case let .message(_, cover) = peerMediaMusicArtworkReference(mp3, message: EngineMessage(message), resource: external) else { return XCTFail() }
         let rep = try XCTUnwrap(cover.previewRepresentations.first)
         XCTAssertEqual(rep.resource.id, external.id); XCTAssertEqual(rep.dimensions, PixelDimensions(width: 40, height: 40)); XCTAssertEqual(cover.resource.id, mp3.resource.id)
     }

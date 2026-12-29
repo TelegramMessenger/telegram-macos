@@ -1,13 +1,13 @@
 import Foundation
 import PlatformServices
 import LoomUI
-import Postbox
+import TelegramCore
 import InputDataUI
 import LoomCore
 import TelegramTheme
 
 public struct ChatFloatingMessageTarget {
-    public let message: Message
+    public let message: EngineMessage
     public let rect: NSRect
     public let view: LoomView
     public let cornerRadius: CGFloat
@@ -53,7 +53,7 @@ extension ChatLoomHistoryList {
         ])
         guard target["visible"] == .bool(true) else { return nil }
         let shape = target["shape"].flatMap { $0 == .null ? nil : $0 }
-        return ChatFloatingMessageTarget(message: message, rect: view.convert(target.frame("rect"), to: nil), view: view,
+        return ChatFloatingMessageTarget(message: EngineMessage(message), rect: view.convert(target.frame("rect"), to: nil), view: view,
                                          cornerRadius: target.dimension("radius"), bubble: shape)
     }
 }

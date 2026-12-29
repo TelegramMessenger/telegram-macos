@@ -3,7 +3,7 @@ test "A copied transcript keeps forwarded authors, optional dates, and row spaci
         ["author": "Gina", "forwardAuthor": "Original author", "date": 1797435130],
         ["author": "Veronika"]
     ]])
-    expect(state("output") == ["> Original author, [" + formatDate(1797435130, "dateTimeSeconds") + "]:\n", "\n\n> Veronika:\n"])
+    expect(state("output") == ["> Original author, [Dec " + str(dateParts(1797435130).day) + ", 2026 at " + formatDate(1797435130, "jms") + "]:\n", "\n\n> Veronika:\n"])
 }
 
 test "Quote headings use the quoted author and a missing excerpt leaves only the title" {

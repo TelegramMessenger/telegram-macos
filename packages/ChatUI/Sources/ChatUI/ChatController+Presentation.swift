@@ -326,7 +326,7 @@ extension ChatController {
         if newState != nil {
             let recursive = (Signal<Void, NoError>.single(()) |> then(.single(()) |> suspendAwareDelay(4, queue: .mainQueue()))) |> restart
             run(.recording, recursive.start(next: { [weak self] in
-                guard let self, self.chatInteraction.peerIsAccountPeer, (newState as? ChatRecordingAudioState)?.isResting != true else { return }
+                guard let self, self.chatInteraction.peerIsAccountPeer, newState?.isResting != true else { return }
                 self.context.account.updateLocalInputActivity(peerId: .init(peerId: self.chatLocation.peerId, category: mode.activityCategory(threadId)), activity: activity, isPresent: true)
             }))
         } else if let state = oldState {

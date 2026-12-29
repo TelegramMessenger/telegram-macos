@@ -943,3 +943,9 @@ test "clicking a section opens it and navigation marks its row through nested pa
     handle("change", args: ["destination"])
     expect(state("selected") == "")
 }
+
+test "the row of an account tells a screen reader how much is unread" {
+    expect(accountLabel("Work", "", 5) == "Work, Unread: 5")
+    expect(accountLabel("Work", "", 0) == "Work")
+    expect(accountLabel("Work", "verified", 5) == "Work, verified, Unread: 5")
+}

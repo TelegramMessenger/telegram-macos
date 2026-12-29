@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -117,6 +116,6 @@ public struct StoryNotification {
 }
 
 public func storyNotificationPhotos<Photo>(_ notifications: [StoryNotification], screenLocked: Bool,
-                                           load: (Peer) -> Signal<(EnginePeer.Id, Photo?), NoError>) -> Signal<[(EnginePeer.Id, Photo?)], NoError> {
-    combineLatest(screenLocked ? [] : notifications.filter { !$0.hideSender }.map { load($0.peer._asPeer()) })
+                                           load: (EnginePeer) -> Signal<(EnginePeer.Id, Photo?), NoError>) -> Signal<[(EnginePeer.Id, Photo?)], NoError> {
+    combineLatest(screenLocked ? [] : notifications.filter { !$0.hideSender }.map { load($0.peer) })
 }

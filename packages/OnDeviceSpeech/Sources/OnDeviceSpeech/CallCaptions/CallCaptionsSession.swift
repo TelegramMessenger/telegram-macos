@@ -2,7 +2,6 @@ import Foundation
 import Localization
 import LiveCaptions
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -54,10 +53,10 @@ final class CaptionLanguages {
     private let engine: TelegramEngine
     private let languages = Atomic<[Int64: String]>(value: [:])
     private let subscription = MetaDisposable()
-    let speakers = Atomic<[UInt32: PeerId]?>(value: nil)
-    private let peer: PeerId?
+    let speakers = Atomic<[UInt32: EnginePeer.Id]?>(value: nil)
+    private let peer: EnginePeer.Id?
 
-    init(account: Account, peer: PeerId?) {
+    init(account: Account, peer: EnginePeer.Id?) {
         self.peer = peer
         engine = TelegramEngine(account: account)
         let item = TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key)
@@ -84,7 +83,7 @@ final class CaptionLanguages {
         guard let peer = id(source), languages.with({ $0[peer] }) != language else { return }
         _ = engine.preferences.update(id: key) { previous in
             let entries = (previous?.get(History.self)?.entries ?? []).filter { $0.peer != peer }
-            return PreferencesEntry(History(entries: Array(entries.suffix(499)) + [Entry(peer: peer, language: language)]))
+            return EnginePreferencesEntry(History(entries: Array(entries.suffix(499)) + [Entry(peer: peer, language: language)]))
         }.start()
     }
 }
@@ -92,7 +91,7 @@ final class CaptionLanguages {
 public final class CallCaptionsSession {
     private let languages: CaptionLanguages
 
-    public func setSpeakers(_ speakers: [UInt32: PeerId]) {
+    public func setSpeakers(_ speakers: [UInt32: EnginePeer.Id]) {
         _ = languages.speakers.swap(speakers)
     }
 
@@ -142,7 +141,7 @@ public final class CallCaptionsSession {
     }
     #endif
 
-    public init(account: Account, peerId: PeerId? = nil, setAudioHandler: @escaping (AudioHandler?) -> Void) {
+    public init(account: Account, peerId: EnginePeer.Id? = nil, setAudioHandler: @escaping (AudioHandler?) -> Void) {
         self.languages = CaptionLanguages(account: account, peer: peerId)
         self.setAudioHandler = setAudioHandler
     }

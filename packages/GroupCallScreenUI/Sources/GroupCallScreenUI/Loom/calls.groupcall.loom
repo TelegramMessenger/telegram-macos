@@ -10,6 +10,7 @@ meta barHeight = 0
 requires account
 
 import counts from "telegram:counts"
+import markdown from "telegram:markdown"
 import calls
 import nameMark from "telegram:peerStatus"
 import app
@@ -1133,8 +1134,11 @@ component ScheduleView() {
         .frame(width: participantWidth(), height: max(0, height - 54 - participantBottom()), alignment: .center).id("schedule-view")
 }
 
+func streamErrorText(peer) = peer.isCreator ? markdown.plain(l10n("VoiceChat.RTMP.Error"))
+    : replace(markdown.plain(l10n("VoiceChat.RTMP.ViewerError", "{{name}}")), "{{name}}", peer.title ?? "")
+
 component NoStreamView() {
-    let errorText = data.streamPeer.isCreator ? l10n("VoiceChat.RTMP.Error") : l10n("VoiceChat.RTMP.ViewerError", data.streamPeer.title)
+    let errorText = streamErrorText(data.streamPeer)
     ZStack(alignment: .top) {
         let didTimeOut = streamTimedOut(data) && errorText != ""
         let centerY = round(height / 2)

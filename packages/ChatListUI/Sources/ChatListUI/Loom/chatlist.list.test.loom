@@ -26,10 +26,12 @@ test "folder captions use the measured spans including links and empty content" 
     expect(stateCaption("", 14).height == 0)
 }
 
-test "all chats and custom folders render their original empty captions" {
+test "all chats, the archive and custom folders render their own empty captions" {
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360]], "pinned": [], "rest": []])
     expect(element("empty-sticker").exists)
     expect(element("empty-text").text == "**You have no chats yet**\nStart messaging by clicking the pencil button in the top right corner or go to the Contacts section.")
+    set(rows: ["head": [["id": "empty", "kind": "emptyArchive", "height": 360]], "pinned": [], "rest": []])
+    expect(element("empty-text").text == "No chats")
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true]], "pinned": [], "rest": []])
     expect(element("empty-text").text == "**No chats currently match this folder.**\n\n[Edit Folder](filter)")
     handle("emptyLink", args: ["empty", "filter"])
@@ -467,6 +469,14 @@ test "a login that could not be ended is not called prevented" {
     expectCall("ui.modal", count: 0)
     expectCall("ui.confirm", args: ["openSessions", "Someone just got access to your messages!", "For security reasons, you can't terminate older sessions from a device that you've just connected. Please use an earlier connection or wait for a few hours.", "Active Sessions"])
     expect(!reviewing)
+}
+
+test "bold marks of a translation are not shown on the buttons of a new login" {
+    scenario("malay")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    expect(element("login-accept").text == "Ya, ini adalah saya" && element("login-revoke").text == "Tidak, ini bukan saya!")
+    set(viewportWidth: 0)
+    expect(contains(element("login").text, "Ya, ini adalah saya Tidak, ini bukan saya!"))
 }
 
 test "a review that fails in another way says so" {

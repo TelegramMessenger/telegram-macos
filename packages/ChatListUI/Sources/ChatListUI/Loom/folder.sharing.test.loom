@@ -77,3 +77,10 @@ test "a chat joined before still counts among the updates of its folder" {
     handle("refreshButtons")
     expect(state("modalTitle") == "Add 2 chats")
 }
+
+test "bold marks of a translation are not shown in the title of the notice and the name stays whole" {
+    scenario("vietnamese")
+    set(folder: ["mode": "join", "name": "**Work**", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    handle("joined", args: [["folderId": 10, "name": "**Work**", "joinedCount": 2]])
+    expectCall("ui.toast", args: ["You also joined 2 new chats", "Đã thêm thư mục **Work**"], count: 1)
+}

@@ -14,8 +14,26 @@ test "display choices are hidden while topics are off" {
     scenario("off")
     expect(element("toggle").exists)
     expect(!element("tabs").exists)
+}
+
+test "turning topics on starts with tabs" {
+    scenario("off")
     tap("toggle")
-    expectCall("peers.setForum", args: ["42", true, false, false], count: 1)
+    expectCall("peers.setForum", args: ["42", true, true, false], count: 1)
+}
+
+test "a group with topics keeps its saved display mode" {
+    scenario("list")
+    expect(settings().mode == "list")
+}
+
+test "turning topics off and on again keeps the chosen display mode" {
+    scenario("sidebar")
+    tap("toggle")
+    expectCall("peers.setForum", args: ["42", false, false, false], count: 1)
+    set(data: ["ready": true, "channel": ["isForum": false, "displayForumAsSidebar": false, "displayForumAsTabs": false]])
+    tap("toggle")
+    expectCall("peers.setForum", args: ["42", true, true, true], count: 1)
 }
 
 test "nothing is shown before the first read" {

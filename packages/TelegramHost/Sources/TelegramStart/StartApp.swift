@@ -57,7 +57,7 @@ final class StartApp {
     #if DEBUG
     private var everyPage: StartPages?
     #endif
-    private var storyToOpen: PeerId?
+    private var storyToOpen: EnginePeer.Id?
     private var pages: LoomNavigationHost { main?.pages ?? navigation }
     private lazy var environment = LoomUIEnvironment(overrides: stamp.customizations(in: folder.url), signer: screenSigner, requireSignatures: true, themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = AppTheme.loomTheme(theme) }) { [libraries] in libraries.context() }
 
@@ -176,7 +176,7 @@ final class StartApp {
     }
 
     func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil, story: Int64? = nil) {
-        storyToOpen = story.map { PeerId($0) }
+        storyToOpen = story.map { EnginePeer.Id($0) }
         let accounts = shared.openAccounts!
         presence = AccountPresence(accounts, isLocked: { [shared] in shared.lock.state.isLocked })
         subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { [window] _ in DatabaseUpgradeOverlay.existing(in: window)?.dismiss() }))

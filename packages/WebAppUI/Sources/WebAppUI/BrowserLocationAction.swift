@@ -4,28 +4,14 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import Postbox
+import TelegramCore
 import FeatureNavigation
 import InputDataUI
 
 final class BrowserLocationAction {
-    private enum Phase {
-        case permissions, prompt, saving, location, validating, finished
-    }
+    private enum Phase { case permissions, prompt, saving, location, validating, finished }
 
-    private final class Request: BrowserPageRequest<Phase> {
-        private let context: any AccountContextProtocol
-        private let bot: Peer
-        private let completion: ([String: Any], UserLocationRequestResult?) -> Void
-        private let finished: (Request) -> Void
-
-        init(context: any AccountContextProtocol, bot: Peer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any], UserLocationRequestResult?) -> Void, finished: @escaping (Request) -> Void) {
-            self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
-            super.init(window: window, canPresent: canPresent, phase: .permissions, terminalPhase: .finished, recheckAfterPresentation: false)
-        }
-
-        override func requestDidFinish() { finished(self) }
-
+    private final class Request: BrowserBotRequest<Phase, ([String: Any], UserLocationRequestResult?) -> Void> {
         private func finish(_ data: [String: Any], error: UserLocationRequestResult? = nil) {
             guard end() else { return }
             requestDidFinish()
@@ -46,10 +32,7 @@ final class BrowserLocationAction {
         }
 
         private func askPermission() {
-            guard let window else {
-                finish(["available": false])
-                return
-            }
+            guard let window else { finish(["available": false]); return }
             phase = .prompt
             let title = bot.displayTitle
             let information = webAppAlertInformation { L.webApp.locationPermissionText($0.insert(title), $0.insert(title)) }
@@ -118,7 +101,7 @@ final class BrowserLocationAction {
         checkDisposable.dispose()
     }
 
-    func check(context: any AccountContextProtocol, botId: PeerId, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
+    func check(context: any AccountContextProtocol, botId: EnginePeer.Id, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
         let id = UUID()
         checkId = id
         let pending = MetaDisposable()
@@ -138,9 +121,9 @@ final class BrowserLocationAction {
         }))
     }
 
-    func open(context: any AccountContextProtocol, bot: Peer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any], UserLocationRequestResult?) -> Void) {
+    func open(context: any AccountContextProtocol, bot: EnginePeer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any], UserLocationRequestResult?) -> Void) {
         BrowserPageRequestSlot.begin(self, at: \.request, canPresent: canPresent) { finished in
-            Request(context: context, bot: bot, window: window, canPresent: canPresent, completion: completion, finished: finished)
+            Request(context: context, bot: bot, window: window, canPresent: canPresent, phase: .permissions, terminalPhase: .finished, recheckAfterPresentation: false, completion: completion, finished: finished)
         }?.start()
     }
 

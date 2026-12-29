@@ -84,52 +84,26 @@ extension ChatTextSpans {
 
     static let preFace = MessageTextEntityType.Custom(type: -0x707265)
 
-    static func separatingBlocks(_ entities: [MessageTextEntity]) -> [MessageTextEntity] {
-        let blocks = entities.enumerated().filter { isBlock($0.element.type) && $0.element.range.lowerBound >= 0 && !$0.element.range.isEmpty }
-        let ordered = blocks.sorted { $0.element.range.lowerBound < $1.element.range.lowerBound }
-        guard zip(ordered, ordered.dropFirst()).contains(where: { $1.element.range.lowerBound < $0.element.range.upperBound }),
-              let lower = ordered.first?.element.range.lowerBound, let upper = blocks.map(\.element.range.upperBound).max() else { return entities }
-        var owners = [Int?](repeating: nil, count: upper - lower)
-        let applied = blocks.sorted { first, second in
-            first.element.range.lowerBound != second.element.range.lowerBound ? first.element.range.lowerBound > second.element.range.lowerBound : first.offset < second.offset
+    static func separatingBlocks(_ entities: [MessageTextEntity], length: Int) -> [MessageTextEntity] {
+        guard entities.lazy.filter({ isBlock($0.type) && !$0.range.isEmpty }).prefix(2).count == 2 else { return entities }
+        let input = entities.flatMap { item -> [Int64] in
+            let kind: Int64
+            switch item.type { case .BlockQuote: kind = 1; case .Pre: kind = 2; default: kind = 0 }
+            return [Int64(item.range.lowerBound), Int64(item.range.upperBound), kind]
         }
-        for (index, entity) in applied {
-            for position in entity.range { owners[position - lower] = index }
+        var output = [Int64](repeating: 0, count: 1 + 6 * entities.count)
+        guard telegram_separate_block_entities(UInt64(length), input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else { return entities }
+        return (0 ..< Int(output[0])).map { i in
+            let at = 1 + i * 3, source = output[at + 2]
+            return MessageTextEntity(range: Int(output[at]) ..< Int(output[at + 1]), type: source < 0 ? preFace : entities[Int(source)].type)
         }
-        var result = entities.filter { !isBlock($0.type) }
-        for (index, entity) in blocks {
-            guard case .Pre = entity.type else { continue }
-            var position = entity.range.lowerBound
-            while position < entity.range.upperBound {
-                guard owners[position - lower] != index else {
-                    position += 1
-                    continue
-                }
-                var end = position + 1
-                while end < entity.range.upperBound, owners[end - lower] != index { end += 1 }
-                result.append(MessageTextEntity(range: position ..< end, type: preFace))
-                position = end
-            }
-        }
-        var start = 0
-        while start < owners.count {
-            guard let owner = owners[start] else {
-                start += 1
-                continue
-            }
-            var end = start + 1
-            while end < owners.count, owners[end] == owner { end += 1 }
-            result.append(MessageTextEntity(range: lower + start ..< lower + end, type: entities[owner].type))
-            start = end
-        }
-        return result
     }
 
     static func quoting(_ text: String, entities original: [MessageTextEntity], blocks: Blocks?)
         -> (string: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: PlatformColor)])? {
         let source = text as NSString
         let length = source.length
-        let entities = separatingBlocks(original.map { isBlock($0.type) ? MessageTextEntity(range: $0.range.clamped(to: 0 ..< length), type: $0.type) : $0 })
+        let entities = separatingBlocks(original.map { isBlock($0.type) ? MessageTextEntity(range: $0.range.clamped(to: 0 ..< length), type: $0.type) : $0 }, length: length)
         var quotes: [(range: NSRange, language: String?, isPre: Bool)] = []
         for entity in concatMessageAttributes(entities) where isBlock(entity.type) {
             let lower = min(max(0, entity.range.lowerBound), length)
@@ -159,69 +133,34 @@ extension ChatTextSpans {
             }
         }
         guard blocks.separatesParagraphs else { return (text, entities, syntax) }
-        var units = Array(text.utf16)
-        var origins: [Int?] = Array(0 ..< length)
-        var ranges: [NSRange?] = quotes.map(\.range)
-        func isNewline(_ unit: UInt16) -> Bool {
-            Unicode.Scalar(unit).map { Character($0).isNewline } ?? false
+        return placingBlockParagraphs(text, ranges: quotes.map(\.range), entities: entities, syntax: syntax)
+    }
+
+    private static func placingBlockParagraphs(_ text: String, ranges: [NSRange], entities: [MessageTextEntity], syntax: [(range: NSRange, color: PlatformColor)])
+        -> (string: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: PlatformColor)]) {
+        let units = text.utf16
+        let length = units.count
+        var input: [Int64] = [Int64(length), Int64(ranges.count), Int64(entities.count), Int64(syntax.count)]
+        input.reserveCapacity(4 + length + 2 * (ranges.count + entities.count + syntax.count))
+        input += units.map(Int64.init)
+        for range in ranges { input += [Int64(range.location), Int64(NSMaxRange(range))] }
+        for entity in entities { input += [Int64(entity.range.lowerBound), Int64(entity.range.upperBound)] }
+        for item in syntax { input += [Int64(item.range.location), Int64(NSMaxRange(item.range))] }
+        var output = [Int64](repeating: 0, count: 4 + length + 2 * ranges.count + 3 * (entities.count + syntax.count))
+        let status = telegram_quote_paragraphs(0, input, input.count * 8, &output, output.count * 8)
+        guard status == TELEGRAM_RUST_DONE, output[0] != 0 else { return (text, entities, syntax) }
+        var at = 4 + Int(output[1])
+        let string = String(decoding: output[4..<at].map(UInt16.init), as: UTF16.self)
+        let mapped = (0..<Int(output[2])).map { _ -> MessageTextEntity in
+            defer { at += 3 }
+            return MessageTextEntity(range: Int(output[at + 1])..<Int(output[at + 2]), type: entities[Int(output[at])].type)
         }
-        func shift(after index: Int, by delta: Int) {
-            for later in ranges.indices where later > index {
-                ranges[later]?.location += delta
-            }
+        let colors = (0..<Int(output[3])).map { _ -> (range: NSRange, color: PlatformColor) in
+            defer { at += 3 }
+            let lower = Int(output[at + 1]), upper = Int(output[at + 2])
+            return (NSRange(location: lower, length: upper - lower), syntax[Int(output[at])].color)
         }
-        for index in ranges.indices {
-            guard var range = ranges[index] else { continue }
-            var leading = 0
-            while leading < range.length, isNewline(units[range.location + leading]) { leading += 1 }
-            var trailing = 0
-            while trailing < range.length - leading, isNewline(units[NSMaxRange(range) - 1 - trailing]) { trailing += 1 }
-            units.removeSubrange(NSMaxRange(range) - trailing ..< NSMaxRange(range))
-            origins.removeSubrange(NSMaxRange(range) - trailing ..< NSMaxRange(range))
-            units.removeSubrange(range.location ..< range.location + leading)
-            origins.removeSubrange(range.location ..< range.location + leading)
-            range.length -= leading + trailing
-            shift(after: index, by: -(leading + trailing))
-            ranges[index] = range.length > 0 ? range : nil
-        }
-        for index in ranges.indices {
-            guard var range = ranges[index] else { continue }
-            if range.location > 0, !isNewline(units[range.location - 1]) {
-                units.insert(0x0A, at: range.location)
-                origins.insert(nil, at: range.location)
-                range.location += 1
-                shift(after: index, by: 1)
-            }
-            if NSMaxRange(range) < units.count, !isNewline(units[NSMaxRange(range)]) {
-                units.insert(0x0A, at: NSMaxRange(range))
-                origins.insert(nil, at: NSMaxRange(range))
-                shift(after: index, by: 1)
-            }
-            ranges[index] = range
-        }
-        guard units.count != length || origins.contains(where: { $0 == nil }) else { return (text, entities, syntax) }
-        var lowers = [Int](repeating: units.count, count: length + 1)
-        var uppers = [Int](repeating: 0, count: length + 1)
-        var kept = [Bool](repeating: false, count: length)
-        for (position, origin) in origins.enumerated() {
-            guard let origin else { continue }
-            lowers[origin] = position
-            uppers[origin + 1] = position + 1
-            kept[origin] = true
-        }
-        for index in stride(from: length - 1, through: 0, by: -1) where !kept[index] { lowers[index] = lowers[index + 1] }
-        for index in stride(from: 1, through: length, by: 1) where !kept[index - 1] { uppers[index] = uppers[index - 1] }
-        func mapped(_ range: NSRange) -> NSRange? {
-            let lower = lowers[min(max(0, range.location), length)]
-            let upper = uppers[min(max(0, NSMaxRange(range)), length)]
-            return lower < upper ? NSRange(location: lower, length: upper - lower) : nil
-        }
-        let remapped = entities.compactMap { entity -> MessageTextEntity? in
-            guard let range = mapped(NSRange(location: entity.range.lowerBound, length: max(0, entity.range.upperBound - entity.range.lowerBound))) else { return nil }
-            return MessageTextEntity(range: range.location ..< NSMaxRange(range), type: entity.type)
-        }
-        let string = String(utf16CodeUnits: units, count: units.count)
-        return (string, remapped, syntax.compactMap { item in mapped(item.range).map { ($0, item.color) } })
+        return (string, mapped, colors)
     }
 
     private func projectedQuoteWords(withAnnotations: Bool) -> [UInt8]? {

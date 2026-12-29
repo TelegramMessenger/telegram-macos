@@ -320,7 +320,7 @@ extension OfflineAccountSeed {
         func reactions(_ row: Row, tick: Int) -> ReactionsMessageAttribute {
             let values: [MessageReaction.Reaction] = [.stars, .custom(8_820_001)] + plan.content.icons.map { .builtin($0) }
             let reactions = values.prefix(row.reactions).enumerated().map { i, value in
-                MessageReaction(value: value, count: Int32(10001 + i * 391 - abs(37 - (tick + i) % 75)), chosenOrder: i == 2 ? 0 : nil)
+                MessageReaction(value: value, count: Int32(10001 + i * 391 - abs(37 - (tick + i) % 75) as Int), chosenOrder: i == 2 ? 0 : nil)
             }
             let recent = authors.prefix(3).map { ReactionsMessageAttribute.RecentPeer(value: reactions.last!.value, isLarge: false, isUnseen: false, isMy: false, peerId: $0, timestamp: epoch) }
             let top = authors.prefix(3).map { ReactionsMessageAttribute.TopPeer(peerId: $0, count: 3000 + Int32(tick % 75), isTop: true, isMy: false, isAnonymous: false) }
@@ -331,7 +331,7 @@ extension OfflineAccountSeed {
             let row = plan.rows[(number - 1) % plan.rows.count]
             let broadcast = peer == peers[1], author = authors[row.author]
             let id = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32(number))
-            let date = epoch - Int32(max(0, count - number) * 15 + max(0, count - number) / 100 * 86400) + Int32(max(0, number - count) * 3)
+            let date = epoch - Int32(max(0, count - number) * 15 + max(0, count - number) / 100 * 86400 as Int) + Int32(max(0, number - count) * 3)
             let mediaId = Int64(number) + (broadcast ? 2000000 : 1000000)
             let (content, tags) = media(row, id: mediaId, tick: tick, date: date)
             var attrs: [MessageAttribute] = [reactions(row, tick: tick), ViewCountMessageAttribute(count: 10000 + tick + number), ForwardCountMessageAttribute(count: 200 + tick / 2)]

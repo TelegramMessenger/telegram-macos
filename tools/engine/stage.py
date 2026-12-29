@@ -1,5 +1,6 @@
 import argparse
 import functools
+import hashlib
 import os
 import re
 import shutil
@@ -20,6 +21,7 @@ SERVICES = REPO / "packages/PlatformServices"
 WALLET_ENGINE = REPO / "packages/WalletEngine" / ("wallet_engineFFI.xcframework" if sys.platform == "darwin" else "Sources/wallet_engineFFI")
 PATCH = HERE / "Patches/engine.patch"
 GENERATOR_REVISION = "52a7bbfe55^"
+GENERATOR_COMPANION = "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
 TOOLS = {"git": "install Git", "swift": "install Swift 6.2 or newer from swift.org"}
 
 SWIFT_SOURCES = {
@@ -148,12 +150,38 @@ def reduced_lean_io(source):
     source.unlink()
 
 
+def generator_stamp(data):
+    return GENERATOR_REVISION.encode() + b"\n" + hashlib.sha256(data).hexdigest().encode()
+
+
+def generator_current(revision, companion):
+    saved = revision.read_bytes() if revision.is_file() else b""
+    if saved.partition(b"\n")[0] != GENERATOR_REVISION.encode():
+        return False
+    current = companion.read_bytes() if companion.is_file() and not companion.is_symlink() else None
+    if current is not None and saved == generator_stamp(current):
+        return True
+    try:
+        pinned = files.git(IOS, "cat-file", "blob", f"{GENERATOR_REVISION}:{GENERATOR_COMPANION}")
+    except subprocess.CalledProcessError:
+        sys.exit(f"cannot restore {GENERATOR_COMPANION} from {GENERATOR_REVISION}: the telegram-ios history is missing")
+    with tempfile.TemporaryDirectory(dir=revision.parent) as scratch:
+        for path, old, data in ((companion, current, pinned), (revision, saved, generator_stamp(pinned))):
+            if old == data:
+                continue
+            pending = Path(scratch) / path.name
+            pending.write_bytes(data)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            pending.replace(path)
+    return True
+
+
 def generated_api(cache, *, jobs=None):
     tree = cache / "generator"
     package = tree / "build-system/SwiftTL"
     revision = extended(tree / "revision.stamp")
-    companion = tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
-    changed = not revision.is_file() or revision.read_bytes() != GENERATOR_REVISION.encode() or not extended(companion).is_file()
+    companion = tree / GENERATOR_COMPANION
+    changed = not generator_current(revision, extended(companion))
     scheme = read(SUB / "TelegramApi/swift_scheme.tl")
     inputs = GENERATOR_REVISION + "\0" + scheme
     output = cache / "api"
@@ -167,7 +195,7 @@ def generated_api(cache, *, jobs=None):
         if os.path.lexists(extended(tree)):
             files.remove(extended(tree))
         try:
-            files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift")
+            files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", GENERATOR_COMPANION)
         except subprocess.CalledProcessError:
             sys.exit("the pure-Swift generator is missing from the telegram-ios history")
     build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
@@ -177,7 +205,7 @@ def generated_api(cache, *, jobs=None):
         run(*build, stdout=subprocess.DEVNULL)
         if not program.is_file():
             sys.exit("SwiftTL did not build its program")
-        write(revision, GENERATOR_REVISION)
+        revision.write_bytes(generator_stamp(extended(companion).read_bytes()))
     if saved is None or saved != (source_stamp(inputs, output) if changed else current):
         stamp.unlink(missing_ok=True)
         shutil.rmtree(output, ignore_errors=True)

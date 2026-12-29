@@ -99,10 +99,7 @@ final class AudioPlaybackObserver: APDelegate {
                                timeline: AudioTimelineFacts(song.state, duration: song.duration, status: song.status, running: player.state.status == .playing, loaded: loaded?.0 ?? RangeSet(), size: loaded?.1 ?? 0), animated: animated)
         })
     }
-    func songDidChanged(song: APSongItem, for controller: APController, animated: Bool) { publish(animated: animated) }
-    func songDidChangedState(song: APSongItem, for controller: APController, animated: Bool) { publish(animated: animated) }
-    func songDidStopPlaying(song: APSongItem, for controller: APController, animated: Bool) { publish(animated: animated) }
-    func playerDidChangedTimebase(song: APSongItem, for controller: APController, animated: Bool) { publish(animated: animated) }
+    func playbackDidChange(for controller: APController, animated: Bool) { publish(animated: animated) }
     func audioDidCompleteQueue(for controller: APController, animated: Bool) {
         buffering.set(nil)
         completed(animated)

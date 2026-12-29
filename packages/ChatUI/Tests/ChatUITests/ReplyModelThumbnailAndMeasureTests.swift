@@ -1,14 +1,7 @@
 import Foundation
-import InlineStickerLayer
 import InputDataUI
-import LoomCore
-import LoomSignalBridge
-import LoomUI
-import PlatformServices
 import Postbox
 import TelegramCore
-import TelegramTheme
-import FoundationUtils; import Colors
 import XCTest
 @testable import ChatHistoryModel
 @testable import ChatInputPanel
@@ -72,26 +65,46 @@ extension ChatHistoryMediaModeTests {
         for (i, sample) in samples.enumerated() {
             let rm = makeMsg(Int32(300 + i), sample.0, media: sample.1), pm = makeMsg(Int32(400 + i), "Reply")
             let cached = ReplyModel(message: pm, replyMessageId: rm.id, context: context, replyMessage: rm, quote: sample.2, presentation: presentation)
-            let history = ReplyModel(message: pm, replyMessageId: rm.id, context: context, replyMessage: rm, quote: sample.2, presentation: presentation)
-            cached.isSideAccessory = sample.3; history.isSideAccessory = sample.3
+            cached.isSideAccessory = sample.3
             for (width, fit) in [(CGFloat(360), true), (260, false), (120, false), (300, true), (420, false)] {
-                cached.measureSize(width, sizeToFit: fit); history.measureSize(width, sizeToFit: fit)
+                cached.measureSize(width, sizeToFit: fit)
                 let fresh = ReplyModel(message: pm, replyMessageId: rm.id, context: context, replyMessage: rm, quote: sample.2, presentation: presentation)
                 fresh.isSideAccessory = sample.3; fresh.measureSize(width, sizeToFit: fit)
-                XCTAssertEqual(cached.size, fresh.size); XCTAssertEqual(history.size, fresh.size)
-                for (text, cutout) in [(history.measuredHistoryHeader, nil), (history.measuredHistoryMessage, history.cutout)] {
+                XCTAssertEqual(cached.size, fresh.size)
+                for (text, cutout) in [(cached.measuredHistoryHeader, nil), (cached.measuredHistoryMessage, cached.cutout)] {
                     let t = try XCTUnwrap(text)
                     let expected = TelegramTextLayout(t.layout.string, width: t.constrainedWidth, lineLimit: Int(t.lineLimit), cutouts: cutout ?? .init())
                     XCTAssertEqual(t.layout.size, expected.size); XCTAssertEqual(t.layout.lines.map(\.frame), expected.lines.map(\.frame)); XCTAssertEqual(t.layout.embeddedItems.map(\.rect), expected.embeddedItems.map(\.rect))
                 }
-                for model in [cached, history] {
-                    for (m, e) in zip([model.measuredHistoryHeader, model.measuredHistoryMessage], [fresh.measuredHistoryHeader, fresh.measuredHistoryMessage]) {
-                        let ml = try XCTUnwrap(m).layout, el = try XCTUnwrap(e).layout
-                        XCTAssertEqual(ml.string.string, el.string.string); XCTAssertEqual(ml.size, el.size); XCTAssertEqual(ml.isTruncated, el.isTruncated)
-                        XCTAssertEqual(ml.lines.map(\.frame), el.lines.map(\.frame)); XCTAssertEqual(ml.lines.map(\.range), el.lines.map(\.range)); XCTAssertEqual(ml.embeddedItems.map(\.rect), el.embeddedItems.map(\.rect))
-                    }
+                for (m, e) in zip([cached.measuredHistoryHeader, cached.measuredHistoryMessage], [fresh.measuredHistoryHeader, fresh.measuredHistoryMessage]) {
+                    let ml = try XCTUnwrap(m).layout, el = try XCTUnwrap(e).layout
+                    XCTAssertEqual(ml.string.string, el.string.string); XCTAssertEqual(ml.size, el.size); XCTAssertEqual(ml.isTruncated, el.isTruncated)
+                    XCTAssertEqual(ml.lines.map(\.frame), el.lines.map(\.frame)); XCTAssertEqual(ml.lines.map(\.range), el.lines.map(\.range)); XCTAssertEqual(ml.embeddedItems.map(\.rect), el.embeddedItems.map(\.rect))
                 }
             }
         }
+
+        let wasRTL = LoomView.interfaceRightToLeft
+        defer { LoomView.setInterfaceRightToLeft(wasRTL) }
+        LoomView.setInterfaceRightToLeft(false)
+        let arabicMsg = makeMsg(901, "صورة من التجربة", media: [makePhoto(id: 509)])
+        let rtlModel = ReplyModel(message: parent, replyMessageId: arabicMsg.id, context: context, replyMessage: arabicMsg, presentation: presentation)
+        rtlModel.measureSize(260, sizeToFit: true)
+        let ltr = try XCTUnwrap(rtlModel.measuredHistoryMessage?.layout)
+        XCTAssertTrue(ltr.cutouts.topLeading == CGSize(width: 36, height: 18) && ltr.cutouts.topTrailing == nil)
+        LoomView.setInterfaceRightToLeft(true)
+        rtlModel.measureSize(260, sizeToFit: true)
+        let rtl = try XCTUnwrap(rtlModel.measuredHistoryMessage?.layout), rtlX = try XCTUnwrap(rtl.glyphOrigins().first?.x)
+        XCTAssertTrue(rtl.cutouts.topTrailing == CGSize(width: 36, height: 18) && rtl.cutouts.topLeading == nil)
+        XCTAssertTrue(rtlX >= 0 && rtlX + rtl.lines[0].frame.width <= rtl.size.width - 36)
+        XCTAssertTrue(rtl.glyphOrigins(drawingSize: rtl.size) == rtl.glyphOrigins() && ChatLoomPreparedText(rtl).hostLayout()?.size == rtl.size)
+        replyModel.measureSize(260, sizeToFit: true)
+        let latin = try XCTUnwrap(replyModel.measuredHistoryMessage?.layout)
+        XCTAssertTrue(try XCTUnwrap(latin.glyphOrigins().first?.x) == 0 && latin.lines[0].frame.width <= latin.size.width - 36)
+        let quote = NSMutableAttributedString(attributedString: .initialize(string: "صورة\nسطر ثان أطول تحت الصورة المصغرة في الرد", color: .black, font: .normal(.text)))
+        quote.addAttribute(TextInputAttributes.embedded, value: NSObject(), range: NSRange(location: 3, length: 1))
+        let ql = TelegramTextLayout(quote, width: 220, lineLimit: 8, cutouts: ChatAccessoryPlate().cutout)
+        XCTAssertTrue(ql.glyphOrigins()[0].x + ql.lines[0].frame.width <= ql.size.width - 36 && ql.glyphOrigins()[1].x + ql.lines[1].frame.width > ql.size.width - 36)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(ql.embeddedItems.first?.rect.maxX), ql.size.width - 36)
     }
 }

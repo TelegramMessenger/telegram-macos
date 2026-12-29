@@ -78,6 +78,7 @@ on prepareRange() {
 
 func firstAllowed() = dates.dayParts(earliest ?? time.dayStart(2013, 8, 1)).date
 func lastAllowed() = dates.dayParts(min(now, latest ?? now)).date
+func keyForward(name, rightToLeft) = dates.keyStepsForward(name, rightToLeft && showHeader)
 func allowed(timestamp) = timestamp != nil && timestamp >= firstAllowed() && timestamp <= lastAllowed()
 func shifted(day, delta) = dates.dayParts(day + dates.noon + 86400 * delta)
 func weekOf(day) = shifted(day, -((time.dateParts(day).weekday + 5) % 7)).date
@@ -267,8 +268,7 @@ on key(name) {
     else if !showHeader && (name == "home" || name == "end") { emit("edge", name == "end") }
     else if !showHeader && (name == "up" || name == "pageUp") { emit("step", false) }
     else if !showHeader && (name == "down" || name == "pageDown") { emit("step", true) }
-    else if name == "left" { emit("step", false) }
-    else if name == "right" { emit("step", true) }
+    else if name == "left" || name == "right" { emit("step", keyForward(name, env.rtl)) }
     else { ui.pass() }
 }
 

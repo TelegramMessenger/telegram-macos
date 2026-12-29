@@ -19,6 +19,7 @@ import account
 import text
 import ui
 import "telegram:starbadge"
+import timer from "telegram:timer"
 
 state amount = 10
 state position = 0
@@ -102,7 +103,7 @@ FillScreen(bottom: 0, surface: "card") {
         AmountControl(value: amount)
         Spacer().frame(height: 15)
         HStack(spacing: 10) {
-            StoryPerkTile(id: "period", title: config.period < 60 ? str(config.period) + "s" : str(floor(config.period / 60)) + "m", info: l10n("Story.LiveStream.StarMessage.PinInChat"))
+            StoryPerkTile(id: "period", title: timer.shortPeriod(config.period), info: l10n("Story.LiveStream.StarMessage.PinInChat"))
             StoryPerkTile(id: "length", title: str(config.length), info: l10n("Story.LiveStream.StarMessage.Characters"))
             StoryPerkTile(id: "emojis", title: str(config.emojis), info: l10n("Story.LiveStream.StarMessage.Emoji"))
         }.padding(h: 10).fillWidth()

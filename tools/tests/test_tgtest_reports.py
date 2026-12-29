@@ -169,6 +169,13 @@ class ParallelReportTests(unittest.TestCase):
     def test_missing_requested_suite_is_not_success(self):
         self.assert_rejected({"main": [self.panel]}, "no reported tests for OtherTests")
 
+    def test_custom_target_uses_the_listed_module_in_an_explicit_package(self):
+        listing = ["LayoutTests.SizingTests/testWidth", "OtherTests.LayoutTests/testHeight"]
+        result, calls = self.run_tool({"main": [("LayoutTests.SizingTests", "testWidth", "ok")]},
+                                      names=("LayoutTests",), listing=listing)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(calls[-1][calls[-1].index("--filter") + 1], r"^LayoutTests\.")
+
     def test_unrelated_or_wrong_method_cannot_cover_discovered_suite(self):
         for record in (("UnlistedTests.OtherTests", "testOther", "ok"),
                        ("ExampleTests.OtherTests", "testUnlisted", "ok"),

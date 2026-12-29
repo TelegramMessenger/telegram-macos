@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 @testable import InstantPageDocument
@@ -7,7 +6,7 @@ import XCTest
 final class InstantPageBlockQuoteTests: XCTestCase {
     private func builtBlocks(quoting quoteBlocks: [InstantPageBlock]) -> [LoomRecord] {
         let page = InstantPage(blocks: [.blockQuote(blocks: quoteBlocks, caption: .empty, collapsed: nil)], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
+        let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil)))
         return source.blocks.compactMap { block in
             if case let .record(record) = block { return record }
             return nil

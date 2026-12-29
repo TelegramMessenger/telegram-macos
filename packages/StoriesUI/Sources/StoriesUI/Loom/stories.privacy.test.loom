@@ -5,6 +5,18 @@ test "caption validation follows the current account limit" {
     expect(captionFits(captionLimit()))
 }
 
+test "A repost with a caption over the limit keeps the window and says how long a caption can be" {
+    scenario("choosing")
+    set(mode: "share", limits: ["current": ["storyCaptionLength": 5]], caption: "too long")
+    handle("send")
+    expectCall("ui.info", args: ["Story captions can be up to 5 characters."], count: 1)
+    expectCall("stories.post", count: 0)
+    expect(state("pending") == "" && state("caption") == "too long")
+    set(caption: "short")
+    handle("send")
+    expectCall("stories.post", count: 1)
+}
+
 test "A posting identity check blocks a second menu" {
     scenario("pending")
     handle("open", args: ["sender"])

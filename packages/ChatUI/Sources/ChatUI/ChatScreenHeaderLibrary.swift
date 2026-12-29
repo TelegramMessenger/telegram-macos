@@ -36,7 +36,7 @@ enum ChatScreenHeaderLibrary {
         let context = chatInteraction.interactionContext
         return ChatSearchInteractions(jump: { [weak chatInteraction, messages = context.engine.messages] message, scroll in
             if messages.synchronouslyIsMessageDeletedInteractively(ids: [message.id]).isEmpty, messages.synchronouslyIsMessageDeletedRemotely(ids: [message.id]).isEmpty {
-                messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
+                messages.ensureMessagesAreLocallyAvailable(messages: [message])
             }
             chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), scroll ?? .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
         }, cancel: { [weak chatInteraction] in
@@ -150,7 +150,7 @@ enum ChatScreenHeaderLibrary {
                 let reaction = ReactionsMessageAttribute.reactionFromMessageTag(tag: memoryBuffer)
                 selected = tags?.first { $0.tag.reaction == reaction }
             }
-            value = .search(search, interfaceState.searchMode.peer?._asPeer(), interfaceState.searchMode.query, tags, selected, interfaceState.chatLocation)
+            value = .search(search, interfaceState.searchMode.peer, interfaceState.searchMode.query, tags, selected, interfaceState.chatLocation)
         default:
             value = .none
         }
@@ -161,7 +161,7 @@ enum ChatScreenHeaderLibrary {
             voiceChat: flag("voice") ? call : nil,
             translate: flag("translate") ? interfaceState.translateState : nil,
             botManager: flag("manager") ? interfaceState.connectedBot : nil,
-            botAd: flag("ad") ? interfaceState.adMessage.map { .init(message: $0) } : nil,
+            botAd: flag("ad") ? interfaceState.adMessage.map { .init(message: EngineMessage($0)) } : nil,
             monoforumHorizontal: flag("horizontal") ? topics : nil
         )
         return Panel(state: state, width: CGFloat(width))

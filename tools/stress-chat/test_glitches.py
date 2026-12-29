@@ -290,7 +290,7 @@ class ReplayTests(unittest.TestCase):
                     glitches.analyze(folder, trace)
             self.assertEqual(evidence(), saved)
 
-    def test_turn_boundary(self):
+    def test_turn_and_independent_gesture_boundaries(self):
         import json
 
         def replay(frames, names=("turn-up", "turn-down")):
@@ -326,6 +326,44 @@ class ReplayTests(unittest.TestCase):
         hit, = replay(frames)
         self.assertEqual((hit["gesture"], hit["fault"]), ("turn-down", "blank history"))
 
+        frames = [sample(j) for j in range(6)]
+        frames[2].rows[2].y += 17
+        frames[2].time += 0.05
+        for frame in frames[3:]:
+            frame.time += 2
+        hits = replay(frames, ("drag", "fling-up"))
+        self.assertCountEqual([hit["fault"] for hit in hits], ["row jump", "late frame"])
+        for hit in hits:
+            self.assertEqual((hit["gesture"], hit["id"], hit["time"]), ("drag", 2, round(frames[2].time, 4)))
+            self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
+        frames[2].paced = False
+        frames[2].rows[2].y -= 17
+        frames[2].rows[2].patch = bytes([195, 18, 227, 212] * 16)
+        self.assertEqual(replay(frames, ("drag", "fling-up")), [])
+        for fault in ("blank picture", "black picture"):
+            with self.subTest(fault=fault):
+                frames = [sample(i, fault if i == 2 else "") for i in range(6)]
+                hit, = replay(frames, ("drag", "fling-up"))
+                self.assertEqual((hit["gesture"], hit["fault"], hit["id"]), ("drag", fault, 2))
+                self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
+        frames = [sample(i) for i in range(6)]
+        for i in (1, 2, 3):
+            frames[i].tiles[2, 0] = Row(2, "albums", 130, 60, bytes(64))
+        self.assertEqual(replay(frames, ("drag", "fling-up")), [])
+        frames[1].tiles[2, 0].patch = frames[1].rows[2].patch
+        hit, = replay(frames, ("drag", "fling-up"))
+        self.assertEqual((hit["gesture"], hit["fault"], hit["id"]), ("drag", "black picture", 2))
+        self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
+        for start, expected in ((2, [("avatar drift", 2), ("date drift", 1)]), (3, [])):
+            with self.subTest(pins_move_at=start):
+                frames = [sample(j, moving=True) for j in range(6)]
+                for frame in frames[start:]:
+                    frame.pins = {key: (n, y + 18, anchor) for key, (n, y, anchor) in frame.pins.items()}
+                hits = replay(frames, ("drag", "fling-up"))
+                self.assertCountEqual([(hit["fault"], hit["id"]) for hit in hits], expected)
+                for hit in hits:
+                    self.assertEqual(hit["gesture"], "drag")
+                    self.assertEqual(hit["images"], ["1.jpg", "2.jpg", "3.jpg"])
         for blank in ((2,), (2, 3, 4, 5), (3,)):
             with self.subTest(blank=blank):
                 frames = [sample(j) for j in range(6)]

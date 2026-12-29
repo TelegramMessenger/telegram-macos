@@ -24,6 +24,7 @@ state peer = nil from peers.peer(peerId)
 state chat = nil from peers.chat(peerId)
 state pickedTimeout = nil
 state pendingTimeout = nil
+state unsaved = false from ui.unsaved(pendingTimeout != nil)
 state clearing = false
 state button = ["loading": false]
 
@@ -46,12 +47,14 @@ func confirmText() = peer.isSelf ? l10n("peerInfo.Confirm.ClearHistory.SavedMess
 
 on appear() { barTitle = onlyDelete ? "AutoremoveMessages.Title.DeleteOnly" : "" }
 
+func keyForward(name, rightToLeft) = (name == "right") != rightToLeft
+
 on key(name, modifiers) {
     if count(modifiers ?? []) == 0 && (name == "left" || name == "right") {
         if canSetTimer() {
             let values = durations()
             let selected = findIndex(values, value => value == selectedTimeout())
-            emit("select", "timeout", clamp(selected + (name == "right" ? 1 : -1), 0, count(values) - 1))
+            emit("select", "timeout", clamp(selected + (keyForward(name, env.rtl) ? 1 : -1), 0, count(values) - 1))
         }
     } else { ui.pass() }
 }

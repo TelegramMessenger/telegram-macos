@@ -2646,7 +2646,7 @@ component PollAttachTile(slotKey, att, type, previewLabel) {
                 .spacing(0).frame(width: 24, height: 24).pressOpacity(1)
                 .onTap { emit("openAttach", slotKey) }
                 .id("attach." + slotKey)
-                .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
+                .accessibility(previewLabel, role: "button")
         } else {
             ZStack {
                 if type == "sticker" {

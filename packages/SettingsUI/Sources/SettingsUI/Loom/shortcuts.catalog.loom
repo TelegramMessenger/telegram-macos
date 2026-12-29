@@ -45,7 +45,7 @@ export let commands = [
 ]
 
 export let system = [
-    "cmd+Q", "cmd+W", "cmd+H", "opt+cmd+H", "cmd+M", "cmd+C", "cmd+V", "opt+cmd+V", "cmd+X", "cmd+Z", "shift+cmd+Z", "cmd+A",
+    "cmd+Q", "cmd+W", "cmd+H", "opt+cmd+H", "cmd+M", "cmd+C", "cmd+V", "shift+cmd+V", "opt+cmd+V", "cmd+X", "cmd+Z", "shift+cmd+Z", "cmd+A",
     "cmd+Comma", "cmd+Tab", "shift+cmd+Tab", "cmd+Grave", "cmd+Space", "ctrl+Space", "ctrl+cmd+F", "ctrl+cmd+Q",
     "shift+cmd+Three", "shift+cmd+Four", "shift+cmd+Five"
 ]

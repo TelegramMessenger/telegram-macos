@@ -11,6 +11,10 @@
       "width": 280, "height": 420,
       "state": {"multiple": true, "selected": ["de"], "excluded": ["en", "fr", "it"]}
     },
+    "refused": {
+      "state": {"multiple": true, "selected": ["de"], "excluded": ["en"]},
+      "libraries": {"newsSettings.setTranslation": {"error": "failed"}}
+    },
     "rtlMultiple": {
       "width": 280, "height": 420,
       "state": {"multiple": true, "selected": ["ar", "fr"], "excluded": ["de"]},

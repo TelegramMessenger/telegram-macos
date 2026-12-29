@@ -187,6 +187,11 @@ test "the description reads Markdown in the document: medium bold for the fee, a
     expect(describedText("{transaction-peer-name} kept it. [More >](stars)", "A **b** [c](d)", "semibold", "Only you.") == ["spans": [["text": "A **b** [c](d) kept it. "], ["color": "accent", "link": "stars", "text": "More" + fromCodepoints([160]) + ">"], ["text": "\n\n"], ["text": "Only you.", "color": "secondary"]], "speech": "A **b** [c](d) kept it. More" + fromCodepoints([160]) + ">" + "\n\nOnly you."])
 }
 
+test "bold marks of a translation are neither shown nor spoken in the paid media of a transaction" {
+    scenario("arabic")
+    expect(transactionDescription(["media": ["photo", "photo", "video", "video", "video"]]) == ["spans": [["text": "2 صورة و 3 مقطع مرئي"]], "speech": "2 صورة و 3 مقطع مرئي"])
+}
+
 test "Stars link opens the shared promo" {
     handle("descLink", args: ["stars"])
     expectCall("ui.modal", args: ["stars.promo", [:], ""], count: 1)

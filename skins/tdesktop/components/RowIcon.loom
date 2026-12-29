@@ -5,8 +5,13 @@ component RowIcon(name, tile = "") {
         "icon.clearChatHistory": "td_menu_clear",
         "icon.folderShareLink": "td_menu_link",
         "icon.folderShareRevokedLink": "td_menu_link",
+        "icon.installedStickersSuggest": "settingsFeatures",
+        "icon.installedStickersLoop": "td_audio_player_repeat",
+        "icon.installedStickersTrending": "settingsStickers",
         "icon.installedStickersArchive": "td_menu_archive",
+        "icon.installedStickersCustomEmoji": "td_composer_input_smile_face",
         "icon.installedStickersReactions": "td_admin_group_reactions",
+        "icon.installedStickersDynamicOrder": "td_audio_player_order",
         "icon.folderShareCreate": "td_admin_links_profile",
         "icon.notify.enabled": "td_menu_info_notifications",
         "icon.notify.audible": "td_menu_unmute",
@@ -83,7 +88,7 @@ component RowIcon(name, tile = "") {
                 }
             }.frame(width: size, height: size).accessibility(role: "none")
         } else if glyph != nil {
-            let side = startsWith(glyph, "td_menu_") || startsWith(glyph, "td_profile_row_") ? 32 : 24
+            let side = startsWith(glyph, "td_menu_") || startsWith(glyph, "td_profile_row_") || startsWith(glyph, "td_composer_") ? 32 : 24
             let action = contains(["icon.folderShareCreate", "icon.contactSetPhoto", "icon.notificationSoundAdd", "icon.notify.add", "icon.privacy.block"], name)
             let ink = name == "icon.clearChatHistory" || name == "icon.notify.deleteAll" ? "red" : name == "icon.folderShareRevokedLink" ? "grayIcon" : action ? "accent" : "rowText"
             ZStack { Image(glyph).tint(ink).frame(width: side, height: side) }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 14).accessibility(role: "none")

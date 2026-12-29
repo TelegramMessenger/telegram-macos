@@ -3,6 +3,39 @@ test "reselecting recent calls scrolls the history to the top" {
     expectCall("scroll.toOffset", args: ["recentCalls", 0, true], count: 1)
 }
 
+test "older calls are asked for a hundred at a time, once each, until there are none" {
+    handle("loadMore", args: ["list"])
+    expect(limit == 100)
+    set(data: [...data, "limit": 100, "more": true])
+    handle("loadMore", args: ["list"])
+    handle("loadMore", args: ["list"])
+    expect(limit == 200 && element("team").exists)
+    set(data: [...data, "limit": 200])
+    handle("loadMore", args: ["list"])
+    expect(limit == 300)
+    set(data: [...data, "limit": 300, "more": false])
+    handle("loadMore", args: ["list"])
+    expect(limit == 300)
+}
+
+test "the last page stops at the source limit even when the engine has older calls" {
+    set(limit: 4900, data: [...data, "limit": 4900, "more": true])
+    handle("loadMore", args: ["list"])
+    expect(limit == 5000)
+    set(data: [...data, "limit": 5000])
+    handle("loadMore", args: ["list"])
+    expect(limit == 5000 && !hasOlderCalls() && element("team").exists)
+    set(data: [...data, "calls": []])
+    expect(!element("recentCalls").exists)
+}
+
+test "a list with only older calls to show is not called empty" {
+    set(data: ["ready": true, "limit": 100, "more": true, "calls": []])
+    expect(element("recentCalls").exists)
+    set(data: ["ready": true, "limit": 200, "more": false, "calls": []])
+    expect(!element("recentCalls").exists)
+}
+
 test "callDisplay fixtures 1" {
     expect(callDisplay(["conference": false, "durationSeconds": 42, "incoming": false, "messageIds": ["100_0_1"], "missed": false, "peerId": "100", "title": "User 0"]) == ["durationSeconds": 42, "failed": false, "title": "User 0"])
 }
@@ -129,6 +162,13 @@ test "an outgoing callback updates the grouped call status" {
     set(data: ["ready": true, "calls": [["id": "b", "action": ["kind": "phone"],
         "messageIds": ["a", "b"], "firstIncoming": true, "incoming": false]]])
     expect(callStatus(callPresentation(data.calls[0]), false, 0, "Group", "Missed", "Outgoing", "Incoming") == "Outgoing")
+}
+
+test "only a call you made has the icon of an outgoing call" {
+    expect(callIcon(callPresentation(["action": ["kind": "phone"], "incoming": false])) == "icon.callOutgoing")
+    expect(callIcon(callPresentation(["action": ["kind": "phone"], "incoming": true])) == "")
+    expect(callIcon(callPresentation(["action": ["kind": "phone", "discardReason": 0], "incoming": true])) == "")
+    expect(callIcon(callPresentation(["action": ["kind": "conference"], "firstIncoming": true])) == "")
 }
 
 test "a grouped incoming busy call cannot be both missed and outgoing" {

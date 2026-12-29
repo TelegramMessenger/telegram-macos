@@ -27,6 +27,7 @@ test "scrolling the playlist collapses the player into a bar with its transport"
     tap("t9")
     expectCall("audioPlaylist.play", args: ["t9"])
     tap("barLabel")
+    advance(1000)
     expect(state("scrollY") == 0)
 }
 

@@ -22,10 +22,39 @@ test "unchanged names do not write" {
     expectCall("ui.done", count: 1)
     expectCall("account.updateProfile", count: 0)
 }
+test "editing the first name leaves a newer surname alone" {
+    set(firstName: "Ada", lastName: "Lovelace")
+    handle("appear")
+    set(first: " Augusta ", last: " Lovelace ")
+    handle("primary")
+    expectCall("account.updateProfile", args: ["Augusta", nil, nil], count: 1)
+    expectCall("ui.done", count: 1)
+}
+test "clearing a surname leaves a newer first name alone" {
+    set(firstName: "Ada", lastName: "Lovelace")
+    handle("appear")
+    set(last: "")
+    handle("primary")
+    expectCall("account.updateProfile", args: [nil, "", nil], count: 1)
+}
 test "last name only becomes first name without changing bio" {
     set(first: " ", last: " Taylor ")
     handle("primary")
     handle("primary")
     expectCall("account.updateProfile", args: ["Taylor", "", nil], count: 1)
     expectCall("ui.done", args: [["firstName": "Taylor", "lastName": ""]], count: 1)
+}
+test "a changed name counts as unsaved until it is saved, also while it is submitted" {
+    set(firstName: "Alice", lastName: "Smith")
+    expect(!hasDraft())
+    handle("appear")
+    expect(!hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 0)
+    type("lastName", "son")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    set(saving: true)
+    expect(hasDraft())
+    set(saving: false, last: "Smith ")
+    expect(!hasDraft())
 }

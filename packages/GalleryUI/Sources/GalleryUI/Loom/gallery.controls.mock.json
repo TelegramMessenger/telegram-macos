@@ -24,6 +24,12 @@
     }
   },
   "scenarios": {
+    "german": {"strings": {
+      "Time.TodayAt": "heute um %@", "Time.YesterdayAt": "gestern um %@", "Time.TomorrowAt": "morgen um %@", "Time.PreciseDate_m11": "%@. Nov %@ um %@"
+    }},
+    "russian": {"strings": {
+      "Time.TodayAt": "сегодня в %@", "Time.YesterdayAt": "вчера в %@", "Time.TomorrowAt": "завтра в %@", "Time.PreciseDate_m11": "%@ ноя. %@ в %@"
+    }},
     "narrow": {"width": 720, "state": {"viewWidth": 720}},
     "hoverName": {"state": {"hover": "name"}},
     "hoverDate": {"state": {"hover": "date"}},

@@ -629,9 +629,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             } }
         }
         chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
-        if !AppQuit.isAgreed, chatInteraction.storesDraft, let voice = chatInteraction.presentation.recordingState as? ChatRecordingAudioState, !voice.startsDictation {
-            voice.keep(in: chatLocation, until: deadline)
-        }
+        if !AppQuit.isAgreed, chatInteraction.storesDraft { chatInteraction.presentation.recordingState?.keep(in: chatLocation, context: context, until: deadline) }
     }
 
     private func setVisibleRefreshActive(_ isActive: Bool) {
@@ -679,7 +677,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     private var audioAttach: (APController) -> Void { { [weak self] in self?.attachVisibleAudioListeners($0) } }
 
     private func attachVisibleAudioListeners(_ controller: APController) {
-        InstantVideoPIP.attach(controller: controller, context: context, history: genericView.history, peerId: chatInteraction.peerId, cachedData: chatInteraction.presentation.cachedData)
+        InstantVideoPIP.attach(controller: controller, context: context, history: genericView.history, peerId: chatInteraction.peerId, cachedData: chatInteraction.presentation.cachedData as? CachedUserData)
         controller.notifyGlobalStateChanged(animated: false)
     }
 

@@ -472,12 +472,13 @@ on clearRecentConfirmed() {
 on addPack(packId) {
     if !contains(packPending, packId) {
         packPending = packPending + [packId]
+        let requested = generation
         try {
             let added = await stickers.installSet(packId)
             packPending = filter(packPending, p => p != packId)
             if added == nil {
                 ui.info(l10n("UnknownError"))
-            } else if searching() {
+            } else if requested == generation && searching() {
                 emit("selectTab", "pack." + added)
             }
         } catch e {

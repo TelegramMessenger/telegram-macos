@@ -129,3 +129,14 @@ test "a tap before the balance is known does not open a top-up" {
     expectCall("navigate.buyStars", count: 0)
     expectCall("messages.sendPaidReaction", count: 1)
 }
+
+test "the balance, the button and the Stars already sent are written like the amount above the slider" {
+    set(maximum: 10000, stars: ["balance": 12500], details: ["ready": true, "target": ["title": "Design Club"], "own": ["id": "1", "title": "Lab User", "avatar": ""], "leaders": [["mine": true, "amount": 1500, "peer": ["id": "1", "title": "Lab User", "avatar": ""]]]])
+    set(slider: 10000)
+    expect(amount() == 10000)
+    expect(contains(element("balance").text, formatNumber(12500)))
+    expect(contains(element("send-text").text, formatNumber(10000)))
+    expect(contains(element("info").text, formatNumber(1500)))
+    set(live: true)
+    expect(contains(element("live-preview").text, formatNumber(10000)))
+}

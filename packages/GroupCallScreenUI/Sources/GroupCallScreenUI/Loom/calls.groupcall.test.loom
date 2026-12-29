@@ -3451,3 +3451,7 @@ test "the number of people in a call is grouped" {
     set(data: mergeRecord(state("data"), ["isStream": true]))
     expect(callStatus() == "12,345 viewers")
 }
+
+test "the stream notice keeps the channel name literal" {
+    expect(streamErrorText(["isCreator": false, "title": "**News**"]) == l10n("VoiceChat.RTMP.ViewerError", "**News**"))
+}

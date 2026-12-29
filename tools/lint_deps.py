@@ -301,19 +301,15 @@ class Graph:
             if target.kind == "system":
                 target.extra_modules |= self._modulemap_names(directory)
             return
-        sources = [s for s in _elems_values(call.arg("sources")) if isinstance(s, str)]
-        excluded = [os.path.normpath(os.path.join(directory, e)) for e in _elems_values(call.arg("exclude")) if isinstance(e, str)]
-        roots = [os.path.normpath(os.path.join(directory, s)) for s in sources] if sources else [directory]
         swift_files = []
-        for top in roots:
-            for path in _walk(top, excluded):
-                source = self.checkout_links.get(path, path)
-                if source is None or (os.path.islink(path) and not os.path.realpath(path).startswith(self.packages_root + os.sep)):
-                    target.partial = True
-                elif path.endswith(".swift") and not MANIFEST.match(os.path.basename(path)):
-                    swift_files.append((path, source))
-                elif path.endswith("module.modulemap"):
-                    target.extra_modules |= self._modulemap_names(source)
+        for path in target_files(directory, call):
+            source = self.checkout_links.get(path, path)
+            if source is None or (os.path.islink(path) and not os.path.realpath(path).startswith(self.packages_root + os.sep)):
+                target.partial = True
+            elif path.endswith(".swift") and not MANIFEST.match(os.path.basename(path)):
+                swift_files.append((path, source))
+            elif path.endswith("module.modulemap"):
+                target.extra_modules |= self._modulemap_names(source)
         target.swift = bool(swift_files)
         flags = self.flags - target.maybe_defines
         for path, source in swift_files:
@@ -461,6 +457,14 @@ def swift_imports(text, *, through_last_import=False):
         directive, condition, attributes, module = match.groups()
         found.append((directive, condition, module.strip("`") if module else None, attributes))
     return found
+
+
+def target_files(directory, call):
+    def paths(label):
+        return [os.path.normpath(os.path.join(directory, p)) for p in _elems_values(call.arg(label)) if isinstance(p, str)]
+    excluded = paths("exclude")
+    for top in paths("sources") or [directory]:
+        yield from _walk(top, excluded)
 
 
 def _walk(top, excluded):

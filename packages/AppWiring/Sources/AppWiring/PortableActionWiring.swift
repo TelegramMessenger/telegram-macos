@@ -60,7 +60,7 @@ public extension AppHooks {
         AppActions.register(.settingsWithWalletAvailability) { _, completion in completion(false) }
         AppActions.register(.browserUploadStory) { context, input in
             _ = (Sender.generateMedia(for: .init(path: input.0), account: context.account, isSecretRelated: false, isUniquelyReferencedTemporaryFile: false) |> deliverOnMainQueue).startStandalone(next: { media, _ in
-                LoomScreens.present("stories.privacy", context: context, state: ["caption": .string(input.2 ?? "")], native: ["post": StoryPostMedia(context: context, presentation: theme, reason: .upload(EngineMedia(media), .init(input.1)))], window: input.3)
+                LoomScreens.present("stories.privacy", context: context, state: ["caption": .string(input.2 ?? "")], native: ["post": StoryPostMedia(context: context, presentation: theme, reason: .upload(EngineMedia(media), input.1))], window: input.3)
             })
         }
         AppActions.register(.settingsDownloadAndApplyCloudTheme) { AppTheme.downloadAndApplyCloudTheme(context: $0, theme: $1.0, palette: $1.1, install: $1.2) }

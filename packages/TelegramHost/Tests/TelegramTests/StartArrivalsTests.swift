@@ -46,13 +46,13 @@ final class StartArrivalsTests: OfflineAccountsTestCase {
         let account = try XCTUnwrap(value(shared.openAccounts.signIns) { $0 != nil } ?? nil).account, now = Int32(Date().timeIntervalSince1970)
         _ = value(account.postbox.transaction { transaction in
             for (number, name) in [(Int64(101), "first_bot"), (102, "second_bot")] {
-                let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(number))
+                let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(number))
                 let bot = TelegramUser(id: id, accessHash: .personal(1), firstName: name, lastName: nil, username: name, phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
                 transaction.updatePeersInternal([bot]) { $1 }
                 guard let entry = CodableEntry(CachedResolvedByNamePeer(peerId: id, timestamp: now)) else { return XCTFail("Could not cache the test bot") }
                 transaction.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: name)), entry: entry)
                 _ = transaction.addMessages((1 ... 2).map {
-                    StoreMessage(id: MessageId(peerId: id, namespace: Namespaces.Message.Cloud, id: $0), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - 60 + $0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: id, text: "message \($0)", attributes: [], media: [])
+                    StoreMessage(id: EngineMessage.Id(peerId: id, namespace: Namespaces.Message.Cloud, id: $0), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - 60 + $0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: id, text: "message \($0)", attributes: [], media: [])
                 }, location: .UpperHistoryBlock)
                 transaction.closeHistoryRange(peerId: id, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
             }

@@ -58,7 +58,7 @@ func groupCard(limit) = lineCard([
 func historyCard(p) =
     p.secret ? secretCard() :
     p.group && p.creator ? (p.hasThread ? emptyCard() : groupCard(p.groupLimit)) :
-    p.stars != nil && p.peer != nil ? centeredCard(l10n("Chat.Empty.PaidMessage", p.peer, amounts.starsLabel(p.stars))) :
+    p.stars != nil && p.peer != nil ? centeredCard(replace(markdown.plain(l10n("Chat.Empty.PaidMessage", "{{name}}", amounts.starsLabel(p.stars))), "{{name}}", p.peer)) :
     p.restriction != nil ? ["parts": [part(p.restriction, "restricted")]] : emptyCard()
 
 func initialCard(p) =

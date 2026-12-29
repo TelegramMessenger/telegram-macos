@@ -14,6 +14,7 @@ meta host = "InviteLinksUI.InvitePage"
 
 import account
 import app
+import format
 import navigate
 import peers
 import text
@@ -73,6 +74,7 @@ func periodSteps() = timer.offered(timer.offered([3600, 86400, week(), never()],
 func countSteps() = sort(unique([1, 10, 50, 100, never(), tempCount ?? uses, uses]))
 func periodTitle(v) = v == never() ? "∞" : timer.periodTitle(v)
 func countTitle(v) = v == never() ? "∞" : formatCompactNumber(v)
+func countText(v) = v == never() ? l10n("EditInvitation.Unlimited") : format.number(v)
 func usdText(amount) = l10n("Premium.Period.Price", "~$" + amounts.dollars(amount * 0.013))
 func expiryText() = formatDate(expiresAt(), "dateTime", appLocale.language) ?? ""
 func buttonState() = ["title": isEditing ? "EditInvitation.OK.Save" : "EditInvitation.OK.Create", "loading": saving]
@@ -238,7 +240,7 @@ FormPage(sections: [
         } else {
             let counts = countSteps()
             StepSliderRow(value: findIndex(counts, v => v == uses), steps: map(counts, v => countTitle(v)), id: "uses").id("uses").accessibility(l10n("EditInvitation.LimitedByCount"))
-            Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: uses == never() ? l10n("EditInvitation.Unlimited") : formatCompactNumber(uses)) }
+            Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: countText(uses)) }
         }
     }
 }.busy(saving)

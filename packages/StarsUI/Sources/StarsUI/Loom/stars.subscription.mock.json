@@ -17,6 +17,7 @@
   },
   "scenarios": {
     "joinRefused": {"libraries": {"stars.fulfilSubscription": {"error": "failed", "delayMs": 20}}},
-    "joinCancelled": {"libraries": {"stars.fulfilSubscription": {"error": "cancelled", "delayMs": 20}}}
+    "joinCancelled": {"libraries": {"stars.fulfilSubscription": {"error": "cancelled", "delayMs": 20}}},
+    "german": {"strings": {"Wallet.TransactionController.Expires": "Läuft ab", "AIAssistant.ChatContents.Expired": "Abgelaufen"}}
   }
 }

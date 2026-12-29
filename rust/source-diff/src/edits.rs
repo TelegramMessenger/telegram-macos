@@ -27,10 +27,15 @@ fn is_same(left: &str, right: &str) -> bool {
     left == right || key(left) == key(right)
 }
 
-pub fn between<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<Edit<'a>> {
+pub(super) fn shared_ends(old: &[&str], new: &[&str]) -> (usize, usize) {
     let prefix = old.iter().zip(new).take_while(|(old, new)| is_same(old, new)).count();
     let rest = old[prefix..].iter().rev().zip(new[prefix..].iter().rev());
     let suffix = rest.take_while(|(old, new)| is_same(old, new)).count();
+    (prefix, suffix)
+}
+
+pub fn between<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<Edit<'a>> {
+    let (prefix, suffix) = shared_ends(old, new);
     let removed = &old[prefix..old.len() - suffix];
     let added = &new[prefix..new.len() - suffix];
     let mut edits = Vec::with_capacity(old.len() + added.len());
@@ -46,7 +51,7 @@ pub fn between<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<Edit<'a>> {
     edits
 }
 
-fn common<'a>(removed: &[&'a str], added: &[&'a str], edits: &mut Vec<Edit<'a>>) {
+pub(super) fn common<'a>(removed: &[&'a str], added: &[&'a str], edits: &mut Vec<Edit<'a>>) {
     let mut numbers: HashMap<Cow<str>, usize> = HashMap::with_capacity(added.len());
     let mut written: HashMap<&str, usize> = HashMap::new();
     let mut number = |line: &'a str| {

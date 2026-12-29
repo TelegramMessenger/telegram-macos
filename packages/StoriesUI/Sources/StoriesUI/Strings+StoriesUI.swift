@@ -40,6 +40,7 @@ enum L {
         static var liveStreamDeleteMessage: String { Localization.translate(key: "Story.LiveStream.DeleteMessage", hash: 0x371ecac9a2ea8535) }
         static var liveStreamMessageAdmin: String { Localization.translate(key: "Story.LiveStream.Message.Admin", hash: 0x75a10d40bb9bc491) }
         static var liveStreamProceed: String { Localization.translate(key: "Story.LiveStream.Proceed", hash: 0x24898e9950f22d83) }
+        static var notConfirmed: String { Localization.translate(key: "Story.NotConfirmed", hash: 0xfa10c9c0db9466e3) }
     }
 
     enum storyItem {

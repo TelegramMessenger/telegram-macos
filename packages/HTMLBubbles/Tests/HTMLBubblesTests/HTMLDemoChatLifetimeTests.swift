@@ -1,5 +1,4 @@
 import PlatformServices
-import Postbox
 import TelegramCore
 import XCTest
 @testable import HTMLBubbles
@@ -10,7 +9,7 @@ final class HTMLDemoChatLifetimeTests: WidgetTestCase {
         DemoFixtures.install()
     }
 
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(987654))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(987654))
 
     func testClosedGalleriesReleaseAllStatesWhileChatListCacheRemainsAlive() throws {
         let cache = HTMLDemoChatCache()
@@ -56,7 +55,7 @@ final class HTMLDemoChatLifetimeTests: WidgetTestCase {
 
     func testConversationAndGameHistorySurviveClosingWithoutCrossingAccounts() throws {
         let cache = HTMLDemoChatCache()
-        let otherPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(987655))
+        let otherPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(987655))
         for preset in [HTMLDemoPreset.voxelClash] {
             let chat = HTMLDemoChat(id: "lifetime-\(String(describing: preset))", title: "Lifetime", status: "", peer: HTMLDemoCatalog.makeUser(id: peerId, name: "Demo", isBot: true), engine: .twidget, preset: preset)
             weak var previous: HTMLDemoChatContents?

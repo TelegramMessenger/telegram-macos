@@ -21,9 +21,9 @@ final class ChatBottomPanelStateTests: XCTestCase {
                         sendPaidMessageStars: nil, linkedMonoforumId: direct)
     }
 
-    private func user(_ id: Int64, flags: UserInfoFlags = []) -> TelegramUser {
+    private func user(_ id: Int64, flags: UserInfoFlags = [], bot: Bool = false) -> TelegramUser {
         TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil,
-                     photo: [], botInfo: nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
+                     photo: [], botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
                      profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
@@ -65,6 +65,14 @@ final class ChatBottomPanelStateTests: XCTestCase {
         return state(channel()) { $0.slowMode = slow ? SlowMode() : nil }.updatedInterfaceState {
             $0.withUpdatedInputState(ChatTextInputState(inputText: text)).withUpdatedForwardMessageIds(messages.map(\.id)).withUpdatedForwardMessages(messages)
         }
+    }
+
+    func testForwardRestrictionNamesOnlyProtectedChats() {
+        let bot = user(5, bot: true)
+        XCTAssertEqual([state(channel()), state(bot)].map(\.selectionPeerKind), ["secret", "secret"])
+        XCTAssertEqual(state(bot) { $0.cachedData = CachedUserData().withUpdatedFlags(.copyProtectionEnabled) }.selectionPeerKind, "bot")
+        XCTAssertEqual(state(channel(flags: .copyProtectionEnabled)).selectionPeerKind, "group")
+        XCTAssertEqual(state(channel(.broadcast(.init(flags: [])), flags: .copyProtectionEnabled)).selectionPeerKind, "channel")
     }
 
     func testAnAdminWithoutTheRightReadsThatTheTopicIsClosed() {

@@ -5,14 +5,13 @@ import AppKit
 import InputDataUI
 import LoomUI
 import PlatformServices
-import Postbox
 import TelegramCore
 import UITestSupport
 import XCTest
 @testable import GalleryUI
 
 final class GalleryPictureInPictureTests: XCTestCase {
-    private let film = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1, size: 128), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 128, attributes: [], alternativeRepresentations: [])
+    private let film = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1, size: 128), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 128, attributes: [], alternativeRepresentations: [])
 
     private func installTestScreen() -> PlatformScreen {
         let bounds = CGRect(x: 0, y: 0, width: 1280, height: 720), screens = [PlatformScreen(displayID: nil, frame: bounds, visibleFrame: bounds, backingScaleFactor: 1)]

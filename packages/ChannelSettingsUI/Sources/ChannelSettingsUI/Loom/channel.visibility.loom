@@ -155,8 +155,9 @@ on toggle(id) {
         if joinToSend != "everyone" { try { await ui.request(["step", "toggle_approve_members"]) } catch _ {} }
         approve = !approved()
     } else if id == "forwarding" {
+        let next = !allowed()
+        forwarding = next == !data.copyProtected ? nil : next
         try { await ui.request(["step", "toggle_restrict_forwarding"]) } catch _ {}
-        forwarding = !allowed()
     }
 }
 
@@ -169,29 +170,33 @@ on done() {
         if name == "" && current != nil && current != "" {
             confirmed = await ui.confirm(nil, l10n(isBroadcast() ? "ChannelVisibility.Confirm.MakePrivate.Channel" : "ChannelVisibility.Confirm.MakePrivate.Group", current))
         }
-        if confirmed && busy == "" {
-            busy = "save"
-            bar = barState()
-            try {
-                let send = joinToSend == (data.joinToSend ? "members" : "everyone") ? nil : joinToSend
-                let approval = joinToSend == "everyone" ? false : approve
-                let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": allowed() == data.copyProtected ? forwarding : nil, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval])
-                saved = true
-                let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
-                try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
-            } catch err {
-                if err == "tooManyChannels" {
-                    try { await ui.request(["step", "save_failed_limit"]) } catch _ {}
-                    ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal")
-                }
-                if err == "generic" {
-                    try { await ui.request(["step", "save_failed"]) } catch _ {}
-                    ui.info(l10n("UnknownError"))
-                }
+        if confirmed { emit("saveVisibility", current, name) }
+    }
+}
+
+on saveVisibility(current, name) {
+    if busy == "" && data.kind != "none" && doneEnabled() && data.addressName == current && updatedAddressName() == name {
+        busy = "save"
+        bar = barState()
+        try {
+            let send = joinToSend == (data.joinToSend ? "members" : "everyone") ? nil : joinToSend
+            let approval = joinToSend == "everyone" ? false : approve
+            let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": allowed() == data.copyProtected ? forwarding : nil, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval])
+            saved = true
+            let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
+            try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
+        } catch err {
+            if err == "tooManyChannels" {
+                try { await ui.request(["step", "save_failed_limit"]) } catch _ {}
+                ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal")
             }
-            busy = ""
-            bar = barState()
+            if err == "generic" {
+                try { await ui.request(["step", "save_failed"]) } catch _ {}
+                ui.info(l10n("UnknownError"))
+            }
         }
+        busy = ""
+        bar = barState()
     }
 }
 
@@ -425,8 +430,10 @@ component PermanentLink(link, short, pending) {
             Label(text: display, role: link == nil ? "secondary" : "primary").lineLimit(1).lineBreak(.head).textAlign(.center)
             Spacer()
             RowTrailing(pending: pending) {
-                MoreActionsButton().accessibility(l10n("VoiceOver.Common.More"))
-                    .id("linkMore").tapOnPress().onTap { emit("linkMenu") }
+                if link != nil {
+                    MoreActionsButton().accessibility(l10n("VoiceOver.Common.More"))
+                        .id("linkMore").tapOnPress().onTap { emit("linkMenu") }
+                }
             }
         }.id("link").accessibility(l10n("VoiceOver.Common.Link"), value: display)
             .onTap { if link != nil { emit("copyLink", url) } }.onMenu { emit("linkMenu") }
@@ -443,7 +450,7 @@ component PermanentLink(link, short, pending) {
                         for id in data.joined key id { Avatar(image: "peer:" + id, size: 30) }
                     }
                 }
-                LinkJoinedCount(text: l10n("InviteLink.JoinedNew_other", people), active: people > 0)
+                if link != nil { LinkJoinedCount(text: l10n("InviteLink.JoinedNew_other", people), active: people > 0).id("linkJoined") }
             }.justify(.center).pixelCenter().padding(top: 12).frame(height: 42).fillWidth()
                 .id("linkUsage").onTap { emit("openLinkUsage") }
         }

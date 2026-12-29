@@ -38,7 +38,7 @@ final class PeerInfoEditPeerRowsTests: PeerInfoInstalledTestCase {
         let user = testUser(id: 50, firstName: "Alicia", lastName: "Flores")
         var resets = 0
         let item = PeerInfoActionRowItem(CGSize(width: 400, height: 42), stableId: "reset", role: ["title": "Reset Photo"],
-                                          avatarPeer: user, viewType: .singleItem, action: { resets += 1 })
+                                          avatarPeer: EnginePeer(user), viewType: .singleItem, action: { resets += 1 })
         XCTAssertEqual(item.avatarPeer?.id, user.id)
         try checkProfileButton(item, label: "Reset Photo", press: "row")
         XCTAssertEqual(resets, 1)

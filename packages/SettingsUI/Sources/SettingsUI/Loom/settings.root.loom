@@ -573,6 +573,8 @@ component SectionRow(id, title, image, active = "", value = "", trailing = "", a
     }
 }
 
+func accountLabel(title, trust, unread) = join(filter([title, trust, unread > 0 ? l10n("VoiceOver.Common.Unread") + ": " + str(unread) : ""], part => part != ""), ", ")
+
 component AccountRow(a, isCurrent = false) {
     let trust = nameMark.trust(a)
     let markWidth = statusWidth(a, false)
@@ -598,7 +600,7 @@ component AccountRow(a, isCurrent = false) {
                 ["id": ["action": "delete", "id": a.id], "title": l10n("AccountSettings.DeleteAccount"), "destructive": true, "icon": "menu_delete"]
             ])
         }
-    }.accessibility(trust == "" ? title : title + ", " + trust, role: "button").id("account:\(a.id)")
+    }.accessibility(accountLabel(title, trust, a.unread), role: "button").id("account:\(a.id)")
 }
 
 component AccountHeader(header) {

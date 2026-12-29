@@ -1,7 +1,8 @@
 import peers
 import ui
-import format
 import motion
+import time
+import dates from "telegram:dates"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -11,7 +12,7 @@ state viewWidth = 960
 
 state data = ["entry": nil, "entryCanShare": true, "galleryCanShare": true, "author": nil, "zoom": nil]
 state person = nil from peers.peer(data.author.id)
-state strip = ["items": [], "selectedKey": nil, "revision": 0, "animated": false]
+state strip = ["items": [], "selectedKey": nil, "revision": 0, "animated": false, "ends": []]
 state shown = ["zoom": true, "rotate": true, "fastSave": true]
 state hover = ""
 state reduceMotion = false from motion.reduced()
@@ -21,6 +22,7 @@ state overBar = false
 state phase = "hidden"
 state phaseTimer = nil
 state idleTimer = nil
+state now = 0 from time.now(60000, onScreen())
 
 func isImageOrVideo(media) = media.kind == "image" || media.video == true
 
@@ -117,7 +119,16 @@ func canShare() = data.entryCanShare && data.galleryCanShare && !ad()
 func canZoomIn() = data.zoom == nil || data.zoom.value < data.zoom.max
 func canZoomOut() = data.zoom == nil || data.zoom.value > data.zoom.min
 func shortName(name) = count(name) > 30 ? substring(name, 0, 27) + "..." : name
-func authorDate(peer) = peer.timestamp == nil ? peer.date ?? "" : peer.timestamp == 0 ? "" : format.dateTime(peer.timestamp - (peer.timeDifference ?? 0))
+func clock(seconds) {
+    let parts = dateParts(seconds)
+    return shortTime(parts.hour, parts.minute)
+}
+func dayAndTime(seconds) {
+    let day = dates.dayDiff(dateParts(seconds), dateParts(floor(now)))
+    return day == 0 ? l10n("Time.TodayAt", clock(seconds)) : day == -1 ? l10n("Time.YesterdayAt", clock(seconds))
+        : day == 1 ? l10n("Time.TomorrowAt", clock(seconds)) : dates.fullDate(seconds)
+}
+func authorDate(peer) = peer.timestamp == nil ? peer.date ?? "" : peer.timestamp == 0 ? "" : dayAndTime(peer.timestamp - (peer.timeDifference ?? 0))
 func mediaTitle(entry, index, total) {
     let name = entry.media.fileName ?? ""
     let multiple = total > 1 && index != nil && index >= 0 && index < total
@@ -128,12 +139,22 @@ func mediaTitle(entry, index, total) {
         : l10n("VoiceOver.Common.Photo")
 }
 
+func notLoaded(side) = side == nil ? 0
+    : max(0, (side.newer ? side.count - 1 - side.index : side.index) - side.skipped)
+func place() {
+    let before = notLoaded(strip.ends[0])
+    let known = strip.index != nil && strip.index >= 0 && strip.index < strip.total
+    return known ? ["index": strip.index + before, "total": before + strip.total + notLoaded(strip.ends[1])]
+        : ["index": strip.index, "total": strip.total]
+}
+
 func authorPeer() = data.author.id != nil && person.id == data.author.id ? person : nil
 func authorTitle() = authorPeer().title ?? ""
 func author() {
     let date = authorPeer() == nil ? "" : authorDate(data.author)
+    let shown = place()
     return [
-        "heading": mediaTitle(data.entry, strip.index, strip.total), "headingWidth": viewWidth / 3,
+        "heading": mediaTitle(data.entry, shown.index, shown.total), "headingWidth": viewWidth / 3,
         "name": shortName(authorTitle()), "title": authorTitle(), "avatar": authorPeer().avatar ?? "",
         "date": date, "dateLink": date != "" && data.entry.kind != "photo"
     ]
@@ -257,8 +278,13 @@ on prepareShareMenu(data) {
 }
 
 func thumbName(index, total) = l10n("VoiceOver.Common.ItemOf", index + 1, total)
+func thumbPlace() {
+    let chosen = findIndex(strip.items, item => item.id == strip.selectedKey)
+    return chosen == -1 ? ["index": 0, "total": count(strip.items)] : ["index": place().index - chosen, "total": place().total]
+}
 
 component Thumbs() {
+    let named = thumbPlace()
     ZStack {
         MediaPlate(kind: "clear", radius: 4, continuous: true) {
             ScrollView(.horizontal, reveal: "selection.\(strip.revision)", justify: .center) {
@@ -275,7 +301,7 @@ component Thumbs() {
                             }
                         }
                         .id(item.id).pressOpacity(1).transition(.fade)
-                        .accessibility(thumbName(index, count(strip.items)), role: "button", selected: item.id == strip.selectedKey)
+                        .accessibility(thumbName(named.index + index, named.total), role: "button", selected: item.id == strip.selectedKey)
                         .animation(strip.animated ? "snappy" : 0)
                         .onTap { ui.publish(["select": item.id]) }
                         .margin(trailing: 4)

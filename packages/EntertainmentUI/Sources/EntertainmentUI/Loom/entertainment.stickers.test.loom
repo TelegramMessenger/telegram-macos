@@ -377,6 +377,32 @@ test "a found pack that was removed offers Add again" {
     expectCall("stickers.installSet", args: ["b"])
 }
 
+test "a late installation keeps the newer sticker search and its results" {
+    scenario("installLater")
+    set(query: "cats")
+    handle("runSearch")
+    handle("addPack", args: ["a"])
+    expect(packPending == ["a"])
+    set(query: "dogs")
+    handle("runSearch")
+    handle("searched", args: [2, ["relatedCount": 1, "related": [["id": "dogs", "token": 7, "animated": false, "premium": false]], "local": ["entryCount": 0]], 9])
+    advance(100)
+    expectCall("stickers.installSet", args: ["a"], count: 1)
+    expect(packPending == [] && generation == 2 && query == "dogs")
+    expect(search.request == "dogs" && search.related[0].token == 7)
+    expectCall("stickers.cancelSearch", count: 2)
+}
+
+test "an installation still opens the pack from the same search" {
+    scenario("installLater")
+    set(query: "cats")
+    handle("runSearch")
+    handle("addPack", args: ["a"])
+    advance(100)
+    expect(packPending == [] && !searching() && search == nil)
+    expectCall("stickers.cancelSearch", count: 2)
+}
+
 test "a found pack that can't be added says so and gives Add back" {
     scenario("addFails")
     set(query: "cat", search: ["request": "cat", "found": [["packId": "a", "title": "Cats", "count": 8, "installed": false, "items": [["id": "1", "premium": false]]]]])

@@ -44,8 +44,7 @@ final class ContextWiringTests: WiringTestCase {
     }
 
     func testARunningExportAsksBeforeItIsStopped() throws {
-        let context = try account(), ask = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = ask }
+        let context = try account()
         var left: [Int] = [], replies: [(Value) -> Void] = []
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
         XCTAssertFalse(context.sharedContext.asksBeforeStoppingExport(in: window) { left.append(0) }, "nothing runs")
@@ -118,8 +117,7 @@ final class ContextWiringTests: WiringTestCase {
     }
 
     func testARefusedChangeOfATopicIsSaid() throws {
-        let context = try account(), provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
+        let context = try account()
         let said = expectation(description: "the person is told")
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in
             XCTAssertTrue("\(spec)".contains(translate(key: "UnknownError", [])))
@@ -130,10 +128,17 @@ final class ContextWiringTests: WiringTestCase {
         wait(for: [said], timeout: 5)
     }
 
+    func testLinksOfAFolderThatTelegramRefusesAreSaid() throws {
+        let server = PendingPageServer("getExportedInvites"), context = try account(server: server)
+        context.shareFolder(.allChats)
+        waitUntil("The server is asked") { server.requestCount == 1 }
+        server.refuse("FILTER_ID_INVALID")
+        waitUntil("The refusal is said") { notices == 1 }
+    }
+
     func testCommentsOrATopicThatAreGoneAreSaidWhereverTheyAreOpened() throws {
         ChatLoomScreens.register()
-        let context = try account(), provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
+        let context = try account()
         var said: [String] = []
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
         let unknown = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(404_404)), post = MessageId(peerId: unknown, namespace: Namespaces.Message.Cloud, id: 5)

@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LockdownMode
@@ -7,7 +6,7 @@ import LockdownMode
 public final class HTMLWidgetPublicData {
     private struct Key: Hashable {
         let account: ObjectIdentifier
-        let messageId: MessageId
+        let messageId: EngineMessage.Id
         let state: ObjectIdentifier
     }
 
@@ -42,19 +41,19 @@ public final class HTMLWidgetPublicData {
         }
     }
 
-    public func attach(state: HTMLBubbleState, widget: TelegramMediaWidget, account: Account, messages: TelegramEngine.Messages, messageId: MessageId) {
+    public func attach(state: HTMLBubbleState, widget: TelegramMediaWidget, account: Account, messages: TelegramEngine.Messages, messageId: EngineMessage.Id) {
         attachEntry(state: state, account: account, messageId: messageId, widgetId: widget.widgetId,
                     poll: { messages.pollWidgetPublicData(messageId: messageId, widgetId: $0) })
     }
 
-    public func attachProfile(state: HTMLBubbleState, account: Account, peers: TelegramEngine.Peers, botId: PeerId) {
+    public func attachProfile(state: HTMLBubbleState, account: Account, peers: TelegramEngine.Peers, botId: EnginePeer.Id) {
         attachEntry(state: state, account: account,
-                    messageId: MessageId(peerId: botId, namespace: HTMLWidgetContext.profileNamespace, id: 0),
+                    messageId: EngineMessage.Id(peerId: botId, namespace: HTMLWidgetContext.profileNamespace, id: 0),
                     widgetId: botId.toInt64(),
                     poll: { _ in peers.pollBotProfileWidgetPublicData(botId: botId) })
     }
 
-    private func attachEntry(state: HTMLBubbleState, account: Account, messageId: MessageId, widgetId: Int64?, poll: @escaping (Int64) -> Signal<Never, NoError>) {
+    private func attachEntry(state: HTMLBubbleState, account: Account, messageId: EngineMessage.Id, widgetId: Int64?, poll: @escaping (Int64) -> Signal<Never, NoError>) {
         let key = Key(account: ObjectIdentifier(account), messageId: messageId, state: ObjectIdentifier(state))
         let attach = { [weak state] in
             self.entries = self.entries.filter { $0.value.state != nil }

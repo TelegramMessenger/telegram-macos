@@ -2,7 +2,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramHelpers
-import Postbox
 import TelegramMediaResources
 import TelegramRust
 import LocalAnimationsCore
@@ -10,7 +9,7 @@ import LocalAnimationsCore
 public typealias RemoteAnimationManifest = LocalAnimationsCore.RemoteAnimationManifest
 
 extension RemoteAnimationManifest {
-    static func readCatalog(from data: Data) -> (channelPeerId: PeerId?, username: String, entries: [String: Entry])? {
+    static func readCatalog(from data: Data) -> (channelPeerId: EnginePeer.Id?, username: String, entries: [String: Entry])? {
         let input = Array(data)
         guard let raw = telegram_animation_catalog_read(0, input, input.count).bytes, raw.count >= 17 else { return nil }
         var offset = 1
@@ -23,7 +22,7 @@ extension RemoteAnimationManifest {
         }
         func str() -> String { let count = u32(); defer { offset += count }; return String(decoding: raw[offset ..< offset + count], as: UTF8.self) }
         let channelId = i64()
-        let peerId = raw[0] != 0 ? PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(channelId)) : nil
+        let peerId = raw[0] != 0 ? EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(channelId)) : nil
         let username = str(), count = u32()
         var entries = [String: Entry](minimumCapacity: count)
         for _ in 0 ..< count {
@@ -34,18 +33,18 @@ extension RemoteAnimationManifest {
     }
 
     static var bundledData: Data? { Bundle.module.url(forResource: "remote_animations", withExtension: "json").flatMap { try? Data(contentsOf: $0) } }
-    static var bundledCatalog: (channelPeerId: PeerId?, username: String, entries: [String: Entry])? { bundledData.flatMap(readCatalog(from:)) }
+    static var bundledCatalog: (channelPeerId: EnginePeer.Id?, username: String, entries: [String: Entry])? { bundledData.flatMap(readCatalog(from:)) }
     public static var bundled: RemoteAnimationManifest? { bundledData.flatMap { try? JSONDecoder().decode(RemoteAnimationManifest.self, from: $0) } }
-    public var channelPeerId: PeerId? { hasChannel ? PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(channelId)) : nil }
+    public var channelPeerId: EnginePeer.Id? { hasChannel ? EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(channelId)) : nil }
 }
 
 public final class RemoteAnimations: LocalBundleRemoteSource {
     public static let shared = RemoteAnimations(catalog: RemoteAnimationManifest.bundledCatalog)
 
-    private enum ChannelState { case unknown, resolving, resolved(PeerId), unavailable }
+    private enum ChannelState { case unknown, resolving, resolved(EnginePeer.Id), unavailable }
 
     private let queue = Queue(name: "org.telegram.RemoteAnimations", qos: .utility)
-    private let channelPeerId: PeerId?
+    private let channelPeerId: EnginePeer.Id?
     private let username: String
     private let entries: [String: RemoteAnimationManifest.Entry]
     private let cache: RemoteAnimationsCache
@@ -66,7 +65,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
     private let emojiDisposable = MetaDisposable()
     public static let emojiOrderingTag = "#emojiordering"
 
-    init(catalog: (channelPeerId: PeerId?, username: String, entries: [String: RemoteAnimationManifest.Entry])?, cachesDirectory: String? = nil) {
+    init(catalog: (channelPeerId: EnginePeer.Id?, username: String, entries: [String: RemoteAnimationManifest.Entry])?, cachesDirectory: String? = nil) {
         self.channelPeerId = catalog?.channelPeerId
         self.username = catalog?.username ?? ""
         self.entries = catalog?.entries ?? [:]
@@ -251,7 +250,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             return .complete()
         }
         |> take(1)
-        |> mapToSignal { peer -> Signal<[Message], NoError> in
+        |> mapToSignal { peer -> Signal<[EngineRawMessage], NoError> in
             guard let peer = peer, peer.id == channelPeerId else {
                 return .single([])
             }
@@ -260,7 +259,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             |> take(1)
         }
         |> mapToSignal { messages -> Signal<Void, NoError> in
-            var best: (Int, Message, TelegramMediaFile, Data)?
+            var best: (Int, EngineRawMessage, TelegramMediaFile, Data)?
             for message in messages where message.id.peerId == channelPeerId {
                 guard let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile, let version = RemoteAnimations.emojiOrderingVersion(fileName: file.fileName), version > installed, let size = file.size, size > 0, size <= Int64(maxSize), let signature = RemoteAnimations.emojiOrderingSignature(caption: message.text) else {
                     continue
@@ -410,8 +409,8 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         }
     }
 
-    private func load(entry: RemoteAnimationManifest.Entry, peerId: PeerId, account: Account) -> Signal<Data?, NoError> {
-        let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: entry.messageId)
+    private func load(entry: RemoteAnimationManifest.Entry, peerId: EnginePeer.Id, account: Account) -> Signal<Data?, NoError> {
+        let messageId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: entry.messageId)
         let cache = self.cache
         let verifiedOnDisk = self.verifiedOnDisk
         let unwritten = self.unwritten
@@ -419,7 +418,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         |> `catch` { _ -> Signal<GetMessagesResult, NoError> in
             return .single(.result([]))
         }
-        |> mapToSignal { result -> Signal<Message?, NoError> in
+        |> mapToSignal { result -> Signal<EngineRawMessage?, NoError> in
             if case let .result(messages) = result {
                 return .single(messages.first(where: { $0.id == messageId }))
             }

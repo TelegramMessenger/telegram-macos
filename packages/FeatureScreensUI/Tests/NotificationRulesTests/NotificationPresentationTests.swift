@@ -77,7 +77,7 @@ final class NotificationPresentationTests: XCTestCase {
                 let namespace = item.chat is TelegramSecretChat ? Namespaces.Message.SecretIncoming : Namespaces.Message.Cloud
                 let id = EngineMessage.Id(peerId: item.chat.id, namespace: namespace, id: Int32(index + 200))
                 _ = transaction.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: item.topic, timestamp: id.id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: ann.id, text: "", attributes: item.attributes, media: [])], location: .Random)
-                guard let message = transaction.getMessage(id) else { wrong.append("\(item.name) isn't stored"); continue }
+                guard let message = transaction.getMessage(id).map(EngineMessage.init) else { wrong.append("\(item.name) isn't stored"); continue }
                 if let unrelated = item.unrelated { transaction.updateCurrentPeerNotificationSettings([unrelated: settings(.bundledClassic(id: 7), .hide)]) }
                 for (tone, preview) in [(0, 0)] + (1 ..< 27).map({ ($0, 0) }) + (1 ..< 18).map({ (0, $0) }) {
                     if item.topic == nil && (tone % 3 != 0 || preview % 3 != 0) { continue }
@@ -94,7 +94,7 @@ final class NotificationPresentationTests: XCTestCase {
                     transaction.setPreferencesEntry(key: PreferencesKeys.globalNotifications, value: PreferencesEntry(GlobalNotificationSettings(toBeSynchronized: nil, remote: chosen)))
                     guard let global = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective else { continue }
                     let engine = messagesForNotification(transaction: transaction, id: id, alwaysReturnMessage: true)
-                    let shown = messageNotificationPresentation(peer: message.peers[item.chat.id], globalSettings: global, peerSettings: messageNotificationSettings(message, topic: engine.threadData?.notificationSettings) {
+                    let shown = messageNotificationPresentation(peer: message.peers[item.chat.id].map(EnginePeer.init), globalSettings: global, peerSettings: messageNotificationSettings(message, topic: engine.threadData?.notificationSettings) {
                         transaction.getPeerNotificationSettings(id: $0) as? TelegramPeerNotificationSettings
                     })
                     let sound = shown.sound == .default ? defaultCloudPeerNotificationSound : shown.sound, showPreview = shown.showPreview && !(item.chat is TelegramSecretChat)
@@ -164,9 +164,9 @@ final class NotificationPresentationTests: XCTestCase {
         for (peer, global, ps, sound, show, muted) in [
             (nil, groupHidden, nil, PeerMessageSound.default, false, true),
             (nil, groupSilent, explicitPeer, defaultCloudPeerNotificationSound, true, true),
-            (secret, privateSilent, nil, .none, false, false),
+            (.secretChat(secret), privateSilent, nil, .none, false, false),
             (nil, .defaultSettings, expiredPeer, .default, false, false),
-        ] as [(Peer?, GlobalNotificationSettingsSet, TelegramPeerNotificationSettings?, PeerMessageSound, Bool, Bool)] {
+        ] as [(EnginePeer?, GlobalNotificationSettingsSet, TelegramPeerNotificationSettings?, PeerMessageSound, Bool, Bool)] {
             let p = messageNotificationPresentation(peer: peer, globalSettings: global, peerSettings: ps)
             XCTAssertTrue(p.sound == sound && p.showPreview == show && p.muted == muted && !p.hideSender)
         }
@@ -175,30 +175,30 @@ final class NotificationPresentationTests: XCTestCase {
         func settings(_ state: PeerMuteState) -> TelegramPeerNotificationSettings { TelegramPeerNotificationSettings(muteState: state, messageSound: .default, displayPreviews: .default, storySettings: .default) }
         for (peer, ps, muted) in [(broadcast, nil, true), (broadcast, settings(.default), true), (broadcast, settings(.unmuted), false), (broadcast, settings(.muted(until: now - 1)), false),
                                   (broadcast, settings(.muted(until: now + 1)), true), (supergroup, nil, false), (supergroup, settings(.muted(until: now + 1)), true)] as [(TelegramChannel, TelegramPeerNotificationSettings?, Bool)] {
-            XCTAssertEqual(messageNotificationPresentation(peer: peer, globalSettings: channelsMuted, peerSettings: ps, serverNow: now).muted, muted, "\(peer.id) \(String(describing: ps?.muteState))")
+            XCTAssertEqual(messageNotificationPresentation(peer: .channel(peer), globalSettings: channelsMuted, peerSettings: ps, serverNow: now).muted, muted, "\(peer.id) \(String(describing: ps?.muteState))")
         }
-        XCTAssertTrue(messageNotificationPresentation(peer: broadcast, globalSettings: .defaultSettings, peerSettings: settings(.muted(until: now + 30)), serverNow: now).muted)
-        XCTAssertFalse(messageNotificationPresentation(peer: broadcast, globalSettings: .defaultSettings, peerSettings: settings(.muted(until: now + 30)), serverNow: now + 60).muted)
+        XCTAssertTrue(messageNotificationPresentation(peer: .channel(broadcast), globalSettings: .defaultSettings, peerSettings: settings(.muted(until: now + 30)), serverNow: now).muted)
+        XCTAssertFalse(messageNotificationPresentation(peer: .channel(broadcast), globalSettings: .defaultSettings, peerSettings: settings(.muted(until: now + 30)), serverNow: now + 60).muted)
         let reaction = reactionNotificationPresentation(settings: PeerReactionNotificationSettings(messages: .contacts, stories: .nobody, hideSender: .hide, sound: defaultCloudPeerNotificationSound))
         XCTAssertTrue(reaction.sound == .default && reaction.showPreview && reaction.hideSender && !reaction.muted)
     }
 
     func testReactionsToOwnMessagesNotifyAsTheReactor() {
-        let me = testUser(1), other = testUser(2)
-        let own = EngineMessage(testMessage(in: other, from: me)), incoming = EngineMessage(testMessage(in: other, from: other, flags: .Incoming)), scheduled = EngineMessage(testMessage(in: other, from: me, flags: .WasScheduled))
+        let me = EnginePeer.user(testUser(1)), other = EnginePeer.user(testUser(2))
+        let own = testMessage(in: other, from: me), incoming = testMessage(in: other, from: other, flags: .Incoming), scheduled = testMessage(in: other, from: me, flags: .WasScheduled)
         for (source, sender, notifies) in [
-            (.reaction(own, EnginePeer(other), .builtin("👍"), 0, nil, nil), other.id, true),
-            (.reaction(own, EnginePeer(me), .builtin("👍"), 0, nil, nil), me.id, false),
+            (.reaction(own, other, .builtin("👍"), 0, nil, nil), other.id, true),
+            (.reaction(own, me, .builtin("👍"), 0, nil, nil), me.id, false),
             (.messages([own], .root, nil), me.id, false),
             (.messages([incoming], .root, nil), other.id, true),
             (.messages([scheduled], .root, nil), me.id, true),
-            (.reaction(scheduled, EnginePeer(me), .builtin("👍"), 0, nil, nil), me.id, false),
+            (.reaction(scheduled, me, .builtin("👍"), 0, nil, nil), me.id, false),
         ] as [(NotificationSource, EnginePeer.Id, Bool)] {
             XCTAssertEqual(source.sender(of: source.messages[0])?.id, sender)
             XCTAssertEqual(source.shouldNotify(source.messages[0], presentation: .visible, accountPeerId: me.id), notifies)
         }
         XCTAssertTrue(NotificationSource.messages([scheduled], .root, nil).isScheduledDelivery(scheduled))
-        XCTAssertFalse(NotificationSource.reaction(scheduled, EnginePeer(other), .builtin("👍"), 0, nil, nil).isScheduledDelivery(scheduled))
+        XCTAssertFalse(NotificationSource.reaction(scheduled, other, .builtin("👍"), 0, nil, nil).isScheduledDelivery(scheduled))
     }
 
     func testHiddenPreviewsNeverBuildMessageReactionOrThreadText() {
@@ -456,15 +456,15 @@ final class NotificationPresentationTests: XCTestCase {
         let bot = testUser(1, botFlags: [.hasForum]), user = testUser(2), group = testChannel(3, broadcast: false, flags: [.isForum])
         func id(_ peer: Peer, _ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id) }
 
-        let topic = notificationReplyDestination(for: id(bot, 27), peer: bot, threadId: 5)
+        let topic = notificationReplyDestination(for: id(bot, 27), peer: .user(bot), threadId: 5)
         XCTAssertEqual(topic.threadId, 5); XCTAssertEqual(topic.replyTo?.messageId, id(bot, 5))
 
         for (peer, threadId) in [(bot, nil), (user, nil), (user, user.id.toInt64())] as [(TelegramUser, Int64?)] {
-            let plain = notificationReplyDestination(for: id(peer, 27), peer: peer, threadId: threadId)
+            let plain = notificationReplyDestination(for: id(peer, 27), peer: .user(peer), threadId: threadId)
             XCTAssertNil(plain.threadId); XCTAssertNil(plain.replyTo)
         }
 
-        let forum = notificationReplyDestination(for: id(group, 27), peer: group, threadId: 5)
+        let forum = notificationReplyDestination(for: id(group, 27), peer: .channel(group), threadId: 5)
         XCTAssertNil(forum.threadId); XCTAssertEqual(forum.replyTo?.messageId, id(group, 27))
     }
 }

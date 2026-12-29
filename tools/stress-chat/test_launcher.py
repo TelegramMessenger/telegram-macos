@@ -82,6 +82,27 @@ class LauncherTests(unittest.TestCase):
                     if config == "debug":
                         self.assertEqual(launcher.application(None), product)
 
+    def test_discovers_windows_swiftbuild_for_host_architecture(self):
+        for machine, arch in (("AMD64", "x86_64"), ("ARM64", "aarch64")):
+            with self.subTest(machine=machine), tempfile.TemporaryDirectory() as folder, \
+                 patch.multiple(launcher, ROOT=Path(folder), FARM=None, MAC=False, os=SimpleNamespace(name="nt")), \
+                 patch("platform.machine", return_value=machine):
+                products = Path(folder) / "packages/TelegramHost/.build/out/Products"
+                other = "aarch64" if arch == "x86_64" else "x86_64"
+                foreign = products / f"Debug-windows-{other}/Telegram.exe"
+                foreign.parent.mkdir(parents=True)
+                foreign.touch()
+                with self.assertRaisesRegex(ValueError, "No app found"):
+                    launcher.application(None)
+                debug = products / f"Debug-windows-{arch}/Telegram.exe"
+                release = products / f"Release-windows-{arch}/Telegram.exe"
+                for app in (debug, release):
+                    app.parent.mkdir()
+                    app.touch()
+                    self.assertEqual(launcher.application(None), app)
+                    os.utime(app, (100, 100))
+                self.assertEqual(launcher.application(str(debug)), debug.resolve())
+
     def test_missing_app(self):
         with self.assertRaisesRegex(ValueError, "App not found"):
             launcher.application("not-a-telegram-app-7132")

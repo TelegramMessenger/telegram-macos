@@ -359,6 +359,16 @@ public final class ChatPresentationInterfaceState: Equatable {
 
     public private(set) var header = Header()
     public var peer: Peer? { header.peer }
+    private var actionPeer: EnginePeer? {
+        switch peer {
+        case let user as TelegramUser: return .user(user)
+        case let channel as TelegramChannel: return .channel(channel)
+        case let group as TelegramGroup: return .legacyGroup(group)
+        case let secret as TelegramSecretChat: return .secretChat(secret)
+        case let community as TelegramCommunity: return .community(community)
+        default: return nil
+        }
+    }
     public var mainPeer: Peer? { header.mainPeer }
     public var accountPeer: Peer? { header.accountPeer }
     public var restrictionInfo: PeerAccessRestrictionInfo? { header.restrictionInfo }
@@ -494,7 +504,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public var canPinMessageInPeer: Bool {
-        return PinnedMessagesPanel.canUnpin(in: peer, allowedInDialog: canPinMessage)
+        return PinnedMessagesPanel.canUnpin(in: actionPeer, allowedInDialog: canPinMessage)
     }
     
     public var canReplyInRestrictedMode: Bool {
@@ -565,9 +575,9 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
 
     public func sendRefusal(for media: Media? = nil, cachedData newer: CachedPeerData? = nil) -> String? {
-        let cachedData = newer ?? cachedData
-        if let text = permissionText(from: peer, forAll: sendingRights(for: media), cachedData: cachedData) { return text }
-        if peer?.canSendMessage(chatMode.isThreadMode, media: media, threadData: threadInfo, cachedData: cachedData) != false { return nil }
+        let cachedData = newer ?? cachedData, rights = sendingRights(for: media.map(EngineMedia.init))
+        if let text = permissionText(from: peer, forAll: rights, cachedData: cachedData) { return text }
+        if peer?.canSend(rights, isThreadMode: chatMode.isThreadMode, threadData: threadInfo, cachedData: cachedData) != false { return nil }
         if case let .restricted(text) = state { return text }
         return L.chatSend.failureChatWriteForbidden
     }
@@ -653,7 +663,7 @@ public final class ChatPresentationInterfaceState: Equatable {
 
         if case .pinned = chatMode {
             let unpin: (ChatInteraction) -> Void = { $0.pinnedMessagesOpener?.chatInteraction.unpinAllMessages() }
-            switch PinnedMessagesPanel(peer: peer, count: pinnedMessageId?.totalCount ?? 0, allowedInDialog: canPinMessage) {
+            switch PinnedMessagesPanel(peer: actionPeer, count: pinnedMessageId?.totalCount ?? 0, allowedInDialog: canPinMessage) {
             case let .unpinAll(count): return .action(L.chat.pinnedUnpinAll(count), unpin, right: nil, left: nil)
             case .hide: return .action(L.chat.pinnedDontShow, unpin, right: nil, left: nil)
             case .close: return closeNavigationState
@@ -666,19 +676,19 @@ public final class ChatPresentationInterfaceState: Equatable {
         }
         #endif
 
-        return state(for: writingAccess.panel(for: peer))
+        return state(for: writingAccess.panel(for: actionPeer))
     }
 
     private var writingAccess: ChatWritingAccess {
         var access = ChatWritingAccess(place: writingPlace)
-        access.cachedData = cachedData
+        access.cachedData = cachedData as? CachedChannelData
         access.isBlocked = isBlocked == true
         access.needsPremium = peer?.maybePremiumRequired == true && accountPeer?.isPremium == false
             && (cachedData as? CachedUserData)?.flags.contains(.premiumRequired) == true
         access.topic = threadInfo
         access.isGeneralTopicClosed = header.isGeneralTopicClosed
         access.replyId = interfaceState.replyMessageId?.messageId
-        access.replyMessage = interfaceState.replyMessage
+        access.replyTopicClosed = interfaceState.replyMessage.map { $0.associatedThreadInfo?.isClosed == true }
         return access
     }
 
@@ -1062,16 +1072,8 @@ public final class ChatPresentationInterfaceState: Equatable {
 
 public extension ChatPresentationInterfaceState {
     var selectionPeerKind: String {
-        switch peer {
-        case let channel as TelegramChannel:
-            if case .broadcast = channel.info { return "channel" }
-            return "group"
-        case is TelegramGroup:
-            return "group"
-        case let user as TelegramUser where user.botInfo != nil:
-            return "bot"
-        default:
-            return "secret"
-        }
+        guard let peer, peer.isCopyProtected(cachedData: cachedData) else { return "secret" }
+        if peer is TelegramGroup || peer is TelegramChannel { return peer.isChannel ? "channel" : "group" }
+        return peer.isBot ? "bot" : "secret"
     }
 }

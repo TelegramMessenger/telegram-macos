@@ -78,8 +78,24 @@ test "the link stays unsaved and cannot be typed into while the sticker set is s
     expect(input == picked.shortName && picked.id == "2")
 }
 
+test "without a link there is nothing to clear, and without sticker sets there is no heading for them" {
+    set(peerId: "42", installed: [], initial: ["ready": true, "pack": nil])
+    handle("change", args: ["initial"])
+    expect(element("packLink").exists)
+    expect(!element("clearLink").exists)
+    expect(!element("installedHeader").exists)
+    type("packLink", "cats")
+    expect(element("clearLink").exists)
+    tap("clearLink")
+    expect(state("input") == "")
+    expect(!element("clearLink").exists)
+    set(installed: [["id": "1", "title": "Cats", "shortName": "cats", "count": 12, "stored": 1, "thumbnail": "sticker:1"]])
+    expect(element("installedHeader").exists)
+    expect(element("1").exists)
+}
+
 test "the button that clears the link stands in the middle of its field" {
-    set(peerId: "42", initial: ["ready": true, "pack": nil])
+    set(peerId: "42", input: "cats", initial: ["ready": true, "pack": nil])
     expect(element("clearLink").frame.y * 2 + element("clearLink").frame.height == element("packLink").frame.y * 2 + element("packLink").frame.height)
 }
 
@@ -91,4 +107,31 @@ test "another chosen pack counts as unsaved, the group's own does not" {
     expect(hasDraft())
     handle("open", args: ["1"])
     expect(!hasDraft())
+}
+
+test "reselecting the original pack follows another admin's choice" {
+    scenario("saveFails")
+    handle("change", args: ["initial"])
+    handle("open", args: ["2"])
+    expect(canSave && selectedId() == "2")
+    handle("open", args: ["1"])
+    expect(!hasDraft() && !canSave)
+    set(initial: ["ready": true, "pack": ["id": "3", "title": "Owls", "shortName": "owls", "count": 7, "stored": 1, "thumbnail": ""]])
+    handle("change", args: ["initial"])
+    expect(selectedId() == "3" && input == "owls" && !hasDraft())
+    handle("done")
+    expectCall("stickers.setGroupPack", count: 0)
+}
+
+test "putting back the original link also releases the selection" {
+    scenario("saveFails")
+    handle("change", args: ["initial"])
+    handle("open", args: ["2"])
+    handle("input", args: ["packLink", "cats"])
+    expect(!canSave && !resolving() && selectedId() == "1")
+    set(initial: ["ready": true, "pack": nil])
+    handle("change", args: ["initial"])
+    expect(input == "" && selectedId() == "" && !hasDraft())
+    handle("done")
+    expectCall("stickers.setGroupPack", count: 0)
 }

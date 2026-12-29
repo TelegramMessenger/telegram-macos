@@ -1,7 +1,7 @@
 import Cocoa
 import XCTest
 import WidgetSandbox
-import Postbox
+import TelegramCore
 @testable import HTMLBubbles
 
 final class WidgetWalletHostTests: NovaTestCase {
@@ -19,8 +19,8 @@ final class WidgetWalletHostTests: NovaTestCase {
         let state = HTMLBubbleState(html: "<button>Pay</button><script>console.log(TelegramWidget.wallet===null?'no-wallet':'wallet-ready');</script>", outgoing: false, selfContained: true)
         state.isWidgetMessage = true
         state.widgetPreview = preview
-        let peer = PeerId(100)
-        state.attachWidget(HTMLWidgetContext(accountPeerId: peer, basePath: directory.path, messageId: MessageId(peerId: peer, namespace: 0, id: 1), locale: "en", runtime: WidgetContext(canQuery: true, chatType: .group, wallet: true)))
+        let peer = EnginePeer.Id(100)
+        state.attachWidget(HTMLWidgetContext(accountPeerId: peer, basePath: directory.path, messageId: EngineMessage.Id(peerId: peer, namespace: 0, id: 1), locale: "en", runtime: WidgetContext(canQuery: true, chatType: .group, wallet: true)))
         let appearance = HTMLBubbleAppearance(key: "wallet-host", css: "", dark: false, incoming: true)
         let space = Space()
         let slot = try XCTUnwrap(state.twidgetSlot(appearance: appearance, width: 240, locate: { space.feedViewport }))

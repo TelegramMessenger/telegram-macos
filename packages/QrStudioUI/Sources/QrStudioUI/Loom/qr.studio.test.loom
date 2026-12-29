@@ -370,3 +370,18 @@ test "read only artwork waits for media or the half second fallback" {
     advance(1)
     expect(revealed)
 }
+
+test "a code is called reset when the new one came" {
+    set(data: ["codeRemoveFee": true, "codeExpires": false], permanent: ["token": "old", "url": "https://t.me/contact/old"])
+    handle("codeMenuPicked", args: ["renew"])
+    expectCall("account.exportMessageLink", args: [false, true], count: 1)
+    expect(permanent.token == "sample" && toast.kind == "codeReset")
+}
+
+test "a refused reset keeps the old code and says so" {
+    scenario("refused")
+    set(data: ["codeRemoveFee": true, "codeExpires": false], permanent: ["token": "old", "url": "https://t.me/contact/old"])
+    handle("codeMenuPicked", args: ["renew"])
+    expectCall("account.exportMessageLink", args: [false, true], count: 1)
+    expect(permanent.token == "old" && toast.kind == "somethingWentWrong")
+}

@@ -422,7 +422,10 @@ class PrecommitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             tools = Path(root, "tools")
             tools.mkdir()
-            for name in ("tgprecommit", "check-markdown-links.py", "lint-deps", "lint_deps.py", "lint_common.py", "checkout_links.py", "lint_deps_manifest.py", "xcode_project.py"):
+            for name in (
+                "tgprecommit", "check-markdown-links.py", "lint-deps", "lint_deps.py", "lint_common.py",
+                "checkout_links.py", "lint_deps_manifest.py", "swift_masking.py", "xcode_project.py",
+            ):
                 shutil.copy(ROOT / "tools" / name, tools)
             shutil.copytree(ROOT / "tools/tgdocs", tools / "tgdocs")
             Path(root, "Guide.md").write_text("[Guide](Guide.md)\n")
@@ -431,7 +434,7 @@ class PrecommitTests(unittest.TestCase):
 
             def run():
                 return subprocess.run([sys.executable, "-B", "tools/tgprecommit", "--quick", "Guide.md"],
-                                      cwd=root, stdout=subprocess.PIPE, timeout=300)
+                                      cwd=root, env=dict(os.environ, PYTHONPATH=""), stdout=subprocess.PIPE, timeout=300)
 
             result = run()
             self.assertIn(b"ok    markdown links", result.stdout)
@@ -553,6 +556,33 @@ class TgtestTests(unittest.TestCase):
     def test_ignores_helper_structs_and_comments(self):
         self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
         self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
+
+    def test_custom_test_directory_respects_the_targets_source_list(self):
+        package = Path(self.root, "packages", "Reports")
+        tests = package / "Benchmarks" / "Layout" / "Tests"
+        tests.mkdir(parents=True)
+        (package / "Package.swift").write_text("""
+        let package = Package(name: "Reports", targets: [
+            .target(name: "Support", path: "Benchmarks/Support"),
+            .testTarget(name: "LayoutTests", dependencies: ["Support"], path: "Benchmarks/Layout/Tests",
+                        exclude: ["Skipped.swift"], sources: ["Cases.swift", "Skipped.swift"])
+        ])
+        """)
+        (tests / "Cases.swift").write_text("final class SizingTests: XCTestCase {}")
+        for name in ("Skipped", "Omitted"):
+            (tests / (name + ".swift")).write_text("final class %s: XCTestCase {}" % name)
+        names = ["SizingTests", "LayoutTests"]
+        missing = ["Support", "Skipped", "Omitted"]
+        self.assertEqual(self.locate(*names, *missing), ({str(package): names}, missing))
+
+    def test_lowercase_tests_directory_survives_an_unsupported_manifest(self):
+        package = Path(self.root, "packages", "Parts")
+        tests = package / "tests" / "PartTests"
+        tests.mkdir(parents=True)
+        (package / "Package.swift").write_text("let package = makePackage()")
+        (tests / "Cases.swift").write_text("final class PlaybackTests: XCTestCase {}")
+        names = ["PlaybackTests", "PartTests"]
+        self.assertEqual(self.locate(*names), ({str(package): names}, []))
 
     def test_multiple_names_share_discovery_and_keep_the_requested_order(self):
         source = 'import Testing\n@Suite struct First {}\nstruct Second {}\nlet text = "class NotATest {}"'

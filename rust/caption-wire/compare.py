@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import os
 import random
 import re
 import struct
@@ -9,6 +10,7 @@ from pathlib import Path
 
 CONTRACT = "packages/LiveCaptions/Sources/LiveCaptionsContract"
 PLATFORM = "packages/PlatformServices/Sources/PlatformServices"
+SWIFT_REFERENCE = "1b9c6200ffafbdf57669b180934a10bf9386ae0c:" + CONTRACT + "/"
 TEXTS = ["a", "b c", "é", "e\u0301", "ש", "中", "😀", "👩🏽‍💻", "🇺🇸", "\r\n", "\ufeff", "\x00", "क्ष", "가"]
 FLOATS = [0x00000000, 0x80000000, 0x3F800000, 0x7F800000, 0xFF800000, 0x7FC00000, 0x00000001, 0xBF800001, 0x3F800001]
 
@@ -99,15 +101,17 @@ while let line = readLine() {
 def sources(root):
     contract, platform = root / CONTRACT, root / PLATFORM
     strip = lambda text: text.replace("import PlatformServices\n", "")
-    service = (contract / "CaptionService.swift").read_text()
+    reference = lambda name: subprocess.check_output(["git", "show", SWIFT_REFERENCE + name], cwd=root).decode("utf-8")
+    service = reference("CaptionService.swift")
     call = re.search(r"^public struct CaptionCall\b.*?^}", service, re.M | re.S).group(0)
-    platform_service = (platform / "IsolatedService.swift").read_text()
+    platform_service = (platform / "IsolatedService.swift").read_text(encoding="utf-8")
     stubs = [re.search(rf"^{name}\b.*?^}}", platform_service, re.M | re.S).group(0)
              for name in ["public enum IsolatedFailureCode", "public struct IsolatedOperationID"]]
     calls = "public extension CaptionOperation {\n    var maximumCallBytes: Int { 8 + maximumRequestBytes }\n}\n"
-    files = {name: strip((contract / name).read_text()) for name in
-             ["CaptionEvent.swift", "CaptionMessages.swift", "CaptionWire.swift", "LiveCaptionsInterface.swift"]}
-    files["IsolatedPayload.swift"] = (platform / "IsolatedPayload.swift").read_text()
+    files = {name: strip(reference(name)) for name in
+             ["CaptionMessages.swift", "CaptionWire.swift", "LiveCaptionsInterface.swift"]}
+    files["CaptionEvent.swift"] = strip((contract / "CaptionEvent.swift").read_text(encoding="utf-8"))
+    files["IsolatedPayload.swift"] = (platform / "IsolatedPayload.swift").read_text(encoding="utf-8")
     files["Stubs.swift"] = "import Foundation\n" + "\n".join(stubs) + "\n" + call + "\n" + calls
     return files
 
@@ -248,25 +252,26 @@ def main():
     files = sources(crate.parents[1])
     files["main.swift"] = DRIVER
     for name, content in files.items():
-        (out / name).write_text(content)
-    swift = out / "compare-swift"
+        (out / name).write_text(content, encoding="utf-8")
+    exe = ".exe" if os.name == "nt" else ""
+    swift = out / ("compare-swift" + exe)
     subprocess.run(["swiftc", "-O", "-wmo", "-package-name", "Telegram", *[out / name for name in files], "-o", swift], check=True)
     subprocess.run(["cargo", "build", "--quiet", "--release", "--offline", "--manifest-path", crate / "Cargo.toml",
                     "--example", "compare", "--target-dir", out / "target"], check=True)
-    rust = out / "target" / "release" / "examples" / "compare"
+    rust = out / "target" / "release" / "examples" / ("compare" + exe)
     rng = random.Random(args.seed)
     cases = [case(rng) for _ in range(args.cases)]
     text_of = "".join(line + "\n" for line in cases)
     expected, actual = run(swift, text_of), run(rust, text_of)
     if len(expected) != len(cases) or len(actual) != len(cases):
         sys.exit(f"answers: {len(cases)} cases, Swift {len(expected)}, Rust {len(actual)}")
-    if args.record:
-        args.record.write_text("".join(f"{case}\t{answer}\n" for case, answer in zip(cases, expected)))
     different = [index for index, pair in enumerate(zip(expected, actual)) if pair[0] != pair[1]]
     for index in different[:3]:
         print(f"case {cases[index][:500]}\n  Swift {expected[index][:500]}\n  Rust  {actual[index][:500]}")
     taken = sum(answer not in ("none", "no request") for answer in expected)
     print(f"{len(cases)} cases, {taken} accepted, {len(different)} different")
+    if args.record and not different:
+        args.record.write_text("".join(f"{case}\t{answer}\n" for case, answer in zip(cases, expected)))
     sys.exit(1 if different else 0)
 
 

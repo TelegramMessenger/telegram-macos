@@ -131,7 +131,7 @@ func giftPrice(d) = d.listing == nil ? nil
     : d.allowsListing ? d.listing : nil
 
 func quickLookTitle(d) = d.canManageOwner ? l10n(d.hasNextUpgrade ? "StarGift.Unique.UpgradeNext" : "Modal.OK")
-    : marketOffer(d) ? l10n("Gift.View.OfferToBuy")
+    : marketOffer(d) ? l10n("StarGift.Nft.OfferToBuy")
     : giftPrice(d) != nil ? l10n("Star.Nft.BuyFor", buyPriceText(giftPrice(d)))
     : l10n("Modal.OK")
 

@@ -13,6 +13,11 @@ test "a period is counted in its largest unit" {
     expect(timerPeriod(1814400) == "3 weeks" && timerPeriod(31536000) == "1 year" && timerPeriod(662256000) == "21 years")
 }
 
+test "a length is spelled out in the words of the app, without empty units" {
+    expect(spelled(0) == "0 seconds" && spelled(1) == "1 second" && spelled(59.9) == "59 seconds" && spelled(60) == "1 minute")
+    expect(spelled(65) == "1 minute, 5 seconds" && spelled(3600) == "1 hour" && spelled(3605) == "1 hour, 5 seconds" && spelled(7325) == "2 hours, 2 minutes, 5 seconds")
+}
+
 test "a short activity time" {
     expect(brief(-1) == "0s" && brief(59) == "59s" && brief(65) == "1:05" && brief(3700) == "61:40")
 }

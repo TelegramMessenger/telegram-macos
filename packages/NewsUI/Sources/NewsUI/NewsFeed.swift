@@ -2,20 +2,20 @@ import Foundation
 import FoundationUtils
 import HiddenChats
 import NewsRules
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramUtils
 
 struct NewsPost: Equatable {
     let identity: String
     let position: EngineFeedPosition
     let messageId: EngineMessage.Id
-    let message: Message
-    let mediaMessage: Message?
-    let media: Media?
-    let peer: Peer
-    var albumMessages: [Message] = []
+    let message: EngineMessage
+    let mediaMessage: EngineMessage?
+    let media: EngineMedia?
+    let peer: EnginePeer
+    var albumMessages: [EngineMessage] = []
     var coveredMedia = Set<EngineMessage.Id>()
     var recommendations: [EngineFeedRecommendation] = []
     var surface: EngineFeedSurface = .feed
@@ -45,12 +45,15 @@ struct NewsPost: Equatable {
         locksDisplayMode && displayMode == .expanded
     }
 
-    var galleryItems: [(Message, Media)] {
-        (albumMessages.isEmpty ? [message] : albumMessages).flatMap { message -> [(Message, Media)] in
-            guard !message.containsSecretMedia, message.paidContent == nil, !coveredMedia.contains(message.id) else { return [] }
+    var channelTitle: String { peer._asPeer().displayTitle }
+    var isCopyProtected: Bool { message._asMessage().isCopyProtected() }
+
+    var galleryItems: [(EngineMessage, EngineMedia)] {
+        (albumMessages.isEmpty ? [message] : albumMessages).flatMap { message -> [(EngineMessage, EngineMedia)] in
+            guard !message.containsSecretMedia, message._asMessage().paidContent == nil, !coveredMedia.contains(message.id) else { return [] }
             return message.media.compactMap { media in
-                if let image = media as? TelegramMediaImage, !image.representations.isEmpty { return (message, media) }
-                if let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, !file.isAnimated, !file.isSticker { return (message, media) }
+                if let image = media as? TelegramMediaImage, !image.representations.isEmpty { return (message, .image(image)) }
+                if let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, !file.isAnimated, !file.isSticker { return (message, .file(file)) }
                 return nil
             }
         }
@@ -68,14 +71,13 @@ struct NewsPost: Equatable {
     }
 
     var isInNews: Bool {
-        (peer as? TelegramChannel)?.flags.contains(.isInNews) == true
+        guard case let .channel(channel) = peer else { return false }
+        return channel.flags.contains(.isInNews)
     }
 
     var isJoined: Bool {
-        if let channel = peer as? TelegramChannel, case .member = channel.participationStatus {
-            return true
-        }
-        return false
+        guard case let .channel(channel) = peer else { return false }
+        return channel.participationStatus == .member
     }
 
     static func ==(lhs: NewsPost, rhs: NewsPost) -> Bool {
@@ -84,15 +86,10 @@ struct NewsPost: Equatable {
               lhs.albumMessages.elementsEqual(rhs.albumMessages, by: isSameVersion), lhs.coveredMedia == rhs.coveredMedia,
               lhs.identity == rhs.identity, lhs.position == rhs.position, lhs.messageId == rhs.messageId,
               isSameVersion(lhs.message, rhs.message), isSameVersion(lhs.mediaMessage, rhs.mediaMessage) else { return false }
-        if let lhsMedia = lhs.media, let rhsMedia = rhs.media {
-            guard lhsMedia.isEqual(to: rhsMedia) else { return false }
-        } else if (lhs.media == nil) != (rhs.media == nil) {
-            return false
-        }
-        return lhs.peer.isEqual(rhs.peer)
+        return lhs.media == rhs.media && lhs.peer == rhs.peer
     }
 
-    private static func isSameVersion(_ lhs: Message?, _ rhs: Message?) -> Bool {
+    private static func isSameVersion(_ lhs: EngineMessage?, _ rhs: EngineMessage?) -> Bool {
         lhs?.id == rhs?.id && lhs?.stableVersion == rhs?.stableVersion
     }
 }
@@ -127,38 +124,38 @@ struct NewsAddedFeed: Equatable {
     var isResolved: Bool
 }
 
-func newsPreviewMedia(_ message: Message) -> Media? {
+func newsPreviewMedia(_ message: EngineMessage) -> EngineMedia? {
     if message.containsSecretMedia {
         return nil
     }
     for media in message.media {
         if let image = media as? TelegramMediaImage, largestImageRepresentation(image.representations) != nil {
-            return image
+            return .image(image)
         }
         if let file = media as? TelegramMediaFile, file.isVideo, !file.isSticker, !file.isAnimatedSticker, !file.isVideoSticker, file.dimensions != nil {
-            return file
+            return .file(file)
         }
     }
     return nil
 }
 
-private func newsPreview(_ messages: [Message]) -> (message: Message, media: Media)? {
-    for message in messages {
+private func newsPreview(_ messages: [EngineMessage], covered: Set<EngineMessage.Id>) -> (message: EngineMessage, media: EngineMedia)? {
+    for message in messages where !covered.contains(message.id) {
         if let media = newsPreviewMedia(message) { return (message, media) }
     }
     return nil
 }
 
 private func newsPost(entry: EngineFeedEntry, resolved: NewsResolvedMessages) -> NewsPost? {
-    let items = entry.messageIds.compactMap { resolved.messages[$0]?._asMessage() }
-    guard let first = items.first, let peer = resolved.peers[entry.peerId, default: nil]?._asPeer() ?? first.peers[first.id.peerId] ?? first.author else {
+    let items = entry.messageIds.compactMap { resolved.messages[$0] }
+    guard let first = items.first, let peer = resolved.peers[entry.peerId, default: nil] ?? first.peers[first.id.peerId].map(EnginePeer.init) ?? first.author else {
         return nil
     }
     if items.contains(where: { $0.media.contains(where: { $0 is TelegramMediaAction }) }) {
         return nil
     }
     let textMessage = items.first(where: { !$0.text.isEmpty }) ?? first
-    let preview = newsPreview(items.filter { !resolved.coveredMedia.contains($0.id) })
+    let preview = newsPreview(items, covered: resolved.coveredMedia)
     return NewsPost(identity: newsPostIdentity(entry), position: entry.position, messageId: first.id, message: textMessage, mediaMessage: preview?.message, media: preview?.media, peer: peer, albumMessages: items, coveredMedia: resolved.coveredMedia.intersection(entry.messageIds), recommendations: entry.recommendations ?? [])
 }
 

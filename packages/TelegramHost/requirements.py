@@ -228,28 +228,38 @@ def windows_link_problems(root):
     return [f"Git checked out Swift symlinks as plain target names: {', '.join(broken)}. Use a checkout with working symlinks, or materialize the intended source files before building."] if broken else []
 
 
+def mac_libraries():
+    manifest = (Path(__file__).resolve().parents[1] / "TelegramCallsCore/Package.swift").read_text(encoding="utf-8")
+    calls = re.findall(r'\("(\S+)", "(\S+)"\)', manifest.partition("let coreLibraries")[2].partition("\n]")[0])
+    return [*(f"core-xprojects/{folder}/lib{name}.a" for folder, name in calls), "core-xprojects/speech-native/build/libtelegram_speech.a",
+            "submodules/tgcalls/SharedHeaders/webrtc", "third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework"]
+
+
 def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
+    compiles_calls = calls_needed or system == "Darwin"
     needed = {"packages/Loom": "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox": "third-party/widget-sandbox/Package.swift"}
     if system in ("Linux", "Windows"):
         needed["submodules/tlottie"] = "submodules/tlottie/Cargo.toml"
         needed["submodules/tinyasr"] = "submodules/tinyasr/Cargo.toml"
         needed["submodules/libprisma"] = "submodules/libprisma/libprisma/grammars.dat"
     if calls_needed:
-        needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
+        needed["submodules/tg_owt"] = "submodules/tg_owt/CMakeLists.txt"
+    if compiles_calls:
+        needed["submodules/tgcalls"] = "submodules/tgcalls/tgcalls"
     missing = [name for name, path in needed.items() if not (root / path).exists()]
-    if (system == "Darwin" or calls_needed) and "submodules/tg_owt" not in missing:
+    if compiles_calls and "submodules/tg_owt" not in missing:
         if not (root / "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h").is_file():
             missing.append("submodules/tg_owt")
     problems = [f"not checked out: {', '.join(missing)}. No SSH key is needed with: {SSH_FREE} {' '.join(missing)}"] if missing else []
     ios = root / "submodules/telegram-ios"
     engine = ios / "third-party/mtproto-engine"
     missing_toolchain = system in ("Linux", "Windows") and not (engine / "rust-toolchain.toml").is_file()
-    if (not engine_staged or calls_needed or ffmpeg_needed or missing_toolchain) and not (ios / "submodules").is_dir():
+    if (not engine_staged or compiles_calls or ffmpeg_needed or missing_toolchain) and not (ios / "submodules").is_dir():
         problems.append(f"not checked out: submodules/telegram-ios. Its pinned commit is not public, take: {TELEGRAM_IOS}")
     absent = []
     if missing_toolchain or (not engine_staged and not (engine / "Cargo.toml").is_file()):
         absent.append("third-party/mtproto-engine")
-    if calls_needed and not (ios / "third-party/td/td/CMakeLists.txt").is_file():
+    if compiles_calls and not (ios / "third-party/td/td/CMakeLists.txt").is_file():
         absent.append("third-party/td/td")
     if absent:
         problems.append(f"not checked out in telegram-ios: {', '.join(absent)}: git -C submodules/telegram-ios submodule update --init -- {' '.join(absent)}")
@@ -324,6 +334,9 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg, *, needs_patch=Fa
             guides = " and ".join([*(["core-xprojects/calls/README.md"] if unbuilt_calls else ()), *(["core-xprojects/ffmpeg/README.md"] if unbuilt_ffmpeg else ())])
             problems.append(f"put {', '.join(missing)} on PATH, see {guides}")
     problems += checkout_problems(root, system, engine_staged, bool(unbuilt_calls), bool(unbuilt_ffmpeg))
+    if system == "Darwin":
+        if unbuilt := [path for path in mac_libraries() if not (root / path).exists()]:
+            problems.append(f"the native libraries for macOS are not built, such as {unbuilt[0]}: follow steps 1 to 3 of INSTALL.md")
     if system in ("Linux", "Windows"):
         problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
     problems += interrupted_builds([*unbuilt_calls, *(unbuilt_ffmpeg if system != "Windows" else ())], system)

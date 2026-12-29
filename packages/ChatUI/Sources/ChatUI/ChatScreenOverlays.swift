@@ -3,7 +3,6 @@ import InputDataUI
 
 import Foundation; import PlatformServices
 import TelegramCore
-import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramMedia
@@ -27,14 +26,15 @@ extension ChatControllerView {
         screenHost.send("hideStar")
     }
 
-    func updateStars(context: any AccountContextProtocol, count: Int32, messageId: MessageId) {
+    func updateStars(context: any AccountContextProtocol, count: Int32, messageId: EngineMessage.Id) {
         noticeActions["undoStars"] = { context.engine.messages.cancelPendingSendStarsReaction(id: messageId) }
         screenHost.send("star", .string("\(messageId)"), .int(Int(count)), .string(darkAppearance.colors.accent.loomSRGBHex))
     }
 
-    func showVideoProccessingTooltip(context: any AccountContextProtocol, message: Message, published: Bool) {
+    func showVideoProccessingTooltip(context: any AccountContextProtocol, message: EngineMessage, published: Bool) {
+        let raw = message._asMessage()
         if published {
-            if let item = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message, isCovered: context.coversMedia(of: message)) { screenHost.images.update(["videoThumb": item]) }
+            if let item = LoomMediaImages.Item.messageThumbnail(account: context.account, message: raw, isCovered: context.coversMedia(of: raw)) { screenHost.images.update(["videoThumb": item]) }
             noticeActions["viewVideo"] = {
                 let navigation = context.bindings.rootNavigation()
                 func chat() -> ChatInteraction? { ((navigation.controller as? LoomScreenController)?.pageSession as? ChatInterfaceController)?.chatInteraction }
@@ -42,7 +42,7 @@ extension ChatControllerView {
                 chat()?.focusMessageId(message.id, .init(messageId: message.id, string: nil), .CenterEmpty)
             }
         }
-        screenHost.send("video", .bool(published), .bool(message.forwardInfo != nil))
+        screenHost.send("video", .bool(published), .bool(raw.forwardInfo != nil))
     }
 
     func showToaster(text: String) {

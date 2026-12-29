@@ -97,10 +97,6 @@ pub fn paste<'a>(runs: &[Run<'a>]) -> PastedText<'a> {
     PastedText { text, styles, attachments }
 }
 
-pub fn is_self_referential(label: &str, url: &str) -> bool {
-    repeats_label(label, url, &mut Vec::new())
-}
-
 fn utf16_length(text: &str) -> usize {
     let units = |byte: u8| u8::from(byte & 0xc0 != 0x80) + u8::from(byte >= 0xf0);
     text.as_bytes().chunks(128).map(|chunk| usize::from(chunk.iter().fold(0, |sum, &byte| sum + units(byte)))).sum()

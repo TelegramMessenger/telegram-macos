@@ -1,27 +1,26 @@
 import ChatModeTypes
 import XCTest
-import Postbox
 import TelegramCore
 @testable import HTMLBubbles
 
 final class HTMLDocumentBubblesTests: WidgetTestCase {
     private let botId: Int64 = 8736535756
 
-    private func peerId(_ id: Int64, namespace: PeerId.Namespace = Namespaces.Peer.CloudUser) -> PeerId {
-        return PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(id))
+    private func peerId(_ id: Int64, namespace: EnginePeer.Id.Namespace = Namespaces.Peer.CloudUser) -> EnginePeer.Id {
+        return EnginePeer.Id(namespace: namespace, id: EnginePeer.Id.Id._internalFromInt64Value(id))
     }
 
     private func file(mimeType: String, name: String?, size: Int64?) -> TelegramMediaFile {
         let attributes: [TelegramMediaFileAttribute] = name.map { [.FileName(fileName: $0)] } ?? []
-        return TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: size, attributes: attributes, alternativeRepresentations: [])
+        return TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: size, attributes: attributes, alternativeRepresentations: [])
     }
 
-    private func message(author: Int64, media: [Media], incoming: Bool = true, namespace: MessageId.Namespace = Namespaces.Message.Cloud) -> Message {
+    private func message(author: Int64, media: [EngineRawMedia], incoming: Bool = true, namespace: EngineMessage.Id.Namespace = Namespaces.Message.Cloud) -> EngineRawMessage {
         let user = HTMLDemoCatalog.makeUser(id: peerId(author), name: "Bot", isBot: true)
-        var peers = SimpleDictionary<PeerId, Peer>()
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[user.id] = user
-        let id = MessageId(peerId: user.id, namespace: namespace, id: 10)
-        return Message(stableId: 1, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: media, peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let id = EngineMessage.Id(peerId: user.id, namespace: namespace, id: 10)
+        return EngineRawMessage(stableId: 1, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: media, peers: peers, associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func accepts(_ mimeType: String, _ fileName: String? = nil, size: Int64? = 100) -> Bool {

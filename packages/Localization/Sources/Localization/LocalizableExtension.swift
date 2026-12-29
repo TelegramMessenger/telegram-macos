@@ -21,21 +21,11 @@ private func tableFromLocalization(_ value: Localization) -> LocalizedStringTabl
         case let .string(key, value):
             builder.set(value, forKey: key)
         case let .pluralizedString(key, zero, one, two, few, many, other):
-            if let zero = zero {
-                builder.set(zero, forKey: key, suffix: "_zero")
-            }
-            if let one = one {
-                builder.set(one, forKey: key, suffix: "_one")
-            }
-            if let two = two {
-                builder.set(two, forKey: key, suffix: "_two")
-            }
-            if let few = few {
-                builder.set(few, forKey: key, suffix: "_few")
-            }
-            if let many = many {
-                builder.set(many, forKey: key, suffix: "_many")
-            }
+            builder.set(zero, forKey: key, suffix: "_zero")
+            builder.set(one, forKey: key, suffix: "_one")
+            builder.set(two, forKey: key, suffix: "_two")
+            builder.set(few, forKey: key, suffix: "_few")
+            builder.set(many, forKey: key, suffix: "_many")
             builder.set(other, forKey: key, suffix: "_other")
         }
     }
@@ -641,7 +631,7 @@ private func computerText(_ key: String, asciiHash: UInt64?, primary: Language, 
     for language in [primary, secondary] {
         if let text = language?.table[own, nil], !text.isEmpty { return text }
         if let text = language?.table[key, asciiHash], !text.isEmpty {
-            return text == resolveEnglish(key, asciiHash: asciiHash) ? english : folderText(text, english: english, folder: language?.table["AppDelegate.ShowFolder"])
+            return text == resolveEnglish(key, asciiHash: asciiHash) ? english : (folderText(text, english: english, folder: language?.table["AppDelegate.ShowFolder"]) ?? text).replacingOccurrences(of: "macos.telegram.org", with: "desktop.telegram.org")
         }
     }
     return english

@@ -4,11 +4,6 @@ import VideoMessageRules
 final class VideoMessageMachineTests: XCTestCase {
     private typealias Machine = VideoMessageMachine
 
-    @discardableResult
-    private func run(_ machine: inout Machine, _ events: [Machine.Event]) -> [Machine.Effect] {
-        events.reduce([]) { _, event in machine.handle(event) }
-    }
-
     private func recording(seconds: Double = 3) -> Machine {
         var machine = Machine(path: "a")
         run(&machine, [.start, .ready, .prepared, .elapsed(seconds)])
@@ -125,6 +120,38 @@ final class VideoMessageMachineTests: XCTestCase {
         var starting = Machine(path: "a")
         run(&starting, [.start])
         XCTAssertEqual(starting.handle(.deviceLost).first, .publish(.failed))
+    }
+
+    func testARestoredTakeOpensTheCameraOnlyToGoOn() {
+        for (seconds, phase) in [(0, Machine.Phase.idle), (.nan, .idle), (3, .paused), (60, .paused)] {
+            var machine = Machine(path: "a")
+            run(&machine, [.restore([.init(path: "a", seconds: seconds)])])
+            XCTAssertEqual(machine.phase, phase)
+            XCTAssertEqual(machine.handle(.resume(path: "b")), seconds == 3 ? [.abandonJoin, .publish(.starting), .openCapture] : [])
+        }
+        let resumed: [Machine.Event] = [.restore([.init(path: "a", seconds: 3)]), .resume(path: "b")]
+        for event in [Machine.Event.pause, .deviceLost, .failure, .stop] {
+            var machine = Machine(path: "a")
+            run(&machine, resumed)
+            XCTAssertEqual(machine.handle(event), event == .pause ? [.publish(.paused)] : (event == .stop ? [.publish(.stopping), .publish(.finished)] : [.publish(.paused)]) + [.closeCapture])
+            XCTAssertEqual(machine.result, .init(path: "a", seconds: 3))
+            if event == .pause { XCTAssertEqual(run(&machine, [.resume(path: "b"), .pause]), [.publish(.paused)]) }
+            XCTAssertEqual(machine.handle(.ready), [])
+            XCTAssertEqual(machine.handle(.resume(path: "b")), event == .pause ? [.abandonJoin, .publish(.recording), .begin("b")] : [])
+        }
+        var machine = Machine(path: "a")
+        run(&machine, resumed)
+        XCTAssertEqual(machine.handle(.ready), [.publish(.recording), .begin("b")])
+        XCTAssertEqual(run(&machine, [.prepared, .elapsed(2), .pause, .ended(seconds: 2)]), [.join(1, ["a", "b"], range: nil, path: "a.joined0.mp4")])
+        XCTAssertEqual([machine.segments.count, machine.isEnding ? 1 : 0], [2, 0])
+        var parts = Machine(path: "a")
+        XCTAssertEqual(parts.handle(.restore(machine.segments)), [.join(1, ["a", "b"], range: nil, path: "a.joined0.mp4")])
+        XCTAssertEqual(parts.handle(.start), [])
+        XCTAssertEqual(parts.phase, .pausing)
+        var failed = parts
+        XCTAssertEqual(failed.handle(.joined(1, nil)).first, .publish(.failed))
+        XCTAssertNil(failed.result)
+        XCTAssertEqual(parts.handle(.joined(1, .init(path: "j", seconds: 5))), [.publish(.paused)])
     }
 
     func testAWriteErrorFailsTheRecording() {

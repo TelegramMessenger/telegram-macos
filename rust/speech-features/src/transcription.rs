@@ -98,6 +98,7 @@ const TAPS: [f32; 96] = [
 ];
 
 pub struct VoicePcm48 {
+    taps: [f32; 96],
     input: Vec<f32>,
     planes: Vec<f32>,
     finished: bool,
@@ -105,11 +106,13 @@ pub struct VoicePcm48 {
 
 impl Default for VoicePcm48 {
     fn default() -> Self {
-        Self { input: vec![0.0; 47], planes: Vec::new(), finished: false }
+        Self { taps: TAPS, input: vec![0.0; 47], planes: Vec::new(), finished: false }
     }
 }
 
 impl VoicePcm48 {
+    pub fn with_taps(taps: [f32;96]) -> Self { Self { taps, ..Self::default() } }
+
     pub fn append(&mut self, pcm: &[u8], channels: usize, output: &mut Vec<f32>) -> bool {
         if self.finished
             || pcm.is_empty()
@@ -141,10 +144,10 @@ impl VoicePcm48 {
     }
 
     fn write(&mut self, output: &mut Vec<f32>) {
-        if self.input.len() < TAPS.len() {
+        if self.input.len() < self.taps.len() {
             return;
         }
-        let count = (self.input.len() - TAPS.len()) / 3 + 1;
+        let count = (self.input.len() - self.taps.len()) / 3 + 1;
         let start = output.len();
         output.resize(start + count, 0.0);
         let (blocks, tail) = output[start..].as_chunks_mut::<32>();
@@ -160,7 +163,7 @@ impl VoicePcm48 {
             }
             for (i, block) in blocks.iter_mut().enumerate() {
                 let mut sums = [0.0; 32];
-                for (j, weights) in TAPS.as_chunks::<3>().0.iter().enumerate() {
+                for (j, weights) in self.taps.as_chunks::<3>().0.iter().enumerate() {
                     let offset = i * 32 + j;
                     let x = &a[offset..offset + 32];
                     let y = &b[offset..offset + 32];
@@ -176,7 +179,7 @@ impl VoicePcm48 {
         }
         for (i, sample) in tail.iter_mut().enumerate() {
             let offset = (blocks.len() * 32 + i) * 3;
-            for (tap, value) in TAPS.iter().zip(&self.input[offset..]) {
+            for (tap, value) in self.taps.iter().zip(&self.input[offset..]) {
                 *sample += tap * value;
             }
         }

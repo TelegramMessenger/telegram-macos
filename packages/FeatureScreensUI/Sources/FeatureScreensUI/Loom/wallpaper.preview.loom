@@ -51,6 +51,8 @@ state mode = "normal"
 state phase = 0
 state hexText = ""
 state hexFor = ""
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 on measureModal(chatWidth, windowWidth, windowHeight, wallpaperWidth, wallpaperHeight, imageWidth, imageHeight) {
     let height = min(500, max(windowHeight - 150, min(windowHeight - 24, 380)))
@@ -95,6 +97,9 @@ func fileLink(d) = d.slug == "" ? "" : d.linkPrefix + "bg/" + d.slug + fileLinkO
 func shareLink(d) = d.wallpaperKind == "color" || d.wallpaperKind == "gradient" ? colorsLink(d) : fileLink(d)
 func patternThumb(id, argb) = "wpPat:" + id + ":" + join(map(argb, c => padStart(hex(c), 8, "0")), "-")
 
+func choice() = [data.wallpaperKind, data.slug, data.argb, data.rotation ?? 0, data.wallpaperIntensity, data.isBlurred, forBoth]
+func hasDraft() = opened != nil && choice() != opened
+
 func syncHex(index, force) {
     let key = "\(index):\(selectedHex(data))"
     if force || key != hexFor {
@@ -104,10 +109,21 @@ func syncHex(index, force) {
 }
 
 on change(name) {
-    if name == "data" { syncHex(selectedIndex(data), false) }
+    if name == "data" { emit("dataChanged") }
 }
 
-on dismiss() { ui.done() }
+on appear() { emit("dataChanged") }
+
+on dataChanged() {
+    if opened == nil && data.ready { opened = choice() }
+    syncHex(selectedIndex(data), false)
+}
+
+on dismiss() {
+    if hasDraft() { ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK")) }
+    else { ui.done() }
+}
+on discarded() { ui.done() }
 
 on share() {
     let link = shareLink(data)

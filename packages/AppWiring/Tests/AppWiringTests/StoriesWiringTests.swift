@@ -65,13 +65,15 @@ final class StoriesWiringTests: WiringTestCase {
         stops.forEach { $0() }
     }
 
-    private func storyPost(_ server: PendingPageServer, _ story: EngineStoryItem? = nil) throws -> StoryPostMedia {
+    private let toEveryone: Value = ["sendAs": "", "selected": "everyone", "audiences": ["everyone": [], "contacts": [], "friends": [], "selected": []], "screenshots": true, "pin": true]
+
+    private func storyPost(_ server: PendingPageServer, _ story: EngineStoryItem? = nil, isShared: Bool = false) throws -> StoryPostMedia {
         let context = try account(server: server), people = (1...4).map { wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
         _ = context.account.postbox.transaction {
             $0.updatePeersInternal(people, update: { $1 })
             $0.replaceContactPeerIds(Set(people.map(\.id)))
         }.start()
-        let settings = story.map { StoryPrivacyReason.settings(StoryContentItem(position: nil, dayCounters: nil, peer: nil, storyItem: $0, itemPeer: nil)) }
+        let settings = story.map { StoryContentItem(position: nil, dayCounters: nil, peer: nil, storyItem: $0, itemPeer: nil) }.map { isShared ? StoryPrivacyReason.share($0) : .settings($0) }
         let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: settings ?? .upload(.image(TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])), EnginePeer(people[0])))
         addTeardownBlock { post.close() }
         return post
@@ -191,7 +193,34 @@ final class StoriesWiringTests: WiringTestCase {
         XCTAssertEqual(server.requestCount, 0)
     }
 
-    private func makeVideoStoryItem(peerId: PeerId, id: Int32, duration: Double, timestamp: Int32) -> StoryListContextState.Item {
+    func testASharedStoryNamesTheLimitThatStopsIt() throws {
+        let server = PendingPageServer("canSendStory"), post = try storyPost(server, makeVideoStoryItem(peerId: PeerId(1), id: 7, duration: 1, timestamp: 1).storyItem, isShared: true)
+        for (reason, answer) in [("", "active"), ("STORIES_TOO_MUCH", "active"), ("STORY_SEND_FLOOD_WEEKLY_60", "weekly"), ("STORY_SEND_FLOOD_MONTHLY_60", "monthly"), ("PREMIUM_ACCOUNT_REQUIRED", "premium"), ("PEER_ID_INVALID", "error")] {
+            var answers: [[Value]] = []
+            post.perform(try XCTUnwrap(LoomActionRequest(.postStory, [toEveryone, "", [], 24, []])), call: LoomCall(trust: .app, token: nil) { answers.append([.string($0)] + $1) })
+            waitUntil("The server is asked") { server.requestCount == 1 }
+            if reason.isEmpty { try server.reply { $0.appendInt32(-1014513586); $0.appendInt32(0) } } else { server.refuse(reason) }
+            waitUntil("The page hears it") { !answers.isEmpty }
+            XCTAssertEqual(answers, [["submitted", .string(answer)]])
+        }
+    }
+
+    func testOnlyAStoryThatTelegramRefusesIsReported() throws {
+        let picture = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 9, height: 16), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: .cloud(imageId: 1, accessHash: 1, fileReference: Data([1])), partialReference: nil, flags: [])
+        let server = PendingPageServer("canSendStory", "sendStory"), post = try storyPost(server, makeVideoStoryItem(peerId: PeerId(1), id: 7, duration: 1, timestamp: 1, picture: picture).storyItem, isShared: true)
+        let posted = Api.Updates.updateShort(.init(update: .updateStory(.init(peer: .peerUser(.init(userId: 1)), story: .storyItem(.init(flags: 0, id: 8, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: nil, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil)))), date: 1))
+        for isPosted in [true, false, false] {
+            post.perform(try XCTUnwrap(LoomActionRequest(.postStory, [toEveryone, "", [], 24, []])), call: LoomCall(trust: .app) { _, _ in })
+            waitUntil("The server is asked for a place") { server.requestCount == 1 }
+            try server.reply { $0.appendInt32(-1014513586); $0.appendInt32(3) }
+            waitUntil("The story is sent") { server.requestCount == 1 }
+            if isPosted { try server.reply { posted.serialize($0, true) } } else { server.refuse("MEDIA_INVALID") }
+        }
+        waitUntil("Each refused story is reported") { toasts.count >= 2 }
+        XCTAssertEqual(toasts, Array(repeating: "Telegram didn't confirm your story. Check your stories before you post it again.", count: 2))
+    }
+
+    private func makeVideoStoryItem(peerId: PeerId, id: Int32, duration: Double, timestamp: Int32, picture: TelegramMediaImage? = nil) -> StoryListContextState.Item {
         let resource = LocalFileMediaResource(fileId: Int64(id))
         let file = TelegramMediaFile(
             fileId: MediaId(namespace: 0, id: MediaId.Id(id)), partialReference: nil, resource: resource,
@@ -200,7 +229,7 @@ final class StoriesWiringTests: WiringTestCase {
             alternativeRepresentations: []
         )
         let story = EngineStoryItem(
-            id: id, timestamp: timestamp, expirationTimestamp: timestamp + 86400, media: .file(file),
+            id: id, timestamp: timestamp, expirationTimestamp: timestamp + 86400, media: picture.map { .image($0) } ?? .file(file),
             alternativeMediaList: [], mediaAreas: [], text: "", entities: [],
             views: .init(seenCount: Int(id * 3), reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], hasList: false),
             privacy: .init(base: .everyone, additionallyIncludePeers: []),

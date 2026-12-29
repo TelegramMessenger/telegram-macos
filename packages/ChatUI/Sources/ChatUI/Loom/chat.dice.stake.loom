@@ -155,7 +155,7 @@ FillScreen(bottom: 0) {
                     BetaBadge().offset(y: -1)
                 }.pixelCenter("round").id("title")
                 Spacer().frame(height: 10)
-                Label(text: l10n("DiceRoll.EmojiStakeDescription"), role: .primary, tone: .muted).textAlign(.center).padding(h: infoInset).fillWidth().id("info")
+                Label(text: l10n("DiceRoll.EmojiStakeDescription"), role: .primary, tone: .muted).markdown().textAlign(.center).padding(h: infoInset).fillWidth().id("info")
                 Spacer().frame(height: 10)
             }.fillWidth()
             HStack(spacing: 0) {

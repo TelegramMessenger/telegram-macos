@@ -169,6 +169,7 @@ private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility 
     func audit(_ root: AnyObject) -> [String] { [] }
     var reduceMotion: Bool { return false }
     var reduceTransparency: Bool { return false }
+    let caretBlinkInterval: TimeInterval? = nil
     func announce(_ text: String) {}
     var voiceOverEnabled: Bool { return false }
     var switchControlEnabled: Bool { return false }

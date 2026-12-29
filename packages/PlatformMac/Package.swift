@@ -19,7 +19,6 @@ let package = Package(
         .library(name: "PlatformDocumentMac", targets: ["PlatformDocumentMac"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
         .library(name: "PlatformImageMac", targets: ["PlatformImageMac"]),
-        .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
         .library(name: "PlatformRasterMac", targets: ["PlatformRasterMac"]),
     ],
     dependencies: [
@@ -86,15 +85,9 @@ let package = Package(
                 "PlatformRasterMac",
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
             ]),
-        .target(
-            name: "PlatformGiftMac",
-            dependencies: [
-                .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
-            ]),
         .testTarget(
             name: "PlatformGiftMacTests",
             dependencies: [
-                "PlatformGiftMac",
                 .product(name: "GiftBackgroundTestSupport", package: "UniqueGiftRenderer"),
                 .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
             ]),

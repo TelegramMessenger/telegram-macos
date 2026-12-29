@@ -84,6 +84,7 @@ final class PortableTextLayout: PlatformTextLayout {
 final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     private let editor: LoomTypesetEditor
     private let textLayout: PortableTextLayout
+    private var activation: PlatformObservation?
     private var clicks = 0
 
     init(size: CGSize, attributes: [NSAttributedString.Key: Any], rules: PlatformTextLineRules) {
@@ -116,7 +117,15 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         }
         view.onHostSecondaryPointer = { [weak self] event, point in self?.showMenu(event, at: point) ?? false }
         textLayout.onInvalidate = { [weak self] in self?.host?.editorLayoutInvalidated() }
-        view.copyAttributedText = { [weak self] _ in self?.hostCopies() ?? false }
+        view.copyAttributedText = { [weak self] _ in
+            guard let host = self?.host else { return false }
+            var isCopied = true
+            host.copySelection { isCopied = false }
+            return isCopied
+        }
+        activation = NotificationCenter.default.observe([LoomPortableInput.didActivate]) { [weak self] in
+            if let self, view.window?.focusTarget === view { readCaretSpeed() }
+        }
         editor.onProcessEditing = { [weak self] in
             self?.host?.editorDidProcessEditing($0)
             self?.host?.editorLayoutInvalidated()
@@ -148,25 +157,28 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         let caret = editor.index(at: point), hasMarkedText = editor.markedRange.location != NSNotFound, isOnLastEmptyLine = layout.endsWithEmptyLine && caret == textStorage.length
         if !hasMarkedText, isOnLastEmptyLine || !NSLocationInRange(characterIndex(at: point), editor.selection) { editor.select(NSRange(location: caret, length: 0)) }
         let isEditable = editor.isEditable, selects = editor.selection.length > 0
-        let commands = [PlatformTextCommand.Kind.cut, .copy, .paste, .selectAll].compactMap { kind -> PlatformTextCommand? in
-            let name: String
-            switch kind {
-            case .cut where isEditable && selects: name = "cut:"
-            case .copy where selects: name = "copy:"
-            case .paste where isEditable:
-                let board = Platform.current.pasteboard
-                guard board.hasString || host.canPasteAttachment(from: board) else { return nil }
-                name = "paste:"
-            case .selectAll where !editor.string.isEmpty: name = "selectAll:"
-            default: return nil
+        var commands: [PlatformTextCommand] = []
+        func add(_ kind: PlatformTextCommand.Kind, _ name: String) {
+            commands.append(PlatformTextCommand(kind) { [weak self] in _ = self?.editor.performCommand(name) })
+        }
+        if isEditable && selects { add(.cut, "cut:") }
+        if selects { add(.copy, "copy:") }
+        if isEditable {
+            let board = Platform.current.pasteboard
+            if board.hasString || host.canPasteAttachment(from: board) { add(.paste, "paste:") }
+        }
+        if !editor.string.isEmpty { add(.selectAll, "selectAll:") }
+        if isEditable, LoomTypesetEditor.speller != nil {
+            add(.checkSpelling(isOn: editor.isContinuousSpellCheckingEnabled), "toggleContinuousSpellChecking:")
+            if editor.onTextCheckingSettingsChange != nil {
+                add(.correctSpelling(isOn: editor.isAutomaticSpellingCorrectionEnabled), "toggleAutomaticSpellingCorrection:")
             }
-            return PlatformTextCommand(kind) { [weak self] in _ = self?.editor.performCommand(name) }
         }
         var isShown = false
         clicks += 1
         editor.misspelling(at: point) { [weak self, clicks] word in
             guard let self, clicks == self.clicks else { return }
-            isShown = self.host?.showEditorMenu(corrections(of: word) + commands + spellingSwitch, event: PortableEvent(event)) ?? false
+            isShown = self.host?.showEditorMenu(corrections(of: word) + commands, event: PortableEvent(event)) ?? false
         }
         return isShown
     }
@@ -175,18 +187,6 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         guard let word, editor.isEditable, let speller = LoomTypesetEditor.speller else { return [] }
         return word.guesses.map { guess in PlatformTextCommand(.correction(guess)) { [weak self] in self?.editor.correct(word, with: guess) } }
             + [PlatformTextCommand(.ignoreSpelling) { speller.ignore(word.word) }, PlatformTextCommand(.learnSpelling) { speller.learn(word.word) }]
-    }
-
-    private var spellingSwitch: [PlatformTextCommand] {
-        guard editor.isEditable, LoomTypesetEditor.speller != nil else { return [] }
-        return [PlatformTextCommand(.checkSpelling(isOn: editor.isContinuousSpellCheckingEnabled)) { [weak self] in _ = self?.editor.performCommand("toggleContinuousSpellChecking:") }]
-    }
-
-    private func hostCopies() -> Bool {
-        guard let host else { return false }
-        var isCopied = true
-        host.copySelection { isCopied = false }
-        return isCopied
     }
 
     var surface: PlatformHost { view }

@@ -5,6 +5,7 @@ meta width = 340
 meta analytics = "chat.member_tag_info"
 
 import ui
+import markdown from "telegram:markdown"
 
 state tag = ""
 state authorName = ""
@@ -29,6 +30,10 @@ component TagPreviewBubble(label, fill = "", highlighted = false) {
 
 func isOwner() = badge == "owner"
 func isAdmin() = badge == "admin"
+func tagDescription() {
+    let template = l10n(isOwner() ? "UserTag.Info.OwnerTagDesc" : isAdmin() ? "UserTag.Info.AdminTagDesc" : "UserTag.Info.CustomTagDesc", "{{author}}", "{{group}}")
+    return map(markdown.spans(template, [:]), run => [...run, "text": join(map(split(run.text, "{{group}}"), part => replace(part, "{{author}}", authorName)), groupName)])
+}
 func badgeColor() = isOwner() ? "premiumViolet" : isAdmin() ? "darkenedGreen" : "secondary"
 func exampleColor() = isOwner() ? "premiumViolet" : "green"
 func circleColor() = isAdmin() ? "green|#49AD51" : isOwner() ? exampleColor() : "grayIcon"
@@ -53,9 +58,8 @@ InfoSheet(close: "icon.glassClose", blocks: [
             let strong = isOwner() || isAdmin()
             RichLabel(spans: [
                 ["text": l10n(isOwner() ? "UserTag.Info.ThisRedTag" : isAdmin() ? "UserTag.Info.ThisGreenTag" : "UserTag.Info.TheTag")],
-                ["text": " " + tag, "size": 12, "weight": strong ? "medium" : "regular", "color": strong ? "white" : badgeColor(), "background": color(circleColor(), opacity: strong ? 0.55 : 0), "badge": true],
-                ["text": l10n(isOwner() ? "UserTag.Info.OwnerTagDesc" : isAdmin() ? "UserTag.Info.AdminTagDesc" : "UserTag.Info.CustomTagDesc", authorName, groupName)]
-            ], role: .secondary).textAlign(.center).padding(h: infoInset, top: 2, bottom: 1).fillWidth().id("description")
+                ["text": " " + tag, "size": 12, "weight": strong ? "medium" : "regular", "color": strong ? "white" : badgeColor(), "background": color(circleColor(), opacity: strong ? 0.55 : 0), "badge": true]
+            ] + tagDescription(), role: .secondary).textAlign(.center).padding(h: infoInset, top: 2, bottom: 1).fillWidth().id("description")
         } else {
             let memberTag = l10n("UserTag.Info.MemberTag")
             let exampleTag = l10n(isOwner() ? "UserTag.Info.OwnerTag" : "UserTag.Info.AdminTag")

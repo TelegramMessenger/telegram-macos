@@ -127,7 +127,32 @@ class ClosureTests(unittest.TestCase):
         self.assertIn('Set<String>(["Client"]).contains', text)
         self.assertIn('let portableTargets: Set<String> = ["Client", "Contract"]', text)
         self.assertIn('let portablePackages: Set<String> = ["Loom"]', text)
-        self.assertTrue(text.endswith("package.products = offeredProducts\n"))
+        self.assertTrue(text.endswith("package.products = offeredProducts\n}\n"))
+
+    @unittest.skipUnless(shutil.which("swift"), "needs swift")
+    def test_filter_locals_do_not_collide_with_package_declarations(self):
+        source = """// swift-tools-version:5.6
+import PackageDescription
+let portableTargets: [Target] = [.target(name: "Core"), .target(name: "Other")]
+let portablePackages: [Package.Dependency] = []
+let portableProducts: [Product] = [.library(name: "Kit", targets: ["Core"])]
+let offeredProducts = portableProducts + [.library(name: "Other", targets: ["Other"])]
+let package = Package(name: "Demo", products: offeredProducts, dependencies: portablePackages, targets: portableTargets)
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            def describe(text):
+                Path(folder, "Package.swift").write_text(text, encoding="utf-8")
+                return json.loads(subprocess.check_output(["swift", "package", "--package-path", folder, "dump-package"]))
+
+            manifest = describe(source)
+            for name, text, products in [
+                ("suite", tool.portable_manifest(source, ["Core"], [], []), []),
+                ("dependency", tool.portable_dependency(source, manifest, ["Kit"], "linux"), ["Kit"]),
+            ]:
+                with self.subTest(name):
+                    filtered = describe(text)
+                    self.assertEqual([target["name"] for target in filtered["targets"]], ["Core"])
+                    self.assertEqual([product["name"] for product in filtered["products"]], products)
 
     @unittest.skipUnless(shutil.which("swift"), "needs swift")
     def test_manifest_keeps_the_programs_of_its_targets(self):
@@ -440,6 +465,9 @@ class SubmoduleTests(unittest.TestCase):
     def test_bridge_sources_follow_selected_suite_and_shard_without_a_toolchain(self):
         cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomAudioPayloadTests"], True),
                  (["AlbumGeometryTests"], True), (["DraftSavesTests"], False),
+                 (["ChatCompactRulesTests"], True),
+                 (["DraftSavesTests", "ChatCompactRulesTests", "--shards", "2", "--shard", "1"], False),
+                 (["DraftSavesTests", "ChatCompactRulesTests", "--shards", "2", "--shard", "2"], True),
                  (["BoundedMemoryTests"], False), (["UpdateDeltaTests"], True), (["WalletBackupEnvelopesTests"], False),
                  (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "1"], True),
                  (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "2"], False),

@@ -468,3 +468,17 @@ test "a video tile has the same empty picture as a photo tile until its picture 
     expect(element("placeholder.p1").exists)
     expect(element("placeholder.v1").exists)
 }
+
+test "resizing shared photos keeps the same visible tile when the measured frames are stale" {
+    scenario("narrow")
+    handle("appear")
+    set(scrollY: 101, viewport: ["height": 160, "y": 2, "items": [["id": "p12", "x": 0, "y": -2, "height": 92]]], width: 700)
+    advance(1)
+    expectCall("scroll.to", args: ["line.p12", "top", false, 8], count: 1)
+    set(scrollY: 8, width: 276)
+    advance(1)
+    expectCall("scroll.to", args: ["line.p9", "top", false, 8], count: 1)
+    set(scrollY: 192, width: 700)
+    advance(1)
+    expectCall("scroll.to", args: ["line.p12", "top", false, 6], count: 1)
+}

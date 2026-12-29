@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 import glob
 import os
+import platform
 import re
 import subprocess
 import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 from native_bash import bridge_bash, missing_bash
@@ -48,16 +50,62 @@ def defined_tests(source, names):
 
 def test_packages():
     preferred = [os.path.join(ROOT, "packages", name) for name in ("Loom", "LoomTelegram")]
-    others = sorted(os.path.dirname(path) for path in glob.glob(os.path.join(glob.escape(ROOT), "packages", "*", "Tests")) if os.path.dirname(path) not in preferred)
-    return [path for path in preferred if os.path.isdir(os.path.join(path, "Tests"))] + others
+    packages = {os.path.dirname(path) for entry in ("[Tt]ests", "Package.swift")
+                for path in glob.iglob(os.path.join(glob.escape(ROOT), "packages", "*", entry))}
+    return [path for path in preferred if path in packages] + sorted(packages.difference(preferred))
+
+
+def test_directory(package):
+    return next(glob.iglob(os.path.join(glob.escape(package), "[Tt]ests")), os.path.join(package, "Tests"))
+
+
+def custom_tests(package):
+    from lint_deps import ManifestError, Package
+    system = "macOS" if sys.platform == "darwin" else platform.system()
+    machine = platform.machine().lower()
+    architecture = {"aarch64": "arm64", "amd64": "x86_64"}.get(machine, machine)
+    try:
+        manifest = Package(ROOT, package, system, os.environ.get("LOOM_PORTABLE") == "1", architecture)
+    except (OSError, ManifestError):
+        return {}
+    folder = Path(package).resolve()
+    result = {}
+    for target in manifest.targets.values():
+        path = target.call.arg("path")
+        if target.is_test and isinstance(path, str):
+            root = (folder / path).resolve()
+            if root.is_relative_to(folder) and root.is_dir():
+                result[target.name] = (root, target.call)
+    return result
+
+
+def test_sources(tests, custom):
+    from lint_deps import target_files
+    yield from glob.iglob(os.path.join(glob.escape(tests), "**", "*.swift"), recursive=True)
+    if not custom:
+        return
+    standard = Path(tests).resolve()
+    seen = set()
+    for root, target in custom.values():
+        if root.is_relative_to(standard):
+            continue
+        for path in target_files(str(root), target):
+            if not path.endswith(".swift") or path in seen:
+                continue
+            file = Path(path).resolve()
+            if file.is_relative_to(root) and not file.is_relative_to(standard):
+                seen.add(path)
+                yield path
 
 
 def package_matches(package, names):
-    matches = {name for name in names if name == os.path.basename(name) and os.path.isdir(os.path.join(package, "Tests", name))}
+    tests = test_directory(package)
+    custom = custom_tests(package)
+    matches = {name for name in names if name in custom or conventional_target(tests, name)}
     remaining = set(names) - matches
     if not remaining:
         return matches
-    for path in glob.iglob(os.path.join(glob.escape(package), "Tests", "**", "*.swift"), recursive=True):
+    for path in test_sources(tests, custom):
         with open(path, encoding="utf-8", errors="replace") as handle:
             for name in defined_tests(handle.read(), remaining):
                 matches.add(name)
@@ -163,8 +211,12 @@ def failure_lines(log_path, limit=6):
     return [line for line in lines if ": error: " in line or "Fatal error" in line][:limit]
 
 
-def selector(package, name):
-    if os.path.isdir(os.path.join(package, "Tests", name)):
+def conventional_target(tests, name):
+    return name == os.path.basename(name) and os.path.isdir(os.path.join(tests, name))
+
+
+def selector(package, name, modules=()):
+    if name in modules or conventional_target(test_directory(package), name):
         return "^%s\\." % re.escape(name)
     return r"[./]%s(/|$)" % re.escape(name)
 
@@ -242,16 +294,17 @@ def run_package(package, classes, workers, serial, retry, scratch):
     except ValueError:
         name = package
     tag = re.sub(r"\W", "-", name)
-    filters = {c: selector(package, c) for c in classes}
     build_log = os.path.join(scratch, tag + "-build.log")
     print("%s: building tests" % name, flush=True)
-    code, seconds, listing = run_swift_test_build(package, build_log, bool(filters))
+    code, seconds, listing = run_swift_test_build(package, build_log, bool(classes))
     if code != 0:
         print("%s: the test build failed (%.0f s), see %s" % (name, seconds, build_log))
         for line in failure_lines(build_log):
             print("  " + line)
         return False
     print("%s: built in %.0f s" % (name, seconds), flush=True)
+    modules = {line.partition(".")[0] for line in listing.splitlines()} if classes else set()
+    filters = {c: selector(package, c, modules) for c in classes}
     missing = [c for c, pattern in filters.items() if not re.search(pattern, listing, re.MULTILINE)]
     if missing:
         print("%s: no tests matched %s" % (name, ", ".join(missing)))

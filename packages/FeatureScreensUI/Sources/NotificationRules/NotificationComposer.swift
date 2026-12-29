@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 
 let appName = "Telegram"
@@ -23,32 +22,37 @@ public func hiddenChatNotification(_ notification: PlatformNotificationRequest, 
 }
 
 public struct NotificationComposer {
-    let accountId: AccountRecordId, accountPeer: Peer, repliesPeerId: EnginePeer.Id
+    let accountId: AccountRecordId, accountPeer: EnginePeer, repliesPeerId: EnginePeer.Id
     let severalAccounts, displayPreviews, screenLocked: Bool
     let deviceTone: PeerMessageSound, soundPaths: [(PeerMessageSound, String?)]
-    let displayTitle: (Peer) -> String
+    let displayTitle: (EnginePeer) -> String
 
-    public init(accountId: AccountRecordId, accountPeer: Peer, repliesPeerId: EnginePeer.Id, severalAccounts: Bool, displayPreviews: Bool, screenLocked: Bool,
-                deviceTone: PeerMessageSound, soundPaths: [(PeerMessageSound, String?)], displayTitle: @escaping (Peer) -> String) {
+    public init(accountId: AccountRecordId, accountPeer: EnginePeer, repliesPeerId: EnginePeer.Id, severalAccounts: Bool, displayPreviews: Bool, screenLocked: Bool,
+                deviceTone: PeerMessageSound, soundPaths: [(PeerMessageSound, String?)], displayTitle: @escaping (EnginePeer) -> String) {
         (self.accountId, self.accountPeer, self.repliesPeerId) = (accountId, accountPeer, repliesPeerId)
         (self.severalAccounts, self.displayPreviews, self.screenLocked) = (severalAccounts, displayPreviews, screenLocked)
         (self.deviceTone, self.soundPaths, self.displayTitle) = (deviceTone, soundPaths, displayTitle)
     }
 
-    public func message(_ notification: EngineMessage, of source: NotificationSource, presentation: NotificationPresentation, image: @autoclosure () -> PlatformImage?,
-                        canSendMessage: (_ peer: Peer, _ isThread: Bool) -> Bool, text: () -> String, reaction: () -> String,
+    public func message(_ message: EngineMessage, of source: NotificationSource, presentation: NotificationPresentation, image: @autoclosure () -> PlatformImage?,
+                        canSendMessage: (_ peer: EnginePeer, _ isThread: Bool) -> Bool, text: () -> String, reaction: () -> String,
                         repliesChatTitle: () -> String?) -> PlatformNotificationRequest {
-        let message = notification._asMessage(), scheduled = source.isScheduledDelivery(notification)
-        let peer = message.peers[message.id.peerId], inReplies = message.id.peerId == repliesPeerId
-        var title: String, soundName = soundName(presentation.sound), kind = NotificationPresentation.Preview.reaction, isGroup = peer is TelegramGroup
-        if case .group? = (peer as? TelegramChannel)?.info { isGroup = true }
+        let scheduled = source.isScheduledDelivery(message), reference = message._asMessage().sourceReference
+        let peer = message.peers[message.id.peerId].map(EnginePeer.init), inReplies = message.id.peerId == repliesPeerId
+        var title: String, soundName = soundName(presentation.sound), kind = NotificationPresentation.Preview.reaction, isGroup = false, secret = false
+        switch peer {
+        case .legacyGroup?: isGroup = true
+        case let .channel(channel)?: if case .group = channel.info { isGroup = true }
+        case .secretChat?: secret = true
+        default: break
+        }
         switch source {
         case .reaction: title = presentation.reactionTitle(peer.map(displayTitle) ?? "", screenLocked: screenLocked)
         case .messages:
-            kind = .message(secret: peer is TelegramSecretChat)
+            kind = .message(secret: secret)
             title = screenLocked ? appName : (isGroup ? peer : message.author).map(displayTitle) ?? ""
             if scheduled { title = message.id.peerId == accountPeer.id ? L.notification.reminder : "📆 \(title)" }
-            if message.muted {
+            if message._asMessage().muted {
                 soundName = nil
                 title += " 🔕"
             }
@@ -58,7 +62,7 @@ public struct NotificationComposer {
             switch source {
             case let .reaction(_, peer, _, _, _, _):
                 body = message.id.peerId.namespace == Namespaces.Peer.CloudUser
-                    ? L.notification.contactReacted(reaction(), text()) : L.notification.groupReacted(displayTitle(peer._asPeer()), reaction(), text())
+                    ? L.notification.contactReacted(reaction(), text()) : L.notification.groupReacted(displayTitle(peer), reaction(), text())
             case .messages: (body, subtitle) = splitMessageNotificationText(text())
             }
             if scheduled { subtitle = nil }
@@ -69,17 +73,17 @@ public struct NotificationComposer {
         var canReply = !scheduled && !screenLocked
         if canReply, let peer {
             if isGroup { canReply = canSendMessage(peer, false) } else if inReplies {
-                if let sourcePeerId = message.sourceReference?.messageId.peerId, let sourcePeer = message.peers[sourcePeerId] { canReply = canSendMessage(sourcePeer, true) }
-            } else if peer is TelegramChannel { canReply = false }
+                if let sourcePeerId = reference?.messageId.peerId, let sourcePeer = message.peers[sourcePeerId] { canReply = canSendMessage(EnginePeer(sourcePeer), true) }
+            } else if case .channel = peer { canReply = false }
         }
         return PlatformNotificationRequest(identifier: NotificationKey.deliveredMessage(message.id, accountId: accountId), title: withAccount(title), subtitle: subtitle, body: body,
-                                           soundName: soundName, categoryIdentifier: canReply ? "reply" : nil, userInfo: userInfo(message, of: source),
-                                           image: presentation.photo(image(), screenLocked: screenLocked), hasActionButton: !scheduled, dismissButtonTitle: peer is TelegramSecretChat ? nil : L.notification.markAsRead)
+                                           soundName: soundName, categoryIdentifier: canReply ? "reply" : nil, userInfo: userInfo(message, of: source, reference: reference?.messageId),
+                                           image: presentation.photo(image(), screenLocked: screenLocked), hasActionButton: !scheduled, dismissButtonTitle: secret ? nil : L.notification.markAsRead)
     }
 
     public func story(_ story: StoryNotification, image: @autoclosure () -> PlatformImage?) -> PlatformNotificationRequest {
         let peer = story.peer, hidden = story.hideSender || screenLocked
-        return PlatformNotificationRequest(identifier: NotificationKey.deliveredStory(peer.id, accountId: accountId), title: withAccount(hidden ? appName : displayTitle(peer._asPeer())),
+        return PlatformNotificationRequest(identifier: NotificationKey.deliveredStory(peer.id, accountId: accountId), title: withAccount(hidden ? appName : displayTitle(peer)),
                                            body: hidden ? L.notification.storyHidden : L.notification.storyPosted, soundName: soundName(story.sound),
                                            userInfo: ["story.peer.id": peer.id.id._internalGetInt64Value(), "story.peer.namespace": peer.id.namespace._internalGetInt32Value(),
                                                       "accountId": accountId.int64, "timestamp": Int32(Date().timeIntervalSince1970)],
@@ -96,16 +100,16 @@ public struct NotificationComposer {
         return "\(title) → \(accountPeer.addressName ?? displayTitle(accountPeer))"
     }
 
-    private func userInfo(_ message: Message, of source: NotificationSource) -> [String: Any] {
+    private func userInfo(_ message: EngineMessage, of source: NotificationSource, reference: EngineMessage.Id?) -> [String: Any] {
         var info: [String: Any] = ["accountId": accountId.int64, "timestamp": Int32(Date().timeIntervalSince1970)]
-        if let reference = message.sourceReference, message.id.peerId == repliesPeerId { setNotificationMessageId(reference.messageId, for: "source", in: &info) }
-        if message.sourceReference != nil || source.threadData != nil { info["is_thread"] = true }
+        if let reference, message.id.peerId == repliesPeerId { setNotificationMessageId(reference, for: "source", in: &info) }
+        if reference != nil || source.threadData != nil { info["is_thread"] = true }
         if let threadId = (message.attributes.first { $0 is ReplyMessageAttribute } as? ReplyMessageAttribute)?.threadMessageId {
             setNotificationMessageId(threadId, for: "thread", in: &info)
         } else if message.threadId == 1 {
             setNotificationMessageId(EngineMessage.Id(peerId: message.id.peerId, namespace: message.id.namespace, id: 1), for: "thread", in: &info)
         }
-        if let threadData = source.threadData, let data = CodableEntry(threadData)?.data { info["thread_data"] = data }
+        if let threadData = source.threadData, let data = EngineCodableEntry(threadData)?.data { info["thread_data"] = data }
         if source.isUnseenReaction { info["reaction"] = UUID().uuidString }
         setNotificationMessageId(message.id, for: "reply", in: &info)
         return info

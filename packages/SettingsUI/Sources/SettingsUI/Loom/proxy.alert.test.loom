@@ -64,3 +64,8 @@ test "closing the sheet ends a running check" {
     expect(state("checks") == 0)
     expectCall("proxy.add", count: 0)
 }
+
+test "bold marks of a translation are not shown in the link to the check" {
+    scenario("arabic")
+    expect(statusValue(server, nil).value == "فحص الحالة" && statusValue(server, nil).link == "check")
+}

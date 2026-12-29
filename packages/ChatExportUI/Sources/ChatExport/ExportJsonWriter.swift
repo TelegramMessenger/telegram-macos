@@ -67,11 +67,6 @@ package final class ExportJsonWriter {
         step([6])
     }
 
-    package func endChats() {
-        guard canWrite else { return }
-        step([7])
-    }
-
     @discardableResult
     package func finish() -> URL {
         if canWrite { step([8]) }
@@ -108,20 +103,8 @@ package final class ExportJsonWriter {
                 out.append(5); ExportWire.appendString(s, to: &out)
             } else if let i = value as? Int {
                 out.append(3); ExportWire.appendI64(Int64(i), to: &out)
-            } else if let i = value as? Int64 {
+            } else if let i = value as? any FixedWidthInteger, let i = Int64(exactly: i) {
                 out.append(3); ExportWire.appendI64(i, to: &out)
-            } else if let i = value as? Int32 {
-                out.append(3); ExportWire.appendI64(Int64(i), to: &out)
-            } else if let i = value as? UInt32 {
-                out.append(3); ExportWire.appendI64(Int64(i), to: &out)
-            } else if let i = value as? Int16 {
-                out.append(3); ExportWire.appendI64(Int64(i), to: &out)
-            } else if let i = value as? Int8 {
-                out.append(3); ExportWire.appendI64(Int64(i), to: &out)
-            } else if let i = value as? UInt16 {
-                out.append(3); ExportWire.appendI64(Int64(i), to: &out)
-            } else if let i = value as? UInt8 {
-                out.append(3); ExportWire.appendI64(Int64(i), to: &out)
             } else if let d = value as? Double {
                 out.append(4); ExportWire.appendF64(d, to: &out)
             } else if let f = value as? Float {

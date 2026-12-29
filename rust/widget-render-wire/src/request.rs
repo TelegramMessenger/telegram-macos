@@ -3,6 +3,10 @@ use telegram_isolated_payload::{Reader, Writer};
 
 pub const PAYLOAD: usize = 4 << 20;
 
+pub fn valid_payload_length(size: usize) -> bool {
+    (1..=PAYLOAD).contains(&size)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Kind {
@@ -37,7 +41,7 @@ pub enum Request<'a> {
 impl<'a> Request<'a> {
     fn valid(&self) -> bool {
         match self {
-            Self::Decode { payload, .. } => (1..=PAYLOAD).contains(&payload.len()),
+            Self::Decode { payload, .. } => valid_payload_length(payload.len()),
             Self::Input(i) => i.clicks >= 0 && [i.x, i.y, i.dx, i.dy].into_iter().all(f64::is_finite),
         }
     }
@@ -114,7 +118,7 @@ impl<'a> Request<'a> {
 }
 
 pub fn encode_page(html: &str) -> Result<Vec<u8>, InvalidMessage> {
-    if !(1..=PAYLOAD).contains(&html.len()) {
+    if !valid_payload_length(html.len()) {
         return Err(InvalidMessage);
     }
     let mut w = Writer(Vec::with_capacity(4 + html.len()));

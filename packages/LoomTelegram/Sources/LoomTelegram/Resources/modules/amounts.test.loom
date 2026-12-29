@@ -134,6 +134,17 @@ test "Digits of every script become 0-9 and everything else stays" {
     expect(typedGrams("۱۲,۵۶۷ TON", 2) == "12.56")
 }
 
+test "All five mathematical decimal alphabets keep the value of each digit" {
+    expect(latinDigits("𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗") == "0123456789")
+    expect(latinDigits("𝟘𝟙𝟚𝟛𝟜𝟝𝟞𝟟𝟠𝟡") == "0123456789")
+    expect(latinDigits("𝟢𝟣𝟤𝟥𝟦𝟧𝟨𝟩𝟪𝟫") == "0123456789")
+    expect(latinDigits("𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵") == "0123456789")
+    expect(latinDigits("𝟶𝟷𝟸𝟹𝟺𝟻𝟼𝟽𝟾𝟿") == "0123456789")
+    expect(latinDigits("²Ⅳ①𝟋.,٫٬") == "²Ⅳ①𝟋.,٫٬")
+    expect(typedGrams("𝟙𝟚,𝟛𝟜", 2) == "12.34" && typedGrams("𝟙𝟚.𝟛𝟜", 2) == "12.34")
+    expect(wholeStars(typedStars("𝟷𝟸𝟹")) == 123 && isFraction(typedStars("𝟷٫𝟸")))
+}
+
 test "Stars may be grouped by spaces, by several marks or the way the app writes a number" {
     expect(wholeStars(typedStars("1255")) == 1255 && wholeStars(typedStars("1 255")) == 1255 && wholeStars(typedStars(fromCodepoints([49, 160, 50, 53, 53]))) == 1255)
     expect(wholeStars(typedStars(fromCodepoints([49, 8239, 50, 53, 53]))) == 1255 && wholeStars(typedStars("1'255")) == 1255 && wholeStars(typedStars("1٬255")) == 1255)
@@ -151,4 +162,13 @@ test "A fraction or a broken group is no number of Stars" {
     expect(isFraction(typedStars("١٢٥٫٥")) && isFraction(typedStars("١٫٢٥٥")) && isFraction(typedStars("125，5")) && isFraction(typedStars("125،5")))
     expect(isFraction(typedStars("125。5")))
     expect(typedStars("abc") == "" && !isFraction("") && wholeStars("") == nil && wholeStars("12345678901234567890") == 123456789012345678)
+}
+
+test "A percent sign is added only where the translation has none" {
+    expect(percentArgument("Your battery is below %1$@.", 30) == "30%")
+    expect(percentArgument("You get %@ of the fee (~%2$@$).", 85.5) == "85.5%")
+    expect(percentArgument("weniger als %1$@% hat (~%2$@$)", 30) == "30")
+    expect(percentArgument("debajo del %1$@ %.", 30) == "30" && percentArgument("% %1$@ değerinin altına", 30) == "30")
+    expect(percentArgument("inférieure à %1$@%", 30) == "30" && percentArgument("على %1$@٪ من", 85) == "85")
+    expect(percentArgument("below %1$@%%.", 30) == "30" && percentArgument("%%%1$@", 30) == "30")
 }

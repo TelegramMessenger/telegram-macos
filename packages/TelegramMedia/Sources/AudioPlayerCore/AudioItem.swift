@@ -87,9 +87,12 @@ extension MediaPlayerStatus {
 
 public class APItem {
     public internal(set) var status = MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: 0, dimensions: .zero, timestamp: 0, baseRate: 1, volume: 1, seekId: 0, status: .paused)
-    public internal(set) var state: APState = .waiting {
-        didSet { changes.set(.single(state)) }
+    private var phase: APState = .waiting { didSet { tick() } }
+    public internal(set) var state: APState {
+        get { if case .playing = phase { status.advanced(to: PlatformClock.now).audioState } else { phase } }
+        set { phase = newValue }
     }
+    func tick() { changes.set(.single(state)) }
     private let changes = Promise<APState>()
     public var stateValue: Signal<APState, NoError> { changes.get() }
     public internal(set) var entry: APEntry

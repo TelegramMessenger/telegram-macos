@@ -44,7 +44,7 @@ public extension AppAccountContext {
     func openSharedFolderLink(filter: ChatListFilter, link: ExportedChatFolderLink?, updated: @escaping (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void) {
         LoomScreens.present("folder.sharelink", context: self, native: ["filter": filter, "link": link as Any, "updated": updated], window: window)
     }
-    func peerCanBeSharedInFolder(_ peer: Peer) -> Bool { ChatListUI.peerCanBeSharedInFolder(peer) }
+    func peerCanBeSharedInFolder(_ peer: Peer) -> Bool { ChatListUI.peerCanBeSharedInFolder(EnginePeer(peer)) }
     func showFolderTagsPremium() { showPremium(.folder_tags, features: true) }
     func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
         let items = categories.map { ShareAdditionItem(peer: $0, status: "") }

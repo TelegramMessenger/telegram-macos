@@ -13,6 +13,7 @@
     "done": {
       "state": {}
     },
+    "arabic": {"strings": {"Stars.Transfer.MediaAnd": "%1$@ و %2$@", "Stars.Transfer.Photos_other": "**%d صورة**", "Stars.Transfer.Videos_other": "**%d مقطع مرئي**"}},
     "previewFailed": {"libraries": {"gifts.previewUpgrade": {"value": false}}},
     "dated": {
       "libraries": {

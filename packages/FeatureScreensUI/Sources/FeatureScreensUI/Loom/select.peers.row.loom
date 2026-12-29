@@ -188,6 +188,9 @@ component BotRequestEmpty(item) {
 component PickerEntryList(items, clock, selectedMap, single = false, query = "", highlighted = "") {
     let emptySize = imageSize(emptySearchIcon) ?? [0, 0]
     List(spacing: 0) {
+        if count(items) == 0 && trim(query ?? "") != "" {
+            LoadingState().frame(minHeight: 330).id("search-loading").accessibility(l10n("VoiceOver.Common.Loading"))
+        }
         for item in items key item.id {
             if item.kind == "peer" {
                 Surface(role: item.peerId == highlighted && item.enabled ? "selection" : "plain") {
@@ -218,3 +221,5 @@ component PickerEntryList(items, clock, selectedMap, single = false, query = "",
         }
     }.fillWidth()
 }
+
+func picksDiffer(now, before) = count(now) != count(before) || any(now, n => !any(before, b => b.peerId == n.peerId))

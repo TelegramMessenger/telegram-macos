@@ -1,7 +1,6 @@
 import DocumentXPC
 import Foundation
 import InstantPageCore
-import Postbox
 import TelegramCore
 
 struct MarkdownArticle {
@@ -20,12 +19,12 @@ struct MarkdownArticle {
         reader.formulas = reader.many { $0.formula() }
         let blocks = reader.many { $0.block() }
         guard !blocks.isEmpty, reader.isAtEnd else { return nil }
-        let media = reader.formulas.enumerated().map { (MediaId(formula: $0), EngineMedia(InstantPageFormulaMedia(id: MediaId(formula: $0), latex: $1.latex, raster: $1.raster))) }
+        let media = reader.formulas.enumerated().map { (EngineMedia.Id(formula: $0), EngineMedia(InstantPageFormulaMedia(id: EngineMedia.Id(formula: $0), latex: $1.latex, raster: $1.raster))) }
         return Self(title: title, firstWords: firstWords, page: InstantPage(blocks: blocks, media: Dictionary(uniqueKeysWithValues: media), isComplete: true, rtl: false, url: documentURL.absoluteString, views: nil))
     }
 
-    static func webpageId(fileId: MediaId) -> MediaId {
-        MediaId(namespace: Namespaces.Media.LocalWebpage, id: fileId.id)
+    static func webpageId(fileId: EngineMedia.Id) -> EngineMedia.Id {
+        EngineMedia.Id(namespace: Namespaces.Media.LocalWebpage, id: fileId.id)
     }
 
     func webpage(file: TelegramMediaFile, fileURL: URL) -> TelegramMediaWebpage {
@@ -41,7 +40,7 @@ struct MarkdownArticle {
     }
 }
 
-private extension MediaId {
+private extension EngineMedia.Id {
     init(formula index: Int) { self.init(namespace: Namespaces.Media.LocalImage, id: Int64(index + 1)) }
 }
 
@@ -107,7 +106,7 @@ private struct MarkdownArticleReader {
         } else {
             guard let index = index(in: formulas.indices) else { return .empty }
             let size = formulas[index].raster.image.size
-            text = .image(id: MediaId(formula: index), dimensions: PixelDimensions(width: Int32(ceil(size.width)), height: Int32(ceil(size.height))))
+            text = .image(id: EngineMedia.Id(formula: index), dimensions: PixelDimensions(width: Int32(ceil(size.width)), height: Int32(ceil(size.height))))
         }
         if flags & 1 != 0 { text = .bold(text) }
         if flags & 2 != 0 { text = .italic(text) }
@@ -152,7 +151,7 @@ private struct MarkdownArticleReader {
         case 13: return .table(title: .empty, rows: many { $0.row() }, bordered: true, striped: false, compact: false)
         default:
             guard kind == 14, let index = index(in: formulas.indices) else { isBroken = true; return .divider }
-            return .image(id: MediaId(formula: index), caption: InstantPageCaption(text: .empty, credit: .empty), url: nil, webpageId: nil, spoiler: false)
+            return .image(id: EngineMedia.Id(formula: index), caption: InstantPageCaption(text: .empty, credit: .empty), url: nil, webpageId: nil, spoiler: false)
         }
     }
 }

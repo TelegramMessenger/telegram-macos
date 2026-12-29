@@ -73,6 +73,34 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertEqual(keys, [true, false, true])
     }
 
+    private final class Desktop: LoomWindowSystem {
+        var minimized: [LoomViewWindow] = [] {
+            didSet { NotificationCenter.default.post(name: LoomViewWindow.didChangeOcclusionStateNotification, object: (minimized + oldValue).last) }
+        }
+        func isOccluded(_ window: LoomViewWindow) -> Bool? { minimized.contains(window) ? true : nil }
+        func visibleScreenFrame(of window: LoomViewWindow) -> CGRect? { nil }
+        func setCaptureExclusion(_ rect: CGRect?, of window: LoomViewWindow) -> Bool { false }
+        func isFullScreen(_ window: LoomViewWindow) -> Bool? { nil }
+        func titleChanged(of window: LoomViewWindow) {}
+        func hasSheetOrMenu(_ window: LoomViewWindow) -> Bool { false }
+    }
+
+    func testTheAppIsExposedUntilItsLastWindowIsMinimized() {
+        let desktop = Desktop(), windows = (0 ..< 2).map { _ in PortableWindow(size: CGSize(width: 400, height: 300)) }
+        windows.forEach { $0.system = desktop }
+        var exposed: [Bool] = []
+        let watching = windowsExposed { windows }.start(next: { exposed.append($0) })
+        defer { watching.dispose() }
+        desktop.minimized = [windows[0]]
+        XCTAssertEqual(windows.map(\.isExposed), [false, true])
+        XCTAssertEqual(exposed, [true])
+        desktop.minimized = windows
+        XCTAssertEqual(exposed, [true, false])
+        desktop.minimized = [windows[0]]
+        windows[1].orderOut(nil)
+        XCTAssertEqual(exposed, [true, false, true, false])
+    }
+
     func testAWindowDoesNotRestoreOverAnotherWindowThatBecameKeyWhileTheProgramWasInactive() {
         let presenter = TestWindowPresenter(), main = PortableWindow(size: CGSize(width: 400, height: 300)), detached = PortableWindow(size: CGSize(width: 300, height: 200))
         LoomPresentedWindow.presenter = presenter

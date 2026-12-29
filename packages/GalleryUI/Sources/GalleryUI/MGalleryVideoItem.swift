@@ -80,7 +80,7 @@ class MGalleryVideoItem: MGalleryItem {
         })
     }
 
-    private func restorePlayerIfNeeded() {
+    override func keepPlayer() {
         playbackRetention.cancelPendingRelease()
         if let timestamp = playbackRetention.restore() { playback.restorePlayer(resumeAt: timestamp) }
     }
@@ -90,7 +90,7 @@ class MGalleryVideoItem: MGalleryItem {
         pausepip()
         isPausedGlobalPlayer = APController.current(context)?.pause() ?? false
         playbackRetention.appeared()
-        restorePlayerIfNeeded()
+        keepPlayer()
         playback.play(startTime)
         playback.activate()
         startTime = 0
@@ -137,21 +137,17 @@ class MGalleryVideoItem: MGalleryItem {
     override func releaseResources() {
         releasePlayerIfDistant()
         dimensionsDisposable.set(nil)
-        releaseRequestedImage()
+        super.releaseResources()
     }
 
-    override func request(immediately: Bool) {
-        guard lockdownAllowsRequest else { return }
-        restorePlayerIfNeeded()
-        guard !hasRequested else { return }
-        hasRequested = true
+    override func load() {
         requestDimensions()
         let signal = chatMessageVideo(account: context.account, fileReference: entry.reference(for: media), scale: System.backingScale, synchronousLoad: true, noVideoCover: true)
         bindResourcePath(media.resource, extension: kMediaVideoExt)
         if media.previewRepresentations.isEmpty {
             image.set(.single(.image(nil, nil)) |> deliverOnMainQueue)
         } else {
-            publishBackingPreview(renderVideoPreview(signal, size: sizeValue))
+            publishVideoPreview(signal, size: sizeValue)
         }
         fetch()
     }

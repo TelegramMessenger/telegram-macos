@@ -406,7 +406,7 @@ public final class GalleryPageController: PageStripSource {
                 controller.selectedIndex = index
             }
             if currentItem != nil {
-                items[controller.selectedIndex].request(immediately: false)
+                items[controller.selectedIndex].request()
                 if currentItem !== selectedItem {
                     finishTransition(force: true)
                     currentPage = selectedMagnifyView
@@ -436,9 +436,6 @@ public final class GalleryPageController: PageStripSource {
     public var currentIndex: Int { controller.selectedIndex }
     public func zoomIn() { selectedMagnifyView?.view.zoomIn() }
     public func zoomOut() { selectedMagnifyView?.view.zoomOut() }
-
-    public func decreaseSpeed() {}
-    public func increaseSpeed() {}
 
     public func rotateLeft() {
         guard let item = selectedItem else { return }

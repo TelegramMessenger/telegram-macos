@@ -1,5 +1,4 @@
 import XCTest
-import Postbox
 import TelegramCore
 import LoomCore
 import LoomCompiler
@@ -7,13 +6,13 @@ import LoomUI
 @testable import ChatListUI
 
 final class ChatListFolderDropTests: XCTestCase {
-    private func user(_ id: Int64 = 100, namespace: PeerId.Namespace = Namespaces.Peer.CloudUser) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: namespace, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Drop", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    private func user(_ id: Int64 = 100, namespace: EnginePeer.Id.Namespace = Namespaces.Peer.CloudUser) -> TelegramUser {
+        TelegramUser(id: EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Drop", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
-    private func state(groupId: PeerGroupId? = .root, contact: Bool = false) -> SearchPeerFolderState {
+    private func state(groupId: EnginePeerGroupId? = .root, contact: Bool = false) -> SearchPeerFolderState {
         .init(groupId: groupId, isMuted: false, isUnread: false, isContact: contact, hasUnreadMention: false, communityCategories: [:])
     }
-    private func folder(categories: ChatListFilterPeerCategories = [], included: [PeerId] = [], excluded: [PeerId] = [], pinned: [PeerId] = [], shared: Bool = false) -> ChatListFilter {
+    private func folder(categories: ChatListFilterPeerCategories = [], included: [EnginePeer.Id] = [], excluded: [EnginePeer.Id] = [], pinned: [EnginePeer.Id] = [], shared: Bool = false) -> ChatListFilter {
         var peers = ChatListFilterIncludePeers(); peers.setPeers(included)
         for id in pinned { _ = peers.addPinnedPeer(id) }
         return .filter(id: 7, title: ChatFolderTitle(text: "Work", entities: [], enableAnimations: false), emoticon: nil,
@@ -21,11 +20,11 @@ final class ChatListFolderDropTests: XCTestCase {
     }
 
     func testFolderDropEligibilityLimitsSharedAndSpecialChats() throws {
-        let peer = user(), others = [user(101).id, user(102).id]
-        let community = TelegramCommunity(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(200)), accessHash: nil, title: "C", photo: [], creationDate: 0, participationStatus: .member, flags: TelegramCommunityFlags(), collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
-        let secret = user(300, namespace: Namespaces.Peer.SecretChat)
+        let peer = EnginePeer(user()), others = [user(101).id, user(102).id]
+        let community = EnginePeer(TelegramCommunity(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(200)), accessHash: nil, title: "C", photo: [], creationDate: 0, participationStatus: .member, flags: TelegramCommunityFlags(), collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil))
+        let secret = EnginePeer(user(300, namespace: Namespaces.Peer.SecretChat))
 
-        let eligibility: [(ChatListFilter, Peer, SearchPeerFolderState, Bool)] = [
+        let eligibility: [(ChatListFilter, EnginePeer, SearchPeerFolderState, Bool)] = [
             (folder(), peer, state(), true), (folder(included: [peer.id]), peer, state(), false), (folder(pinned: [peer.id]), peer, state(), false),
             (folder(categories: [.contacts]), peer, state(contact: true), false), (folder(categories: [.contacts]), peer, state(contact: false), true),
             (folder(categories: [.contacts], included: others, excluded: [peer.id]), peer, state(contact: true), true),

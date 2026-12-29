@@ -24,3 +24,14 @@ test "the list of websites is as wide as the card above it" {
     expect(element("session-1").frame.x == element("logoutAll").frame.x)
     expect(element("session-1").frame.width == element("logoutAll").frame.width)
 }
+
+test "Disconnect All waits until there is a website to disconnect" {
+    set(data: ["ready": true, "loading": true, "count": 0, "items": []])
+    expect(element("logoutAll").disabled)
+    tap("logoutAll")
+    expectCall("ui.confirm", count: 0)
+    set(data: ["ready": true, "loading": false, "count": 1, "items": [["id": "3", "title": "News Bot", "avatar": "", "domain": "news.example.com", "browser": "Firefox", "platform": "Linux", "ip": "9.10.11.12", "region": "Spain", "dateActive": 1765800000]]])
+    expect(!element("logoutAll").disabled)
+    tap("logoutAll")
+    expectCall("ui.confirm", count: 1)
+}

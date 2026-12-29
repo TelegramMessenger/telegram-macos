@@ -426,3 +426,11 @@ test "The ribbon of a collectible says burned, sold or gift" {
     handle("uniqueGiftCard", args: [["direct": true, "incoming": true, "from": "Ada", "author": "Eve"]])
     expect(output.heading == "Gift from Ada")
 }
+
+test "giveaway notices write a thousand and more with a separator and leave the name alone" {
+    handle("giveawayStarted", args: [["author": "Club 10000", "stars": 10000]])
+    expect(state("output") == "Club 10000 just started a giveaway of " + formatNumber(10000) + " Telegram Stars for its followers.")
+    expect(count(formatNumber(10000)) > 5)
+    handle("giveawayResults", args: [["stars": true, "winners": 1500, "unclaimed": 2300]])
+    expect(contains(state("output"), formatNumber(1500)) && contains(state("output"), formatNumber(2300)))
+}

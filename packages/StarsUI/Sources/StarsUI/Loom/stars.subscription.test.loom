@@ -65,3 +65,57 @@ test "the date of a subscription is called what happens on it" {
     expect(dateLabel(["status": "cancelled", "renewDate": 1765800000]) == "Expired")
     expect(dateLabel(["status": "expired", "renewDate": 1765800000]) == "Expired")
 }
+
+test "a cancelled subscription that has ended renews by its invite link" {
+    set(subscriptionId: "sub1")
+    set(subscription: ["id": "sub1", "peer": ["id": "77", "kind": "channel", "title": "Design Club", "avatar": "peer:77", "deleted": false], "photo": nil, "title": nil, "status": "cancelled", "refulfil": false, "amount": 250, "amountNanos": 0, "date": 1765800000, "renewDate": 1765850000, "inviteHash": "abc"])
+    handle("change", args: ["subscription"])
+    expect(button.hidden == false)
+    expect(button.title == "Star.SubScreen.Action.Renew")
+    handle("primary")
+    expectCall("navigate.invite", args: ["abc"])
+    expectCall("stars.setSubscriptionCancelled", count: 0)
+    expectCall("navigate.chat", count: 0)
+}
+
+test "a cancelled subscription that has ended without an invite link has no button" {
+    set(subscriptionId: "sub1")
+    set(subscription: ["id": "sub1", "peer": ["id": "77", "kind": "channel", "title": "Design Club", "avatar": "peer:77", "deleted": false], "photo": nil, "title": nil, "status": "cancelled", "refulfil": false, "amount": 250, "amountNanos": 0, "date": 1765800000, "renewDate": 1765850000, "inviteHash": nil])
+    handle("change", args: ["subscription"])
+    expect(button.hidden == true)
+    expect(button.enabled == false)
+}
+
+test "a cancelled subscription that still runs turns renewal back on" {
+    set(subscriptionId: "sub1")
+    set(subscription: ["id": "sub1", "peer": ["id": "77", "kind": "channel", "title": "Design Club", "avatar": "peer:77", "deleted": false], "photo": nil, "title": nil, "status": "cancelled", "refulfil": false, "amount": 250, "amountNanos": 0, "date": 1765800000, "renewDate": 1768478400, "inviteHash": "abc"])
+    handle("change", args: ["subscription"])
+    handle("primary")
+    expectCall("stars.setSubscriptionCancelled", args: ["sub1", false])
+    expectCall("navigate.invite", count: 0)
+}
+
+test "expiry while the window is open cannot open a missing invite" {
+    set(subscription: [...subscription, "status": "cancelled", "renewDate": 1765900000, "inviteHash": ""])
+    set(button: ["enabled": true])
+    handle("primary")
+    expect(button.hidden && !button.enabled && !finished)
+    expectCall("navigate.invite", count: 0)
+    expectCall("stars.setSubscriptionCancelled", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "an ended subscription with a stale join flag offers renewal" {
+    set(subscription: [...subscription, "status": "cancelled", "renewDate": 1765850000, "inviteHash": "abc", "refulfil": true])
+    handle("change", args: ["subscription"])
+    expect(button.title == "Star.SubScreen.Action.Renew")
+    handle("primary")
+    expectCall("navigate.invite", args: ["abc"])
+    expectCall("stars.fulfilSubscription", count: 0)
+}
+
+test "The end of a subscription is named in the words the language already has" {
+    scenario("german")
+    expect(dateLabel(["status": "cancelled", "renewDate": 1768478400]) == "Läuft ab")
+    expect(dateLabel(["status": "expired", "renewDate": 1765800000]) == "Abgelaufen")
+}

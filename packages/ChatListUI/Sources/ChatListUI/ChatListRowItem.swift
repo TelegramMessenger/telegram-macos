@@ -948,8 +948,8 @@ public class ChatListRowItem: ChatListRow {
         let isArchivedSignal: Signal<Bool, NoError> = peerId.map { peerId in
             context.account.postbox.transaction { $0.getPeerChatListIndex(peerId)?.0 == EngineChatList.Group.archive._asGroup() }
         } ?? .single(false)
-        let folderStateSignal: Signal<(Peer, SearchPeerFolderState)?, NoError> = (peerId != nil && peerId!.namespace != Namespaces.Peer.SecretChat && !mode.savedMessages)
-            ? searchPeerFolderStateSignal(peerId: peerId!, fallbackPeer: peer, context: context)
+        let folderStateSignal: Signal<(EnginePeer, SearchPeerFolderState)?, NoError> = (peerId != nil && peerId!.namespace != Namespaces.Peer.SecretChat && !mode.savedMessages)
+            ? searchPeerFolderStateSignal(peerId: peerId!, fallbackPeer: peer.map(EnginePeer.init), context: context)
             : .single(nil)
 
         return combineLatest(queue: .mainQueue(), menuFolderPreferences(context.engine), cachedData, soundsDataSignal, isArchivedSignal, folderStateSignal) |> take(1) |> map { filters, cachedData, soundsData, isArchived, folderState -> ChatListRowMenu? in

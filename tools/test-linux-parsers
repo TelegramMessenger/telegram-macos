@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import time
 import xml.etree.ElementTree as ElementTree
 from contextlib import ExitStack
@@ -108,7 +109,7 @@ SUITES = [
     {"package": "ChatCompactRows", "suite": "ChatDrawnRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCompactRows", "suite": "BubbleTextTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "ChatCompactRows", "suite": "RichMessageLayoutTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
-    {"package": "ChatCompactRows", "suite": "ChatCompactRulesTests", "submodules": []},
+    {"package": "ChatCompactRows", "suite": "ChatCompactRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCompactRows", "suite": "ReactionsLayoutTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "InputView", "suite": "InputViewTests", "rust_bridge": True, "submodules": []},
     {"package": "NeuralActivityViews", "suite": "NeuralActivityMotionTests", "rust_bridge": True, "submodules": []},
@@ -227,7 +228,7 @@ package.targets.removeAll { $0.type == .plugin || $0.type == .test }
 for target in package.targets { target.plugins = nil }
 """
 
-FILTER = """
+FILTER = """\
 let portableTargets: Set<String> = %s
 let portableProducts: Set<String> = %s
 let portablePackages: Set<String> = %s
@@ -295,9 +296,14 @@ def reachable(manifest, roots, platform):
     return sorted(found), sorted(products), sorted(packages)
 
 
-def portable_manifest(source, targets, products, packages):
+def portable_manifest(source, targets, products, packages, *, offered=None):
     source = re.sub(r"\A// ?swift-tools-version: ?5\.[0-5]\b", "// swift-tools-version:5.6", source)
-    return source + FILTER % tuple(json.dumps(names, ensure_ascii=False) for names in (targets, products, packages))
+    body = FILTER % tuple(json.dumps(names, ensure_ascii=False) for names in (targets, products, packages))
+    if offered is not None:
+        kept = json.dumps(sorted(offered), ensure_ascii=False)
+        body = (f"let offeredProducts = package.products.filter {{ Set<String>({kept}).contains($0.name) }}\n"
+                + body + "package.products = offeredProducts\n")
+    return source + "\ndo {\n" + textwrap.indent(body, "    ") + "}\n"
 
 
 def reports(report):
@@ -397,9 +403,7 @@ def redirected(manifest, copies):
 def portable_dependency(source, manifest, wanted, platform):
     offered = {product["name"]: product["targets"] for product in manifest["products"] if product["name"] in wanted}
     roots = [target for targets in offered.values() for target in targets]
-    kept = json.dumps(sorted(offered), ensure_ascii=False)
-    return (portable_manifest(source + f"\nlet offeredProducts = package.products.filter {{ Set<String>({kept}).contains($0.name) }}\n", *reachable(manifest, roots, platform))
-            + "package.products = offeredProducts\n")
+    return portable_manifest(source, *reachable(manifest, roots, platform), offered=offered)
 
 
 def staged_app_data(entry, wanted, scratch, prefix, cleanup):

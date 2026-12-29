@@ -7,6 +7,13 @@ func timerPeriod(seconds) = seconds < 60 ? l10nPlural("Timer.Seconds", seconds)
     : seconds < 30 * 86400 ? l10nPlural("Timer.Weeks", floor(seconds / (7 * 86400)))
     : seconds < 360 * 86400 ? l10nPlural("Timer.Months", floor(seconds / (30 * 86400)))
     : l10nPlural("Timer.Years", max(1, floor(seconds / (365 * 86400))))
+func spelled(seconds) {
+    let hours = floor(seconds / 3600)
+    let minutes = floor(seconds / 60) % 60
+    let rest = floor(seconds) % 60
+    let parts = [hours > 0 ? l10nPlural("Timer.Hours", hours) : nil, minutes > 0 ? l10nPlural("Timer.Minutes", minutes) : nil, rest > 0 || seconds < 60 ? l10nPlural("Timer.Seconds", rest) : nil]
+    return join(filter(parts, part => part != nil), ", ")
+}
 func wholePeriod(seconds) {
     let unit = seconds < 60 ? 1 : seconds < 3600 ? 60 : seconds < 86400 ? 3600 : 86400
     let length = round(seconds / unit) * unit

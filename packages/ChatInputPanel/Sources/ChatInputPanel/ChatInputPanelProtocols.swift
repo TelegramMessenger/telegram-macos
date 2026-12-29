@@ -3,7 +3,6 @@ import LoomUI
 import LoomCore
 import InputView
 import Foundation
-import Postbox
 import RichTextEditorCore; import struct RichTextEditorCore.Document
 import RichTextEditorViews
 import SwiftSignalKit
@@ -22,7 +21,7 @@ public protocol ChatInputRichDraftPreview: AnyObject {
     var isInlineEditing: Bool { get }
     var richDraftVInset: CGFloat { get }
     func currentOutgoing() -> [RichTextOutgoingBlock]?
-    func currentMedia() -> [String: Media]
+    func currentMedia() -> [String: EngineMedia]
     func reseedEditorOnNextUpdate()
     func undoInline()
     func redoInline()
@@ -32,12 +31,12 @@ public protocol ChatInputRichDraftPreview: AnyObject {
 
 public enum ChatInputRichTextEditorSeed {
     case empty
-    case refetching(MessageId)
+    case refetching(EngineMessage.Id)
     case seeding(Document)
 }
 
 public enum ChatInputRichTextEditorLink {
-    case mention(PeerId)
+    case mention(EnginePeer.Id)
     case date(Int32, MessageTextEntityType.DateTimeFormat?)
     case url(String)
 
@@ -50,7 +49,7 @@ public enum ChatInputRichTextEditorLink {
     public static func parse(_ link: String) -> ChatInputRichTextEditorLink {
         let mentionPrefix = "tg://user?id="
         if link.hasPrefix(mentionPrefix), let userId = Int64(link.dropFirst(mentionPrefix.count)), userId > 0, userId < (1 << 52) {
-            return .mention(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(userId)))
+            return .mention(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(userId)))
         }
         if link.hasPrefix(datePrefix) {
             let parts = link.dropFirst(datePrefix.count).components(separatedBy: formatPrefix)

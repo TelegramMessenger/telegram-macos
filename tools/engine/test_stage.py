@@ -693,7 +693,7 @@ class SchemeTests(FolderTests):
         self.seen = []
         self.commands = []
         (self.root / "cache/generator").mkdir(parents=True)
-        files.write(self.root / "cache/generator/revision.stamp", stage.GENERATOR_REVISION)
+        self.put("cache/generator/revision.stamp", stage.generator_stamp(b"fixture"))
         self.put("cache/generator/build-system/SwiftTL/Package.swift", b"fixture")
         self.put("cache/generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift", b"fixture")
         self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
@@ -1161,6 +1161,37 @@ class GeneratedTests(FolderTests):
             self.assertEqual(swift.read_bytes(), b"last")
             generated.generated_sources(self.root, cache)
             self.assertEqual((flatc.call_count, core.call_count), (5, 2))
+
+    def test_only_the_runtime_exports_affect_lean_generation(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        runtime = self.root / "third-party/lean-runtime"
+        exports = self.put(runtime / "runtime_lean_exports.txt", b"one\ntwo\n")
+        source = self.put(runtime / "lean/runtime/alloc.cpp", b"old")
+        driver = self.put("build-system/lean/lean_build.py", b"old")
+
+        def generate(output):
+            (output / "Core.c").write_bytes(files.unix_newlines(exports.read_bytes()))
+
+        with patch("shutil.which", return_value="link.exe"), patch.object(generated, "flat_serialization") as flat, patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = generate
+            output = generated.generated_sources(self.root, cache)
+            source.write_bytes(b"new")
+            self.put(runtime / "mimalloc/lean_static.cpp", b"added")
+            exports.write_bytes(b"one\r\ntwo\r\n")
+            generated.generated_sources(self.root, cache)
+            core.assert_called_once()
+            for roots in (b"one\nnew\n", b"one\n", b""):
+                exports.write_bytes(roots)
+                generated.generated_sources(self.root, cache)
+                self.assertEqual((output / "Core.c").read_bytes(), roots)
+            driver.write_bytes(b"new")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(core.call_count, 5)
+            exports.unlink()
+            with self.assertRaises(FileNotFoundError):
+                generated.generated_sources(self.root, cache)
+            flat.assert_called_once()
 
     def test_failed_generation_does_not_publish_partial_results_or_a_stamp(self):
         cache = self.root / "cache"

@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import SharedCore
 import TelegramCore
 import XCTest
@@ -54,10 +53,10 @@ final class ChatHeaderPendingRequestsTests: XCTestCase {
     }
 
     private func importer(_ id: Int64) -> PeerInvitationImportersState.Importer {
-        PeerInvitationImportersState.Importer(peer: RenderedPeer(peer: user(id)), date: 1, joinedViaFolderLink: false)
+        PeerInvitationImportersState.Importer(peer: .init(peer: EnginePeer(user(id))), date: 1, joinedViaFolderLink: false)
     }
 
     private func user(_ id: Int64) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 }

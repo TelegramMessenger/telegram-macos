@@ -52,3 +52,24 @@ test "return ticks the found country and saves when nothing is searched" {
     expectCall("ui.done", count: 1)
     expectCall("ui.pass", count: 1)
 }
+
+test "the first tick arms the discard question even when the list started empty" {
+    tap("AL")
+    expectCall("ui.unsaved", args: [true])
+}
+
+test "only a change to the checked countries needs a discard question" {
+    set(selected: [["id": "AL"], ["id": "AE"]])
+    type("search", "Albania")
+    expect(!picksChanged())
+    tap("AL")
+    expect(picksChanged())
+    tap("AL")
+    expect(!picksChanged())
+    set(query: "")
+    tap("AF")
+    expect(picksChanged())
+    handle("primary")
+    expect(!picksChanged())
+    expectCall("ui.done", count: 1)
+}

@@ -2,7 +2,6 @@ import InputDataUI; import LoomUI; import FoundationUtils; import Colors; import
 import Foundation
 import SwiftSignalKit
 import MediaPlayerCore
-import Postbox
 import TelegramCore
 
 private final class PictureInPictureSession {
@@ -129,6 +128,7 @@ private final class PictureInPictureSession {
     func openGallery() {
         viewer.isReached.set(false)
         panel.makeWay(for: viewer.window, landing: restoreRect, while: { [viewer] in GalleryUI.viewer === viewer }) { [viewer] in viewer.isReached.set(true) }
+        if GalleryUI.viewer?.window.isPutAway == true { closeGalleryViewer(false) }
         if GalleryUI.viewer == nil { viewer.show(ignoreStableId: item.stableId) }
     }
 
