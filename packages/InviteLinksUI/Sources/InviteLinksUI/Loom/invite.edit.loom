@@ -17,7 +17,6 @@ import app
 import format
 import navigate
 import peers
-import text
 import time
 import ui
 import amounts from "telegram:amounts"
@@ -71,7 +70,8 @@ func edits(appr, cnt) = [
 func hasEdits(spec) = spec.title != nil || spec.expireDate != nil || spec.usageLimit != nil || spec.requestNeeded != nil
 func creation(appr, cnt) = ["title": name == "" ? nil : name, "expireDate": expiresAt(), "usageLimit": cnt == never() ? nil : cnt,
     "requestNeeded": appr, "stars": feeOn ? feeAmount() : nil]
-func feeAmount() = text.digits(fee) == "" ? 0 : text.digits(fee) - 0
+func feeAmount() = amounts.wholeStars(fee) ?? 0
+func wholeFeeNote() = amounts.groupStars(l10n("MessagesPrivacy.Controller.EnterWholeNumber", maxFee()), maxFee())
 func periodSteps() {
     let presets = [3600, 86400, week()]
     return pickedDate ? filter(presets, v => v <= tempDate) + ["custom"] + filter(presets, v => v > tempDate) + [never()] : timer.offered(timer.offered(presets + [never()], tempDate), expires)
@@ -90,7 +90,7 @@ component FeeRow(value, enabled, amount, usd) {
     HStack(spacing: 0) {
         Media("lottie:star_currency_new:still").frame(width: 24, height: 24).opacity(enabled ? 1 : 0.8).accessibility(role: "none")
         Spacer().frame(width: 5)
-        ValidatedAmountInput(text: value, placeholder: l10n("InviteLink.Sub.Amount.Placeholder"), options: ["transforms": false, "digits": true, "selectOnShake": false], invalid: amount > maxFee()).disabled(!enabled).opacity(enabled ? 1 : 0.8)
+        ValidatedAmountInput(text: value, placeholder: l10n("InviteLink.Sub.Amount.Placeholder"), options: ["transforms": false, "selectOnShake": false], invalid: amount > maxFee() || amounts.isFraction(value)).disabled(!enabled).opacity(enabled ? 1 : 0.8)
             .id("fee").fillWidth().padding(top: 2, trailing: 10)
             .onChange { emit("input", "fee", value) }.onTap { emit("submit", "fee") }
         Label(text: usd, role: .secondary).opacity(enabled ? 1 : 0.8).accessibility(l10n("Stars.Subscription.Period.Monthly"))
@@ -143,12 +143,12 @@ on input(id, raw) {
         return
     }
     if id == "fee" && feeOn && !isEditing {
-        let digits = text.digits(raw)
-        if digits != "" && digits - 0 > maxFee() {
+        let typed = amounts.typedStars(raw)
+        if amounts.wholeStars(typed) > maxFee() {
             fee = str(maxFee())
             ui.shake("fee")
         } else {
-            fee = digits
+            fee = typed
         }
     }
 }
@@ -199,6 +199,7 @@ on primary() {
     if visible && chat != nil && !saved && !saving {
         if feeOn && !isEditing && feeAmount() <= 0 {
             ui.shake("fee")
+            if amounts.isFraction(fee) { ui.info(wholeFeeNote()) }
         } else {
             submitted = ["name": name, "fee": fee]
             saving = true
