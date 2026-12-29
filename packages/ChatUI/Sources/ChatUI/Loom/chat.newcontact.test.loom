@@ -140,3 +140,13 @@ test "a pending add keeps the name and note being saved" {
     type("note", "Late note")
     expect(firstName == "Ada" && lastName == "Lovelace" && note == "")
 }
+
+test "the explanations always name the person" {
+    scenario("private")
+    expect(element("phoneHelp").text == "Phone number will be **visible** once Ada adds you as a contact.")
+    set(firstName: "")
+    expect(element("phoneHelp").text == "Phone number will be **visible** once Ada adds you as a contact.")
+    expect(element("sharePhoneHelp").text == "You can make your phone visible to Ada.")
+    set(firstName: " ", lastName: "Lovelace")
+    expect(element("sharePhoneHelp").text == "You can make your phone visible to Lovelace.")
+}
