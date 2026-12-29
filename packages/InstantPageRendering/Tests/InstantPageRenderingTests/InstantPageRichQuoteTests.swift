@@ -1,7 +1,6 @@
 import LoomCore; import LoomUI; import Colors
 import Foundation
 import XCTest
-import Postbox
 import TelegramCore
 import ChatModeTypes
 @testable import InstantPageRendering
@@ -48,7 +47,7 @@ final class InstantPageRichQuoteTests: XCTestCase {
     }
 
     func testTextAttachmentsKeepTheirRangesAndGeometryInBothLineBoxes() throws {
-        let id = MediaId(namespace: Namespaces.Media.CloudFile, id: 7)
+        let id = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 7)
         let button = InstantPageButton(text: .plain("Open"), action: .url("https://example.com"), color: nil)
         let style = InstantPageTextStyleStack()
         let text: RichText = .concat([.image(id: id, dimensions: PixelDimensions(width: 40, height: 28)), .plain("x"),
