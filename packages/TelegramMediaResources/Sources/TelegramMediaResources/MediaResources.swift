@@ -11,8 +11,9 @@ public extension UnsizedMediaResource {
 }
 
 public final class VideoMediaResourceAdjustments: EnginePostboxCoding {
-    let data: EngineMemoryBuffer, digest: EngineMemoryBuffer
-
+    let data: EngineMemoryBuffer
+    let digest: EngineMemoryBuffer
+    
     public init(decoder: EnginePostboxDecoder) {
         self.data = decoder.decodeBytesForKey("d")!
         self.digest = decoder.decodeBytesForKey("h")!
@@ -28,7 +29,9 @@ final class VideoLibraryMediaResource: UnsizedMediaResource {
     let localIdentifier: String
     let adjustments: VideoMediaResourceAdjustments?
     
-    var headerSize: Int32 { 32 * 1024 }
+    var headerSize: Int32 {
+        return 32 * 1024
+    }
     
     required init(decoder: EnginePostboxDecoder) {
         self.localIdentifier = decoder.decodeStringForKey("i", orElse: "")
@@ -37,13 +40,21 @@ final class VideoLibraryMediaResource: UnsizedMediaResource {
     
     func encode(_ encoder: EnginePostboxEncoder) {
         encoder.encodeString(self.localIdentifier, forKey: "i")
-        if let adjustments { encoder.encodeObject(adjustments, forKey: "a") } else { encoder.encodeNil(forKey: "a") }
+        if let adjustments = self.adjustments {
+            encoder.encodeObject(adjustments, forKey: "a")
+        } else {
+            encoder.encodeNil(forKey: "a")
+        }
     }
     
     var id: EngineRawMediaResourceId {
         let base = "vi-\(localIdentifier.replacingOccurrences(of: "/", with: "_"))"
-        return .init(adjustments.map { "\(base)-\($0.digest.description)" } ?? base)
+        if let digest = adjustments?.digest {
+            return .init("\(base)-\(digest.description)")
+        }
+        return .init(base)
     }
+
 }
 
 public class LocalPathMediaResource: UnsizedMediaResource {
@@ -135,8 +146,9 @@ public final class LocalFileVideoMediaResource: LocalPathMediaResource {
 }
 
 public final class LottieSoundMediaResource: UnsizedMediaResource {
-    public let randomId: Int64, data: Data
-
+    public let randomId: Int64
+    public let data: Data
+    
     public required init(decoder: EnginePostboxDecoder) {
         self.randomId = decoder.decodeInt64ForKey("i", orElse: 0)
         self.data = decoder.decodeDataForKey("d") ?? Data()
@@ -147,12 +159,17 @@ public final class LottieSoundMediaResource: UnsizedMediaResource {
         encoder.encodeData(self.data, forKey: "d")
     }
     
-    public var id: EngineRawMediaResourceId { .init("lottie-sound-\(randomId)") }
+    public var id: EngineRawMediaResourceId {
+        return .init("lottie-sound-\(randomId)")
+    }
+    
 }
 
 public class ExternalMusicAlbumArtResource: UnsizedMediaResource {
-    public let title: String, performer: String, isThumbnail: Bool
-
+    public let title: String
+    public let performer: String
+    public let isThumbnail: Bool
+    
     public init(title: String, performer: String, isThumbnail: Bool) {
         self.title = title
         self.performer = performer
@@ -179,11 +196,17 @@ public class ExternalMusicAlbumArtResource: UnsizedMediaResource {
         return .init(id)
         #endif
     }
+
 }
 
-public class LocalBundleResource: UnsizedMediaResource {
-    public let name: String, ext: String, color: PlatformColor?, resize: Bool
 
+public class LocalBundleResource: UnsizedMediaResource {
+    
+    
+    public let name: String
+    public let ext: String
+    public let color: PlatformColor?
+    public let resize: Bool
     public init(name: String, ext: String, color: PlatformColor? = nil, resize: Bool = true) {
         self.name = name
         self.ext = ext
@@ -201,21 +224,35 @@ public class LocalBundleResource: UnsizedMediaResource {
     public func encode(_ encoder: EnginePostboxEncoder) {
         encoder.encodeString(self.name, forKey: "n")
         encoder.encodeString(self.ext, forKey: "e")
-        if let color { encoder.encodeString(color.hexString, forKey: "c") } else { encoder.encodeNil(forKey: "c") }
+        if let color = self.color {
+            encoder.encodeString(color.hexString, forKey: "c")
+        } else {
+            encoder.encodeNil(forKey: "c")
+        }
         encoder.encodeBool(self.resize, forKey: "nr")
     }
     
     public var id: EngineRawMediaResourceId {
         let base = "local-bundle-\(name)-\(ext)"
-        if let color { return .init("\(base)-\(color.hexString)-\(resize ? 1 : 0)") }
+        if let color {
+            return .init("\(base)-\(color.hexString)-\(resize ? 1 : 0)")
+        }
         return .init(resize ? base : "\(base)-nr")
     }
 
-    public var path: String? { LocalBundleResources.path(name: name, ext: ext) }
+    public var path: String? {
+        return LocalBundleResources.path(name: name, ext: ext)
+    }
 }
 
+
 public class ForumTopicIconResource: UnsizedMediaResource {
-    public let title: String, iconColor: Int32, bgColors: [PlatformColor], strokeColors: [PlatformColor]
+    
+    
+    public let title: String
+    public let iconColor: Int32
+    public let bgColors: [PlatformColor]
+    public let strokeColors: [PlatformColor]
 
     public init(title: String, bgColors: [PlatformColor], strokeColors: [PlatformColor], iconColor: Int32) {
         self.title = title
@@ -227,8 +264,12 @@ public class ForumTopicIconResource: UnsizedMediaResource {
     public required init(decoder: EnginePostboxDecoder) {
         self.title = decoder.decodeStringForKey("t", orElse: "")
         self.iconColor = decoder.decodeInt32ForKey("i", orElse: 0)
-        self.bgColors = decoder.decodeStringArrayForKey("b").compactMap { .init(hexString: $0) }
-        self.strokeColors = decoder.decodeStringArrayForKey("s").compactMap { .init(hexString: $0) }
+        self.bgColors = decoder.decodeStringArrayForKey("b").compactMap {
+            .init(hexString: $0)
+        }
+        self.strokeColors = decoder.decodeStringArrayForKey("s").compactMap {
+            .init(hexString: $0)
+        }
     }
     
     public func encode(_ encoder: EnginePostboxEncoder) {
@@ -238,5 +279,8 @@ public class ForumTopicIconResource: UnsizedMediaResource {
         encoder.encodeStringArray(self.strokeColors.map { $0.hexString }, forKey: "s")
     }
     
-    public var id: EngineRawMediaResourceId { .init("forum-topic-icon-\(title)-\(bgColors.map { $0.hexString })-\(strokeColors.map { $0.hexString })") }
+    public var id: EngineRawMediaResourceId {
+        return .init("forum-topic-icon-\(title)-\(bgColors.map { $0.hexString })-\(strokeColors.map { $0.hexString })")
+    }
+
 }

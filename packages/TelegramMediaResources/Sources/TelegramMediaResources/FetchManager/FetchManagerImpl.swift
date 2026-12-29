@@ -85,26 +85,21 @@ struct FetchManagerStatus: Equatable {
     let isPaused: Bool
 
     func mediaResourceStatus(reportExternalFetches: Bool) -> MediaResourceStatus {
-        if reportExternalFetches {
-            if case let .Remote(progress) = resourceStatus, hasEntry {
-                return isPaused ? .Paused(progress: progress) : .Fetching(isActive: false, progress: progress)
-            }
-            return resourceStatus
-        }
         switch resourceStatus {
         case .Local:
             return .Local
+        case .Paused where reportExternalFetches, .Fetching where reportExternalFetches:
+            return resourceStatus
         case let .Remote(progress), let .Paused(progress):
-            if hasEntry {
-                return isPaused ? .Paused(progress: progress) : .Fetching(isActive: false, progress: progress)
-            }
-            return .Remote(progress: progress)
+            return entryStatus(isActive: false, progress: progress)
         case let .Fetching(isActive, progress):
-            if hasEntry {
-                return isPaused ? .Paused(progress: progress) : .Fetching(isActive: isActive, progress: progress)
-            }
-            return .Remote(progress: progress)
+            return entryStatus(isActive: isActive, progress: progress)
         }
+    }
+
+    private func entryStatus(isActive: Bool, progress: Float) -> MediaResourceStatus {
+        guard hasEntry else { return .Remote(progress: progress) }
+        return isPaused ? .Paused(progress: progress) : .Fetching(isActive: isActive, progress: progress)
     }
 }
 
@@ -207,6 +202,16 @@ private final class FetchManagerCategoryContext {
         }
     }
     
+    private func start(_ entry: FetchManagerLocationEntry, ranges: IndexSet, in activeContext: FetchManagerActiveContext) {
+        let id = entry.id, entryFinished = self.entryFinished
+        activeContext.ranges = ranges
+        activeContext.disposable = (self.fetch(entry, ranges: ranges) |> deliverOnMainQueue).start(next: { _ in
+            entryFinished(id, true)
+        }, error: { _ in
+            entryFinished(id, false)
+        })
+    }
+
     func getActiveEntries() -> [FetchManagerLocationEntry] {
         return Array(self.entries.values)
     }
@@ -243,15 +248,8 @@ private final class FetchManagerCategoryContext {
         self.maybeFindAndActivateNewTopEntry()
         
         if removedEntries {
-            var removedIds: [FetchManagerLocationEntryId] = []
-            for (entryId, activeContext) in self.activeContexts {
-                if self.entries[entryId] == nil {
-                    removedIds.append(entryId)
-                    activeContext.disposable?.dispose()
-                }
-            }
-            for entryId in removedIds {
-                self.activeContexts.removeValue(forKey: entryId)
+            for entryId in self.activeContexts.keys where self.entries[entryId] == nil {
+                self.stop(entryId)
             }
         }
         
@@ -260,15 +258,8 @@ private final class FetchManagerCategoryContext {
         if let activeContext = self.activeContexts[id] {
             if activeContext.disposable == nil || activeContext.ranges != ranges {
                 if let entry = self.entries[id] {
-                    activeContext.ranges = ranges
-                    let entryFinished = self.entryFinished
                     activeContext.disposable?.dispose()
-                    activeContext.disposable = (self.fetch(entry, ranges: ranges)
-                    |> deliverOnMainQueue).start(next: { _ in
-                        entryFinished(id, true)
-                    }, error: { _ in
-                        entryFinished(id, false)
-                    })
+                    self.start(entry, ranges: ranges, in: activeContext)
                 } else {
                     assertionFailure()
                 }
@@ -304,19 +295,11 @@ private final class FetchManagerCategoryContext {
                 
                 if restart {
                     activeContext.ranges = ranges
-                    
-                    let entryFinished = self.entryFinished
                     activeContext.disposable?.dispose()
                     if ranges.rangeView.first == 0 ..< 2 * 1024 * 1024, ranges.rangeView.count == 2 {
-                        entryFinished(topEntryId, true)
-                    } else if ranges.isEmpty {
-                    } else {
-                        activeContext.disposable = (self.fetch(entry, ranges: ranges)
-                        |> deliverOnMainQueue).start(next: { _ in
-                            entryFinished(topEntryId, true)
-                        }, error: { _ in
-                            entryFinished(topEntryId, false)
-                        })
+                        self.entryFinished(topEntryId, true)
+                    } else if !ranges.isEmpty {
+                        self.start(entry, ranges: ranges, in: activeContext)
                     }
                 }
             } else {
@@ -336,22 +319,20 @@ private final class FetchManagerCategoryContext {
         return self.entries.keys.first { $0.resourceId == id.resourceId } ?? id
     }
 
+    private func stop(_ id: FetchManagerLocationEntryId) {
+        self.activeContexts.removeValue(forKey: id)?.disposable?.dispose()
+        if self.topEntryIdAndPriority?.0 == id {
+            self.topEntryIdAndPriority = nil
+        }
+    }
+
     func cancelEntry(_ entryId: FetchManagerLocationEntryId, isCompleted: Bool) {
         let id = self.resolvedEntryId(entryId)
         if self.entries.removeValue(forKey: id) != nil, let statusContext = self.statusContexts[id], statusContext.hasEntry {
             statusContext.updateEntry(nil, isCompleted: isCompleted)
         }
         
-        if let activeContext = self.activeContexts[id] {
-            activeContext.disposable?.dispose()
-            activeContext.disposable = nil
-            self.activeContexts.removeValue(forKey: id)
-        }
-        
-        if self.topEntryIdAndPriority?.0 == id {
-            self.topEntryIdAndPriority = nil
-        }
-        
+        self.stop(id)
         self.maybeFindAndActivateNewTopEntry()
         
         self.activeEntriesUpdated()
@@ -366,15 +347,7 @@ private final class FetchManagerCategoryContext {
             entry.isPaused = !entry.isPaused
             
             if entry.isPaused {
-                if self.topEntryIdAndPriority?.0 == id {
-                    self.topEntryIdAndPriority = nil
-                }
-                
-                if let activeContext = self.activeContexts[id] {
-                    activeContext.disposable?.dispose()
-                    activeContext.disposable = nil
-                    self.activeContexts.removeValue(forKey: id)
-                }
+                self.stop(id)
             }
             
             self.statusContexts[id]?.updateEntry(entry)
@@ -437,34 +410,10 @@ private extension FetchManagerEntrySummary {
 }
 
 private func filterDownloadStatsEntry(entry: FetchManagerLocationEntry) -> Bool {
-    guard let mediaReference = entry.mediaReference else {
+    guard entry.userInitiated, case let .message(_, media)? = entry.mediaReference, let file = media as? TelegramMediaFile else {
         return false
     }
-    if !entry.userInitiated {
-        return false
-    }
-    switch mediaReference {
-    case let .message(_, media):
-        switch media {
-        case let file as TelegramMediaFile:
-            if file.isVideo {
-                if file.isAnimated {
-                    return false
-                }
-            }
-            if file.isSticker {
-                return false
-            }
-            if file.isVoice {
-                return false
-            }
-            return true
-        default:
-            return false
-        }
-    default:
-        return false
-    }
+    return !(file.isVideo && file.isAnimated) && !file.isSticker && !file.isVoice
 }
 
 public final class FetchManagerImpl: FetchManager {
@@ -609,18 +558,13 @@ public final class FetchManagerImpl: FetchManager {
     
     public func cancelInteractiveFetches(resourceId: String) {
         self.queue.async {
-            var removeCategories: [FetchManagerCategory] = []
             for (category, categoryContext) in self.categoryContexts {
                 for id in categoryContext.entryIds(resourceId: resourceId) {
                     categoryContext.cancelEntry(id, isCompleted: false)
                 }
                 if categoryContext.isEmpty {
-                    removeCategories.append(category)
+                    self.categoryContexts.removeValue(forKey: category)
                 }
-            }
-            
-            for category in removeCategories {
-                self.categoryContexts.removeValue(forKey: category)
             }
             
             self.postbox.mediaBox.cancelInteractiveResourceFetch(resourceId: MediaResourceId(resourceId))

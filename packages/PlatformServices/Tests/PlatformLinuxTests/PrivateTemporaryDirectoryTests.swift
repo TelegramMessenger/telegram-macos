@@ -102,10 +102,12 @@ final class PrivateTemporaryDirectoryTests: XCTestCase {
     }
 
     func testOnlyTheFolderOfAnEndedStartIsRemoved() throws {
-        let running = try start(), names = ["telegram-session-ended1", "telegram-session-ended2", "telegram-session-start1", "telegram-session-packed", "telegram-session-notes", "telegram-session-shared", "tg-photos"]
+        let running = try start(), names = ["telegram-session-ended1", "telegram-session-unsent", "telegram-session-queued", "telegram-session-start1", "telegram-session-notes", "telegram-session-shared", "tg-photos"]
         for name in names + [running.lastPathComponent] {
-            let folder = shared.appendingPathComponent(name), isOld = name == "telegram-session-ended1", date = Date(timeIntervalSinceNow: isOld ? -90_000 : name == "telegram-session-start1" ? 0 : -3_600)
-            try FileManager.default.createDirectory(at: folder.appendingPathComponent(isOld || name == "telegram-session-packed" ? "tg_temp_archive_1_2" : "copies"), withIntermediateDirectories: true)
+            let folder = shared.appendingPathComponent(name), archive = folder.appendingPathComponent("tg_temp_archive_1_2")
+            let date = name == "telegram-session-start1" ? Date() : Date(timeIntervalSinceNow: name == "telegram-session-queued" ? -29 * 86_400 : -31 * 86_400)
+            try FileManager.default.createDirectory(at: archive, withIntermediateDirectories: true)
+            if name != "telegram-session-unsent" { _ = PlatformFiles.markAsQueued(archive) }
             try FileManager.default.setAttributes([.posixPermissions: name == "telegram-session-shared" ? 0o755 : 0o700, .modificationDate: date], ofItemAtPath: folder.path)
         }
         XCTAssertEqual(try Set(names.dropFirst(2) + [running, start()].map(\.lastPathComponent)), try Set(FileManager.default.contentsOfDirectory(atPath: shared.path)))

@@ -134,8 +134,9 @@ public enum Sender {
         let storeArchives: ([EngineMessage.Id?]) -> Void = { ids in
             for case let (.message(_, _, _, reference?, _, _, _, _, _, _), id?) in zip(messages, ids) {
                 guard let archive = (reference.media as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource, archive.isStagingDirectory else { continue }
-                let isPacked: Signal<Void, NoError> = context.engine.resources.fetch(reference: reference.resourceReference(archive), userLocation: .peer(peerId), userContentType: .file, reportResultStatus: true) |> map { _ in () } |> `catch` { _ in .single(()) }
-                _ = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { $0 != nil } |> distinctUntilChanged |> mapToSignal { $0 ? isPacked : .single(()) } |> take(1)).start()
+                let isPacked: Signal<Void, NoError> = context.engine.resources.fetch(reference: reference.resourceReference(archive), userLocation: .peer(peerId), userContentType: .file, reportResultStatus: true) |> map { _ in () } |> `catch` { _ in .never() }
+                let mark = PlatformFiles.markAsQueued(URL(fileURLWithPath: archive.path))
+                _ = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { $0 != nil } |> distinctUntilChanged |> mapToSignal { $0 ? isPacked : .single(()) } |> take(1)).start(completed: { PlatformFiles.remove(mark) })
             }
         }
         if let customChatContents {
