@@ -1,7 +1,6 @@
 import InAppSettings
 import ChatCore
 import Foundation; import LoomUI; import PlatformServices
-import Postbox
 import SwiftSignalKit
 import LockdownDialogs
 import InputDataUI
@@ -15,7 +14,7 @@ extension ChatController {
     func installChatMembershipActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
         chatInteraction.showDeleterSetup = { [weak self] in
             guard let self, let peer = self.chatInteraction.peer else { return nil }
             let seconds = self.chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue

@@ -3,7 +3,6 @@ import Foundation
 import HostedRows
 import LoomCore; import LoomUI; import FoundationUtils
 import ChatMessageContent
-import Postbox
 import TelegramCore
 import TelegramTheme
 import InputDataUI
@@ -53,7 +52,7 @@ extension ChatControllerView {
         header.updateCopyProtection(enabled)
     }
 
-    func findItem(by messageId: MessageId) -> HostedRowItem? {
+    func findItem(by messageId: EngineMessage.Id) -> HostedRowItem? {
         var found: HostedRowItem? = nil
         self.history.enumerateVisibleItems(with: { item in
             if (item as? ChatHistoryMessageRow)?.message?.id == messageId {

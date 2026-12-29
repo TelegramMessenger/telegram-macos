@@ -1,6 +1,5 @@
 import TelegramCore; import InputDataUI
 import TelegramMedia
-import Postbox
 import SwiftSignalKit
 import InAppSettings
 import ChatHistoryModel
@@ -75,7 +74,7 @@ extension ChatController {
         let composer = value.interfaceState, ids = composer.composerMessageIds, engine = context.engine
         if ids != oldValue.interfaceState.composerMessageIds, mode.customChatContents == nil {
             let known = ids.compactMap { $0 }, asked = Set(known.filter { $0.namespace == Namespaces.Message.Cloud })
-            let found: Signal<Set<MessageId>, NoError> = engine.messages.getMessagesLoadIfNecessary(Array(asked)) |> map { result -> Set<MessageId> in if case let .result(found) = result { Set(found.map(\.id)) } else { asked } } |> `catch` { _ in .single([]) }
+            let found: Signal<Set<EngineMessage.Id>, NoError> = engine.messages.getMessagesLoadIfNecessary(Array(asked)) |> map { result -> Set<EngineMessage.Id> in if case let .result(found) = result { Set(found.map(\.id)) } else { asked } } |> `catch` { _ in .single([]) }
             var seen = Set((composer.forwardMessages + [composer.replyMessage].compactMap { $0 }).map(\.id))
             run(.composerMessages, (combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: Set(known))), .single(asked) |> then(asked.isEmpty ? .complete() : found)) |> deliverOnMainQueue).start(next: { [weak self] messages, expected in
                 seen.formUnion(messages.keys)
@@ -153,7 +152,7 @@ extension ChatController {
         }
     }
 
-    private func openSupergroup(_ peerId: PeerId) {
+    private func openSupergroup(_ peerId: EnginePeer.Id) {
         let state = chatInteraction.presentation.recordingState
         let recording = state?.isRoundVideo == true || chatInteraction.voiceTranscription?.isActive == true ? nil : state
         guard navigationController?.controller === page, recording != nil || page?.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.openSupergroup(peerId) }) != true else { return }
@@ -166,7 +165,7 @@ extension ChatController {
         if let recording { next?.update(animated: false) { $0.withRecordingState(recording) } }
     }
 
-    private func applyEditMessageChange(_ messageId: MessageId?) {
+    private func applyEditMessageChange(_ messageId: EngineMessage.Id?) {
         editingSessionId += 1
         cancel(.editedPhoto)
         cancel(.editedMedia)
@@ -187,7 +186,7 @@ extension ChatController {
         cancel(.selectedMessages)
         if let selectionState = value.selectionState {
             selectManager.removeAll()
-            var seen = Set<MessageId>()
+            var seen = Set<EngineMessage.Id>()
             run(.selectedMessages, (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: selectionState.selectedIds)) |> deliverOnMainQueue).start(next: { [weak self] found in
                 let gone = seen.subtracting(found.keys)
                 seen.formUnion(found.keys)

@@ -1,6 +1,5 @@
 import InputDataUI; import ChatModeTypes; import TelegramUtils
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 
@@ -8,7 +7,7 @@ extension ChatController {
     func installPinnedActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
         chatInteraction.focusPinnedMessageId = { [weak self] messageId in
             if let self, self.mode.customChatContents != nil {
                 self.customPinnedIndex.set(self.customPinnedIndexValue.modify { $0 + 1 })

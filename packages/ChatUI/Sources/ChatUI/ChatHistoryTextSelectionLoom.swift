@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomCore
-import Postbox
+import TelegramCore
 
 struct ChatHistoryTextSelectionLoom {
     enum Action: String {
@@ -72,7 +72,7 @@ struct ChatHistoryTextSelectionLoom {
         }
     }
 
-    static func changedMessages(_ changed: Set<MessageId>, before: Set<MessageId>, after: Set<MessageId>, selecting: Bool) -> Set<MessageId>? {
+    static func changedMessages(_ changed: Set<EngineMessage.Id>, before: Set<EngineMessage.Id>, after: Set<EngineMessage.Id>, selecting: Bool) -> Set<EngineMessage.Id>? {
         let candidates = Array(changed.union(before.symmetricDifference(after)))
         let facts = candidates.map { id in
             Value.record(LoomRecord(["changed": .bool(changed.contains(id)), "before": .bool(before.contains(id)), "after": .bool(after.contains(id))]))
@@ -81,7 +81,7 @@ struct ChatHistoryTextSelectionLoom {
         return Set(indices.compactMap { $0.asInt }.filter(candidates.indices.contains).map { candidates[$0] })
     }
 
-    static func restoreMessages(_ changed: inout Set<MessageId>, inRange: Set<MessageId>, selected: Set<MessageId>, selecting: Bool) -> Set<MessageId> {
+    static func restoreMessages(_ changed: inout Set<EngineMessage.Id>, inRange: Set<EngineMessage.Id>, selected: Set<EngineMessage.Id>, selecting: Bool) -> Set<EngineMessage.Id> {
         let candidates = Array(changed)
         guard case let .record(result)? = request("leaving", [.list(candidates.map { .bool(inRange.contains($0)) }), .bool(selecting)]),
               let action = result["action"]?.asString.flatMap(Reversal.init(rawValue:)), let indices = result["indices"]?.asList else { return selected }

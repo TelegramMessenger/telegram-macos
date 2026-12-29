@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import InputDataUI
 import TelegramContext
@@ -9,7 +8,7 @@ extension ChatController {
     func installDiceActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
         chatInteraction.sendGift = { morphRegion in
             if let gifting = LoomScreens.modal("stars.gifting", context: context, state: ["recipient": .string(String(peerId.toInt64()))]) {
                 LoomScreens.present(gifting, for: context.window, source: morphRegion.map { .region($0) } ?? .automatic)
