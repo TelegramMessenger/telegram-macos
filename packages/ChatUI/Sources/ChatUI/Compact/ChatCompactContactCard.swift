@@ -4,7 +4,6 @@ import ChatModeTypes
 import ColorPalette
 import LoomCore; import LoomUI; import PlatformServices
 import TelegramHelpers
-import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -12,8 +11,8 @@ import InputView
 
 struct ChatCompactContactCard {
     let contact: TelegramMediaContact
-    let peer: Peer
-    let message: Message
+    let peer: EngineRawPeer
+    let message: EngineRawMessage
     let color: PeerNameColors.Colors
     let nameString: ChatTextSpans
     let phoneString: ChatTextSpans?
@@ -25,7 +24,7 @@ struct ChatCompactContactCard {
     private let actionWidth: CGFloat
     private let naturalActionWidth: CGFloat
 
-    static func handles(_ message: Message) -> Bool {
+    static func handles(_ message: EngineRawMessage) -> Bool {
         message.media.first is TelegramMediaContact
     }
 
@@ -36,12 +35,12 @@ struct ChatCompactContactCard {
         return phone.isEmpty ? L.voiceOver.chatContact : phone
     }
 
-    static func cardPeer(_ contact: TelegramMediaContact, name: String, message: Message) -> Peer {
+    static func cardPeer(_ contact: TelegramMediaContact, name: String, message: EngineRawMessage) -> EngineRawPeer {
         if let peerId = contact.peerId, let found = message.peers[peerId] {
             return found
         }
         let nameParts = name.components(separatedBy: " ")
-        return TelegramUser(id: contact.peerId ?? PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(0)), accessHash: nil,
+        return TelegramUser(id: contact.peerId ?? EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(0)), accessHash: nil,
                             firstName: nameParts.first ?? name,
                             lastName: nameParts.dropFirst().joined(separator: " "),
                             username: nil, phone: contact.phoneNumber, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
@@ -49,7 +48,7 @@ struct ChatCompactContactCard {
                             subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    static func make(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Self? {
+    static func make(_ message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Self? {
         guard let contact = message.media.first as? TelegramMediaContact else { return nil }
         let context = interaction.interactionContext
         let peer = cardPeer(contact, name: displayName(contact), message: message)
@@ -57,7 +56,7 @@ struct ChatCompactContactCard {
         return build(contact: contact, message: message, peer: peer, color: color, textColor: presentation.chat.bubble(isIncoming, isBubbled).text)
     }
 
-    static func build(contact: TelegramMediaContact, message: Message, peer: Peer, color: PeerNameColors.Colors, textColor: PlatformColor) -> Self? {
+    static func build(contact: TelegramMediaContact, message: EngineRawMessage, peer: EngineRawPeer, color: PeerNameColors.Colors, textColor: PlatformColor) -> Self? {
         let name = displayName(contact)
         let nameString = ChatTextSpans(name, color: contact.peerId != nil ? color.main : textColor, font: .medium(.text))
         let formattedPhone = formatPhoneNumber(contact.phoneNumber)
