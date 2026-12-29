@@ -336,7 +336,7 @@
   "ChatInputText -> TelegramRust": "Rich text clipboard HTML and RTF are written by the crate rich-text-copy in the one Rust library of the app",
   "CallVideoCore -> TelegramRust": "Call video conversion and backdrop run on the crate call-pixels in the one Rust library of the app",
   "ChatInputPanel -> TelegramRust": "Article draft block conversion runs on the crate draft-blocks in the one Rust library of the app",
-  "TelegramLinks -> TelegramRust": "Internationalized host names are normalized by the crate host-names in the one Rust library of the app",
+  "TelegramLinks -> TelegramRust": "Host names are normalized by the crate host-names and links are read by the crate link-parts in the one Rust library of the app",
   "PictureCompression -> TelegramRust": "CCITT fax and LZW picture streams are expanded by the crate picture-compression in the one Rust library of the app",
   "LoomPluginsCore -> TelegramRust": "Plugin source diffs are computed by the crate source-diff in the one Rust library of the app",
   "TelegramHelpers -> TelegramRust": "Emoji shortcut scanning runs on draft-edits and emoji glyph name conversion runs on emoji-glyphs in the one Rust library of the app",

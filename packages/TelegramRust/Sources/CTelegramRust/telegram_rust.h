@@ -24,6 +24,8 @@ uint32_t telegram_news_reader_evict(uint64_t id, const void *_Nonnull input, siz
 TELEGRAM_RUST_ANSWER(telegram_h264_configuration);
 TELEGRAM_RUST_ANSWER(telegram_h264_sample);
 TELEGRAM_RUST_ANSWER(telegram_mime_load);
+TELEGRAM_RUST_ANSWER(telegram_link_parts);
+TELEGRAM_RUST_ANSWER(telegram_link_query);
 TELEGRAM_RUST_ANSWER(telegram_mime_of_name);
 TELEGRAM_RUST_ANSWER(telegram_mime_of_extension);
 TELEGRAM_RUST_ANSWER(telegram_mime_icon_names);
