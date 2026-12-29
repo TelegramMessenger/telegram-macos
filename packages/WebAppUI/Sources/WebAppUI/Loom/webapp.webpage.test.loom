@@ -10,6 +10,31 @@ test "an embedded mini app's browser menu has the same items the Swift menu had"
     expectCall("ui.publish", args: [["openSettings"]], count: 1)
 }
 
+test "an installed bot can be removed from the attachment menu" {
+    set(view: ["canShowMenuActions": true, "isFullscreen": false, "attachMenuState": "remove"])
+    handle("menuRequested")
+    expect(slice(menu, 2) == [["separator": true], ["title": "Remove From Menu", "id": "removeBot", "destructive": true, "icon": "menu_delete"]])
+    handle("menuPicked", args: ["removeBot"])
+    expectCall("ui.publish", args: [["removeBot"]], count: 1)
+}
+
+test "a bot for the attachment menu can be installed" {
+    set(view: ["canShowMenuActions": true, "isFullscreen": false, "attachMenuState": "install"])
+    handle("menuRequested")
+    expect(slice(menu, 2) == [["title": "Install Bot", "id": "installBot", "icon": "menu_plus"]])
+    handle("menuPicked", args: ["installBot"])
+    expectCall("ui.publish", args: [["installBot"]], count: 1)
+}
+
+test "a bot without an attachment menu and the age verification bot offer neither" {
+    set(view: ["canShowMenuActions": true, "isFullscreen": false, "attachMenuState": "none"])
+    handle("menuRequested")
+    expect(slice(menu, 2) == [])
+    set(view: ["canShowMenuActions": false, "attachMenuState": "remove"])
+    handle("menuRequested")
+    expect(menu == [])
+}
+
 test "the age verification bot keeps only Close in a standalone page" {
     set(view: ["canShowMenuActions": false, "isFullscreen": true, "hasSettings": true, "canInviteToBot": true, "isBackButton": true, "standalone": true])
     handle("menuRequested")
