@@ -347,8 +347,8 @@ public final class PeerChannelMemberCategoriesContextsManager {
                 |> map { ($0, memberId, nil) }
                 |> `catch` { .single((nil, memberId, $0)) }
         }
-        return replay(combineLatest(signals), peerId: peerId) { results in
-            results.compactMap { $0.0.map { ($0.0, $0.1, nil) } }
+        return combineLatest(signals) |> deliverOnMainQueue |> beforeNext { [weak self] results in
+            self?.impl.with { $0.replayAdded(peerId: peerId, results.map { $0.0 }) }
         } |> map { results in
             results.compactMap { _, memberId, error in error.map { (memberId, $0) } }
         }
@@ -360,8 +360,8 @@ public final class PeerChannelMemberCategoriesContextsManager {
                 |> map(Optional.init)
                 |> `catch` { memberIds.count == 1 ? .fail($0) : .single(nil) }
         }
-        return replay(combineLatest(signals), peerId: peerId) { results in
-            results.compactMap { $0.map { ($0.0, $0.1, nil) } }
+        return combineLatest(signals) |> deliverOnMainQueue |> beforeNext { [weak self] results in
+            self?.impl.with { $0.replayAdded(peerId: peerId, results) }
         } |> map { values in
             values.compactMap { $0?.1.peer.id }
         }
