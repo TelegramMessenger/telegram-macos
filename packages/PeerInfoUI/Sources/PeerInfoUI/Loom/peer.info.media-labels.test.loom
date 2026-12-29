@@ -9,3 +9,11 @@ test "Profile rows count photos and videos without the bold marks of a translati
     scenario("arabic")
     expect(profileMediaLabel(10, 5, false) == "5 صورة" && profileMediaLabel(11, 5, false) == "5 مقطع مرئي")
 }
+
+test "Media counts from a thousand on have a separator" {
+    expect(counterText(-1, 23456, false) == "\(formatNumber(23456)) media")
+    expect(counterText(1, 1234, false) == "\(formatNumber(1234)) файлов")
+    expect(profileMediaLabel(10, 21022, false) == "\(formatNumber(21022)) фото")
+    expect(profileMediaLabel(4, 1502, false) == "\(formatNumber(1502)) голосовых сообщений")
+    expect(count(formatNumber(23456)) > 5 && counterText(42, 5, false) == nil && profileMediaLabel(42, 5, false) == nil)
+}

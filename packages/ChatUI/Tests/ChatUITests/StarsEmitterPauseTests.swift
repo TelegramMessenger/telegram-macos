@@ -13,7 +13,7 @@ final class StarsEmitterPauseTests: ChatUITestCase {
                  frame: CGRect(x: 0, y: 0, width: 120, height: 60), trust: .app)
     }
 
-    private func particles(_ runtime: LoomRuntime) -> [Element] {
+    private func particles(_ runtime: LoomRustSession) -> [Element] {
         var found: [Element] = []
         runtime.root.forEachDescendant { if $0.kind == .particles { found.append($0) } }
         return found

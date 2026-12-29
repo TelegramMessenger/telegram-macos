@@ -222,7 +222,6 @@ class LauncherTests(unittest.TestCase):
     def test_process_query_distinguishes_absence_from_failure(self):
         for system in ("nt", "posix"):
             with self.subTest(system=system), patch.object(launcher.os, "name", system):
-                # Empty success on CIM, status 1 from ps when the process has exited.
                 absent = subprocess.CompletedProcess([], 0 if system == "nt" else 1, "", "")
                 with patch.object(launcher.subprocess, "run", return_value=absent):
                     self.assertEqual(launcher.process_command(123), "")
@@ -253,8 +252,6 @@ class LauncherTests(unittest.TestCase):
                     self.assertEqual(kill.call_count, int(after_signal))
                     self.assertEqual(state.read_text(), current)
                     self.assertEqual(evidence.read_text(), "test data")
-                # A subsequent successful lookup says the process is gone; only
-                # now can stop clean up the files.
                 with patch.multiple(launcher, FARM=None, CACHE=cache, STATE=state), \
                      patch.object(launcher, "process_command", return_value=""), \
                      patch.object(os, "kill") as kill:

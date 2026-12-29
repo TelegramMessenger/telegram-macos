@@ -9,7 +9,7 @@ final class WidgetSessionTests: XCTestCase {
     private final class Host {
         let session: LoomWidgetSession
         let view: LoomView
-        var runtime: LoomRuntime { view.runtime }
+        var runtime: LoomRustSession { view.runtime }
 
         init(_ session: LoomWidgetSession) {
             self.session = session

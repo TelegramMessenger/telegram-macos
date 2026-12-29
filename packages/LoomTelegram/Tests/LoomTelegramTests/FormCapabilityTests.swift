@@ -141,7 +141,7 @@ final class FormCapabilityTests: XCTestCase {
         }
         XCTAssertThrowsError(try LoomCompiler.compile(screen, prelude: LoomPrelude.telegram, libraries: libraries, trust: .untrusted), "menus and pickers need user trust")
         let doc = try Document(data: LoomCompiler.compile(screen, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user).encoded())
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .user)
+        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .user)
         func element(_ id: String) throws -> Element {
             var found: Element?
             func visit(_ e: Element) { if found == nil { if e.style.id == id { found = e } else { e.children.forEach(visit) } } }

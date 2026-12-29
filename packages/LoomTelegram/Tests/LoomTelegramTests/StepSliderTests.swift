@@ -7,8 +7,8 @@ import LoomTelegram
 final class StepSliderTests: XCTestCase {
     private final class Sink: LoomRuntimeDelegate {
         var events: [(String, [Value])] = []
-        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { events.append((name, args)) }
-        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+        func loomRuntime(_ runtime: LoomRustSession, emitted name: String, args: [Value]) { events.append((name, args)) }
+        func loomRuntimeNeedsFlush(_ runtime: LoomRustSession) {}
     }
 
     private func sliders(_ root: Element) -> [Element] {
@@ -28,7 +28,7 @@ final class StepSliderTests: XCTestCase {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         XCTAssertEqual(try Document(data: doc.encoded()), doc)
         let sink = Sink()
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         rt.delegate = sink
         _ = rt.flush()
         let found = sliders(rt.root)
@@ -67,7 +67,7 @@ final class StepSliderTests: XCTestCase {
         """
         let doc = try LoomCompiler.compile(source)
         let sink = Sink()
-        let rt = LoomRuntime(document: doc)
+        let rt = LoomRustSession(document: doc)
         rt.delegate = sink
         _ = rt.flush()
         var toggles: [Element] = []

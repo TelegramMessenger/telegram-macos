@@ -62,7 +62,7 @@
  "packages/TelegramHelpers": 3,
  "packages/TelegramHost": 5,
  "packages/TelegramHost:tests": 14,
- "packages/TelegramMedia": 25,
+ "packages/TelegramMedia": 24,
  "packages/TelegramMedia:tests": 6,
  "packages/TelegramMediaImages": 7,
  "packages/TelegramMediaResources": 2,

@@ -1,7 +1,6 @@
 import AppKit
 import ColorPalette
 import InputDataUI
-import LoomCore
 import LoomUI
 import PlatformServices
 import TelegramTheme
@@ -24,8 +23,7 @@ func runStartupAlert(title: String, info: String, buttons: [String], usesAppThem
     let pres = usesAppTheme ? theme : generateTheme(palette: Platform.current.application.effectiveAppearance == .dark ? darkPalette : dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13.0, wallpaper: ThemeWallpaper())
     guard let env = InputDataUIHooks.loomEnvironment(pres) else { assertionFailure("startup alert could not be presented"); return -1 }
     let colors = pres.colors, width: CGFloat = 350
-    let state: [String: Value] = ["m": .record(["title": .string(title), "info": .string(info), "infoColor": .string(colors.darkGrayText.loomSRGBHex(uppercase: false)), "buttons": .list(titles.map(Value.string))])]
-    guard let screen = LoomEmbeddedScreen(.bundled(id: "alerts.startup", bundle: AlertsLoomScreens.loomBundle), environment: env, account: nil, frame: NSRect(x: 0, y: 0, width: width, height: 1000), state: state, automaticallyUpdatesAppearance: false) else { return -1 }
+    guard let screen = AlertsLoomScreens.startup(title: title, info: info, buttons: titles, theme: pres, environment: env, frame: CGRect(x: 0, y: 0, width: width, height: 1000), automaticallyUpdatesAppearance: false) else { return -1 }
     let visH = Platform.current.screens.main?.visibleFrame.height ?? 800
     let height = min(max(screen.view.firstScroll()?.contentSize.height ?? 0, 120), max(visH - 80, 120))
     let window = StartupAlertWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)

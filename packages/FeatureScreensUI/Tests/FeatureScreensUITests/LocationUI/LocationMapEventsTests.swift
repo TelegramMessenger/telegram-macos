@@ -37,7 +37,7 @@ final class LocationMapEventsTests: XCTestCase {
 
     private func update(_ control: LocationMapView, _ source: String, theme: LoomTheme = .dark, animated: Bool = true) throws {
         let document = try LoomCompiler.compile("state source = \"\"\nMedia(source).cornerRadius(20).accessibility(\"Location\", role: \"image\")")
-        let runtime = LoomRuntime(document: document, initialState: ["source": .string(source)], trust: .app)
+        let runtime = LoomRustSession(document: document, initialState: ["source": .string(source)], trust: .app)
         control.update(runtime.root, theme: theme, animated: animated)
     }
 

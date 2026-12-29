@@ -238,9 +238,9 @@ final class LoomStoreLifetimeTests: XCTestCase {
 
         let deferredBackend = DeferredStoreBackend(), deferred = LoomStore(backend: deferredBackend)
         let watchSource = "import store\nstate count = 0 from store.watch(\"count\", 7)\nText(\"\")"
-        func open(_ session: LoomStoreSession) throws -> LoomRuntime {
+        func open(_ session: LoomStoreSession) throws -> LoomRustSession {
             let libs = LoomStoreLibrary.make(session)
-            let r = LoomRuntime(document: try LoomCompiler.compile(watchSource, libraries: libs, trust: .untrusted), libraries: libs, trust: .untrusted)
+            let r = LoomRustSession(document: try LoomCompiler.compile(watchSource, libraries: libs, trust: .untrusted), libraries: libs, trust: .untrusted)
             r.activateSources()
             return r
         }

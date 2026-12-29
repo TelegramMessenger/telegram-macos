@@ -2,40 +2,22 @@ import ApiCredentials
 import TelegramUtils
 import TelegramTheme
 import TelegramContext
-import Strings
 import MapKit
 import PlatformServices; import PlatformMac
 import AppAnalytics
-import EntertainmentUI
-import DataUsageUI
-import QrStudioUI
 import FeatureScreensUI
 import LocalAgent
 import AIAssistantUI
-import InlineStickerLayer
-import ChatListUI
-import ChatModeTypes
-import ChatUI
 import InputDataUI
-import InputView
-import ImageDecodeXPC
-import LockdownDialogs
 import LoomCore
 import LoomTelegramAPI
-import TelegramCallsCore
 import TelegramCoreBackend
-import UniqueGiftBackground
 import LoomUI
 import Foundation
-import OnDeviceSpeech
 import SettingsUI
-import StarsUI
 import SwiftSignalKit
 import TelegramCore
-import TelegramMedia
-import TelegramMediaImages
 import WalletUI
-import WebAppUI
 
 extension AccountContext {
     func telegramReadLibraries(grants: Set<TelegramReadPermission> = []) -> LoomLibraries {
@@ -76,8 +58,6 @@ enum LoomAppDataInstall {
         AppData.install(libraries, deviceModel: { ApiEnvironment.systemDeviceModel ?? "" }, transferAddress: normalizedWalletAddress, appendShortcut: LoomAppDataAIAssistant.appendShortcut, sidebarSymbol: AIAssistantLoomScreens.sidebarSymbol, backend: AppData.backend(app))
     }
 
-    static func account(_ call: LoomCall) -> AccountContext? { AppCall.account(call) as? AccountContext }
-
     private static var appChannel: String {
         #if STABLE
         return "Stable"
@@ -93,11 +73,8 @@ enum LoomAppDataInstall {
     private static func app() -> LoomAppDataAppBackend? {
         if let appBackend { return appBackend }
         guard let shared = appDelegate?.sharedApplicationContextValue?.sharedContext else { return nil }
-        LockdownDialogsLoomScreens.applyImageRestriction()
-        let backend = LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
-            theme: AppData.theme, locale: AppData.locale,
+        let backend = AppData.application(shared,
             info: { LoomAppInfo(name: appName, channel: appChannel, liquidGlass: System.liquidGlassAvailable) },
-            copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged,
             update: loomAppUpdates(), updateAction: loomAppUpdateAction, features: AIAssistantService.shared.assistantTabVisibility |> map { assistantTab in
                 #if STABLE || APP_STORE
                 let plugins = false
@@ -106,10 +83,7 @@ enum LoomAppDataInstall {
                 #endif
                 return ["assistantTab": assistantTab, "plugins": plugins, "loomDeveloper": DeveloperLoomTools.showsInGeneralSettings]
             },
-            sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
-            skins: AppData.skins,
-            passlocked: shared.isPasscodeLocked
-        ))
+            sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) })
         appBackend = backend; return backend
     }
 }
@@ -119,13 +93,12 @@ extension AccountContext {
         let account = self.account
         var wallet: (any LoomBackendFeatures)?
         if #available(macOS 10.15, *) { wallet = WalletFeatures(context: self) }
-        var hooks = LoomAppDataAccountHooks(wallet: wallet, context: self, visibility: LoomAppDataAccountHooks.visibility(account))
+        let assistant = AIAssistantLoomScreens { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }
+        var hooks = LoomAppDataAccountHooks(wallet: wallet, assistant: assistant, context: self, visibility: LoomAppDataAccountHooks.visibility(account))
         hooks.connect(self)
         hooks.walletProtection = PasscodeCredentialHooks.shared.walletProtection() |> map { $0.map { (enabled: $0.enabled, biometricsEnabled: $0.biometricsEnabled) } }
-        hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor)
-        hooks.walletBalance = { [weak self] in
-            guard #available(macOS 10.15, *), let wallet = self?.walletContext else { return .single(nil) }
-            return refreshedWalletBalance(wallet)
+        if #available(macOS 10.15, *) {
+            hooks.walletBalance = deferred { [weak self] in self?.walletContext?.refreshedBalance ?? .single(nil) }
         }
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }

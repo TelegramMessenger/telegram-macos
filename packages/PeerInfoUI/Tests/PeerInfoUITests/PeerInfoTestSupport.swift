@@ -78,7 +78,7 @@ func testChannelArgs(context: EntryTestContext = EntryTestContext(), peerId: Eng
 }
 
 enum PeerInfoEditPageRuntime {
-    static func make(_ document: Document, record: Value, editing: PeerInfoEditEditing?, environment: LoomEnvironment? = nil, width: CGFloat = 380) -> LoomRuntime {
+    static func make(_ document: Document, record: Value, editing: PeerInfoEditEditing?, environment: LoomEnvironment? = nil, width: CGFloat = 380) -> LoomRustSession {
         guard case var .record(edit) = record else { preconditionFailure() }
         edit["key"] = ""; edit["width"] = .double(Double(width)); edit["coloured"] = .bool(false); edit["cardFill"] = "#00000000"
         let libraries = LoomLibraries([LoomTelegramLibraries.ui])
@@ -90,7 +90,7 @@ enum PeerInfoEditPageRuntime {
             editing?.input(id: id, text: text, entities: args.dropFirst(2).first)
         }
         let rows: Value = .list([.record(["id": 1, "media": "peerinfo-row:1", "height": 2_000, "x": 0, "edit": .record(edit)])])
-        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["rows": rows], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, environment: environment, initialState: ["rows": rows], libraries: libraries, trust: .app)
         _ = runtime.handle("updateEdit", [.record(["cards": .list([.record(edit)])])])
         runtime.activateSources()
         _ = runtime.flush()
