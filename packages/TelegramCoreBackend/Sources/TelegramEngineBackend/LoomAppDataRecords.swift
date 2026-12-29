@@ -8,7 +8,7 @@ import TelegramContext
 import TelegramCore
 
 extension LoomAppDataAccountBackend {
-    static func topicId(_ item: EngineChatList.Item) -> Int64 {
+    public static func topicId(_ item: EngineChatList.Item) -> Int64 {
         switch item.id {
         case let .forum(thread): return thread
         case let .chatList(peer): return peer.toInt64()
