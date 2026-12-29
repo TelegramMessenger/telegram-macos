@@ -370,7 +370,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         self.spoilerColor = isList ? chat.bubble(isIncoming, false).text : chat.bubble(isIncoming, true).grayText
         self.spoilerRevealed = interaction.presentation.interfaceState.revealedSpoilers.contains(message.id)
         self.appUpdate = isPreview || restricted != nil ? nil
-            : ChatCompactAppUpdate(message: message, presentation: presentation, isIncoming: isIncoming, bubbled: !isList)
+            : AppUpdateMessage.text(of: message).map { ChatCompactAppUpdate(messageId: message.id, text: $0, presentation: presentation, isIncoming: isIncoming, bubbled: !isList) }
         self.highlight = entry.additionalData.highlightFoundText.flatMap { body.range(of: $0.query, options: .caseInsensitive) }.map { NSRange($0, in: body) }
         let contents = interaction.mode.customChatContents
         let assistantAnswer = !isPreview && self.richPage == nil && isIncoming && contents?.kind.isAIAssistant == true

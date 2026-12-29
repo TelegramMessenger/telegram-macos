@@ -739,7 +739,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         }
         let list = genericView.loomHistoryList.list
         for row in historyMessages() {
-            guard let message = row.message, isOwnAgentMessage(message), message.text.trimmingCharacters(in: .whitespacesAndNewlines) == pending.text else { continue }
+            guard let message = row.message, isOwnAgentMessage(EngineMessage(message)), message.text.trimmingCharacters(in: .whitespacesAndNewlines) == pending.text else { continue }
             if row.view == nil { list.refreshRowView(for: row) }
             guard row.view == nil, let drawn = list.drawnGlow(for: row) else { continue }
             guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
