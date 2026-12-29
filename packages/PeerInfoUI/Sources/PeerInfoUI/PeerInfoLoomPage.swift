@@ -1,6 +1,5 @@
 import Foundation
 import HostedRows
-import FoundationUtils
 import LoomCore
 import LoomSignalBridge
 import LoomUI
@@ -16,7 +15,6 @@ import InlineStickerLayer
 import InputTextView
 import InputView
 import Localization
-import TelegramMediaImages
 import PlatformServices
 
 final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {

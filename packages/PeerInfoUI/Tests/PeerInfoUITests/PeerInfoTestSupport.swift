@@ -1,7 +1,4 @@
-import BuildConfig
-import ColorPalette
 import HostedRows
-import InAppSettings
 import InputDataUI
 import LoomCore
 import FoundationUtils; import Colors
@@ -9,7 +6,6 @@ import PlatformServices
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramTheme
 @testable import PeerInfoUI
@@ -104,7 +100,7 @@ enum PeerInfoEditPageRuntime {
 class EntryTestContext: TestAccountContext {
     var clock: Int32 = 1_800_000_000
     private let stored: Account?
-    init(window: PlatformWindow? = nil, fixturePeerId: EnginePeer.Id? = nil, account: Account? = nil) { stored = account; super.init(peerId: fixturePeerId ?? account?.peerId, window: window, strict: account == nil) }
+    init(window: PlatformWindow? = nil, fixturePeerId: EnginePeer.Id? = nil, account: Account? = nil) { stored = account; super.init(peerId: fixturePeerId ?? account?.peerId ?? EnginePeer.Id(1), window: window, strict: account == nil) }
     override var account: Account { stored! }
     override var engine: TelegramEngine { TelegramEngine(account: account) }
     override var timestamp: Int32 { clock }

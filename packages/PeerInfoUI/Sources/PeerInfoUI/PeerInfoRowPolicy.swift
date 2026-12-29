@@ -1,17 +1,22 @@
 import InputDataUI
 import LoomCore
 import TelegramCore
-import TelegramUtils
 
-enum PeerInfoRowPolicy {
+protocol PeerInfoPolicy { static var document: String { get } }
+
+extension PeerInfoPolicy {
     static func resolve(_ action: String, _ input: LoomRecord) -> Value {
-        PeerInfoStructure.resolve(action, .record(input), document: "peer.info.row-policy", environment: LoomStrings.shared)
+        PeerInfoStructure.resolve(action, .record(input), document: document, environment: LoomStrings.shared)
     }
 
     static func record(_ action: String, _ input: LoomRecord) -> LoomRecord {
         guard case let .record(fields) = resolve(action, input) else { return [:] }
         return fields
     }
+}
+
+enum PeerInfoRowPolicy: PeerInfoPolicy {
+    static let document = "peer.info.row-policy"
 
     static func birthday(_ birthday: TelegramBirthday) -> (text: String, gift: Bool) {
         let plan = record("birthday", [

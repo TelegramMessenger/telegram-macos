@@ -1,13 +1,10 @@
 import AppKit
 import InputDataUI
-import Localization
 import LoomCore
 import LoomAppKit; import FoundationUtils; import Colors
 import LoomUI
-import PeerInfoRules
 import SwiftSignalKit
 import TelegramCore
-import TelegramLinks
 import XCTest
 @testable import PeerInfoUI
 
