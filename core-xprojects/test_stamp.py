@@ -223,7 +223,7 @@ class StampTests(unittest.TestCase):
     def test_calls_are_only_linked_again_when_only_our_engine_changed(self):
         output, steps = self.folder / "calls", []
 
-        def finished(output, known, environment):
+        def finished(output, known, environment, preparation=None):
             steps.append("link")
             (output / "build/calls").mkdir(parents=True, exist_ok=True)
             (output / "lib/libcall_media.so").write_text("ok")
@@ -376,7 +376,7 @@ class StampTests(unittest.TestCase):
 
                 def run(libraries, engine, fail_link=False):
                     steps.clear()
-                    def build_calls(folder, known, environment):
+                    def build_calls(folder, known, environment, preparation=None):
                         steps.append("link")
                         if fail_link:
                             (folder / "lib" / media).write_text("broken")

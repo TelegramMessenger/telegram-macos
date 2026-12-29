@@ -2,6 +2,7 @@ scenario "default" {
     width(480)
     height(1000)
     library("time.now", 1805106600)
+    library("account.config", 100)
     state(peerId: "100")
     library("peers.channelMembers", [
         "ready": true,
@@ -15,7 +16,6 @@ scenario "default" {
         "accountId": "10",
         "membersHidden": false,
         "memberCount": 120,
-        "hiddenMembersMinSize": 100,
         "removingId": nil,
         "contacts": [
             ["id": "10", "title": "Self", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "member", "rank": nil, "removable": false, "invitedAt": 1700000100],
@@ -42,6 +42,7 @@ scenario "smallGroup" {
     width(480)
     height(1000)
     library("time.now", 1805106600)
+    library("account.config", 100)
     state(peerId: "100")
     library("peers.channelMembers", [
         "ready": true,
@@ -55,7 +56,6 @@ scenario "smallGroup" {
         "accountId": "10",
         "membersHidden": false,
         "memberCount": 50,
-        "hiddenMembersMinSize": 100,
         "removingId": "32",
         "contacts": [],
         "recent": [
@@ -69,6 +69,7 @@ scenario "channel" {
     width(480)
     height(1000)
     library("time.now", 1805106600)
+    library("account.config", 100)
     state(peerId: "100")
     library("peers.channelMembers", [
         "ready": true,
@@ -82,7 +83,6 @@ scenario "channel" {
         "accountId": "10",
         "membersHidden": false,
         "memberCount": 500,
-        "hiddenMembersMinSize": 100,
         "removingId": nil,
         "contacts": [],
         "recent": [
@@ -103,6 +103,7 @@ scenario "adding" {
     width(480)
     height(1000)
     library("time.now", 1805106600)
+    library("account.config", 100)
     state(peerId: "100")
     library("peers.channelMembers", [
         "ready": true,
@@ -116,7 +117,6 @@ scenario "adding" {
         "accountId": "10",
         "membersHidden": false,
         "memberCount": 120,
-        "hiddenMembersMinSize": 100,
         "removingId": nil,
         "contacts": [
             ["id": "10", "title": "Self", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "member", "rank": nil, "removable": false, "invitedAt": 1700000800],

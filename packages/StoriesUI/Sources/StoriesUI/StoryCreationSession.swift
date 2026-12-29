@@ -1072,7 +1072,7 @@ private final class StoryCreationSession {
     func register() -> String {
         guard let context else { return "" }
         editor = (context as? any LoomAppDataAccountProviding)?.loomAppData.storyEditor(state: { [weak self] update in self?.subscribe(update) ?? {} }, peers: { [weak self] peers in
-            self?.candidates = Dictionary(peers.map { ($0.id, EnginePeer($0)) }, uniquingKeysWith: { first, _ in first })
+            self?.candidates = Dictionary(peers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         })
         return editor?.0 ?? ""
     }

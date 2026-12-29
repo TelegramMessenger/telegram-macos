@@ -1,3 +1,10 @@
+test "choosing English again cancels a pending German switch" {
+    set(downloading: "de")
+    handle("apply", args: ["en"])
+    expect(downloading == "")
+    expectCall("language.apply", count: 0)
+}
+
 test "an open translation menu cannot undo a newer language choice" {
     handle("select", args: ["doNotTranslate"])
     set(data: [...data, "ignoredCodes": ["de"]])

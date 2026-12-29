@@ -1233,7 +1233,7 @@ class PageSelectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary) / "nope" / "debug"
             self.assertEqual(self.refuse(folder / "Telegram"),
-                             f"There is no folder beside the program: {folder}. Pass --program with the path printed by build.py.")
+                             f"There is no folder beside the program: {folder.resolve()}. Pass --program with the path printed by build.py.")
             folder.mkdir(parents=True)
             self.assertEqual(self.refuse(folder / "Telegram"), "There are no pages beside the program")
 

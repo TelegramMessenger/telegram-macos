@@ -1,3 +1,14 @@
+test "a formatting only gift edit asks before closing" {
+    set(gift: ["scale": 1, "messageText": "Hello", "messageEntities": []])
+    handle("appear")
+    handle("edit", args: ["Hello", [["type": "bold", "offset": 0, "length": 5]]])
+    handle("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("edit", args: ["Hello", []])
+    expect(!hasDraft())
+}
+
 test "counter stays hidden with five remaining" {
     set(draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 0, "limit": 5, "scale": 1, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("inputBar").frame.height == 36)
