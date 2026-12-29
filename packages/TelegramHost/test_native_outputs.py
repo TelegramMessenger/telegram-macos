@@ -1,5 +1,6 @@
 import json
 import os
+import plistlib
 import tempfile
 import time
 import unittest
@@ -102,20 +103,34 @@ class NativeOutputTests(unittest.TestCase):
         (self.window / "Cargo.lock").write_text("locked")
         build.WINDOW_WITH_APP.parent.mkdir()
         explicit = "x86_64-apple-darwin"
-        library = build.LIBRARY.parent / "x86_64-unknown-linux-gnu" / "release" / "libloom_gpui.so"
-        library.parent.mkdir(parents=True)
-        library.touch()
-        artifact = json.dumps({"reason": "compiler-artifact", "manifest_path": str(build.WINDOW_WITH_APP), "filenames": [str(library)]})
+        folder = build.LIBRARY.parent / "native" / "release"
+        folder.mkdir(parents=True)
         for system, target, expected in (("Darwin", None, "host-tuple"), ("Darwin", explicit, None),
                                          ("Linux", None, "host-tuple"), ("Windows", None, None)):
+            library = folder / {"Linux": "libloom_gpui.so", "Windows": "loom_gpui.dll", "Darwin": "libloom_gpui.dylib"}[system]
+            library.touch()
+            artifact = json.dumps({"reason": "compiler-artifact", "manifest_path": str(build.WINDOW_WITH_APP), "filenames": [str(library)]})
             environment = {"CARGO_BUILD_TARGET": target} if target else {}
             with self.subTest(system=system, target=target), patch.dict(os.environ, environment, clear=True), \
                  patch.object(build, "SYSTEM", system), patch.object(build, "run", return_value=artifact) as run:
-                self.assertEqual(build.window_library(2), library.parent if system == "Linux" else build.LIBRARY)
+                self.assertEqual(build.window_library(2), folder)
                 metadata, rustc = run.call_args_list
                 flags = ("--filter-platform", expected) if expected else ()
                 self.assertEqual(metadata.args, ("cargo", "metadata", "--format-version", "1", "--manifest-path", build.WINDOW_WITH_APP, *flags))
                 self.assertEqual(rustc.args[:3], ("cargo", "rustc", "--locked"))
+
+    def test_mac_bundle_copies_the_selected_window_over_a_stale_flat_build(self):
+        selected = build.LIBRARY.parent / "aarch64-apple-darwin/release"
+        for folder in (build.LIBRARY, selected, self.root / "Telegram-Mac", self.root / "Telegram.xcodeproj",
+                       self.scratch / "en.lproj", self.scratch / "Assets.xcassets"):
+            folder.mkdir(parents=True)
+        (self.root / "Telegram-Mac/Info.plist").write_bytes(plistlib.dumps({}))
+        (self.root / "Telegram.xcodeproj/project.pbxproj").write_text("MARKETING_VERSION = 1.0;")
+        (build.LIBRARY / "libloom_gpui.dylib").write_bytes(b"stale")
+        (selected / "libloom_gpui.dylib").write_bytes(b"current")
+        with patch.object(build.mac, "run"), patch.object(build.mac.subprocess, "check_output", return_value="27.0"), patch.object(Path, "symlink_to"):
+            app = build.mac.bundle(self.root, self.scratch, selected, [], "release", None)
+        self.assertEqual((app / "Contents/Frameworks/libloom_gpui.dylib").read_bytes(), b"current")
 
     def test_compiler_versions_and_the_source_scan_can_run_together(self):
         ready = Barrier(3, timeout=5)
