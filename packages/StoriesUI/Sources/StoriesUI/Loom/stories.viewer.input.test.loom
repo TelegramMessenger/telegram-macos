@@ -530,6 +530,11 @@ test "reply reaction sits in the like button and hides the like glyph" {
     expect(element("reply.likeLayer.5").frame.width == 50 && element("reply.likeLayer.5").frame.height == 50)
 }
 
+test "The button beside the reply field is named after what it does: like, emoji or stickers" {
+    expect(storyInputReactionLabel(false, 0) == "Like" && storyInputReactionLabel(false, 1) == "Like")
+    expect(storyInputReactionLabel(true, 0) == "Emoji" && storyInputReactionLabel(true, 1) == "Stickers")
+}
+
 test "opening the viewer slides the bar up, from 40 pt on the morph position spring" {
     expect(state("appearMotion").y == [])
     handle("animateAppearing")
