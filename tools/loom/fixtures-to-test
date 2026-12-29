@@ -207,7 +207,14 @@ def parse_report(stdout):
         position = start + 1
 
 
-def check(screen, prefix, lines, loom, per_test=50):
+def same_file(path, output):
+    try:
+        return isinstance(path, str) and os.path.samefile(path, output)
+    except (OSError, ValueError):
+        return False
+
+
+def check(screen, output, prefix, lines, loom, per_test=50):
     command = [loom, "test", screen, "--filter", f"{prefix} fixtures", "--json"]
     process = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
     report = parse_report(process.stdout)
@@ -221,12 +228,18 @@ def check(screen, prefix, lines, loom, per_test=50):
     if not tests:
         raise FixtureError(f'no tests matched "{prefix} fixtures" in {screen}')
     cases = sum(len(names) for key, names in lines.items() if isinstance(key, str))
+    batches = {f"{prefix} fixtures {i}": False for i in range(1, (cases + per_test - 1) // per_test + 1)}
+    for test in tests:
+        name = test.get("name")
+        if name in batches:
+            path = test.get("file")
+            if not same_file(path, output):
+                raise FixtureError(f'loom test reported "{name}" in {path!r}, expected {output}')
+            batches[name] = True
     if not failed:
-        names = {test.get("name") for test in tests}
-        for index in range(1, (cases + per_test - 1) // per_test + 1):
-            expected = f"{prefix} fixtures {index}"
-            if expected not in names:
-                raise FixtureError(f'loom test did not run "{expected}" in {screen}')
+        for name, ran in batches.items():
+            if not ran:
+                raise FixtureError(f'loom test did not run "{name}" in {screen}')
     print(f"{prefix}: {len(tests)} tests, {len(tests) - len(failed)} passed, {len(failed)} failed ({cases} cases)")
     sources = {}
     header_pattern = re.compile(r'^test "([^"]+)" \{\s*$')
@@ -289,7 +302,7 @@ def main():
         if options.tolerance is not None and nested:
             print(f"{nested} results hold doubles inside lists or records; --tolerance applies only to a result that is a number", file=sys.stderr)
         if options.check:
-            return check(options.check, prefix, lines, options.loom, options.per_test)
+            return check(options.check, options.out, prefix, lines, options.loom, options.per_test)
         return 0
     except FixtureError as error:
         print(f"fixtures-to-test: {error}", file=sys.stderr)
