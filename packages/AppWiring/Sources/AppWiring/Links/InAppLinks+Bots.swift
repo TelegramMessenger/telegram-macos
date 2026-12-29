@@ -45,17 +45,18 @@ extension LinkResolver {
             let title = isChannel ? L.selectPeers.titleSelectChannel : (payload.isEmpty ? L.selectPeers.titleSelectGroupOrChannel : L.selectPeers.titleSelectGroup)
             let peerSettings: PeerPickerSettings = isChannel ? .botAdminChannels : (payload.isEmpty ? [.groups, .channels, .checkInvite] : [.groups, .checkInvite])
             let picked: Signal<[PeerId], NoError> = LoomPeerPicker.present(window: window, context: context, title: title, source: .chats(settings: peerSettings), limit: 1)
-            let loadedPair: Signal<(dest: Peer, source: Peer), NoError> = picked |> filter { !$0.isEmpty } |> mapToSignal { ids in
-                combineLatest(context.account.postbox.loadedPeerWithId(bot.id), context.account.postbox.loadedPeerWithId(ids[0])) |> map { (dest: $0, source: $1) }
+            let selected: Signal<EnginePeer?, NoError> = picked |> filter { !$0.isEmpty } |> mapToSignal { ids in
+                context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: ids[0]))
             }
-            _ = (loadedPair |> deliverOnMainQueue).start(next: { values in
+            _ = (selected |> deliverOnMainQueue).start(next: { peer in
+                guard let group = peer?._asPeer(), group is TelegramChannel || group is TelegramGroup else { return }
                 let add: (PeerId, Bool) -> Void = { peerId, added in
-                    if payload.isEmpty || values.source.isChannel {
+                    if payload.isEmpty || group.isChannel {
                         if added {
                             callback(peerId, true, nil, nil)
                         } else {
-                            let request = addBotAsMember(context: context, botId: values.dest.id, to: values.source.id)
-                            _ = linkProgress(request, progress: progress, window: window).start(error: { LoomAppUI.info($0, for: window) }, completed: { callback(values.source.id, true, nil, nil) })
+                            let request = addBotAsMember(context: context, botId: bot.id, to: group.id)
+                            _ = linkProgress(request, progress: progress, window: window).start(error: { LoomAppUI.info($0, for: window) }, completed: { callback(group.id, true, nil, nil) })
                         }
                     } else {
                         let signal = linkProgress(context.engine.messages.requestStartBotInGroup(botPeerId: bot.id, groupPeerId: peerId, payload: payload), progress: progress, window: context.window)
@@ -69,12 +70,11 @@ extension LinkResolver {
                         })
                     }
                 }
-                guard values.source is TelegramChannel || values.source is TelegramGroup else { return }
-                let canPromote = (values.source as? TelegramChannel)?.hasPermission(.addAdmins) ?? values.source.groupAccess.isCreator
+                let canPromote = (group as? TelegramChannel)?.hasPermission(.addAdmins) ?? group.groupAccess.isCreator
                 if canPromote {
-                    LoomScreens.present("channel.addbot", context: context, state: ["peerId": .string(String(values.source.id.toInt64())), "adminId": .string(String(values.dest.id.toInt64())), "requestedRights": .string(rights ?? "")], window: window, onResult: { if let id = $0.asString.flatMap(Int64.init) { add(PeerId(id), true) } })
+                    LoomScreens.present("channel.addbot", context: context, state: ["peerId": .string(String(group.id.toInt64())), "adminId": .string(String(bot.id.toInt64())), "requestedRights": .string(rights ?? "")], window: window, onResult: { if let id = $0.asString.flatMap(Int64.init) { add(PeerId(id), true) } })
                 } else {
-                    LoomAppUI.ask(L.confirm.addBotToGroup(values.source.displayTitle), for: window) { if $0.ok { add(values.source.id, false) } }
+                    LoomAppUI.ask(L.confirm.addBotToGroup(group.displayTitle), for: window) { if $0.ok { add(group.id, false) } }
                 }
             })
         })
@@ -106,7 +106,10 @@ extension LinkResolver {
                 let target = origin.restricting(context: context, peerId: peerId)
                 target.perform {
                     let signal = context.account.postbox.loadedPeerWithId(peerId) |> take(1) |> deliverOnMainQueue
-                    _ = target.preserving(signal).start(next: { if $0.id == peerId { openTarget($0) } })
+                    _ = target.preserving(signal).start(next: { peer in
+                        guard peer.id == peerId else { return }
+                        openTarget(peer)
+                    })
                 }
             })
         } else {
@@ -129,7 +132,11 @@ extension LinkResolver {
             }
             target.perform {
                 let signal = context.engine.messages.getAttachMenuBot(botId: bot.id) |> take(1)
-                _ = target.preserving(pending(signal)).start(next: { _ in deliver(false) }, error: { _ in deliver(bot.username != botname) })
+                _ = target.preserving(pending(signal)).start(next: { _ in
+                    deliver(false)
+                }, error: { _ in
+                    deliver(bot.username != botname)
+                })
             }
         }
     }
