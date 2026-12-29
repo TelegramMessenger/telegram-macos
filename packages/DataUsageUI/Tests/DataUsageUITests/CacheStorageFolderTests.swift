@@ -1,5 +1,6 @@
 import AccountTestSupport
 import Foundation
+import InAppSettings
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -20,13 +21,12 @@ final class CacheStorageFolderTests: XCTestCase {
 
     private func save(gigabytes: Int32, seconds: Int32 = .max) {
         let saved = expectation(description: "Settings saved")
-        let request = updateCacheStorageSettingsInteractively(accountManager: manager) { settings in
+        _ = updateCacheStorageSettingsInteractively(accountManager: manager) { settings in
             var settings = settings
             (settings.defaultCacheStorageLimitGigabytes, settings.defaultCacheStorageTimeout) = (gigabytes, seconds)
             return settings
         }.start(completed: { saved.fulfill() })
         wait(for: [saved], timeout: 10)
-        request.dispose()
     }
 
     private func media(_ name: String) throws -> MediaBox {
@@ -62,6 +62,16 @@ final class CacheStorageFolderTests: XCTestCase {
         let end = Date().addingTimeInterval(40)
         while try files(mediaBox) != expected, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
         XCTAssertEqual(try files(mediaBox), expected)
+    }
+
+    func testAnAutoplaySettingIsKeptWithTheOthers() throws {
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: folder.path).account), saved = expectation(description: "Settings saved")
+        let changes = updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.gifs, false) } |> mapToSignal { updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.videos, false) } }
+        let stored = changes |> mapToSignal { engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.autoplayMedia)) }
+        var entry: EnginePreferencesEntry?
+        _ = (stored |> deliverOnMainQueue).start(next: { entry = $0 }, completed: { saved.fulfill() })
+        wait(for: [saved], timeout: 10)
+        XCTAssertEqual(entry, EnginePreferencesEntry(AutoplayMediaPreferences.defaultSettings.with(\.gifs, false).with(\.videos, false)))
     }
 
     func testTheMediaFoldersFollowTheSettingWhileTheAppRuns() throws {

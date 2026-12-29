@@ -49,7 +49,7 @@
  "packages/HiddenChats": 4,
  "packages/HiddenChats:tests": 3,
  "packages/ImageCanvasUI": 3,
- "packages/InAppSettings": 23,
+ "packages/InAppSettings": 22,
  "packages/InAppSettings:tests": 5,
  "packages/InlineStickerLayer": 12,
  "packages/InlineStickerLayer:tests": 3,
