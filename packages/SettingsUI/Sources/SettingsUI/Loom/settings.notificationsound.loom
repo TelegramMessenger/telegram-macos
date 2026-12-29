@@ -45,7 +45,7 @@ on change(name) {
 }
 on menu(id) { if busy == "" && any(sounds.cloud, c => c.id == id) { ui.menu("remove", tones.removeMenu(id)) } }
 on remove(id) {
-    if busy == "" {
+    if busy == "" && (await ui.ask(tones.removal())).ok && busy == "" && any(sounds.cloud, c => c.id == id) {
         busy = id
         try {
             await notifications.removeTone(id)
