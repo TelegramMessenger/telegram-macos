@@ -91,6 +91,5 @@
  "packages/ThemeSettings": 2,
  "packages/ThemeSettings:tests": 2,
  "packages/WalletUI": 1,
- "packages/WebAppUI": 12,
- "packages/WebAppUI:tests": 5
+ "packages/WebAppUI:tests": 3
 }

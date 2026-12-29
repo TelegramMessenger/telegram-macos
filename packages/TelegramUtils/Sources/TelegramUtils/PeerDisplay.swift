@@ -132,6 +132,10 @@ extension Peer {
     }
 }
 
+extension EnginePeer {
+    public var displayTitle: String { _asPeer().displayTitle }
+}
+
 extension PeerId {
     public static func _optionalInternalFromInt64Value(_ id: Int64) -> PeerId.Id? {
         if id < 0 ? Int32(exactly: id) == nil : id > 0x00ffffffffffffff { return nil }

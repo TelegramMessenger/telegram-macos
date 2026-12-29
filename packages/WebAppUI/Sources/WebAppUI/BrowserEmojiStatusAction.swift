@@ -4,7 +4,6 @@ import MiniAppSecurity
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import Postbox
 import InputDataUI; import FeatureNavigation
 import InAppSettings
 
@@ -26,12 +25,12 @@ final class BrowserEmojiStatusAction {
 
     private final class Request: BrowserPageRequest<Phase> {
         private let context: any AccountContextProtocol
-        private let bot: Peer
+        private let bot: EnginePeer
         private let parameters: Parameters
         private let completion: (Failure?) -> Void
         private let finished: (Request) -> Void
 
-        init(context: any AccountContextProtocol, bot: Peer, parameters: Parameters, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void, finished: @escaping (Request) -> Void) {
+        init(context: any AccountContextProtocol, bot: EnginePeer, parameters: Parameters, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void, finished: @escaping (Request) -> Void) {
             self.parameters = parameters; self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
             super.init(window: window, canPresent: canPresent, phase: .loading, terminalPhase: .finished)
         }
@@ -76,7 +75,7 @@ final class BrowserEmojiStatusAction {
         private func askPermission(_ file: TelegramMediaFile) {
             guard isCurrent(.loading), let window else { return }
             phase = .prompt
-            guard let modal = WebbotEmojisetModal(context: context, bot: .init(bot), file: file, completed: { [weak self] result in
+            guard let modal = WebbotEmojisetModal(context: context, bot: bot, file: file, completed: { [weak self] result in
                 guard let self, self.isCurrent(.prompt) else { return }
                 switch result {
                 case .success: self.apply(file)
@@ -125,7 +124,7 @@ final class BrowserEmojiStatusAction {
     private var request: Request?
     var isPending: Bool { request != nil }
 
-    func open(context: any AccountContextProtocol, bot: Peer, parameters: Parameters, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void) {
+    func open(context: any AccountContextProtocol, bot: EnginePeer, parameters: Parameters, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void) {
         BrowserPageRequestSlot.begin(self, at: \.request, canPresent: canPresent) { finished in
             Request(context: context, bot: bot, parameters: parameters, window: window, canPresent: canPresent, completion: completion, finished: finished)
         }?.start()

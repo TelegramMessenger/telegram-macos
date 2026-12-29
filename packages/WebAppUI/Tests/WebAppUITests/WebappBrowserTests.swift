@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -12,10 +11,10 @@ import XCTest
 private final class NoAvatars: LoomPeerAvatarSource {
     var loadsPlaceholdersSynchronously = false
     var inlineEmoji: ((_ id: String, _ size: CGSize, _ tint: LoomColor) -> LoomInlineMedia?)?
-    func peer(_ peerId: PeerId) -> Peer? { nil }
-    func update(_ peers: [Peer]) {}
-    func replacePeers(_ peers: [Peer]) {}
-    func updateAccount(_ account: Account, peer: Peer) {}
+    func peer(_ peerId: EnginePeer.Id) -> EngineRawPeer? { nil }
+    func update(_ peers: [EngineRawPeer]) {}
+    func replacePeers(_ peers: [EngineRawPeer]) {}
+    func updateAccount(_ account: Account, peer: EngineRawPeer) {}
     func handles(_ name: String) -> Bool { false }
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? { nil }
 }
