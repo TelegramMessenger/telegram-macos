@@ -206,6 +206,13 @@ test "the saved tone, the style author and the prompt style are derived from raw
     expect(selectedAuthor() == "durov" && count(activeStyles()) == 1)
 }
 
+test "copy waits while the custom instruction is changing" {
+    scenario("style")
+    expect(element("copy_button").exists)
+    handle("input", args: ["custom_prompt", "Shorter"])
+    expect(!element("copy_button").exists)
+}
+
 test "the standalone original is as wide as its measured text and reveals with a measured Show More" {
     scenario("standalone")
     expect(fromCanReveal() && element("standalone_reveal_from").exists)
