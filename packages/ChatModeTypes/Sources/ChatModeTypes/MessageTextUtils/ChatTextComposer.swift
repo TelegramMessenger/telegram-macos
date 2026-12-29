@@ -106,34 +106,17 @@ public final class ChatTextComposer {
     }
 
     public func detectBoldColorInString(with font: LoomFont) {
-        let source = storage.copy() as! NSString
-        var offset = 0
-        while offset < source.length {
-            let start = source.range(of: "**", options: [], range: NSRange(location: offset, length: source.length - offset))
-            guard start.location != NSNotFound else { break }
-            offset = NSMaxRange(start)
-            let from = min(offset, source.length)
-            let end = source.range(of: "**", options: [], range: NSRange(location: from, length: source.length - from))
-            if end.location != NSNotFound {
-                setFont(font, range: NSRange(location: offset, length: end.location - offset))
-                offset = NSMaxRange(end)
-            }
+        let plan = ChatBoldPlan(string)
+        guard plan.plain.utf16.count < storage.length else { return }
+        var kept: [Cell] = []
+        kept.reserveCapacity(plan.plain.utf16.count)
+        for piece in plan.pieces {
+            if piece.bold {
+                kept.append(contentsOf: cells[piece.source].map { var cell = $0; cell.font = font; return cell })
+            } else { kept.append(contentsOf: cells[piece.source]) }
         }
-        removeBoldMarkers()
-    }
-
-    private func removeBoldMarkers() {
-        var markers: [NSRange] = []
-        var cursor = 0
-        while cursor < storage.length {
-            let marker = storage.range(of: "**", options: [], range: NSRange(location: cursor, length: storage.length - cursor))
-            guard marker.location != NSNotFound, marker.length > 0 else { break }
-            markers.append(marker)
-            cursor = NSMaxRange(marker)
-        }
-        for marker in markers.reversed() {
-            replaceCharacters(in: marker, with: ChatTextComposer())
-        }
+        storage.setString(plan.plain)
+        cells = kept
     }
 
     public func insertEmbedded(_ item: InlineStickerItem, for symbol: String) {

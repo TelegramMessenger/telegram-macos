@@ -378,33 +378,15 @@ public struct ChatTextSpans {
                 offset += length
             }
         }
-        let source = string as NSString
-        var markers: [NSRange] = []
-        var cursor = 0
-        while cursor < source.length {
-            let marker = source.range(of: "**", range: NSRange(location: cursor, length: source.length - cursor))
-            guard marker.location != NSNotFound else { break }
-            markers.append(marker)
-            cursor = marker.upperBound
-        }
-        func stripped(_ position: Int) -> Int {
-            position - markers.reduce(0) { $0 + max(0, min($1.length, position - $1.location)) }
-        }
+        let plan = ChatBoldPlan(string, targets: targets.map(\.range))
         var styled = StyleMarks()
-        for pair in stride(from: 0, to: markers.count - 1, by: 2) {
-            let lower = stripped(markers[pair].upperBound)
-            let upper = stripped(markers[pair + 1].location)
-            if lower < upper { styled.add(lower ..< upper, flags: 65) }
-        }
+        for piece in plan.pieces where piece.bold { styled.add(piece.range, flags: 65) }
         var links: [Link] = []
-        for target in targets {
-            let lower = stripped(target.range.location)
-            let upper = stripped(target.range.upperBound)
-            guard lower < upper else { continue }
-            if let value = link?(target.target) { links.append(Link(range: NSRange(location: lower, length: upper - lower), value: value)) }
-            styled.add(lower ..< upper, ink: "link")
+        for (index, range) in plan.targets {
+            if let value = link?(targets[index].target) { links.append(Link(range: NSRange(range), value: value)) }
+            styled.add(range, ink: "link")
         }
-        let plain = markers.reversed().reduce(into: NSMutableString(string: string)) { $0.replaceExactly(in: $1, with: "") } as String
+        let plain = plan.plain
         let runs = styled.runs()
         let faces = LoomCoreTextBackend.NativeFaces(bold: bold, italic: .italic(font.pointSize), boldItalic: bold, mono: .code(font.pointSize),
                                                     inks: linkColor.map { ["link": $0.cgColor] } ?? [:])
@@ -589,5 +571,40 @@ public struct ChatTextSpans {
             }
         }
         return host.withFills(fills, backgroundFills: strokes)
+    }
+}
+
+
+struct ChatBoldPlan {
+    struct Piece {
+        let source: Range<Int>, range: Range<Int>, bold: Bool
+    }
+    let plain: String, pieces: [Piece], targets: [(Int, Range<Int>)]
+
+    init(_ text: String, targets: [NSRange] = []) {
+        let length = text.utf16.count
+        if !text.utf8.contains(42) {
+            plain = text
+            pieces = [Piece(source: 0 ..< length, range: 0 ..< length, bold: false)]
+            self.targets = targets.enumerated().compactMap { $0.element.length > 0 ? ($0.offset, $0.element.location ..< NSMaxRange($0.element)) : nil }
+            return
+        }
+        var input: [UInt8] = []
+        for range in targets { input.append(littleEndian: Int64(range.location)); input.append(littleEndian: Int64(NSMaxRange(range))) }
+        input += text.utf8
+        var output = [Int64](repeating: 0, count: 2 + 4 * (length / 2 + 1) + 3 * targets.count)
+        let state = telegram_bold_mark_plan(UInt64(targets.count), input, input.count, &output, output.count * 8)
+        precondition(state == TELEGRAM_RUST_DONE)
+        let source = text as NSString
+        pieces = (0 ..< Int(output[0])).map { i in
+            let at = 2 + 4 * i, start = Int(output[at]), range = Int(output[at + 1]) ..< Int(output[at + 2])
+            return Piece(source: start ..< (start + range.count), range: range, bold: output[at + 3] != 0)
+        }
+        plain = pieces.map { source.substring(with: NSRange($0.source)) }.joined()
+        let offset = 2 + 4 * pieces.count
+        self.targets = (0 ..< Int(output[1])).map { i in
+            let at = offset + 3 * i
+            return (Int(output[at]), Int(output[at + 1]) ..< Int(output[at + 2]))
+        }
     }
 }
