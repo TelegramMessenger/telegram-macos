@@ -231,10 +231,6 @@ final class PortableSampleAudio: PlatformAudioSampleQueue {
 
     func requestMediaDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
         requests.request(on: queue, using: block)
-        ask()
-    }
-
-    private func ask() {
         requests.ask(while: { sound.hasRoom })
     }
 }
@@ -267,24 +263,13 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
 
     var frameDisplay: PlatformVideoFrameDisplay<AnyObject> {
         PlatformVideoFrameDisplay(
-            enqueue: { [weak self] in self?.enqueueAwaited($0) },
+            enqueue: { [weak self] in self?.accept($0, awaiting: true) },
             displayedFrame: { [weak self] in (true, self?.lock.withLock { self?.shownID }) },
             isReadyForDisplay: { [weak self] in self?.display.contents != nil })
     }
 
     func enqueue(_ sample: AnyObject) {
-        guard let sample = PortableSample.read(sample), PortableSample.picture(sample.buffer) != nil else { return }
-        lock.withLock {
-            guard !isClosed, !requests.isOutdated else { return }
-            if sample.display == .normal {
-                guard newest.map({ sample.buffer.position > $0 }) ?? true else { return }
-                newest = sample.buffer.position
-            }
-            pending.append(sample)
-            guard !isPumping else { return }
-            isPumping = true
-            DispatchQueue.main.async { self.pump() }
-        }
+        _ = accept(sample)
     }
 
     func flush() {
@@ -302,7 +287,7 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
     func requestMediaDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
         guard !lock.withLock({ isClosed }) else { return }
         requests.request(on: queue, using: block)
-        ask()
+        requests.ask(while: { isReadyForMoreMediaData })
     }
 
     func close() {
@@ -311,15 +296,24 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
         discard { $0.flush() }
     }
 
-    private func enqueueAwaited(_ sample: AnyObject) -> UInt32? {
-        guard let buffer = PortableSample.read(sample)?.buffer else { return nil }
-        let id: UInt32 = lock.withLock {
+    private func accept(_ sample: AnyObject, awaiting: Bool = false) -> UInt32? {
+        guard let sample = PortableSample.read(sample), PortableSample.picture(sample.buffer) != nil else { return nil }
+        return lock.withLock {
+            guard !isClosed, !requests.isOutdated else { return nil }
+            if sample.display == .normal {
+                guard newest.map({ sample.buffer.position > $0 }) ?? true else { return nil }
+                newest = sample.buffer.position
+            }
+            pending.append(sample)
+            if !isPumping {
+                isPumping = true
+                DispatchQueue.main.async { self.pump() }
+            }
+            guard awaiting else { return nil }
             lastID &+= 1
-            awaited = (buffer, lastID)
+            awaited = (sample.buffer, lastID)
             return lastID
         }
-        enqueue(sample)
-        return id
     }
 
     private func presented(_ buffer: MediaDecodeSampleBuffer) {
@@ -361,10 +355,6 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
         } else {
             layer.stopRequestingMediaData()
         }
-        ask()
-    }
-
-    private func ask() {
         requests.ask(while: { isReadyForMoreMediaData })
     }
 }
