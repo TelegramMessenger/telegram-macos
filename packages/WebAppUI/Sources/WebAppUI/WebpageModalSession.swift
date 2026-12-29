@@ -9,11 +9,13 @@ import InAppSettings
 import InputDataUI
 import LockdownMode
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
@@ -81,29 +83,45 @@ final class WebpageModalImages: LoomLayeredImageSource {
     }
 }
 
+struct WebpageBackend {
+    var biometry: (EnginePeer.Id) -> Signal<TelegramBotBiometricsState?, NoError>
+    var read: (EnginePeer.Id, String) -> Signal<String?, NoError>
+    var blocked: (EnginePeer.Id) -> Signal<Bool, NoError>
+    var share: (EnginePeer.Id, Bool) -> Signal<Bool, NoError>
+    var invoke: (EnginePeer.Id, String, String) -> Signal<String, InvokeBotCustomMethodError>
+    var send: (EnginePeer.Id, String, String) -> Signal<Never, SendWebViewDataError>
+}
+
+extension WebpageBackend {
+    init(_ context: any AccountContextProtocol) {
+        biometry = { context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.BotBiometricsState(id: $0)) }
+        read = { context.engine.data.get(TelegramEngine.EngineData.Item.Peer.BotStorageValue(id: $0, key: $1)) }
+        blocked = { context.engine.data.get(TelegramEngine.EngineData.Item.Peer.IsBlocked(id: $0)) |> map { $0.knownValue ?? false } }
+        share = { context.engine.shareBotContact($0, unblock: $1, blocked: { [weak context] in context?.blockedPeersContext }) }
+        invoke = { context.engine.messages.invokeBotCustomMethod(botId: $0, method: $1, params: $2) }
+        send = { context.engine.messages.sendWebViewData(botId: $0, buttonText: $1, data: $2) }
+    }
+}
+
 enum WebpageSurface {
     struct Capabilities {
         let key: String
         let media: LoomNativeControlFactory
         let images: LoomImageSource
-        let page: BrowserPage
+        let page: WebpageModalSession
         let attach: (LoomScreenController) -> Void
     }
 
-    static func make(context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData? = nil, thumbFile: TelegramMediaFile? = nil, fromMenu: Bool? = nil, hasSettings: Bool = false, browser: BrowserLinkManager, settings: BotAppSettings? = nil, store: @escaping () -> PlatformWebStore) -> Capabilities? {
-        weak var target: WebpageModalSession?
-        guard let webViews = Platform.current.webViews, let services = BrowserHooks.webPage?(context, { update in
-            target?.connect(update: update)
-            return { target?.disconnect() }
-        }, { name, ticket in target?.dispatch(name, ticket) }) else { return nil }
-        let session = WebpageModalSession(services: services, webViews: webViews, store: store, context: context, url: url, title: title, requestData: requestData, thumbFile: thumbFile, fromMenu: fromMenu, hasSettings: hasSettings, browser: browser, settings: settings)
-        target = session
+    static func make(context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData? = nil, thumbFile: TelegramMediaFile? = nil, fromMenu: Bool? = nil, hasSettings: Bool = false, browser: BrowserLinkManager, settings: BotAppSettings? = nil, store: @escaping () -> PlatformWebStore, backend: WebpageBackend? = nil) -> Capabilities? {
+        guard let webViews = Platform.current.webViews else { return nil }
+        let session = WebpageModalSession(backend: backend ?? WebpageBackend(context), webViews: webViews, store: store, context: context, url: url, title: title, requestData: requestData, thumbFile: thumbFile, fromMenu: fromMenu, hasSettings: hasSettings, browser: browser, settings: settings)
         let images = WebpageModalImages(placeholderData: settings?.placeholderData, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        return Capabilities(key: services.key, media: session.mediaFactory, images: images, page: session, attach: { session.attach(controller: $0) })
+        return Capabilities(key: session.sessionKey, media: session.mediaFactory, images: images, page: session, attach: { session.attach(controller: $0) })
     }
 }
 
-private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
+final class WebpageModalSession: BrowserPage, MiniAppAgentPage, LoomPageBackend {
+    let sessionKey = UUID().uuidString
     private let invoiceAction = BrowserInvoiceAction()
     private let preparedShareAction = BrowserPreparedShareAction()
     private let locationAction = BrowserLocationAction()
@@ -196,12 +214,12 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private var window: PageWindow? { browser.window ?? controller?.window as? PageWindow ?? observedWindow }
     private var analyticsContext: AnalyticsContext { controller?.analyticsContext ?? Analytics.shared.unresolvedContext() }
 
-    private let services: BrowserPageData
+    private let backend: WebpageBackend
     private let webViews: PlatformWebViews
     private let store: () -> PlatformWebStore
 
-    init(services: BrowserPageData, webViews: PlatformWebViews, store: @escaping () -> PlatformWebStore, context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData?, thumbFile: TelegramMediaFile?, fromMenu: Bool?, hasSettings: Bool, browser: BrowserLinkManager, settings: BotAppSettings?) {
-        self.services = services; self.webViews = webViews; self.store = store
+    init(backend: WebpageBackend, webViews: PlatformWebViews, store: @escaping () -> PlatformWebStore, context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData?, thumbFile: TelegramMediaFile?, fromMenu: Bool?, hasSettings: Bool, browser: BrowserLinkManager, settings: BotAppSettings?) {
+        self.backend = backend; self.webViews = webViews; self.store = store
         self.url = url; self.requestData = requestData; self.fromMenu = fromMenu ?? false; self.browser = browser
         self.context = context; self.title = title
         self.thumbFile = thumbFile; self.settings = settings
@@ -217,12 +235,15 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    func dispatch(_ name: String, _ ticket: String) {
-        _ = controller?.handle("webRequest", [.string(name), .string(ticket)])
+    func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .webAppPage(session) = read.fields, session == sessionKey else { return nil }
+        connect { emit(LoomAppDataUpdate($0)) }
+        return { [weak self] in self?.disconnect() }
     }
 
     func attach(controller: LoomScreenController) {
         self.controller = controller
+        _ = controller.hostObject("page") { WebPageBackend(self) }
         controller.onPublish = { [self] value in
             guard case let .list(command) = value else { return }
             switch command.first?.asString {
@@ -368,7 +389,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                     self?.attachMenu.isInstalled = bots.contains { $0.peer.id == botPeer.id && $0.flags.contains(.showInAttachMenu) }
                 })
             }
-            let biometrySignal = services.biometry(botPeer.id) |> deliverOnMainQueue
+            let biometrySignal = backend.biometry(botPeer.id) |> deliverOnMainQueue
             biometryDisposable = biometrySignal.start(next: { [weak self] result in
                 guard let self else { return }
                 if result?.accessGranted != true, self.biometryState?.accessGranted == true {
@@ -437,7 +458,6 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     }
 
     deinit {
-        services.close()
         teardown()
     }
 
@@ -595,7 +615,10 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case "web_app_read_text_from_clipboard":
             if let requestId = payload?.string("req_id") {
                 let botId = bot?.id, isAttachMenu = fromMenu, isWhiteListed = MiniAppBridgeRules.isWhitelistedBot(rawBotId: bot?.id.id._internalGetInt64Value(), configuredValues: context.appConfiguration.data?["whitelisted_bots"] as? [Any])
-                _ = (services.attached(botId) |> deliverOnMainQueue).start(next: { [weak self] activated in
+                let attached = context.engine.messages.attachMenuBots() |> take(1) |> map { bots in
+                    bots.contains { $0.peer.id == botId && !$0.flags.contains(.notActivated) }
+                }
+                _ = (attached |> deliverOnMainQueue).start(next: { [weak self] activated in
                     guard let self else { return }
                     let fillData = (isAttachMenu || activated || isWhiteListed) && self.userGesture.consumeIfRecent(now: ProcessInfo.processInfo.systemUptime)
                     let text = fillData ? (Platform.current.pasteboard.string(forType: .string) ?? "") : nil
@@ -781,13 +804,13 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 LoomAppUI.toast(verified ? L.verifyAge.alertPassedInfo : L.verifyAge.alertFailedInfo, title: verified ? L.verifyAge.alertPassedHeader : L.verifyAge.alertFailedHeader, for: context.hostWindow)
                 AccountPreferences(context.account.id.int64).lastAgeVerification = Date().timeIntervalSince1970
                 guard verified else { break }
-                services.enableSensitive()
+                context.engine.enableSensitiveMedia()
                 context.contentConfig.sensitiveContentEnabled = true
                 NotificationCenter.default.post(name: NSNotification.Name("external_age_verify"), object: nil)
             }
         case "web_app_request_chat":
             if let requestId = payload?.string("req_id"), let botPeerId = bot?.id {
-                _ = (services.button(botPeerId, requestId) |> deliverOnMainQueue).start(next: { [weak self] button in
+                _ = (context.engine.peers.getRequestedWebViewButton(botId: botPeerId, requestId: requestId) |> deliverOnMainQueue).start(next: { [weak self] button in
                     guard let self else { return }
                     if case let .requestPeer(peerType, buttonId, maxQuantity) = button.action {
                         LoomPeerPicker.selectSpecificPeerForWebView(context: context, peerType: peerType, botPeerId: botPeerId, requestId: requestId, buttonId: buttonId, maxQuantity: maxQuantity, window: self.window ?? context.hostWindow, completion: { [weak self] success in
@@ -841,14 +864,14 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     private func saveStorageValue(_ kind: MiniAppStorageKind, botId: EnginePeer.Id, requestId: String, key: String, value: String?) {
         runStorage(kind, requestId: requestId, kind == .device
-            ? services.write(botId, key, value) |> mapError { if case .quotaExceeded = $0 { .quota } else { .unknown } }
+            ? context.engine.peers.setBotStorageValue(peerId: botId, key: key, value: value) |> mapError { if case .quotaExceeded = $0 { .quota } else { .unknown } }
             : WebAppSecureStorage.setValue(account: .init(context), botId: botId, key: key, value: value) |> mapError(Self.storageFailure), completed: { [weak self] in
                 self?.sendEvent(MiniAppEventReply.storageKeySaved(kind: kind, requestId: requestId))
             })
     }
 
     private func getStorageValue(_ kind: MiniAppStorageKind, botId: EnginePeer.Id, requestId: String, key: String) {
-        let stored = kind == .device ? services.read(botId, key) |> castError(WebAppSecureStorage.Error.self) : WebAppSecureStorage.getValue(account: .init(context), botId: botId, key: key)
+        let stored = kind == .device ? backend.read(botId, key) |> castError(WebAppSecureStorage.Error.self) : WebAppSecureStorage.getValue(account: .init(context), botId: botId, key: key)
         let value = stored |> map { ($0, false) } |> `catch` { error -> Signal<(String?, Bool), MiniAppStorageFailure> in
             if case .canRestore = error { .single((nil, true)) } else { .fail(Self.storageFailure(error)) }
         }
@@ -869,7 +892,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     private func clearStorage(_ kind: MiniAppStorageKind, botId: EnginePeer.Id, requestId: String) {
         runStorage(kind, requestId: requestId, kind == .device
-            ? services.clear(botId) |> mapError { _ in .unknown }
+            ? context.engine.peers.clearBotStorage(peerId: botId) |> mapError { _ in .unknown }
             : WebAppSecureStorage.clearStorage(account: .init(context), botId: botId) |> mapError(Self.storageFailure), completed: { [weak self] in
                 self?.sendEvent(MiniAppEventReply.storageCleared(kind: kind, requestId: requestId))
             })
@@ -1031,18 +1054,18 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     private func requestWriteAccess() {
         guard let data = requestData, let window else { return }
-        let services = self.services
+        let engine = context.engine
         let send: (Bool) -> Void = { [weak self] in
             self?.sendEvent(MiniAppEventReply.writeAccessRequested(allowed: $0))
         }
-        _ = pendingToast(services.canSend(data.bot.id), for: window).start(next: { [weak self] result in
+        _ = pendingToast(engine.messages.canBotSendMessages(botId: data.bot.id), for: window).start(next: { [weak self] result in
             if result {
                 send(true)
             } else if let window = self?.window {
                 let information = webAppAlertInformation { L.webapp.allowMessagesText($0.insert(data.bot.displayTitle)) }
                 LoomAppUI.ask(plain: information, title: L.webapp.allowMessagesTitle, ok: L.webapp.allowMessagesOK, for: window) { answer in
                     guard answer.ok else { send(false); return }
-                    _ = pendingToast(services.allow(data.bot.id), for: window).start(completed: { send(true) })
+                    _ = pendingToast(engine.messages.allowBotSendMessages(botId: data.bot.id), for: window).start(completed: { send(true) })
                 }
             }
         })
@@ -1050,11 +1073,11 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     private func shareAccountContact() {
         guard let botPeer = bot else { return }
-        let services = self.services
+        let backend = self.backend
         let send: (Bool) -> Void = { [weak self] in
             self?.sendEvent(MiniAppEventReply.phoneRequested(sent: $0))
         }
-        let isBlocked = services.blocked(botPeer.id)
+        let isBlocked = backend.blocked(botPeer.id)
         |> deliverOnMainQueue
         |> take(1)
         _ = isBlocked.start(next: { [weak self] isBlocked in
@@ -1064,7 +1087,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             }
             LoomAppUI.ask(plain: text, title: L.conversation.shareBotContactConfirmationTitle, ok: L.conversation.shareBotContactConfirmationOK, for: window) { answer in
                 guard answer.ok else { send(false); return }
-                _ = (WebAppMiniAppReply.phoneShare(services.share(botPeer.id, isBlocked)) |> deliverOnMainQueue).start(next: send)
+                _ = (WebAppMiniAppReply.phoneShare(backend.share(botPeer.id, isBlocked)) |> deliverOnMainQueue).start(next: send)
             }
         })
     }
@@ -1127,14 +1150,16 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         let tokenSaved = requestData.map {
             biometryTokenStore.tokenSaved(accountId: context.peerId.toInt64(), botId: $0.bot.id.toInt64(), legacyOwner: biometryState.opaqueToken != nil)
         } ?? false
-        if self.biometryState != biometryState, let bot = requestData?.bot { services.setBiometry(bot.id, biometryState) }
+        if self.biometryState != biometryState, let bot = requestData?.bot {
+            context.engine.peers.updateBotBiometricsState(peerId: bot.id, update: { _ in biometryState })
+        }
         self.biometryState = biometryState
         sendEvent(MiniAppEventReply.biometryInfo(available: available, type: type, accessRequested: biometryState.accessRequested, accessGranted: biometryState.accessGranted, tokenSaved: tokenSaved, deviceId: DeviceSettings.defaultUUID()?.uuidString))
     }
 
     private func invokeCustomMethod(_ call: MiniAppCustomMethod) {
         guard let peerId = bot?.id else { sendEvent(MiniAppEventReply.customMethodFailed(requestId: call.requestId)); return }
-        _ = (services.invoke(peerId, call.method, call.params) |> deliverOnMainQueue).start(next: { [weak self] result in
+        _ = (backend.invoke(peerId, call.method, call.params) |> deliverOnMainQueue).start(next: { [weak self] result in
             self?.sendEvent(MiniAppEventReply.customMethodInvoked(requestId: call.requestId, resultJSON: result))
         }, error: { [weak self] _ in
             self?.sendEvent(MiniAppEventReply.customMethodFailed(requestId: call.requestId))
@@ -1144,7 +1169,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private func sendAnswer(_ body: String, of request: WebpageModalRequestData) {
         guard !isSendingAnswer else { return }
         isSendingAnswer = true
-        _ = (services.send(request.bot.id, request.buttonText, body) |> deliverOnMainQueue).start(error: { [weak self, weak context] _ in
+        _ = (backend.send(request.bot.id, request.buttonText, body) |> deliverOnMainQueue).start(error: { [weak self, weak context] _ in
             self?.isSendingAnswer = false
             if let window = self?.window {
                 LoomAppUI.info(L.unscoped.unknownError, title: request.bot.displayTitle, plain: true, for: window)
