@@ -110,8 +110,8 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         let engine = context.engine
         return { mapResourceToAvatarSizes(engine: engine, resource: $0, representations: $1) }
     }
-    var photoUpload: PeerInfoPhotoUpload { .of(context.peerId, peerId) }
-    var suggestedPhotoUpload: PeerInfoPhotoUpload { .of(context.peerId, peerId, suggested: true) }
+    private(set) lazy var photoUpload = PeerInfoPhotoUpload.of(context.account.id.int64, peerId)
+    private(set) lazy var suggestedPhotoUpload = PeerInfoPhotoUpload.of(context.account.id.int64, peerId, suggested: true)
     var photoFailed: () -> Void {
         let notice = self.notice, context = self.context
         return { [weak self] in
@@ -121,10 +121,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func followPhotoUpload() {
-        let upload = photoUpload
-        let suggestion = suggestedPhotoUpload
-        photoWatch.set(combineLatest(upload.state.get(), suggestion.state.get()).start(next: { [weak self] photo, suggested in
-            _ = (upload, suggestion)
+        photoWatch.set(combineLatest(photoUpload.state.get(), suggestedPhotoUpload.state.get()).start(next: { [weak self] photo, suggested in
             self?.updateInfoState { state in
                 var shown = state as? PeerInfoPhotoState
                 shown?.updatingPhotoState = photo

@@ -1,6 +1,7 @@
 import InputDataUI
 import LoomCore
 import TelegramCore
+import TelegramUtils
 
 protocol PeerInfoPolicy { static var document: String { get } }
 
@@ -10,8 +11,7 @@ extension PeerInfoPolicy {
     }
 
     static func record(_ action: String, _ input: LoomRecord) -> LoomRecord {
-        guard case let .record(fields) = resolve(action, input) else { return [:] }
-        return fields
+        PeerInfoStructure.record(action, input, document: document, environment: LoomStrings.shared)
     }
 }
 

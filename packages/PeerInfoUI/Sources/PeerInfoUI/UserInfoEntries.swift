@@ -755,49 +755,28 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let confirmFromMenu: PeerInfoAvatarConfirmation = { url, apply in
             if isEditableBot { apply() } else { confirm(url, apply) }
         }
-        func photoEditor(confirmation: @escaping PeerInfoAvatarConfirmation) -> (Signal<LoomPixelImage, NoError>) -> Void {
-            peerInfoAvatarPhotoEditor(owner: self, context: context, confirm: confirmation, removesTemporaryFile: false) { owner, url in
-                DispatchQueue.main.async { [weak owner] in owner?.uploadContactAvatar(.photo(url.path), type: type) }
-            }
-        }
-        func picker(confirmation: @escaping PeerInfoAvatarConfirmation) -> () -> Void {
-            let uploadVideo: (Signal<VideoAvatarState, NoError>) -> Void = { signal in
-                self.uploadContactAvatar(.video(signal), type: type)
-            }
-            return peerInfoAvatarFilePicker(context: context, photo: photoEditor(confirmation: confirmation),
-                                           video: uploadVideo, prompt: { prompt }, confirm: confirmation)
-        }
-
-        if let custom {
-            photoEditor(confirmation: confirmFromMenu)(.single(custom))
-            return
-        }
-        if let event, let anchor = event.hostWindow?.contentHost {
-            let select = picker(confirmation: confirmFromMenu)
-            LoomMenuHost.show("peer.info.avatar.menu", bundle: .module, data: ["mode": .string("contact")], event: event, for: anchor, account: context) { id in
-                if id == "select" { select() }
-            }
-        } else {
-            picker(confirmation: confirm)()
+        let fromMenu = custom != nil || event?.hostWindow?.contentHost != nil
+        peerInfoPickAvatar(owner: self, context: context, custom: custom, event: event, confirm: fromMenu ? confirmFromMenu : confirm,
+                           prompt: { prompt }, video: { self.uploadContactAvatar(.video($0), type: type) }) { owner, url in
+            DispatchQueue.main.async { [weak owner] in owner?.uploadContactAvatar(.photo(url.path), type: type) }
         }
     }
 
     func uploadContactAvatar(_ media: AvatarUpload, type: SetPhotoType) {
         let avatar = type == .suggest ? suggestedPhotoUpload : photoUpload
-        avatar.clear()
+        avatar.cancel()
         if type == .suggest { avatar.show(nil, progress: 0) }
 
         let context = self.context
         let peerId = self.peerId
         let title = peer?.compactDisplayTitle ?? ""
         let notice = self.notice
-        let isVideo = media.isVideo
-        let showsTooltip = isVideo || peer?.botInfo?.flags.contains(.canEdit) != true
+        let showsTooltip = media.isVideo || peer?.botInfo?.flags.contains(.canEdit) != true
         let mode: SetCustomPeerPhotoMode = type == .suggest ? .suggest : .custom
         let sizes = avatarSizes
         let stub = contactUpload
         let preview = type == .set ? avatar.show : nil
-        let signal = peerInfoAvatarSignal(media, includeCompletedPreview: type == .set, preview: preview) { photo, video, keyFrame in
+        let signal = peerInfoAvatarSignal(media, preview: preview) { photo, video, keyFrame in
             return stub ?? context.engine.contacts.updateContactPhoto(peerId: peerId, resource: EngineMediaResource(photo),
                                                                       videoResource: video.map { EngineMediaResource($0) }, videoStartTimestamp: keyFrame,
                                                                       markup: nil, mode: mode, mapResourceToAvatarSizes: sizes)
@@ -806,7 +785,9 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let done: () -> Void = { [weak self] in
             if type == .set { resetPeerPhotos(account: context.account.id, peerId: peerId) }
             if showsTooltip { notice(type == .set ? "photoSet" : "photoSuggested", [.string(title)]) }
-            if type == .suggest { self?.pullNavigation()?.back() }
+            if type == .suggest, let navigation = self?.pullNavigation(), let page = self?.getController?()?.page, navigation.controller === page {
+                navigation.back()
+            }
         }
         avatar.run(signal, loggedOut: context.account.loggedOut, failed: photoFailed, done: done)
     }

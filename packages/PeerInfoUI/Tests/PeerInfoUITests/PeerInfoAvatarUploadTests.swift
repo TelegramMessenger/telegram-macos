@@ -20,7 +20,7 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         arguments.followPhotoUpload()
         var end: (() -> Void)?, disposed = false
         arguments.trackAvatarUpload { show in
-            show(nil)
+            show(nil, 0)
             return Signal { subscriber in
                 end = subscriber.putCompletion
                 return ActionDisposable { disposed = true }
@@ -36,6 +36,13 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         upload.run(Signal { _ in ActionDisposable { disposed = true } }, loggedOut: loggedOut.signal(), failed: {})
         loggedOut.putNext(true)
         XCTAssertTrue(disposed)
+        XCTAssertNil((arguments.state as? PeerInfoManagedState)?.updatingPhotoState)
+
+        upload.show(nil, progress: 0)
+        upload.run(Signal { _ in
+            XCTFail("An upload must not start after logout")
+            return EmptyDisposable
+        }, loggedOut: .single(true), failed: {})
         XCTAssertNil((arguments.state as? PeerInfoManagedState)?.updatingPhotoState)
     }
 
@@ -74,7 +81,10 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
             arguments.contactUpload = .single(.complete([]))
             let told = expectation(description: notice)
             var notices: [String] = []
-            arguments.pageNotice = { kind, _ in notices.append(kind); told.fulfill() }
+            arguments.pageNotice = { kind, _ in
+                notices.append(kind)
+                told.fulfill()
+            }
             let video = Promise<VideoAvatarState>()
             arguments.uploadContactAvatar(.video(video.get()), type: type)
             video.set(.single(.complete(thumb: "thumb", video: "video", keyFrame: nil)))
@@ -99,6 +109,7 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         defer { watch.dispose() }
         arguments.updateVideo(.single(.complete(thumb: "thumb", video: "video", keyFrame: nil)))
         wait(for: [shown], timeout: 5)
+        arguments.photoUpload.cancel()
     }
 
     func testUserVideoPreparationSeparatesSuggestionAndUploadState() throws {
@@ -184,10 +195,7 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         })
         defer { watch.dispose() }
         let disposed = expectation(description: "cancelled")
-        arguments.updateVideo(Signal { subscriber in
-            let request = source.signal().start(next: { subscriber.putNext($0) })
-            return ActionDisposable { request.dispose(); disposed.fulfill() }
-        })
+        arguments.updateVideo(source.signal() |> afterDisposed { disposed.fulfill() })
         source.putNext(.start(thumb: path)); wait(for: [started], timeout: 5)
         source.putNext(.progress(0.5)); wait(for: [progressed], timeout: 5)
         XCTAssertEqual(analyticsEvents, 1)
