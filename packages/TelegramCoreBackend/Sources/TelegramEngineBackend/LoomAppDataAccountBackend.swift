@@ -484,19 +484,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case .recommendedApps: return engine.peers.recommendedAppPeerIds() |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .peerKey($0) })) }
         case .starsSubscription(let inputId): return starsSubscription(inputId, records)
-        case .botUsername(let inputUsername, _):
-            let name = inputUsername, checking = LoomAppDataUpdate(["username": .string(name), "status": "checking"])
-            return .single(checking) |> then(engine.peers.checkBotUsername(name) |> delay(0.3, queue: .concurrentDefaultQueue()) |> map { result in
-                    let status: Value
-                    var limit: Value = .null
-                    switch result {
-                    case .available: status = "valid"
-                    case let .suffixLimitExceeded(value): (status, limit) = ("suffixLimit", projectOptional(value, project))
-                    case .purchaseAvailable: status = "invalid"
-                    default: status = project(result)
-                    }
-                    return LoomAppDataUpdate(["username": .string(name), "status": status, "limit": limit])
-                })
         case .me: return peer(accountPeerId, records)
         case .peer(let inputId): return visiblePeer(inputId) { peer($0, records) }
         case .mainPeer(let inputPeerId):
