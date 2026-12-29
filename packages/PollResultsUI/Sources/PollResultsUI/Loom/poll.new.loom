@@ -385,6 +385,16 @@ on returnPressed() {
     emit("submit", focusedField ?? "")
 }
 
+func expiredDeadline() = limitDuration && deadlineDate != nil && deadlineDate <= (app.now() ?? 0)
+
+on expired() {
+    messages.cancelPollRewrite()
+    pendingRewrite = nil
+    ui.reveal("deadline", false)
+    ui.shake("deadline")
+    ui.pickDate("customDeadlinePicked", nil, l10n("NewPoll.Deadline"), l10n("NewPoll.SetDeadline"), 86400)
+}
+
 on primary() {
     if isUploading() {
         ui.toast(l10n("NewPoll.MediaUploading"))
@@ -401,6 +411,8 @@ on primary() {
         } else if preset.isChannel && limitByCountry && count(countries) == 0 {
             ui.reveal("allowedCountries", false)
             ui.shake("allowedCountries")
+        } else if expiredDeadline() {
+            emit("expired")
         } else if pendingRewrite != nil {
             messages.cancelPollRewrite()
             pendingRewrite = nil
@@ -425,7 +437,7 @@ on rewriteFinished(replacement) {
     let requested = pendingRewrite
     pendingRewrite = nil
     if requested != nil && requested.draft == pollDraft() && requested.media == rewriteMedia() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
-        messages.sendPoll(applyRewrite(requested.draft, replacement))
+        if expiredDeadline() { emit("expired") } else { messages.sendPoll(applyRewrite(requested.draft, replacement)) }
     }
 }
 

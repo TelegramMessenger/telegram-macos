@@ -148,6 +148,15 @@ test "pre-send rewrite state machine handles replacement, second tap cancel and 
     expectCall("messages.sendPoll", count: 2)
 }
 
+test "An expired closing date needs another choice" {
+    handle("fieldInput", args: ["question", "Color?", []])
+    handle("fieldInput", args: ["opt_1", "Blue", []])
+    set(limitDuration: true, deadlineDate: -1)
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 0)
+    expectCall("ui.pickDate", count: 1)
+}
+
 test "switching duration off keeps the timer and hidden results out of the send" {
     scenario("tall")
     handle("fieldInput", args: ["question", "When?", []])
