@@ -72,14 +72,17 @@ def cargo_outputs(folder, run=lambda *_, **__: None, *, webkit=b"webkit fixture"
         if "--message-format=json-render-diagnostics" not in args:
             return result
         if args[:2] == ("cargo", "build"):
-            manifest, name = options["cwd"] / "Cargo.toml", "libclient_native.a"
+            manifest, name = options["cwd"] / "Cargo.toml", "client_native.lib" if build.SYSTEM == "Windows" else "libclient_native.a"
         elif args[:2] == ("cargo", "rustc"):
-            manifest, name = args[args.index("--manifest-path") + 1], "libloom_gpui.so"
+            manifest = args[args.index("--manifest-path") + 1]
+            name = {"Linux": "libloom_gpui.so", "Darwin": "libloom_gpui.dylib", "Windows": "loom_gpui.dll"}[build.SYSTEM]
         else:
             raise AssertionError(args)
         folder.mkdir(parents=True, exist_ok=True)
         library = folder / name
         library.touch(exist_ok=True)
+        if name == "loom_gpui.dll":
+            (folder / "loom_gpui.dll.lib").write_bytes(b"gpui")
         return json.dumps({"reason": "compiler-artifact", "manifest_path": str(manifest), "filenames": [str(library)]})
     return command
 
@@ -702,7 +705,6 @@ class BuildTests(unittest.TestCase):
         self.write(active / stamp.NAME, "libraries\nengine-a\n")
         self.write(active / "SHA256SUMS", "sums")
         self.write(other / stamp.NAME, "other")
-        self.write("lib/loom_gpui.dll.lib", "gpui")
         arguments = ["build.py", "--only-app", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent)]
 
         def start(change, expected, early=False):
@@ -810,7 +812,6 @@ class BuildTests(unittest.TestCase):
 
     def build_program(self, *options):
         arguments = ["build.py", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent), *options]
-        self.write("lib/loom_gpui.dll.lib", "gpui")
         self.built.clear()
         build.tracked.cache_clear()
         helper = build.run
@@ -827,7 +828,7 @@ class BuildTests(unittest.TestCase):
                 patch.multiple(build, run=cargo_outputs(self.ready.parent, run), call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
                                app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
                                build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
-                               build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda _: [],
+                               build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda *_: [],
                                inputs=lambda *_: "same", native_builds=lambda _: []):
             build.main()
         return self.built
@@ -1826,7 +1827,7 @@ class CallPreflightTests(unittest.TestCase):
     def test_mac_passes_the_preflight_without_any_call_engine(self):
         arguments = ["build.py", "--engine", str(self.root / "engine")]
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(build, "SYSTEM", "Darwin"), \
-             patch.object(build, "files", lambda engine: []), patch.object(build, "copy_data", lambda *_, **__: None), \
+             patch.object(build, "files", lambda *_: []), patch.object(build, "copy_data", lambda *_, **__: None), \
              patch.object(build, "copy_plane", lambda output: None), patch.object(build.mac, "bundle", lambda *_, **__: self.output), \
              contextlib.redirect_stdout(io.StringIO()):
             build.main()

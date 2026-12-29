@@ -21,6 +21,7 @@ state preset = ["isChannel": false, "isQuiz": nil]
 state existingOptions = nil
 state configuredLimit = nil from account.config("poll_answers_max")
 func optionsLimit() = configuredLimit ?? 10
+state countriesLimit = nil from account.config("poll_countries_max")
 state limits = nil from account.limits()
 state isPremium = false from account.isPremium()
 state attachments = [:] from messages.pollAttachments()
@@ -520,7 +521,7 @@ on open(id) {
     } else if id == "limitByCountry" {
         emit("toggleLimitByCountry")
     } else if id == "allowedCountries" {
-        ui.modal("app.country_picker", ["selected": countries, "limit": 10], "countriesPicked")
+        ui.modal("app.country_picker", ["selected": countries, "limit": countriesLimit ?? 12], "countriesPicked")
     } else if id == "hideResults" {
         hideResults.toggle()
     }

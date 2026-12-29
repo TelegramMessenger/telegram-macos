@@ -247,6 +247,15 @@ test "a poll limited by country is sent only with a country" {
     expectCall("messages.rewritePoll", count: 1)
 }
 
+test "a poll takes as many countries as Telegram allows" {
+    scenario("channelMultiple")
+    tap("allowedCountries")
+    expectCall("ui.modal", args: ["app.country_picker", ["selected": [], "limit": 12], "countriesPicked"], count: 1)
+    set(countriesLimit: 20)
+    tap("allowedCountries")
+    expectCall("ui.modal", args: ["app.country_picker", ["selected": [], "limit": 20], "countriesPicked"], count: 1)
+}
+
 test "quiz hint waits for the radio buttons and skips a dismissed quiz" {
     handle("toggleQuiz")
     handle("quizAnchor", args: ["opt_1"])

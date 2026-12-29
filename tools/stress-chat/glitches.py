@@ -127,7 +127,7 @@ class Detector:
                     flag("blank row", gap.row, gap)
                 del self.gaps[n]
 
-    def add(self, frame):
+    def add(self, frame, *, evidence_only=False):
         self.frames.append(frame)
         if len(self.frames) < 3:
             return
@@ -154,7 +154,8 @@ class Detector:
             return
         if b.paced and b.time - a.time > 0.025:
             flag("late frame")
-        self.check_gaps(a, b, c, flag)
+        if not evidence_only:
+            self.check_gaps(a, b, c, flag)
         common = sorted(a.rows.keys() & b.rows.keys())
         shifts = {}
         growth = 0
@@ -170,7 +171,7 @@ class Detector:
                 for n, dy in shifts.items():
                     if abs(dy - middle) > 6:
                         flag("row jump", b.rows[n])
-            if a.gesture != b.gesture or b.gesture != c.gesture:
+            if evidence_only or a.gesture != b.gesture or b.gesture != c.gesture:
                 self.direction = 0
             elif abs(middle) > 2:
                 if self.direction * middle < -4:
@@ -178,6 +179,8 @@ class Detector:
                 self.direction = 1 if middle > 0 else -1
         else:
             self.direction = 0
+        if evidence_only:
+            return
         for key in sorted(a.pins.keys() & b.pins.keys()):
             n, y, anchor = b.pins[key]
             _, old, previous = a.pins[key]
@@ -349,22 +352,21 @@ def analyze(folder, trace):
     total = 0
     detector = Detector()
     for name, samples in trace["groups"]:
-        pending_blank = None
+        pending = None
         if detector.frames:
             previous = detector.frames[-1]
             if previous.gesture != "turn-up" or name != "turn-down":
-                if not previous.rows:
-                    pending_blank = detector
+                pending = detector
                 detector = Detector()
                 if not samples[0][8]["rows"]:
                     detector.add(previous)
         for frame in decode(samples, folder / "frames", trace["plan"]):
             total += 1
             frame.gesture = name
-            if pending_blank is not None:
-                pending_blank.add(frame)
-                findings.extend(pending_blank.findings)
-                pending_blank = None
+            if pending is not None:
+                pending.add(frame, evidence_only=True)
+                findings.extend(pending.findings)
+                pending = None
             detector.add(frame)
         findings.extend(detector.findings)
         detector.findings.clear()

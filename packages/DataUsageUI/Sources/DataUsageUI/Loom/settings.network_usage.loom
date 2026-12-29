@@ -23,6 +23,7 @@ func categoryUsage(item) {
 }
 func badge(x, total) = x.count == 0 ? nil : [["text": amounts.percent(x.count / total, 2), "weight": "medium"], ["text": "  "], ["text": title(x.id)], ["text": "  "], ["text": x.size, "weight": "bold", "color": tint(x.id)]]
 func pieItem(x, total) = ["id": x.id, "count": max(x.count, 1), "color": tint(x.id), "badge": badge(x, total), "particle": chartParticles ? "icon.storageUsage.particle." + (x.id == "messages" ? "other" : x.id == "audio" ? "music" : x.id) : nil]
+func sinceLabel(time) = formatDate(time, "yMMMEdjm") ?? ""
 func rows(items) = reduce(items, [], (acc, x) => acc + (contains(revealed, x.id) ? [["key": x.id, "item": x, "kind": "category", "inset": 34], ["key": x.id + ".sent", "item": x, "kind": "sent", "inset": 62], ["key": x.id + ".received", "item": x, "kind": "received", "inset": 62]] : [["key": x.id, "item": x, "kind": "category", "inset": 34]]))
 
 on toggle(id) { revealed = contains(revealed, id) ? filter(revealed, x => x != id) : revealed + [id] }
@@ -47,7 +48,7 @@ SettingsScreen {
         Spacer().frame(height: 10)
         VStack(spacing: 0, alignment: .center) {
             Label(text: total == 0 ? l10n("NetworkUsage.NetworkUsage.Reset") : l10n("NetworkUsage.NetworkUsage"), role: .heading).padding(leading: 1, top: 3, bottom: 3)
-            Label(text: data.since == 0 ? l10n("NetworkUsage.NetworkUsageSinceNever") : l10n("NetworkUsage.NetworkUsageSince", formatDatePattern(data.since, "E, d MMM yyyy HH:mm")), role: .footnote).padding(leading: 1)
+            Label(text: data.since == 0 ? l10n("NetworkUsage.NetworkUsageSinceNever") : l10n("NetworkUsage.NetworkUsageSince", sinceLabel(data.since)), role: .footnote).padding(leading: 1).id("since")
         }.padding(h: infoInset).fillWidth()
         SectionGap()
         Card {

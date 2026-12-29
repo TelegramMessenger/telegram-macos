@@ -1170,8 +1170,9 @@ class App:
         run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs)
         if SYSTEM == "Windows":
             script = load(self.script)
-            self.files = script.files(engine)
-            return script.products(configuration, **script.variables(engine)), None
+            products = script.products(configuration, **script.variables(engine))
+            self.files = script.package_files(products) if hasattr(script, "package_files") else script.files(engine)
+            return products, None
         return self.tree / ".build" / configuration, None
 
     def build(self, configuration="release"):

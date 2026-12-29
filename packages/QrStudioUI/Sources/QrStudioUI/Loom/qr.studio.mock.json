@@ -147,6 +147,7 @@
     }
   },
   "scenarios": {
+    "refused": {"libraries": {"account.exportMessageLink": {"value": null}}},
     "closed": {},
     "light": {
       "state": {

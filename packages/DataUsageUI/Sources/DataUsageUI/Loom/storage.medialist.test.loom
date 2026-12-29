@@ -45,3 +45,22 @@ test "storage rows write their date in the tab's style" {
     expect(dateLabel(["timestamp": 1_766_000_000]) == formatDate(1_766_000_000, "longDateTime"))
     expect(dateLabel(["timestamp": 1_766_000_000]) != formatDate(1_766_000_000, "shortDateTime"))
 }
+
+test "the menu of a selected file offers to deselect it" {
+    set(tab: "files", width: 600, data: ["ready": true, "editing": true, "items": [
+        ["id": "picked", "kind": "file", "art": "media:picked", "name": "Report.pdf", "bytes": 2_000_000, "timestamp": 1_766_000_000, "picked": true],
+        ["id": "other", "kind": "file", "art": "media:other", "name": "Plan.pdf", "bytes": 1_000_000, "timestamp": 1_766_000_000, "picked": false]
+    ]])
+    menu("picked")
+    expectCall("ui.menu", args: ["menuPicked", [
+        ["id": ["action": "preview", "message": "picked"], "title": "Preview", "icon": "menu_open_with", "destructive": false],
+        ["id": ["action": "show", "message": "picked"], "title": "Show Message", "icon": "menu_show_message", "destructive": false],
+        ["id": ["action": "deselect", "message": "picked"], "title": "Deselect", "icon": "menu_select_messages", "destructive": false],
+        ["separator": true],
+        ["id": ["action": "clear", "message": "picked"], "title": "Delete", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+    handle("menuPicked", args: [["action": "deselect", "message": "picked"]])
+    expectCall("storageMedia.select", args: ["picked", "toggle"], count: 1)
+    handle("menuPicked", args: [["action": "select", "message": "other"]])
+    expectCall("storageMedia.select", args: ["other", "select"], count: 1)
+}
