@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import TelegramTheme
 import TelegramUtils
 
@@ -12,7 +11,7 @@ extension ServiceTextContext {
         case .phoneNumberRequest:
             text = L.chatService.phoneNumberRequest
         case let .gameScore(_, score):
-            text = gameScoreServiceText(message, score: score)
+            text = gameScoreServiceText(EngineMessage(message), score: score)
             if let peer = coreMessageMainPeer(message) {
                 if peer.isGroup || peer.isSupergroup {
                     text = (message.author?.compactDisplayTitle ?? "") + " " + text
@@ -29,9 +28,9 @@ extension ServiceTextContext {
         case .attachMenuBotAllowed:
             text = L.chat.serviceBotWriteAllowed
         case let .requestedPeer(_, peerIds):
-            text = requestedPeerServiceText(message, peerIds: peerIds)
+            text = requestedPeerServiceText(EngineMessage(message), peerIds: peerIds)
         case let .botInvite(inviterId):
-            let invitation = botInvitationServiceText(message: message, inviterId: inviterId)
+            let invitation = botInvitationServiceText(message: EngineMessage(message), inviterId: inviterId)
             text = invitation.text
             if let range = invitation.inviterRange {
                 entities.append(.init(range: range.location ..< NSMaxRange(range), type: .TextMention(peerId: inviterId)))
@@ -46,7 +45,7 @@ extension ServiceTextContext {
     }
 }
 
-func gameScoreServiceText(_ message: Message, score: Int32) -> String {
+func gameScoreServiceText(_ message: EngineMessage, score: Int32) -> String {
     for case let reply as ReplyMessageAttribute in message.attributes.reversed() {
         if let game = message.associatedMessages[reply.messageId]?.anyMedia as? TelegramMediaGame {
             return L.chatList.serviceGameScored1(Int(score), game.name)
@@ -59,7 +58,7 @@ func secureValuesServiceText(_ types: [SentSecureValueType], peerName: String) -
     return L.chat.serviceSecureIdAccessGranted(peerName, types.map(\.rawValue).joined(separator: ", "))
 }
 
-func requestedPeerServiceText(_ message: Message, peerIds: [PeerId]) -> String {
+func requestedPeerServiceText(_ message: EngineMessage, peerIds: [EnginePeer.Id]) -> String {
     guard let bot = message.peers[message.id.peerId] else { return "" }
     if peerIds.count == 1, let peerId = peerIds.first {
         return message.peers[peerId].map { L.chat.servicePeerRequested($0.displayTitle, bot.displayTitle) } ?? ""
