@@ -68,6 +68,65 @@ final class DesktopShareEntryTests: XCTestCase {
         let process = try Process.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", #"exec "$0" "$@""#, executable, "--share"])
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)
+    func testAPathWithBackslashesCanBeMoved() throws {
+        let old = root + #"/old/a\b/Telegram"#
+        let current = root + #"/new/a\b/Telegram"#
+        XCTAssertTrue(make(old).writeOnce())
+        XCTAssertTrue(make(current).writeOnce())
+        XCTAssertTrue(try read(entry).contains(#"TryExec=/new/a\\b/Telegram"#))
+    }
+
+    func testAPathWithBackslashesIsNotRewrittenWhenItDidNotMove() throws {
+        let executable = root + #"/a\b/Telegram"#
+        try FileManager.default.createDirectory(atPath: root + #"/a\b"#, withIntermediateDirectories: true)
+        try Data().write(to: URL(fileURLWithPath: executable))
+        XCTAssertTrue(make(executable).writeOnce())
+        XCTAssertFalse(make(executable).writeOnce())
+    }
+
+    func testForeignEntryContainingExecutablePathIsLeftAlone() throws {
+        let executable = root + "/Telegram"
+        try FileManager.default.createDirectory(atPath: root + "/data/applications", withIntermediateDirectories: true)
+        let foreign = """
+        [Desktop Entry]
+        Type=Application
+        Name=Other
+        Icon=\(executable)-icon
+        Exec=/usr/bin/other --share %F
+        """
+        try Data(foreign.utf8).write(to: URL(fileURLWithPath: entry))
+        XCTAssertFalse(make(executable).writeOnce())
+        XCTAssertEqual(try read(entry), foreign)
+    }
+
+    func testForeignTryExecWithoutShareIsLeftAlone() throws {
+        let executable = root + "/Telegram"
+        try FileManager.default.createDirectory(atPath: root + "/data/applications", withIntermediateDirectories: true)
+        let foreign = """
+        [Desktop Entry]
+        Type=Application
+        Name=Other
+        TryExec=\(executable)
+        Exec=\(executable) %F
+        """
+        try Data(foreign.utf8).write(to: URL(fileURLWithPath: entry))
+        XCTAssertFalse(make(executable).writeOnce())
+        XCTAssertEqual(try read(entry), foreign)
+    }
+
+    func testForeignShareHelperIsNotTreatedAsShareEntry() throws {
+        let executable = root + "/Telegram"
+        try FileManager.default.createDirectory(atPath: root + "/data/applications", withIntermediateDirectories: true)
+        let foreign = """
+        [Desktop Entry]
+        Type=Application
+        Name=Other
+        TryExec=\(executable)
+        Exec=\(executable) --share-helper %F
+        """
+        try Data(foreign.utf8).write(to: URL(fileURLWithPath: entry))
+        XCTAssertFalse(make(executable).writeOnce())
+        XCTAssertEqual(try read(entry), foreign)
     }
 
     func testAPathWithSpacesAndSpecialLettersIsQuotedForTheFormat() throws {
