@@ -415,6 +415,7 @@
         }
       }
     },
+    "russian": {"strings": {"AppearanceSettings.ColorTheme.dayClassic": "Классическая", "AppearanceSettings.ColorTheme.day": "Дневная", "AppearanceSettings.ColorTheme.nightAccent": "Ночная цветная"}},
     "pickingTheme": {"state": {"busy": "day"}},
     "pickingAccent": {"state": {"busy": "a1"}},
     "skinSelected": {"state": {"data": {"paletteName": "palette.tdesktop.day"}, "skinCatalog": {"selected": "tdesktop", "featured": [{"id": "palette.tdesktop.day", "dark": false}, {"id": "palette.tdesktop.night", "dark": true}]}}},

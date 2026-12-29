@@ -1,0 +1,19 @@
+import text
+
+func choiceWidth(title) = text.measure([["text": title]], ["size": 12, "weight": "medium", "rendered": true])[0]
+
+func choiceRoom(widths) {
+    let spare = 300 - reduce(widths, 0, (used, width) => used + width + 10)
+    let icon = spare < count(widths) * 28 ? 0 : 24
+    let sides = min(8, floor(spare / count(widths)) - icon)
+    return ["icons": icon > 0, "widths": map(widths, width => sides < 0 ? 0 : width + icon + sides)]
+}
+
+component WidgetChoices(choices) {
+    let room = choiceRoom(map(choices, c => choiceWidth(c.title)))
+    HStack(spacing: 10) {
+        for c, i in choices key c.id {
+            ZStack { slot choice([...c, "image": room.icons ? c.image : ""]) {} }.frame(minWidth: room.widths[i], height: 30).fillWidth()
+        }
+    }.frame(width: 290).margin(leading: 15, top: 53)
+}

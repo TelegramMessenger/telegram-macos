@@ -37,3 +37,13 @@ test "the embedded card opens Appearance in the account navigation" {
     handle("link", args: ["appearance"])
     expectCall("ui.open", args: ["settings.appearance", nil, "push"])
 }
+
+test "short mode names keep three equal buttons" {
+    expect(element("system").frame.width == 90 && element("dark").frame.x == 115 && element("light").frame.x == 215)
+}
+
+test "a long mode name takes its room from the short ones" {
+    scenario("finnish")
+    expect(element("system").text == "Järjestelmä" && element("system").frame.width > 95)
+    expect(element("system").frame.x == 15 && element("light").frame.x + element("light").frame.width == 305)
+}
