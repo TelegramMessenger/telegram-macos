@@ -39,9 +39,22 @@ final class ChatListTextTests: XCTestCase {
 
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
-    private func message(_ text: String = "", _ entities: [MessageTextEntity] = [], attributes: [MessageAttribute] = [], media: [Media] = [], from title: String = "Ada") -> Message {
+    private func message(_ text: String = "", _ entities: [MessageTextEntity] = [], attributes: [MessageAttribute] = [], media: [Media] = [], group: Int64? = nil, from title: String = "Ada") -> Message {
         let peer = TelegramUser(id: peerId, accessHash: nil, firstName: title, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes + [TextEntitiesMessageAttribute(entities: entities)], media: media, peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: group, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes + [TextEntitiesMessageAttribute(entities: entities)], media: media, peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    }
+
+    func testAlbumPreviewShowsTheCommentFromAnyOfItsMessages() {
+        func file(_ name: String) -> Media {
+            TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: 7, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
+        }
+        func preview(_ album: [Message]) -> String {
+            chatListPreviewText(accountPeerId: peerId, for: album.first, album: album).text
+        }
+        let first = message(media: [file("doc11.txt")], group: 7)
+        XCTAssertEqual(preview([first, message("my comment", media: [file("doc12.txt")], group: 7)]), "📎 my comment")
+        XCTAssertEqual(preview([first, message(media: [file("doc12.txt")], group: 7)]), "doc11.txt")
+        XCTAssertEqual(preview([first, message("another send", group: 8)]), "doc11.txt")
     }
 
     func testMessageAttributesKeepTheFirstMatchOfEachType() {

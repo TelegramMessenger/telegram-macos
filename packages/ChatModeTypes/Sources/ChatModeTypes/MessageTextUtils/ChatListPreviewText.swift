@@ -275,7 +275,11 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
         }
     }
 
-    guard let message else { return ChatListPreviewText() }
+    guard var message else { return ChatListPreviewText() }
+    // The comment of a file album stands under its last file, so read the message of the album that has the text.
+    if message.text.isEmpty, let key = message.groupingKey, let captioned = album.first(where: { $0.groupingKey == key && !$0.text.isEmpty }) {
+        message = captioned
+    }
 
     if let reason = message.restrictedText(context?.contentSettings) {
         var result = ChatListPreviewText(reason)
