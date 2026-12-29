@@ -23,13 +23,7 @@ extension LoomAppDataAccountBackend {
     }
     func storyMentions(_ editor: StoryEditor, query: String?) -> AppDataSignal {
         guard let query else { return .single(.emptyUpdate) }
-        let source: Signal<[EnginePeer], NoError>
-        if query.isEmpty {
-            source = engine.peers.recentPeers() |> map { recent in
-                guard case let .peers(peers) = recent else { return [] }
-                return peers.map(EnginePeer.init)
-            }
-        } else { source = engine.contacts.searchTypedPeers(query) |> map { $0.compactMap(\.peer) } }
+        let source = query.isEmpty ? engine.peers.recentEnginePeers() : engine.contacts.searchTypedPeers(query) |> map { $0.compactMap(\.peer) }
         return combineLatest(source, hooks.visibility) |> deliverOnMainQueue |> map { peers, visibility in
             let visible = peers.filter { visibility.isVisible($0.id) }
             editor.peers(visible)
@@ -58,10 +52,7 @@ extension LoomAppDataAccountBackend {
             list.loadMore()
             return list
         }, { id in
-            session.run(.viewerMessage, engine.messages.getMessagesLoadIfNecessary([id]) |> mapToSignal { result -> Signal<Bool, GetMessagesError> in
-                if case let .result(messages) = result { return .single(!messages.isEmpty) }
-                return .never()
-            })
+            session.run(.viewerMessage, engine.messages.loadChatMessage(id) |> map { $0 != nil })
         }, { id in
             session.run(.viewerPeer, engine.data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Peer.AboutText(id: id))
             |> take(1) |> mapToSignal { peer, about -> Signal<(EnginePeer, String), NoError> in

@@ -4,6 +4,7 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMedia
 import UITestSupport
 import XCTest
@@ -51,6 +52,13 @@ class OfflinePageTestCase: FeaturePageTestCase {
             if !peers.isEmpty { transaction.updatePeersInternal(peers) { $1 } }
         }
         (context.offline, context.manager) = (opened.account, opened.manager)
+    }
+
+    func backend(hidden: Set<EnginePeer.Id> = [], configure: (inout LoomAppDataAccountHooks) -> Void = { _ in }) -> LoomAppDataAccountBackend {
+        var hooks = LoomAppDataAccountHooks(visibility: .single(LoomTelegramReadVisibility(hiddenPeerIds: hidden, isPrivate: false) { !hidden.contains($0) }))
+        hooks.context = context
+        configure(&hooks)
+        return LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)
     }
 
     func wait(line: UInt = #line, until isDone: () -> Bool) throws {

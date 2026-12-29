@@ -513,17 +513,17 @@ func projectTranslationAvailability(config: AppConfiguration, peerView: PeerView
         manualEnabled: manualEnabled, autoEnabled: autoEnabled, summaryEnabled: summaryEnabled, peerAutoTranslate: peerAutoTranslate,
         peerTranslationHidden: peerTranslationHidden)
 }
-func projectMessageSummary(_ message: EngineMessage) -> Value {
-    var summaryText: String?, summaryFromLang: String?, translationText: String?, translationToLang: String?
-    for attr in message.attributes {
-        if let summary = attr as? SummarizationMessageAttribute {
-            (summaryFromLang, summaryText) = (summary.fromLang, summary.summary?.text ?? summary.translated.values.first?.text)
-        } else if let translation = attr as? TranslationMessageAttribute {
-            (translationText, translationToLang) = (translation.text, translation.toLang)
-        }
+func messageSummaryFields(_ message: EngineMessage?) -> (fromLang: String?, text: String?) {
+    guard let summary = message?.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute else {
+        return (nil, nil)
     }
-    return TelegramReadRecords.messageSummary(messageId: project(message.id), hasSummary: summaryText != nil, summaryText: summaryText, summaryFromLang: summaryFromLang,
-        hasTranslation: translationText != nil, translationText: translationText, translationToLang: translationToLang)
+    return (summary.fromLang, summary.summary?.text ?? summary.translated.values.first?.text)
+}
+func projectMessageSummary(_ message: EngineMessage) -> Value {
+    let summary = messageSummaryFields(message)
+    let translation = message.attributes.last(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute
+    return TelegramReadRecords.messageSummary(messageId: project(message.id), hasSummary: summary.text != nil, summaryText: summary.text, summaryFromLang: summary.fromLang,
+        hasTranslation: translation != nil, translationText: translation?.text, translationToLang: translation?.toLang)
 }
 private func projectStatsValue(_ value: StatsValue) -> Value { .record(["current": project(value.current), "previous": project(value.previous)]) }
 func projectChannelStats(_ stats: ChannelStats) -> Value {
