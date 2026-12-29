@@ -31,9 +31,8 @@ final class WidgetRenderMessagesTests: XCTestCase {
         let page = try XCTUnwrap(WidgetRenderReply.payload("<div>ok</div>").encode())
         XCTAssertEqual(request.decodeReply(page), .payload("<div>ok</div>"))
         XCTAssertEqual(request.decodeReply((Data([0xaa, 0xbb]) + page).dropFirst(2)), .payload("<div>ok</div>"))
-        XCTAssertTrue(request.acceptsReply(page))
-        for damaged in (0 ..< page.count).map({ Data(page.prefix($0)) }) + [page + Data([0]), Data([0, 0, 0, 0])] { XCTAssertFalse(request.acceptsReply(damaged)) }
-        XCTAssertFalse(WidgetRenderRequest.input(WidgetRemoteInput(kind: .move, x: 1, y: 2)).acceptsReply(page))
+        for damaged in (0 ..< page.count).map({ Data(page.prefix($0)) }) + [page + Data([0]), Data([0, 0, 0, 0])] { XCTAssertNil(request.decodeReply(damaged)) }
+        XCTAssertNil(WidgetRenderRequest.input(WidgetRemoteInput(kind: .move, x: 1, y: 2)).decodeReply(page))
         XCTAssertNil(WidgetRenderReply.payload("").encode())
         XCTAssertNil(WidgetRenderReply.payload(String(repeating: "x", count: WidgetRenderLimits.maxPayloadBytes + 1)).encode())
     }

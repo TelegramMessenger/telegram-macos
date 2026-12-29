@@ -31,19 +31,14 @@ public enum WidgetRenderOperation: UInt16, Equatable, CaseIterable {
     case decodePayload = 1
     case input = 4
 
-    public var maximumRequestBytes: Int {
+    private var byteLimits: (request: Int, reply: Int) {
         switch self {
-        case .decodePayload: return 5 + WidgetRenderLimits.maxPayloadBytes
-        case .input: return 62
+        case .decodePayload: return (5 + WidgetRenderLimits.maxPayloadBytes, 4 + WidgetRenderLimits.maxPayloadBytes)
+        case .input: return (62, 0)
         }
     }
-
-    public var maximumReplyBytes: Int {
-        switch self {
-        case .decodePayload: return 4 + WidgetRenderLimits.maxPayloadBytes
-        case .input: return 0
-        }
-    }
+    public var maximumRequestBytes: Int { byteLimits.request }
+    public var maximumReplyBytes: Int { byteLimits.reply }
 }
 
 public enum WidgetRenderReply: Equatable {
@@ -124,20 +119,26 @@ public enum WidgetRenderRequest: Equatable {
         self = request
     }
 
-    static func validatesPayload(_ body: Data, reply: Bool = false) -> Bool {
-        var empty: UInt8 = 0
-        return withUnsafeMutablePointer(to: &empty) { output in
-            body.withUnsafeBytes { telegram_widget_payload_validates(reply ? 1 : 0, $0.baseAddress ?? UnsafeRawPointer(output), $0.count, output, 0) == TELEGRAM_RUST_DONE }
+    static func validatesPayload(_ body: Data) -> Bool {
+        guard (5...WidgetRenderOperation.decodePayload.maximumRequestBytes).contains(body.count) else { return false }
+        let i = body.startIndex
+        let header = (UInt64(body.count) << 40) | (UInt64(body[i]) << 32) | (UInt64(body[i+1]) << 24) | (UInt64(body[i+2]) << 16) | (UInt64(body[i+3]) << 8) | UInt64(body[i+4])
+        var unused: UInt8 = 0
+        return telegram_widget_payload_header(header, [UInt8](), 0, &unused, 0) == TELEGRAM_RUST_DONE
+    }
+
+    static func decodePayloadReply(_ body: Data) -> WidgetRenderReply? {
+        guard body.count <= WidgetRenderOperation.decodePayload.maximumReplyBytes else { return nil }
+        return IsolatedReader.read(body) { reader in
+            let html = try reader.string(maximum: WidgetRenderLimits.maxPayloadBytes)
+            try reader.check(!html.isEmpty)
+            return .payload(html)
         }
     }
 
     public func decodeReply(_ body: Data) -> WidgetRenderReply? {
-        guard acceptsReply(body) else { return nil }
-        return .payload(String(decoding: body.dropFirst(4), as: UTF8.self))
-    }
-
-    public func acceptsReply(_ body: Data) -> Bool {
-        isValid && operation == .decodePayload && Self.validatesPayload(body, reply: true)
+        guard isValid, operation == .decodePayload else { return nil }
+        return Self.decodePayloadReply(body)
     }
 }
 

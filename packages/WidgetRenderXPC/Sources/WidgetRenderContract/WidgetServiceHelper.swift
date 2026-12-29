@@ -26,7 +26,7 @@ public enum WidgetServiceHelper {
         return IsolatedHelper(name: name, operations: [
             IsolatedOperation(id: .decodeWidgetPayload, maximumRequestBytes: operation.maximumRequestBytes, maximumReplyBytes: operation.maximumReplyBytes, timeLimit: 15,
                               validateRequest: { WidgetRenderRequest.validatesPayload($0) },
-                              validateReply: { WidgetRenderRequest.validatesPayload($1) && WidgetRenderRequest.validatesPayload($0, reply: true) }),
+                              validateReply: { WidgetRenderRequest.validatesPayload($1) && WidgetRenderRequest.decodePayloadReply($0) != nil }),
         ], maximumConcurrentRequests: 2, maximumWaitingRequests: 2, limits: limits, messages: messages)
     }()
 
