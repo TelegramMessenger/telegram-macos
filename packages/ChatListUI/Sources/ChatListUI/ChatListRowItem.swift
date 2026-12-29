@@ -854,7 +854,7 @@ public class ChatListRowItem: ChatListRow {
         let shared: (Value) -> Bool = { id in
             switch ChatListRowMenu.action(id) {
             case "showInMainList":
-                if let hiddenPeerId { _ = hiddenChats.unhide([hiddenPeerId]).start() }
+                if let hiddenPeerId { context.sayIfRefused(hiddenChats.unhide([hiddenPeerId])) }
             case "plugin":
                 plugins.pick(id)
             default:

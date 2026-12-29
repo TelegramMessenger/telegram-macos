@@ -133,11 +133,14 @@ public final class HiddenChatsCoordinator {
         let hidden = HiddenChatsContext.context(for: context.account)
         let excluded = Array(hidden.current.hiddenPeerIds) + [context.peerId]
         let signal = LoomPeerPicker.present(window: context.window, context: context, title: L.hiddenChats.hideChats, source: .chats(settings: [.contacts, .remote, .groups, .channels, .bots], excludePeerIds: excluded), limit: 100)
-        |> mapToSignal { peerIds -> Signal<Never, NoError> in
-            scrubHiddenChatTraces(context: context, peerIds: Set(peerIds))
-            return hidden.hide(peerIds) |> then(unpinHiddenChats(context: context, peerIds: Set(peerIds)))
+        |> castError(HiddenChatsError.self)
+        |> mapToSignal { peerIds -> Signal<Never, HiddenChatsError> in
+            return peerIds.isEmpty ? .complete() : hidden.hide(peerIds) |> deliverOnMainQueue |> then(deferred { () -> Signal<Never, HiddenChatsError> in
+                scrubHiddenChatTraces(context: context, peerIds: Set(peerIds))
+                return unpinHiddenChats(context: context, peerIds: Set(peerIds)) |> castError(HiddenChatsError.self)
+            })
         }
-        self.hideDisposable.set(signal.start())
+        self.hideDisposable.set(context.sayIfRefused(signal))
     }
 
     public func reconcilePins(context: any AppAccountContext) {
