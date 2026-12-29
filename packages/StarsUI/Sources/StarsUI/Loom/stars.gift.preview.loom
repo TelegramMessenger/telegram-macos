@@ -486,8 +486,11 @@ on primary() {
         if canComment(live) && utf16(messageText) > messageLimit(live) {
             ui.shake("message")
         } else if live.kind == "starGift" {
+            let withMessage = canComment(live)
+            let wishText = withMessage ? messageText : ""
+            let wishEntities = withMessage ? messageEntities : []
             if live.isAuction {
-                navigate.giftAuctionBid(hideName(), messageText, messageEntities)
+                navigate.giftAuctionBid(hideName(), wishText, wishEntities)
             } else {
                 let unit = unitStars(live, includeUpgrade)
                 let needed = unit * count
@@ -498,7 +501,7 @@ on primary() {
                     canClose = false
                     button = shownButton()
                     try {
-                        await gifts.send(hideName(), includeUpgrade, count, messageText, messageEntities)
+                        await gifts.send(hideName(), includeUpgrade, count, wishText, wishEntities)
                         ui.confetti(true)
                         canClose = true
                         ui.closeModals(true)
