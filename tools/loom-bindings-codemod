@@ -292,7 +292,7 @@ def write_types(types):
             full = function["name"] if function["name"].startswith(library["name"] + ".") else library["name"] + "." + function["name"]
             owners[(full, function.get("kind", "pure"))] = (library["name"], function)
     edits = []
-    lib_pattern = re.compile(r'"name"\s*:\s*"([^"]+)"\s*,\s*"functions"\s*:\s*\[')
+    lib_pattern = re.compile(r'"name"\s*:\s*"([^"]+)"[^{}\[\]]*?"functions"\s*:\s*\[')
     for lib_match in lib_pattern.finditer(raw):
         current = lib_match.group(1)
         pos = lib_match.end()
