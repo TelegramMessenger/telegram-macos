@@ -16,18 +16,25 @@ enum CallHistory {
         case let .phoneCall(_, reason, _, _):
             .record(["kind": "phone", "discardReason": .optionalInt(reason.map(\.rawValue))])
         case let .conferenceCall(info):
-            .record(["kind": "conference", "duration": .optionalInt(info.duration), "isMissed": .bool(info.flags.contains(.isMissed))])
+            .record([
+                "kind": "conference",
+                "duration": .optionalInt(info.duration),
+                "isMissed": .bool(info.flags.contains(.isMissed)),
+            ])
         default:
             .null
         }
         let first = messages.first
         let last = messages.last ?? message
-        let firstDuration: Int32? = if case let .phoneCall(_, _, duration, _)? = (first?.media.first as? TelegramMediaAction)?.action { duration } else { nil }
+        var firstDuration: Int32?
+        if case let .phoneCall(_, _, duration, _)? = (first?.media.first as? TelegramMediaAction)?.action {
+            firstDuration = duration
+        }
         return .record([
             "id": .string(id),
             "peerId": .peerKey(peer.id),
             "messageIds": .list(messageIds.map(Value.string)),
-            "peer": .record(LoomPeerRecord.name(rawPeer) ?? [:]),
+            "peer": .record(LoomPeerRecord.name(peer)),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "action": action,
             "first": first.map { .record(["incoming": .bool($0.flags.contains(.Incoming)), "duration": .optionalInt(firstDuration)]) } ?? .null,
