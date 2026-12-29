@@ -47,6 +47,14 @@ final class SharedMediaRowTests: XCTestCase {
         XCTAssertNil(SharedMediaRow.covered(shown("a.org or b.org", [(0 ..< 5, .Email), (9 ..< 14, .Url), (9 ..< 14, .Spoiler)]), webpage: page("https://a.org"), firstPage: page("https://a.org")).webpage)
     }
 
+    func testASimilarVisibleLinkDoesNotRevealTheCoveredPreview() {
+        let visible = "https://a.org/story"
+        for hidden in ["http://a.org/story", "https://a.org/story/", "https://a.org/story#part", "https://A.ORG/story"] {
+            let message = shown("one two", [(0 ..< 3, .TextUrl(url: visible)), (4 ..< 7, .TextUrl(url: hidden)), (4 ..< 7, .Spoiler)])
+            XCTAssertNil(SharedMediaRow.covered(message, webpage: page(hidden), firstPage: page(hidden)).webpage, hidden)
+        }
+    }
+
     func testADateInFrontOfALinkShowsTheTimeOfTheReader() {
         let format = MessageTextEntityType.DateTimeFormat.full(timeFormat: .short, dateFormat: nil, dayOfWeek: false)
         let fields = linkFields(shown("At noon: example.org", [(3 ..< 7, .FormattedDate(format: format, date: 1_700_000_000)), (9 ..< 20, .Url)]), nil)

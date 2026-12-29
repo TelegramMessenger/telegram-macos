@@ -27,9 +27,15 @@ public enum SharedMediaRow: String {
         guard !covers.isEmpty else { return (shown.text, links(shown), webpage) }
         let text = covers.reduce(shown.text) { $0.spoiler(NSRange($1)) }, open = shown.entities.filter { mark in !covers.contains(where: mark.range.overlaps) }
         let visible = resolveFormattedDateEntities(text, entities: open), visibleLinks = links(visible)
-        if visibleLinks.count < links(shown).count, case let .Loaded(page)? = firstPage()?.content,
-           !visibleLinks.contains(where: { !$0.isEmail && pageKey($0.url) == pageKey(page.url) }) {
-            return (visible.text, visibleLinks, nil)
+        let original = links(shown)
+        if visibleLinks.count < original.count {
+            guard case let .Loaded(page)? = firstPage()?.content, case let .Loaded(preview)? = webpage?.content,
+                  page.url == preview.url else { return (visible.text, visibleLinks, nil) }
+            let key = pageKey(page.url)
+            let visibleCount = visibleLinks.filter { !$0.isEmail && pageKey($0.url) == key }.count
+            if visibleCount == 0 || visibleCount != original.filter({ pageKey($0.url) == key }).count {
+                return (visible.text, visibleLinks, nil)
+            }
         }
         return (visible.text, visibleLinks, webpage)
     }
@@ -66,6 +72,7 @@ public enum SharedMediaRow: String {
         let lower = base.lowercased()
         let rest = lower.hasPrefix("http://") ? base.dropFirst(7) : lower.hasPrefix("https://") ? base.dropFirst(8) : base
         let end = rest.firstIndex { "/?".contains($0) } ?? rest.endIndex
+        guard !rest[..<end].isEmpty, !rest[..<end].contains("@"), !rest[..<end].hasSuffix(":") else { return url }
         let tail = !rest[end...].contains("?") && rest[end...].hasSuffix("/") ? rest[end...].dropLast() : rest[end...]
         return rest[..<end].lowercased() + tail
     }
