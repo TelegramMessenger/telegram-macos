@@ -487,6 +487,19 @@ test "a poll with only an attachment counts as unsaved" {
     expect(hasDraft())
 }
 
+test "a look at the quiz keeps several answers and answers of others" {
+    handle("toggleMultiple")
+    handle("toggleAllowAddingOptions")
+    handle("toggleQuiz")
+    expect(pollDraft().mode == "quiz" && !allowAddingOptions)
+    handle("toggleQuiz")
+    expect(pollDraft().mode == "multiple" && allowAddingOptions && !isAnonymous)
+    handle("toggleQuiz")
+    handle("toggleShowWhoVoted")
+    handle("toggleQuiz")
+    expect(!allowAddingOptions && isAnonymous)
+}
+
 test "an attachment of a hidden quiz explanation doesn't count as unsaved" {
     set(attachments: ["solution": ["isFile": false, "image": "media:photo"]])
     expect(!hasDraft())
