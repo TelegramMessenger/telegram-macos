@@ -63,10 +63,9 @@ class Workspace:
         shutil.copytree(os.path.join(PACKAGE, "Sources", "ExportArchive"), os.path.join(self.package, "Sources", "ExportArchive"))
         with open(os.path.join(self.package, "Package.swift"), "w") as handle:
             handle.write(MANIFEST)
-        for name in ("TelegramRust",):
+        for name in ("TelegramRust", "ChatExportUI"):
             shutil.copytree(os.path.join(ROOT, "packages", name), os.path.join(packages, name), ignore=shutil.ignore_patterns(".build"))
-        for name in ("Loom", "ChatExportUI"):
-            os.symlink(os.path.join(ROOT, "packages", name), os.path.join(packages, name))
+        os.symlink(os.path.join(ROOT, "packages", "Loom"), os.path.join(packages, "Loom"))
         shutil.copytree(ROOT_RUST, self.rust, ignore=skipped)
         self.environment = dict(os.environ, TGX_DECRYPTOR=os.path.join(HERE, "decrypt_export.py"), TGX_RUST=self.rust, CARGO_TARGET_DIR=os.path.join(work, "target"), CARGO_NET_OFFLINE="true")
         self.environment["PATH"] = os.environ.get("PATH", "") + os.pathsep + os.path.expanduser("~/.cargo/bin")
@@ -144,14 +143,13 @@ def run_viewer_mutant(workspace, file_name, original, replacement, check):
     build = os.path.join(work, "viewer-build")
     program = os.path.join(build, "tgx-fixture")
     make = [os.path.join(HERE, "fixture", "build.sh"), build]
-    is_template = file_name == "script.js"
-    if is_template:
-        subprocess.run(make, check=True, env=workspace.environment, stdout=subprocess.DEVNULL)
-    path = os.path.join(build, "Templates", file_name) if is_template else workspace.path(file_name)
+    templates = os.path.join(work, "packages", "ChatExportUI", "Sources", "ChatExport", "Templates")
+    path = os.path.join(templates, file_name) if file_name == "script.js" else workspace.path(file_name)
 
     def body():
-        if not is_template:
-            subprocess.run(make, check=True, env=workspace.environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        status, output = workspace.run(make, work)
+        if status != 0:
+            sys.exit("the sample export doesn't build\n" + output)
         fixture = os.path.join(work, "viewer-fixture.json")
         with open(fixture, "w") as handle:
             subprocess.run([program, os.path.join(work, "viewer-out"), PASSWORD], stdout=handle, check=True)
