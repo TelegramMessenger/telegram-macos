@@ -51,9 +51,10 @@ func editItem(peer) = menuItem(peer, "editTag", "Channel.Member.EditTag", "menu_
 func canEditTag(row) = row.channelParticipant && (data.channelRights.manageRanks || (row.id == data.accountId && data.channelRights.editRank))
 func canRemoveBasic(row) = row.id != data.accountId && (data.basicRole == "owner"
     || (row.role == "member" && (data.basicRole == "admin" || row.invitedBy == data.accountId)))
-func canRestrict(row) = row.channelParticipant && row.id != data.accountId && row.role != "owner" && data.channelRights.banMembers
+func canManage(row) = row.channelParticipant && row.id != data.accountId && row.role != "owner"
     && (row.role == "member" || data.channelRights.isCreator || row.promotedBy == data.accountId)
-func canPromote(row) = row.channelParticipant && row.id != data.accountId && row.role != "owner" && data.channelRights.addAdmins && row.role == "member"
+func canRestrict(row) = canManage(row) && data.channelRights.banMembers
+func canPromote(row) = canManage(row) && data.channelRights.addAdmins
 func canRemove(row) = data.basicGroup ? canRemoveBasic(row) : canRestrict(row)
 func canPerform(row, action) = action == "editTag" ? canEditTag(row)
     : action == "restrict" ? canRestrict(row)
@@ -66,7 +67,7 @@ func memberMenu(row) {
     let remove = canRemove(row)
     return (canEditTag(row) ? [editItem(row.id)] : [])
         + (restrict ? [menuItem(row.id, "restrict", "Channel.Member.Restrict", "menu_restrict", false)] : [])
-        + (promote ? [menuItem(row.id, "promote", "Channel.Member.Promote", "menu_promote", false)] : [])
+        + (promote ? [menuItem(row.id, "promote", row.role == "admin" ? "Channel.AddBot.AdminRights" : "Channel.Member.Promote", "menu_promote", false)] : [])
         + (restrict ? [["separator": true]] : [])
         + (remove ? [menuItem(row.id, "remove", "PeerInfo.Group.Menu.Delete", "menu_delete", true)] : [])
 }
