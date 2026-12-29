@@ -83,3 +83,11 @@ test "Editor frames pass through without changing their pixel alignment" {
         ["kind": "from", "x": 35, "y": 8.5, "w": 31, "h": 13, "text": "From", "emoji": ""])
     expect(searchRowToken(["kind": "tag", "frame": [35, 5, 36, 20], "text": ""], "tag:1").emoji == "tag:1")
 }
+
+test "A search that finds nothing says so in place of the counter" {
+    expect(searchResultText(0, -1) == "No Results" && searchResultText(3, 12) == "3 of 12")
+    expect(searchResultMotion(nil, "No Results", 70, true, 0, -1) == ["text": "No Results", "fadeIn": true, "fadeText": false])
+    expect(searchResultMotion(["text": "No Results", "fadeIn": true], "1 of 12", 55, true, -1, 12) == ["text": "1 of 12", "fadeIn": true, "fadeText": true])
+    expect(searchResultPlace(416, [30, 30, 30, 24, 24], 71, 120) == ["field": 143, "countWidth": 71])
+    expect(searchResultGeometry(416, [30, 30, 30, 24, 24], 71) == ["field": 222, "countWidth": 0])
+}
