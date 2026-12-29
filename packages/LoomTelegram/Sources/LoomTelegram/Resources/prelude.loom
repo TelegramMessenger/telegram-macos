@@ -915,9 +915,7 @@ component TextButton(title, size = 13, weight = "regular", color = "accent", bac
         .pressScale(scale).pressOpacity(1).cornerRadius(radius, curve: "continuous").clip().disabled(!enabled || loading).cursor(cursor)
 }
 component InviteLinkButton(title, id, enabled = true) {
-    Button { Text(title).font(.body).fontWeight("medium").color(.accentText).lineLimit(1).textAlign(.center).fillWidth().opacity(enabled ? 1 : 0.5) }
-        .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
-        .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous").disabled(!enabled).id(id)
+    ActionButton(title: title, enabled: enabled, variant: "solid").disabled(!enabled).id(id)
 }
 component InviteLinkBox(id, text, url = nil, copy = nil, menu = nil, textColor = "text", state = "active", short = false, usage = "", usageColor = "secondary", avatars = [], usageShift = 0, pending = false) {
     let target = menu ?? url
