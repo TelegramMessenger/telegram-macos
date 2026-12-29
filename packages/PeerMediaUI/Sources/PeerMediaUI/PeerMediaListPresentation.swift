@@ -77,10 +77,10 @@ final class PeerMediaListPresentation {
         }
     }
 
-    init(context: any AccountContextProtocol, tags: EngineMessage.Tags) {
+    init(context: any AccountContextProtocol, tags: EngineMessage.Tags, images: LoomMediaImages) {
         self.context = context
         self.tags = tags
-        images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        self.images = images
     }
 
     var analytics: AnalyticsScreen {
@@ -92,7 +92,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(messages: [EngineRawMessage], status: (String) -> EngineMediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
+    func record(messages: [EngineRawMessage], resource: (String) -> PeerMediaRowResourceState?, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -107,7 +107,8 @@ final class PeerMediaListPresentation {
 
         let rows: [Value] = messages.map { message in
             let id = LoomMediaImages.key(message.id)
-            let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: status(id), complete: complete(id), hasVideo: hasVideo(id),
+            let state = resource(id)
+            let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: state?.status, complete: state?.complete == true, hasVideo: state?.videoPath != nil,
                                          selected: interface.presentation.isSelectedMessageId(message.id),
                                          revision: chrome.revision, rowsRevision: rowsRevision)
             if let cached = rowCache[id], cached.signature == signature {
