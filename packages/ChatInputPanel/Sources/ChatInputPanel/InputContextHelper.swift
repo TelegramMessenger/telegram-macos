@@ -130,7 +130,7 @@ public final class InputContextHelper {
     private func navKey(_ name: String) -> Bool { loomHost?.navKey(name) ?? false }
 
     private func installWindowHandlers() {
-        removeWindowHandlers()
+        viewWillRemove()
         let window: HandlerWindow = (container?.hostWindow as? HandlerWindow) ?? context.window
         handlerWindow = window
 
@@ -161,7 +161,7 @@ public final class InputContextHelper {
         }
     }
 
-    private func removeWindowHandlers() {
+    public func viewWillRemove() {
         handlerWindow?.removeAllHandlers(for: self)
         handlerWindow = nil
     }
@@ -188,10 +188,6 @@ public final class InputContextHelper {
         host.clear()
     }
 
-    public func viewWillRemove() {
-        removeWindowHandlers()
-    }
-
     public func dismiss() {
         disposable.set(nil)
         loadMoreDisposable.set(nil)
@@ -202,7 +198,7 @@ public final class InputContextHelper {
 
     private func stopPresentation() {
         isPresented = false
-        removeWindowHandlers()
+        viewWillRemove()
     }
 
     public func context(with result: ChatPresentationInputQueryResult?, for view: PlatformHost, relativeView: PlatformHost, position: InputContextPosition = .above, selectIndex: Int? = nil, animated: Bool,
@@ -233,10 +229,9 @@ public final class InputContextHelper {
             guard let self, case let .contextRequestResult(peer, oldCollection?)? = currentResult, let nextOffset = oldCollection.nextPageOffset else { return }
             self.loadMoreDisposable.set((context.inlineResults(bot: oldCollection.botId, chat: self.chatInteraction.peerId, query: oldCollection.query, offset: nextOffset) |> delay(inlineNextPageDelay, queue: Queue.mainQueue())).start(next: { [weak self] collection in
                 guard let self, let collection else { return }
-                let newResult = ChatPresentationInputQueryResult.contextRequestResult(peer, oldCollection.withAdditionalCollection(collection))
-                currentResult = newResult
+                currentResult = .contextRequestResult(peer, oldCollection.withAdditionalCollection(collection))
                 _ = inlinePaging.swap(true)
-                entriesValue.set(self.entries(for: newResult, initialSize: initialSize, chatInteraction: chatInteraction))
+                entriesValue.set(self.entries(for: currentResult, initialSize: initialSize, chatInteraction: chatInteraction))
             }))
         }
 
@@ -288,13 +283,11 @@ public final class InputContextHelper {
             case let .commands(commands): entries = commands.map(InputContextEntry.command)
             case let .hashtags(query, hashtags, peer):
                 if let peer = peer?._asPeer() as? TelegramChannel, peer.addressName != nil {
-                    entries.append(.quickSearchHashtag(query, nil))
-                    entries.append(.quickSearchHashtag(query, .init(peer)))
+                    entries = [.quickSearchHashtag(query, nil), .quickSearchHashtag(query, .init(peer))]
                 }
                 entries += hashtags.map(InputContextEntry.hashtag)
             case let .shortcut(shortcuts, _):
-                guard !shortcuts.isEmpty else { break }
-                entries = [.setupQuickReplies] + shortcuts.map(InputContextEntry.shortcut)
+                if !shortcuts.isEmpty { entries = [.setupQuickReplies] + shortcuts.map(InputContextEntry.shortcut) }
             case let .stickers(stickers):
                 if let peer = chatInteraction.presentation.peer, let text = permissionText(from: peer, for: .banSendStickers, cachedData: chatInteraction.presentation.cachedData) {
                     entries.append(.inlineRestricted(text)); break
@@ -305,8 +298,7 @@ public final class InputContextHelper {
                     entries.append(.emoji(clues, FastSettings.suggestSwapEmoji ? animated : [], firstWord))
                 }
             case let .searchMessages(messages, suggestPeers, _):
-                for peer in suggestPeers { entries.append(.peer(peer)) }
-                for message in messages.0 { entries.append(.message(message)) }
+                entries = suggestPeers.map(InputContextEntry.peer) + messages.0.map(InputContextEntry.message)
             case .previous: break
             }
             subscriber.putNext(entries)
@@ -318,7 +310,7 @@ public final class InputContextHelper {
     deinit {
         disposable.dispose()
         loadMoreDisposable.dispose()
-        removeWindowHandlers()
+        viewWillRemove()
         loomHost?.view.removeFromSuperview()
     }
 }

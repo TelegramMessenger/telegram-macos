@@ -10,9 +10,10 @@ import LoomSignalBridge; import Colors; import FoundationUtils; import TelegramT
 @testable import ChatUI
 @testable import LockdownMode
 
-final class InputContextLoomSessionTests: XCTestCase {
+final class InputContextLoomSessionTests: ChatUITestCase {
+    private let bot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
+
     func testEntryEqualityRecordKeysAndMediaNaming() throws {
-        let bot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
         let otherBot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6))
         let switchPeer = try JSONDecoder().decode(ChatContextResultSwitchPeer.self, from: Data(#"{"text":"Open","startParam":"start"}"#.utf8))
         XCTAssertEqual(InputContextEntry.switchPeer(bot, switchPeer), .switchPeer(bot, switchPeer))
@@ -24,7 +25,8 @@ final class InputContextLoomSessionTests: XCTestCase {
         XCTAssertNotEqual(InputContextEntry.inlineRestricted("Restricted"), .inlineRestricted("Blocked"))
         XCTAssertNotEqual(InputContextEntry.hashtag("news"), .hashtag("events"))
 
-        let first = clueFile(1), second = clueFile(2)
+        let first = localTestFile(1, mime: "application/x-tgsticker", attributes: [])
+        let second = localTestFile(2, mime: "application/x-tgsticker", attributes: [])
         let emoji = InputContextEntry.emoji(["🙂"], [first], true)
         XCTAssertEqual(emoji, .emoji(["🙂"], [first], true))
         XCTAssertNotEqual(emoji, .emoji(["🙃"], [first], true))
@@ -123,7 +125,6 @@ final class InputContextLoomSessionTests: XCTestCase {
         XCTAssertEqual(cache.rows([.sticker(stickers)], kind: "stickers", build: build).value, st1.value)
         XCTAssertEqual(built.count, 1)
 
-        let bot = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
         let w1 = widgetResult(id: "first"), w2 = widgetResult(id: "second")
         let col = ChatContextResultCollection(botId: bot, peerId: bot, query: "q", geoPoint: nil, queryId: 1, nextOffset: nil, presentation: .list, switchPeer: nil, webView: nil, results: [w1, w2], cacheTimeout: 0)
         built.removeAll()
@@ -170,10 +171,6 @@ final class InputContextLoomSessionTests: XCTestCase {
         .externalReference(.init(queryId: 1, id: id, type: "article", title: "Widget", description: nil, url: nil, content: nil, thumbnail: nil, message: .widget(media: TelegramMediaWidget(width: 300, height: 0, payload: Data()), caption: "", entities: nil, replyMarkup: nil)))
     }
 
-    private func clueFile(_ id: Int64) -> TelegramMediaFile {
-        makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), resource: LocalFileMediaResource(fileId: id), mimeType: "application/x-tgsticker", size: nil, attributes: [])
-    }
-
     private var renderedViews: [LoomView] = []
 
     private func makeRows(count: Int, height: CGFloat, rendering session: InputContextLoomMedia) -> InputContextLoomRows {
@@ -187,5 +184,21 @@ final class InputContextLoomSessionTests: XCTestCase {
 
     private func scrollRect(offset: CGFloat, documentHeight: CGFloat = 4400) -> CGRect {
         CGRect(x: 0, y: offset + 220, width: 400, height: documentHeight)
+    }
+}
+
+extension ChatHistoryMediaModeTests {
+    func testTabOnABotCommandKeepsTheRestOfTheText() throws {
+        let bot = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(332)), firstName: "Mock bot")
+        let interaction = ChatInteraction(chatLocation: .peer(bot.id), context: try sharedCardAccount()), session = InputContextLoomMedia(chatInteraction: interaction)
+        _ = session.prepare(.init(value: .list([]), kind: "command", entries: ["help": .command(.init(peer: EnginePeer(bot), command: .init(text: "help", description: "")))], peers: []), result: nil)
+        let commands = [("/", 1, ""), ("/he", 3, ""), ("/he keep these words", 3, "keep these words"), ("/he  two", 3, " two"), ("/he\nnext", 3, "\nnext"), ("/start@mock ", 12, "")]
+        let malformed = [("/a@@b", 5, "/a@@b"), ("/@", 2, "/@"), ("/@b", 3, "/@b"), ("/start@", 7, "/start@"), ("/a@b@c", 6, "/a@b@c")]
+        for (typed, caret, kept) in commands + malformed + [("/heXYZ", 3, "/heXYZ"), ("/he!", 3, "/he!"), ("/a/b", 4, "/a/b"), ("/start@mock!", 12, "/start@mock!"), ("abc", 3, "abc"), (" abc", 4, " abc")] {
+            let bold: (Int) -> [ChatTextInputAttribute] = { kept.isEmpty ? [] : [.bold($0 - 2 ..< $0)] }
+            interaction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: typed, selectionRange: caret ..< caret, attributes: bold(typed.utf16.count))) }
+            _ = session.choose("help", completing: true, replacement: "/help ")
+            XCTAssertEqual(interaction.presentation.effectiveInput, ChatTextInputState(inputText: "/help " + kept, selectionRange: 6 ..< 6, attributes: bold(6 + kept.utf16.count)), typed)
+        }
     }
 }
