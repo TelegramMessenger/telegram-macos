@@ -569,6 +569,7 @@ test "drafts menu titles are the draft's day in the language of the app and its 
         ["title": "Nov " + str(dateParts(1795000000).day) + ", 2026 at " + formatDate(1795000000, "time"), "id": "a", "icon": "menu_file"],
         ["title": "Nov " + str(dateParts(1700000000).day) + ", 2023 at " + formatDate(1700000000, "time"), "id": "b", "icon": "menu_file"]
     ])
+    expect(formatDate(1795000000, "dateTime") != "")
 }
 
 test "camera dismissal swipe follows the progress and settles out before dismissing" {

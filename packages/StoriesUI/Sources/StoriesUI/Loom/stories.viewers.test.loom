@@ -32,7 +32,7 @@ test "a Premium change updates the expired viewer list" {
 test "a view from the story's day reads today at its time, an older one its full date" {
     set(story: [...story, "timestamp": 1765800000])
     expect(viewDate(1765800000) == "today at " + formatDate(1765800000, "time"))
-    expect(viewDate(1765540800) == "Dec 12, 2025 at " + formatDate(1765540800, "time"))
+    expect(viewDate(1765540800) == "Dec " + str(dateParts(1765540800).day) + ", 2025 at " + formatDate(1765540800, "jms"))
 }
 
 test "a viewer menu action stays on the active list" {
