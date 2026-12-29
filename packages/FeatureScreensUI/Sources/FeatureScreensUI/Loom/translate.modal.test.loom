@@ -566,3 +566,16 @@ test "taking the typed instruction back lets the text be applied again" {
     handle("primary")
     expectCall("translate.apply", args: [false], count: 1)
 }
+
+test "the languages in the menu are named and ordered in the language of the app" {
+    scenario("german")
+    set(data: [...data, "toCode": "de"])
+    expect(count(toMenuItems()) == 110 && count(where(toMenuItems(), "id", "lang:de")) == 1)
+    expect(toMenuItems()[2] == ["title": "🇩🇪 Deutsch", "id": "lang:de", "checked": true] && toMenuItems()[3].title == "🇿🇦 Afrikaans")
+    expect(where(toMenuItems(), "id", "lang:ja")[0].title == "🇯🇵 Japanisch")
+    expect(where(toMenuItems(), "id", "lang:zh-CN")[0].title == "🌐 Chinese (Simplified)")
+    expect(toMenuItems()[96].title == "🇨🇿 Tschechisch" && toMenuItems()[97].id == "lang:tr")
+    expect(toMenuItems()[100].title == "🇭🇺 Ungarisch" && toMenuItems()[99].id == "lang:uk")
+    tap("to_header")
+    expectCall("ui.menu", args: ["pickTo", toMenuItems()], count: 1)
+}
