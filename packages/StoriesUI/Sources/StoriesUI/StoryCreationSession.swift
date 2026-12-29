@@ -1067,7 +1067,7 @@ final class StoryCreationSession: LoomPageBackend {
         case let .storyMentions(session, query) where session == sessionKey:
             guard let query else { emit(.emptyUpdate); return {} }
             let source: Signal<[EnginePeer], NoError> = query.isEmpty
-                ? backend.engine.peers.recentPeers() |> map { if case let .peers(peers) = $0 { peers.map(EnginePeer.init) } else { [] } }
+                ? backend.engine.peers.recentEnginePeers()
                 : backend.engine.contacts.searchTypedPeers(query) |> map { $0.compactMap(\.peer) }
             return (combineLatest(source, backend.hooks.visibility) |> deliverOnMainQueue).start(next: { [weak self] peers, visibility in
                 let visible = peers.filter { visibility.isVisible($0.id) }

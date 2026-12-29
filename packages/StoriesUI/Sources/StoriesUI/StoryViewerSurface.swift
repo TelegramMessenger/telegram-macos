@@ -1560,10 +1560,7 @@ public enum StoryViewerLoomLibrary {
                 self?.requestClose()
             }
             guard let messageId else { open(); return }
-            let check = context.engine.messages.getMessagesLoadIfNecessary([messageId]) |> mapToSignal { result -> Signal<Bool, GetMessagesError> in
-                if case let .result(messages) = result { return .single(!messages.isEmpty) }
-                return .never()
-            }
+            let check = context.engine.messages.loadChatMessage(messageId) |> map { $0 != nil }
             _ = (runViewer(.viewerMessage, check) |> deliverOnMainQueue).startStandalone(next: { [weak self] exists in
                 if exists { open() } else { self?.notice("messageNotExist") }
             })
