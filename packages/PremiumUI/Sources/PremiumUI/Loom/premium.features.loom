@@ -412,10 +412,9 @@ ZStack(alignment: .topLeading) {
     let active = current()
     let activeSlide = slides[active]
     VStack(spacing: 0) {
-        if isList(active) && isList(leaving) {
-            ColorFill(color: "background") {}.frame(width: data.width, height: data.height - 174)
-        } else {
-            PremiumFeaturesBackdrop(data: data).id("backdrop")
+        ZStack {
+            ColorFill(color: "background") {}.frame(width: data.width, height: data.height - 174).id("ground")
+            if !isList(active) || !isList(leaving) { PremiumFeaturesBackdrop(data: data).id("backdrop") }
         }
         ColorFill(color: acceptHeight() > 0 ? "background" : "clear") {}.frame(width: data.width, height: 174)
     }

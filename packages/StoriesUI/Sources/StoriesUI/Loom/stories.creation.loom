@@ -95,6 +95,7 @@ state s = [
     "hasCollage": false,
     "collageReady": false,
     "collageRows": [2, 2],
+    "collageClips": [],
     "collageTileCount": 0,
     "collageTotalCount": 0,
     "collageButtonEnabled": true,
@@ -145,6 +146,12 @@ on change(name) {
     if name == "s" && (s.editingSoundtrack == true) != (soundtrackBefore != nil) {
         soundtrackBefore = soundtrackBefore == nil ? soundtrackChoices() : nil
     }
+    if name == "s" && creatorMode() != "collageEdit" { clipBefore = nil }
+    if name == "s" && !s.isEditingCollageFromEditor {
+        collageBefore = nil
+    } else if name == "s" && collageBefore == nil && count(s.collageClips) > 0 {
+        collageBefore = s.collageClips
+    }
 }
 func collageRowsKey() = join(map(s.collageRows, rows => str(rows)), "-")
 state enhanceShown = false
@@ -153,6 +160,9 @@ state tintBand = 0
 state curveChannel = 0
 state adjustmentsBefore = nil
 state soundtrackBefore = nil
+state clipBefore = nil
+state framingBefore = nil
+state collageBefore = nil
 
 on windowSize(width, height) {
     let available = min(790, max(360, height - 28))
@@ -283,6 +293,7 @@ on insetSelection(selection) {
 
 on collageGuides(guides) {
     collageGuides = guides
+    framingBefore = guides.framing == nil ? nil : framingBefore ?? guides.framing
 }
 
 on cameraReady() {
@@ -327,7 +338,7 @@ on close() {
         } else if s.editingSoundtrack {
             emit("cancelSoundtrackEdit")
         } else if creatorMode() == "collageEdit" {
-            ui.publish(["finishCollageTileEdit", false])
+            emit("cancelClipEdit")
         } else if s.hasCanvas {
             ui.publish(["cancelCanvas"])
         } else if creatorMode() == "adjustments" {
@@ -360,6 +371,26 @@ on cancelSoundtrackEdit() {
 
 on dropSoundtrackEdit() { ui.publish(["finishSoundtrackEdit", false]) }
 
+on cancelClipEdit() {
+    if clipChanged() {
+        ui.confirm("dropClipEdit", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+    } else {
+        emit("dropClipEdit")
+    }
+}
+
+on dropClipEdit() { ui.publish(["finishCollageTileEdit", false]) }
+
+on cancelCollageEdit() {
+    if collageChanged() {
+        ui.confirm("dropCollageEdit", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+    } else {
+        emit("dropCollageEdit")
+    }
+}
+
+on dropCollageEdit() { ui.publish(["cancelCollage"]) }
+
 on backdropClick() {
     if s.hasCanvas {
         ui.publish(["cancelCanvas"])
@@ -372,9 +403,9 @@ on backdropClick() {
 on requestExit(dismiss) {
     if !s.choosing && !s.closing && !s.confirmingClose && !s.savingDraft {
         if creatorMode() == "collageEdit" {
-            ui.publish(["finishCollageTileEdit", false])
+            emit("cancelClipEdit")
         } else if s.isEditingCollageFromEditor && !s.busy {
-            ui.publish(["cancelCollage"])
+            emit("cancelCollageEdit")
         } else if s.hasNoteCamera {
             ui.publish(["toggleVideoNote"])
         } else if s.hasSource && !s.busy && !s.recording && !s.capturePending {
@@ -436,7 +467,7 @@ on draftsMenu(id) {
 
 on collageMenu(id) {
     let tileIndex = indexOf(["tile0", "tile1", "tile2", "tile3", "tile4", "tile5"], id)
-    if id == "cancel" { ui.publish(["cancelCollage"]) }
+    if id == "cancel" { if s.isEditingCollageFromEditor { emit("cancelCollageEdit") } else { emit("dropCollageEdit") } }
     else if id == "removeLast" { ui.publish(["removeLastCollageTile"]) }
     else if tileIndex >= 0 { ui.publish(["beginCollageTileEdit", tileIndex]) }
     else { ui.publish(["selectCollage", id]) }
@@ -470,7 +501,10 @@ on dualInsetMenu(id) {
     }
 }
 
+on stageGesture(input) { ui.publish(["stageInput", input]) }
+
 on trimPointer(id, phase, value) {
+    touchClip(id)
     if phase == "press" && !trimCollapsed(id) {
         trimFocus = id
     }
@@ -490,6 +524,7 @@ on storySegment(id, index) {
 }
 
 on storySlider(id, value) {
+    touchClip(id)
     if id == "collageClipVolume" {
         ui.publish(["setCollageClipVolume", value])
     } else if id == "audioVolume" {
@@ -516,12 +551,13 @@ on trimSelect(id) {
 }
 
 on trimKey(id, name) {
+    touchClip(id)
     videoTrim.key(id, name)
 }
 
 on key(name) {
     if trimKeys() && (name == "left" || name == "right") {
-        videoTrim.key(trimFocus, name)
+        emit("trimKey", trimFocus, name)
     } else if name == "return" {
         if previewTransitioning || s.choosing {
             pendingDismiss = pendingDismiss
@@ -915,10 +951,19 @@ func adjustmentChoices() = [
     map(["all", "red", "green", "blue"], channel => creationCurveEdited(colorSettings().curves[channel] ?? []) ? colorSettings().curves[channel] : nil),
     s.blurGuide == nil ? nil : map(["mode", "intensity", "positionX", "positionY", "size", "falloff", "rotation"], field => s.blurGuide[field])
 ]
-func soundtrackChoices() {
-    let track = audioTimelineT == nil ? 1.0 : max(1.0, audioTimelineT.w - 24.0)
-    let trim = audioTimelineT == nil ? [] : [audioTimelineT.frameX, audioTimelineT.frameW - 24.0]
-    return [round(s.soundtrackVolume * 100), map(trim, x => round(x / track * 1000))]
+func trimChoices(timeline, volume) {
+    let track = timeline == nil ? 1.0 : max(1.0, timeline.w - 24.0)
+    let trim = timeline == nil ? [] : [timeline.frameX, timeline.frameW - 24.0]
+    return [round(volume * 100), map(trim, x => round(x / track * 1000))]
+}
+func soundtrackChoices() = trimChoices(audioTimelineT, s.soundtrackVolume)
+func clipChoices() = trimChoices(collageTimelineT, s.collageTileVolume)
+func numbersDiffer(now, before) = any(range(count(now)), i => abs(now[i] - before[i]) > 0.005)
+func clipChanged() = clipBefore != nil && clipChoices() != clipBefore || framingBefore != nil && numbersDiffer(collageGuides.framing, framingBefore)
+func collageChanged() = collageBefore != nil && (count(s.collageClips) != count(collageBefore)
+    || any(range(count(collageBefore)), i => s.collageClips[i].file != collageBefore[i].file || numbersDiffer(s.collageClips[i].values, collageBefore[i].values)))
+func touchClip(id) {
+    if clipBefore == nil && (id == "collageTimeline" || id == "collageClipVolume") { clipBefore = clipChoices() }
 }
 func curvePoints() {
     let channel = ["all", "red", "green", "blue"][curveChannel]
@@ -1088,11 +1133,11 @@ ZStack(alignment: .topLeading) {
         .yieldsToControls()
         .takesFocus(false)
         .id("stageGestures")
-        .onDrag { ui.publish(["stageInput", ["kind": "drag", "x": x, "y": y, "dx": dx, "dy": dy, "ended": ended]]) }
+        .onDrag { emit("stageGesture", ["kind": "drag", "x": x, "y": y, "dx": dx, "dy": dy, "ended": ended]) }
         .onPress { if !pressed { ui.publish(["stageInput", ["kind": "tap", "x": x, "y": y]]) } }
-        .onMagnify { ui.publish(["stageInput", ["kind": "magnify", "amount": magnification, "ended": ended, "x": x, "y": y, "cancelled": cancelled]]) }
+        .onMagnify { emit("stageGesture", ["kind": "magnify", "amount": magnification, "ended": ended, "x": x, "y": y, "cancelled": cancelled]) }
         .onRotate { ui.publish(["stageInput", ["kind": "rotate", "degrees": degrees, "ended": ended, "x": x, "y": y, "cancelled": cancelled]]) }
-        .onScroll { if !momentum { ui.publish(["stageInput", ["kind": "scroll", "dx": dx, "dy": dy, "phase": phase, "x": x, "y": y, "time": t]]) } }
+        .onScroll { if !momentum { emit("stageGesture", ["kind": "scroll", "dx": dx, "dy": dy, "phase": phase, "x": x, "y": y, "time": t]) } }
 
     HitArea(width: w, height: h)
         .id("stageDrop")
@@ -1284,7 +1329,7 @@ ZStack(alignment: .topLeading) {
 
     if isCollageEdit {
         CancelIconButton(size: iconSize).margin(leading: collageCancelX, top: bottom + 10.0).id("collageTrimCancel").onTap {
-            ui.publish(["finishCollageTileEdit", false])
+            emit("cancelClipEdit")
         }
 
         DoneIconButton(size: iconSize).margin(leading: collageDoneX, top: bottom + 10.0).id("collageTrimDone").onTap {

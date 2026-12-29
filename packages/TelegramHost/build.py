@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from functools import cache
 from pathlib import Path
 
@@ -60,7 +60,17 @@ def run(*command, cwd=PACKAGE, output=None, **environment):
     env = os.environ | environment
     if SYSTEM == "Windows" and command[0] == "swift" and not env.get("PYTHON") and sys.executable:
         env["PYTHON"] = sys.executable
-    return subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True, stdout=output, encoding="utf-8").stdout
+    with ExitStack() as stack:
+        if SYSTEM == "Linux" and Path(command[0]).name in ("swift", "swiftc") and env.get("TMPDIR") and not env["TMPDIR"].isascii():
+            for parent in ("/tmp", "/var/tmp"):
+                try:
+                    env["TMPDIR"] = stack.enter_context(tempfile.TemporaryDirectory(prefix="telegram-swift-", dir=parent))
+                    break
+                except OSError:
+                    continue
+            else:
+                sys.exit("Swift needs an ASCII temporary directory, but neither /tmp nor /var/tmp is available")
+        return subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True, stdout=output, encoding="utf-8").stdout
 
 
 def architecture():
@@ -133,7 +143,10 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
         return False
     cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
     flags = next(((key, os.environ[key]) for key in ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS") if key in os.environ), None)
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
+    scripts = [ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh"]
+    if SYSTEM == "Windows" and any(script == entry[0] for entry in HELPER_LIBRARIES):
+        scripts.append(ROOT / "core-xprojects/windows-msvc-path.sh")
+    built = stamp.digest([*scripts, *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
     if ready and cargo_ready and built and stamp.saved(folder) == [built]:
         stamped = (folder / stamp.NAME).stat().st_mtime_ns
         if all(file.stat().st_mtime_ns <= stamped for file in outputs):

@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import SwiftSignalKit
 import XCTest
 @testable import AvatarEditorUI
 
@@ -11,6 +12,17 @@ final class AvatarVideoSessionTests: XCTestCase {
 
     func testVideoEditorIsNotOfferedWhenThePlatformCannotOpenTheFile() {
         XCTAssertNil(EditedAvatarVideo(path: NSTemporaryDirectory() + "avatar_missing_\(UUID().uuidString).mp4"))
+    }
+
+    func testTheExportIsHandedOverOnlyWhenTheEditorApprovesIt() {
+        var handed = 0
+        var approval = VideoAvatarApproval(approved: { _ in handed += 1 })
+        approval.pending = (1, Promise())
+        approval.complete(nil)
+        XCTAssertEqual(handed, 0)
+        approval.pending = (2, Promise())
+        approval.complete(2)
+        XCTAssertEqual(handed, 1)
     }
 
     func testFilesAreRemovedUnlessTransferred() throws {

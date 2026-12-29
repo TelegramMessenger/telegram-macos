@@ -1,10 +1,9 @@
 import AccountTestSupport
+import PlatformTestSupport
 import Foundation; import PlatformServices
 import HostedRows
 import InputDataUI
 import LoomCore
-import FoundationUtils
-import Colors
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -306,9 +305,7 @@ final class PeerInfoEntryTests: XCTestCase {
     func testAnOpenPhotoKeepsTheNameOverItThroughLaterLayoutPasses() throws {
         UITestBootstrap.install()
         WindowChrome.install()
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let account = try OfflineAccount.open(at: folder.path).account, context = EntryTestContext(account: account), size = NSMakeSize(600, 700)
+        let account = try OfflineAccount.open(at: temporaryFolder().path).account, context = EntryTestContext(account: account), size = NSMakeSize(600, 700)
         let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 640), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
         let user = testUser(id: 7, firstName: "Alice").withUpdatedPhoto([photo])
         try read(account.postbox.transaction { $0.updatePeersInternal([user]) { _, u in u } })

@@ -36,7 +36,7 @@ test "removing the last exception in a category lets the next chat open its time
     advance(50)
     expect(!bar.hidden && bar.title == "Navigation.Edit")
     tap("8")
-    expectCall("ui.menu", args: ["keepPicked", keepMenu()], count: 1)
+    expectCall("ui.menu", args: ["keepPicked", keepMenu(86400)], count: 1)
 }
 
 test "names are worded in the document" {
@@ -75,5 +75,21 @@ test "the picker excludes every listed exception and offers Saved Messages only 
 }
 
 test "the kept forever choice reads the same in the menu and in the chat row" {
-    expect(where(keepMenu(), "id", 2147483647)[0].title == keep(2147483647))
+    expect(where(keepMenu(2147483647), "id", 2147483647)[0].title == keep(2147483647))
+}
+
+test "an exception menu marks that chat's stored duration" {
+    tap("8")
+    expectCall("ui.menu", args: ["keepPicked", keepMenu(2147483647)], count: 1)
+    expect(where(keepMenu(2147483647), "checked", true)[0].id == 2147483647)
+    expect(count(where(keepMenu(2147483647), "checked", true)) == 1)
+    handle("keepPicked", args: [604800])
+    expectCall("storage.setExceptionTimeout", args: ["8", 604800], count: 1)
+    set(data: [...data, "items": [data.items[0], [...data.items[1], "timeout": 604800]]])
+    tap("8")
+    expectCall("ui.menu", args: ["keepPicked", keepMenu(604800)], count: 1)
+    expect(where(keepMenu(604800), "checked", true)[0].id == 604800)
+    expect(count(where(keepMenu(604800), "checked", true)) == 1)
+    expect(count(where(keepMenu(172800), "checked", true)) == 0)
+    expect(count(where(keepMenu(0), "checked", true)) == 0)
 }

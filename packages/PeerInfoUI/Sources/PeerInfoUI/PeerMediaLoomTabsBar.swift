@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Colors
 import TelegramCore
 import TelegramTheme
 import InputDataUI
