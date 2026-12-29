@@ -129,3 +129,9 @@ test "Two offer buttons share the width of the card and one keeps its own" {
     handle("place", args: [["kind": "offer", "width": 240, "side": 80, "info": ["w": 200, "h": 60], "buttons": [[:]], "buttonHeight": 30]])
     expect(layout == nil)
 }
+
+test "The dollars of an on-chain offer have the decimal mark of the region" {
+    handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 3,
+                            "status": "Soon", "answers": true, "ticks": true]])
+    expect(contains(layout.marked, " (~$" + formatUnits(750, 2, 2, 2) + ") for"))
+}

@@ -6,7 +6,7 @@ import InAppSettings
 import TelegramMedia
 import TelegramMediaImages
 import ChatModeTypes
-import FoundationUtils
+import FoundationUtils; import PlatformServices
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -207,7 +207,7 @@ private struct EventLogMessageID: Hashable {
     let eventId: AdminLogEventId
 }
 
-public enum ChatHistoryEntry: ValueEquatable, ValueComparable {
+public enum ChatHistoryEntry: Equatable, ValueComparable {
     public enum TopicType: Equatable {
         case peer(EnginePeer)
         case topic(Int64, EngineRawMessage.AssociatedThreadInfo)
@@ -366,35 +366,6 @@ public enum ChatHistoryEntry: ValueEquatable, ValueComparable {
             return .groupedPhotos(entries.map { $0.withUpdatedRenderType(renderType) }, groupInfo: groupInfo)
         default:
             return self
-        }
-    }
-
-    public func isValueEqual(to other: ChatHistoryEntry) -> Bool {
-        switch (self, other) {
-        case let (.MessageEntry(lMsg, lIdx, lRead, lRender, lType, lFwd, lData), .MessageEntry(rMsg, rIdx, rRead, rRender, rType, rFwd, rData)):
-            return lRead == rRead && lRender == rRender && lIdx == rIdx && lFwd == rFwd && lType == rType && lData == rData && lMsg == rMsg
-        case let (.groupedPhotos(lEntries, lKey), .groupedPhotos(rEntries, rKey)):
-            return lKey == rKey && lEntries == rEntries
-        case let (.UnreadEntry(lIdx, lRender, lTheme, lData), .UnreadEntry(rIdx, rRender, rTheme, rData)),
-             let (.DateEntry(lIdx, lRender, lTheme, lData), .DateEntry(rIdx, rRender, rTheme, rData)):
-            return lRender == rRender && lIdx == rIdx && lData == rData && lTheme == rTheme
-        case let (.bottom(lTheme), .bottom(rTheme)):
-            return lTheme == rTheme
-        case let (.empty(lIdx, lTheme), .empty(rIdx, rTheme)):
-            return lIdx == rIdx && lTheme == rTheme
-        case let (.commentsHeader(lEmpty, lIdx, lType), .commentsHeader(rEmpty, rIdx, rType)),
-             let (.repliesHeader(lEmpty, lIdx, lType), .repliesHeader(rEmpty, rIdx, rType)):
-            return lEmpty == rEmpty && lType == rType && lIdx == rIdx
-        case let (.topThreadInset(lValue, lIdx, lType), .topThreadInset(rValue, rIdx, rType)):
-            return lValue == rValue && lType == rType && lIdx == rIdx
-        case let (.userInfo(lValue, lPeer, lGroups, lIdx, lRender, lTheme), .userInfo(rValue, rPeer, rGroups, rIdx, rRender, rTheme)):
-            return lRender == rRender && lIdx == rIdx && lValue == rValue && lGroups == rGroups && lPeer == rPeer && lTheme == rTheme
-        case let (.topicSeparator(lIdx, lPeer, lType, lData), .topicSeparator(rIdx, rPeer, rType, rData)):
-            return lType == rType && lIdx == rIdx && lData == rData && lPeer == rPeer
-        case let (.newThread(lIdx, lType, lData), .newThread(rIdx, rType, rData)):
-            return lType == rType && lIdx == rIdx && lData == rData
-        default:
-            return false
         }
     }
 
@@ -679,7 +650,7 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
         for case let dice as TelegramMediaDice in message.media {
             if let gameOutcome = dice.gameOutcome {
                 if gameOutcome.tonAmount > 0 {
-                    let ton = String(format: "%.2f", Double(gameOutcome.tonAmount) / 1_000_000_000)
+                    let ton = String(format: "%.2f", locale: SystemLanguage.formats, Double(gameOutcome.tonAmount) / 1_000_000_000)
                     let text = (message.author.map { $0.id != accountPeerId } ?? false)
                         ? L.chatHistory.diceWonOther(message.author!.compactDisplayTitle, ton)
                         : L.chatHistory.diceWonYou(ton)

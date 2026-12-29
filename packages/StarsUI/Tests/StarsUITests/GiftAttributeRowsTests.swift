@@ -1,4 +1,5 @@
 import ChatModeTypes
+import PlatformServices
 import LoomUI; import FoundationUtils; import Colors
 import TelegramCore
 import XCTest
@@ -13,6 +14,15 @@ final class GiftAttributeRowsTests: XCTestCase {
         XCTAssertEqual(rows.compactMap { $0.badge?.text }, ["legendary", "<0.1%", "1.7%"])
         XCTAssertEqual(rows.map { $0.badge?.color == nil }, [false, true, true])
     }
+
+    #if !os(macOS)
+    func testRarityHasTheDecimalMarkOfTheRegion() {
+        EnglishCatalog.install()
+        defer { SystemLanguage.refresh() }
+        SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"], formats: "de-DE"))
+        XCTAssertEqual(transferAttributeRows(gift: sampleGift(), includeValue: true).compactMap { $0.badge?.text }, ["legendary", "<0,1%", "1,7%"])
+    }
+    #endif
 
     func testAuthorMenuPreservesTitlesAndSharedAction() {
         let avatar = ContextMenuItem("Avatar")

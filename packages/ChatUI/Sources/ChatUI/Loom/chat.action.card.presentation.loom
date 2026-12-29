@@ -29,7 +29,7 @@ func dollars(f, value) = (f.ton || f.onchain ? value / 1000000000.0 : value) * f
 
 func onchainText(f) = f.buyer
     ? l10n("Chat.ServiceItem.YourOffer", grams(f.value), giftName(f))
-    : l10n("Chat.ServiceItem.Offered") + "**" + grams(f.value) + "**" + l10n("Chat.ServiceItem.OfferedAmount", f.rate > 0 ? " (~$" + fixed(dollars(f, f.value), 2) + ")" : "") + "**" + giftName(f) + "**."
+    : l10n("Chat.ServiceItem.Offered") + "**" + grams(f.value) + "**" + l10n("Chat.ServiceItem.OfferedAmount", f.rate > 0 ? " (~$" + amounts.decimal(dollars(f, f.value), 2) + ")" : "") + "**" + giftName(f) + "**."
 
 func offerText(f) = f.onchain ? onchainText(f)
     : f.incoming ? l10n("Chat.Service.Offer.ReceivedOffer", f.peer, price(f, f.value), giftName(f))
