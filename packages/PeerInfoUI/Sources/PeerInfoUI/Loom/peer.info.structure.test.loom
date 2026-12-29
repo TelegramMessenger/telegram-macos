@@ -2636,8 +2636,8 @@ test "Desktop channel managers get subscriber and administrator shortcuts after 
     handle("channelProfile", args: [["fieldLayout": 1, "creator": true, "member": true, "participants": true, "memberCount": 3, "adminCount": 2, "addMembers": true, "loaded": true, "collections": 4, "canReport": true]])
     expect([result.blocks[0].rows[0].key, result.blocks[2].rows[0].key, result.blocks[3].rows[0].key, result.blocks[5].rows[0].key, result.blocks[5].rows[1].key, last(result.blocks).rows[0].key] == ["header", "viewChannel", "media", "members", "administrators", "leaveChannel"])
     expect(result.roles.members.contactMode == 31 && result.roles.administrators.contactMode == 29)
-    handle("channelProfile", args: [["fieldLayout": 1, "admin": true, "member": true, "participants": true, "memberCount": 1]])
-    expect(result.roles.members.contactMode == 28)
+    handle("channelProfile", args: [["fieldLayout": 1, "admin": true, "member": true, "participants": true, "memberCount": 12345]])
+    expect(result.roles.members.contactMode == 28 && result.roles.members.title == "12,345 subscribers")
     expect(last(result.blocks).rows[0].key == "leaveChannel")
 }
 

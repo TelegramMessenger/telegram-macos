@@ -11,6 +11,7 @@ meta height = 300
 meta ready = "ready"
 meta analytics = mode == "settings" ? "stories.privacy" : "stories.post"
 
+import counts from "telegram:counts"
 import account
 import navigate
 import stories
@@ -52,7 +53,7 @@ func captionChanged() = caption != openingCaption || entities != openingEntities
 func hasPreview() = mode == "share" || mode == "upload"
 func senderId() = any(account.senders, p => p.id == privacy.sendAs) ? privacy.sendAs : account.self
 func dotted(text, limit) = count(text) > limit ? substring(text, 0, limit - 3) + "..." : text
-func senderCount(p, key, fallback) = p.subscribers != nil ? l10nPlural(key, p.subscribers, p.subscribers) : l10n(fallback)
+func senderCount(p, key, fallback) = p.subscribers != nil ? counts.grouped(l10nPlural(key, p.subscribers), p.subscribers) : l10n(fallback)
 func senderStatus(p) = p.kind == "user" ? l10n("Chat.SendAs.PersonalAccount") : p.kind == "group" ? senderCount(p, "Chat.SendAs.Group", "Peer.Status.group") : senderCount(p, "Chat.SendAs.Channel", "Peer.Status.channel")
 func senderMenu() {
     let current = senderId()

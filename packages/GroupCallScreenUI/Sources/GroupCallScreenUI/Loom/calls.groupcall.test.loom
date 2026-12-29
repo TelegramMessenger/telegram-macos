@@ -3444,3 +3444,10 @@ test "expanding the strip opens the full reaction picker" {
     handle("reactionStripExpand")
     expectCall("ui.publish", args: [["openReactionPicker"]])
 }
+
+test "the number of people in a call is grouped" {
+    set(data: mergeRecord(state("data"), ["participantCount": 12345, "scheduleTimestamp": nil, "isStream": false]))
+    expect(callStatus() == "12,345 participants")
+    set(data: mergeRecord(state("data"), ["isStream": true]))
+    expect(callStatus() == "12,345 viewers")
+}

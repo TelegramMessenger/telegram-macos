@@ -6,6 +6,7 @@ meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
 
+import counts from "telegram:counts"
 import "./stories.viewer.clock.loom"
 import app
 import scroll
@@ -76,7 +77,7 @@ func storyHeading(f) {
 
 func storyDate(f) {
     let bullet = l10n("bullet") + " "
-    let viewers = f.watchers == nil ? l10n("Story.Controls.LiveStream.Loading") : l10nPlural("Story.Controls.LiveStream.Watching", max(1, f.watchers))
+    let viewers = f.watchers == nil ? l10n("Story.Controls.LiveStream.Loading") : counts.grouped(l10nPlural("Story.Controls.LiveStream.Watching", max(1, f.watchers)), max(1, f.watchers))
     let prefix = f.broadcasting ? [storyRun(viewers, 11, 1, "medium")] : f.repostName == nil ? [] :
         [storyRun(f.repostName, 11, 1, "medium"), dateRun(" " + bullet)]
     return prefix + (f.authorName == nil ? [] : [dateRun(bullet)]) + (f.broadcasting ? [] : [dateRun(f.date)]) +

@@ -156,3 +156,8 @@ test "the modal keeps the default title and retitles it when the call can be sch
     handle("appear")
     expect(state("titleKey") == "DisplayMeAs.New.Title")
 }
+
+test "the number of people is grouped" {
+    expect(peerStatus(["isChannel": true, "isGroup": false, "isSupergroup": false, "subscribers": 12345]) == "12,345 subscribers")
+    expect(peerStatus(["isChannel": false, "isGroup": false, "isSupergroup": true, "subscribers": 12345]) == "12,345 participants")
+}
