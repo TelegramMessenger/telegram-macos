@@ -181,3 +181,13 @@ test "a chosen color or zoom counts as unsaved and the close button asks before 
     handle("discarded")
     expectCall("ui.done", count: 1)
 }
+
+test "Empty gradient overrides fall back to the seven day-classic swatches" {
+    set(gradients: [])
+    set(data: ["ready": false, "names": [], "emojis": [:], "stickers": [:], "patterns": []])
+    expect(gradientSwatches() == [["id": "g0", "colors": [16746590, 16732522]], ["id": "g1", "colors": [16764266, 16754780]], ["id": "g2", "colors": [8565247, 6709247]], ["id": "g3", "colors": [10542718, 5557096]], ["id": "g4", "colors": [5500374, 2673079]], ["id": "g5", "colors": [7525885, 2793201]], ["id": "g6", "colors": [14721779, 14051821]]])
+    expect(still().colors == [16764266, 16754780])
+    handle("pickColor", args: ["g6"])
+    expect(still().colors == [14721779, 14051821])
+    expect(element("preview.gradient.g6").frame.width == 150)
+}

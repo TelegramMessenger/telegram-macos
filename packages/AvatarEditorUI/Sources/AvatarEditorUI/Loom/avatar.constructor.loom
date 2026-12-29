@@ -120,7 +120,16 @@ func effectSize(card, sticker) = card.effectDimensions == nil
     ? ["width": 0, "height": 0]
     : fitted(card.effectDimensions, sticker.width * 1.5, sticker.height * 1.5)
 
-func gradientSwatches() = count(data.gradients ?? []) > 0 ? data.gradients : gradients
+func defaultGradients() = [
+    ["id": "g0", "colors": [16746590, 16732522]],
+    ["id": "g1", "colors": [16764266, 16754780]],
+    ["id": "g2", "colors": [8565247, 6709247]],
+    ["id": "g3", "colors": [10542718, 5557096]],
+    ["id": "g4", "colors": [5500374, 2673079]],
+    ["id": "g5", "colors": [7525885, 2793201]],
+    ["id": "g6", "colors": [14721779, 14051821]],
+]
+func gradientSwatches() = count(data.gradients ?? []) > 0 ? data.gradients : (count(gradients) > 0 ? gradients : defaultGradients())
 func emojiSource(emojis) = emojis.matching != nil ? "matching" : "first"
 func stickerSource(stickers) = stickers.saved != nil ? "saved" : (stickers.recent != nil ? "recent" : (stickers.installed != nil ? "installed" : nil))
 func rowsForPatterns(patterns) {
