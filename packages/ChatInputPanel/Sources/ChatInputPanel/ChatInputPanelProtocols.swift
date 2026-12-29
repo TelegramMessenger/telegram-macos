@@ -1,5 +1,4 @@
 import ChatCore
-import LoomUI
 import LoomCore
 import InputView
 import Foundation
