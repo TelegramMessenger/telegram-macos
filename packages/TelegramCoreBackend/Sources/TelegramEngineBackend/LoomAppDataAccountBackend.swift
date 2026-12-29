@@ -76,8 +76,7 @@ public struct LoomAppDataAccountHooks {
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
     public var nightModeChanged: (Bool) -> Void = { _ in }
-    package var accountManager: AccountManager<TelegramAccountManagerTypes>?
-    package var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> = .single([]), chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
+    package var chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
     package var savedAvatarName: (PeerId) -> String = \.avatarName
     package var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
     package var forumTopics: (Account, PeerId) -> Signal<EngineChatList, NoError> = { _, _ in .never() }
@@ -89,6 +88,8 @@ public struct LoomAppDataAccountHooks {
     public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
     var recentlyOpened: Signal<[PeerId], NoError> { context?.recentlyUserPeerIds ?? .single([]) }
+    var accountManager: AccountManager<TelegramAccountManagerTypes>? { context?.sharedContext.accountManager }
+    var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> { context.map { $0.sharedContext.activeAccountsWithInfo |> map { primary, accounts in accounts.map { ($0.account, $0.peer, $0.account.id == primary) } } } ?? .single([]) }
 }
 
 public final class LoomAppDataAccountBackend: LoomAppDataBackend {
