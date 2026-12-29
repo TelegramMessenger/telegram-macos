@@ -1,0 +1,4 @@
+export func columnFold(width, rail) = width <= 0 ? 0 : clamp((240 - rail - width) / 150, 0, 1)
+export func foldFade(fold) = max(0, 1 - 2 * fold)
+export func foldRise(fold) = max(0, 2 * fold - 1)
+export func foldedSpan(width, fold) = width + 150 * fold

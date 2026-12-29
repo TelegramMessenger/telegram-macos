@@ -194,3 +194,13 @@ test "tab unread source prefers explicit zero global count over menu count, fall
     expect(state("group").selected == 1)
     expectEvent("selectTab", args: [1])
 }
+
+test "the tabs of a folding column keep their places and fade" {
+    handle("layout", args: [240, 350, false, 2])
+    handle("tabs", args: [[["key": "chats", "title": "Chats"], ["key": "settings", "title": "Settings"]], 0, false, false, 2, ".", false])
+    expect(element("tabs").frame.width == 200 && fold() == 0)
+    handle("layout", args: [202.5, 350, false, 2])
+    expect(element("tabs").frame.width == 200 && fold() == 0.25)
+    handle("layout", args: [90, 350, false, 2])
+    expect(element("tabs").frame.width == 200 && fold() == 1)
+}

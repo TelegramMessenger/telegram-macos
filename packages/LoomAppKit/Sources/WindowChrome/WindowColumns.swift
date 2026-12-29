@@ -65,7 +65,7 @@ public final class WindowColumns: LoomSplitDelegate {
             split.insert(pane: content, proportion: LoomSplitProportion(min: Self.minimumSize.width, max: .greatestFiniteMagnitude), at: split.fixedPaneCount + (state == .single ? 0 : 1))
         }
         if state == .single, content.empty !== list { content.empty = list }
-        didChange?(state)
+        if state != .minimisize || !split.isFolding { didChange?(state) }
         DispatchQueue.main.async { [weak self] in self?.returnKeyboard(narrow: state == .single) }
     }
 

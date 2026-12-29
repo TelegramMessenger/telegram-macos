@@ -441,12 +441,12 @@ test "a chat row speaks its unread count but not the silent dot" {
 }
 
 test "a new login can be confirmed or revoked only with a review id" {
-    set(viewportWidth: 205, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "rest": [], "pinned": []])
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "rest": [], "pinned": []])
     expect(contains(element("login-info").text, "Tablet, London"))
-    expect(element("login-card").frame.width == 195)
+    expect(element("login-card").frame.width == 235)
     expect(element("login").frame.height == element("login-title").frame.height + element("login-info").frame.height + 64)
     expect(element("login-accept").frame.x * 2 == floor(element("login-accept").frame.x * 2))
-    expect(element("login-revoke").frame.x > 97)
+    expect(element("login-revoke").frame.x > 117)
     tap("login-accept")
     expectCall("session.review", args: ["-42", true])
     expectCall("ui.toast", count: 1)
@@ -627,11 +627,35 @@ test "the rows on the screen take the narrow form and the wide form again withou
     expect(chatSpoken(openedRow(rows.rest[0], false)) == "Bob, See you at nine, 12:04")
     tap("forum")
     expectCall("app.activateRow", args: ["forum", "open"])
-    set(minimised: false, viewportWidth: 320)
+    set(minimised: false, viewportWidth: 90)
+    expect(fold == 1 && !narrowForm && foldingShift(50) == 10 && contains(element("forum").text, "Forum"))
+    set(viewportWidth: 165)
+    expect(fold == 0.5 && foldingWidth() == 240)
+    set(minimised: true, viewportWidth: 90)
+    expect(fold == 0 && narrowForm && foldingShift(50) == 10 && rowShift(rows.rest[0]) == 10)
+    set(minimised: false, viewportWidth: 240)
+    expect(fold == 0 && foldingWidth() == nil)
+    set(savedMessages: true, viewportWidth: 170)
+    expect(fold == 0)
+    set(viewportWidth: 95)
+    expect(fold == 0.5 && foldingWidth() == 170)
+    set(savedMessages: false)
+    set(viewportWidth: 320)
     expect(element("archive").frame.height == 35)
     expect(element("forum").frame.y == element("archive").frame.y + 35)
     expect(contains(element("forum").text, "General") && contains(element("tagged").text, "WORK") && element("mini-app-tagged").visible)
     expect(chatSpoken(openedRow(rows.rest[0], false)) == "12:04")
+}
+
+test "a card keeps its lines and gives up its height while the list folds" {
+    set(rows: ["head": [["id": "crash", "kind": "banner", "data": ["kind": "crash", "title": "Telegram quit unexpectedly", "info": "Tap here to send a report to the developers."]],
+        ["id": "frozen", "kind": "banner", "data": ["kind": "frozen", "title": "Frozen", "info": "Tap here"]]], "pinned": [], "rest": []], viewportWidth: 240)
+    expect(element("frozen").frame.y == element("crash").frame.y + element("crash").frame.height)
+    set(viewportWidth: 165)
+    expect(fold == 0.5 && element("crash").frame.height == bannerLayout(rows.head[0].data, 240).height)
+    expect(element("frozen").frame.y == element("crash").frame.y + element("crash").frame.height / 2)
+    set(viewportWidth: 90, minimised: true)
+    expect(element("frozen").frame.y == element("crash").frame.y && element("frozen").frame.height > 0)
 }
 
 test "a chat offers to mute or unmute it by name, in the narrow list too, and leaves topics and the Archive to their swipes" {

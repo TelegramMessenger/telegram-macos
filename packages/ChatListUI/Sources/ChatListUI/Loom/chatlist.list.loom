@@ -23,6 +23,7 @@ import markdown from "telegram:markdown"
 import marks from "./chatlist.row-marks.loom"
 import rowFields from "./chatlist.row-fields.loom"
 import rowMenus from "./chatlist.row-menu.loom"
+import "./chatlist.fold.loom"
 
 state rows = ["head": [], "pinned": [], "rest": []] from chats.dialogRows()
 state smoothText = false
@@ -40,11 +41,24 @@ state spaceHeight = 0
 state viewportHeight = 0
 state viewportWidth = 0
 state minimised = false
+state narrowForm = false
+state fold = 0
+state foldRail = 0
+state foldedCenter = 45
 state filling = false
 state revealUpTo = 99
 state revealJob = nil
 state writeIds = []
 state revealTick = 0
+func placeFold() {
+    narrowForm = minimised
+    foldedCenter = !minimised ? 45 : viewportWidth > 0 ? viewportWidth / 2 : 35
+    fold = minimised ? 0 : columnFold(viewportWidth, foldRail)
+}
+func followFold() {
+    if fold == 0 && viewportWidth < 240 { foldRail = savedMessages || topicRows() ? tokens.forumRailWidth ?? 70 : 0 }
+    if narrowForm == minimised { placeFold() } else { withAnimation(0.001) { placeFold() } }
+}
 on beginFill() { revealUpTo = -1 }
 on revealFill() { writeIds = fillOrder(); revealStart() }
 state storyLoading = ""
@@ -426,16 +440,16 @@ component ChatRingAvatar(chat, lottie = "", ring = rowFields.storyRing(chat), ac
     }.frame(width: size, height: size).id("avatar-" + chat.id)
 }
 
-component ChatAvatarRing(chat, lottie = "", ring = rowFields.storyRing(chat), storyTap = chat.storyTap ?? (!chat.forumSelected && !chat.community), active = false, size = 50, inset = 10, dense = false, selecting = false) {
+component ChatAvatarRing(chat, lottie = "", ring = rowFields.storyRing(chat), storyTap = chat.storyTap ?? (!chat.forumSelected && !chat.community), active = false, size = 50, inset = 10, dense = false, selecting = false, plain = false) {
     if selecting {
         ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).onTap { emit("markChat", chat) }
             .focusable(false).accessibility(role: "none").margin(leading: inset, top: inset)
     } else if chat.community {
-        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).pressScale(1.03).pressOpacity(1).onTap { emit("community", chat.id) }
-            .accessibility(l10n("VoiceOver.ChatList.OpenCommunity"), role: "button").margin(leading: inset, top: inset)
+        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).pressScale(1.03).pressOpacity(1).disabled(plain).onTap { emit("community", chat.id) }
+            .accessibility(plain ? "" : l10n("VoiceOver.ChatList.OpenCommunity"), role: plain ? "none" : "button").margin(leading: inset, top: inset)
     } else if storyTap {
-        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).pressScale(1.03).pressOpacity(1).onTap { emit("story", chat.id) }
-            .accessibility(l10n("VoiceOver.Common.Stories"), role: "button").margin(leading: inset, top: inset)
+        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).pressScale(1.03).pressOpacity(1).disabled(plain).onTap { emit("story", chat.id) }
+            .accessibility(plain ? "" : l10n("VoiceOver.Common.Stories"), role: plain ? "none" : "button").margin(leading: inset, top: inset)
     } else {
         ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).margin(leading: inset, top: inset)
     }
@@ -451,31 +465,6 @@ func rowPlateFill(active, lit) = active ? "listSelection" : (lit ? litFill : con
 component ChatFocusPulse(height, width = nil, radius = 0) {
     InkRect(ink: "focus", radius: radius).frame(width: width, height: height).opacity(0)
         .value(focusPulse.start).id("chatlist-focus-pulse").zIndex(2).accessibility(role: "none")
-}
-
-component ChatCompact(chat, active, lit, selectedRow = false, lottie = "", ring = rowFields.storyRing(chat), badge = chat.badge) {
-    HStack(spacing: 0) {
-        if !chat.hidden { Spacer() }
-        ZStack(alignment: .topLeading) {
-            if active || lit || menuHighlighted(chat) { ListHighlight(variant: .tile, fill: rowPlateFill(active, lit)) }
-            if chat.stack { CommunityAvatarStack(size: 50).margin(leading: 7, top: 7) }
-            if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: 30).margin(leading: 17, top: 17) }
-            else if ring != "" { ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active).margin(leading: 7, top: 7) }
-            else if lottie != "" { Media(lottie).value(chat.animate ? 1 : 0).frame(width: 50, height: 50).margin(leading: 7, top: 7).disabled(true).accessibility(role: "none") }
-            else { ChatPortrait(chat: chat, size: 50).margin(leading: 7, top: 7).id("avatar-" + chat.id) }
-            ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, x: 7, y: 7)
-            if badge != "" {
-                marks.AvatarUnreadBadge(text: badge, state: rowFields.badgeState(chat, active))
-            } else if rowFields.online(chat) {
-                marks.OnlineDot(active: active).margin(leading: 42, top: 45).id("folder-drag-mark-online-" + chat.id)
-            }
-            ChatAvatarHold(chat: chat, size: 50, inset: 7)
-            if !chat.hidden && focusPulse.id == chat.id {
-                ChatFocusPulse(height: 50, width: 50, radius: 25).margin(leading: 7, top: 7)
-            }
-        }.frame(width: 64, height: 64)
-        Spacer()
-    }.pixelCenter("floor").margin(leading: chat.hidden ? 3 : 0, top: 3).fillWidth()
 }
 
 component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", ring = rowFields.storyRing(chat), badge = chat.badge, press = true, marking = false) {
@@ -554,7 +543,12 @@ func topicDate(chat, date) {
     return twoDigits(day[2]) + "/" + twoDigits(day[1]) + "/" + twoDigits(day[0] % 100)
 }
 func denseTagged(chat) = count(chat.tags) > 0 && tokens.chatRowTaggedHeight != nil && !chat.topics && chat.topicIcon == ""
-func rowNarrow(row) = minimised || row.hidden == true
+func narrowness() = narrowForm ? 1 : fold
+func foldingShift(side) = floor(foldedCenter - 10 - side / 2) * narrowness()
+func rowShift(row) = tokens.chatRowHeight == nil && !row.hidden ? (foldedCenter - 35) * narrowness() : 0
+func foldedPlate() = 4 + 169 * fold
+func foldingWidth() = fold > 0 ? foldedSpan(viewportWidth, fold) : nil
+func rowNarrow(row) = narrowForm || row.hidden == true
 func railRow(row) = tokens.forumRailWidth != nil && row.hidden
 func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "miniAppButton": nil, "muteName": muteAction(row.swipe), "swipe": nil, "forum": false, "collapsed": false]
 func chatRowHeight(chat) = railRow(chat) ? (tokens.chatTopicRowHeight ?? 70) : tokens.chatRowHeight == nil ? 70 : rowNarrow(chat) ? (chat.hidden ? 70 : tokens.chatRowHeight)
@@ -564,7 +558,7 @@ func chatRowHeight(chat) = railRow(chat) ? (tokens.chatTopicRowHeight ?? 70) : t
 
 func openedRow(row, active) {
     let shown = active && row.withoutDraft != nil ? row.withoutDraft : row
-    return minimised ? minimisedRow(shown) : shown
+    return narrowForm ? minimisedRow(shown) : shown
 }
 func rowDate(chat) = chat.dateContext == nil ? chat.date : rowFields.dateOverride(chat.dateContext, chat.date)
 
@@ -577,8 +571,9 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     let peek = chat.hidden && hideProgress >= 0
     let unhiding = hideFlip && !chat.hidden && hideProgress >= 0
     let full = !rowNarrow(chat) || peek
-    let shown = (!minimised || chat.hidden) && !(railRow(chat) && !peek)
-    let fade = peek || unhiding ? hideProgress : 1
+    let folded = narrowForm && !chat.hidden
+    let shown = !(folded && tokens.chatRowHeight != nil) && !(railRow(chat) && !peek)
+    let fade = peek || unhiding ? hideProgress : 1 - fold
     let hasTags = count(chat.tags) > 0
     let sender = chat.topics ? [] : rowFields.sender(chat, tokens, env.rtl)
     let hasSender = count(sender) > 0
@@ -593,189 +588,196 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     let namedActions = topicAction == "" && communityAction == "" ? (muteName == "" ? [] : [muteName])
         : filter([topicAction, communityAction, muteName], name => name != "")
     let rowHeight = chatRowHeight(chat)
+    let slides = fold > 0 && !chat.hidden
     let miniApp = full ? chat.miniAppButton : nil
     ZStack(alignment: .topLeading) {
-        ChatListRowContent(compact: rowNarrow(chat), height: rowHeight) {
-            slot condensed {
-                let plate = active || lit || menuHighlighted(chat) ? rowPlateFill(active, lit) : "card"
-                let topicRow = denseTopicRow(chat)
-                let side = topicRow ? tokens.chatTopicIcon ?? denseAvatar(rowHeight) : denseAvatar(rowHeight)
-                let titleTop = topicRow ? max(0, floor((rowHeight - 50) / 2)) : denseTitleTop(rowHeight)
-                let tagged = denseTagged(chat)
-                let textTop = topicRow ? titleTop + 23 : tagged ? rowHeight - 42 : denseTextTop(rowHeight)
-                let textLeading = topicRow ? tokens.chatTopicTextLeading ?? side + 19 : denseTextLeading(side)
-                let denseTopics = chat.topics && chat.typing == ""
-                let ring = rowFields.storyRing(chat)
-                let hasRing = ring != "" && chat.avatar != ""
-                let storyTap = hasRing && (chat.storyTap ?? (!chat.forumSelected && !chat.community))
-                ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress(press).onTap { if selecting { emit("markChat", chat) } else { emit("open", chat.id) } }.id("row-plate-" + chat.id)
-                HStack(spacing: textLeading - side - 10, alignment: .top) {
-                    ZStack(alignment: .topLeading) {
-                        if chat.stack && chat.topicIcon == "" { CommunityAvatarStack(size: side) }
-                        if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: side) }
-                        else if hasRing {
-                            ChatAvatarRing(chat: chat, ring: ring, storyTap: storyTap, active: active, size: side, inset: 0, selecting: selecting)
-                        }
-                        else if chat.community {
-                            ZStack {
-                                if chat.avatar == "" {
+        ZStack(alignment: .topLeading) {
+            ChatListRowContent(compact: chat.hidden || folded && tokens.chatRowHeight == nil, height: rowHeight) {
+                slot condensed {
+                    let plate = active || lit || menuHighlighted(chat) ? rowPlateFill(active, lit) : "card"
+                    let topicRow = denseTopicRow(chat) && !folded
+                    let side = topicRow ? tokens.chatTopicIcon ?? denseAvatar(rowHeight) : denseAvatar(rowHeight)
+                    let titleTop = topicRow ? max(0, floor((rowHeight - 50) / 2)) : denseTitleTop(rowHeight)
+                    let tagged = denseTagged(chat)
+                    let textTop = topicRow ? titleTop + 23 : tagged ? rowHeight - 42 : denseTextTop(rowHeight)
+                    let textLeading = topicRow ? tokens.chatTopicTextLeading ?? side + 19 : denseTextLeading(side)
+                    let denseTopics = chat.topics && chat.typing == ""
+                    let ring = rowFields.storyRing(chat)
+                    let hasRing = ring != "" && chat.avatar != ""
+                    let storyTap = hasRing && (chat.storyTap ?? (!chat.forumSelected && !chat.community))
+                    ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress(press).onTap { if selecting { emit("markChat", chat) } else { emit("open", chat.id) } }.id("row-plate-" + chat.id)
+                    HStack(spacing: textLeading - side - 10, alignment: .top) {
+                        ZStack(alignment: .topLeading) {
+                            if chat.stack && chat.topicIcon == "" { CommunityAvatarStack(size: side) }
+                            if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: folded ? 30 : side).margin(leading: folded ? (side - 30) / 2 : 0, top: folded ? (side - 30) / 2 : 0) }
+                            else if hasRing {
+                                ChatAvatarRing(chat: chat, ring: ring, storyTap: storyTap, active: active, size: side, inset: 0, selecting: selecting, plain: folded)
+                            }
+                            else if chat.community {
+                                ZStack {
+                                    if chat.avatar == "" {
+                                        Surface(role: .accent, shape: .capsule).frame(width: side, height: side)
+                                        Label(text: substring(chat.title, 0, 1), role: .titleMedium, tone: .onAccent)
+                                    } else { ChatPortrait(chat: chat, size: side) }
+                                }.frame(width: side, height: side).pressScale(selecting ? 1 : 1.03).pressOpacity(1).disabled(folded)
+                                    .onTap { if selecting { emit("markChat", chat) } else { emit("community", chat.id) } }
+                                    .focusable(!selecting && !folded).accessibility(selecting || folded ? "" : l10n("VoiceOver.ChatList.OpenCommunity"), role: selecting || folded ? "none" : "button")
+                                    .id("avatar-" + chat.id)
+                            }
+                            else if chat.avatar == "" && !folded {
+                                ZStack {
                                     Surface(role: .accent, shape: .capsule).frame(width: side, height: side)
                                     Label(text: substring(chat.title, 0, 1), role: .titleMedium, tone: .onAccent)
-                                } else { ChatPortrait(chat: chat, size: side) }
-                            }.frame(width: side, height: side).pressScale(selecting ? 1 : 1.03).pressOpacity(1)
-                                .onTap { if selecting { emit("markChat", chat) } else { emit("community", chat.id) } }
-                                .focusable(!selecting).accessibility(selecting ? "" : l10n("VoiceOver.ChatList.OpenCommunity"), role: selecting ? "none" : "button")
-                                .id("avatar-" + chat.id)
-                        }
-                        else if chat.avatar == "" {
-                            ZStack {
-                                Surface(role: .accent, shape: .capsule).frame(width: side, height: side)
-                                Label(text: substring(chat.title, 0, 1), role: .titleMedium, tone: .onAccent)
-                            }.frame(width: side, height: side).id("avatar-" + chat.id)
-                        } else { ChatPortrait(chat: chat, size: side).id("avatar-" + chat.id) }
-                        if rowFields.online(chat) && chat.topicIcon == "" {
-                            ChatListDenseOnlineDot(active: active, fill: plate, size: side).id("folder-drag-mark-online-" + chat.id)
-                        }
-                        if chat.topicIcon == "" && ((chat.timer ?? "") != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
-                            ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, x: 0, y: 0, size: side, selecting: selecting)
-                        }
-                        ChatAvatarHold(chat: chat, size: side, tap: storyTap ? "story" : "open", selecting: selecting)
-                    }.frame(width: side, height: side).margin(top: topicRow ? titleTop : ((tokens.chatRowHeight ?? rowHeight) - side) / 2)
-                    VStack(spacing: (denseTopics ? denseTopicsTop(rowHeight) : textTop) - titleTop - 17, alignment: .leading) {
-                        ChatTitleLine(chat: chat, active: active, dense: true, date: rowDate(chat))
-                        if denseTopics {
-                            HStack(spacing: 6, alignment: .top) {
-                                ZStack(alignment: .topLeading) {
-                                    if chat.chipsBlockPlate == nil { ChatPreview(chat: chat, active: active, topicsActive: topicsActive && active, hasTags: false, sender: []) }
-                                }.grow()
-                                if showBadges { ChatBadges(chat: chat, active: active, unread: unread, dense: true).priority(1) }
-                            }.frame(height: 40).fillWidth()
-                        } else {
-                            HStack(spacing: 6) {
-                                if chat.typing != "" {
-                                    HStack(spacing: 0) {
-                                        let kind = chat.activity.kind ?? 1
-                                        TypingIndicator(kind: kind, color: active ? "listSelectionGray" : "accent", base: active && !savedMessages ? "clear" : "card")
-                                            .offset(y: (kind == 4 ? -1 : -4) + 2 - (tokens.chatRowTypingLift ?? 0)).id("chatlist-activity:" + chat.id)
-                                        ChatListText(text: chat.activity.text, role: .preview, active: active, ink: "accent").lineLimit(1)
-                                    }
-                                }
-                                else {
-                                    HStack(spacing: 0) {
-                                        if hasSender {
-                                            ChatListRichText(spans: topicRow && (chat.topicSender ?? "") != "" ? [["text": chat.topicSender]] : sender, role: topicRow ? "topicSender" : "sender", active: active).lineLimit(1).frame(maxWidth: denseSenderMax(chat))
-                                            ChatListText(text: ":", role: topicRow ? "topicSender" : "sender", active: active).margin(trailing: chat.forwarded ? 0 : 4)
-                                        }
-                                        if !chat.hidden {
-                                            let media = slice(chat.mediaPreviews ?? [], 0, 3)
-                                            if chat.forwarded {
-                                                SymbolIcon(name: "arrowshape.turn.up.right.fill", ink: active ? "listSelectionGray" : "chatListPreview", size: 11).frame(width: 16, height: 16)
-                                                    .margin(trailing: count(media) > 0 ? 2 : 1).accessibility(role: "none").id("forwarded-" + chat.id)
-                                            }
-                                            if count(media) > 0 {
-                                                HStack(spacing: 2) {
-                                                    for preview in media key preview.image { ChatPreviewThumbnail(media: preview) }
-                                                }.margin(trailing: 5).id("media-" + chat.id)
-                                            }
-                                        }
-                                        ChatListRichText(spans: rowFields.preview(chat, active), role: topicRow ? "topicPreview" : "preview", active: active).lineLimit(1)
-                                    }
-                                }
-                                Spacer()
-                                if showBadges { ChatBadges(chat: chat, active: active, unread: unread, dense: true).priority(1) }
-                            }.frame(height: 20).fillWidth()
-                        }
-                    }.margin(top: titleTop).grow()
-                }.padding(h: 10).fillWidth().fillHeight()
-                if tagged {
-                    HStack(spacing: 4) {
-                        for tag in slice(chat.tagLayout == nil ? chat.tags : fittingTags(chat.tags, chat.tagLayout), 0, 8) { ChatTag(tag: tag, active: active) }
-                    }.margin(leading: textLeading, top: rowHeight - 20)
-                }
-                if denseTopics && chat.chipsBlockPlate != nil {
-                    ZStack(alignment: .topLeading) {
-                        MeasuredTopicPreview(chat: chat, active: topicsActive && active, fade: 1, animated: false, reveal: "")
-                    }.offset(x: textLeading - chat.inset, y: denseTopicsTop(rowHeight) - 27).fillWidth().fillHeight()
-                }
-            }
-            slot detailed {
-                if chat.card { ChatListCard(fill: "card@0.4", stroke: "separator") { Spacer() }.frame(height: 66).fillWidth().margin(leading: 5, top: 2, trailing: 5).accessibility(role: "none") }
-                if !shown {
-                    if railRow(chat) || tokens.chatRowHeight != nil { ChatCompactDense(chat: chat, active: active, lit: lit, selectedRow: selectedRow, press: press, marking: selecting) }
-                    else { ChatCompact(chat: chat, active: active, lit: lit, selectedRow: selectedRow) }
-                }
-                else if !full { if active || lit || menuHighlighted(chat) { ListHighlight(variant: .tile, fill: rowPlateFill(active, lit)).margin(leading: 3, top: 3) } }
-                else if active || lit || menuHighlighted(chat) { ListHighlight(variant: .row, fill: rowPlateFill(active, lit)) }
-                if chat.forumOpen && tokens.forumRailWidth == nil { ChatListForumOpenMark().margin(leading: -5, top: tokens.chatRowHeight == nil ? 10 : (rowHeight - denseAvatar(rowHeight)) / 2).accessibility(role: "none") }
-                if chat.topicIcon != "" {
-                    if shown { TopicIcon(chat: chat, active: active, size: chat.hidden || chat.short != true ? 30 : 16).margin(leading: chat.hidden ? 20 : 12, top: chat.hidden ? 20 : chat.short == true ? 12 : 15) }
-                } else if shown {
-                    if chat.stack && !prefill(fill) { CommunityAvatarStack(size: 50).margin(leading: 10, top: 10) }
-                    if rowFields.storyRing(chat) != "" {
-                        if full { if !prefill(fill) { ChatAvatarRing(chat: chat, active: active, selecting: selecting) } }
-                        else { ChatRingAvatar(chat: chat, active: active).margin(leading: 10, top: 10) }
-                    }
-                    else if chat.avatarVideo != nil && !liteAnimations && !chat.community && !prefill(fill) { ChatPortrait(chat: chat, size: 50).margin(leading: 10, top: 10).id("avatar-" + chat.id) }
-                    else if chat.community && full { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").pressScale(selecting ? 1 : 1.03).pressOpacity(1).onTap { if selecting { emit("markChat", chat) } else { emit("community", chat.id) } }.focusable(!selecting).accessibility(selecting ? "" : l10n("VoiceOver.ChatList.OpenCommunity"), role: selecting ? "none" : "button").margin(leading: 10, top: 10).id("avatar-" + chat.id) }
-                    else { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").id("avatar-" + chat.id) }
-                }
-                if rowFields.online(chat) && shown {
-                    marks.OnlineDot(active: active, visible: !peek && (full || chat.badge == "")).margin(leading: 45, top: 48).opacity(prefill(fill) ? 0 : 1).id("folder-drag-mark-online-" + chat.id)
-                }
-                if shown && !prefill(fill) && ((chat.timer ?? "") != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
-                    ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, selecting: selecting)
-                }
-                if shown && !prefill(fill) {
-                    let storyTap = full && rowFields.storyRing(chat) != "" && (chat.storyTap ?? !chat.forumSelected)
-                    ChatAvatarHold(chat: chat, size: 50, inset: 10, tap: storyTap ? "story" : "open", selecting: selecting)
-                }
-                if shown && (chat.hidden || unhiding) && chat.badge != "" {
-                    marks.AvatarUnreadBadge(text: chat.badge, state: rowFields.badgeState(chat, active)).margin(leading: 3, top: 3).opacity(peek || unhiding ? 1 - fade : 1).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
-                }
-                if full {
-                    ChatRowSummary(inset: chat.inset, fade: fade, animated: hideAnimated, reveal: textMask(fill)) {
-                        ChatTitleLine(chat: chat, active: active, date: rowDate(chat))
-                        HStack(spacing: basePreview ? 0 : 3, alignment: .top) {
-                            if basePreview && !rowFields.storyReply(chat) && count(chat.mediaPreviews) == 0 && count(chat.text) > 0 {
-                                ChatListRichText(spans: rowFields.preview(chat, active), role: .preview, active: active, smooth: smoothText).lineLimit(2).grow()
-                            } else {
-                                VStack(spacing: 0, alignment: .leading) {
-                                    ChatPreview(chat: chat, active: active, topicsActive: topicsActive, hasTags: hasTags, sender: sender, hasSender: hasSender)
-                                }.grow()
+                                }.frame(width: side, height: side).id("avatar-" + chat.id)
+                            } else { ChatPortrait(chat: chat, size: side).id("avatar-" + chat.id) }
+                            if rowFields.online(chat) && chat.topicIcon == "" && !(folded && chat.badge != "") {
+                                ChatListDenseOnlineDot(active: active, fill: plate, size: side).id("folder-drag-mark-online-" + chat.id)
                             }
-                            if showBadges || (!basePreview && miniApp != nil) {
+                            if chat.topicIcon == "" && ((chat.timer ?? "") != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
+                                ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, x: 0, y: 0, size: side, selecting: selecting)
+                            }
+                            ChatAvatarHold(chat: chat, size: side, tap: storyTap && !folded ? "story" : "open", selecting: selecting)
+                            if folded && focusPulse.id == chat.id { ChatFocusPulse(height: side, width: side, radius: side / 2) }
+                            if narrowness() > 0 && chat.badge != "" {
                                 ZStack(alignment: .bottomTrailing) {
-                                    ChatBadges(chat: chat, active: active, unread: unread).margin(leading: basePreview && !unread ? -3 : 0, bottom: -1)
-                                }.padding(trailing: 3).frame(minWidth: basePreview || miniApp != nil ? previewReserve(chat) : nil).fillHeight().id("badges-" + chat.id)
-                            } else if !basePreview { Spacer().frame(width: 3) }
-                        }.frame(height: 32).fillWidth()
-                    }.keyframes(path: textWipe(fill), duration: penDuration(fill), curve: "easeIn")
-                    if chat.monoforum {
-                        ZStack(alignment: .topTrailing) {
-                            ChatListText(text: rowDate(chat), role: .dateSearch, active: active, smooth: smoothText).lineLimit(1)
-                                .margin(top: 9, trailing: 9).accessibility(role: "none")
-                        }.fillWidth().opacity(fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
+                                    UnreadCount(variant: .avatar, text: chat.badge, state: rowFields.badgeState(chat, active))
+                                }.frame(width: side, height: side).opacity(narrowness()).zIndex(1)
+                            }
+                        }.frame(width: side, height: side).margin(top: topicRow ? titleTop : ((tokens.chatRowHeight ?? rowHeight) - side) / 2)
+                        if !folded {
+                            VStack(spacing: (denseTopics ? denseTopicsTop(rowHeight) : textTop) - titleTop - 17, alignment: .leading) {
+                                ChatTitleLine(chat: chat, active: active, dense: true, date: rowDate(chat))
+                                if denseTopics {
+                                    HStack(spacing: 6, alignment: .top) {
+                                        ZStack(alignment: .topLeading) {
+                                            if chat.chipsBlockPlate == nil { ChatPreview(chat: chat, active: active, topicsActive: topicsActive && active, hasTags: false, sender: []) }
+                                        }.grow()
+                                        if showBadges { ChatBadges(chat: chat, active: active, unread: unread, dense: true).priority(1) }
+                                    }.frame(height: 40).fillWidth()
+                                } else {
+                                    HStack(spacing: 6) {
+                                        if chat.typing != "" {
+                                            HStack(spacing: 0) {
+                                                let kind = chat.activity.kind ?? 1
+                                                TypingIndicator(kind: kind, color: active ? "listSelectionGray" : "accent", base: active && !savedMessages ? "clear" : "card")
+                                                    .offset(y: (kind == 4 ? -1 : -4) + 2 - (tokens.chatRowTypingLift ?? 0)).id("chatlist-activity:" + chat.id)
+                                                ChatListText(text: chat.activity.text, role: .preview, active: active, ink: "accent").lineLimit(1)
+                                            }
+                                        }
+                                        else {
+                                            HStack(spacing: 0) {
+                                                if hasSender {
+                                                    ChatListRichText(spans: topicRow && (chat.topicSender ?? "") != "" ? [["text": chat.topicSender]] : sender, role: topicRow ? "topicSender" : "sender", active: active).lineLimit(1).frame(maxWidth: denseSenderMax(chat))
+                                                    ChatListText(text: ":", role: topicRow ? "topicSender" : "sender", active: active).margin(trailing: chat.forwarded ? 0 : 4)
+                                                }
+                                                if !chat.hidden {
+                                                    let media = slice(chat.mediaPreviews ?? [], 0, 3)
+                                                    if chat.forwarded {
+                                                        SymbolIcon(name: "arrowshape.turn.up.right.fill", ink: active ? "listSelectionGray" : "chatListPreview", size: 11).frame(width: 16, height: 16)
+                                                            .margin(trailing: count(media) > 0 ? 2 : 1).accessibility(role: "none").id("forwarded-" + chat.id)
+                                                    }
+                                                    if count(media) > 0 {
+                                                        HStack(spacing: 2) {
+                                                            for preview in media key preview.image { ChatPreviewThumbnail(media: preview) }
+                                                        }.margin(trailing: 5).id("media-" + chat.id)
+                                                    }
+                                                }
+                                                ChatListRichText(spans: rowFields.preview(chat, active), role: topicRow ? "topicPreview" : "preview", active: active).lineLimit(1)
+                                            }
+                                        }
+                                        Spacer()
+                                        if showBadges { ChatBadges(chat: chat, active: active, unread: unread, dense: true).priority(1) }
+                                    }.frame(height: 20).fillWidth()
+                                }
+                            }.margin(top: titleTop).opacity(1 - fold).grow()
+                        } else { Spacer() }
+                    }.padding(h: 10).offset(x: foldingShift(side)).fillWidth().fillHeight()
+                    if tagged {
+                        HStack(spacing: 4) {
+                            for tag in slice(chat.tagLayout == nil ? chat.tags : fittingTags(chat.tags, chat.tagLayout), 0, 8) { ChatTag(tag: tag, active: active) }
+                        }.margin(leading: textLeading, top: rowHeight - 20).offset(x: foldingShift(side)).opacity(1 - fold)
                     }
-                    if miniApp != nil {
-                        ZStack(alignment: .topTrailing) {
-                            ChatMiniAppButton(chat: chat, active: active).margin(top: miniApp.top, trailing: miniApp.trailing)
-                        }.fillWidth().opacity(prefill(fill) ? 0 : fade)
+                    if denseTopics && chat.chipsBlockPlate != nil {
+                        ZStack(alignment: .topLeading) {
+                            MeasuredTopicPreview(chat: chat, active: topicsActive && active, fade: 1 - fold, animated: false, reveal: "")
+                        }.offset(x: textLeading - chat.inset, y: denseTopicsTop(rowHeight) - 27).fillWidth().fillHeight()
                     }
-                    if measuredTopic {
-                        MeasuredTopicPreview(chat: chat, active: topicsActive, fade: fade, animated: hideAnimated, reveal: textMask(fill))
-                            .keyframes(path: textWipe(fill), duration: penDuration(fill), curve: "easeIn")
+                }
+                slot detailed {
+                    if chat.card { ChatListCard(fill: "card@0.4", stroke: "separator") { Spacer() }.frame(height: 66).fillWidth().margin(leading: 5 - rowShift(chat), top: 2, trailing: 5 + rowShift(chat)).accessibility(role: "none") }
+                    if !shown { ChatCompactDense(chat: chat, active: active, lit: lit, selectedRow: selectedRow, press: press, marking: selecting) }
+                    else if !full { if active || lit || menuHighlighted(chat) { ListHighlight(variant: .tile, fill: rowPlateFill(active, lit)).margin(leading: 3, top: 3) } }
+                    else if active || lit || menuHighlighted(chat) { ListHighlight(variant: .row, fill: rowPlateFill(active, lit)).margin(trailing: foldedPlate()) }
+                    if chat.forumOpen && tokens.forumRailWidth == nil { ChatListForumOpenMark().offset(x: -rowShift(chat)).margin(leading: -5, top: tokens.chatRowHeight == nil ? 10 : (rowHeight - denseAvatar(rowHeight)) / 2).accessibility(role: "none") }
+                    if chat.topicIcon != "" {
+                        if shown { TopicIcon(chat: chat, active: active, size: rowNarrow(chat) || chat.short != true ? 30 : 16).margin(leading: rowNarrow(chat) ? 20 : 12, top: rowNarrow(chat) ? 20 : chat.short == true ? 12 : 15) }
+                    } else if shown {
+                        if chat.stack && !prefill(fill) { CommunityAvatarStack(size: 50).margin(leading: 10, top: 10) }
+                        if rowFields.storyRing(chat) != "" {
+                            if !full || !prefill(fill) { ChatAvatarRing(chat: chat, active: active, selecting: selecting, plain: !full) }
+                        }
+                        else if chat.avatarVideo != nil && !liteAnimations && !(chat.community && full) && !prefill(fill) { ChatPortrait(chat: chat, size: 50).margin(leading: 10, top: 10).id("avatar-" + chat.id) }
+                        else if chat.community && full { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").pressScale(selecting ? 1 : 1.03).pressOpacity(1).onTap { if selecting { emit("markChat", chat) } else { emit("community", chat.id) } }.focusable(!selecting).accessibility(selecting ? "" : l10n("VoiceOver.ChatList.OpenCommunity"), role: selecting ? "none" : "button").margin(leading: 10, top: 10).id("avatar-" + chat.id) }
+                        else { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").id("avatar-" + chat.id) }
                     }
-                    if hasTags {
-                        ZStack(alignment: .bottomLeading) {
-                            HStack(spacing: 3) {
-                                for tag in (chat.tagLayout == nil ? chat.tags : fittingTags(chat.tags, chat.tagLayout)) { ChatTag(tag: tag, active: active) }
-                            }.margin(leading: 70, bottom: 7)
-                        }.fillWidth().fillHeight().opacity(fade)
+                    if rowFields.online(chat) && shown {
+                        marks.OnlineDot(active: active, visible: !peek && (full || chat.badge == "")).margin(leading: 45, top: 48).opacity(prefill(fill) ? 0 : 1).id("folder-drag-mark-online-" + chat.id)
                     }
-                    if !active && !lit && !edge && !selectedRow && chat.id != revealing { Separator().margin(leading: chat.inset, top: rowHeight - 1, trailing: 1).opacity(fade).transition("none") }
+                    if shown && !prefill(fill) && ((chat.timer ?? "") != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
+                        ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, selecting: selecting)
+                    }
+                    if shown && !prefill(fill) {
+                        let storyTap = full && rowFields.storyRing(chat) != "" && (chat.storyTap ?? !chat.forumSelected)
+                        ChatAvatarHold(chat: chat, size: 50, inset: 10, tap: storyTap ? "story" : "open", selecting: selecting)
+                    }
+                    if shown && (rowNarrow(chat) || unhiding || slides) && chat.badge != "" {
+                        marks.AvatarUnreadBadge(text: chat.badge, state: rowFields.badgeState(chat, active)).margin(leading: 3, top: 3).opacity(peek || unhiding || slides ? 1 - fade : 1).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
+                    }
+                    if full {
+                        ChatRowSummary(inset: chat.inset, fade: fade, animated: hideAnimated, reveal: textMask(fill)) {
+                            ChatTitleLine(chat: chat, active: active, date: rowDate(chat))
+                            HStack(spacing: basePreview ? 0 : 3, alignment: .top) {
+                                if basePreview && !rowFields.storyReply(chat) && count(chat.mediaPreviews) == 0 && count(chat.text) > 0 {
+                                    ChatListRichText(spans: rowFields.preview(chat, active), role: .preview, active: active, smooth: smoothText).lineLimit(2).grow()
+                                } else {
+                                    VStack(spacing: 0, alignment: .leading) {
+                                        ChatPreview(chat: chat, active: active, topicsActive: topicsActive, hasTags: hasTags, sender: sender, hasSender: hasSender)
+                                    }.grow()
+                                }
+                                if showBadges || (!basePreview && miniApp != nil) {
+                                    ZStack(alignment: .bottomTrailing) {
+                                        ChatBadges(chat: chat, active: active, unread: unread).margin(leading: basePreview && !unread ? -3 : 0, bottom: -1)
+                                    }.padding(trailing: 3).frame(minWidth: basePreview || miniApp != nil ? previewReserve(chat) : nil).fillHeight().id("badges-" + chat.id)
+                                } else if !basePreview { Spacer().frame(width: 3) }
+                            }.frame(height: 32).fillWidth()
+                        }.keyframes(path: textWipe(fill), duration: penDuration(fill), curve: "easeIn")
+                        if chat.monoforum {
+                            ZStack(alignment: .topTrailing) {
+                                ChatListText(text: rowDate(chat), role: .dateSearch, active: active, smooth: smoothText).lineLimit(1)
+                                    .margin(top: 9, trailing: 9).accessibility(role: "none")
+                            }.fillWidth().opacity(fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
+                        }
+                        if miniApp != nil {
+                            ZStack(alignment: .topTrailing) {
+                                ChatMiniAppButton(chat: chat, active: active).margin(top: miniApp.top, trailing: miniApp.trailing)
+                            }.fillWidth().opacity(prefill(fill) ? 0 : fade)
+                        }
+                        if measuredTopic {
+                            MeasuredTopicPreview(chat: chat, active: topicsActive, fade: fade, animated: hideAnimated, reveal: textMask(fill))
+                                .keyframes(path: textWipe(fill), duration: penDuration(fill), curve: "easeIn")
+                        }
+                        if hasTags {
+                            ZStack(alignment: .bottomLeading) {
+                                HStack(spacing: 3) {
+                                    for tag in (chat.tagLayout == nil ? chat.tags : fittingTags(chat.tags, chat.tagLayout)) { ChatTag(tag: tag, active: active) }
+                                }.margin(leading: 70, bottom: 7)
+                            }.fillWidth().fillHeight().opacity(fade)
+                        }
+                        if !active && !lit && !edge && !selectedRow && chat.id != revealing { Separator().margin(leading: chat.inset, top: rowHeight - 1, trailing: 1).opacity(fade).transition("none") }
+                    }
                 }
             }
-        }
+        }.offset(x: rowShift(chat)).fillWidth().fillHeight()
         if selecting {
             HitArea(width: nil, height: rowHeight).fillWidth().zIndex(3).tapOnPress(press)
                 .onTap { emit("markChat", chat) }.accessibility(role: "none")
@@ -786,7 +788,8 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 CheckDisc(fill: "green", mark: "white").scale(18 / 22)
             }.frame(width: 22, height: 22).offset(x: 38, y: rowHeight - 26).zIndex(2).id("marked-" + chat.id)
         }
-        if shown && focusPulse.id == chat.id {
+        if folded && shown && focusPulse.id == chat.id { ChatFocusPulse(height: 50, width: 50, radius: 25).margin(leading: 10 + rowShift(chat), top: 10) }
+        else if shown && !folded && focusPulse.id == chat.id {
             ChatFocusPulse(height: rowHeight).fillWidth()
         }
         if wipeAlive(fill) && full { InkOverlay(i: fill) }
@@ -806,9 +809,11 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
 
 func lit(id, selected, highlighted) = id != "" && (id == selected || id == highlighted || id == dropping || id == revealing)
 
-func bidNotice() = auctionNotice(activeBids.items, activeBids.timestamp, max(41, viewportWidth))
+func cardSpan() = fold > 0 ? foldedSpan(viewportWidth, fold) : viewportWidth
+func bidNotice() = auctionNotice(activeBids.items, activeBids.timestamp, max(41, cardSpan()))
 
-func bannerViewport() = viewportWidth > 0 ? viewportWidth : (rows.width ?? 320)
+func bannerViewport() = viewportWidth > 0 ? cardSpan() : (rows.width ?? 320)
+func leavesWithFold(row) = contains(["birthday", "graceBanner", "session"], row.kind) || row.kind == "banner" && !contains(["hidden", "frozen"], row.data.kind ?? "")
 
 func precedingHeight(r) {
     let fallback = r.height ?? 70
@@ -818,9 +823,9 @@ func precedingHeight(r) {
         : r.kind == "activeBids" ? (count(activeBids.items) > 0 ? bidNotice().height : 0)
         : r.kind == "archive" ? archiveRowHeight(r)
         : r.kind == "session" ? (sessionLayoutFor(r).height ?? fallback)
-        : viewportWidth > 40 && r.kind == "deprecated" ? deprecatedLayout(viewportWidth).height
-        : viewportWidth > 40 && r.kind == "graceBanner" ? graceLayout(viewportWidth).height
-        : viewportWidth > 40 && r.updateCount != nil ? folderLayout(r.updateCount, viewportWidth).height
+        : viewportWidth > 40 && r.kind == "deprecated" ? deprecatedLayout(cardSpan()).height
+        : viewportWidth > 40 && r.kind == "graceBanner" ? graceLayout(cardSpan()).height
+        : viewportWidth > 40 && r.updateCount != nil ? folderLayout(r.updateCount, cardSpan()).height
         : fallback
 }
 
@@ -852,16 +857,21 @@ component AnyRow(row, selected, highlighted, next = "", fill = -1) {
     }
     else if row.kind == "empty" { ChatListEmpty(row: row, height: stateRowHeight(row)) }
     else if row.kind == "loading" { ChatListLoading(row: row, height: stateRowHeight(row)) }
-    else if row.kind == "birthday" { ChatListBirthdayBanner(row: row, layout: birthdayLayout(row, bannerViewport())) }
-    else if row.kind == "graceBanner" { ChatListGraceBanner(row: row) }
+    else if leavesWithFold(row) {
+        ZStack(alignment: .topLeading) {
+            if row.kind == "birthday" { ChatListBirthdayBanner(row: row, layout: birthdayLayout(row, bannerViewport())) }
+            else if row.kind == "graceBanner" { ChatListGraceBanner(row: row) }
+            else if row.kind == "session" { ChatListSession(row: row) }
+            else { ChatListTextActionCard(row: row, layout: bannerLayout(row.data, bannerViewport())) }
+        }.frame(height: narrowness() > 0 ? precedingHeight(row) * (1 - narrowness()) : nil).fillWidth().clip().opacity(1 - narrowness())
+    }
     else if row.kind == "banner" { ChatListTextActionCard(row: row, layout: bannerLayout(row.data, bannerViewport())) }
     else if row.kind == "deprecated" { ChatListDeprecatedNotice(row: row) }
     else if row.kind == "activeBids" && count(activeBids.items) > 0 {
         ChatListNotice(row: noticePresentation([...bidNotice(), "id": row.id]))
     }
     else if row.kind == "notice" { ChatListNotice(row: noticePresentation(row)) }
-    else if row.kind == "session" { ChatListSession(row: row) }
-    else if row.kind == "archive" { ArchiveRow(row: minimised ? minimisedRow(row) : row, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill) }
+    else if row.kind == "archive" { ArchiveRow(row: narrowForm ? minimisedRow(row) : row, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill) }
     else if row.kind == "space" { HStack(spacing: 0) { Spacer() }.frame(height: spaceHeight).fillWidth().id(row.id).accessibility(role: "none") }
     else if row.kind == "pending" { HStack(spacing: 0) { Spacer() }.frame(height: row.height).fillWidth().id(row.id).accessibility(role: "none") }
 }
@@ -963,7 +973,7 @@ component ChatBannerClose(id, event, arg = nil, clip = false) {
 }
 
 component ChatListGraceBanner(row) {
-    let graceBanner = viewportWidth > 40 ? graceLayout(viewportWidth) : nil
+    let graceBanner = viewportWidth > 40 ? graceLayout(cardSpan()) : nil
     let title = l10n("ChatList.GracePeriod.Title")
     let info = l10n("ChatList.GracePeriod.Info")
     ZStack(alignment: .topLeading) {
@@ -1039,7 +1049,7 @@ component ChatListBirthdayBanner(row, layout) {
 }
 
 component ChatListDeprecatedNotice(row) {
-    let deprecatedNotice = deprecatedLayout(max(41, viewportWidth))
+    let deprecatedNotice = deprecatedLayout(max(41, cardSpan()))
     RowBackdrop(fill: "card", press: "disabledTrack", variant: .notice) {
         ChatBannerLabels(layout: deprecatedNotice, spacing: 6).padding(leading: 10, top: 10).fillWidth()
         ZStack(alignment: .trailing) {
@@ -1063,7 +1073,7 @@ func noticePresentation(row) {
 }
 
 component ChatListNotice(row) {
-    let folderUpdateTitle = row.updateCount != nil && viewportWidth > 40 ? folderLayout(row.updateCount, viewportWidth).title : nil
+    let folderUpdateTitle = row.updateCount != nil && viewportWidth > 40 ? folderLayout(row.updateCount, cardSpan()).title : nil
     RowBackdrop(fill: "card", press: row.tapRow ? "disabledTrack" : "", variant: .notice) {
         if row.auctionStatusY != nil { ChatListNoticeTrailing(row) }
         if row.folderUpdate && folderUpdateTitle != nil {
@@ -1168,7 +1178,7 @@ func sessionLayout(labels, width, scale) {
 func sessionLayoutFor(row) {
     let labels = ["title": l10n("NewSessionReview.Item.Title"), "info": l10n("NewSessionReview.Item.Text", row.device, row.location),
                             "accept": l10n("NewSession.ItsMe"), "revoke": l10n("NewSession.IsntMe")]
-    return viewportWidth > 40 ? sessionLayout(labels, viewportWidth, smoothText ? 1 : 2) : nil
+    return viewportWidth > 40 ? sessionLayout(labels, cardSpan(), smoothText ? 1 : 2) : nil
 }
 
 component ChatListSession(row) {
@@ -1311,12 +1321,13 @@ component ArchiveCollapsed(title, badge) {
     else { ArchiveSummary(title: title).margin(leading: 5, top: 5, trailing: 6) }
 }
 
-func archiveRowHeight(row) = row.collapsed && !minimised ? (tokens.chatArchiveBarHeight ?? row.height ?? 35) : railRow(row) ? (tokens.chatTopicRowHeight ?? row.height ?? 70) : row.hidden ? (row.height ?? 70) : (tokens.chatRowHeight ?? row.height ?? 70)
+func archiveBarHeight(row) = tokens.chatArchiveBarHeight ?? row.height ?? 35
+func archiveRowHeight(row) = row.collapsed && !narrowForm ? archiveBarHeight(row) * (1 - fold) + (tokens.chatRowHeight ?? 70) * fold : railRow(row) ? (tokens.chatTopicRowHeight ?? row.height ?? 70) : row.hidden ? (row.height ?? 70) : (tokens.chatRowHeight ?? row.height ?? 70)
 
 func headRowHeight(row) = row.kind == "archive" ? archiveRowHeight(row)
-    : row.folderUpdate || contains(["space", "empty", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) ? nil : row.height
+    : row.folderUpdate || contains(["space", "empty", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) || row.kind == "session" && narrowness() > 0 ? nil : row.height
 
-component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fade) {
+component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fade, folded = false) {
     let plate = highlighted || menuHighlighted(row) ? rowPlateFill(false, highlighted) : "card"
     let side = denseAvatar(height)
     let titleTop = denseTitleTop(height)
@@ -1324,23 +1335,31 @@ component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fad
     HStack(spacing: denseTextLeading(side) - side - 10, alignment: .top) {
         ZStack(alignment: .topLeading) {
             if ring != "" {
-                ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? !rowNarrow(row), size: side, inset: 0, dense: true)
+                ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? true, size: side, inset: 0, dense: true, plain: folded)
             } else {
                 ArchiveRowPortrait(source: lottie, animate: row.animate, hidden: false, reveal: "", size: side).disabled(true).accessibility(role: "none")
             }
+            if folded && focusPulse.id == row.id { ChatFocusPulse(height: side, width: side, radius: side / 2) }
+            if narrowness() > 0 && badge != "" {
+                ZStack(alignment: .bottomTrailing) {
+                    UnreadCount(variant: .avatar, text: badge, state: rowFields.badgeState(row, false))
+                }.frame(width: side, height: side).opacity(narrowness()).zIndex(1)
+            }
         }.frame(width: side, height: side).margin(top: (height - side) / 2)
-        VStack(spacing: denseTextTop(height) - titleTop - 17, alignment: .leading) {
-            HStack(spacing: 0, alignment: .center) {
-                ChatListDenseTitle(text: title, nameSize: tokens.chatNameFontSize ?? 0).lineLimit(1)
-                Spacer()
-            }.pixelCenter("round").padding(trailing: 2).frame(height: 17).fillWidth()
-            HStack(spacing: 6) {
-                ChatListRichText(spans: archiveText(row), role: .preview).lineLimit(1)
-                Spacer()
-                if badge != "" { UnreadCount(variant: .dense, text: badge, state: .muted).priority(1) }
-            }.frame(height: 20).fillWidth()
-        }.margin(top: titleTop).opacity(fade).grow()
-    }.padding(h: 10).fillWidth().fillHeight()
+        if !folded {
+            VStack(spacing: denseTextTop(height) - titleTop - 17, alignment: .leading) {
+                HStack(spacing: 0, alignment: .center) {
+                    ChatListDenseTitle(text: title, nameSize: tokens.chatNameFontSize ?? 0).lineLimit(1)
+                    Spacer()
+                }.pixelCenter("round").padding(trailing: 2).frame(height: 17).fillWidth()
+                HStack(spacing: 6) {
+                    ChatListRichText(spans: archiveText(row), role: .preview).lineLimit(1)
+                    Spacer()
+                    if badge != "" { UnreadCount(variant: .dense, text: badge, state: .muted).priority(1) }
+                }.frame(height: 20).fillWidth()
+            }.margin(top: titleTop).opacity(fade).grow()
+        } else { Spacer() }
+    }.padding(h: 10).offset(x: foldingShift(side)).fillWidth().fillHeight()
 }
 
 func archivePeerRuns(peers) {
@@ -1367,50 +1386,58 @@ component ArchiveRow(row, highlighted = false, edge = false, fill = -1) {
     let ring = row.ring ?? archiveRing(row.stories)
     let peek = row.hidden && hideProgress >= 0
     let unhiding = hideFlip && !row.hidden && hideProgress >= 0
-    let fade = peek || unhiding ? hideProgress : 1
+    let fade = peek || unhiding ? hideProgress : 1 - fold
     let height = archiveRowHeight(row)
+    let folded = narrowForm && !row.hidden && !peek
+    let narrow = rowNarrow(row) && !peek
     ZStack(alignment: .topLeading) {
         if row.collapsed {
             ArchiveCollapsed(title: title, badge: badge)
         } else if railRow(row) && !peek {
             ChatCompactDense(chat: row, active: false, lit: highlighted, lottie: lottie, ring: ring, badge: badge).frame(width: tokens.forumRailWidth, height: height)
-        } else if minimised && !peek && !row.hidden && tokens.chatRowHeight != nil {
+        } else if folded && tokens.chatRowHeight == 70 {
             ChatCompactDense(chat: row, active: false, lit: highlighted, lottie: lottie, ring: ring, badge: badge)
-        } else if rowNarrow(row) && !peek {
-            ChatCompact(chat: row, active: false, lit: highlighted, lottie: lottie, ring: ring, badge: badge)
         } else {
-            ChatListRowContent(compact: false, height: height) {
-                slot condensed {
-                    ArchiveDense(row: row, title: title, badge: badge, lottie: lottie, ring: ring, highlighted: highlighted, height: height, fade: fade)
-                }
-                slot detailed {
-                    if highlighted || menuHighlighted(row) { ListHighlight(variant: .row, fill: rowPlateFill(false, highlighted)) }
-                    if prefill(fill) { }
-                    else if ring != "" { ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? !rowNarrow(row)) }
-                    else { ArchiveRowPortrait(source: lottie, animate: row.animate, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").disabled(true).accessibility(role: "none") }
-                    if (peek || unhiding) && badge != "" {
-                        marks.AvatarUnreadBadge(text: badge, state: .muted).margin(leading: 3, top: 3).opacity(1 - fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
+            ZStack(alignment: .topLeading) {
+                ChatListRowContent(compact: !folded && narrow, height: height) {
+                    slot condensed {
+                        ArchiveDense(row: row, title: title, badge: badge, lottie: lottie, ring: ring, highlighted: highlighted, height: height, fade: fade, folded: folded)
                     }
-                    ChatRowSummary(inset: 70, fade: fade, animated: hideAnimated, reveal: textMask(fill)) {
-                        HStack(spacing: 0, alignment: .center) {
-                            Label(text: title, role: .title).lineLimit(1)
-                            Spacer()
-                            ChatListText(text: row.date, role: .date).lineLimit(1).priority(1)
-                        }.pixelCenter("round").padding(trailing: 2).frame(height: 17).fillWidth()
-                        HStack(spacing: 3, alignment: .top) {
-                            ChatListRichText(spans: archiveText(row), role: .previewFixed, smooth: smoothText).lineLimit(2).grow()
-                            VStack(spacing: 0, alignment: .trailing) {
-                                Spacer()
-                                if badge != "" { UnreadCount(variant: .row, text: badge, state: .muted, smooth: smoothText).margin(bottom: -1) }
-                            }.padding(trailing: 3).fillHeight()
-                        }.frame(height: 32).fillWidth()
-                    }.keyframes(path: textWipe(fill), duration: penDuration(fill), curve: "easeIn")
-                    if !highlighted && !edge && row.id != revealing { VStack(spacing: 0) { Spacer(); Separator() }.padding(leading: 70, trailing: 1).fillWidth().fillHeight().opacity(fade).transition("none") }
-                    if wipeAlive(fill) { InkOverlay(i: fill) }
+                    slot detailed {
+                        if highlighted || menuHighlighted(row) {
+                            if narrow { ListHighlight(variant: .tile, fill: rowPlateFill(false, highlighted)).margin(leading: 3, top: 3) }
+                            else { ListHighlight(variant: .row, fill: rowPlateFill(false, highlighted)).margin(trailing: foldedPlate()) }
+                        }
+                        if prefill(fill) { }
+                        else if ring != "" { ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? true, plain: narrow) }
+                        else { ArchiveRowPortrait(source: lottie, animate: row.animate, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").disabled(true).accessibility(role: "none") }
+                        if (peek || unhiding || fold > 0 || narrow) && badge != "" {
+                            marks.AvatarUnreadBadge(text: badge, state: .muted).margin(leading: 3, top: 3).opacity(narrow ? 1 : 1 - fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
+                        }
+                        if !narrow {
+                            ChatRowSummary(inset: 70, fade: fade, animated: hideAnimated, reveal: textMask(fill)) {
+                                HStack(spacing: 0, alignment: .center) {
+                                    Label(text: title, role: .title).lineLimit(1)
+                                    Spacer()
+                                    ChatListText(text: row.date, role: .date).lineLimit(1).priority(1)
+                                }.pixelCenter("round").padding(trailing: 2).frame(height: 17).fillWidth()
+                                HStack(spacing: 3, alignment: .top) {
+                                    ChatListRichText(spans: archiveText(row), role: .previewFixed, smooth: smoothText).lineLimit(2).grow()
+                                    VStack(spacing: 0, alignment: .trailing) {
+                                        Spacer()
+                                        if badge != "" { UnreadCount(variant: .row, text: badge, state: .muted, smooth: smoothText).margin(bottom: -1) }
+                                    }.padding(trailing: 3).fillHeight()
+                                }.frame(height: 32).fillWidth()
+                            }.keyframes(path: textWipe(fill), duration: penDuration(fill), curve: "easeIn")
+                            if !highlighted && !edge && row.id != revealing { VStack(spacing: 0) { Spacer(); Separator() }.padding(leading: 70, trailing: 1).fillWidth().fillHeight().opacity(fade).transition("none") }
+                        }
+                        if wipeAlive(fill) { InkOverlay(i: fill) }
+                    }
                 }
-            }
+            }.offset(x: rowShift(row)).fillWidth().fillHeight()
         }
-        if (row.collapsed || !minimised || row.hidden || peek) && focusPulse.id == row.id {
+        if folded && tokens.chatRowHeight == nil && focusPulse.id == row.id { ChatFocusPulse(height: 50, width: 50, radius: 25).margin(leading: 10 + rowShift(row), top: 10) }
+        if (row.collapsed || !narrowForm || row.hidden || peek) && focusPulse.id == row.id {
             ChatFocusPulse(height: height).fillWidth()
         }
     }.frame(height: height).fillWidth()
@@ -1458,6 +1485,6 @@ ZStack(alignment: .topLeading) {
                 AnyRow(row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
             }.rowHeight(row.height)
         }
-    }.id("chatlist.rows").fillHeight().margin(top: marked == nil ? 0 : 44)
+    }.id("chatlist.rows").frame(width: foldingWidth()).fillHeight().margin(top: marked == nil ? 0 : 44).onAppear { followFold() }.onChange(of: [minimised, savedMessages, min(240, viewportWidth)]) { followFold() }
     if marked != nil { ChatListSelection().margin(top: spaceHeight) }
 }.fillWidth().fillHeight()

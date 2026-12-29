@@ -234,7 +234,6 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
             guard let self else { return }
             if state == .dual, let width = self.skinSidebarWidth { self.applySidebarWidth(width) }
             self.tabController.hideTabView(self.tabBarHidden(state))
-            if state == .minimisize { self.tabController.select(index: self.chatIndex) }
             self.layoutChanged()
             self.resize()
         }))
