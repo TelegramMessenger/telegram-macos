@@ -142,19 +142,16 @@ private func refreshDecodedWallpaper() {
     }
 }
 
+func opaqueColors(_ colors: [UInt32]) -> [LoomColor] { colors.map { PlatformColor(argb: $0).withAlphaComponent(1).cgColor } }
+
 func decodedBackgroundMode(_ wallpaper: Wallpaper, palette: ColorPalette, maxSize: NSSize = NSMakeSize(1040, 1580), emoticonThemes: [(ChatTheme, TelegramPresentationTheme)], scaleFactor: CGFloat = System.backingScale, forThumbnail: Bool = false) -> TableBackgroundMode? {
     #if !SHARE
-    func loadImage(_ resource: TelegramMediaResource, settings: WallpaperSettings, gift: StarGift.UniqueGift? = nil) -> LoomImage? {
+    func loadBackground(_ resource: TelegramMediaResource, settings: WallpaperSettings, gift: StarGift.UniqueGift? = nil) -> TableBackgroundMode? {
         let path = wallpaperPath(resource, palette: forThumbnail ? theme.colors : palette, settings: settings, gift: gift)
         let limit = max(maxSize.width, maxSize.height) * (forThumbnail ? System.backingScale : scaleFactor)
         guard (1...CGFloat(ImageDecodeLimits.maximumSide)).contains(limit), let data = EngineMediaBoxContent.read(path: path),
               let image = isolatedCGImage(data: data, maxPixelSize: Int(limit), preservingSourceColorSpace: true, preservingSourceBitDepth: true) else { return nil }
-        return LoomImage(image, size: image.size)
-    }
-
-    func loadBackground(_ resource: TelegramMediaResource, settings: WallpaperSettings, gift: StarGift.UniqueGift? = nil) -> TableBackgroundMode? {
-        guard let image = loadImage(resource, settings: settings, gift: gift) else { return nil }
-        return .background(image: image, intensity: settings.intensity, colors: settings.colors.map { PlatformColor(argb: $0).cgColor }, rotation: settings.rotation)
+        return .background(image: LoomImage(image, size: image.size), intensity: settings.intensity, colors: opaqueColors(settings.colors), rotation: settings.rotation)
     }
 
     switch wallpaper {
@@ -163,7 +160,7 @@ func decodedBackgroundMode(_ wallpaper: Wallpaper, palette: ColorPalette, maxSiz
     case let .color(color):
         return .color(color: (forThumbnail ? PlatformColor(argb: color).withAlphaComponent(1) : PlatformColor(color)).cgColor)
     case let .gradient(_, colors, rotation):
-        return .gradient(colors: colors.map { PlatformColor(argb: $0).withAlphaComponent(1).cgColor }, rotation: rotation)
+        return .gradient(colors: opaqueColors(colors), rotation: rotation)
     case let .image(representations, settings):
         guard let resource = largestImageRepresentation(representations)?.resource else { return nil }
         return loadBackground(resource, settings: settings)
@@ -172,8 +169,7 @@ func decodedBackgroundMode(_ wallpaper: Wallpaper, palette: ColorPalette, maxSiz
     case .none:
         return .color(color: (forThumbnail ? palette.chatBackground : palette.listBackground).cgColor)
     case let .custom(representation, blurred):
-        guard let image = loadImage(representation.resource, settings: WallpaperSettings(blur: blurred)) else { return nil }
-        return .background(image: image, intensity: nil, colors: nil, rotation: nil)
+        return loadBackground(representation.resource, settings: WallpaperSettings(blur: blurred))
     case let .emoticon(emoticon):
         return emoticonThemes.first(where: { $0.0.id == emoticon.strippedEmoji })?.1.backgroundMode ?? .plain
     }
