@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import PlatformServices
+import AppWiring; import Foundation; import LoomCore; import PlatformServices
 import ChatCore; import TelegramMedia
 import SwiftSignalKit
 import TelegramCore

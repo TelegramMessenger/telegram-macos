@@ -97,7 +97,7 @@ final class StartApp {
         screenUpdates.launch()
         shared.accountReady = { [weak self] in self?.screenUpdates.accountReady() }
         installChatListActions()
-        var openings = AppLinks(window: { [window] in window })
+        var openings = AppLinks(window: { [window] in window }, handlesPluginLinks: true)
         openings.accounts = { [weak self] in self?.context.map { [$0] } ?? [] }
         openings.loginCode = { [weak self] in self?.signIn?.applyExternalLoginCode($0) }
         openings.isClosed = { [chats] in $0.isExternal && !chats.isOpen($0) }
