@@ -83,7 +83,7 @@ public final class MacTextLayout: NSObject, PlatformTextLayout, NSLayoutManagerD
         return count
     }
     public var isComplete: Bool { manager.firstUnlaidCharacterIndex() == storage.length }
-    public var endsWithEmptyLine: Bool { manager.extraLineFragmentTextContainer != nil }
+    public var canMeasureInPlace: Bool { isComplete && manager.extraLineFragmentTextContainer == nil }
     public func invalidate() { manager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: storage.length), actualCharacterRange: nil) }
     public func complete() { manager.ensureLayout(for: container) }
 

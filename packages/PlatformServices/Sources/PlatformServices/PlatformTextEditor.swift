@@ -110,7 +110,7 @@ public protocol PlatformTextLayout: AnyObject {
     var firstBaseline: CGPoint? { get }
     var lineCount: Int { get }
     var isComplete: Bool { get }
-    var endsWithEmptyLine: Bool { get }
+    var canMeasureInPlace: Bool { get }
     func invalidate()
     func complete()
     func covers(_ range: NSRange) -> Bool

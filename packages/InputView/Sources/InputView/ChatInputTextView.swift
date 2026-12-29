@@ -113,7 +113,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     }
     private var loomMeasurement: LayoutMeasurement?
     private var storageVersion: UInt64 = 0
-    private var measurementStorageVersion: UInt64?
+    private(set) var measurementStorageVersion: UInt64?
 
     private var quoteDecoration: EditableQuoteDecoration?
     private var blockQuoteActions: [(TextInputTextQuoteAttribute, NSRange)] = []
@@ -672,13 +672,10 @@ extension ChatInputTextView {
         if canReuse, let cached = loomMeasurement, cached.width == width, !countLines || cached.lineCount != nil {
             result = cached
         } else {
-            var source = layout
-            if canReuse, customTextStorage.length > 0, !self.textView.hasMarkedText(), layout.size == CGSize(width: width, height: 1000000) {
-                if !layout.isComplete { layout.complete() }
-                if !layout.isComplete || layout.endsWithEmptyLine { source = measurement }
-            } else {
-                source = measurement
-            }
+            let matches = canReuse && customTextStorage.length > 0 && !textView.hasMarkedText()
+                && layout.size == CGSize(width: width, height: 1000000)
+            if matches && !layout.isComplete { layout.complete() }
+            let source = matches && layout.canMeasureInPlace ? layout : measurement
             if source === measurement { prepareMeasurement(for: width) }
             result = LayoutMeasurement(width: width, textHeight: source.usedRect.height + (customTextStorage.length == 0 ? 2 : 0),
                                        lineCount: countLines ? source.lineCount : nil)
