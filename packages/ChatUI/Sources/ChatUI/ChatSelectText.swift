@@ -396,7 +396,7 @@ final class ChatSelectText {
             self?.pressedOnHistory = false
 
             Queue.mainQueue().justDispatch { [weak chatInteraction] in
-                guard pressedOnHistory, self?.table.selectionCoordinates != nil, let chatInteraction, chatInteraction.presentation.reportMode == nil,
+                guard pressedOnHistory, self?.table.selectionCoordinates != nil, let chatInteraction,
                       chatInteraction.presentation.selectionState?.selectedIds.isEmpty == true else { return }
                 chatInteraction.update { $0.withoutSelectionState() }
             }

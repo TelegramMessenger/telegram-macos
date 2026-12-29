@@ -160,7 +160,7 @@ final class ChatInputDocumentComposer {
             "w": loomD(width), "h": loomD(size.height), "bottomHeight": loomD(bottomHeight),
             "keyboardShown": .bool(ChatInputReplyKeyboardAppearance(presentation, document: document).shown),
             "menu": botMenu.facts(hasInput: !textView.string().isEmpty), "link": .bool(chatInteraction.mode.customChatLink != nil), "chips": .bool(hasChips),
-            "kind": .string(ChatInputView.stateKind(presentation.state, reporting: presentation.reportMode != nil)),
+            "kind": .string(ChatInputView.stateKind(presentation.state)),
             "loading": .bool(presentation.interfaceState.editState.map { $0.loadingState != .none } ?? false),
             "transcribing": .bool((chatInteraction.voiceTranscriptionStorage as? ChatVoiceTranscription)?.isActive == true), "dictating": .bool(isTranscribing),
             "secret": .bool(chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat), "assistant": .bool(chatInteraction.assistantLayout),

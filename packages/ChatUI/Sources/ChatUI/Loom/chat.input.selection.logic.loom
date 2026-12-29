@@ -28,12 +28,12 @@ func selectionButtons(n, canDelete, forwardEnabled, held) {
 
 func selectionFacts(raw) {
     let n = raw.count ?? 0
-    let canForward = raw.report == true ? n > 0 : raw.canForward == true
+    let canForward = raw.canForward == true
     return [
         "count": n,
-        "canDelete": raw.report == true || raw.canDelete == true,
+        "canDelete": raw.canDelete == true,
         "canForward": canForward,
-        "restriction": raw.report == true || canForward ? nil : selectionRestriction(raw.peerKind ?? "")
+        "restriction": canForward ? nil : selectionRestriction(raw.peerKind ?? "")
     ]
 }
 
