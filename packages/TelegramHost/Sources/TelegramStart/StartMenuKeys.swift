@@ -15,7 +15,9 @@ enum StartMenuKeys {
         keys[.H] = keys[.M]
         #endif
         keys[.Comma] = {
-            if let main = StartContext.current?.window, main.perform(shortcut: "show_settings") == .invoked { NotificationNavigation.uncoverChats(); main.makeKeyAndOrderFront(nil) }
+            guard let main = StartContext.current?.window, main.perform(shortcut: "show_settings") == .invoked else { return }
+            NotificationNavigation.uncoverChats()
+            main.makeKeyAndOrderFront(nil)
         }
         for (key, step) in [(KeyboardKey.Zero, 0), (.Minus, -1), (.Equal, 1)] {
             keys[key] = { [weak window] in
