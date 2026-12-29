@@ -130,3 +130,38 @@ test "a typed title is sent once, when the settings close" {
     handle("willDisappear", args: [])
     expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
 }
+
+test "Return in the name of the recording asks to start it and keeps the window and the name" {
+    focus("recordName")
+    type("recordName", "Friday talk")
+    key("return")
+    expectCall("ui.ask", count: 1)
+    expectCall("calls.recordGroup", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(recordName == "Friday talk")
+    focus("title")
+    key("return")
+    expectCall("ui.done", count: 1)
+    expectCall("ui.ask", count: 1)
+}
+
+test "after a yes the recording starts with the name that Return was pressed in" {
+    scenario("confirmed")
+    set(recordVideo: false)
+    focus("recordName")
+    type("recordName", "Friday talk")
+    key("return")
+    expectCall("calls.recordGroup", args: [true, "Friday talk", nil], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "Return without a name closes the window as before" {
+    set(call: ["ready": true, "canManage": true, "title": "Weekly sync", "peer": ["id": "1"], "callPeer": ["id": "1"]])
+    handle("change", args: ["call"])
+    handle("presented")
+    expectCall("ui.focus", args: ["recordName"], count: 1)
+    focus("recordName")
+    key("return")
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.done", count: 1)
+}
