@@ -171,4 +171,4 @@ FillScreen(bottom: 20) {
             }
         }
     }
-}
+}.onChange(of: query) { mark = nil }

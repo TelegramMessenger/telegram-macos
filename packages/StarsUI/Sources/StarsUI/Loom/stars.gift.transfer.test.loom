@@ -57,6 +57,18 @@ test "a pasted link offers the person in it" {
     expectCall("ui.publish", args: ["3"], count: 1)
 }
 
+test "Clearing a recipient search forgets the second match" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []])
+    focus("search")
+    type("search", "an")
+    set(search: ["query": "an", "complete": true, "peers": [["id": "3", "kind": "user", "title": "Ann"], ["id": "5", "kind": "user", "title": "Anna"]]])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    set(query: "")
+    set(query: "an")
+    expect(mark == nil)
+}
+
 test "escape clears the recipient search before the window closes" {
     set(query: "harbour")
     handle("key", args: ["escape"])
