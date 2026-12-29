@@ -1,6 +1,5 @@
 import DocumentXPC
 import InputDataUI
-import LoomCore
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit
