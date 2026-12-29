@@ -608,14 +608,47 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    private func plan(_ tasks: [String]) -> TelegramMediaTodo {
+        TelegramMediaTodo(flags: [.othersCanComplete], text: "Plan", textEntities: [], items: tasks.enumerated().map { .init(text: $1, entities: [], id: Int32($0 + 1)) }, completions: [])
+    }
+
+    private func menu(ofTheFirstTaskIn todo: TelegramMediaTodo, _ rows: Rows) -> ContextMenuItem? {
+        let opened = expectation(description: "opened"); var task: ContextMenuItem?
+        let menu = chatMenuItems(for: makeChatTestMessage(stableId: 1, id: rows.id(1), timestamp: 1_800_000_000, flags: [], text: "", media: [todo]), entry: nil, textLayout: nil, chatInteraction: rows.interaction, source: .todo(taskId: 1)).start(next: { task = $0.first { $0.title == todo.items[0].text }; opened.fulfill() })
+        wait(for: [opened], timeout: 5); menu.dispose()
+        return task
+    }
+
     func testTaskMenuOpensOnAClickAndAsksForPremiumLikeTheCircle() throws {
-        let todo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Plan", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])
-        try withRows(5216, [Line(text: "", media: [todo])]) { rows in
-            let present = LoomToast.presentProvider, opened = expectation(description: "opened"); var toasts = 0, task: ContextMenuItem?
+        try withRows(5216, [Line(text: "", media: [plan(["Book"])])]) { rows in
+            let present = LoomToast.presentProvider; var toasts = 0
             defer { LoomToast.presentProvider = present }; LoomToast.presentProvider = { _, _ in toasts += 1; return nil }
-            let menu = chatMenuItems(for: makeChatTestMessage(stableId: 1, id: rows.id(1), timestamp: 1_800_000_000, text: "", media: [todo]), entry: nil, textLayout: nil, chatInteraction: rows.interaction, source: .todo(taskId: 1)).start(next: { task = $0.first { $0.title == "Book" }; opened.fulfill() })
-            wait(for: [opened], timeout: 5); menu.dispose(); task?.childMenu?.items.first { $0.title == "Check" }?.handler?()
+            let task = menu(ofTheFirstTaskIn: plan(["Book"]), rows)
+            task?.childMenu?.items.first { $0.title == "Check" }?.handler?()
             XCTAssertTrue(task != nil && task?.handler == nil && toasts == 1)
+        }
+    }
+
+    func testDeletingATaskKeepsWhatWasAddedMeanwhile() throws {
+        let present = LoomAsk.presentProvider; defer { LoomAsk.presentProvider = present }
+        for (index, (opened, whileAsked)) in [(["Book", "Pack"], false), (["Book", "Pack"], true), (["Book"], false)].enumerated() {
+            try withRows(5217 + Int64(index), [Line(text: "", mine: true, media: [plan(opened)])]) { rows in
+                let account = rows.interaction.context.account, edited = expectation(description: "edited"); var sent: [String]?
+                let add = { self.run(account.postbox) { transaction in
+                    transaction.updateMessage(rows.id(1)) { .update(StoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: $0.timestamp, flags: StoreMessageFlags($0.flags), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0.author?.id, text: "", attributes: [], media: [self.plan(opened + ["Pay"])])) }
+                } }
+                LoomAsk.presentProvider = { if whileAsked { add() }; $7(["button": "ok"]) }
+                let delete = try XCTUnwrap(menu(ofTheFirstTaskIn: plan(opened), rows)?.childMenu?.items.first { $0.title == "Delete Item" })
+                if !whileAsked { add() }
+                delete.handler?()
+                let watch = (account.pendingUpdateMessageManager.updatingMessageMedia |> deliverOnMainQueue).start(next: { updating in
+                    guard sent == nil, case let .update(media)? = updating[rows.id(1)]?.media else { return }
+                    sent = (media.media as? TelegramMediaTodo)?.items.map(\.text)
+                    edited.fulfill()
+                })
+                wait(for: [edited], timeout: 5); watch.dispose()
+                XCTAssertEqual(sent, opened.dropFirst() + ["Pay"])
+            }
         }
     }
 
