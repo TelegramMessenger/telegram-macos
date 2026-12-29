@@ -353,10 +353,27 @@ test "month headers format the section timestamp at render time with stable ids"
     expect(element("date_first").frame.y < element("date_next").frame.y)
 }
 
+test "changing width keeps the scroll offset of fixed height files" {
+    scenario("paging")
+    set(data: [...data, "loading": false, "selecting": true])
+    set(viewport: ["height": 180, "y": 130, "items": [["id": "notes", "x": 0, "y": 13, "height": 64]]], width: 276)
+    expectCall("scroll.to", count: 0)
+    set(viewport: ["height": 180, "y": 130, "items": [["id": "notes", "x": 0, "y": 13, "height": 64]]], width: 368)
+    expectCall("scroll.to", count: 0)
+}
+
+test "changing width restores the visible link when its text wraps" {
+    scenario("links")
+    set(viewport: ["height": 180, "y": 12, "items": [["id": "l1", "x": 0, "y": -12, "height": 96]]], width: 276)
+    expectCall("scroll.to", args: ["l1", "top", false, 12], count: 1)
+}
+
 test "list pagination and a return from search restore the message below a date header" {
     scenario("voice")
-    set(session: "files", viewport: ["height": 160, "y": 80, "items": [["id": "v2", "x": 0, "y": -12, "height": 64]]], width: 276)
+    set(viewport: ["height": 160, "y": 80, "items": [["id": "v2", "x": 0, "y": -12, "height": 64]]],
+        data: [...data, "rows": slice(data.rows, 1)])
     expectCall("scroll.to", args: ["v2", "top", false, 12], count: 1)
+    set(session: "files")
     handle("loadMore", args: ["shared"])
     expectCall("media.page", args: ["files", "history"], count: 1)
     set(viewport: ["height": 160, "y": 80, "items": [["id": "v2", "x": 0, "y": -12, "height": 64]]],
