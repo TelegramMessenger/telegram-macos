@@ -121,3 +121,12 @@ test "A person known only by a number is not a deleted account" {
 test "the row that clears the history keeps its distance from the header" {
     expect(element("clear").frame.y > 0)
 }
+
+test "the arrow keys move the slider the way they point, also in a right-to-left interface" {
+    handle("key", args: ["right"])
+    expect(selectedTimeout() > currentTimeout())
+    handle("key", args: ["left"])
+    expect(selectedTimeout() == currentTimeout())
+    expect(keyForward("right", false) && !keyForward("left", false))
+    expect(keyForward("left", true) && !keyForward("right", true))
+}

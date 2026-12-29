@@ -132,3 +132,13 @@ test "the upload slide shows the Premium file size" {
     expect(element("more_upload").exists)
     expect(resolvedLimits().uploadBytes == 4194304000)
 }
+
+test "the arrow keys turn the pages the way they point, also in a right-to-left interface" {
+    set(page: 1)
+    handle("key", args: ["right"])
+    expect(current() == 2 && dir == "pushFromRight")
+    handle("key", args: ["left"])
+    expect(current() == 1 && dir == "pushFromLeft")
+    expect(keyForward("right", false) && !keyForward("left", false))
+    expect(keyForward("left", true) && !keyForward("right", true))
+}
