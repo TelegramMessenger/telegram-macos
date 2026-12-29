@@ -98,11 +98,7 @@ public final class AnalyticsStickerJourney: AnalyticsRetryFlowJourney {
     }
 
     public func blocked(_ reason: Spec.LastBlocker) {
-        scope?.perform {
-            guard stage != nil, stage != .submitting else { return }
-            flow?.set(lastBlocker: reason)
-            flow?.step(.blocked)
-        }
+        step(when: { stage != nil && stage != .submitting }, .blocked) { flow?.set(lastBlocker: reason) }
     }
 
     public func fail(_ reason: Spec.LastBlocker) {
@@ -124,15 +120,8 @@ public final class AnalyticsStickerJourney: AnalyticsRetryFlowJourney {
     }
 
     fileprivate func sendStep(_ step: Spec.Step, attempt: Int) {
-        scope?.perform {
-            guard stage == .preparingSend, self.attempt + 1 == attempt else { return }
-            switch step {
-            case .openSchedule, .cancelSchedule, .openConfirmation, .cancelConfirmation:
-                flow?.step(step)
-            default:
-                break
-            }
-        }
+        let isDelivery = [.openSchedule, .cancelSchedule, .openConfirmation, .cancelConfirmation].contains(step)
+        self.step(when: { isDelivery && stage == .preparingSend && self.attempt + 1 == attempt }, step)
     }
 
     fileprivate func commitSend(attempt: Int, scheduled: Bool, silent: Bool) -> AnalyticsStickerSubmission? {
@@ -226,15 +215,7 @@ public final class AnalyticsStickerJourney: AnalyticsRetryFlowJourney {
     }
 }
 
-public final class AnalyticsStickerSubmission {
-    private let journey: AnalyticsStickerJourney
-    private let attempt: Int
-
-    fileprivate init(journey: AnalyticsStickerJourney, attempt: Int) {
-        self.journey = journey
-        self.attempt = attempt
-    }
-
+public final class AnalyticsStickerSubmission: AnalyticsJourneyHandle<AnalyticsStickerJourney> {
     public func complete(buildResult: () -> AnalyticsStickerSubmissionResult?) {
         journey.resolve(attempt: attempt, buildResult: buildResult)
     }
@@ -248,15 +229,7 @@ public final class AnalyticsStickerSubmission {
     }
 }
 
-public final class AnalyticsStickerSendRequest {
-    private let journey: AnalyticsStickerJourney
-    private let attempt: Int
-
-    fileprivate init(journey: AnalyticsStickerJourney, attempt: Int) {
-        self.journey = journey
-        self.attempt = attempt
-    }
-
+public final class AnalyticsStickerSendRequest: AnalyticsJourneyHandle<AnalyticsStickerJourney> {
     public func restrict(to context: AnalyticsContext) {
         journey.restrictSend(to: context, attempt: attempt)
     }

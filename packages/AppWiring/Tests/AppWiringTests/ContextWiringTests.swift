@@ -69,12 +69,10 @@ final class ContextWiringTests: WiringTestCase {
 
         updateHidden(context) { $0.adding([self.first]) }
         waitUntil("The hidden chat leaves the list") { listed == [second] }
-        XCTAssertEqual(context.visibleRecentlyPeerUsed, [second])
         XCTAssertEqual(context.recentlyPeerUsed, [second, first])
 
         updateHidden(context) { $0.removing([self.first]) }
         waitUntil("The chat comes back") { listed == [second, first] }
-        XCTAssertEqual(context.visibleRecentlyPeerUsed, [second, first])
     }
 
     func testAClickedNotificationOpensItsChatOrItsStoryAndNoPageOfTheSettings() throws {

@@ -43,7 +43,7 @@ final class ChatListRevealItem {
                 return .single(false)
             }
             let visibility = HiddenChatsContext.context(for: context.account).current
-            return PeerMuteRules.allMuted(context.account.postbox, peerIds: data.includePeers.peers.filter { visibility.allowsActivity(from: $0) }, serverNow: context.timestamp)
+            return PeerMuteRules.allMuted(context.engine, peerIds: data.includePeers.peers.filter { visibility.allowsActivity(from: $0) }, serverNow: context.timestamp)
         } |> deliverOnMainQueue
         
         return filterPeersAreMuted |> map { [weak self] allMuted in

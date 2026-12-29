@@ -79,8 +79,15 @@
         }
       }
     },
+    "lateExclusion": {
+      "libraries": {
+        "ui.pickChats": {"value": ["300"], "delayMs": 25},
+        "business.chatbot": {"value": {"bot": {"id": "42", "business": true}, "connected": {"bot": "42", "exclude": true, "categories": ["existingChats"], "peers": ["100"], "excludePeers": [], "rightsMask": 15}}}
+      }
+    },
     "connected": {
       "libraries": {
+        "ui.pickChats": {"value": ["contacts", "300"], "delayMs": 25},
         "business.chatbot": {
           "value": {
             "bot": {

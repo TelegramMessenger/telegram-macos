@@ -112,11 +112,9 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
     }
 
     public func blocked(_ reason: Spec.LastBlocker) {
-        scope?.perform {
-            guard stage == .editing else { return }
+        step(when: { stage == .editing }, .blocked) {
             retryPending = true
             flow?.set(lastBlocker: reason)
-            flow?.step(.blocked)
         }
     }
 
@@ -206,15 +204,7 @@ public final class AnalyticsMediaEditJourney: AnalyticsRetryFlowJourney {
     }
 }
 
-public final class AnalyticsMediaEditSubmission {
-    private let journey: AnalyticsMediaEditJourney
-    private let attempt: Int
-
-    fileprivate init(journey: AnalyticsMediaEditJourney, attempt: Int) {
-        self.journey = journey
-        self.attempt = attempt
-    }
-
+public final class AnalyticsMediaEditSubmission: AnalyticsJourneyHandle<AnalyticsMediaEditJourney> {
     public func complete(buildResult: () -> AnalyticsMediaEditJourney.Result?) {
         journey.complete(attempt: attempt, buildResult: buildResult)
     }

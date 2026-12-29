@@ -1,9 +1,11 @@
-import DocumentPDF
+@testable import DocumentPDF
 import Foundation
 import XCTest
 
 final class PDFLimitTests: XCTestCase {
     private let rest = " 1 0 0 rg 30 0 10 20 re f", image = "/XObject<</I 5 0 R>>", draw = "q 20 0 0 20 0 0 cm /I Do Q"
+    private let shading = "/Shading<</S<</ShadingType 2/ColorSpace/DeviceGray/Coords[0 0 40 0]/Function 5 0 R>>>>"
+    private let type0Font = "/Font<</F<</Subtype/Type0/BaseFont/T/Encoding 5 0 R/DescendantFonts[<</Subtype/CIDFontType2/BaseFont/T>>]>>>>"
     private let program = Array("{ \(String(repeating: "2 copy mul sin exch cos add dup ", count: 700)) pop pop 0.5 }".utf8)
 
     private func checkRest(_ data: Data, line: UInt = #line) throws { try PDFSample.check(data, [(35, 10, PDFSample.red)], line: line) }
@@ -52,7 +54,6 @@ final class PDFLimitTests: XCTestCase {
             try checkRest(PDFSample.file("/Pattern cs /P scn 0 0 20 20 re f /DeviceRGB cs" + rest, resources: "/Pattern<</P 5 0 R>>", tile))
         }
         let sampled = "<</FunctionType 0/Domain[0 1 0 1 0 1 0 1 0 1]/Range[0 1]/BitsPerSample 1/Size[65536 65536 65536 65536 65536]>>"
-        let shading = "/Shading<</S<</ShadingType 2/ColorSpace/DeviceGray/Coords[0 0 40 0]/Function 5 0 R>>>>"
         try checkRest(PDFSample.file("/S sh" + rest, resources: shading, [(sampled, [0, 0, 0, 0])]))
     }
 
@@ -89,7 +90,6 @@ final class PDFLimitTests: XCTestCase {
     func testPagesAndFunctionsThatHoldThemselves() throws {
         let pages = String(decoding: PDFSample.file(rest, [("[<</Kids 5 0 R>><</Kids 5 0 R>>3 0 R]", nil)]), as: UTF8.self).replacingOccurrences(of: "/Kids[3 0 R]", with: "/Kids 5 0 R ")
         XCTAssertNotNil(PDFSample.open(Data(pages.utf8)))
-        let shading = "/Shading<</S<</ShadingType 2/ColorSpace/DeviceGray/Coords[0 0 40 0]/Function 5 0 R>>>>"
         let joined = "<</FunctionType 3/Domain[0 1]/Bounds[]/Encode[0 1]/Functions[\(String(repeating: "5 0 R ", count: 60))]>>"
         try checkRest(PDFSample.file("/S sh" + rest, resources: shading, [(joined, nil)]))
     }
@@ -134,17 +134,15 @@ final class PDFLimitTests: XCTestCase {
     }
 
     func testNegativeCharacters() throws {
-        let font = "/Font<</F<</Subtype/Type0/BaseFont/T/Encoding 5 0 R/DescendantFonts[<</Subtype/CIDFontType2/BaseFont/T>>]>>>>"
         let map = "1 begincodespacerange <00> <FF> endcodespacerange 1 begincidchar <41> -5 endcidchar"
-        let data = PDFSample.file("BT /F 20 Tf (A) Tj ET" + rest, resources: font, [("<</UseCMap/GBK-EUC-H>>", Array(map.utf8))])
+        let data = PDFSample.file("BT /F 20 Tf (A) Tj ET" + rest, resources: type0Font, [("<</UseCMap/GBK-EUC-H>>", Array(map.utf8))])
         try checkRest(data)
         XCTAssertNotNil(PDFSample.open(data)?.text(ofPage: 0))
     }
 
     func testCodesWithoutBytes() throws {
-        let font = "/Font<</F<</Subtype/Type0/BaseFont/T/Encoding 5 0 R/DescendantFonts[<</Subtype/CIDFontType2/BaseFont/T>>]>>>>"
         for range in ["<> <>", "<00> <>", "<> <FFFF>", "<0000000000> <FFFFFFFFFF>"] {
-            try checkRest(PDFSample.file("BT /F 20 Tf (AB) Tj ET" + rest, resources: font, [("<<>>", Array("1 begincodespacerange \(range) endcodespacerange".utf8))]))
+            try checkRest(PDFSample.file("BT /F 20 Tf (AB) Tj ET" + rest, resources: type0Font, [("<<>>", Array("1 begincodespacerange \(range) endcodespacerange".utf8))]))
         }
     }
 
@@ -198,5 +196,16 @@ final class PDFLimitTests: XCTestCase {
         XCTAssertNotNil(document.pixels(ofPage: 0, width: 40, height: 20))
         isCancelled = true
         XCTAssertNil(PDFSample.open(PDFSample.file(rest)) { isCancelled })
+    }
+
+    func testASCII85Limit() {
+        let budget = PDFBudget(1 << 20) { false }
+        let cases: [(String, Int, [UInt8]?)] = [
+            ("z", 3, nil), ("!!!!!", 3, nil), ("z", 4, [0, 0, 0, 0]),
+            ("!!", 0, nil), ("!!", 1, [0]), ("", -1, nil), ("z!!!!", 6, nil), ("z!!", 4, nil),
+            ("9jqo^", 4, Array("Man ".utf8)), ("9jqo^", 3, nil)]
+        for (input, limit, expected) in cases {
+            XCTAssertEqual(PDFFilters.unpack("ASCII85Decode", Array(input.utf8), [:], budget, limit), expected, "\(input) @ \(limit)")
+        }
     }
 }

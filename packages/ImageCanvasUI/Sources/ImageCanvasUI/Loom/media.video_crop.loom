@@ -217,6 +217,7 @@ component CropBox() {
     }
         .frame(width: W, height: H)
         .clip()
+        .layoutDirection(.leftToRight)
         .id("crop-box")
         .onDrag { emit("cropDrag", dx, dy, ended, x, y) }
         .onDoubleTap { emit("cropDoubleTap", x, y) }

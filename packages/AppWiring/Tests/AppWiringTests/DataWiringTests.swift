@@ -1,5 +1,6 @@
 @testable import AppWiring
 @testable import ChatExportUI
+@testable import ChatListUI
 import ChatModeTypes
 import ColorPalette
 @testable import DataUsageUI
@@ -85,6 +86,19 @@ final class DataWiringTests: WiringTestCase {
         waitUntil("The open pages show the chat") { [.historyVisibility, .groupsInCommon].allSatisfy { (read: LoomAppDataRead) in shown[read].map { $0 != .null } == true } }
         _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("Hiding the chat clears the open pages") { shown.count == reads.count && shown.values.allSatisfy { $0 == .null } }
+    }
+
+    func testTheQuickSwitcherLeavesOutAChatOnceItIsHidden() throws {
+        let context = try account(), page = try XCTUnwrap(DialogAvatars(LoomScreenArguments(account: context)))
+        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: context.hooks), call = LoomCall(trust: .app) { _, _ in }
+        _ = try store([], in: context)
+        context.addRecentlyUsedPeer(peerId: friend)
+        var recent: [Value]?
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.discovery, ["", false])), call, backend) { if case let .record(answer) = $0.value { recent = answer["recent"]?.asList } }
+        defer { stop?() }
+        waitUntil("The recent chat is offered") { if case let .record(row) = recent?.first { row["title"] == "Anna Lee" } else { false } }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        waitUntil("The hidden chat is gone") { recent == [] }
     }
 
     func testTheAffiliatePagesKeepAHiddenChatClosed() throws {

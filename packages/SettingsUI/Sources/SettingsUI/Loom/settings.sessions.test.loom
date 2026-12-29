@@ -141,3 +141,24 @@ test "single session termination recovers at the save deadline" {
     expectCall("ui.info", count: 1)
     expect(busy == "")
 }
+
+test "an unavailable session list times out and late sessions replace the error" {
+    scenario("loading")
+    expect(element("session-skeleton-current").exists && !element("sessions-list-error").exists)
+    set(listTimedOut: true)
+    expect(!element("session-skeleton-current").exists && element("sessions-list-error").exists)
+    set(data: [...data, "loading": false, "sessions": [["id": "1", "current": true, "deviceModel": "Laptop", "platform": "macOS", "systemVersion": "15.1", "appName": "Telegram", "appVersion": "11.2", "ip": "", "country": "", "activityDate": 1765801800, "passwordPending": false]]])
+    expect(!element("sessions-list-error").exists && element("currentTitle").exists)
+}
+
+test "the session list waits only while the first result is pending" {
+    expect(listLoadDelay() == 0)
+    set(data: [...data, "loading": true])
+    expect(listLoadDelay() == 0)
+    set(listTimedOut: true)
+    expect(!element("sessions-list-error").exists && element("currentTitle").exists)
+    set(data: [...data, "sessions": []])
+    expect(listLoadDelay() == 20)
+    set(data: [...data, "loading": false])
+    expect(listLoadDelay() == 0 && !element("sessions-list-error").exists)
+}

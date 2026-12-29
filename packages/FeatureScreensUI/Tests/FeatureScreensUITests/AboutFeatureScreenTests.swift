@@ -9,7 +9,7 @@ import TelegramContext
 import XCTest
 @testable import FeatureScreensUI
 
-final class AboutFeatureScreenTests: XCTestCase {
+final class AboutFeatureScreenTests: FeaturePageTestCase {
     private let environment = LoomUIEnvironment {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
@@ -18,11 +18,6 @@ final class AboutFeatureScreenTests: XCTestCase {
         libraries.implementAction("ui.publish") { args, call in owner(call)?.onPublish?(args.first ?? .null) }
         context.libraries = libraries
         return context
-    }
-
-    override func setUp() {
-        super.setUp()
-        FeatureScreensTestTheme.install()
     }
 
     override func tearDown() {

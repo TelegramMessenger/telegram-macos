@@ -134,7 +134,7 @@ struct PDFPlate {
         let palette: [PDFColor] = isSmall ? (0 ..< 1 << bits).map { space.color([steps[0].low + steps[0].step * Double($0)]) * 255 } : []
         var isPlain = false
         if case .rgb = space.kind, bits == 8, decode == [0, 1, 0, 1, 0, 1] { isPlain = true }
-        var known: [Int: PDFColor] = [:], lastKey = -1, last = PDFColor(), found = 0
+        var known: [Int: PDFColor] = [:], lastKey: Int?, last = PDFColor(), found = 0
         let weight = isSmall || isPlain ? 2 : 4 + components * 4, cost = space.cost
         var pixels = [UInt8](repeating: 255, count: columns * rows * 4), sums = [PDFColor](repeating: PDFColor(), count: columns), values = [Double](repeating: 0, count: components), raw = [Int](repeating: 0, count: components)
         for row in 0 ..< rows {
@@ -156,7 +156,7 @@ struct PDFPlate {
                         var mark = 0
                         for index in 0 ..< components {
                             raw[index] = value(inner, column, index)
-                            mark = mark << 8 | (bits == 16 ? raw[index] >> 8 : raw[index])
+                            mark = mark << bits | raw[index]
                         }
                         if components <= 4, mark == lastKey {
                             color = last

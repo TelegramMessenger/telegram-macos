@@ -636,6 +636,7 @@ component SelectionMarks(sel, w, h) {
     }
         .frame(width: w, height: h)
         .clip()
+        .layoutDirection(.leftToRight)
         .accessibility(role: "none")
 }
 
@@ -693,6 +694,7 @@ component PickerGradientSlider(id, colors, value, width, label, valueText, chann
 component CanvasArea() {
     Media("canvas:area")
         .accessibility(l10n("VoiceOver.Common.Photo"), role: "image")
+        .layoutDirection(.leftToRight)
         .onPress { ui.publish(["pointer", pressed ? "down" : "up", x, y]) }
         .onDrag { if !ended { ui.publish(["pointer", "drag", x + dx, y + dy]) } }
         .dragThreshold(0)
@@ -1123,6 +1125,7 @@ ZStack(alignment: .topLeading) {
             }
                 .frame(width: canvasW(), height: canvasH())
                 .clip()
+                .layoutDirection(.leftToRight)
                 .margin(leading: canvasLeft(), top: canvasTop())
                 .id("eyedropper-loupe")
                 .accessibility(role: "none")

@@ -32,6 +32,17 @@ test "profile name follows only the selected peer" {
     expect(displayProfileName() == "Eve")
 }
 
+test "trying another action keeps each button draft separate" {
+    set(actionKind: "url", actionText: "https://example.org")
+    handle("actionPicked", args: ["copyText"])
+    expect(actionText == "")
+    set(actionText: "Copy me")
+    handle("actionPicked", args: ["url"])
+    expect(actionText == "https://example.org")
+    handle("actionPicked", args: ["copyText"])
+    expect(actionText == "Copy me")
+}
+
 test "The profile picker ignores non-users and keeps the current request version" {
     handle("actionPicked", args: ["userProfile"])
     handle("open", args: ["user"])

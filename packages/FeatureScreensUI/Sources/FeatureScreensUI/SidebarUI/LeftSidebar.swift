@@ -56,7 +56,7 @@ final class LeftSidebarSession: LoomAppDataHost {
     func write(_ request: LoomWriteRequest, call: LoomCall) {
         guard case let .foldersSidebarAllMuted(id) = request.fields, let context, let data = Int32(id).flatMap(entry)?.data else { return call.reply(false) }
         let visible = data.includePeers.peers.filter(HiddenChatsContext.context(for: context.account).current.allowsActivity(from:))
-        call.onCancel((PeerMuteRules.allMuted(context.account.postbox, peerIds: visible, serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference)) |> deliverOnMainQueue).start(next: { call.reply(.bool($0)) }).dispose)
+        call.onCancel((PeerMuteRules.allMuted(context.engine, peerIds: visible, serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference)) |> deliverOnMainQueue).start(next: { call.reply(.bool($0)) }).dispose)
     }
 }
 

@@ -36,19 +36,6 @@ public struct LoomSponsoredActions {
     }
 }
 
-public protocol LoomDraftSession: AnyObject {
-    func prepareDraft() -> (Int, String)
-    func commitSend(snapshotId: Int, mode: String)
-}
-
-public protocol LoomMediaPlayback: LoomPlaybackSlot {
-    var allowsConsumption: Bool { get }
-    func play(resource: @escaping (@escaping (URL?) -> Void) -> () -> Void)
-    func stop()
-    func releasePlayback()
-    func dissolve(_ origin: AnyObject?, element: String, excluding: String)
-}
-
 public protocol LoomPlaybackSlot: AnyObject {
     func observePlayback(_ update: @escaping (Value) -> Void) -> () -> Void
     func replay()

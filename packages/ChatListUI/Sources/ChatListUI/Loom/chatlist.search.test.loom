@@ -925,3 +925,44 @@ test "local messages from a previous query disappear while the next search waits
     handle("evalRaw", args: [["mode": "active", "target": "common", "query": "needle", "accountPeerId": "1", "loading": true], true])
     expectEvent("evalResult", args: [false, [["id": "loading", "token": 0, "height": 350, "kind": "loading"]]])
 }
+
+test "choosing a source without messages keeps the way back to all chats" {
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "ship", "accountPeerId": "1", "messagesSource": "allChats",
+        "messages": [["id": "message.10.0.101", "peerId": "10", "version": 1]], "loading": false]])
+    tap("separator.20000.button")
+    handle("messageSourcePick", args: [["separator.20000", 0, "channels"]])
+    expectEvent("messageSource", args: ["separator.20000", 0, "channels"])
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "ship", "accountPeerId": "1", "messagesSource": "channels", "messages": [], "loading": false]])
+    expect(element("empty").exists)
+    expect(element("separator.20000.button").exists && element("separator.20000.button").text == "From Channels")
+    tap("separator.20000.button")
+    expectCall("ui.menu", count: 2)
+}
+
+test "a source without messages keeps its header under the chats that were found" {
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "ship", "accountPeerId": "1", "messagesSource": "privateChats",
+        "localPeers": [["id": "11", "title": "Shipyard"]], "messages": [], "loading": false]])
+    expect(element("separator.20000.button").visible)
+}
+
+test "a search of all chats that finds nothing shows only that" {
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "ship", "accountPeerId": "1", "messagesSource": "allChats", "messages": [], "loading": false]])
+    expect(count(results) == 1 && results[0].id == "empty")
+}
+
+test "a source keeps its header while its messages are still loading" {
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "ship", "accountPeerId": "1", "messagesSource": "channels", "messages": [], "loading": true]])
+    expect(count(results) == 1 && results[0].id == "loading" && element("loading").exists)
+    expect(element("loading.button").visible && element("loading.button").text == "From Channels")
+    tap("loading.button")
+    expectCall("ui.menu", count: 1)
+    handle("messageSourcePick", args: [["loading", 0, "allChats"]])
+    expectEvent("messageSource", args: ["loading", 0, "allChats"])
+}
+
+test "messages of a source stay on screen while the next search loads" {
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "ship", "accountPeerId": "1", "messagesSource": "channels",
+        "messages": [["id": "message.10.0.101", "peerId": "10", "version": 1]], "loading": false], true])
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "ships", "accountPeerId": "1", "messagesSource": "channels", "messages": [], "loading": true], true])
+    expectEvent("evalResult", args: [true, []])
+}

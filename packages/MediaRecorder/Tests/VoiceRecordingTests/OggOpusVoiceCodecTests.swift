@@ -7,9 +7,6 @@ import XCTest
 final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
     private let ogg = OggOpusVoiceCodec(packets: PlainPackets(), serial: { 1 })
 
-    private func ramp(_ count: Int) -> [Int16] { (0 ..< count).map { Int16(truncatingIfNeeded: $0) } }
-    private func bytes(_ samples: [Int16]) -> [UInt8] { [UInt8](recorderPCM16Data(samples)) }
-
     private func samples(_ data: Data?) -> [Int16]? {
         guard let decoder = OggOpusVoiceDecoder(data ?? Data(), packets: PlainPackets()) else { return nil }
         var samples: [Int16] = []
@@ -118,8 +115,7 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
     }
 
     func testTheRecorderTrimsAndContinuesAnOggFile() throws {
-        let voice = VoiceRecorder(path: path("trim"), queue: .main, codec: ogg, devices: HeadlessCaptureDevices(), upload: nil,
-                                  reportLevel: { _ in }, reportState: { self.states.append($0) })
+        let voice = recorder("trim", codec: ogg)
         voice.consumePCM(bytes(ramp(4800)))
         XCTAssertTrue(voice.applyTrim(0.01 ..< 0.03))
         voice.consumePCM(bytes([-5]))
@@ -136,8 +132,7 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
 
     func testTheFileFollowsTheRecordingThroughPauseTrimAndResume() throws {
         let microphone = HeadlessMicrophoneInput(uniqueID: "a")
-        let voice = VoiceRecorder(path: path("resumed"), queue: .main, codec: ogg, devices: HeadlessCaptureDevices(microphones: [microphone]),
-                                  upload: nil, reportLevel: { _ in }, reportState: { _ in })
+        let voice = recorder("resumed", codec: ogg, devices: HeadlessCaptureDevices(microphones: [microphone]))
         voice.start()
         voice.receive(.sound(bytes(ramp(4800))))
         try cutOff("resumed")
@@ -176,8 +171,7 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
     }
 
     func testATrimmedRecordingThatCannotBeFinishedIsNotStored() throws {
-        let voice = VoiceRecorder(path: path("full"), queue: .main, codec: ogg, devices: HeadlessCaptureDevices(), upload: nil,
-                                  reportLevel: { _ in }, reportState: { _ in })
+        let voice = recorder("full", codec: ogg)
         voice.consumePCM(bytes(ramp(4800)))
         XCTAssertTrue(voice.applyTrim(0.01 ..< 0.03))
         try FileManager.default.removeItem(atPath: path("full"))

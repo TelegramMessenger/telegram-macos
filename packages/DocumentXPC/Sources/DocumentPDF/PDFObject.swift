@@ -84,6 +84,7 @@ struct PDFLexer {
             return .string(value)
         case 0x3C:
             if at + 1 < end, bytes[at + 1] == 0x3C { return readDictionary(depth) }
+            at += 1
             let value = readHex()
             made += value.count / 24
             return .string(value)
@@ -189,8 +190,7 @@ struct PDFLexer {
         return value
     }
 
-    private mutating func readHex() -> [UInt8] {
-        at += 1
+    mutating func readHex() -> [UInt8] {
         var value: [UInt8] = [], high: UInt8?
         while at < end, bytes[at] != 0x3E {
             if let digit = Self.hex(bytes[at]) {

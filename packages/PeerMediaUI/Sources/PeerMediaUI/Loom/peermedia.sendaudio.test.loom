@@ -75,6 +75,21 @@ test "the music caption limit follows the account" {
     expect(captionLimit() == 4096)
 }
 
+test "an overlong music caption is kept until shortened" {
+    set(picks: ["one"], limits: ["current": ["captionLength": 4]], comment: "😀abcd")
+    handle("submitMusic", args: [false])
+    expectCall("ui.info", args: ["Your message is too long to be saved. Please remove 2 characters."], count: 1)
+    expect(comment == "😀abcd" && hasDraft())
+    set(comment: "😀abc")
+    handle("submitMusic", args: [true])
+    expectCall("ui.info", args: ["Your message is too long to be saved. Please remove 1 character."], count: 1)
+    expectCall("ui.publish", count: 0)
+    expect(comment == "😀abc" && hasDraft())
+    set(comment: "😀ab")
+    handle("submitMusic", args: [true])
+    expectCall("ui.publish", args: [["tracks": ["one"], "caption": "😀ab", "silent": true]], count: 1)
+}
+
 test "audio browse and search distinguish empty lists from pending results" {
     set(query: "", browse: ["saved": [], "shared": [], "savedLoading": false])
     expect(empty())
