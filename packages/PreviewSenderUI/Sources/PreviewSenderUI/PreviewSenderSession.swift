@@ -848,7 +848,7 @@ private final class PreviewSenderSession {
         }))
 
         archiveReadiness.retryFinished = { [weak self] in self?.flushPendingRenderSend() }
-        actionsDisposable.add((combineLatest(statePromise.get(), appearanceSignal) |> deliverOnMainQueue).start(next: { [weak self] mediaState, _ in
+        actionsDisposable.add((combineLatest(statePromise.get(), appearanceSignal) |> mapToThrottled { .single($0) |> deliverOnMainQueue }).start(next: { [weak self] mediaState, _ in
             self?.applyMediaState(mediaState)
         }))
 
