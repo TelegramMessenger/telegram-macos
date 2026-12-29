@@ -320,6 +320,7 @@ public class GalleryViewer {
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
+        (controller?.view as? LoomHostView)?.isEventLess = true
 
         chrome.install(in: pager.view)
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)

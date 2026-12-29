@@ -20,12 +20,6 @@ public struct InstantPageMathRenderResult {
     public let size: CGSize
     public let ascent: CGFloat
     public let descent: CGFloat
-    public init(image: LoomImage, size: CGSize, ascent: CGFloat, descent: CGFloat) {
-        self.image = image
-        self.size = size
-        self.ascent = ascent
-        self.descent = descent
-    }
 }
 
 public final class InstantPageMathAttachment {
