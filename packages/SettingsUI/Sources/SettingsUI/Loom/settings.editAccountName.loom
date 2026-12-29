@@ -20,10 +20,15 @@ state last = ""
 state saving = false
 state invalid = false
 state focused = ""
+state opened = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = opened && typedName.person(first, last) != typedName.person(firstName, lastName)
 
 on appear() {
     first = firstName
     last = lastName
+    opened = true
 }
 on appeared() { ui.focus("firstName") }
 on cancel() { if !saving { ui.done() } }
