@@ -1,5 +1,5 @@
 import InputDataUI
-import Foundation
+import Foundation; import Localization
 import TelegramCore
 import HostedRows
 import PlatformServices
