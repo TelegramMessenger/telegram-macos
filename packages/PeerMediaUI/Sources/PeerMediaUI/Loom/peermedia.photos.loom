@@ -91,21 +91,37 @@ on appear() {
     if session != "" { media.page(session, "history") }
 }
 
+func resizeAnchor() {
+    let y = scrollY - (profileMonths() ? mediaTop + monthHeight + 2 : 0)
+    let section = last(filter(sectionOffsets(dateRows, hint.line), s => s.top <= y))
+    let index = floor((y - section.top) / hint.line)
+    let items = dateRows[section.line + index].items ?? []
+    let tile = first(items, item => item.id == hint.anchor) ?? first(items)
+    return section == nil || tile == nil ? nil : ["id": tile.id, "top": 0, "y": section.top + index * hint.line - y]
+}
+
 func regroup() {
     let rows = gridRows()
     let layout = grid()
+    let anchor = hint != nil && hint.width != width && hint.query == data.query && scrollY > 0 ? resizeAnchor() : nil
+    let target = anchor == nil ? nil : mediaTarget([anchor], rows, layout.tile)
     window = mediaWindow(window, data.query ?? "", data.loading, viewport, rows, layout.tile)
     viewport = nil
-    if count(rows) > 0 { hint = mediaHint(rows, layout.columns, data.query) }
+    if count(rows) > 0 {
+        hint = [...mediaHint(rows, layout.columns, data.query), "width": width, "line": layout.line, "anchor": anchor.id]
+    }
+    dateRows = rows
     dateSections = nil
     if window.reset { scroll.toOffset("shared", 0, false) }
-    if window.target != nil { scroll.to(window.target.id, "top", false, window.target.offset) }
+    if target != nil {
+        debounce("gridAnchor", 0) { if hint.anchor == anchor.id { scroll.to(target.id, "top", false, target.offset) } }
+    } else if window.target != nil { scroll.to(window.target.id, "top", false, window.target.offset) }
 }
 
 func sectionOffsets(rows, lineHeight) {
     let firstLine = first(rows).timestamp == nil ? 0 : 1
     let starts = filter(range(count(rows)), i => rows[i].timestamp == nil && (i == 0 || rows[i - 1].timestamp != nil))
-    return map(starts, (i, n) => ["line": i, "top": (i - firstLine - n) * lineHeight + n * monthHeight])
+    return map(starts, (i, n) => ["line": i, "top": (i - firstLine - n) * lineHeight + n * (monthHeight + (profileMonths() ? 2 : 0))])
 }
 
 func topPhoto(rows, sections, lineHeight, y) {
@@ -121,7 +137,6 @@ on liveScroll(phase, y, id, t) {
         } else {
             let grid = grid()
             if dateSections == nil {
-                dateRows = gridRows()
                 dateSections = sectionOffsets(dateRows, grid.line)
             }
             let stamp = topPhoto(dateRows, dateSections, grid.line, max(0, y - mediaTop))
@@ -362,7 +377,7 @@ ZStack {
                             }
                         }.justify(.start).align(.top).padding(leading: grid.left).frame(height: grid.line).fillWidth().clip().id(row.id)
                     }
-                }
+                }.rowHeight(row.timestamp != nil ? monthHeight + (months ? 2 : 0) : grid.line)
             }.fillWidth()
         }
     }.fillWidth().fillHeight().id("shared")
