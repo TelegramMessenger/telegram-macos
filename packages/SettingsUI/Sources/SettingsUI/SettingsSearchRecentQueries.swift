@@ -1,5 +1,5 @@
 import Foundation
-import TelegramEngineBackend
+import InAppSettings
 import SwiftSignalKit
 import TelegramCore
 
@@ -11,26 +11,32 @@ func settingsSearchRecentItemValue(_ key: EngineMemoryBuffer) -> Int64 {
     key.makeData().prefix(8).reversed().reduce(0) { $0 << 8 | Int64($1) }
 }
 
-final class RecentSettingsSearchQueryItem: Codable {
+private let recentSettings = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
+private final class RecentSettingsSearchQueryItem: Codable {
     init() {
     }
-    
+
     init(from decoder: Decoder) throws {
     }
-    
+
     func encode(to encoder: Encoder) throws {
     }
 }
 
 extension TelegramEngine {
     func addRecentSettingsSearchItem(_ item: SettingsSearchableItemId) {
-        addRecentSettingsSearchEntry(id: settingsSearchRecentItemKey(item.index), item: RecentSettingsSearchQueryItem())
+        _ = orderedLists.addOrMoveToFirstPosition(collectionId: recentSettings, id: settingsSearchRecentItemKey(item.index),
+            item: RecentSettingsSearchQueryItem(), removeTailIfCountExceeds: 100).start()
+    }
+
+    func clearRecentSettingsSearchItems() {
+        _ = orderedLists.clear(collectionId: recentSettings).startStandalone()
     }
 
     func settingsSearchRecentItems() -> Signal<[SettingsSearchableItemId], NoError> {
-        recentSettingsSearchKeys() |> map { keys in
-            keys.compactMap { key in
-                let id = SettingsSearchableItemId(index: settingsSearchRecentItemValue(key))
+        data.subscribe(EngineData.Item.OrderedLists.ListItems(collectionId: recentSettings)) |> map { entries in
+            entries.compactMap { entry in
+                let id = SettingsSearchableItemId(index: settingsSearchRecentItemValue(entry.id))
                 return id == .appearance(6) ? .appearance(7) : id
             }
         }

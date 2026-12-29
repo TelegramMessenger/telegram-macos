@@ -65,8 +65,13 @@ test "A pending upgrade cannot start another lookup" {
 }
 
 test "a link to a deleted message says it doesn't exist" {
-    handle("messageNotExist")
+    handle("messageNotExist", args: [false])
     expectCall("ui.toast", args: ["Message doesn't exist"])
+}
+
+test "a link to a message in a chat that is closed to the person says so" {
+    handle("messageNotExist", args: [true])
+    expectCall("ui.toast", args: ["Unfortunately, you can't access this message. You aren't a member of the chat where it was posted."], count: 1)
 }
 
 test "the date row formats the transaction time in the document" {

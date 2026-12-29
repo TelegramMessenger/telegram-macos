@@ -1,8 +1,5 @@
 import XCTest
 import FeatureNavigation
-import InputDataUI
-import LoomCore
-import SwiftSignalKit
 import TelegramContext
 @testable import PremiumUI
 

@@ -32,6 +32,6 @@ let package = Package(
             dependencies: [
                 "PremiumUI",
                 .product(name: "LoomCore", package: "Loom"),
-            ] + ["FeatureNavigation", "SharedCore", "TelegramContext", "AppAnalytics", "ChatModeTypes", "InputDataUI"].map { .product(name: $0, package: $0) }),
+            ] + ["FeatureNavigation", "SharedCore", "TelegramContext", "AppAnalytics"].map { .product(name: $0, package: $0) }),
     ]
 )

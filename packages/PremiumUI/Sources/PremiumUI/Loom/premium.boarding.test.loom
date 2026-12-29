@@ -294,3 +294,32 @@ test "loaded reveals the focused row only when focus is set" {
     handle("loaded")
     expectCall("ui.reveal", args: ["toggle_ads"], count: 1)
 }
+
+test "standalone business page derives its navigation title from the document" {
+    set(boarding: ["source": "business_standalone", "isPremium": false, "periods": [["months": 1, "amount": 499, "currency": "USD"]], "header": [:]], canPay: true)
+    handle("change", args: ["boarding"])
+    expect(heading == "PremiumBoarding.Business.TelegramBusiness")
+    expect(data.canPay == true)
+    set(boarding: ["source": "settings", "isPremium": false, "periods": [["months": 1, "amount": 499, "currency": "USD"]], "header": [:]], canPay: false)
+    handle("change", args: ["boarding"])
+    expect(heading == "")
+    expect(data.canPay == false)
+}
+
+test "monochrome follows appTheme while host palette colors preserve custom premium and dim tints" {
+    set(data: ["source": "settings", "isPremium": false, "header": [:], "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
+    set(appTheme: ["dark": false, "monochrome": false], hostPremiumColor: "#12ab34ff", hostDim: "#11223399")
+    expect(!isMonochrome() && premiumColor() == "#12ab34ff" && dimColor() == "#11223399")
+    set(appTheme: ["dark": false, "monochrome": true], hostPremiumColor: "#747474ff", hostDim: "")
+    expect(isMonochrome() && premiumColor() == "#747474ff")
+    set(hostPremiumColor: "")
+    expect(premiumColor() == "accent")
+}
+
+test "gift code presence is derived from rawSlug when hasCode is omitted" {
+    set(data: ["source": "gift", "isPremium": false, "header": [:], "gift": ["sent": false, "recipient": true, "unclaimed": true, "prefix": "https://t.me/", "rawSlug": "abc123"]])
+    expect(hasGiftCode(data.gift) && activateForFree() && showGiftLink())
+    expect(contains(peerInfo(data.header), "This link allows"))
+    set(data: ["source": "gift", "isPremium": false, "header": [:], "gift": ["sent": false, "recipient": true, "unclaimed": true, "prefix": "https://t.me/", "rawSlug": nil]])
+    expect(!hasGiftCode(data.gift) && !activateForFree() && !showGiftLink())
+}

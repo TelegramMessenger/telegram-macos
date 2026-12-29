@@ -357,6 +357,18 @@ test "the row of a section stays selected on the pages inside it" {
     expect(selectedSection() == "")
 }
 
+test "Power Saving keeps General selected unless it has its own row" {
+    set(data: ["ready": true], destination: ["screen": "settings.litemode"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == (element("power").exists ? "power" : "general"))
+}
+
+test "Keyboard Shortcuts keeps General selected unless it has its own button" {
+    set(data: ["ready": true], destination: ["screen": "settings.shortcuts"])
+    handle("change", args: ["destination"])
+    expect(state("selected") == (element("shortcuts").exists ? "shortcuts" : "general"))
+}
+
 test "opens account editing from the header" {
     expect(element("account-edit").exists)
     handle("headerAction", args: ["headerEdit"])

@@ -102,19 +102,11 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
         let context = self.context
         context.openLink(url) { _, _, messageId, _ in
             if let messageId {
-                let found = context.engine.messages.getMessagesLoadIfNecessary([messageId], strategy: .cloud(skipLocal: false))
-                |> mapToSignal { result -> Signal<Bool, GetMessagesError> in
-                    if case let .result(messages) = result { return .single(!messages.isEmpty) }
-                    return .complete()
-                } |> take(1)
-                _ = pendingToast(found, for: win).startStandalone(next: { found in
-                    if found {
-                        context.pushChat(messageId.peerId, focus: .init(messageId: messageId))
-                        LoomModals.closeAll()
-                    } else {
-                        call.send("messageNotExist", [])
-                    }
-                })
+                _ = pendingToast(context.engine.messages.loadChatMessage(messageId), for: win).startStandalone(next: { message in
+                    guard message != nil else { return call.send("messageNotExist", [false]) }
+                    context.pushChat(messageId.peerId, focus: .init(messageId: messageId))
+                    LoomModals.closeAll()
+                }, error: { _ in call.send("messageNotExist", [true]) })
             }
         }
     }

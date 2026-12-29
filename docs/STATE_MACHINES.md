@@ -1792,11 +1792,12 @@ Regression tests: `ChatHistoryMachineTests` (with 150 random sessions), `ChatCon
   - saves the old topic's composer first, with `saveState(true, detached: true)`, so a later save cannot cancel that write
     through `modifyDisposable`;
   - reads the new topic's stored state (`getOpaqueChatInterfaceState`), and applies it in the same update as the new
-    location, with no edit and no selection (`composerAfterTopicSwitch`, `ChatTopicSwitchComposer.swift`).
+    location, with the new topic's own unfinished edit and never the edit of the topic left, and with no selection
+    (`composerAfterTopicSwitch`, `ChatTopicSwitchComposer.swift`).
 
   The switch is therefore asynchronous for every branch. Only the move from the temporary "new topic" into the topic its
   first message created (`newTopicEvents` `didMove`) keeps the composer (`carryComposerOnThreadSwitch`). Regression
-  tests: `ChatTopicSwitchComposerTests`. The save/load wiring needs an account and is not covered by a unit test.
+  tests: `ChatTopicSwitchComposerTests`, and `ChatPhoneDraftTests` for drafts and edits in an open chat.
 - Evidence:
   1. Forum sidebar selection for any non-Saved-Messages peer calls `chatInteraction.updateChatLocationThread(threadId)`
      (`CC:11811-11813`). Monoforum bars do the same (`MonoforumHorizontalView.swift:284`, `MonoforumVerticalView.swift:401`),

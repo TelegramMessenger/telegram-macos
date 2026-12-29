@@ -5,6 +5,7 @@ meta titleState = "heading"
 requires account
 
 import premiumPrivacy
+import navigate
 import peers
 import ui
 import people from "telegram:people"
@@ -42,7 +43,7 @@ on updatePrivacy() {
 on subscribe() {
     if !submitted {
         submitted = true
-        premiumPrivacy.subscribe()
+        navigate.premium("lastSeen", true)
         ui.done()
     }
 }
