@@ -50,9 +50,10 @@ func starOption() = find(stars, option => option.id == selectedStars)
 func defaultWinner(option) = find(option.winners, w => w.default) ?? first(option.winners)
 func starWinner() = find(starOption().winners, w => w.users == selectedWinners)
 func givesStars() = mode == "stars" || (mode == "prepaid" && setup.prepaid.kind == "stars")
+func grouped(key, n) = numbers.grouped(l10n(key, n), n)
 func starsPrizeText() = l10n("BoostGift.AdditionalPrizesInfoStarsOn",
-    l10n("Chat.Giveaway.Message.Stars_other", mode == "prepaid" ? setup.prepaid.stars : (starOption().stars ?? 0)),
-    trim(prize) == "" ? "" : l10n("BoostGift.AdditionalPrizesInfoStarsAndOther", prizeCount() ?? 0, prize))
+    grouped("Chat.Giveaway.Message.Stars_other", mode == "prepaid" ? setup.prepaid.stars : (starOption().stars ?? 0)),
+    trim(prize) == "" ? "" : l10n("BoostGift.AdditionalPrizesInfoStarsAndOther", formatNumber(prizeCount() ?? 0), prize))
 func premiumSizes() = [1, 3, 5, 7, 10, 25, 50]
 func prizeCount() = mode == "specific" ? count(recipients) : (mode == "stars" ? starWinner().users : quantity)
 func boosts() = mode == "stars" ? (starOption().boosts ?? quantity)
@@ -227,7 +228,7 @@ component HeaderWithCount(title, detail) {
 component StarPackage(option, separator) {
     let chosen = option.id == selectedStars
     let perUser = chosen ? starWinner().perUser : (defaultWinner(option).perUser ?? option.stars)
-    let detail = l10n("Giveaway.Star.AmountPer_other", perUser)
+    let detail = grouped("Giveaway.Star.AmountPer_other", perUser)
     let title = amounts.starsLabel(option.stars)
     let raw = str(option.stars)
     let offset = findIndex(range(count(title)), i => substring(title, i, i + count(raw)) == raw)
@@ -328,7 +329,7 @@ Screen {
             let visible = filter(stars, s => revealStars || !s.extended)
             let more = count(visible) < count(stars)
             SectionGap()
-            HeaderWithCount(title: l10n("Giveaway.Star.Options.Header"), detail: l10n("Giveaway.Quantity.Right_other", starOption().boosts))
+            HeaderWithCount(title: l10n("Giveaway.Star.Options.Header"), detail: grouped("Giveaway.Quantity.Right_other", starOption().boosts))
             Card(trailing: more ? 1 : 0) {
                 for option, i in visible key option.id {
                     StarPackage(option: option, separator: i < count(visible) - 1 || more)
@@ -349,9 +350,9 @@ Screen {
             let sizes = isStars ? map(starOption().winners, "users") : premiumSizes()
             SectionGap()
             HeaderWithCount(title: l10n(isStars ? "Giveaway.Star.Quantity.Header" : "Giveaway.Quantity.Header"),
-                detail: isStars ? "" : l10n("Giveaway.Quantity.Right_other", boosts()))
+                detail: isStars ? "" : grouped("Giveaway.Quantity.Right_other", boosts()))
             Card(trailing: 0) {
-                StepSliderRow(value: findIndex(sizes, n => n == prizeCount()), steps: map(sizes, n => str(n)), id: isStars ? "star-winners" : "premium-quantity")
+                StepSliderRow(value: findIndex(sizes, n => n == prizeCount()), steps: map(sizes, n => formatNumber(n)), id: isStars ? "star-winners" : "premium-quantity")
             }
             Footer(text: l10n(isStars ? "Giveaway.Star.Quantity.Info" : "Giveaway.Quantity.Info"))
         }
@@ -362,7 +363,7 @@ Screen {
             Card(trailing: canAddChannel() ? 1 : 0) {
                 for peer, i in channels key peer.id {
                     let sponsor = peer.id == setup.peer.id
-                    let status = sponsor ? l10n(setup.group ? "Giveaway.Channels.BoostReceive.Group_other" : "Giveaway.Channels.BoostReceive_other", boosts()) : ""
+                    let status = sponsor ? grouped(setup.group ? "Giveaway.Channels.BoostReceive.Group_other" : "Giveaway.Channels.BoostReceive_other", boosts()) : ""
                     PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: status).onTap { emit("menu", peer.id) }
                     if i < count(channels) - 1 || canAddChannel() { RowSeparator(inset: 46) }
                     else { Spacer().frame(height: 1) }
@@ -414,7 +415,7 @@ Screen {
                             PlainTextInput(text: $prize, placeholder: l10n("BoostGift.AdditionalPrizesPlaceholder")).limit(128).lineLimit(128).id("prize").fillWidth()
                                 .onChange { emit("input", "prize", prize) }.onTap { emit("submit", "prize") }
                         }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
-                        Label(text: str(prizeCount()), role: .primary).lineLimit(1).padding(leading: 14, top: 12).accessibility(role: "none")
+                        Label(text: formatNumber(prizeCount() ?? 0), role: .primary).lineLimit(1).padding(leading: 14, top: 12).accessibility(role: "none")
                     }.fillWidth()
                 }
             }
