@@ -27,11 +27,8 @@ enum ChatCompactTextEntry {
 
     static func eligible(_ entry: ChatHistoryEntry, interaction: ChatInteraction, context: any AccountContextProtocol) -> Bool {
         guard case let .MessageEntry(message, _, _, _, _, _, data) = entry else { return false }
-        let scheduled = interaction.mode == .scheduled
-        let business = businessInput(interaction.mode)
-        let welcome = ChatCompactChrome.welcomeEditor(interaction.mode)
-        guard scheduled || business || welcome ? interaction.chatLocation.threadMsgId == nil : ChatCompactChrome.supportsHistory(message, interaction: interaction, threadRoot: true),
-              business || welcome || interaction.mode.customChatContents == nil || ChatCompactChrome.localConversation(interaction.mode),
+        let editor = businessInput(interaction.mode) || interaction.mode.customChatContents?.kind == .welcomeMessages
+        guard interaction.mode == .scheduled || editor ? interaction.chatLocation.threadMsgId == nil : ChatCompactChrome.supportsHistory(message, interaction: interaction, threadRoot: true),
               !interaction.isGlobalSearchMessage, !interaction.isMemberTagPreview,
               admitsMessageId(message, mode: interaction.mode), message.adAttribute == nil,
               ChatCompactChrome.chat(message, interaction: interaction, text: true) != nil else { return false }
@@ -41,16 +38,14 @@ enum ChatCompactTextEntry {
               ChatCompactForward.supports(message, psa: true),
               !message.text.isEmpty || restricted || richDocument || hasNoBody(message, loading: isLoadingStory(message, context: context)),
               !richDocument || !restricted,
-              !message.flags.contains(.Sending) || message.flags.contains(.Unsent) || ChatMessageEligibility.hasPrivateNamespace(message) else { return false }
+              !message.flags.contains(.Sending) || message.flags.contains(.Unsent) || ChatMessageEligibility.hasPrivateNamespace(message.id) else { return false }
         return (data.additionData.eventLog == nil || interaction.isLogInteraction) && !data.isFakeMessage
     }
 
     static func admitsMessageId(_ message: Message, mode: ChatMode) -> Bool {
-        let scheduled = mode == .scheduled
-        let business = businessInput(mode)
-        if scheduled { return message.isScheduledMessage }
-        if business { return message.id.namespace == Namespaces.Message.QuickReplyCloud }
-        return message.id.namespace == Namespaces.Message.Cloud || ChatMessageEligibility.hasPrivateNamespace(message) || secret(message) || ChatCompactChrome.localMessage(message, mode: mode)
+        if mode == .scheduled { return message.isScheduledMessage }
+        if businessInput(mode) { return message.id.namespace == Namespaces.Message.QuickReplyCloud }
+        return message.id.namespace == Namespaces.Message.Cloud || ChatMessageEligibility.hasPrivateNamespace(message.id) || secret(message) || ChatCompactChrome.localMessage(message, mode: mode)
             || (message.id.namespace == Namespaces.Message.Local && (!message.flags.isDisjoint(with: [.Unsent, .Failed]) || typingDraft(message)))
             || AppUpdateMessage.text(of: message) != nil
     }
@@ -142,10 +137,8 @@ enum ChatCompactTextEntry {
 
     static func businessInput(_ mode: ChatMode) -> Bool {
         switch mode.customChatContents?.kind {
-        case .quickReplyMessageInput, .greetingMessageInput, .awayMessageInput:
-            return true
-        default:
-            return false
+        case .quickReplyMessageInput, .greetingMessageInput, .awayMessageInput: return true
+        default: return false
         }
     }
 

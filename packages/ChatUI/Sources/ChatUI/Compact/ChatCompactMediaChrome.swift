@@ -34,7 +34,7 @@ extension ChatCompactChrome {
             for message in messages {
                 if message.flags.contains(.Failed) { return (false, true) }
                 sending = sending || message.flags.contains(.Unsent)
-                if ChatMessageEligibility.hasPrivateNamespace(message) {
+                if ChatMessageEligibility.hasPrivateNamespace(message.id) {
                     let state = message.attributes.lazy.compactMap { ($0 as? EphemeralOutgoingMessageAttribute)?.state }.first
                     if state == .failed { return (false, true) }
                     sending = sending || state == .sending || message.flags.contains(.Sending)
@@ -83,9 +83,7 @@ extension ChatHistoryMessageRow {
             return chatInteraction != nil
         }] } ?? []
     }
-}
 
-extension ChatHistoryMessageRow {
     func drawnActions(_ buttons: [(String?, String)] = [], markup: ChatCompactChrome.Markup?, comments: ChatCompactChrome.Comments?, press: @escaping (String) -> Bool) -> [PlatformAccessibilityAction] {
         guard chatInteraction.mode != .preview, chatInteraction.presentation.selectionState == nil else { return [] }
         let keys = (markup?.rows ?? []).enumerated().flatMap { row, buttons in buttons.enumerated().map { (Optional($0.element.source.button.title.fixed), "markup:\(row):\($0.offset)") } }

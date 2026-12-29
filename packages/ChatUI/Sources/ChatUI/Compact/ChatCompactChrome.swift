@@ -33,11 +33,7 @@ enum ChatCompactChrome {
         return additional.highlightFoundText.map { $0.query.isEmpty } ?? true
     }
 
-    enum Chat: Equatable {
-        case user
-        case group
-        case channel
-    }
+    enum Chat: Equatable { case user, group, channel }
 
     static func plainSaved(_ interaction: ChatInteraction) -> Bool {
         guard case .thread(.saved) = interaction.mode else { return false }
@@ -55,10 +51,6 @@ enum ChatCompactChrome {
         mode.customChatContents?.kind.isLocalConversation == true
     }
 
-    static func welcomeEditor(_ mode: ChatMode) -> Bool {
-        mode.customChatContents?.kind == .welcomeMessages
-    }
-
     static func localMessage(_ message: Message, mode: ChatMode) -> Bool {
         localConversation(mode) && message.id.namespace == Namespaces.Message.Local
     }
@@ -69,7 +61,7 @@ enum ChatCompactChrome {
         if ChatCompactTextEntry.businessInput(mode) { return Namespaces.Message.allQuickReply.contains(namespace) }
         return namespace == Namespaces.Message.Cloud
             || ChatCompactTextEntry.secret(message)
-            || (allowsPrivateContent && ChatMessageEligibility.hasPrivateNamespace(message))
+            || (allowsPrivateContent && ChatMessageEligibility.hasPrivateNamespace(message.id))
             || localMessage(message, mode: mode)
             || (namespace == Namespaces.Message.Local && !message.flags.isDisjoint(with: [.Unsent, .Failed]))
     }
