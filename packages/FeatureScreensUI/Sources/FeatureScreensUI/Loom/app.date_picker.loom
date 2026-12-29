@@ -110,7 +110,7 @@ on dayPicked(ts) {
 }
 
 on primary() {
-    if app.dateMoment(day.start).today && app.now() > moment {
+    if (mode == "schedule" || app.dateMoment(day.start).today) && app.now() > moment {
         ui.shakeWhole("time")
     } else {
         ui.done(["date": moment, "period": period])
