@@ -1,5 +1,6 @@
 import Foundation
 import LoomCompiler
+import LoomCore
 import XCTest
 @testable import FeatureNavigation
 @testable import LoomUI
