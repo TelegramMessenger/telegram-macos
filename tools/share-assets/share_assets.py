@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.dont_write_bytecode = True
@@ -228,15 +229,54 @@ def collect():
     return sets, hooks, sorted(names), theme_cases, unknown, sorted(accessors), sorted(eager)
 
 
+def existing_catalog(target):
+    if not os.path.lexists(target):
+        return False
+    isjunction = getattr(os.path, 'isjunction', lambda path: False)
+    if os.path.islink(target) or isjunction(target) or not os.path.isdir(target):
+        raise ValueError('share catalog target is not a real directory: %s' % target)
+    return True
+
+
 def write_catalog(target, sets, names):
-    if os.path.exists(target):
-        shutil.rmtree(target)
-    os.makedirs(target)
-    shutil.copy(os.path.join(MAIN_CATALOG, 'Contents.json'), os.path.join(target, 'Contents.json'))
-    for name in names:
-        if name not in sets:
-            continue
-        shutil.copytree(os.path.join(MAIN_CATALOG, sets[name]), os.path.join(target, sets[name]))
+    target = os.path.abspath(target)
+    existing_catalog(target)
+    parent = os.path.dirname(target)
+    os.makedirs(parent, exist_ok=True)
+    work = tempfile.mkdtemp(prefix='.' + os.path.basename(target) + '.sync-', dir=parent)
+    staged = os.path.join(work, 'catalog')
+    previous = os.path.join(work, 'previous')
+    try:
+        os.mkdir(staged)
+        shutil.copy(os.path.join(MAIN_CATALOG, 'Contents.json'), os.path.join(staged, 'Contents.json'))
+        for name in names:
+            if name not in sets:
+                continue
+            shutil.copytree(os.path.join(MAIN_CATALOG, sets[name]), os.path.join(staged, sets[name]))
+
+        try:
+            if existing_catalog(target):
+                os.rename(target, previous)
+            os.rename(staged, target)
+        except BaseException as error:
+            if os.path.lexists(previous):
+                try:
+                    if os.path.lexists(target):
+                        raise OSError('catalog destination exists during rollback')
+                    os.rename(previous, target)
+                except OSError as rollback:
+                    raise RuntimeError('could not publish share catalog (%s); previous catalog kept at %s: %s' %
+                                       (error, previous, rollback)) from error
+            raise
+
+        if os.path.lexists(previous):
+            try:
+                shutil.rmtree(previous)
+            except OSError as error:
+                print('warning: old share catalog cleanup incomplete at %s: %s' % (previous, error), file=sys.stderr)
+    finally:
+        if not os.path.lexists(previous):
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def theme_source():

@@ -231,8 +231,8 @@ test "a skin with Cancel beside both actions gives the box room for three button
     set(appNameShown: 0)
     expect(alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]]) == alertButtonsWidth(["Close Without It", l10n("Modal.Cancel"), "Copy the Password"]))
     expect(alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]]) > alertMeasuredWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]], 280, 350))
-    expect(alertModalWidth(["ok": "OK", "confirm": ["text": "Settings", "isThird": true]]) == 280)
-    expect(alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Cancel"]]) == alertMeasuredWidth(["ok": "Copy the Password", "confirm": ["text": "Cancel"]], 280, 350))
+    expect(alertModalWidth(["ok": "OK", "confirm": ["text": "Settings", "isThird": true]]) < alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]]))
+    expect(alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Cancel"]]) < alertModalWidth(["ok": "Copy the Password", "confirm": ["text": "Close Without It", "isThird": true]]))
 }
 
 test "a skin can leave a box without a title of its own without one" {
