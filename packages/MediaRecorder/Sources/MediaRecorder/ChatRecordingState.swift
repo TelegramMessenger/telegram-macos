@@ -112,11 +112,18 @@ open class ChatRecordingState : ValueEquatable {
     
     public var pendingTrimRange: Range<Double>? { isTrimmed ? trimRange : nil }
     
-    public final func keep(in chat: ChatLocation, context: any AccountContextProtocol, until deadline: DispatchTime) {
-        guard !hasSubmitted else { return }
+    static let storing = DispatchQueue(label: "org.telegram.UnsentRecordings")
+
+    public final func keep(in chat: ChatLocation, context: any AccountContextProtocol) -> DispatchGroup {
+        let kept = DispatchGroup()
+        guard !hasSubmitted else { return kept }
         let taken = takenDraft()
-        _ = taken.ready.wait(timeout: deadline)
-        if let draft = taken.draft.with({ $0 }) { place = Self.store(draft, in: chat, context: context, at: place) }
+        kept.enter()
+        taken.ready.notify(queue: Self.storing) { [self] in
+            if let draft = taken.draft.with({ $0 }) { place = Self.store(draft, in: chat, context: context, at: place) ?? place }
+            kept.leave()
+        }
+        return kept
     }
 
     final func takenDraft() -> (draft: Atomic<Draft?>, ready: DispatchGroup) {
@@ -133,12 +140,12 @@ open class ChatRecordingState : ValueEquatable {
         guard chat.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
         let resources = context.engine.resources
         let place = place ?? EngineMediaResource.Id("\(name(draft.kind, chat))_\(UUID().uuidString)")
-        resources.storeResourceData(id: place, data: draft.recording, synchronous: true)
         let kept = places(in: chat, resources).filter { $0 != place } + [place]
         if let names = try? PropertyListEncoder().encode(kept.map(\.stringRepresentation)) {
             resources.storeResourceData(id: list(of: chat), data: names, synchronous: true)
         }
-        return place
+        resources.storeResourceData(id: place, data: draft.recording, synchronous: true)
+        return places(in: chat, resources).contains(place) ? place : nil
     }
 
     public final func keptUntilSent(_ media: Signal<[MediaSenderContainer], NoError>, in chat: ChatLocation, context: any AccountContextProtocol) -> Signal<[MediaSenderContainer], NoError> {
