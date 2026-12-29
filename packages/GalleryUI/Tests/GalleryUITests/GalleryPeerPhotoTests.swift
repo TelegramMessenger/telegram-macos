@@ -1,22 +1,21 @@
 import ChatModeTypes
-import Postbox
 import TelegramCore
 import XCTest
 @testable import GalleryUI
 
 final class GalleryPeerPhotoTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
 
     private func representation(_ resource: TelegramMediaResource) -> TelegramMediaImageRepresentation {
         TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 640), resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
     }
 
-    private func entries(_ media: [Media], header: [TelegramMediaImageRepresentation] = [], ids: [Int64] = [3, 2, 1], opened: Int64? = nil) -> (entries: [GalleryEntry], selected: Int, publicPhoto: TelegramMediaImage?) {
+    private func entries(_ media: [EngineRawMedia], header: [TelegramMediaImageRepresentation] = [], ids: [Int64] = [3, 2, 1], opened: Int64? = nil) -> (entries: [GalleryEntry], selected: Int, publicPhoto: TelegramMediaImage?) {
         let peer = TelegramUser(id: peerId, accessHash: nil, firstName: "Owner", lastName: nil, username: nil, phone: nil, photo: header, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "", attributes: [], media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let message = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "", attributes: [], media: media, peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         return buildPeerPhotoGalleryEntries(photos: ids.enumerated().map { index, id in
             let resource = CloudPhotoSizeMediaResource(datacenterId: 1, photoId: id, accessHash: 0, sizeSpec: "c", size: nil, fileReference: nil)
-            let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [representation(resource)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: id), representations: [representation(resource)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             return TelegramPeerPhoto(image: photo, reference: nil, date: Int32(id * 10), index: index, totalCount: 3, messageId: nil)
         }, peer: peer, cachedData: nil, peerId: peerId, firstStableId: header.isEmpty ? AnyHashable(ChatHistoryEntryId.message(message)) : AnyHashable("profile"), isLoading: false, opened: opened)
     }
@@ -82,7 +81,7 @@ final class GalleryPeerPhotoTests: XCTestCase {
 
     func testProfileGalleryMatchesOnlyPhotoUpdateMessages() {
         let update = TelegramMediaAction(action: .photoUpdated(image: image(2)))
-        for (media, selected) in [([Media](), 0), ([image(2)] as [Media], 0), ([update] as [Media], 1)] {
+        for (media, selected) in [([EngineRawMedia](), 0), ([image(2)] as [EngineRawMedia], 0), ([update] as [EngineRawMedia], 1)] {
             let result = entries(media)
             XCTAssertEqual(result.selected, selected)
             XCTAssertEqual(result.entries.count, 3)
