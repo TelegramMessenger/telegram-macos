@@ -15,6 +15,9 @@ test "a long message makes the removal card taller in a narrower alert" {
         "dates": ["h12": true, "monthFirst": true, "separator": "/"], "text": "A 🎁 with a spoiler A 🎁 with a spoiler A 🎁 with a spoiler A 🎁 with a spoiler A 🎁 with a spoiler A 🎁 with a spoiler A 🎁 with a spoiler A 🎁 with a spoiler A 🎁 with a spoiler A 🎁 with a spoiler",
         "entities": [["type": "customEmoji", "offset": 2, "length": 2, "fileId": "3"]]])
     expect(element("card").frame.height == card(info, 431, false).cardHeight)
+    expect(element("card").frame.height > 24)
+    set(width: 340)
+    expect(element("card").frame.height == card(info, 340, false).cardHeight)
     set(width: 260)
     expect(element("card").frame.height == card(info, 260, false).cardHeight)
     expect(card(info, 260, false).cardHeight > card(info, 431, false).cardHeight)

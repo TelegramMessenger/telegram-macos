@@ -8,7 +8,7 @@ import theme
 
 state width = 340
 state info = nil
-state tones = [0, 1] from theme.components(["listBackground", "background"])
+state tones = [0, 1] from theme.components([.background, .card])
 
 func card(value, w, plain) {
     let spans = value == nil ? [] : originalInfoSpans(value)
