@@ -47,7 +47,7 @@ public final class DesktopTrash {
             throw CocoaError(.fileReadUnsupportedScheme)
         }
         var path = url.relativePath
-        let name = (path as NSString).lastPathComponent
+        let name = path.pathWithSingleSlashes.lastPathComponent
         guard !["", "/", ".", ".."].contains(name) else { throw CocoaError(.fileWriteNoPermission) }
         if let base = url.baseURL, !path.hasPrefix("/") {
             let directory = base.hasDirectoryPath ? base : base.deletingLastPathComponent()
@@ -116,7 +116,7 @@ public final class DesktopTrash {
     private func volumeLocation(from directory: String, device sourceDevice: NSNumber) throws -> Location {
         var top = URL(fileURLWithPath: directory).resolvingSymlinksInPath().path
         while top != "/" {
-            let parent = (top as NSString).deletingLastPathComponent
+            let parent = top.pathWithSingleSlashes.deletingLastPathComponent
             guard device(of: URL(fileURLWithPath: parent).resolvingSymlinksInPath().path) == sourceDevice else { break }
             top = parent
         }
@@ -165,7 +165,7 @@ public final class DesktopTrash {
     private func existingAncestor(of path: String) -> String {
         var current = path
         while !exists(current), current != "/", !current.isEmpty {
-            current = (current as NSString).deletingLastPathComponent
+            current = current.pathWithSingleSlashes.deletingLastPathComponent
         }
         return current
     }
