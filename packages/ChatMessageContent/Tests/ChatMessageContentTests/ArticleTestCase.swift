@@ -9,7 +9,6 @@ import FoundationUtils
 import InAppSettings
 import InstantPageRendering
 import LoomCore
-import LoomUI
 import TelegramCore
 import UITestSupport
 import XCTest
