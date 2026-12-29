@@ -24,6 +24,7 @@ xkb-rules = { path = "../xkb-rules" }
 telegram-call-parts = { path = "../call-parts" }
 telegram-call-pixels = { path = "../call-pixels" }
 telegram-frame-pixels = { path = "../frame-pixels" }
+telegram-frame-source = { path = "../frame-source" }
 telegram-image-blur = { path = "../image-blur" }
 telegram-neural-motion = { path = "../neural-motion" }
 telegram-picture-filters = { path = "../picture-filters" }

@@ -179,9 +179,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         for name in [NSWindow.didChangeScreenNotification, NSWindow.didChangeScreenProfileNotification] {
             services.observe(.default, name, object: window, queue: .main) { [weak self] in self?.updateDisplayColorSpace() }
         }
-        makeLottieRenderer = { data, color, fitzModifier in
-            return LottieRemoteHooks.makeRenderer(data, color: color, fitzModifier: fitzModifier)
-        }
+        LottieRemoteHooks.install()
         AppHooks.prepareMenuIcons()
         DispatchQueue.global(qos: .utility).async {
             mirrorEnglishCatalog(into: containerUrl)

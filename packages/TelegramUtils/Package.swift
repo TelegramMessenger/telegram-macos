@@ -43,6 +43,7 @@ let package = Package(
             dependencies: common + [
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 "LocalizedDateFormatting",
                 "PeerDisplayName",
                 "RepliesPeerIds",

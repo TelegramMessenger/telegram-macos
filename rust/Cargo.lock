@@ -644,6 +644,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-frame-source"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+ "telegram-sticker-frames",
+]
+
+[[package]]
 name = "telegram-frost-mask"
 version = "0.1.0"
 
@@ -1098,6 +1106,7 @@ dependencies = [
  "telegram-formula-raster",
  "telegram-formulas",
  "telegram-frame-pixels",
+ "telegram-frame-source",
  "telegram-frost-mask",
  "telegram-gift-background",
  "telegram-h264-units",

@@ -3,7 +3,10 @@ import PlatformServices
 import TelegramRust
 
 package enum LottieOperation: UInt32, CaseIterable {
-    case open = 1, render = 3, close = 4, draw = 5, drawOnto = 6, warmUp = 7
+    case open = 1
+    case render = 3
+    case close = 4
+    case warmUp = 7
     #if DEBUG
     case bootstrapStatus = 8
     #endif
@@ -32,13 +35,9 @@ public struct LottieColorValue: Hashable {
     }
 }
 
-package enum LottieTarget {
-    case reply, attachedSurface, newSurface
-}
-
 package enum LottiePayload: Equatable {
     case open(input: Data, options: Data)
-    case render(id: Int64, batch: LottieFrameBatch, colors: [LottieColorValue], target: LottieTarget)
+    case render(id: Int64, batch: LottieFrameBatch, colors: [LottieColorValue])
     case close(id: Int64)
     case warmUp
     #if DEBUG
@@ -50,9 +49,7 @@ package enum LottiePayload: Equatable {
     package var operation: LottieOperation {
         switch self {
         case .open: return .open
-        case .render(_, _, _, .reply): return .render
-        case .render(_, _, _, .attachedSurface): return .draw
-        case .render(_, _, _, .newSurface): return .drawOnto
+        case .render: return .render
         case .close: return .close
         case .warmUp: return .warmUp
         #if DEBUG
@@ -65,8 +62,8 @@ package enum LottiePayload: Equatable {
         switch self {
         case let .open(input, options):
             return !input.isEmpty && input.count <= Limits.maximumJSONSize && options.count <= Limits.maximumOptionsSize
-        case let .render(id, batch, colors, target):
-            return id > 0 && colors.count <= Limits.maximumColors && (target != .reply || batch.byteCount <= LottieRenderReply.maximumFrameBytes)
+        case let .render(id, batch, colors):
+            return id > 0 && colors.count <= Limits.maximumColors && batch.byteCount <= LottieRenderReply.maximumFrameBytes
         case let .close(id):
             return id > 0
         default:
@@ -81,7 +78,7 @@ package enum LottiePayload: Equatable {
         case let .open(input, options):
             body.put(options)
             body.put(input)
-        case let .render(id, batch, colors, _):
+        case let .render(id, batch, colors):
             body.put(id)
             for value in [batch.frame, batch.count, batch.step, batch.width, batch.height, batch.bytesPerRow] { body.put(value) }
             body.put(colors) { body, color in
@@ -106,9 +103,14 @@ package enum LottiePayload: Equatable {
         case .open:
             let options = try body.bytes(maximum: Limits.maximumOptionsSize)
             return .open(input: try body.bytes(maximum: Limits.maximumJSONSize), options: options)
-        case .render, .draw, .drawOnto:
-            let id: Int64 = try body.integer(), frame: Int32 = try body.integer(), count: Int32 = try body.integer(), step: Int32 = try body.integer()
-            let width: Int32 = try body.integer(), height: Int32 = try body.integer(), bytesPerRow: Int32 = try body.integer()
+        case .render:
+            let id: Int64 = try body.integer()
+            let frame: Int32 = try body.integer()
+            let count: Int32 = try body.integer()
+            let step: Int32 = try body.integer()
+            let width: Int32 = try body.integer()
+            let height: Int32 = try body.integer()
+            let bytesPerRow: Int32 = try body.integer()
             guard let batch = LottieFrameBatch(frame: frame, count: count, step: step, width: width, height: height, bytesPerRow: bytesPerRow) else {
                 throw IsolatedFailureCode.malformedInput
             }
@@ -119,7 +121,7 @@ package enum LottiePayload: Equatable {
                 }
                 return color
             }
-            return .render(id: id, batch: batch, colors: colors, target: operation == .render ? .reply : operation == .draw ? .attachedSurface : .newSurface)
+            return .render(id: id, batch: batch, colors: colors)
         case .close:
             return .close(id: try body.integer())
         case .warmUp:
@@ -133,7 +135,7 @@ package enum LottiePayload: Equatable {
     package func acceptsReply(_ body: Data) -> Bool {
         switch self {
         case .open: return LottieOpenReply(body) != nil
-        case let .render(_, batch, _, target): return LottieRenderReply.duration(body, frameBytes: target == .reply ? batch.byteCount : 0) != nil
+        case let .render(_, batch, _): return LottieRenderReply.duration(body, frameBytes: batch.byteCount) != nil
         case .close, .warmUp: return body.isEmpty
         #if DEBUG
         case .bootstrapStatus: return true
@@ -143,22 +145,29 @@ package enum LottiePayload: Equatable {
 }
 
 package struct LottieOpenReply: Equatable {
+    package static let byteCount = 28
     package let id: Int64
     package let start: Int32
     package let end: Int32
     package let fps: Int32
+    package let width: Int32
+    package let height: Int32
 
-    package init?(id: Int64, start: Int32, end: Int32, fps: Int32) {
-        guard id > 0, LottieRenderLimits.isValidTiming(start: start, end: end, fps: fps) else { return nil }
+    package init?(id: Int64, start: Int32, end: Int32, fps: Int32, width: Int32, height: Int32) {
+        guard id > 0, LottieRenderLimits.isValidTiming(start: start, end: end, fps: fps),
+              LottieRenderLimits.isValidDimensions(width: width, height: height) else { return nil }
         self.id = id
         self.start = start
         self.end = end
         self.fps = fps
+        self.width = width
+        self.height = height
     }
 
     package init?(_ body: Data) {
-        guard let reply = IsolatedReader.read(body, { body in
-            LottieOpenReply(id: try body.integer(), start: try body.integer(), end: try body.integer(), fps: try body.integer())
+        guard body.count == Self.byteCount, let reply = IsolatedReader.read(body, { body in
+            LottieOpenReply(id: try body.integer(), start: try body.integer(), end: try body.integer(), fps: try body.integer(),
+                            width: try body.integer(), height: try body.integer())
         }) ?? nil else { return nil }
         self = reply
     }
@@ -166,7 +175,7 @@ package struct LottieOpenReply: Equatable {
     package func encode() -> Data {
         var body = IsolatedWriter()
         body.put(id)
-        for value in [start, end, fps] { body.put(value) }
+        for value in [start, end, fps, width, height] { body.put(value) }
         return body.data
     }
 }

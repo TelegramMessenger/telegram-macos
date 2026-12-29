@@ -8,6 +8,7 @@ mod call_film_validation;
 mod call_sound_validation;
 mod call_pixels;
 mod frame_pixels;
+mod frame_source;
 mod gift_pattern;
 mod html_preview;
 mod image_wire;
@@ -355,6 +356,9 @@ loom_bridge::border! {
     fill telegram_call_backdrop_frame = call_pixels::backdrop_frame;
     fill telegram_call_backdrop_bitmap = call_pixels::backdrop_bitmap;
     fill telegram_frame_bgra = frame_pixels::bgra;
+    fill telegram_frame_source_mirror = frame_source::mirror;
+    fill telegram_frame_source_cache_read = frame_source::cache_read;
+    fill telegram_frame_source_cache_store = frame_source::cache_store;
 
     fill telegram_text_preview_pieces = text_runs::preview_pieces;
     fill telegram_text_runs = text_runs::runs;
@@ -413,6 +417,10 @@ loom_bridge::border! {
     answer telegram_formula_draw = formulas::draw;
     answer telegram_clipboard_latin1 = clipboard_latin::decode;
     answer telegram_clipboard_utf16 = clipboard_latin::decode_utf16;
+    answer telegram_frame_source_open = frame_source::open;
+    answer telegram_frame_source_step = frame_source::step;
+    answer telegram_render_policy_open = frame_source::policy_open;
+    answer telegram_render_policy_step = frame_source::policy_step;
 }
 
 mod design_review;

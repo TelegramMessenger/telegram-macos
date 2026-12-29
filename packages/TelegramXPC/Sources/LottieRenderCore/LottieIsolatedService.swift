@@ -6,22 +6,33 @@ extension LottieOperation {
 
     var byteLimits: (request: Int, reply: Int) {
         switch self {
-        case .open: return (8 + LottieRenderLimits.maximumOptionsSize + LottieRenderLimits.maximumJSONSize, 20)
-        case .render, .draw, .drawOnto: return (36 + LottieRenderLimits.maximumColors * (28 + LottieRenderLimits.maximumKeyPathLength), self == .render ? IsolatedFrame.maximumPayloadBytes : LottieRenderReply.timingBytes)
-        case .close: return (8, 0)
+        case .open:
+            return (8 + LottieRenderLimits.maximumOptionsSize + LottieRenderLimits.maximumJSONSize, LottieOpenReply.byteCount)
+        case .render:
+            return (36 + LottieRenderLimits.maximumColors * (28 + LottieRenderLimits.maximumKeyPathLength), IsolatedFrame.maximumPayloadBytes)
+        case .close:
+            return (8, 0)
         #if DEBUG
-        case .bootstrapStatus: return (0, 4096)
+        case .bootstrapStatus:
+            return (0, 4096)
         #endif
-        default: return (0, 0)
+        default:
+            return (0, 0)
         }
     }
 
     fileprivate var isolated: IsolatedOperation {
         IsolatedOperation(
-            id: id, maximumRequestBytes: byteLimits.request, maximumReplyBytes: byteLimits.reply, timeLimit: LottieRenderLimits.renderWatchdog,
-            requestAttachments: IsolatedAttachmentCount(surfaces: self == .drawOnto ? 1 : 0), replyAttachments: .none,
-            validateRequest: { self == .open ? self.validatesOpen($0.data) : LottiePayload(self, body: $0.data) != nil },
-            validateReply: { reply, request in self == .open ? self.validatesOpen(request.data) && LottieOpenReply(reply.data) != nil : LottiePayload(self, body: request.data)?.acceptsReply(reply.data) == true })
+            id: id,
+            maximumRequestBytes: byteLimits.request,
+            maximumReplyBytes: byteLimits.reply,
+            timeLimit: LottieRenderLimits.renderWatchdog,
+            validateRequest: { self == .open ? self.validatesOpen($0) : LottiePayload(self, body: $0) != nil },
+            validateReply: { reply, request in
+                self == .open
+                    ? self.validatesOpen(request) && LottieOpenReply(reply) != nil
+                    : LottiePayload(self, body: request)?.acceptsReply(reply) == true
+            })
     }
 }
 

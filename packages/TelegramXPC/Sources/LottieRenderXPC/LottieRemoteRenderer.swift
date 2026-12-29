@@ -4,401 +4,344 @@ import PlatformServices
 
 public typealias LottieRenderOptions = LottieRenderCore.LottieRenderOptions
 
-final class LottieRenderPending<T> {
-    private let lock = NSLock()
-    private let semaphore = DispatchSemaphore(value: 0)
-    private var value: T?
-    private var late: ((T) -> Void)?
-
-    func finish(_ value: T) {
-        let late = lock.withLock { () -> ((T) -> Void)? in
-            if self.late == nil { self.value = value }
-            return self.late
-        }
-        late?(value)
-        semaphore.signal()
-    }
-
-    func wait(timeout: TimeInterval, otherwise late: @escaping (T) -> Void) -> T? {
-        _ = semaphore.wait(timeout: .now() + max(0, timeout))
-        return lock.withLock {
-            if value == nil { self.late = late }
-            return value
-        }
-    }
-}
-
 public final class LottieRenderPool {
     private static let installLock = NSLock()
     private static var installed: LottieRenderPool?
-    static let openAttempts = 2
-
-    let client: LottieIsolatedClient
-    var isMainThread: () -> Bool = { Thread.isMainThread }
-    var timeout: TimeInterval = 5
-    var policy: LottieRenderPolicy { client.policy }
-
-    init(client: LottieIsolatedClient) { self.client = client }
-
+    public let client: LottieIsolatedClient
+    public let frameSource: LottieFrameSource
     public static var shared: LottieRenderPool? { installLock.withLock { installed } }
+
+    package init(client: LottieIsolatedClient) {
+        self.client = client
+        self.frameSource = LottieFrameSource(client: client)
+    }
 
     @discardableResult
     public static func install(log: ((String) -> Void)? = nil) -> LottieRenderPool {
         installLock.withLock {
             let pool = installed ?? LottieRenderPool(client: LottieIsolatedClient())
-            pool.policy.log = log
+            if let log { pool.client.log = log }
             installed = pool
+            if FrameSource.shared == nil { FrameSource.install(pool.frameSource) }
             return pool
         }
     }
 
     public func prewarm() {
         client.warmUp { [client] result in
-            if case let .failure(error) = result { client.policy.log?("the lottie service did not start: \(error)") }
+            if case let .failure(error) = result { client.log?("the lottie service did not start: \(error)") }
             #if DEBUG
-            client.bootstrapStatus { status in
-                if case let .success(status) = status { client.policy.log?("the lottie service reports bootstrap status \(String(decoding: status, as: UTF8.self))") }
+            client.bootstrapStatus { result in
+                if case let .success(status) = result {
+                    client.log?("the lottie service reports bootstrap status \(String(decoding: status, as: UTF8.self))")
+                }
             }
             #endif
         }
     }
-
-    public func makeRenderer(data: Data, options: LottieRenderOptions = LottieRenderOptions()) -> LottieRemoteRenderer? {
-        LottieRemoteRenderer(data: data, options: options, pool: self)
-    }
-
-    fileprivate func open(_ data: Data, options: LottieRenderOptions, timeout: TimeInterval = .infinity,
-                          whenLate: @escaping () -> Void = {}) -> Result<LottieIsolatedAnimation, IsolatedServiceError>? {
-        let pending = LottieRenderPending<Result<LottieIsolatedAnimation, IsolatedServiceError>>()
-        client.open(data, options: options) { pending.finish($0) }
-        return pending.wait(timeout: min(self.timeout, timeout)) { [client] late in
-            if case let .success(animation) = late { client.close(animation) }
-            whenLate()
-        }
-    }
 }
 
-public final class LottieRemoteRenderer {
-    private enum Frames {
-        case surface(IsolatedFrameSurface)
-        case bytes([Data])
+private final class SyncHub: FrameSourceSink {
+    private enum Reply {
+        case opened(FrameSourceInfo?)
+        case frames(Result<FrameSourcePixels, FrameSourceFailure>)
+    }
 
-        func copy(offset: Int, count: Int, into pixels: inout [UInt8]) -> Bool {
-            switch self {
-            case let .surface(surface):
-                return surface.copy(offset: offset, count: count, into: &pixels)
-            case let .bytes(frames):
-                let index = offset / count
-                guard frames.indices.contains(index), frames[index].count == count, count <= pixels.count else { return false }
-                pixels.replaceSubrange(0 ..< count, with: frames[index])
-                return true
-            }
+    private static let ids = NSLock()
+    private static var nextID = UInt64(1) << 63
+    private let ready = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var reply: Reply?
+    private let key: String?
+    private static let frameSink = SyncHub()
+    private static var pending: [UInt64: SyncHub] = [:]
+
+    private init(key: String? = nil) { self.key = key }
+
+    private func finish(_ value: Reply) {
+        lock.withLock {
+            guard reply == nil else { return }
+            reply = value
+            ready.signal()
         }
     }
 
-    private typealias Reply = Result<(TimeInterval, Frames), IsolatedServiceError>
-
-    private struct Request {
-        let animation: LottieIsolatedAnimation
-        let batch: LottieFrameBatch
-        let colorsVersion: Int
-        let isFreshlyOpened: Bool
+    private func wait(_ timeout: TimeInterval) -> Reply? {
+        _ = ready.wait(timeout: .now() + max(0, timeout))
+        return lock.withLock { reply }
     }
 
-    private enum Step {
-        case done(Bool)
-        case open
-        case draw
-    }
-
-    private let pool: LottieRenderPool
-    private let data: Data
-    private let options: LottieRenderOptions
-    let key: Int
-    private let stateLock = NSLock()
-    private let renderLock = NSLock()
-    private(set) var animation: LottieIsolatedAnimation?
-    private var colors: [LottieColorValue] = []
-    private(set) var colorsVersion = 0
-    private let surfaceType: IsolatedFrameSurface.Type?
-    private var surface: IsolatedFrameSurface?
-    private var isSurfaceAttached = false
-    private(set) var surfaceAttachCount = 0
-    private var lastIndex: Int32?
-    private var stride = 0
-    private var batch: (range: LottieFrameBatch, frames: Frames)?
-    private var isWaiting = false
-    private var cleanSince: TimeInterval
-    private var cleanCovered: Int32?
-    private var isCleanPassFinished = false
-    private let start: Int32
-    private let end: Int32
-    private let rate: Int32
-
-    private var policy: LottieRenderPolicy { pool.policy }
-    var hasCachedBatch: Bool { stateLock.withLock { batch != nil } }
-
-    public var hasTerminalFailure: Bool { policy.hasTerminalFailure(key) }
-
-    public var terminalFailureCheck: () -> Bool { { [policy, key] in policy.hasTerminalFailure(key) } }
-
-    fileprivate init?(data: Data, options: LottieRenderOptions, pool: LottieRenderPool) {
-        let key = LottieRenderPolicy.key(for: data)
-        guard !pool.isMainThread() else {
-            pool.policy.log?("refused to open animation \(key) on the main thread")
+    static func open(_ source: FrameSourceProviding, descriptor: FrameSourceDescriptor, loaded: FrameSourceLoaded,
+                     maximumOutputSize: Int, timeout: TimeInterval) -> (FrameSourceRegistration, FrameSourceInfo)? {
+        let load: FrameSourceLoader = { done in
+            done(loaded)
             return nil
         }
-        var opened: LottieIsolatedAnimation?
-        for _ in 0 ..< LottieRenderPool.openAttempts where opened == nil {
-            switch pool.open(data, options: options) {
-            case let .success(animation)?:
-                opened = animation
-            case .failure(.rejected(.resourceLimit))?:
-                pool.policy.log?("the lottie service is at its instance limit")
-                return nil
-            case .failure(.rejected)?, .failure(.invalidRequest)?:
-                return nil
-            case .failure?, nil:
-                continue
-            }
+        let direct = source as? LottieFrameSource
+        let registration = direct.map { $0.register(descriptor, maximumOutputSize: maximumOutputSize, load: load) }
+            ?? source.register(descriptor, load: load)
+        guard let reg = registration else { return nil }
+        let waiter = SyncHub(key: reg.key)
+        defer { source.detach(waiter) }
+        if let direct { direct.open(reg.key, notifying: waiter) }
+        else {
+            source.attach(waiter)
+            source.open(reg.key)
         }
-        guard let opened else { return nil }
-        self.pool = pool
-        surfaceType = pool.client.frameSurface
-        self.data = data
-        self.options = options
-        self.key = key
-        animation = opened
-        start = opened.start
-        end = opened.end
-        rate = opened.fps
-        cleanSince = pool.policy.clock()
+        guard case let .opened(info?)? = waiter.wait(timeout) else {
+            source.close(reg.key)
+            return nil
+        }
+        return (reg, info)
     }
 
-    deinit { closeAnimation() }
-
-    public func startFrame() -> Int32 { start }
-    public func endFrame() -> Int32 { end }
-    public func fps() -> Int32 { rate }
-
-    public func setColor(keyPath: String, red: Double, green: Double, blue: Double) {
-        guard let color = LottieColorValue(keyPath: keyPath, red: red, green: green, blue: blue) else { return }
-        stateLock.withLock {
-            guard colors.last != color else { return }
-            let others = colors.filter { $0.keyPath != keyPath }
-            guard others.count < LottieRenderLimits.maximumColors else { return }
-            colors = others + [color]
-            colorsVersion += 1
-            batch = nil
+    static func frames(_ source: FrameSourceProviding, key: String, first: Int, count: Int, step: Int,
+                       width: Int32, height: Int32, cache: Bool, timeout: TimeInterval) -> Result<FrameSourcePixels, FrameSourceFailure> {
+        let waiter = SyncHub()
+        let id = ids.withLock {
+            nextID += 1
+            pending[nextID] = waiter
+            return nextID
         }
+        source.attach(frameSink)
+        defer { _ = ids.withLock { pending.removeValue(forKey: id) } }
+        if let direct = source as? LottieFrameSource {
+            direct.frames(id, key: key, first: first, count: count, step: step, width: width, height: height, cache: cache, lookup: false)
+        } else {
+            source.frames(id, key: key, first: first, count: count, step: step, width: width, height: height, cache: cache)
+        }
+        guard case let .frames(result)? = waiter.wait(timeout) else { return .failure(.helperLost) }
+        return result
     }
 
-    public func renderFrameWaiting(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool {
-        guard isValid(index, pixels, width, height, bytesPerRow) else { return false }
-        guard !pool.isMainThread() else { return render(index, &pixels, width, height, bytesPerRow) }
+    func opened(_ key: String, info: FrameSourceInfo) { if key == self.key { finish(.opened(info)) } }
+    func openFailed(_ key: String, reason: FrameSourceFailure) { if key == self.key { finish(.opened(nil)) } }
+    func frames(_ id: UInt64, pixels: FrameSourcePixels) { Self.ids.withLock { Self.pending[id] }?.finish(.frames(.success(pixels))) }
+    func framesFailed(_ id: UInt64, reason: FrameSourceFailure) { Self.ids.withLock { Self.pending[id] }?.finish(.frames(.failure(reason))) }
+}
+
+public enum FrameSourceWebmOutcome {
+    case frame(isLast: Bool, total: Int?)
+    case end(total: Int?)
+    case failed
+}
+
+public final class LottieFrameSourceSession {
+    private struct Batch {
+        let first: Int32
+        let count: Int32
+        let step: Int32
+        let width: Int32
+        let height: Int32
+        let pixels: FrameSourcePixels
+    }
+
+    private let source: FrameSourceProviding
+    private let cache: Bool
+    private let allowMainThread: Bool
+    private let reg: FrameSourceRegistration
+    private let lock = NSLock()
+    private var batch: Batch?
+    private var lastFrame: Int32?
+    private var strideStep: Int32 = 0
+    private var discoveredFrames: Int?
+    private var failed = false
+    public let info: FrameSourceInfo
+
+    public init?(
+        source: FrameSourceProviding,
+        descriptor: FrameSourceDescriptor,
+        data: Data,
+        path: String? = nil,
+        cache: Bool = false,
+        maximumOutputSize: Int = 8 * 1024 * 1024,
+        timeout: TimeInterval = 5,
+        allowMainThread: Bool = false
+    ) {
+        guard allowMainThread || !Thread.isMainThread,
+              maximumOutputSize > 0,
+              maximumOutputSize <= LottieRenderLimits.maximumJSONSize else { return nil }
+        let payload = !data.isEmpty ? data : (path.flatMap {
+            Platform.current.regularFiles.readFile(URL(fileURLWithPath: $0), maximumBytes: LottieRenderLimits.maximumJSONSize).map { Data($0.bytes) }
+        } ?? Data())
+        guard !payload.isEmpty else { return nil }
+        let scoped = Self.scopedDescriptor(descriptor, maximumOutputSize: maximumOutputSize)
+        let loaded = FrameSourceLoaded(data: payload, kind: scoped.kind, path: path)
+        guard let (reg, info) = SyncHub.open(source, descriptor: scoped, loaded: loaded,
+                                             maximumOutputSize: maximumOutputSize, timeout: timeout) else { return nil }
+        self.source = source
+        self.cache = cache
+        self.allowMainThread = allowMainThread
+        self.reg = reg
+        self.info = info
+        self.discoveredFrames = info.frames
+    }
+
+    deinit { source.close(reg.key) }
+
+    public var hasTerminalFailure: Bool {
+        if lock.withLock({ failed }) { return true }
+        return (source as? LottieFrameSource)?.hasTerminalFailure(key: reg.key) == true
+    }
+
+    private var isPoisoned: Bool {
+        if lock.withLock({ failed }) { return true }
+        return (source as? LottieFrameSource)?.isPoisoned(key: reg.key) == true
+    }
+
+    public func startFrame() -> Int32 { 0 }
+    public func endFrame() -> Int32 { Int32(lock.withLock { discoveredFrames } ?? info.frames ?? 0) }
+    public func fps() -> Int32 { info.rate }
+    public func park() {
+        lock.withLock { batch = nil }
+        source.park(reg.key)
+    }
+
+    public func renderWaiting(frame index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool {
+        guard isValid(frame: index, pixels: pixels, width: width, height: height, bytesPerRow: bytesPerRow) else { return false }
+        if !allowMainThread && Thread.isMainThread {
+            return render(frame: index, pixels: &pixels, width: width, height: height, bytesPerRow: bytesPerRow, timeout: 0)
+        }
         let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeout)
         while true {
             let remaining = deadline - ProcessInfo.processInfo.systemUptime
-            if remaining <= 0 || policy.isPoisoned(key) { return false }
-            if render(index, &pixels, width, height, bytesPerRow, deadline: deadline) { return true }
-            Thread.sleep(forTimeInterval: min(0.01, max(0, deadline - ProcessInfo.processInfo.systemUptime)))
-        }
-    }
-
-    public func renderFrameIfPossible(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
-        isValid(index, pixels, width, height, bytesPerRow) && render(index, &pixels, width, height, bytesPerRow)
-    }
-
-    private func isValid(_ index: Int32, _ pixels: [UInt8], _ width: Int32, _ height: Int32, _ bytesPerRow: Int32) -> Bool {
-        guard (start ... end).contains(index), LottieRenderLimits.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow) else { return false }
-        let count = LottieRenderLimits.byteCount(height: height, bytesPerRow: bytesPerRow)
-        return pixels.count >= count && (surfaceType != nil || count <= LottieRenderReply.maximumFrameBytes)
-    }
-
-    private func render(_ index: Int32, _ pixels: inout [UInt8], _ width: Int32, _ height: Int32, _ bytesPerRow: Int32, deadline: TimeInterval = .infinity) -> Bool {
-        let isMain = pool.isMainThread()
-        if isMain {
-            guard renderLock.try() else { return false }
-        } else {
-            renderLock.lock()
-        }
-        defer { renderLock.unlock() }
-        let step = stateLock.withLock { prepare(index, &pixels, width, height, bytesPerRow) }
-        var isFreshlyOpened = false
-        switch step {
-        case let .done(isRendered):
-            return isRendered
-        case .open where isMain:
-            stateLock.withLock { isWaiting = true }
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self else { return }
-                renderLock.withLock { _ = self.reopen(deadline: .infinity) }
-            }
-            return false
-        case .open:
-            guard reopen(deadline: deadline) else { return false }
-            isFreshlyOpened = true
-        case .draw:
-            break
-        }
-        let pending = LottieRenderPending<Reply>()
-        guard let request = stateLock.withLock({ makeRequest(index, width, height, bytesPerRow, isFreshlyOpened, pending) }) else { return false }
-        let settle: (Reply) -> Frames? = { [weak self] result in
-            guard let self else { return nil }
-            return stateLock.withLock { self.settle(result, request) }
-        }
-        let timeout = isMain ? 0 : min(pool.timeout, deadline - ProcessInfo.processInfo.systemUptime)
-        guard let result = pending.wait(timeout: timeout, otherwise: { _ = settle($0) }) else {
-            stateLock.withLock { restartCleanLoop() }
-            return false
-        }
-        return settle(result)?.copy(offset: 0, count: request.batch.frameByteCount, into: &pixels) == true
-    }
-
-    private func prepare(_ index: Int32, _ pixels: inout [UInt8], _ width: Int32, _ height: Int32, _ bytesPerRow: Int32) -> Step {
-        if policy.hasTerminalFailure(key) {
-            drop()
-            return .done(false)
-        }
-        stride = lastIndex.map { Int(index) - Int($0) } ?? 0
-        lastIndex = index
-        if let batch, let offset = batch.range.offset(of: index, width: width, height: height, bytesPerRow: bytesPerRow) {
-            return .done(batch.frames.copy(offset: offset, count: batch.range.frameByteCount, into: &pixels))
-        }
-        batch = nil
-        if policy.isPoisoned(key) {
-            drop()
-            return .done(false)
-        }
-        if isWaiting { return .done(false) }
-        return animation.map(pool.client.isLive) == true ? .draw : .open
-    }
-
-    private func makeRequest(_ index: Int32, _ width: Int32, _ height: Int32, _ bytesPerRow: Int32, _ isFreshlyOpened: Bool,
-                             _ pending: LottieRenderPending<Reply>) -> Request? {
-        guard let animation else { return nil }
-        let frameBytes = LottieRenderLimits.byteCount(height: height, bytesPerRow: bytesPerRow)
-        let capacity = LottieRenderLimits.batchCapacity(frameBytes: frameBytes)
-        let isSequential = stride >= 1 && stride <= Int(LottieRenderLimits.maximumBatchStep)
-        let step = isSequential ? stride : 1
-        let count = isSequential && index < end ? max(1, min(capacity, (Int(end) - 1 - Int(index)) / step + 1)) : 1
-        guard let batch = LottieFrameBatch(frame: index, count: Int32(count), step: Int32(step), width: width, height: height, bytesPerRow: bytesPerRow) else { return nil }
-        if let surfaceType {
-            let surfaceFrames = surface == nil ? max(count, min(capacity, Int(end) - Int(start))) : count
-            if (surface?.allocationSize ?? 0) < frameBytes * surfaceFrames {
-                surface = surfaceType.init(byteCount: frameBytes * surfaceFrames, rowBytes: Int(bytesPerRow))
-                isSurfaceAttached = false
-            }
-            guard let surface else { return nil }
-            pool.client.draw(animation, batch, colors: colors, onto: isSurfaceAttached ? nil : surface.attachment) { result in
-                pending.finish(result.map { ($0, .surface(surface)) })
-            }
-            if !isSurfaceAttached { surfaceAttachCount += 1 }
-            isSurfaceAttached = true
-        } else {
-            pool.client.render(animation, batch, colors: colors) { result in
-                pending.finish(result.map { ($0.duration, .bytes($0.frames)) })
-            }
-        }
-        isWaiting = true
-        return Request(animation: animation, batch: batch, colorsVersion: colorsVersion, isFreshlyOpened: isFreshlyOpened)
-    }
-
-    private func settle(_ result: Reply, _ request: Request) -> Frames? {
-        isWaiting = false
-        guard !policy.hasTerminalFailure(key) else {
-            drop()
-            return nil
-        }
-        guard request.animation == animation else {
-            restartCleanLoop()
-            return nil
-        }
-        switch result {
-        case let .failure(error):
-            restartCleanLoop()
-            isSurfaceAttached = false
-            guard case let .rejected(code) = error, code != .resourceLimit, pool.client.isLive(request.animation) else { return nil }
-            if request.isFreshlyOpened { policy.recordFailure(key, "render refused after open") }
-            closeAnimation()
-            return nil
-        case let .success((duration, frames)):
-            guard request.colorsVersion == colorsVersion else { return nil }
-            if case let .surface(target) = frames, surface !== target { return nil }
-            if policy.recordSlowRender(key, duration: duration, frames: request.batch.count) {
-                restartCleanLoop()
-            } else {
-                noteCleanFrames(request.batch)
-            }
-            batch = (request.batch, frames)
-            return frames
-        }
-    }
-
-    private func restartCleanLoop() {
-        cleanCovered = nil
-        isCleanPassFinished = false
-    }
-
-    private func noteCleanFrames(_ batch: LottieFrameBatch) {
-        let isContiguous = batch.count == 1 || batch.step == 1
-        if isCleanPassFinished, batch.frame <= start {
-            policy.recordCleanLoop(key, since: cleanSince)
-            restartCleanLoop()
-        }
-        if isContiguous, batch.frame == start {
-            cleanSince = policy.clock()
-            cleanCovered = batch.lastFrame
-            isCleanPassFinished = false
-        } else if let covered = cleanCovered, isContiguous, batch.frame >= start, batch.frame <= covered + 1 {
-            cleanCovered = max(covered, batch.lastFrame)
-        } else {
-            restartCleanLoop()
-        }
-        if let covered = cleanCovered, covered >= end - 1 { isCleanPassFinished = true }
-    }
-
-    private func drop() {
-        closeAnimation()
-        surface = nil
-    }
-
-    private func closeAnimation() {
-        if let animation { pool.client.close(animation) }
-        animation = nil
-        isSurfaceAttached = false
-        batch = nil
-    }
-
-    private func reopen(deadline: TimeInterval) -> Bool {
-        let remaining = deadline - ProcessInfo.processInfo.systemUptime
-        stateLock.withLock {
-            isWaiting = remaining > 0
-            closeAnimation()
-        }
-        guard remaining > 0 else { return false }
-        let result = pool.open(data, options: options, timeout: remaining) { [weak self] in
-            self?.stateLock.withLock { self?.isWaiting = false }
-        }
-        return stateLock.withLock {
-            guard let result else { return false }
-            isWaiting = false
-            switch result {
-            case let .success(opened) where (opened.start, opened.end, opened.fps) == (start, end, rate):
-                animation = opened
-                restartCleanLoop()
+            if remaining <= 0 || isPoisoned { return false }
+            if render(frame: index, pixels: &pixels, width: width, height: height, bytesPerRow: bytesPerRow, timeout: remaining) {
                 return true
-            case let .success(opened):
-                pool.client.close(opened)
-                policy.recordFailure(key, "reopened with other timing")
-            case .failure(.rejected(.resourceLimit)):
-                policy.log?("the lottie service is at its instance limit")
-            case .failure(.rejected):
-                policy.recordFailure(key, "reopen refused")
-            case .failure:
-                break
             }
+            if isPoisoned { return false }
+            let nap = min(0.01, max(0, deadline - ProcessInfo.processInfo.systemUptime))
+            if nap <= 0 { return false }
+            Thread.sleep(forTimeInterval: nap)
+        }
+    }
+
+    public func render(frame index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval = 5) -> Bool {
+        guard isValid(frame: index, pixels: pixels, width: width, height: height, bytesPerRow: bytesPerRow) else { return false }
+        let (cached, offset, step) = lock.withLock { () -> (FrameSourcePixels?, Int, Int32) in
+            if let last = lastFrame, index > last, index - last <= 2 { strideStep = index - last }
+            lastFrame = index
+            if let b = batch, b.width == width, b.height == height, index >= b.first, (index - b.first) % b.step == 0 {
+                let slot = Int((index - b.first) / b.step)
+                if slot < Int(b.count) {
+                    if slot == Int(b.count) - 1 { batch = nil }
+                    return (b.pixels, slot, strideStep)
+                }
+            }
+            return (nil, 0, strideStep)
+        }
+        if let cached {
+            return Self.copy(from: cached, offset: offset, width: Int(width), height: Int(height), into: &pixels, bytesPerRow: Int(bytesPerRow))
+        }
+        let effectiveTimeout = (!allowMainThread && Thread.isMainThread) ? 0 : timeout
+        let key = reg.key
+        if readCached(key: key, frame: index, width: width, height: height, bytesPerRow: bytesPerRow, into: &pixels) { return true }
+        guard effectiveTimeout > 0 else { return false }
+        let isSequential = step > 0
+        let effStep = isSequential ? step : 1
+        let frameBytes = LottieRenderLimits.byteCount(height: height, bytesPerRow: width * 4)
+        let capacity = isSequential ? LottieRenderLimits.batchCapacity(frameBytes: frameBytes) : 1
+        let count = isSequential && index < endFrame()
+            ? max(1, min(capacity, Int(endFrame() - 1 - index) / Int(effStep) + 1))
+            : 1
+        switch SyncHub.frames(source, key: key, first: Int(index), count: count, step: Int(effStep),
+                                     width: width, height: height, cache: cache, timeout: effectiveTimeout) {
+        case let .success(fetched):
+            if count > 1 {
+                lock.withLock {
+                    batch = Batch(first: index, count: Int32(count), step: effStep, width: width, height: height, pixels: fetched)
+                }
+            }
+            return Self.copy(from: fetched, offset: 0, width: Int(width), height: Int(height), into: &pixels, bytesPerRow: Int(bytesPerRow))
+        case let .failure(reason):
+            recordFailure(reason)
             return false
         }
+    }
+
+    public func renderWebm(frame index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval = 5) -> FrameSourceWebmOutcome {
+        let effectiveTimeout = (!allowMainThread && Thread.isMainThread) ? 0 : timeout
+        guard index >= 0, LottieRenderLimits.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow), pixels.count >= Int(height) * Int(bytesPerRow) else { return .failed }
+        let key = reg.key
+        if readCached(key: key, frame: index, width: width, height: height, bytesPerRow: bytesPerRow, into: &pixels) {
+            let total = lock.withLock { discoveredFrames }
+            return .frame(isLast: total.map { Int(index) + 1 >= $0 } ?? false, total: total)
+        }
+        switch SyncHub.frames(source, key: key, first: Int(index), count: 1, step: 1,
+                                     width: width, height: height, cache: cache, timeout: effectiveTimeout) {
+        case let .success(fetched):
+            let total = lock.withLock { () -> Int? in
+                if fetched.isLast && discoveredFrames == nil { discoveredFrames = Int(index) + 1 }
+                return discoveredFrames
+            }
+            guard Self.copy(from: fetched, offset: 0, width: Int(width), height: Int(height), into: &pixels, bytesPerRow: Int(bytesPerRow)) else { return .failed }
+            return .frame(isLast: fetched.isLast, total: total)
+        case let .failure(reason):
+            if reason == .invalidRequest, index > 0 {
+                let total = lock.withLock { () -> Int in
+                    discoveredFrames = min(discoveredFrames ?? Int(index), Int(index))
+                    return discoveredFrames ?? Int(index)
+                }
+                return .end(total: total)
+            }
+            recordFailure(reason)
+            return .failed
+        }
+    }
+
+    private func readCached(key: String, frame index: Int32, width: Int32, height: Int32, bytesPerRow: Int32, into pixels: inout [UInt8]) -> Bool {
+        guard cache, let direct = source as? LottieFrameSource else { return false }
+        if bytesPerRow == width * 4, direct.readCachedFrame(key: key, frame: Int(index), width: width, height: height, into: &pixels) { return true }
+        guard bytesPerRow > width * 4 else { return false }
+        var tight = [UInt8](repeating: 0, count: Int(width) * 4 * Int(height))
+        guard direct.readCachedFrame(key: key, frame: Int(index), width: width, height: height, into: &tight) else { return false }
+        let tightPixels = FrameSourcePixels(rowBytes: Int(width) * 4, bytes: Data(tight), isLast: false)
+        return Self.copy(from: tightPixels, offset: 0, width: Int(width), height: Int(height), into: &pixels, bytesPerRow: Int(bytesPerRow))
+    }
+
+    private func isValid(frame index: Int32, pixels: [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
+        index >= 0
+            && index <= endFrame()
+            && LottieRenderLimits.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow)
+            && LottieRenderLimits.byteCount(height: height, bytesPerRow: bytesPerRow) <= pixels.count
+    }
+
+    private static func scopedDescriptor(_ descriptor: FrameSourceDescriptor, maximumOutputSize: Int) -> FrameSourceDescriptor {
+        guard maximumOutputSize != 8 * 1024 * 1024 else { return descriptor }
+        return FrameSourceDescriptor(
+            kind: descriptor.kind,
+            contentId: "max=\(maximumOutputSize)/\(descriptor.contentId)",
+            tintable: descriptor.tintable,
+            fitzModifier: descriptor.fitzModifier,
+            baseColor: descriptor.baseColor,
+            keyPathColors: descriptor.keyPathColors,
+            mirror: descriptor.mirror
+        )
+    }
+
+    private func recordFailure(_ reason: FrameSourceFailure) {
+        let terminal = (source as? LottieFrameSource)?.hasTerminalFailure(key: reg.key) ?? (reason == .loadFailed)
+        if reason == .unsupportedVideo || terminal { lock.withLock { failed = true } }
+    }
+
+    private static func copy(from pixels: FrameSourcePixels, offset: Int, width: Int, height: Int, into dst: inout [UInt8], bytesPerRow: Int) -> Bool {
+        let srcRow = pixels.rowBytes
+        let frameBytes = srcRow * height
+        let base = offset * frameBytes
+        guard srcRow >= width * 4, base + frameBytes <= pixels.bytes.count else { return false }
+        if srcRow == bytesPerRow {
+            dst.replaceSubrange(0 ..< frameBytes, with: pixels.bytes[base ..< base + frameBytes])
+            return true
+        }
+        let copyBytes = width * 4
+        for row in 0 ..< height {
+            let s = base + row * srcRow
+            let d = row * bytesPerRow
+            dst.replaceSubrange(d ..< d + copyBytes, with: pixels.bytes[s ..< s + copyBytes])
+            if copyBytes < bytesPerRow {
+                for i in (d + copyBytes) ..< (d + bytesPerRow) { dst[i] = 0 }
+            }
+        }
+        return true
     }
 }

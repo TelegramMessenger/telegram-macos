@@ -24,23 +24,14 @@ pub enum Operation {
     Open = 1,
     Render = 3,
     Close = 4,
-    Draw = 5,
-    DrawOnto = 6,
     WarmUp = 7,
 }
 
 impl Operation {
     pub fn from_raw(raw: u32) -> Option<Self> {
         use Operation::*;
-        [Open, Render, Close, Draw, DrawOnto, WarmUp].into_iter().find(|&op| op as u32 == raw)
+        [Open, Render, Close, WarmUp].into_iter().find(|&op| op as u32 == raw)
     }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Target {
-    Reply,
-    AttachedSurface,
-    NewSurface,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -104,6 +95,10 @@ pub fn valid_open_lengths(options: usize, input: usize) -> bool {
     options <= MAXIMUM_OPTIONS_SIZE && (1..=MAXIMUM_JSON_SIZE).contains(&input)
 }
 
+pub fn is_valid_dimensions(width: i32, height: i32) -> bool {
+    width > 0 && height > 0 && width <= MAXIMUM_SIDE && height <= MAXIMUM_SIDE
+}
+
 fn larger(x: f64, y: f64) -> f64 {
     if y >= x { y } else { x }
 }
@@ -144,7 +139,7 @@ impl<'a> Color<'a> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request<'a> {
     Open { input: &'a [u8], options: &'a [u8] },
-    Render { id: i64, batch: FrameBatch, colors: Vec<Color<'a>>, target: Target },
+    Render { id: i64, batch: FrameBatch, colors: Vec<Color<'a>> },
     Close { id: i64 },
     WarmUp,
 }
@@ -153,9 +148,7 @@ impl<'a> Request<'a> {
     pub fn operation(&self) -> Operation {
         match self {
             Self::Open { .. } => Operation::Open,
-            Self::Render { target: Target::Reply, .. } => Operation::Render,
-            Self::Render { target: Target::AttachedSurface, .. } => Operation::Draw,
-            Self::Render { target: Target::NewSurface, .. } => Operation::DrawOnto,
+            Self::Render { .. } => Operation::Render,
             Self::Close { .. } => Operation::Close,
             Self::WarmUp => Operation::WarmUp,
         }
@@ -166,10 +159,8 @@ impl<'a> Request<'a> {
             Self::Open { input, options } => {
                 valid_open_lengths(options.len(), input.len())
             }
-            Self::Render { id, batch, colors, target } => {
-                *id > 0
-                    && colors.len() <= MAXIMUM_COLORS
-                    && (*target != Target::Reply || batch.byte_count() <= MAXIMUM_REPLY_FRAME_BYTES)
+            Self::Render { id, batch, colors } => {
+                *id > 0 && colors.len() <= MAXIMUM_COLORS && batch.byte_count() <= MAXIMUM_REPLY_FRAME_BYTES
             }
             Self::Close { id } => *id > 0,
             Self::WarmUp => true,
@@ -213,17 +204,15 @@ impl<'a> Request<'a> {
     }
 
     fn read(operation: Operation, body: &mut Reader<'a>) -> Option<Self> {
-        let target = match operation {
+        match operation {
             Operation::Open => {
                 let options = body.bytes(MAXIMUM_OPTIONS_SIZE)?;
                 return Some(Self::Open { input: body.bytes(MAXIMUM_JSON_SIZE)?, options });
             }
             Operation::Close => return Some(Self::Close { id: body.long()? }),
             Operation::WarmUp => return Some(Self::WarmUp),
-            Operation::Render => Target::Reply,
-            Operation::Draw => Target::AttachedSurface,
-            Operation::DrawOnto => Target::NewSurface,
-        };
+            Operation::Render => {}
+        }
         let id = body.long()?;
         let (frame, count, step) = (body.int()?, body.int()?, body.int()?);
         let (width, height, bytes_per_row) = (body.int()?, body.int()?, body.int()?);
@@ -233,16 +222,13 @@ impl<'a> Request<'a> {
             let (red, green, blue) = (body.double()?, body.double()?, body.double()?);
             Color::new(key_path, red, green, blue)
         })?;
-        Some(Self::Render { id, batch, colors, target })
+        Some(Self::Render { id, batch, colors })
     }
 
     pub fn accepts_reply(&self, body: &[u8]) -> bool {
         match self {
             Self::Open { .. } => OpenReply::decode(body).is_some(),
-            Self::Render { batch, target, .. } => {
-                let frame_bytes = if *target == Target::Reply { batch.byte_count() } else { 0 };
-                render_duration(body, frame_bytes).is_some()
-            }
+            Self::Render { batch, .. } => render_duration(body, batch.byte_count()).is_some(),
             Self::Close { .. } | Self::WarmUp => body.is_empty(),
         }
     }
@@ -254,16 +240,25 @@ pub struct OpenReply {
     pub start: i32,
     pub end: i32,
     pub fps: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 impl OpenReply {
     fn is_valid(&self) -> bool {
-        self.id > 0 && is_valid_timing(self.start, self.end, self.fps)
+        self.id > 0 && is_valid_timing(self.start, self.end, self.fps) && is_valid_dimensions(self.width, self.height)
     }
 
     pub fn decode(body: &[u8]) -> Option<Self> {
         let mut body = Reader(body);
-        let reply = Self { id: body.long()?, start: body.int()?, end: body.int()?, fps: body.int()? };
+        let reply = Self {
+            id: body.long()?,
+            start: body.int()?,
+            end: body.int()?,
+            fps: body.int()?,
+            width: body.int()?,
+            height: body.int()?,
+        };
         (body.0.is_empty() && reply.is_valid()).then_some(reply)
     }
 
@@ -272,7 +267,7 @@ impl OpenReply {
             return None;
         }
         let mut body = self.id.to_be_bytes().to_vec();
-        for value in [self.start, self.end, self.fps] {
+        for value in [self.start, self.end, self.fps, self.width, self.height] {
             body.extend_from_slice(&value.to_be_bytes());
         }
         Some(body)

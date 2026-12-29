@@ -326,6 +326,7 @@
   "ImageBoxBlur -> TelegramRust": "Box blur runs on the crate image-blur in the one Rust library of the app",
   "OnDeviceSpeech -> TelegramRust": "Waveforms, sticker outlines and speech activity detection run in the crate speech-features in the one Rust library of the app",
   "SpeechRoutingCore -> TelegramRust": "Speech-only audio filtering runs in the crate speech-features in the one Rust library of the app",
+  "LottieRenderCore -> TelegramRust": "Frame source keying, request state machine and pixel mirroring run on the crate frame-source in the one Rust library of the app",
   "LottieRenderHelper -> TelegramRust": "Sticker recoloring runs on the crate sticker-colors in the one Rust library of the app",
   "MediaDecodeValidation -> TelegramRust": "Media decode surface budgets, plane checks and frame plans run in the crate media-checks, decoded frame conversion in frame-pixels, in the one Rust library of the app",
   "LoomTelegramAPI -> TelegramRust": "Message analytics and ranked message search run on the crate message-search in the one Rust library of the app",

@@ -10,19 +10,25 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
+func inlineStickerTintColor(for file: TelegramMediaFile, textColor: PlatformColor, override: PlatformColor?) -> PlatformColor? {
+    if let override { return override }
+    if file.paintToText { return textColor }
+    if isDefaultStatusesPackId(file.emojiReference) { return theme.colors.accent }
+    return nil
+}
+
+func inlineStickerImageSignal(for file: TelegramMediaFile, postbox: Postbox, reference: FileMediaReference, aspectSize: CGSize, scale: CGFloat, fetched: Bool) -> Signal<ImageDataTransformation, NoError> {
+    if file.mimeType == "image/webp" {
+        return chatMessageSticker(postbox: postbox, file: reference, small: aspectSize.width <= 5, scale: scale, fetched: fetched)
+    }
+    return chatMessageAnimatedSticker(postbox: postbox, file: reference, small: aspectSize.width <= 5, scale: scale, size: aspectSize, fetched: fetched, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
+}
+
 public func customEmojiImage(_ file: TelegramMediaFile, account: Account, size: NSSize, scale: CGFloat, textColor: PlatformColor, tint: PlatformColor? = nil) -> Signal<LoomPixelImage?, NoError> {
     let aspectSize = file.dimensions?.size.aspectFitted(size) ?? size
-    var fill: PlatformColor?
-    if isDefaultStatusesPackId(file.emojiReference) { fill = theme.colors.accent }
-    if file.paintToText { fill = textColor }
-    if let tint { fill = tint }
+    let fill = inlineStickerTintColor(for: file, textColor: textColor, override: tint)
     let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: size, emptyColor: fill.map { .fill($0.cgColor) }, scale: scale)
-    let data: Signal<ImageDataTransformation, NoError>
-    if file.mimeType == "image/webp" {
-        data = chatMessageSticker(postbox: account.postbox, file: file.packFileReference, small: aspectSize.width <= 5, scale: scale, fetched: true)
-    } else {
-        data = chatMessageAnimatedSticker(postbox: account.postbox, file: file.packFileReference, small: aspectSize.width <= 5, scale: scale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
-    }
+    let data = inlineStickerImageSignal(for: file, postbox: account.postbox, reference: file.packFileReference, aspectSize: aspectSize, scale: scale, fetched: true)
     return data |> map { transformation in
         let context = transformation.execute(arguments, transformation.data)
         return context?.displayImage(content: true)

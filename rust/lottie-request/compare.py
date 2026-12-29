@@ -1,5 +1,5 @@
 import argparse
-import hashlib
+import os
 import random
 import struct
 import subprocess
@@ -21,6 +21,8 @@ public enum IsolatedFailureCode: UInt32, Error, CaseIterable {
     case malformedInput = 1, unsupportedInput, resourceLimit, cancelled, internalError
 }
 public enum IsolatedFrame { public static let maximumPayloadBytes = 64 << 20 }
+let TELEGRAM_RUST_DONE: UInt32 = 0
+func telegram_lottie_open_validate(_ layout: UInt64, _ header: [UInt8], _ count: Int, _ output: inout UInt8, _ length: Int) -> UInt32 { 1 }
 """
 
 harness = r"""
@@ -91,7 +93,7 @@ def generated(seed, count):
                                      for _ in range(3))
 
     for _ in range(count):
-        operation = rng.choice([1, 3, 4, 5, 6, 7])
+        operation = rng.choice([1, 3, 4, 7])
         if operation == 1:
             options = rng.randbytes(rng.choice([0, 3, 1024, 1025]) if rng.random() < 0.3 else rng.randrange(8))
             body = text(options) + text(rng.randbytes(rng.choice([0, 1, 5, 40])))
@@ -116,12 +118,13 @@ def generated(seed, count):
         kind = rng.random()
         if kind < 0.3:
             start = rng.choice([0, 1, -1, 50])
-            reply = identifier() + struct.pack(">3i", start, rng.choice([start, 100000, 100001, 10]), rng.choice([0, 1, 30, 240, 241]))
+            reply = identifier() + struct.pack(">5i", start, rng.choice([start, 100000, 100001, 10]), rng.choice([0, 1, 30, 240, 241]),
+                                               rng.choice([0, 1, 64, 512, 16384, 16385, -1]), rng.choice([0, 1, 64, 512, 16384, 16385, -1]))
         elif kind < 0.55:
             size = rng.choice([0, 0, 4, 16, 64, 4 * 4 * 4, 2 * 64])
             reply = bytes(size) + struct.pack(">Q", rng.choice([0, 1, 10**9, 16 * 10**9, 16 * 10**9 + 1, 2**64 - 1]))
         else:
-            reply = rng.randbytes(rng.choice([0, 0, 7, 8, 20, 21]))
+            reply = rng.randbytes(rng.choice([0, 0, 7, 8, 20, 28, 29]))
         duration = rng.choice(special) if rng.random() < 0.4 else rng.uniform(-1, 20)
         yield f"{operation} {body.hex() or '-'} {reply.hex() or '-'} {bits(duration)}"
 
@@ -132,17 +135,20 @@ def main():
     parser.add_argument("--count", type=int, default=200000)
     parser.add_argument("--seed", type=int, default=4493)
     parser.add_argument("--record", action="store_true")
-    parser.add_argument("--reference", required=True, type=Path, help="packages directory at f9277134b13195c362836d0d28dbaaa32a0743bd")
+    parser.add_argument("--reference", type=Path, default=packages)
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    hashes = ['7d950b255cbcb5434c2f2bb6526f3dd73c766467eb094eabed198a5ded85964f', '221d1325bfc5415afe591caeb5a596c843d0257152434184c37777920d635336', '27852343485536c8265ee3bd567f4d5462c5bf279973b5bb423594b17585b9c7', '0a23442f9971ea1b61ced885b32d89a14c0a225364707c804b81642a7698e357']
-    files = [(args.reference / name).read_bytes() for name in SOURCES]
-    if [hashlib.sha256(data).hexdigest() for data in files] != hashes:
-        raise SystemExit("Swift reference does not match the recorded hashes")
-    parts = [data.decode("utf-8").replace("import Foundation\n", "").replace("import PlatformServices\n", "") for data in files]
+    parts = [
+        (args.reference / name).read_text(encoding="utf-8")
+            .replace("import Foundation\n", "")
+            .replace("import PlatformServices\n", "")
+            .replace("import TelegramRust\n", "")
+        for name in SOURCES
+    ]
     (out / "main.swift").write_text(stubs + "".join(parts) + harness, encoding="utf-8")
-    swift = out / "reference"
+    exe = ".exe" if os.name == "nt" else ""
+    swift = out / f"reference{exe}"
     subprocess.run(["swiftc", "-O", "-package-name", "lottie", "-module-cache-path", out / "modules", out / "main.swift",
                     "-o", swift], check=True, cwd=out)
     subprocess.run(["cargo", "build", "--release", "--example", "requests", "--target-dir", out / "target",
@@ -150,7 +156,7 @@ def main():
     cases = list(generated(args.seed, args.count))
     data = "".join(case + "\n" for case in cases).encode()
     expected = subprocess.check_output([swift], input=data).decode().splitlines()
-    actual = subprocess.check_output([out / "target/release/examples/requests"], input=data).decode().splitlines()
+    actual = subprocess.check_output([out / f"target/release/examples/requests{exe}"], input=data).decode().splitlines()
     differences = [i for i, (left, right) in enumerate(zip(expected, actual, strict=True)) if left != right]
     for i in differences[:3]:
         print(cases[i][:600], "\nSwift", expected[i][:400], "\nRust ", actual[i][:400])

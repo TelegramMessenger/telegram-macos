@@ -4,9 +4,9 @@ import PlatformServices
 
 package protocol LottieAnimationRendering: AnyObject {
     var lottieTiming: (start: Int32, end: Int32, fps: Int32) { get }
+    var lottieSize: (width: Int32, height: Int32) { get }
     func setColor(_ color: LottieColorValue)
     func renderedFrame(_ index: Int32, width: Int32, height: Int32, bytesPerRow: Int32) -> Data?
-    func draw(_ batch: LottieFrameBatch, onto surface: AnyObject) -> Bool
 }
 
 package final class LottieHelperCore {
@@ -14,7 +14,6 @@ package final class LottieHelperCore {
         let animation: LottieAnimationRendering
         let lock = NSLock()
         var colors: [LottieColorValue] = []
-        var surface: AnyObject?
 
         init(_ animation: LottieAnimationRendering) { self.animation = animation }
     }
@@ -41,15 +40,14 @@ package final class LottieHelperCore {
         switch payload {
         case let .open(input, options):
             return open(input, options: options)
-        case let .render(id, batch, colors, target):
+        case let .render(id, batch, colors):
             guard let instance = lock.withLock({ instances[id] }) else { return .failure(.malformedInput) }
             return instance.lock.withLock {
-                if let surface = request.attachments.surfaces.first { instance.surface = surface }
                 if instance.colors != colors {
                     colors.forEach(instance.animation.setColor)
                     instance.colors = colors
                 }
-                return target == .reply ? render(instance.animation, batch, isCancelled) : draw(instance, batch)
+                return render(instance.animation, batch, isCancelled)
             }
         case let .close(id):
             return lock.withLock { instances.close(id) } == nil ? .failure(.malformedInput) : .success(Data())
@@ -66,20 +64,15 @@ package final class LottieHelperCore {
         guard let settings = try? JSONDecoder().decode(LottieRenderOptions.self, from: options), settings.isValid else { return .failure(.malformedInput) }
         guard lock.withLock({ instances.beginOpen() }) else { return .failure(.resourceLimit) }
         let animation = prepareLottieInput(input, options: settings, inflateGzip: inflateGzip).flatMap(load)
-        let timing = animation?.lottieTiming
-        let isValid = timing.map { LottieRenderLimits.isValidTiming(start: $0.start, end: $0.end, fps: $0.fps) } ?? false
+        let timing = animation?.lottieTiming, size = animation?.lottieSize
+        let isValid = timing.map { LottieRenderLimits.isValidTiming(start: $0.start, end: $0.end, fps: $0.fps) } == true
+            && size.map { LottieRenderLimits.isValidDimensions(width: $0.width, height: $0.height) } == true
         let id = lock.withLock { instances.finishOpen(isValid ? animation.map(Instance.init) : nil) }
-        guard let id, let timing, let reply = LottieOpenReply(id: id, start: timing.start, end: timing.end, fps: timing.fps) else {
+        guard let id, let timing, let size,
+              let reply = LottieOpenReply(id: id, start: timing.start, end: timing.end, fps: timing.fps, width: size.width, height: size.height) else {
             return .failure(animation == nil ? .malformedInput : .unsupportedInput)
         }
         return .success(reply.encode())
-    }
-
-    private func draw(_ instance: Instance, _ batch: LottieFrameBatch) -> Result<Data, IsolatedFailureCode> {
-        guard let surface = instance.surface else { return .failure(.unsupportedInput) }
-        let started = clock()
-        guard instance.animation.draw(batch, onto: surface) else { return .failure(.internalError) }
-        return .success(LottieRenderReply.encode(Data(), duration: clock() - started))
     }
 
     private func render(_ animation: LottieAnimationRendering, _ batch: LottieFrameBatch, _ isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
