@@ -18,6 +18,9 @@ state commission = 850
 state price = ""
 state validInput = ""
 state canSubmit = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = price != ""
 
 func boundedPrice(raw, maximum) {
     let suffixStart = max(0, count(raw) - 10)
