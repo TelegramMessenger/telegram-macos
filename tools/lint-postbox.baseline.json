@@ -63,7 +63,6 @@
  "packages/LottiePlayer:tests": 1,
  "packages/MediaPlayerCore": 3,
  "packages/MediaPlayerCore:tests": 2,
- "packages/MediaRecorder": 1,
  "packages/NewsUI": 21,
  "packages/NewsUI:tests": 5,
  "packages/OnDeviceSpeech": 3,
