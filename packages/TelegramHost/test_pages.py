@@ -1100,6 +1100,18 @@ class RegistrySelectionTests(unittest.TestCase):
             text = report.read_text(encoding="utf-8") if report.exists() else requests.getvalue()
             return status, visited, text, errors.getvalue()
 
+    def test_stdout_matches_file_with_one_trailing_newline(self):
+        headers = [{"id": "settings.language"}]
+        for click in (False, True):
+            with self.subTest(click=click):
+                status, _, stdout, errors = self.survey(headers, None, click=click)
+                self.assertEqual((status, errors), (0, ""))
+                status, _, report, errors = self.survey(headers, None, click=click, output=True)
+                self.assertEqual((status, errors), (0, ""))
+                self.assertEqual(stdout, report)
+                self.assertTrue(stdout.endswith("\n"))
+                self.assertFalse(stdout.endswith("\n\n"))
+
     def test_conflicting_registries_do_not_block_other_selected_pages(self):
         fresh = [{"id": "settings.root", "requires": ["account"]}, {"id": "settings.language"}]
         stale = [{"id": "settings.root", "requires": ["account", "peer"]}]

@@ -67,6 +67,8 @@ for backend, records in reports.items():
         if state != "ok":
             ET.SubElement(case, state)
     ET.ElementTree(suite).write(path, encoding="utf-8")
+if not retry and data["status"] < 0:
+    os.kill(os.getpid(), -data["status"])
 sys.exit(data.get("status", 0) if not retry else 0)
 '''
 
@@ -346,6 +348,20 @@ class ParallelReportTests(unittest.TestCase):
         self.assertIn("serial", result.stdout)
         self.assertEqual(len(commands), 2)
         self.assertNotIn("--xunit-output", commands[-1])
+
+    def test_a_passing_retry_cannot_clear_a_crash_after_a_reported_failure(self):
+        failed = ("ExampleTests.PanelTests", "testOpen", "failure")
+        cases = [(1, ["error: Exited with unexpected signal code 4"], 4)]
+        if os.name == "posix":
+            cases.append((-15, [], 15))
+        for status, lines, signal in cases:
+            with self.subTest(status=status):
+                result, commands = self.run_tool({"main": [failed]}, names=(), status=status,
+                                                 lines=lines, retry={"main": [self.panel]})
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"signal {signal}", result.stdout)
+                self.assertNotIn("timing-sensitive", result.stdout)
+                self.assertEqual(len(commands), 2)
 
     def test_whole_package_preserves_timing_sensitive_retry(self):
         result, commands = self.run_tool({"main": [("ExampleTests.PanelTests", "testOpen", "failure")]},
