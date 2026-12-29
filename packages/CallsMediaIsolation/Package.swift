@@ -61,9 +61,9 @@ let package = Package(
         .library(name: "CCallParts", targets: ["CCallParts"]),
         .library(name: "PartSamples", targets: ["PartSamples"]),
     ]),
-    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")] + (isPortable ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]),
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")] + (isPortable ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]),
     targets: [
-        .target(name: "CallParts", dependencies: [services]),
+        .target(name: "CallParts", dependencies: [services, .product(name: "TelegramRust", package: "TelegramRust")]),
     ] + (isMac ? [
         .target(name: "CallsRemoteVideoClient", path: ".", sources: ["audio/MailboxTransport.cpp", "audio/Mixer.cpp", "audio/Playout.cpp", "audio/Proxy.cpp", "audio/XpcTransport.mm", "remote/Proxy.cpp", "remote/XpcTransport.mm", "src/CallsMediaTransport.mm"], publicHeadersPath: "include", cxxSettings: settings, linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("Foundation")]),
     ] : noTargets) + (isPortable ? noTargets : [

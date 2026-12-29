@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 public struct CallSound: Equatable {
     public struct Voice: Equatable {
@@ -58,27 +59,26 @@ public struct CallPartHeader: Equatable {
     public let slice: Data
 
     public init?(_ part: Data) {
-        var rest = part[...]
-        func number() -> Int32? {
-            guard rest.count >= 4 else { return nil }
-            defer { rest = rest.dropFirst(4) }
-            return Int32(bitPattern: rest.prefix(4).reversed().reduce(0) { $0 << 8 | UInt32($1) })
+        let start = part.startIndex, end = part.endIndex
+        func field(_ i: Int) -> (text: Range<Int>, next: Int)? {
+            guard i < end else { return nil }
+            let head = part[i] == 254 ? 4 : 1
+            guard end - i >= head else { return nil }
+            let count = head == 1 ? Int(part[i]) : Int(part[i+1]) | Int(part[i+2]) << 8 | Int(part[i+3]) << 16
+            let length = (head + count + 3) & ~3
+            return length <= end - i ? (i+head..<i+head+count, i+length) : nil
         }
-        func text() -> String? {
-            guard let first = rest.popFirst() else { return nil }
-            var (count, head) = (Int(first), 1)
-            if first == 254 {
-                guard rest.count >= 3 else { return nil }
-                (count, head) = (rest.prefix(3).reversed().reduce(0) { $0 << 8 | Int($1) }, 4)
-                rest = rest.dropFirst(3)
-            }
-            guard rest.count >= count else { return nil }
-            defer { rest = rest.dropFirst(count + (4 - (head + count) % 4) % 4) }
-            return String(data: rest.prefix(count), encoding: .utf8)
-        }
-        guard number() == Int32(bitPattern: 0xa12e_810d), let container = text(), container.utf8.count <= 32, number() != nil, let events = number(), events > 0,
-              let offset = number(), offset >= 0, text() != nil, let rotation = number(), number() != nil, rest.count > Int(offset) else { return nil }
-        (self.container, self.rotation, slice) = (container, rotation, rest.dropFirst(Int(offset)))
+        guard let name = field(start+4), name.text.count <= 35, let label = field(name.next+12),
+              end - label.next >= 8 else { return nil }
+        let labelValid = if #available(macOS 15, *) { String(validating: part[label.text], as: UTF8.self) != nil } else { String(data: part[label.text], encoding: .utf8) != nil }
+        let bytes = Array(part[start..<name.next+12]) + part[label.next..<label.next+8]
+        let media = label.next+8
+        var result = [UInt8](repeating: 0, count: 41)
+        guard labelValid, telegram_call_part_header(UInt64(end-media), bytes, bytes.count, &result, result.count) == TELEGRAM_RUST_DONE, result[8] <= 32 else { return nil }
+        let offset = result.prefix(4).reduce(0) { $0 << 8 | Int($1) }
+        (container, rotation, slice) = (String(decoding: result[9..<9+Int(result[8])], as: UTF8.self),
+                                        Int32(bitPattern: result[4..<8].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }),
+                                        part.dropFirst(media-start+offset))
     }
 }
 

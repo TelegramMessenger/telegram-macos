@@ -125,3 +125,20 @@ fn header_refuses_invalid_utf8_and_bad_lengths() {
     wrong_magic[0] ^= 0x80;
     assert!(Header::read(&wrong_magic).is_none());
 }
+
+#[test]
+fn compact_header_keeps_the_same_fields_after_label_validation() {
+    use telegram_call_parts::compact_header;
+    let full = header(b"mp4", b"one", 1, 1, -90, b"abc", false);
+    let native = Header::read(&full).unwrap();
+    let mut compact = full[..20].to_vec();
+    compact.extend(&full[24..32]);
+    assert_eq!(compact_header(3, &compact), Some((native.container, native.rotation, 1)));
+    assert!(compact_header(1, &compact).is_none());
+    assert!(compact_header(0, &compact).is_none());
+    let mut trailing = compact.clone();
+    trailing.push(0);
+    assert!(compact_header(3, &trailing).is_none());
+    compact[0] ^= 0x80;
+    assert!(compact_header(3, &compact).is_none());
+}

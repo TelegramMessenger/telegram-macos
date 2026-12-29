@@ -72,24 +72,29 @@ fn tl_text<'a>(r: &mut Reader<'a>) -> Option<&'a str> {
     Some(text.strip_prefix('\u{feff}').unwrap_or(text))
 }
 
+fn header_fields<'a>(r: &mut Reader<'a>, label: impl FnOnce(&mut Reader<'a>) -> Option<()>) -> Option<(&'a str, i32, usize)> {
+    if little(r)? != 0xa12e_810d_u32 as i32 { return None; }
+    let container = tl_text(r)?;
+    if container.len() > 32 { return None; }
+    let _ = little(r)?;
+    if little(r)? <= 0 { return None; }
+    let offset = usize::try_from(little(r)?).ok()?;
+    label(r)?;
+    let rotation = little(r)?;
+    let _ = little(r)?;
+    Some((container, rotation, offset))
+}
+
+pub fn compact_header(remaining: u64, bytes: &[u8]) -> Option<(&str, i32, usize)> {
+    let mut r = Reader(bytes);
+    let fields = header_fields(&mut r, |_| Some(()))?;
+    (r.0.is_empty() && (fields.2 as u64) < remaining).then_some(fields)
+}
+
 impl<'a> Header<'a> {
     pub fn read(bytes: &'a [u8]) -> Option<Self> {
         let mut r = Reader(bytes);
-        if little(&mut r)? != 0xa12e_810d_u32 as i32 {
-            return None;
-        }
-        let container = tl_text(&mut r)?;
-        if container.len() > 32 {
-            return None;
-        }
-        let _ = little(&mut r)?;
-        if little(&mut r)? <= 0 {
-            return None;
-        }
-        let offset = usize::try_from(little(&mut r)?).ok()?;
-        let _ = tl_text(&mut r)?;
-        let rotation = little(&mut r)?;
-        let _ = little(&mut r)?;
+        let (container, rotation, offset) = header_fields(&mut r, |r| tl_text(r).map(|_| ()))?;
         let slice = r.0.get(offset..)?;
         (!slice.is_empty()).then_some(Self { container, rotation, slice })
     }
