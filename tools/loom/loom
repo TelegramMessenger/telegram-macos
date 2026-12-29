@@ -46,6 +46,11 @@ packages=(Loom TelegramRust LoomStore LoomTelegram LoomTelegramCLI LoomCompilerX
 inputs=(Sources Plugins Package.swift Package.resolved)
 rust="$root/rust/app"
 export LOOM_RUST_LIBRARY="$build/bridge"
+case "$(uname -s)" in
+    Darwin) bridge=libloom_bridge.dylib ;;
+    Linux) bridge=libloom_bridge.a ;;
+    *) bridge=loom_bridge.lib ;;
+esac
 tree_key() {
     local repo="$1"; shift
     git -C "$repo" ls-files -s -- "$@" &&
@@ -57,10 +62,19 @@ source_key() {
     local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py tools/loom/compiler.py
                  rust ':(exclude,glob)rust/*/compare*.py') package input
     for package in "${packages[@]:1}"; do for input in "${inputs[@]}"; do paths+=("packages/$package/$input"); done; done
-    { tree_key "$root/packages/Loom" "${inputs[@]}" rust && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"; } 2>/dev/null | git hash-object --stdin
+    {
+        printf '%s\0' "$bridge"
+        if [ "${CARGO_ENCODED_RUSTFLAGS+x}" ]; then
+            printf 'CARGO_ENCODED_RUSTFLAGS=%s\0' "$CARGO_ENCODED_RUSTFLAGS"
+        elif [ "${RUSTFLAGS+x}" ]; then
+            printf 'RUSTFLAGS=%s\0' "$RUSTFLAGS"
+        fi
+        tree_key "$root/packages/Loom" "${inputs[@]}" rust && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"
+    } 2>/dev/null | git hash-object --stdin
 }
 key="$(source_key)"
-if [ -f "$stamp" ] && [ -f "$stamp.key" ] && compgen -G "$LOOM_RUST_LIBRARY/*loom_bridge.*" > /dev/null && [ "${LOOM_FORCE_BUILD:-0}" != 1 ]; then
+bridge_file="$LOOM_RUST_LIBRARY/$bridge"
+if [ -f "$stamp" ] && [ -f "$stamp.key" ] && [ -f "$bridge_file" ] && [ -s "$bridge_file" ] && [ "${LOOM_FORCE_BUILD:-0}" != 1 ]; then
     stamped_bin="$(cat "$stamp")"
     if [ -x "$stamped_bin" ] && [ -n "$key" ] && [ "$(cat "$stamp.key")" = "$key" ]; then
         run_loom_binary "$stamped_bin" "$@"
@@ -70,6 +84,7 @@ if [ "${LOOM_CLI_NO_BUILD:-0}" = 1 ]; then
     echo "the Loom CLI is out of date; run tools/loom/loom once to rebuild it" >&2
     exit 3
 fi
+: > "$stamp.key"
 "$rust/build.sh" >&2
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$build/module-cache}"
 export SWIFT_MODULE_CACHE_PATH="${SWIFT_MODULE_CACHE_PATH:-$build/module-cache}"
