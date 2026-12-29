@@ -268,7 +268,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             } |> distinctUntilChanged)
             if usesMediaDirectory { profileReady.set(.single(true)); return }
         }
-        let peer = context.engine.loomProfileView(peerId: peerId) |> map { peerViewMainPeer($0) }
+        let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId)) |> map { $0?._asPeer() }
         countersDisposable.set(counters.start(next: { [weak self] in self?.set(["counts": peerMediaCountFacts($0)]) }))
         let initialMode = tabRequest.opening?.mode
         tabsDisposable.set((combineLatest(queue: .mainQueue(), tabs, peer)).start(next: { [weak self] tabs, peer in

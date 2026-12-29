@@ -23,8 +23,8 @@ final class PeerInfoRequests: LoomBoundLibrary, LoomPageBackend {
         case let .avatarVideo(value): return answer(value) { Self.avatarVideo($0, call, backend) }
         case let .onlineCounts(value, mode): return answer(mode.isEmpty ? "" : value) { Self.onlineCounts($0, mode: mode, backend) }
         case let .historyVisibility(value): return answer(value) { id in
-            backend.engine.loomProfileView(peerId: id) |> map { view in
-                let data = view.cachedData as? CachedChannelData, channel = peerViewMainPeer(view) as? TelegramChannel
+            backend.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: id), TelegramEngine.EngineData.Item.Peer.CachedData(id: id)) |> map { peer, cached in
+                let data = cached as? CachedChannelData, channel = peer?._asPeer() as? TelegramChannel
                 return LoomAppDataUpdate(["visible": .bool(data?.flags.contains(.preHistoryEnabled) ?? false), "title": .string(channel?.title ?? ""), "linked": .bool(LoomAppDataAccountBackend.discussionPeerId(data) != nil), "canUnlink": .bool(channel?.adminRights != nil && channel?.hasPermission(.pinMessages) == true)])
             } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
