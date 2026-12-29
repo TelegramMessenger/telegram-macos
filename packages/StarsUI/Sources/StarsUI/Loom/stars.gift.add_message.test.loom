@@ -155,3 +155,18 @@ test "a changed message counts as unsaved until it is put back or taken" {
     handle("send")
     expect(!hasDraft())
 }
+
+test "the cross asks before a changed message is dropped" {
+    set(gift: ["scale": 1, "messageText": "Hello", "messageEntities": []])
+    handle("appear")
+    handle("edit", args: ["Happy birthday", []])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("discarded")
+    expectCall("ui.done", count: 1)
+    handle("edit", args: [gift.messageText, []])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 2)
+}
