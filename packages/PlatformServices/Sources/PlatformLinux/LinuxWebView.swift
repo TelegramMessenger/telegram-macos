@@ -156,7 +156,7 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
         if stage == .started {
             let next = approved
             approved = nil
-            if let next, next.url == address { request = nil }
+            if let next, let address, matches(next.url, address) { request = nil }
             visit = (next?.load ?? DesktopWebLoad(), next?.url ?? address, false, false)
         }
         guard var current = visit else { return }
