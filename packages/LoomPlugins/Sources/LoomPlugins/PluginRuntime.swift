@@ -78,11 +78,11 @@ public final class LoomPluginRuntime {
     private struct LocalWrite {
         let fields: [TelegramWritePreviewField]
         let review: LoomStoreReview?
-        let autosaves: Bool
         let complete: (Bool) -> Void
     }
     private weak var localWriteSession: LoomPluginSession?
     private var localWrites: [LocalWrite] = []
+    private var localWritesMayAutosave = false
     private var lastPrompt: [String: TimeInterval] = [:]
     private var lastNotification: [String: Date] = [:]
     private var lastPluginNotification: Date?
@@ -623,11 +623,13 @@ public final class LoomPluginRuntime {
 
     fileprivate func confirmMutation(_ session: LoomPluginSession, fields: [TelegramWritePreviewField],
                                      review: LoomStoreReview? = nil, autosaves: Bool = false, complete: @escaping (Bool) -> Void) {
-        let autosave = autosaves && localWrites.allSatisfy(\.autosaves) && registry.record(session.id)?.storeAutosave == true
         guard available, !session.context.point.background, session.active,
-              autosave || (pendingPrompt == nil && (confirmLocalWriteWithReview != nil || confirmLocalWrite != nil)),
-              localWrites.isEmpty || localWriteSession === session,
-              localWrites.count < 8,
+              localWrites.isEmpty || localWriteSession === session else {
+            complete(false)
+            return
+        }
+        localWritesMayAutosave = autosaves && (localWrites.isEmpty || localWritesMayAutosave)
+        guard localWrites.count < 8,
               (localWrites.flatMap(\.fields) + fields).reduce(0, { $0 + $1.label.utf8.count + $1.value.utf8.count }) <= 24 * 1024
         else { complete(false); return }
         if localWrites.isEmpty {
@@ -635,7 +637,7 @@ public final class LoomPluginRuntime {
             let generation = privacyGeneration
             DispatchQueue.main.async { [weak self] in self?.presentLocalWrites(generation: generation) }
         }
-        localWrites.append(LocalWrite(fields: fields, review: review, autosaves: autosaves, complete: complete))
+        localWrites.append(LocalWrite(fields: fields, review: review, complete: complete))
     }
 
     private func presentLocalWrites(generation: Int) {
@@ -643,8 +645,8 @@ public final class LoomPluginRuntime {
         localWrites.removeAll()
         let session = localWriteSession
         localWriteSession = nil
-        if writes.allSatisfy(\.autosaves), let session, let plugin = registry.record(session.id),
-           plugin.storeAutosave == true, session.active, available, privacyGeneration == generation, !session.context.point.background {
+        if localWritesMayAutosave, let session, session.active, available, privacyGeneration == generation,
+           !session.context.point.background, registry.record(session.id)?.storeAutosave == true {
             for write in writes { write.complete(true) }
             return
         }

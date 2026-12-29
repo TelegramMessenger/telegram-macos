@@ -632,7 +632,6 @@ final class PluginTests: PluginExampleTestCase {
     }
 
     func testPluginConfirmActionAttributionAndBackgroundRejection() throws {
-        startPluginTestApplication()
         let program = """
         import plugin
         state context = [:]
@@ -641,14 +640,10 @@ final class PluginTests: PluginExampleTestCase {
         on invoke(input) { if input.point == "timer" { try { confirmed = (await plugin.confirm("Bad", "BG")) ? "yes" : "no" } catch err { confirmed = "err:" + err } } }
         Text(confirmed)
         """
-        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
-        try install(LoomPluginPackage(files: files(source: program, entries: [entry(.settings), entry(.timer)])), into: registry)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let (runtime, session, view) = try settingsFixture(program, grants: [], points: [.settings, .timer])
         var seen: [(String, String, String)] = []
         var replyValue = true
         runtime.confirmAction = { record, title, _, button, _, done in seen.append((record.manifest.name, title, button)); done(replyValue) }
-        let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         XCTAssertTrue(view.handle("act"))
         XCTAssertTrue(waitFor { view.runtime.value(of: "confirmed") == .string("yes") })
         XCTAssertEqual(seen.first?.0, "Example")
@@ -697,13 +692,10 @@ final class PluginTests: PluginExampleTestCase {
     }
 
     func testPluginLocalizationPluralRulesAndThemePreservation() throws {
-        startPluginTestApplication()
         var members = try files(source: "state n = 2\nVStack { Text(l10n(\"Title\")).id(\"title\"); Text(l10nPlural(\"Items\", n)).id(\"plural\") }", entries: [entry(.floatingPanel)])
         members["l10n/en.json"] = Data(#"{"Title":"Reading List","Items_one":"%d item","Items_other":"%d items"}"#.utf8)
         members["l10n/ru.json"] = Data(#"{"Title":"Список чтения","Items_one":"%d запись","Items_few":"%d записи","Items_many":"%d записей","Items_other":"%d записей"}"#.utf8)
-        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
-        try install(LoomPluginPackage(files: members), into: registry)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugins-test-", files: members, consent: [])
         let item = try XCTUnwrap(runtime.contributions(.floatingPanel(peer)).first)
         let session = try runtime.open(item, context: .floatingPanel(peer))
         let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "ru"), frame: CGRect(x: 0, y: 0, width: 280, height: 140)))
@@ -724,13 +716,10 @@ final class PluginTests: PluginExampleTestCase {
     }
 
     func testPluginTextsFollowTheLanguageOfTheUser() throws {
-        startPluginTestApplication()
         var members = try files(source: "state n = 2\nText(l10nPlural(\"Files\", n)).id(\"files\")", entries: [entry(.floatingPanel)])
         members["l10n/en.json"] = Data(#"{"Files_one":"%1$d file","Files_other":"%1$d files"}"#.utf8)
         members["l10n/pl.json"] = Data(#"{"Files_one":"%1$d plik","Files_few":"%1$d pliki","Files_many":"%1$d plików"}"#.utf8)
-        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
-        try install(LoomPluginPackage(files: members), into: registry)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugins-test-", files: members, consent: [])
         let item = try XCTUnwrap(runtime.contributions(.floatingPanel(peer)).first)
         for (language, two, twentyOne) in [("pl_PL", "2 pliki", "21 plików"), ("ru", "2 files", "21 files")] {
             let session = try runtime.open(item, context: .floatingPanel(peer))
@@ -1084,17 +1073,20 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertEqual(asked, 1)
     }
 
+    private func settingsFixture(_ program: String, grants: [String] = ["store"], points: [LoomPluginPoint] = [.settings]) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView) {
+        let members = try files(source: program, grants: grants, entries: points.map { entry($0) })
+        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugins-test-", files: members, consent: Set(grants))
+        let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
+        return (runtime, session, view)
+    }
+
     func testLocalStoreMutationsRequireAnExactBatchConfirmationAndCloudIsUnavailable() throws {
         let program = "import store\non save { store.set(\"note\", [\"hello\", \"world\"]); store.remove(\"stale\") }\nText(\"Storage\")"
         XCTAssertThrowsError(try LoomPluginPackage(files: files(source: "import store\nText(store.sync())", grants: ["store"])))
         XCTAssertThrowsError(try LoomPluginPackage(files: files(source: program, grants: ["store", "store.sync"])))
-        let package = try LoomPluginPackage(files: files(source: program, grants: ["store"]))
-        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
-        try install(package, into: registry)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
-        let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
-        let storage = registry.storeSession(package.manifest.id)
+        let (runtime, session, view) = try settingsFixture(program)
+        let storage = runtime.registry.storeSession(session.id)
         XCTAssertTrue(view.handle("save"))
         pump()
         XCTAssertNil(storage.get("note"))
@@ -1115,49 +1107,38 @@ final class PluginTests: PluginExampleTestCase {
 
     func testOptInStoreAutosaveSkipsSetReviewButStillReviewsRemoval() throws {
         let program = "import store\non set { store.set(\"draft\", \"Meet at 5\") }\non mixed { store.set(\"draft\", \"Meet at 6\"); store.remove(\"draft\") }\non remove { store.remove(\"draft\") }\non clear { store.clear() }\nText(\"Storage\")"
-        let package = try LoomPluginPackage(files: files(source: program, grants: ["store"]))
-        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
-        try install(package, into: registry)
-        try registry.setStoreAutosave(true, plugin: package.manifest.id)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
-        let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
-        let storage = registry.storeSession(package.manifest.id)
+        let (runtime, session, view) = try settingsFixture(program)
+        try runtime.registry.setStoreAutosave(true, plugin: session.id)
+        let storage = runtime.registry.storeSession(session.id)
+        XCTAssertTrue(view.handle("mixed"))
+        pump()
+        XCTAssertNil(storage.get("draft"))
         var decisions: [(Bool) -> Void] = []
         runtime.confirmLocalWrite = { _, _, done in decisions.append(done) }
         XCTAssertTrue(view.handle("set"))
         XCTAssertTrue(waitFor { storage.get("draft") == .string("Meet at 5") })
         XCTAssertTrue(decisions.isEmpty)
+        for event in ["mixed", "remove", "clear"] {
+            XCTAssertTrue(view.handle(event))
+            XCTAssertTrue(waitFor { decisions.count == 1 })
+            pump()
+            XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
+            try XCTUnwrap(decisions.popLast())(false)
+            XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
+        }
         XCTAssertTrue(view.handle("mixed"))
         XCTAssertTrue(waitFor { decisions.count == 1 })
-        pump()
-        XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
-        decisions[0](false)
-        XCTAssertTrue(view.handle("remove"))
-        XCTAssertTrue(waitFor { decisions.count == 2 })
-        decisions[1](false)
-        XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
-        XCTAssertTrue(view.handle("mixed"))
-        XCTAssertTrue(waitFor { decisions.count == 3 })
-        decisions[2](true)
+        try XCTUnwrap(decisions.popLast())(true)
         XCTAssertTrue(waitFor { storage.get("draft") == nil })
         XCTAssertTrue(view.handle("set"))
         XCTAssertTrue(waitFor { storage.get("draft") == .string("Meet at 5") })
-        XCTAssertTrue(view.handle("clear"))
-        XCTAssertTrue(waitFor { decisions.count == 4 })
-        decisions[3](false)
-        XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
+        XCTAssertTrue(decisions.isEmpty)
         session.cancel()
     }
 
     func testLocalStoreReviewMetadataReachesTheConfirmationHost() throws {
         let program = "import store\nimport plugin\non remove { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non twice { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non mixed(peer) { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); plugin.setBadge(peer, \"new\") }\nText(\"Storage\")"
-        let package = try LoomPluginPackage(files: files(source: program, grants: ["store", "chats.read"], entries: [entry(.settings), entry(.chatListBadge)]))
-        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
-        try install(package, into: registry)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
-        let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
+        let (runtime, session, view) = try settingsFixture(program, grants: ["store", "chats.read"], points: [.settings, .chatListBadge])
         var decisions: [(Bool) -> Void] = []
         var review: LoomStoreReview?
         runtime.confirmLocalWriteWithReview = { _, _, metadata, done in
