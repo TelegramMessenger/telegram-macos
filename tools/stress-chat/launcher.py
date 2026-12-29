@@ -61,10 +61,24 @@ def opened(root, peer):
 
 def process_command(pid):
     if os.name == "nt":
-        cmd = ["powershell", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"]
+        # A failed CIM query or an unreadable command line is not evidence that
+        # the process has exited. Keep the session state so stop can be retried.
+        script = ("$ErrorActionPreference = 'Stop'; "
+                  f"$process = Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}'; "
+                  "if ($null -ne $process) { "
+                  "if ([string]::IsNullOrWhiteSpace($process.CommandLine)) { "
+                  "throw 'Process command line is unavailable' }; $process.CommandLine }")
+        cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
     else:
         cmd = ["ps", "-ww", "-p", str(pid), "-o", "command="]
-    return subprocess.run(cmd, text=True, errors="replace", capture_output=True).stdout
+    result = subprocess.run(cmd, text=True, errors="replace", capture_output=True, timeout=15)
+    if result.returncode:
+        # ps exits 1 with no selected processes (on both Linux and macOS).
+        if os.name != "nt" and result.returncode == 1 and not (result.stdout.strip() or result.stderr.strip()):
+            return ""
+        detail = result.stderr.strip() or f"exit status {result.returncode}"
+        raise ValueError(f"Could not identify stress chat process {pid}: {detail}")
+    return result.stdout
 
 
 @contextmanager
