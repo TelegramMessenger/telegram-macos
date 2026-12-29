@@ -45,7 +45,7 @@ let pages = ["data": "settings.data_storage", "liteMode": "settings.litemode", "
 
 func switches() = ["spellWhileTyping": spellWhileTyping, "spellGrammar": spellGrammar, "spellAuto": spellAuto, "smartQuotes": smartQuotes, "emojiReplacements": emojiReplacements, "predictEmoji": predictEmoji, "bigEmoji": bigEmoji, "contactsTab": contactsTab, "callsTab": callsTab, "statusBar": statusBar, "autostart": autostart, "previewChats": previewChats, "rtf": rtf, "largePhotos": largePhotos, "profileId": profileId]
 func closeTitle(id) = id == "minimize" ? l10n("GeneralSettings.CloseAction.Minimize") : id == "quit" ? l10n("GeneralSettings.CloseAction.Quit") : l10n("GeneralSettings.CloseAction.Tray")
-func closeMenu() = map(["tray", "minimize", "quit"], id => ["title": closeTitle(id), "id": id])
+func closeMenu() = map(["tray", "minimize", "quit"], id => ["title": closeTitle(id), "id": id, "checked": closeTitle(id) == closeTitle(closeAction)])
 func loaded() = features != nil && liteMode != nil && forceTouch != nil && sending != nil && all(keys(settingKeys), id => switches()[id] != nil)
 
 on change(name) {

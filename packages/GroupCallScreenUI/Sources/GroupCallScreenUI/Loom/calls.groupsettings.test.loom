@@ -243,3 +243,11 @@ test "the number of people is grouped" {
     expect(peerStatus(["kind": "channel", "subscribers": 12345]) == "12,345 subscribers")
     expect(peerStatus(["kind": "group", "subscribers": 12345]) == "12,345 participants")
 }
+
+test "the device menus mark the current microphone and speaker" {
+    set(devices: ["ready": true, "input": [["id": "a", "title": "AirPods"], ["id": "b", "title": "Built-in"]], "output": [["id": "c", "title": "Speakers"]], "selected": ["input": "b", "output": ""]])
+    expect(count(where(deviceMenu("input"), "checked", true)) == 1 && where(deviceMenu("input"), "checked", true)[0].id == "b")
+    expect(count(where(deviceMenu("output"), "checked", true)) == 1 && where(deviceMenu("output"), "checked", true)[0].id == "")
+    set(devices: ["ready": true, "input": [["id": "a", "title": "AirPods"]], "output": [["id": "c", "title": "Speakers"]], "selected": ["input": "gone", "output": "gone"]])
+    expect(where(deviceMenu("input"), "checked", true)[0].id == "" && where(deviceMenu("output"), "checked", true)[0].id == "")
+}
