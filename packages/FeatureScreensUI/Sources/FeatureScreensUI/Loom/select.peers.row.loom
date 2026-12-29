@@ -218,3 +218,5 @@ component PickerEntryList(items, clock, selectedMap, single = false, query = "",
         }
     }.fillWidth()
 }
+
+func picksDiffer(now, before) = count(now) != count(before) || any(now, n => !any(before, b => b.peerId == n.peerId))
