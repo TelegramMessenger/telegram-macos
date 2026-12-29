@@ -55,16 +55,21 @@ def materialized_swift(text):
     return "\n" in content or (content.startswith("//") and not any(separator in content[2:] for separator in ("/", "\\")))
 
 
-def importing(root, unresolved=None, missing_submodules=None):
-    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+def importing(root, unresolved=None, missing_submodules=None, sparse_units=None):
+    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard", "--",
                              "packages/*.swift", "Telegram-Mac/*.swift", "TelegramShare/*.swift"], check=True, capture_output=True).stdout
     links = checkout_links(root, include_submodules=True, recognize_materialized=True, edited_source=materialized_swift)
     checkout = Path(os.path.realpath(root))
     submodules = checkout / "submodules"
     permitted = (checkout / "packages", submodules)
     found = defaultdict(list)
-    for path in sorted(set(listed.decode().split("\0")) - {""}):
+    entries = {entry[2:]: entry[0] for entry in listed.decode().split("\0") if entry}
+    for path in sorted(entries):
         file = root / path
+        if entries[path] == "S" and not os.path.lexists(file):
+            if sparse_units is not None:
+                sparse_units.add(unit(path))
+            continue
         # Read a source link's target but keep the original path and the unit that uses it.
         native = path.startswith("packages/") and file.is_symlink()
         if native or str(file) in links:
@@ -96,10 +101,12 @@ def main(arguments=None, root=ROOT):
     parser.add_argument("--ci", action="store_true")
     parser.add_argument("--update-baseline", action="store_true")
     options = parser.parse_args(arguments)
-    unresolved, missing_submodules = set(), set()
-    baseline, found = root / "tools/lint-postbox.baseline.json", importing(root, unresolved, missing_submodules)
+    unresolved, missing_submodules, sparse_units = set(), set(), set()
+    baseline = root / "tools/lint-postbox.baseline.json"
+    found = importing(root, unresolved, missing_submodules, sparse_units)
     if options.unit:
         wanted = {options.unit, options.unit + ":tests"}
+        sparse_units.intersection_update(wanted)
         unresolved = {path for path in unresolved if unit(path) in wanted}
         missing_submodules = {path for path in missing_submodules if unit(path) in wanted}
         print("\n".join(found.get(options.unit, []) + found.get(options.unit + ":tests", [])))
@@ -107,13 +114,16 @@ def main(arguments=None, root=ROOT):
         print("Incomplete Postbox import audit; could not resolve source links: " + ", ".join(sorted(unresolved)), file=sys.stderr)
     if missing_submodules:
         print("Partial Postbox import audit; unavailable submodule sources: " + ", ".join(sorted(missing_submodules)) + ". Their units' baselines will not be lowered.", file=sys.stderr)
+    if sparse_units:
+        affected = ", ".join(sorted(sparse_units)) if len(sparse_units) <= 2 else f"{len(sparse_units)} units"
+        print(f"Partial Postbox import audit; sparse checkout omits files in {affected}. Their baselines will not be lowered.", file=sys.stderr)
+    keep = sparse_units | {unit(path) for path in missing_submodules}
     if options.unit or (options.update_baseline and unresolved):
-        return 1 if unresolved or missing_submodules else 0
+        return 1 if unresolved or keep else 0
     recorded = json.loads(baseline.read_text())
     if options.update_baseline:
-        keep = {unit(path) for path in missing_submodules}
         updated = lowered(found, recorded) | {name: recorded[name] for name in keep if name in recorded}
-        if updated != recorded or not missing_submodules:
+        if updated != recorded or not keep:
             baseline.write_text(json.dumps(dict(sorted(updated.items())), indent=1) + "\n")
         recorded = updated
     more = grown(found, recorded)
@@ -122,7 +132,7 @@ def main(arguments=None, root=ROOT):
     if not options.ci:
         for name, files in sorted(found.items(), key=lambda item: (-len(item[1]), item[0])):
             print(f"{len(files):5} {name}")
-    print(f"{sum(map(len, found.values()))} {'known ' if unresolved or missing_submodules else ''}files import Postbox, {sum(recorded.values())} are recorded")
+    print(f"{sum(map(len, found.values()))} {'known ' if unresolved or keep else ''}files import Postbox, {sum(recorded.values())} are recorded")
     return 1 if more or unresolved else 0
 
 
