@@ -1,10 +1,13 @@
 import InlineStickerLayer
 import InputDataUI
 import InputView
-import LoomCore; import LoomTelegramAPI; import LoomUI; import TelegramEngineBackend
+import LoomCore
+import LoomTelegramAPI
+import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramUtils
 
 final class DiceStakeImages: LoomBoundLibrary, LoomPageBackend {
@@ -29,7 +32,10 @@ final class DiceStakeImages: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    deinit { disposable.dispose() }
+    deinit {
+        disposable.dispose()
+    }
+
     func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case .emojiGame = read.fields else { return nil }
         return (backend.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.EmojiGame()) |> deliverOnMainQueue).start(next: { game in
