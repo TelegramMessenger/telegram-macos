@@ -69,11 +69,8 @@ final class PluginChatHeaderScopeTests: PluginArchiveTestCase {
             header("team", chats: [team.id]),
             header("bots", chats: ["bots"])
         ]))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-scope-"))
-        let plan = try registry.prepare(package)
-        try registry.install(plan, consent: plan.added)
         var hidden: Set<String> = []
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { !hidden.contains($0.id) })
+        let runtime = try pluginTestRuntime(package, isPeerVisible: { !hidden.contains($0.id) })
 
         XCTAssertEqual(shown(runtime, team, .groups), ["everywhere", "groups", "team"])
         XCTAssertEqual(shown(runtime, otherGroup, .groups), ["everywhere", "groups"])
@@ -82,12 +79,12 @@ final class PluginChatHeaderScopeTests: PluginArchiveTestCase {
         XCTAssertEqual(shown(runtime, user, .bots), ["everywhere", "bots"])
         XCTAssertEqual(shown(runtime, team, nil), ["everywhere", "team"], "before the chat's kind is known, only its id can match")
 
-        try registry.revoke("chats.read", plugin: pluginID)
+        try runtime.registry.revoke("chats.read", plugin: pluginID)
         XCTAssertEqual(shown(runtime, team, .groups), ["everywhere", "groups"], "without chats.read a chat id never matches, so a click can't tell the plugin which chat it is in")
 
         hidden = [otherGroup.id]
         XCTAssertTrue(shown(runtime, otherGroup, .groups).isEmpty, "a chat the plugin can't see gets no buttons at all")
-        try registry.setEnabled(false, plugin: pluginID)
+        try runtime.registry.setEnabled(false, plugin: pluginID)
         XCTAssertTrue(shown(runtime, team, .groups).isEmpty)
     }
 }
