@@ -1,4 +1,5 @@
 @testable import ChatHistoryModel
+@testable import ChatInputPanel
 import ChatModeTypes
 import ColorPalette
 import HostedRows
@@ -1084,26 +1085,37 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    private func sendRemainingDraft(_ chat: OpenChat, text: String, forward: MessageId) {
+        XCTAssertEqual(chat.text, text)
+        XCTAssertEqual(chat.savedText(in: anna), text)
+        XCTAssertEqual(chat.forwards, [forward])
+        XCTAssertEqual(chat.state.botMenu?.revealed, false)
+        chat.chat.chatInteraction.sendMessage(false, nil, nil)
+        XCTAssertTrue(chat.reach { chat.sent.count == (text.isEmpty ? 2 : 3) && chat.forwards.isEmpty })
+        XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, text.isEmpty ? 0 : 1)
+        XCTAssertEqual(chat.text, "")
+    }
+
     func testContactsAndFilesLeaveTheTypedTextAndTheForward() throws {
         let replied = MessageId(peerId: anna.id, namespace: cloud, id: 6)
-        for (keepsReply, send) in try contactAndFileSends() {
+        let sends = try contactAndFileSends()
+        for (keepsReply, send) in sends + [(keepsReply: true, send: sends[1].send)] {
             for text in ["abc", ""] {
                 let chat = try openAnna(30), interaction = chat.chat.chatInteraction
                 chat.context.myPeer = makeChatTestUser(id: chat.context.peerId, firstName: "Me")
-                chat.type(text, forwarding: [forwarded], replyingTo: replied, in: anna)
+                chat.type(text, forwarding: keepsReply ? [] : [forwarded], replyingTo: replied, in: anna)
+                if keepsReply { interaction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds([forwarded]) } } }
+                XCTAssertTrue(chat.reach { chat.state.interfaceState.forwardMessages.first?.id == forwarded })
                 interaction.update { $0.updatingHeader { $0.botMenu = .init(commands: [], revealed: true, menuButton: .commands) } }
                 send(interaction)
                 chat.assertReachesAndSettles { chat.sent.count == 1 }
-                XCTAssertEqual(chat.text, text)
-                XCTAssertEqual(chat.savedText(in: anna), text)
-                XCTAssertEqual(chat.forwards, [forwarded])
-                XCTAssertEqual(chat.state.botMenu?.revealed, false)
+                XCTAssertEqual(chat.sent.first?.replyAttribute?.messageId, keepsReply ? nil : replied)
+                if keepsReply { XCTAssertEqual(chat.chat.chatEscapeKeyAction(), .rejected) }
                 XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, keepsReply ? replied : nil)
                 XCTAssertEqual(chat.sent.count, 1)
-                interaction.sendMessage(false, nil, nil)
-                XCTAssertTrue(chat.reach { chat.sent.count == (text.isEmpty ? 2 : 3) && chat.forwards.isEmpty })
-                XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, text.isEmpty ? 0 : 1)
-                XCTAssertEqual(chat.text, "")
+                sendRemainingDraft(chat, text: text, forward: forwarded)
+                XCTAssertEqual(chat.sent.compactMap { $0.replyAttribute?.messageId }, keepsReply ? [] : [replied])
+                XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, keepsReply ? replied : nil)
             }
         }
     }
@@ -1153,14 +1165,7 @@ extension ChatHistoryMediaModeTests {
             interaction.update { $0.updatingHeader { $0.botMenu = .init(commands: [], revealed: true, menuButton: .commands) } }
             interaction.sendCommand(ChatInputCommand(peer: EnginePeer(anna), command: .init(text: "settings", description: "")))
             chat.assertReachesAndSettles { chat.sent.map(\.text) == ["/settings"] }
-            XCTAssertEqual(chat.text, kept)
-            XCTAssertEqual(chat.savedText(in: anna), kept)
-            XCTAssertEqual(chat.forwards, [forwarded])
-            XCTAssertEqual(chat.state.botMenu?.revealed, false)
-            interaction.sendMessage(false, nil, nil)
-            XCTAssertTrue(chat.reach { chat.sent.count == (kept.isEmpty ? 2 : 3) && chat.forwards.isEmpty })
-            XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, kept.isEmpty ? 0 : 1)
-            XCTAssertEqual(chat.text, "")
+            sendRemainingDraft(chat, text: kept, forward: forwarded)
         }
     }
 
@@ -1346,15 +1351,52 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func testWhatIsTypedRightAfterASendStaysInTheField() throws {
+    func testPartlyLoadedForwardsKeepTheReplyUnderneath() throws {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
-        chat.type("abc", in: anna)
+        let ids = [5, 6].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }, reply = try chat.shownMessage(29)
+        chat.type("abc", replyingTo: reply.id, in: anna)
+        let first = try chat.shownMessage(5)
+        interaction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(ids).withUpdatedForwardMessages([first]) } }
+        guard case let .record(facts) = ChatInputView.sendFacts(from: chat.state) else { return XCTFail() }
+        XCTAssertEqual(facts["forwardCount"], .int(2))
+        XCTAssertEqual(interaction.forSending.interfaceState.forwardMessageIds, ids)
+        XCTAssertNil(interaction.forSending.interfaceState.replyMessageId)
+        let slow = interaction.forSending.updatingHeader { $0.slowMode = SlowMode() }
+        XCTAssertFalse(slow.updatedInterfaceState { $0.withUpdatedForwardMessages([]) }.abilityToSend)
+        let pair = [first, try chat.shownMessage(6)]
+        for album in [false, true] {
+            let messages = album ? pair.map { $0.withUpdatedGroupingKey(7) } : pair
+            let pending = slow.updatedInterfaceState { $0.withUpdatedInputState(.init()).withUpdatedForwardMessages([messages[0]]) }
+            XCTAssertFalse(pending.abilityToSend)
+            XCTAssertEqual(pending.updatedInterfaceState { $0.withUpdatedForwardMessages(messages) }.abilityToSend, album)
+        }
         interaction.sendMessage(false, nil, nil)
-        XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
-        interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "abc next ")) } }
-        chat.assertReachesAndSettles { chat.sent.count == 1 }
-        XCTAssertEqual(chat.text, " next ")
-        XCTAssertEqual(chat.sent.map(\.text), ["abc"])
+        chat.assertReachesAndSettles { chat.sent.count == 3 && chat.forwards.isEmpty }
+        XCTAssertEqual(chat.sent.map(\.text).sorted(), (["abc"] + ids.map { message($0.id, in: anna).text }).sorted())
+        XCTAssertTrue(chat.sent.allSatisfy { $0.replyAttribute == nil })
+        XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, reply.id)
+    }
+
+    func testWhatIsTypedRightAfterASendStaysInTheField() throws {
+        let ids = [5, 6].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }
+        let link = ("https://example.org/rig", TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Pending(0, "https://example.org/rig")))
+        for (forwards, isReply, page) in [([], false, nil), (ids, true, nil), (ids, true, link), (ids, false, link)] {
+            let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+            chat.type("abc", forwarding: forwards, in: anna)
+            let reply = isReply ? try chat.shownMessage(29) : nil
+            XCTAssertTrue(chat.reach { chat.state.interfaceState.forwardMessages.count == forwards.count })
+            interaction.setupReplyMessage(reply, reply.map { .init(messageId: $0.id, quote: nil, innerSubject: nil) })
+            interaction.update { $0.updatedUrlPreview(page) }
+            guard case let .record(facts) = ChatInputView.sendFacts(from: chat.state) else { return XCTFail() }
+            XCTAssertEqual(facts["forwardCount"], .int(isReply ? 0 : forwards.count))
+            interaction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "abc next ")) } }
+            chat.assertReachesAndSettles { chat.sent.count == (isReply ? 1 : forwards.count + 1) }
+            XCTAssertEqual(chat.text, " next ")
+            XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.map { $0.replyAttribute?.messageId }, [reply?.id])
+            XCTAssertEqual(chat.forwards, isReply ? forwards : [])
+        }
     }
 
     func testTheAIEditorSendsWithSoundAndTheChosenEffect() throws {

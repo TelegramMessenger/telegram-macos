@@ -15,8 +15,8 @@ component TextFieldFrame(focused = false, error = false, composer = false, place
             slot input("#00000000", placeholder) {}
             if !rich {
                 ZStack(alignment: .bottomLeading) {
-                    Rect().background("separator").frame(height: 1).fillWidth().hardEdges()
-                    Rect().background(error ? "red" : "accent").frame(height: 2).fillWidth().hardEdges()
+                    Rect().background("#E0E0E0|#313C49").frame(height: 1).fillWidth().hardEdges()
+                    Rect().background(error ? "#E48383|#EF5959" : "#37A1DE|#6396CB").frame(height: 2).fillWidth().hardEdges()
                         .scale(x: focused || error ? 1 : 0, y: 1).opacity(focused || error ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
                 }.frame(height: 2).fillWidth().accessibility(role: "none")
             }
@@ -25,15 +25,15 @@ component TextFieldFrame(focused = false, error = false, composer = false, place
             ZStack(alignment: .topLeading) {
                 if placeholder != "" {
                     Text(placeholder).font(size: 14, weight: "semibold").lineLimit(1)
-                        .color(error ? "red" : focused ? "text" : "listGray")
+                        .color(error ? "red" : focused ? "accent" : "listGray")
                         .anchor(x: 0, y: 0).scale(x: focused || filled ? 0.9 : 1, y: focused || filled ? 0.9 : 1)
-                        .offset(x: 0, y: focused || filled ? -22 : 0).animation(duration: 0.15, curve: "easeOut").accessibility(role: "none")
+                        .offset(x: 0, y: focused || filled ? -20 : 0).animation(duration: 0.15, curve: "easeOut").accessibility(role: "none")
                 }
                 slot input("#00000000", "") {}
             }.padding(bottom: 4).fillWidth()
             ZStack(alignment: .bottomLeading) {
-                Rect().background("separator").frame(height: 1).fillWidth().hardEdges()
-                Rect().background(error ? "red" : "accent").frame(height: 2).fillWidth().hardEdges()
+                Rect().background("#E0E0E0|#313C49").frame(height: 1).fillWidth().hardEdges()
+                Rect().background(error ? "#E48383|#EF5959" : "#37A1DE|#6396CB").frame(height: 2).fillWidth().hardEdges()
                     .scale(x: focused || error ? 1 : 0, y: 1).opacity(focused || error ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
             }.frame(height: 2).fillWidth().accessibility(role: "none")
         }

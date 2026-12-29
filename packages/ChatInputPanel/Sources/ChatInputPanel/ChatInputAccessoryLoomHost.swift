@@ -114,8 +114,8 @@ final class ChatInputAccessoryProvider {
             "mode": .string(ChatInputView.stateKind(state.state)), "suggested": .bool(interface.suggestPost != nil),
             "url": state.urlPreview.map { .string($0.0) } ?? .null, "disabledURL": interface.effectiveComposeDisableUrlPreview.map(Value.string) ?? .null,
             "hasPeer": .bool(state.peer != nil), "webURLRestricted": .bool(state.peer?.webUrlRestricted == true),
-            "editId": interface.editState.map { id($0.message.id) } ?? .null, "ids": .list(interface.forwardMessageIds.map(id)),
-            "hasForwardMessages": .bool(!interface.forwardMessages.isEmpty), "replyId": interface.replyMessageId.map { id($0.messageId) } ?? .null
+            "editId": interface.editState.map { id($0.message.id) } ?? .null, "ids": .list(interface.forwardIdsForSending.map(id)),
+            "hasForwardMessages": .bool(!interface.forwardMessages.isEmpty), "replyId": interface.forwardIdsForSending.isEmpty ? interface.replyMessageId.map { id($0.messageId) } ?? .null : .null
         ]]) else { return }
         let publication = ChatInputAccessoryResolution(panel: policy.value(of: "output")?.asString, state: state, context: context, chatInteraction: chatInteraction)
         self.publication = publication
