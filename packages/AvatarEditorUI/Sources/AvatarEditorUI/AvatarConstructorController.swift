@@ -1,4 +1,5 @@
 import PlatformServices
+import FeatureNavigation
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -11,15 +12,16 @@ import TelegramCore
 import TelegramTheme
 import ThemeSettings
 
-public func presentAvatarConstructor(context: any AccountContextProtocol, for window: PlatformWindow? = nil, deliver: @escaping (MediaObjectToAvatar) -> Void) {
-    LoomScreens.present("avatar.constructor", context: context, native: ["peerId": context.peerId, "avatar": AvatarConstructorSession(context: context, videoSignal: deliver)], window: window)
+public func presentAvatarConstructor(context: any AccountContextProtocol, for window: PlatformWindow? = nil, photo: @escaping (Signal<LoomPixelImage, NoError>) -> Void, video: @escaping (Signal<VideoAvatarState, NoError>) -> Void) {
+    LoomScreens.present("avatar.constructor", context: context, native: ["peerId": context.peerId, "avatar": AvatarConstructorSession(context: context, photo: photo, video: video)], window: window)
 }
 
 private final class AvatarConstructorSession: LoomScreenLibrary {
     private static let premiumPreviewWidth: CGFloat = 540
     private static let stickerPrefix = "avatarConstructor:sticker:"
     private let context: any AccountContextProtocol
-    private let videoSignal: (MediaObjectToAvatar) -> Void
+    private let photo: (Signal<LoomPixelImage, NoError>) -> Void
+    private let video: (Signal<VideoAvatarState, NoError>) -> Void
     private var files: [String: TelegramMediaFile] = [:]
     private var pickers: [String: LoomScreenHost] = [:]
     private var pickerChanged: [String: (Value) -> Void] = [:]
@@ -28,9 +30,8 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     private let wallpapersDisposable = MetaDisposable()
     private weak var screen: LoomScreenController?
 
-    init(context: any AccountContextProtocol, videoSignal: @escaping (MediaObjectToAvatar) -> Void) {
-        self.context = context
-        self.videoSignal = videoSignal
+    init(context: any AccountContextProtocol, photo: @escaping (Signal<LoomPixelImage, NoError>) -> Void, video: @escaping (Signal<VideoAvatarState, NoError>) -> Void) {
+        (self.context, self.photo, self.video) = (context, photo, video)
         self.premiumPreview = StickerPremiumPreview(account: context.account)
         self.images = AvatarPatternLoomImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
@@ -124,25 +125,21 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
 
     func set(_ still: LoomRecord) {
         let number = { (key: String) in CGFloat(still[key]?.asDouble ?? 0) }
-        let background: MediaObjectToAvatar.Object.Background
+        let background: MediaObjectToAvatar.Background
         if let wallpaper = images.patterns[still["pattern"]?.text ?? ""] {
             background = .pattern(wallpaper, avatarPatternPalette(dark: still["dark"]?.isTruthy == true))
         } else {
             background = .colors(still["colors"]?.asList?.compactMap(\.asInt) ?? [])
         }
-        let source: MediaObjectToAvatar.Object.Foreground.Source
-        if let file = resolveFile(still["file"]?.text ?? "") {
-            if file.isAnimated && file.isVideo {
-                source = .gif(file)
-            } else if file.isVideoSticker || file.isAnimatedSticker || file.isVideoEmoji {
-                source = .animated(file)
-            } else {
-                source = .sticker(file)
-            }
-        } else {
-            source = .emoji(still["text"]?.text ?? "", size: number("textSize"))
+        let object = MediaObjectToAvatar(context: context, background: background, zoom: number("scale"), offset: CGPoint(x: number("x"), y: number("y")))
+        guard let file = resolveFile(still["file"]?.text ?? "") else {
+            photo(object.picture(text: still["text"]?.text ?? "", size: number("textSize")))
+            return
         }
-        let object = MediaObjectToAvatar(context: context, object: .init(foreground: .init(type: source, zoom: number("scale"), offset: CGPoint(x: number("x"), y: number("y"))), background: background))
-        videoSignal(object)
+        if file.isAnimated && file.isVideo || file.isVideoSticker || file.isAnimatedSticker || file.isVideoEmoji {
+            video(object.video(file))
+        } else {
+            photo(object.picture(sticker: file))
+        }
     }
 }
