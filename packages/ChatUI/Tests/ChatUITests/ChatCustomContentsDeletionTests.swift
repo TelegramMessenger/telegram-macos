@@ -2,7 +2,6 @@ import ChatModeTypes
 import InputDataUI
 import TelegramContext
 import ChatCore
-import LoomUI
 import LoomCore
 import TelegramCore
 import UITestSupport

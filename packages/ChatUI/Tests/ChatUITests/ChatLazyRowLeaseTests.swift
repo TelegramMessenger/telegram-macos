@@ -13,7 +13,6 @@ import LoomAppKit
 #endif
 import InputView
 @testable import ChatUI
-import LoomCompiler
 
 extension ChatLoomTextBubbleTests {
     func testIdleEvictionDocumentReplacementAndPublishedRowStaging() throws {
