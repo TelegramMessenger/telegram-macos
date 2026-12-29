@@ -1,14 +1,17 @@
 import ChatCore
 import AppWiring
+import BuildConfig
 import Foundation
 @testable import GalleryUI
 import InAppSettings
 import InputDataUI
 import IsolatedProcess
+import Localization
 import LockdownMode
 import LoomCore
 import LoomNavigation
-import LoomUI
+import LoomSignalBridge
+@_spi(LoomDesktop) import LoomUI
 import PlatformServices
 import Postbox
 import Strings
@@ -22,17 +25,17 @@ import TelegramMediaResources
 @testable import TelegramStart
 import XCTest
 
-final class GalleryWiringTests: OfflineWindowTests {
-    private final class Recorder: LoomWindowSystem {
-        var hidden: [CGRect?] = []
-        func isOccluded(_: LoomViewWindow) -> Bool? { false }
-        func visibleScreenFrame(of _: LoomViewWindow) -> CGRect? { nil }
-        func setCaptureExclusion(_ rect: CGRect?, of _: LoomViewWindow) -> Bool { hidden.append(rect); return true }
-        func isFullScreen(_: LoomViewWindow) -> Bool? { false }
-        func titleChanged(of _: LoomViewWindow) {}
-        func hasSheetOrMenu(_: LoomViewWindow) -> Bool { false }
-    }
+final class WindowRecorder: LoomWindowSystem {
+    var hidden: [CGRect?] = [], isCovered = false
+    func isOccluded(_: LoomViewWindow) -> Bool? { isCovered }
+    func visibleScreenFrame(of _: LoomViewWindow) -> CGRect? { nil }
+    func setCaptureExclusion(_ rect: CGRect?, of _: LoomViewWindow) -> Bool { hidden.append(rect); return true }
+    func isFullScreen(_: LoomViewWindow) -> Bool? { false }
+    func titleChanged(of _: LoomViewWindow) {}
+    func hasSheetOrMenu(_: LoomViewWindow) -> Bool { false }
+}
 
+final class GalleryWiringTests: OfflineWindowTests {
     private final class Folders: DesktopWorkspace {
         private(set) var shown: [URL] = []
         override func activateFileViewerSelecting(_ urls: [URL]) { shown += urls }
@@ -40,6 +43,12 @@ final class GalleryWiringTests: OfflineWindowTests {
     }
 
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    private let filmWindows = HeadlessWindows()
+    private var item: MGalleryVideoItem?
+    private func screens(_ screens: PlatformScreen...) -> PlatformServicing {
+        Platform.headless(windows: filmWindows, isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} }), input: WindowInput.start())
+    }
+
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
     private static let video = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: film.path, randomId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
                                                  attributes: [.Video(duration: 1, size: PixelDimensions(width: 96, height: 64), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
@@ -233,8 +242,7 @@ final class GalleryWiringTests: OfflineWindowTests {
     }
 
     func testLeavingFullScreenGivesTheVideoBackToTheViewer() throws {
-        let displays = [PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1)]
-        try withScreens(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: PlatformScreensStore(initial: displays, readLayout: { displays }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} }))) { screens, context in
+        try withScreens(screens(PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1))) { screens, context in
             let window = try open(Self.video, context, on: screens), shown = screens.shown.count, films = { window.root.subviews.compactMap { $0 as? SVideoView } }
             let press = { (key: KeyboardKey) in window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, keyPress: key.rawValue, location: .zero)) }
             press(.F)
@@ -247,6 +255,65 @@ final class GalleryWiringTests: OfflineWindowTests {
         }
     }
 
+    private func withFilm(fromFullScreen: Bool = false, _ check: (PortableWindow, SVideoView) throws -> Void) throws {
+        try withScreens(screens(
+            PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), visibleFrame: CGRect(x: 0, y: 40, width: 1920, height: 1040), backingScaleFactor: 1),
+            PlatformScreen(displayID: 2, frame: CGRect(x: 1920, y: 360, width: 1280, height: 720), visibleFrame: CGRect(x: 1920, y: 400, width: 1280, height: 680), backingScaleFactor: 2)
+        )) { screens, context in
+            _ = try stored(Self.video, in: context)
+            let window = try open(Self.video, context, on: screens)
+            window.origin = CGPoint(x: 1920, y: 0)
+            defer { closePipVideo() }
+            item = viewer?.pager.items.first as? MGalleryVideoItem
+            let video = try XCTUnwrap(item?.singleView() as? SVideoView)
+            if fromFullScreen { video.interactions?.toggleFullScreen() }
+            XCTAssertEqual(item?.isFullscreen, fromFullScreen)
+            video.interactions?.togglePictureInPicture()
+            let film = try XCTUnwrap(screens.shown.last as? PortableWindow)
+            XCTAssertTrue(film !== window && hasPictureInPicture && film.isVisible && video.window === film)
+            XCTAssertEqual(screens.frame, film.frame, "the window doesn't jump after it has opened")
+            try check(film, video)
+        }
+    }
+
+    func testAFilmOpensInTheTopRightCornerAndComesBackToTheViewer() throws {
+        for fromFullScreen in [false, true] {
+            try withFilm(fromFullScreen: fromFullScreen) { film, video in
+                XCTAssertEqual([film.frame.minY, film.frame.maxX], [50, 3170])
+                XCTAssertTrue(film.frame.height >= 250 && film.frame.height < 252, "\(film.frame)")
+                XCTAssertNil(viewer)
+                XCTAssertLessThanOrEqual(film.limits.minimum.width, film.frame.width)
+                XCTAssertLessThanOrEqual(film.limits.minimum.height, film.frame.height)
+                XCTAssertEqual(film.limits.aspectRatio.width / film.limits.aspectRatio.height, 1.5, accuracy: 0.01)
+                video.interactions?.togglePictureInPicture()
+                XCTAssertFalse(film.isVisible || hasPictureInPicture)
+                XCTAssertNotNil(viewer)
+            }
+        }
+    }
+
+    func testAFilmTurnedOnItsSideKeepsTheLimitsOfItsOwnMonitor() throws {
+        try withFilm { film, _ in
+            let upright = film.limits.maximum
+            item?.rotate.set(.right)
+            XCTAssertTrue(Self.wait(5) { film.limits.maximum != upright })
+            XCTAssertEqual(film.limits.maximum.height, 720, accuracy: 1)
+        }
+    }
+
+    func testAFilmCarriedOverTheEdgeComesBackToTheScreenItIsOn() throws {
+        try withFilm { film, _ in
+            let size = film.frame.size
+            for (carried, settled) in [(CGPoint(x: 2000, y: 300), CGPoint(x: 2000, y: 300)), (CGPoint(x: 2000, y: 600), CGPoint(x: 2000, y: 650 - size.height)),
+                                       (CGPoint(x: 3000, y: 100), CGPoint(x: 3170 - size.width, y: 100)), (CGPoint(x: -100, y: 1000), CGPoint(x: 30, y: 1010 - size.height))] {
+                film.origin = carried
+                film.movedBySystem()
+                film.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.mouseUp.mask, kind: .mouseUp, hostWindow: film, clickCount: 1, location: .zero))
+                XCTAssertEqual(film.origin, settled)
+            }
+        }
+    }
+
     func testTheViewerTakesTheKeysBackOnlyWhileTheProgramIsInFront() throws {
         try withScreens { screens, context in
             let window = try open(Self.photo(1), context, on: screens)
@@ -255,6 +322,78 @@ final class GalleryWiringTests: OfflineWindowTests {
                 window.isKeyWindow = false
                 XCTAssertEqual(window.isKeyWindow, isInFront)
             }
+        }
+    }
+
+    private func page(_ view: LoomHostView) -> LoomView? {
+        (view as? LoomView).flatMap { $0.runtime.value(of: "controlsHidden") == nil ? nil : $0 } ?? view.subviews.lazy.compactMap(page).first
+    }
+
+    func testADoubleClickClosesTheFilmAndOnAButtonDoesNot() throws {
+        try withFilm { film, video in
+            filmWindows.update(film) { $0 = PlatformWindowState(isVisible: true, isOrderedIn: true) }
+            filmWindows.bringToFront(film, frame: film.frame)
+            let page = try XCTUnwrap(page(video))
+            page.handle("controlsReveal")
+            film.root.layoutSubtreeIfNeeded()
+            let button = page.rect(of: try XCTUnwrap(page.element(id: "pipVolumeToggle")))
+            for (point, closes) in [(CGPoint(x: button.midX, y: button.midY), false), (CGPoint(x: 60, y: page.bounds.midY), true)] {
+                film.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.mouseDown.mask, kind: .mouseDown, hostWindow: film, clickCount: 2, location: page.point(point, toHost: nil)))
+                XCTAssertEqual(film.isVisible, !closes)
+            }
+            XCTAssertFalse(hasPictureInPicture)
+        }
+    }
+
+    func testOutsideTheMacTheSystemCarriesTheFilmByItsBackground() throws {
+        try withFilm { film, video in
+            guard case let .record(data)? = page(video)?.runtime.value(of: "data") else { return XCTFail("the film has no page") }
+            XCTAssertEqual([data["isPipMode"], data["isCarriedBySystem"]], [.bool(true), .bool(true)])
+            XCTAssertTrue(film.isBorderless)
+            XCTAssertEqual(film.title, translate(key: "VoiceOver.Common.PictureInPicture", []))
+        }
+    }
+
+    func testAFilmIsQuietDuringACallAndStaysOverAQuestionInTheViewer() throws {
+        try withFilm { film, _ in
+            let place = film.frame, playing = { self.item?.isPlaying == true }
+            XCTAssertTrue(Self.wait(10) { playing() })
+            let resume = pauseGalleryVideo()
+            XCTAssertFalse(playing())
+            resume()
+            XCTAssertTrue(playing())
+            let viewer = try open(Self.photo(1), XCTUnwrap(item?.context as? StartContext), on: XCTUnwrap(LoomPresentedWindow.presenter as? ShownWindows))
+            let libraries = StartLibraries(try XCTUnwrap(Self.context).sharedContext, window: viewer), environment = LoomUIEnvironment { libraries.context() }
+            InputDataUIHooks.install(mainWindow: { viewer }, loomEnvironment: { _ in environment })
+            LoomAppUI.info("Question", for: viewer)
+            XCTAssertEqual([viewer, film].map(LoomModals.has), [true, false])
+            XCTAssertTrue(film.isVisible && film.staysOnTop && film.frame == place)
+        }
+    }
+
+    func testAFilmThatTheSystemClosesStopsOnce() throws {
+        try withFilm { film, _ in
+            film.closedBySystem()
+            XCTAssertFalse(film.isVisible || hasPictureInPicture)
+            closePipVideo()
+        }
+    }
+
+    func testTheLockTakesTheFilmAway() throws {
+        try withFilm { film, _ in
+            let shared = try XCTUnwrap(Self.context).sharedContext
+            shared.lock.start(AppLock.Host(windows: { [] }, hideContent: { _ in }, erase: { false }))
+            XCTAssertTrue(Self.wait(5) { shared.lock.isResolved })
+            XCTAssertTrue(shared.folder.key.change("1234"))
+            _ = shared.accountManager.transaction { $0.setAccessChallengeData(.plaintextPassword(value: "")) }.start()
+            defer {
+                XCTAssertTrue(shared.folder.key.change(AppEncryptionParameters.defaultKey()))
+                _ = shared.accountManager.transaction { $0.setAccessChallengeData(.none) }.start()
+            }
+            XCTAssertTrue(film.isVisible)
+            shared.lock.lock()
+            XCTAssertTrue(Self.wait(5) { !film.isVisible })
+            XCTAssertFalse(hasPictureInPicture)
         }
     }
 
@@ -271,7 +410,7 @@ final class GalleryWiringTests: OfflineWindowTests {
     }
 
     func testTheGalleryKeepsAProtectedPhotoOutOfScreenRecordings() throws {
-        let window = PortableWindow(size: CGSize(width: 800, height: 600)), recorder = Recorder(), page = LoomHostView(frame: window.root.bounds), photo = LoomHostView(frame: CGRect(x: 40, y: 30, width: 320, height: 240)), context = try openContext(window)
+        let window = PortableWindow(size: CGSize(width: 800, height: 600)), recorder = WindowRecorder(), page = LoomHostView(frame: window.root.bounds), photo = LoomHostView(frame: CGRect(x: 40, y: 30, width: 320, height: 240)), context = try openContext(window)
         window.system = recorder
         window.root.addSubview(page)
         page.addSubview(photo)

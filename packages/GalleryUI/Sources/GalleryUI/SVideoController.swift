@@ -493,7 +493,7 @@ public final class SVideoController {
 
     public func togglePictureInPicture() {
         guard let function = togglePictureInPictureImpl else { return }
-        let panel = pictureInPicture ? nil : Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: "")
+        let panel = pictureInPicture ? nil : Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: localizedString("VoiceOver.Common.PictureInPicture"))
         guard pictureInPicture || panel != nil else { return }
         if fullScreenRestoreState != nil { toggleFullScreen() }
         pictureInPicture.toggle()

@@ -1085,19 +1085,6 @@ final class AccountMediaTests: XCTestCase {
         return helpers
     }
 
-    private final class Click: LoomInputEvent {
-        let eventKind: LoomEventKind, eventWindow: LoomHostWindow?, locationInWindow: CGPoint
-        let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = [], eventModifiers: LoomModifierFlags = []
-        let rawScrollDelta: (x: Double, y: Double, count: Int) = (0, 0, 0)
-        let timestamp: TimeInterval = 0, eventNumber = 1, clickCount = 1
-        let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0
-        let hasPreciseScrollingDeltas = false, isDirectionInvertedFromDevice = false, isARepeat = false
-        let magnification: CGFloat = 0, rotation: Float = 0, keyCode: UInt16 = 0
-        let characters: String? = nil, charactersIgnoringModifiers: String? = nil
-
-        init(_ kind: LoomEventKind, in window: PortableWindow, at point: CGPoint) { (eventKind, eventWindow, locationInWindow) = (kind, window, point) }
-    }
-
     func testAModelStaysAFileWithoutTheHelperThatReadsIt() {
         let helpers = useHelpers()
         AppHooks.install { nil }
@@ -1148,7 +1135,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(tile?.runtime.value(of: "loaded"), .bool(true))
 
         let middle = try XCTUnwrap(tile).convert(CGPoint(x: 160, y: 120), to: nil)
-        for kind in [LoomEventKind.primaryDown, .primaryUp] { _ = window.send(Click(kind, in: window, at: middle)) }
+        for kind in [PlatformEventKind.mouseDown, .mouseUp] { window.sendEvent(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, location: middle)) }
         XCTAssertTrue(Self.wait { LoomModals.controllers(in: window).count == 1 })
         LoomPopovers.closeAll(in: window)
         for modal in LoomModals.controllers(in: window) { modal.modal?.close() }
@@ -1208,7 +1195,7 @@ final class AccountMediaTests: XCTestCase {
         return try XCTUnwrap(TelegramLoomPlugins.existing(context))
     }
 
-    private func installPlugin() throws {
+    private func installPlugin(_ id: String = "test.clock") throws {
         let helpers = useHelpers()
         helpers.handle(IsolatedHelper.loomCompile.name) { request, answer in
             switch LoomCompileService.answer(request) {
@@ -1224,7 +1211,7 @@ final class AccountMediaTests: XCTestCase {
         }
         StartStore.install()
         LoomPluginArchive.installAssetService()
-        let manifest = #"{"format":1,"id":"test.clock","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"}]}"#
+        let manifest = #"{"format":1,"id":"\#(id)","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"},{"id":"panel","point":"floatingPanel","document":"main","title":"Clock"}]}"#
         let files = ["plugin.json": Data(manifest.utf8), "documents/main.loom": Data("import telegram\nstate messages = [] from telegram.chats.lastMessages(\"\(TelegramLoomPlugins.pluginPeer(Self.friend).id)\", 5)\nText(\"Clock\")".utf8)]
         let folder = Self.folder.appendingPathComponent("clock"), root = URL(fileURLWithPath: Self.account.basePath).appendingPathComponent("loom-plugins"), postbox = Self.account.postbox
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1374,10 +1361,30 @@ final class AccountMediaTests: XCTestCase {
         question.handlePrimary(directInput: true)
         XCTAssertEqual(names(), ["Clock"])
 
-        let click = Click(.primaryUp, in: try XCTUnwrap(context.window as? PortableWindow), at: .zero)
+        let click = try XCTUnwrap(DesktopInputEvent(typeMask: PlatformEventKind.mouseUp.mask, kind: .mouseUp, hostWindow: XCTUnwrap(context.window as? PortableWindow), clickCount: 1, location: .zero).loomEvent)
         LoomView.input.handling(click) { question.handlePrimary(directInput: true) }
         XCTAssertTrue(Self.wait { names() == [] && sheet("plugin.details") == nil })
         XCTAssertNil(account.runtime.registry.record("test.clock"))
+    }
+
+    func testTheHeaderOfAPluginPanelCarriesItsWindow() throws {
+        try needs("LoomCompileService")
+        try installPlugin("test.panel")
+        let presenter = ShownWindows(), former = LoomPresentedWindow.presenter, runtime = try plugins(pluginContext().context).runtime
+        LoomPresentedWindow.presenter = presenter
+        defer { LoomPresentedWindow.presenter = former }
+        defer { try? runtime.registry.remove("test.panel") }
+        XCTAssertTrue(Self.wait { !runtime.contributions(LoomPluginPoint.floatingPanel).isEmpty })
+        let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.floatingPanel).first), parent = PortableWindow(size: CGSize(width: 800, height: 600))
+        let panels = LoomPluginPanels(parent: parent, persistence: Self.folder.appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in false })
+        defer { panels.closeAll() }
+        _ = try panels.open(item, session: runtime.open(item, context: .floatingPanel(nil)))
+        let panel = try XCTUnwrap(presenter.shown.last as? PortableWindow)
+        func press(_ y: CGFloat) { DesktopInputEvent(typeMask: PlatformEventKind.mouseDown.mask, kind: .mouseDown, hostWindow: panel, clickCount: 1, location: CGPoint(x: 60, y: y)).loomEvent.map(panel.deliver) }
+        press(200)
+        XCTAssertTrue(presenter.carried.isEmpty)
+        press(25)
+        XCTAssertTrue(presenter.carried.last === panel)
     }
 
     func testAnInstalledPluginReadsAChatAndNothingOfItWhenItIsHidden() throws {

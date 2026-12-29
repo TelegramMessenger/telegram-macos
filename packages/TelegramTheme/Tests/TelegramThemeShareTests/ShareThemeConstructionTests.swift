@@ -22,17 +22,7 @@ import LoomCore
 import LoomCompiler
 import LoomUI
 
-final class ShareThemeConstructionTests: XCTestCase {
-    #if !os(macOS)
-    override func setUp() {
-        LoomPictureBackends.current = BlankInkBackend()
-    }
-
-    override func tearDown() {
-        LoomPictureBackends.current = nil
-    }
-    #endif
-
+final class ShareThemeConstructionTests: BlankInkTestCase {
 #if canImport(AppKit)
     static func pixel() -> CGImage {
         let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -534,11 +524,28 @@ final class ShareThemeConstructionTests: XCTestCase {
         XCTAssertEqual(sizes, [13, 13, 16, 13, 16])
     }
 
-    func testNestedThemeChangeDoesNotRestoreTheSupersededAppearance() {
+    private func showSmall() -> (medium: TelegramPresentationTheme, large: TelegramPresentationTheme) {
         let small = makeDarkTestTheme()
-        let medium = small.withUpdatedFontSize(15)
-        let large = small.withUpdatedFontSize(17)
         _themeSignal.set(small)
+        return (small.withUpdatedFontSize(15), small.withUpdatedFontSize(17))
+    }
+
+    private func readInBackground(_ subscribe: @escaping () -> Disposable) -> XCTestExpectation {
+        let started = DispatchSemaphore(value: 0), disposed = expectation(description: "Disposed after replay")
+        DispatchQueue.global().async {
+            let subscription = subscribe()
+            DispatchQueue.main.async {
+                subscription.dispose()
+                disposed.fulfill()
+            }
+            started.signal()
+        }
+        XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
+        return disposed
+    }
+
+    func testNestedThemeChangeDoesNotRestoreTheSupersededAppearance() {
+        let (medium, large) = showSmall()
         var firstSizes: [CGFloat] = []
         let first = appearanceSignal.start(next: { value in
             firstSizes.append(value.presentation.fontSize)
@@ -579,25 +586,15 @@ final class ShareThemeConstructionTests: XCTestCase {
     }
 
     func testBackgroundReplayUsesThemeAtMainThreadDelivery() {
-        let small = makeDarkTestTheme()
-        let large = small.withUpdatedFontSize(17)
-        _themeSignal.set(small)
-        let started = DispatchSemaphore(value: 0)
+        let large = showSmall().large
         let replay = expectation(description: "Current theme")
-        let disposed = expectation(description: "Disposed after replay")
-        DispatchQueue.global().async {
-            let subscription = appearanceSignal.start(next: { value in
+        let disposed = readInBackground {
+            appearanceSignal.start(next: { value in
                 XCTAssertTrue(Thread.isMainThread)
                 XCTAssertTrue(value.presentation === large)
                 replay.fulfill()
             })
-            DispatchQueue.main.async {
-                subscription.dispose()
-                disposed.fulfill()
-            }
-            started.signal()
         }
-        XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
         _themeSignal.set(large)
         wait(for: [replay, disposed], timeout: 5, enforceOrder: true)
     }
@@ -707,10 +704,7 @@ final class ShareThemeConstructionTests: XCTestCase {
     }
 
     func testNestedThemeChangeKeepsDirectAndAppearanceReadersOnTheLatestSize() {
-        let small = makeDarkTestTheme()
-        let medium = small.withUpdatedFontSize(15)
-        let large = small.withUpdatedFontSize(17)
-        _themeSignal.set(small)
+        let (medium, large) = showSmall()
         let first = themeSignal.start(next: { value in
             if value === medium {
                 _themeSignal.set(large)
@@ -732,35 +726,20 @@ final class ShareThemeConstructionTests: XCTestCase {
     }
 
     func testDelayedThemeReplayCannotUndoAMainThreadChange() {
-        let small = makeDarkTestTheme()
-        let large = small.withUpdatedFontSize(17)
-        _themeSignal.set(small)
-        let started = DispatchSemaphore(value: 0)
-        let drained = expectation(description: "Queued replay drained")
+        let large = showSmall().large
         var sizes: [CGFloat] = []
         let receive: (TelegramPresentationTheme) -> Void = { value in
             XCTAssertTrue(Thread.isMainThread)
             sizes.append(value.fontSize)
         }
-        DispatchQueue.global().async {
-            let subscription = themeSignal.start(next: receive)
-            DispatchQueue.main.async {
-                subscription.dispose()
-                drained.fulfill()
-            }
-            started.signal()
-        }
-        XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
+        let drained = readInBackground { themeSignal.start(next: receive) }
         _themeSignal.set(large)
         wait(for: [drained], timeout: 5)
         XCTAssertEqual(sizes, [17])
     }
 
     func testQueuedThemeChangesRespectDisposalAndReplay() {
-        let small = makeDarkTestTheme()
-        let medium = small.withUpdatedFontSize(15)
-        let large = small.withUpdatedFontSize(17)
-        _themeSignal.set(small)
+        let (medium, large) = showSmall()
         var direct: [CGFloat] = []
         let active = themeSignal.start(next: { value in
             XCTAssertTrue(Thread.isMainThread)

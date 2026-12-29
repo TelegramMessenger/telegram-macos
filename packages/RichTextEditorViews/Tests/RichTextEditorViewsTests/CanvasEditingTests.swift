@@ -6,10 +6,6 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasEditingTests: AppKitTestCase {
-    private func canvas(_ texts: [String]) -> DocumentCanvasSession {
-        makeCanvas(texts.enumerated().map { para("p\($0.offset)", $0.element) }, width: 300, height: 300)
-    }
-
     func testTypingAtParagraphEdgesBetweenButtonRowsKeepsFormattingAndUndo() throws {
         for offset in [0, 1, 3] {
             let view = makeCanvas([
@@ -17,16 +13,12 @@ final class CanvasEditingTests: AppKitTestCase {
                 .paragraph(ParagraphBlock(id: BlockID("body"), runs: [TextRun(text: "A😀")])),
                 .buttonRow(ButtonRowBlock(id: BlockID("after")))
             ], width: 300)
-            let manager = UndoManager()
-            manager.groupsByEvent = false
-            view.undoManagerOverride = manager
+            let manager = undoManager(view)
             let original = view.currentModelBlocks()
             let start = view.boxes[1].textStart + offset
             view.setCaret(global: start)
             view.toggleBold()
-            manager.beginUndoGrouping()
-            view.view.insertText("é", replacementRange: NSRange(location: NSNotFound, length: 0))
-            manager.endUndoGrouping()
+            edit(manager) { view.view.insertText("é", replacementRange: NSRange(location: NSNotFound, length: 0)) }
 
             let paragraph = try XCTUnwrap(view.boxes[1] as? BlockBox).currentParagraph()
             XCTAssertEqual(paragraph.text, ("A😀" as NSString).replacingCharacters(in: NSRange(location: offset, length: 0), with: "é"))
@@ -42,23 +34,17 @@ final class CanvasEditingTests: AppKitTestCase {
 
     func testTypingAndDeletingRunsUndoToTheirOwnTextAndCaret() {
         let view = canvas(["Alpha", "Beta"])
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        view.undoManagerOverride = manager
+        let manager = undoManager(view)
         view.moveCaretToEnd()
         let start = view.head
         let original = view.currentModelBlocks()
 
-        manager.beginUndoGrouping()
-        view.commitText("a")
-        manager.endUndoGrouping()
+        edit(manager) { view.commitText("a") }
         view.commitText("b")
         view.commitText("c")
         let typed = view.currentModelBlocks()
         XCTAssertEqual(view.head, start + 3)
-        manager.beginUndoGrouping()
-        view.performDeleteBackward()
-        manager.endUndoGrouping()
+        edit(manager) { view.performDeleteBackward() }
         view.performDeleteBackward()
         let deleted = view.currentModelBlocks()
         XCTAssertEqual(view.head, start + 1)

@@ -46,6 +46,16 @@ func makeCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320, height: CGFl
 }
 
 @available(macOS 12, *)
+func canvas(_ texts: [String], height: CGFloat = 300) -> DocumentCanvasSession {
+    makeCanvas(texts.enumerated().map { para("p\($0.offset)", $0.element) }, width: 300, height: height)
+}
+
+func tableBlock(_ rows: [Cell]..., header: Bool = false) -> Block {
+    .table(TableBlock(id: BlockID("t"), columns: rows[0].map { _ in ColumnSpec(width: 120) },
+                      rows: rows.enumerated().map { Row(id: BlockID("r\($0.offset)"), isHeader: header && $0.offset == 0, cells: $0.element) }))
+}
+
+@available(macOS 12, *)
 func twoParagraphCanvas() -> DocumentCanvasSession {
     makeCanvas([para("a", "Alpha"), para("b", "Beta")], width: 300, height: 200)
 }
@@ -64,14 +74,34 @@ func region(_ v: DocumentCanvasSession, _ ref: TextNodeRef) -> LeafTextRegion? {
 }
 
 @available(macOS 12, *)
-func withUndo(_ v: DocumentCanvasSession, byEvent: Bool = true, _ body: () -> Void) -> UndoManager {
-    let u = UndoManager(); u.groupsByEvent = false
-    v.undoManagerOverride = u
-    u.beginUndoGrouping()
+func undoManager(_ canvas: DocumentCanvasSession) -> UndoManager {
+    let manager = UndoManager()
+    manager.groupsByEvent = false
+    canvas.undoManagerOverride = manager
+    return manager
+}
+
+func edit(_ manager: UndoManager, _ body: () -> Void) {
+    manager.beginUndoGrouping()
     body()
-    u.endUndoGrouping()
+    manager.endUndoGrouping()
+}
+
+@available(macOS 12, *)
+func withUndo(_ v: DocumentCanvasSession, byEvent: Bool = true, _ body: () -> Void) -> UndoManager {
+    let u = undoManager(v)
+    edit(u, body)
     u.groupsByEvent = byEvent
     return u
+}
+
+@available(macOS 12, *)
+func assertUndo<Value: Equatable>(_ manager: UndoManager, in canvas: DocumentCanvasSession, _ value: @autoclosure () -> Value?, from old: Value, to new: Value, file: StaticString = #filePath, line: UInt = #line) {
+    for (step, expected) in [({}, new), ({ manager.undo() }, old), ({ manager.redo() }, new)] as [(() -> Void, Value)] {
+        step()
+        layout(canvas)
+        XCTAssertEqual(value(), expected, file: file, line: line)
+    }
 }
 
 @available(macOS 12, *)

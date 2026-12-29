@@ -10,7 +10,7 @@ import Strings
 import XCTest
 
 final class TestWindowPresenter: LoomWindowPresenter {
-    var presentations = 0
+    var presentations = 0, carried: [LoomPresentedWindow] = []
     private var shown: [LoomPresentedWindow] = []
     var hasKeyWindow: Bool { shown.contains { $0.isVisible && $0.isKeyWindow } }
     func present(_ window: LoomPresentedWindow) {
@@ -26,6 +26,7 @@ final class TestWindowPresenter: LoomWindowPresenter {
         for other in shown where other !== window { other.isKeyWindow = false }
         window.isKeyWindow = true
     }
+    func drag(_ window: LoomPresentedWindow) { carried.append(window) }
 }
 
 final class PortableDesktopWindowTests: XCTestCase {

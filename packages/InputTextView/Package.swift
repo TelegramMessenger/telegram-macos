@@ -53,7 +53,7 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
-    ] + macPackages,
+    ] + (portableOnly ? [.package(name: "PlatformIsolation", path: "../PlatformIsolation")] : []) + macPackages,
     targets: layoutTargets + [
         .target(
             name: "InputTextView",
@@ -90,7 +90,7 @@ package = Package(
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ] + (portableOnly ? [
                 .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomSpelling", package: "Loom"),
-                .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "UITestSupport", package: "TelegramUtils"),
+                .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"), .product(name: "UITestSupport", package: "TelegramUtils"),
             ] : []), exclude: portableOnly ? [] : ["MessageFieldTests.swift"]),
         .testTarget(
             name: "InputTextViewTests",

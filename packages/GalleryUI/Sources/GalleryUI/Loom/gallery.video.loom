@@ -33,6 +33,7 @@ state data = [
     "isControlsLimited": false,
     "isPip": false,
     "isPipMode": false,
+    "isCarriedBySystem": false,
     "isFullscreen": false,
     "videoRate": 1,
     "preferredQuality": nil,
@@ -670,6 +671,7 @@ ZStack(alignment: .topLeading) {
             Spacer().fillWidth().fillHeight()
                 .layoutDirection(.leftToRight)
                 .onDrag { if !ended { ui.publish(["movePipWindow", x, y]) } }
+                .disabled(data.isCarriedBySystem)
                 .accessibility("", role: "none")
                 .id("pipDragBackground")
 

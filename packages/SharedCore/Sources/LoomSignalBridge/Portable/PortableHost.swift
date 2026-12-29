@@ -183,6 +183,9 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     private var observers: [PlatformObservation] = []
     private var attached: [PortableWindow] = []
     private var wasKeyBeforeResign = false
+    private var auxiliaryKind: PlatformAuxiliaryWindowKind?
+    public weak var owner: PlatformWindow?
+    public var onClose: (() -> Void)?, onEscape: (() -> Void)?
 
     public override init(size: CGSize) {
         super.init(size: size)
@@ -271,6 +274,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         if !isShown { isKeyWindow = false }
         track(isShown ? .raised : .changed)
         for child in attached { isShown ? child.orderFront(nil) : child.orderOut(nil) }
+        if !isShown, auxiliaryKind == .media { onClose?() }
     }
 
     fileprivate func startHidden(at origin: CGPoint = .zero) {
@@ -312,6 +316,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         attached.forEach { $0.close() }
         closeModals?(self)
         track(.closing)
+        if isVisible, let auxiliaryKind, auxiliaryKind != .media { onClose?() }
     }
 
     public func deminiaturize(_ sender: Any?) { makeKeyAndOrderFront(sender) }
@@ -320,12 +325,15 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     public func sendEvent(_ event: PlatformInputEvent) { event.loomEvent.map { _ = send($0) } }
     public override var visibleScreenFrame: CGRect? {
         if let visible = super.visibleScreenFrame { return visible }
-        let screens = Platform.current.screens
-        guard let top = screens.primary?.frame.maxY else { return nil }
-        let flip: (CGRect) -> CGRect = { CGRect(x: $0.minX, y: top - $0.maxY, width: $0.width, height: $0.height) }
-        guard let screen = screens.screen(for: flip(frame)), frame.width <= screen.frame.width + 1, frame.height <= screen.frame.height + 1 else { return nil }
-        return flip(screen.visibleFrame)
+        guard let screen = monitor, frame.width <= screen.frame.width + 1, frame.height <= screen.frame.height + 1 else { return nil }
+        return screenFrame(screen.visibleFrame)
     }
+
+    public func screenFrame(_ frame: CGRect) -> CGRect {
+        guard let top = Platform.current.screens.primary?.frame.maxY else { return frame }
+        return CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
+    }
+
     public var contentHost: PlatformHost? { root }
     public func hasFocus(in host: PlatformHost) -> Bool {
         guard let host = host as? LoomHostView, let view = focusTarget as? LoomHostView ?? input?.view else { return false }
@@ -383,6 +391,57 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     }
 }
 
+extension PortableWindow: PlatformAuxiliaryWindow {
+    public var isManagedBySystem: Bool { auxiliaryKind != nil }
+
+    convenience init?(_ kind: PlatformAuxiliaryWindowKind, contentRect: CGRect, title: String) {
+        guard kind != .effect, LoomPresentedWindow.presenter != nil else { return nil }
+        self.init(size: contentRect.size)
+        auxiliaryKind = kind
+        startHidden(at: contentRect.origin)
+        self.title = title
+        if kind == .media {
+            (isBorderless, staysOnTop) = (true, true)
+            root.backgroundColor = .black
+        }
+        closeInterceptor = { [weak self] in self?.asksOwner() == true }
+        guard kind == .dialog else { return }
+        set(.Escape, nil, with: self) { [weak self] _ in
+            guard let escape = self?.onEscape else { return .rejected }
+            escape()
+            return .invoked
+        }
+    }
+
+    private func asksOwner() -> Bool {
+        guard isVisible, let onClose else { return false }
+        auxiliaryKind == .media ? hide() : onClose()
+        return true
+    }
+
+    public var content: PlatformHost? {
+        get { root.subviews.first }
+        set {
+            root.subviews.forEach { $0.removeFromSuperview() }
+            (newValue as? LoomHostView).map(fill)
+        }
+    }
+
+    public var minimumContentSize: CGSize { get { limits.minimum } set { limits.minimum = newValue } }
+    public var maximumContentSize: CGSize { get { limits.maximum } set { limits.maximum = newValue } }
+    public var aspectRatio: CGSize { get { limits.aspectRatio } set { limits.aspectRatio = newValue } }
+    public var isFloating: Bool { get { staysOnTop } set { staysOnTop = newValue } }
+
+    public func frameRect(forContentRect rect: CGRect) -> CGRect { rect }
+    public func contentRect(forFrameRect rect: CGRect) -> CGRect { rect }
+    public func setFrame(_ frame: CGRect) { setFrame(frame, display: true) }
+    public func glide(to frame: CGRect) { if !frame.isEmpty { setFrame(frame) } }
+
+    public func show(makingKey: Bool) { makingKey ? makeKeyAndOrderFront(nil) : orderFront(nil) }
+    public func hide() { orderOut(nil) }
+    public func drag(with event: PlatformInputEvent) { drag() }
+}
+
 private final class PortableBrowserWindow: PortableWindow, BrowserWindow {
     private var observation: PlatformObservation?
     var staysHidden = true
@@ -400,10 +459,10 @@ private final class PortableBrowserWindow: PortableWindow, BrowserWindow {
 
 private final class PortablePopup: PortableWindow, PopupWindow {
     private weak var opener: LoomPresentedWindow?
-    private let owner: AnyObject?
+    private let retainedOwner: AnyObject?
 
     init(_ frame: CGRect, holding owner: AnyObject? = nil) {
-        self.owner = owner
+        self.retainedOwner = owner
         super.init(size: frame.size)
         origin = frame.origin
         (_canBecomeKey, isVisible, isKeyWindow) = (false, false, false)
@@ -625,6 +684,7 @@ final class PortableHosts: HostProvider {
         Platform.textEditors = PortableTextEditors()
         Platform.hostTextStyles = PortableTextStyles()
         Platform.mapSurface = MapSurface.init
+        Platform.auxiliaryWindow = PortableWindow.init(_:contentRect:title:)
     }()
 
     static func installBridge() { _ = bridge }

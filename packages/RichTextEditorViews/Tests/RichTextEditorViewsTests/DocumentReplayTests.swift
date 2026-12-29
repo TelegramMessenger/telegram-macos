@@ -79,9 +79,7 @@ final class DocumentReplayTests: DrawnEditorTestCase {
     func testMarkedCJKTextKeepsItsUnderlineAndCaretThroughScrollUndoAndRedo() throws {
         try bothThemes { dark in
             let (canvas, scroll) = try editor((0 ..< 40).map { .core(para("p\($0)", "Line \($0)")) }, dark: dark)
-            let manager = UndoManager()
-            manager.groupsByEvent = false
-            canvas.undoManagerOverride = manager
+            let manager = undoManager(canvas)
             canvas.setCaret(global: canvas.boxes[2].textStart)
             manager.beginUndoGrouping()
             canvas.view.setMarkedText("漢字かな", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -98,9 +96,7 @@ final class DocumentReplayTests: DrawnEditorTestCase {
             canvas.view.insertText("漢字", replacementRange: NSRange(location: NSNotFound, length: 0))
             manager.endUndoGrouping()
             canvas.breakUndoCoalescing()
-            manager.beginUndoGrouping()
-            canvas.commitText("!")
-            manager.endUndoGrouping()
+            edit(manager) { canvas.commitText("!") }
             let texts = { canvas.accessibilityTextMap.text.components(separatedBy: "\n")[2] }
             XCTAssertEqual(texts(), "漢字!Line 2")
             for (command, expected) in [("undo:", "漢字Line 2"), ("undo:", "Line 2"), ("redo:", "漢字Line 2"), ("redo:", "漢字!Line 2")] {

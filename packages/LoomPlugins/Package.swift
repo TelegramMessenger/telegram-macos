@@ -63,6 +63,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(path: "../Loom"),
         .package(path: "../LoomTelegram"),
@@ -106,6 +107,7 @@ let package = Package(
             .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
             .product(name: "LoomCMSVerifierServer", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
             .product(name: "LoomAssetCore", package: "Loom"),
             .product(name: "LoomAssetWire", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),

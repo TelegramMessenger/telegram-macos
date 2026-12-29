@@ -55,7 +55,7 @@ private final class PictureInPictureSession {
         events.set(.mouseDown, with: self, priority: .low) { [weak self] event in
             if let self, event.clickCount == 2,
                Platform.current.application.windowHit(at: Platform.current.input.mouseLocation)?.window === self.panel,
-               self.panel.host(at: event.locationInWindow) is MediaPlayerView {
+               self.isFilm(at: event.locationInWindow) {
                 self.hide()
             }
             return .invoked
@@ -91,11 +91,17 @@ private final class PictureInPictureSession {
         self.control.setPipMode(true)
     }
 
+    private func isFilm(at point: CGPoint) -> Bool {
+        let host = panel.host(at: point)
+        if panel.isManagedBySystem, let page = host as? LoomView { return !page.hasControl(at: page.point(point, fromHost: nil)) }
+        return host is MediaPlayerView
+    }
+
     private func updateQuarterTurn(_ quarter: Bool) {
         guard quarter != isQuarterTurn else { return }
         isQuarterTurn = quarter
         videoSize = CGSize(width: videoSize.height, height: videoSize.width)
-        guard panel.isVisible, let screen = Platform.current.screens.main else { return }
+        guard panel.isVisible, let screen = panel.monitor else { return }
         updateSizeLimits(for: screen)
         panel.glide(to: pipRotatedFrame(panel.frame))
     }
@@ -136,8 +142,9 @@ private final class PictureInPictureSession {
     }
 
     private func findAndMoveToCorner() {
-        guard let visible = panel.visibleScreenFrame else { return }
-        panel.glide(to: pipAdjustedFrame(panel.frame, in: visible))
+        guard let visible = panel.visibleScreenFrame.map(panel.screenFrame) else { return }
+        let frame = panel.screenFrame(pipAdjustedFrame(panel.screenFrame(panel.frame), in: visible))
+        if frame != panel.frame { panel.glide(to: frame) }
     }
 
     private func updateSizeLimits(for screen: PlatformScreen) {
@@ -149,13 +156,18 @@ private final class PictureInPictureSession {
     }
 
     func show() {
+        if panel.isManagedBySystem { takeCorner() }
         panel.show(makingKey: true)
-        if let screen = Platform.current.screens.main {
+        if !panel.isManagedBySystem { takeCorner() }
+    }
+
+    private func takeCorner() {
+        if let screen = viewer.window.monitor {
             let limit = min(screen.frame.width * 0.3, 250)
             let initialSize = videoSize.aspectFilled(CGSize(width: limit, height: limit))
             updateSizeLimits(for: screen)
             let origin = pipOrigin(in: screen.frame, size: initialSize)
-            panel.glide(to: CGRect(origin: origin, size: initialSize))
+            panel.glide(to: panel.screenFrame(CGRect(origin: origin, size: initialSize)))
         }
     }
 }

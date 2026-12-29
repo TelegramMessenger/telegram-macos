@@ -98,6 +98,7 @@ final class EditorWindow {
 func clips(_ view: LoomView) -> Bool { view.masksToBounds }
 
 func paste(_ text: String, into view: LoomView) throws {
+    defer { Platform.current.pasteboard.declareTypes([]) }
     XCTAssertTrue(Platform.current.pasteboard.setString(text, forType: .string))
     XCTAssertEqual(view.documentTextInput?.performCommand("paste:"), true)
 }

@@ -5,12 +5,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasLinkTests: XCTestCase {
     private func canvas() -> DocumentCanvasSession {
-        makeCanvas([
-            para("h", "Hello"),
-            para("w", "World"),
-            .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])])),
-        ], width: 320, height: 600)
+        makeCanvas([para("h", "Hello"), para("w", "World"), tableBlock([cell("a", "Alpha"), cell("b", "Beta")])])
     }
 
     private func linkedText(_ v: DocumentCanvasSession, _ id: String = "h") -> String {
@@ -71,19 +66,12 @@ final class CanvasLinkTests: XCTestCase {
             XCTAssertEqual(linkedText(v), expLinked)
         }
 
-        let vLead = makeCanvas([
-            .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])])),
-            para("p", "Tail"),
-        ], width: 320, height: 600)
+        let vLead = makeCanvas([tableBlock([cell("a", "Alpha"), cell("b", "Beta")]), para("p", "Tail")])
         vLead.setCaret(global: 0); vLead.applyLink(text: "Hi", url: "https://x.com")
         XCTAssertEqual(cellRuns(vLead, 0, 0).map(\.text).joined(), "HiAlpha")
         XCTAssertEqual(cellRuns(vLead, 0, 0).filter { $0.attributes.link != nil }.map(\.text).joined(), "Hi")
 
-        let vTrail = makeCanvas([
-            .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])])),
-        ], width: 320, height: 600)
+        let vTrail = makeCanvas([tableBlock([cell("a", "Alpha"), cell("b", "Beta")])])
         vTrail.setCaret(global: vTrail.documentSize); vTrail.applyLink(text: "Hi", url: "https://x.com")
         let linkedCol = (0..<2).first { col in cellRuns(vTrail, 0, col).contains { $0.attributes.link != nil } }
         XCTAssertNotNil(linkedCol)

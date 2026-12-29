@@ -21,8 +21,6 @@ import XCTest
 
 private final class CallStage: ShownWindows {
     let loading = ValuePromise(false), context: StartContext
-    var opened: [LoomPresentedWindow] = []
-    private(set) weak var raised: LoomPresentedWindow?
     private let calls: IncomingCalls
 
     init(_ shared: StartShared, _ account: Account) {
@@ -38,13 +36,6 @@ private final class CallStage: ShownWindows {
         super.init()
         LoomPresentedWindow.presenter = self
     }
-
-    override func present(_ window: LoomPresentedWindow) {
-        if !opened.contains(where: { $0 === window }) { opened.append(window) }
-        super.present(window)
-    }
-
-    override func activate(_ window: LoomPresentedWindow) { raised = window }
 }
 
 private final class SharedPhone: PlatformCaptureInput {
@@ -88,6 +79,14 @@ extension AccountMediaTests {
             guard case let .dropping(reason) = state else { return nil }
             return reason
         }
+    }
+
+    private func accept(_ call: PCallSession, _ id: CallSessionInternalId) {
+        call.acceptCallSession()
+        XCTAssertEqual(first(id) { state -> Bool? in
+            if case .accepting = state { return true }
+            return nil
+        }, true)
     }
 
     private func startsACall(_ start: () -> Disposable) throws -> PCallSession {
@@ -144,11 +143,7 @@ extension AccountMediaTests {
         finishEarlierSteps()
         XCTAssertTrue(host.getCrossAccountCallSession() === call)
         XCTAssertEqual([stage.opened.count, stage.shown.count], [1, 1])
-        call.acceptCallSession()
-        XCTAssertEqual(first(id) { state -> Bool? in
-            if case .accepting = state { return true }
-            return nil
-        }, true)
+        accept(call, id)
         end(call)
         XCTAssertFalse(host.hasActiveCall)
         XCTAssertTrue(settles { stage.shown.isEmpty && host.peerCall == nil })
@@ -169,11 +164,7 @@ extension AccountMediaTests {
         XCTAssertTrue(settles { host.hasActiveCall })
         let call = try XCTUnwrap(host.getCrossAccountCallSession())
         defer { end(call) }
-        call.acceptCallSession()
-        XCTAssertEqual(first(id) { state -> Bool? in
-            if case .accepting = state { return true }
-            return nil
-        }, true)
+        accept(call, id)
     }
 
     func testTheWindowOfACallIsNamedMovesAndFollowsThePointer() throws {
@@ -236,16 +227,9 @@ extension AccountMediaTests {
             XCTAssertFalse(call.isScreenCapture)
         }
         press {
-            final class Covered: LoomWindowSystem {
-                func isOccluded(_ window: LoomViewWindow) -> Bool? { true }
-                func visibleScreenFrame(of window: LoomViewWindow) -> CGRect? { nil }
-                func setCaptureExclusion(_ rect: CGRect?, of window: LoomViewWindow) -> Bool { false }
-                func isFullScreen(_ window: LoomViewWindow) -> Bool? { nil }
-                func titleChanged(of window: LoomViewWindow) {}
-                func hasSheetOrMenu(_ window: LoomViewWindow) -> Bool { false }
-            }
             guard let window = picker as? PortableWindow else { return XCTFail("Missing picker window") }
-            let cover = Covered()
+            let cover = WindowRecorder()
+            cover.isCovered = true
             var exposed: [Bool] = []
             let watch = window.exposure.start(next: { exposed.append($0) })
             window.system = cover

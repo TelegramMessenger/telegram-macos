@@ -7,30 +7,6 @@ import PlatformTestSupport
 import XCTest
 
 final class DesktopWindowStateTests: XCTestCase {
-    private final class Host: StandInApplicationHost, DesktopApplicationHost {
-        private final class Native {}
-        var badge: String?
-        var state = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true)
-
-        init() {
-            super.init()
-            windows = [Native()]
-        }
-
-        func windowState(_ window: AnyObject) -> PlatformWindowState { window === windows[0] ? state : PlatformWindowState() }
-        override func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
-        func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    }
-
-    private final class Application: DesktopApplication, PlatformApplication {
-        var loop: () -> Void = {}
-        override func runLoop() { loop() }
-        func activate(ignoringOtherApps: Bool) {}
-        func activateCooperatively() {}
-        func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { 0 }
-        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
-    }
-
     private final class Services: StandInServices, PlatformServicing {
         private let running: PlatformApplication
         override var application: PlatformApplication { running }
@@ -41,11 +17,11 @@ final class DesktopWindowStateTests: XCTestCase {
         }
     }
 
-    private let host = Host()
-    private lazy var app = Application(host: host, center: NotificationCenter(), eventPrefix: "Test")
+    private let host = StandInDesktopHost()
+    private lazy var app = StandInDesktopApplication(host: host, center: NotificationCenter(), eventPrefix: "Test")
     private var log: [PlatformWindowEvent] = []
 
-    private func running(_ body: @escaping (PortableWindow, PlatformWindowWatch) -> Void) {
+    private func running(_ body: (PortableWindow, PlatformWindowWatch) -> Void) {
         let previous = Platform.current, presenter = TestWindowPresenter()
         Platform.install(Services(Platform.headless(), app))
         LoomPresentedWindow.presenter = presenter
@@ -53,15 +29,12 @@ final class DesktopWindowStateTests: XCTestCase {
             LoomPresentedWindow.presenter = nil
             Platform.install(previous)
         }
-        app.loop = { [unowned self] in
-            app.update(active: true, hidden: false)
+        app.running {
             let main = PortableWindow(size: CGSize(width: 400, height: 300)), watch = PlatformWindowWatch(PlatformWindowEvent.allCases) { self.log.append($0) }
             main.makeKeyAndOrderFront(nil)
             watch.watch(main)
             body(main, watch)
         }
-        app.run()
-        app.loop = {}
     }
 
     func testAnotherWindowTakesTheFocusAndClosingIsReported() {
