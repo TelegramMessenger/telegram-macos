@@ -10,8 +10,13 @@ export func shortcutTitle(option) = option == "record" ? l10n("ChatVoice.Transcr
     : option == "dictate" ? l10n("Chat.Input.Dictation.Start")
     : automatic()
 
-export func shortcutItems(current) = keyNames.touchOnly() ? [] : [[
-    "title": keyLabel("⌘R: ") + shortcutTitle(current),
-    "items": [info("ChatVoice.Transcription.ShortcutInfo"), separator()]
+export func dictateItem(item, key) = key == "cmd+R" ? [...item, "key": "⌘R"] : item
+
+func shortcutInfo(key) = [...info("ChatVoice.Transcription.ShortcutInfo"),
+    "title": replace(l10n("ChatVoice.Transcription.ShortcutInfo"), "⌘R", keyNames.shortcutLabel(key))]
+
+export func shortcutItems(current, key) = keyNames.touchOnly() || key == "" ? [] : [[
+    "title": keyNames.shortcutLabel(key) + ": " + shortcutTitle(current),
+    "items": [shortcutInfo(key), separator()]
         + map(["automatic", "record", "dictate"], option => ["title": shortcutTitle(option), "id": "shortcut." + option, "checked": option == current])
 ]]

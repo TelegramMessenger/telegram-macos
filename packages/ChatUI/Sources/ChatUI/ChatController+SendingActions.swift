@@ -671,7 +671,7 @@ extension ChatController {
                 "live": .bool(ChatVoiceTranscription.isLiveDictationEnabled),
                 "transcriber": .bool(chatInteraction.voiceTranscription != nil),
                 "recording": .bool(chatInteraction.presentation.recordingState != nil),
-                "shortcut": .string(ChatDictationShortcut.current.rawValue),
+                "shortcut": .string(ChatDictationShortcut.current.rawValue), "shortcutKey": .string(Shortcuts.shared.shortcuts(for: "edit_media").first?.text ?? ""),
             ]
             var actions: [String: () -> Void] = [
                 "removeEffect": { [weak self] in
@@ -1088,7 +1088,6 @@ func chatSendMenuItems(facts: [String: Value], actions: [String: () -> Void]) ->
         "live": .bool(false),
         "transcriber": .bool(false),
         "recording": .bool(false),
-        "shortcut": .string(ChatDictationShortcut.current.rawValue),
     ]
     data.merge(facts) { $1 }
     return LoomMenuHost.items("chat.input.send.menu", bundle: ChatInputPanelBundle.bundle, data: .record(LoomRecord(data)), handler: "rows", pick: { value in

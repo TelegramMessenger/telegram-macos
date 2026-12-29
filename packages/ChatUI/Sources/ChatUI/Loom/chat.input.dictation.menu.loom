@@ -39,7 +39,7 @@ func recordedMenu(m) = [["title": l10n("ChatVoice.Transcription.Language", curre
     + (m.punctuation == nil ? [] : [["title": l10n("ChatVoice.Transcription.AutomaticPunctuation"), "id": "punctuation", "checked": m.punctuation]])
 
 func liveMenu(m) = !m.live ? []
-    : (!m.active && !m.recording ? [["title": l10n("Chat.Input.Dictation.Start"), "id": "dictate", "key": "⌘R"]] : []) + shortcutItems(m.shortcut)
+    : (!m.active && !m.recording ? [dictateItem(["title": l10n("Chat.Input.Dictation.Start"), "id": "dictate"], m.shortcutKey)] : []) + shortcutItems(m.shortcut, m.shortcutKey)
 
 export func dictationMenu(m) = !m.recorded ? liveMenu(m) : m.options == nil ? [] : recordedMenu(languageGroups(m))
 
