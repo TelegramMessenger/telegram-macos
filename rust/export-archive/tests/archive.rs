@@ -43,12 +43,12 @@ fn passwords_have_every_kind_of_letter() {
 
 #[test]
 fn passwords_are_drawn_evenly() {
-    let mut stream = [255, 0, 252, 24, 253, 48, 254, 56, 1, 2, 3, 4, 5, 6, 7].into_iter();
+    let mut stream = [255, 0, 252, 24, 253, 48, 254, 56, 1, 2, 3, 4, 5, 251, 7].into_iter();
     let password = new_password(&mut |bytes| {
         bytes.fill_with(|| stream.next().unwrap_or(255));
         Ok(())
     });
-    assert_eq!(password.as_deref(), Ok("Aa2!BCDEFG"));
+    assert_eq!(password.as_deref(), Ok("Aa2!BCDEF?"));
     let mut attempts = 0;
     let password = new_password(&mut |bytes| {
         attempts += 1;
@@ -64,7 +64,15 @@ fn passwords_are_drawn_evenly() {
         Ok(())
     });
     assert_eq!(refused, Err(Error::RandomUnavailable(-1)));
-    assert_eq!(new_password(&mut |_| Err(Error::RandomUnavailable(5))), Err(Error::RandomUnavailable(5)));
+    for good in [0, 1] {
+        let mut draws = 0;
+        let refused = new_password(&mut |bytes| {
+            draws += 1;
+            bytes.fill(255);
+            if draws > good { Err(Error::RandomUnavailable(5)) } else { Ok(()) }
+        });
+        assert_eq!((refused, draws), (Err(Error::RandomUnavailable(5)), good + 1));
+    }
 }
 
 #[test]
