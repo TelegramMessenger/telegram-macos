@@ -1,5 +1,4 @@
 import Cocoa
-import Postbox
 import TelegramCore
 import TwidgetRenderer
 import WidgetSandbox
@@ -12,7 +11,7 @@ final class RenderedGalleryLifetimeTests: NovaTestCase {
         DemoFixtures.install()
     }
 
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(987654))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(987654))
 
     @MainActor
     func testRepeatedGalleryCloseReleasesRenderedHostsSnapshotsAndPendingPreparation() throws {

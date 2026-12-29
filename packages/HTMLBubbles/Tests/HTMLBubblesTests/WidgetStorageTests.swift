@@ -1,12 +1,12 @@
 import XCTest
-import Postbox
+import TelegramCore
 import WidgetSandbox
 @testable import HTMLBubbles
 
 final class WidgetStorageTests: WidgetTestCase {
     private func context(basePath: String, peer: Int64 = 1, message: Int32 = 1) -> HTMLWidgetContext {
-        let peerId = PeerId(peer)
-        return HTMLWidgetContext(accountPeerId: PeerId(100), basePath: basePath, messageId: MessageId(peerId: peerId, namespace: 0, id: message), locale: "en-US")
+        let peerId = EnginePeer.Id(peer)
+        return HTMLWidgetContext(accountPeerId: EnginePeer.Id(100), basePath: basePath, messageId: EngineMessage.Id(peerId: peerId, namespace: 0, id: message), locale: "en-US")
     }
 
     func testClearCannotReloadAFileAwaitingDeletion() throws {
