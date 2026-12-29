@@ -10,6 +10,7 @@
     "app.now": {"value": 1765900000}
   },
   "scenarios": {
+    "refused": {"libraries": {"gifts.prepareUpgrade": {"value": false}}},
     "pending": {"state": {"catalog": {"ready": true, "gifts": [{"id": "gift.auction", "key": "auction", "surface": "card", "label": "Gift", "backdrop": "", "locked": true}], "collectibles": [], "products": [], "peerName": "Alice"}, "checking": "auction"}},
     "error": {"state": {"catalog": {"ready": true, "gifts": [{"id": "gift.auction", "key": "auction", "surface": "card", "label": "Gift", "backdrop": "", "locked": true}], "collectibles": [], "products": [], "peerName": "Alice"}}},
     "done": {"state": {"catalog": {"ready": true, "gifts": [{"id": "gift.auction", "key": "auction", "surface": "card", "label": "Gift", "backdrop": "", "locked": true}], "collectibles": [], "products": [], "peerName": "Alice"}}}

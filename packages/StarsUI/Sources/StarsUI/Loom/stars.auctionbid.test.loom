@@ -171,3 +171,12 @@ test "a bid with a fraction says so and waits until it is a whole number" {
     handle("primary")
     expectCall("gifts.submitBid", args: [1255], count: 1)
 }
+
+test "bought gifts that couldn't be loaded say so instead of an empty list" {
+    scenario("acquired-refused")
+    tap("acquired")
+    expectCall("gifts.acquired", count: 1)
+    expectCall("ui.modal", count: 0)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expect(state("opening") == "")
+}
