@@ -315,17 +315,11 @@ public final class SVideoController {
         }, with: self, for: .T, priority: .supreme, modifierFlags: [.command])
         #endif
 
-        SVideoController.setPlaybackKeyHandlers(on: window, with: self) { [weak self] forward in
-            self?.stepFrame(forward: forward)
-        }
-    }
-
-    static func setPlaybackKeyHandlers(on window: HandlerWindow, with owner: AnyObject, stepFrame: @escaping (Bool) -> Void) {
         for (key, forward) in [(KeyboardKey.Comma, false), (.Period, true)] {
-            window.setGalleryKeyHandler({ _ in
-                stepFrame(forward)
+            window.setGalleryKeyHandler({ [weak self] _ in
+                self?.stepFrame(forward: forward)
                 return .invoked
-            }, with: owner, for: key, priority: .modal)
+            }, with: self, for: key, priority: .modal)
         }
     }
 
