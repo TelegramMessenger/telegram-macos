@@ -610,7 +610,7 @@ func managedProfile(d, channel) {
     let counters = channel && !compact && p.admin != [] ? managedRowRoles(d) : [:]
     let directoryRoles = !directory ? [:] : [
         "viewChannel": ["contactMode": 27, "title": l10n("Chat.Message.ViewChannel")],
-        "members": ["contactMode": d.addMembers ? 31 : 28, "title": l10n("Peer.Status.Subscribers_other", d.memberCount ?? 0)],
+        "members": ["contactMode": d.addMembers ? 31 : 28, "title": counts.grouped(l10n("Peer.Status.Subscribers_other", d.memberCount ?? 0), d.memberCount ?? 0)],
         "administrators": ["contactMode": 29, "title": d.adminCount == nil ? l10n("PeerInfo.Administrators") : l10nPlural("PeerInfo.Directory.Admins", d.adminCount)],
         "joinChannel": ["contactMode": 30, "title": l10n("PeerInfo.Directory.Join")]
     ]

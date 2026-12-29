@@ -1,3 +1,4 @@
+import counts from "telegram:counts"
 import ui
 import "./chat.input.sendas.presentation.loom"
 
@@ -6,8 +7,8 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 func sendAsStatus(peer) = peer.isUser ? l10n("Chat.SendAs.PersonalAccount")
-    : peer.isGroup || peer.isSupergroup ? (peer.subscribers == nil ? l10n("Peer.Status.group") : l10n("Chat.SendAs.Group_other", peer.subscribers))
-    : (peer.subscribers == nil ? l10n("Peer.Status.channel") : l10n("Chat.SendAs.Channel_other", peer.subscribers))
+    : peer.isGroup || peer.isSupergroup ? (peer.subscribers == nil ? l10n("Peer.Status.group") : counts.grouped(l10n("Chat.SendAs.Group_other", peer.subscribers), peer.subscribers))
+    : (peer.subscribers == nil ? l10n("Peer.Status.channel") : counts.grouped(l10n("Chat.SendAs.Channel_other", peer.subscribers), peer.subscribers))
 
 func sendAsRow(peer, first, premium) = ["title": sendAsMenuTitle(peer.title), "id": peer.id, "avatar": "peer:" + peer.id,
     "status": sendAsStatus(peer), "ring": first, "lock": sendAsLocked(peer.premiumRequired, premium)]

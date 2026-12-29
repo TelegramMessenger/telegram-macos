@@ -39,12 +39,12 @@ test "Saving close friends waits in their row and keeps the audience" {
 test "the sender menu lists the current identity first with its ring, cut titles and member counts" {
     set(mode: "create", ready: true, privacy: ["selected": "everyone", "sendAs": "chan", "screenshots": true, "pin": true], account: ["self": "me", "senders": [
         ["id": "me", "title": "Personal account", "avatar": "me", "kind": "user"],
-        ["id": "chan", "title": "A channel with a very long title", "avatar": "chan", "kind": "channel", "subscribers": 3],
+        ["id": "chan", "title": "A channel with a very long title", "avatar": "chan", "kind": "channel", "subscribers": 12345],
         ["id": "grp", "title": "Group", "avatar": "grp", "kind": "group"]]])
     expect(count(senderMenu()) == 4 && senderMenu()[0].enabled == false)
     expect(senderMenu()[1].id == "chan" && senderMenu()[1].ring && senderMenu()[1].title == "A channel with a ...")
     expect(senderMenu()[2].id == "me" && !senderMenu()[2].ring && senderMenu()[3].id == "grp")
-    expect(senderMenu()[3].status == "group" && senderMenu()[2].status == "personal account" && senderMenu()[1].status == "3 subscribers")
+    expect(senderMenu()[3].status == "group" && senderMenu()[2].status == "personal account" && senderMenu()[1].status == "12,345 subscribers")
 }
 
 test "the sender row describes the channel or account that posts the story" {
