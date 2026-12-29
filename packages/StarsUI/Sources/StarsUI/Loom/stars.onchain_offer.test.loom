@@ -23,6 +23,11 @@ test "edits invalidate the funding draft while a wallet request is pending" {
     expect(state("draft") == nil)
 }
 
+test "The funding amount keeps the Arabic decimal point" {
+    handle("input", args: ["amount", "٢٫٦ TON"])
+    expect(amountText == "2.6" && offerAmount(amountText) == 2600000000)
+}
+
 test "an offer in grams takes the digits of another keyboard" {
     handle("input", args: ["amount", "۲,۶ TON"])
     expect(state("amountText") == "2,6")
