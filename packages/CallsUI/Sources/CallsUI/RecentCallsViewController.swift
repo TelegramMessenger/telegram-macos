@@ -12,33 +12,26 @@ import TelegramUtils
 enum CallHistory {
     static func entry(_ message: EngineMessage, messages: [EngineMessage], peer: EnginePeer, id: String, messageIds: [String]) -> Value {
         let rawPeer = peer._asPeer()
-        let action: Value
-        switch (message.media.first as? TelegramMediaAction)?.action {
+        let action: Value = switch (message.media.first as? TelegramMediaAction)?.action {
         case let .phoneCall(_, reason, _, _):
-            action = .record(["kind": .string("phone"), "discardReason": .optionalInt(reason.map { $0.rawValue })])
+            .record(["kind": "phone", "discardReason": .optionalInt(reason.map(\.rawValue))])
         case let .conferenceCall(info):
-            action = .record([
-                "kind": .string("conference"),
-                "duration": .optionalInt(info.duration),
-                "isMissed": .bool(info.flags.contains(.isMissed)),
-            ])
+            .record(["kind": "conference", "duration": .optionalInt(info.duration), "isMissed": .bool(info.flags.contains(.isMissed))])
         default:
-            action = .null
+            .null
         }
-        var firstPhoneDuration: Int32?
-        if case let .phoneCall(_, _, duration, _)? = (messages.first?.media.first as? TelegramMediaAction)?.action { firstPhoneDuration = duration }
+        let first = messages.first
+        let last = messages.last ?? message
+        let firstDuration: Int32? = if case let .phoneCall(_, _, duration, _)? = (first?.media.first as? TelegramMediaAction)?.action { duration } else { nil }
         return .record([
             "id": .string(id),
             "peerId": .peerKey(peer.id),
             "messageIds": .list(messageIds.map(Value.string)),
-            "title": .string(rawPeer.displayTitle),
+            "peer": .record(LoomPeerRecord.name(rawPeer) ?? [:]),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "incoming": .bool(message.flags.contains(.Incoming)),
             "action": action,
-            "firstIncoming": messages.first.map { .bool($0.flags.contains(.Incoming)) } ?? .null,
-            "firstPhoneDuration": .optionalInt(firstPhoneDuration),
-            "timestamp": .int(Int((messages.last ?? message).timestamp)),
-            "peerName": .string(rawPeer.compactDisplayTitle),
+            "first": first.map { .record(["incoming": .bool($0.flags.contains(.Incoming)), "duration": .optionalInt(firstDuration)]) } ?? .null,
+            "last": .record(["incoming": .bool(last.flags.contains(.Incoming)), "timestamp": .int(Int(last.timestamp))]),
             "isVerified": .bool(rawPeer.isVerified),
             "isScam": .bool(rawPeer.isScam),
             "isFake": .bool(rawPeer.isFake),
