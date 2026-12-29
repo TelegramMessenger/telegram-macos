@@ -63,3 +63,34 @@ test "a refused exception is unticked and said" {
     expect(chosen() == ["de"])
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "a pending exception choice cannot write once the target is gone" {
+    set(multiple: true, excluded: ["en"], selected: ["de"])
+    expect(element("lang_fr").exists)
+    set(excluded: [])
+    handle("save", args: [["de", "fr"]])
+    expectCall("newsSettings.setTranslation", count: 0)
+}
+
+test "a refreshed target and exceptions replace the previous local pick" {
+    set(multiple: true, excluded: ["en"], selected: [])
+    tap("lang_de")
+    expectCall("newsSettings.setTranslation", args: ["en", ["de"]])
+    set(excluded: ["de"], selected: ["it"])
+    tap("lang_fr")
+    expectCall("newsSettings.setTranslation", args: ["de", ["it", "fr"]])
+}
+
+test "the live translation target follows settings and closes when disabled" {
+    set(multiple: true, excluded: ["en"], selected: ["de"])
+    set(settings: ["forYouTranslateToLanguage": "de", "forYouDoNotTranslateLanguages": ["it"]])
+    handle("change", args: ["settings"])
+    expect(!element("lang_de").exists && element("lang_en").exists)
+    tap("lang_fr")
+    expectCall("newsSettings.setTranslation", args: ["de", ["it", "fr"]], count: 1)
+    set(settings: ["forYouDoNotTranslateLanguages": ["it", "fr"]])
+    handle("change", args: ["settings"])
+    expectCall("ui.done", count: 1)
+    handle("open", args: ["lang_es"])
+    expectCall("newsSettings.setTranslation", count: 1)
+}
