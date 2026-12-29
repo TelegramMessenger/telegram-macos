@@ -1192,7 +1192,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         syncScrollState(scroll)
         guard scroll.contentSize.height != endCheckedHeight else { return }
         endCheckedHeight = scroll.contentSize.height
-        guard scroll.contentSize.height > 0 else { return }
+        guard scroll.contentSize.height > scroll.contentInsetTop + scroll.contentInsetBottom else { return }
         if reachesEnd(scroll, distance: scrollEndDistance ?? 1) { _ = handle("scrollEnd") }
     }
     private var endCheckedHeight: CGFloat = -1
