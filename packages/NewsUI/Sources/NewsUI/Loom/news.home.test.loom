@@ -613,6 +613,13 @@ test "a restored standalone page starts at the correct tab and header" {
     expect(pos == 1 && searchTop == 54 && headerHeight == 102)
 }
 
+test "the day above older channels is written in the language of the app" {
+    set(appLocale: ["language": "en"])
+    expect(bucketTitle("d1", 1763380800) == "Nov 17, 2025")
+    set(appLocale: ["language": "de"])
+    expect(bucketTitle("d1", 1763380800) == "17.11.2025")
+}
+
 test "formats News fallback dates with MMMdd while preserving explicit time and buckets" {
     set(appLocale: ["language": "en"])
     expect(homeTimeText(["date": 1763395200], 0) == formatDate(1763395200, "MMMdd", "en"))

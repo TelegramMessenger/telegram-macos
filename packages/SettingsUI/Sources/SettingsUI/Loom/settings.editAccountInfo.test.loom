@@ -206,6 +206,18 @@ test "a birthday without a year has the order of its language" {
     expect(birthdayText(["day": 10, "month": 12, "year": nil], "de") == "10. Dez." && birthdayText(["day": 10, "month": 12, "year": nil], "ja") == "12月10日")
 }
 
+test "the birthday is written in the language of the app and the order of the region" {
+    scenario("birthday-business")
+    set(firstName: "Grace", appLocale: ["language": "en", "baseLanguage": "", "region": "RU"])
+    handle("change", args: ["appLocale"])
+    expect(data.birthday == "10 Dec 1815" && firstName == "Grace")
+    set(appLocale: ["language": "ru", "baseLanguage": "", "region": "US"])
+    handle("change", args: ["appLocale"])
+    expect(startsWith(data.birthday, "10 дек. 1815") && firstName == "Grace")
+    expect(birthdayLocale(["language": "my-words", "baseLanguage": "de", "region": "AT"]) == "de-AT")
+    expect(birthdayLocale(["language": "en", "baseLanguage": "", "region": ""]) == "en" && birthdayLocale(nil) == nil)
+}
+
 test "converting a video fills the first fifth of the ring and sending it fills the rest" {
     expect(uploadShare(nil, nil) == nil && uploadShare(0.5, "photo") == 0.5)
     expect(uploadShare(0, "converting") == 0 && uploadShare(1, "converting") == 0.2)
