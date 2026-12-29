@@ -59,6 +59,12 @@ test "a number typed with another keyboard's digits is kept" {
     expect(phoneInput("abc") == "")
 }
 
+test "a phone number keeps mathematical digits alongside ordinary digits" {
+    expect(phoneInput("+1 202 𝟝𝟝𝟝 0100") == "+1 202 555 0100")
+    expect(phoneInput("+𝟙 𝟝𝟝𝟝 𝟘𝟙𝟘𝟘") == "+1 555 0100")
+    expect(phoneInput("²Ⅳ①") == "")
+}
+
 test "fields keep the imported contact while saving" {
     scenario("done")
     type("firstName", "Later")
