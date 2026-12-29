@@ -28,8 +28,9 @@ final class StoryPhotoCollageTests: XCTestCase {
     }
 
     func testGuidesAreARecordOfTheGrid() {
-        XCTAssertEqual(StoryPhotoCollage(rows: [1, 2]).guides(filled: 2, trim: nil, dragTarget: 1), ["rows": [1, 2], "count": 2, "trim": .null, "dragTarget": 1])
-        XCTAssertEqual(StoryPhotoCollage(rows: [2]).guides(filled: 0, trim: 0, dragTarget: nil), ["rows": [2], "count": 0, "trim": 0, "dragTarget": .null])
+        XCTAssertEqual(StoryPhotoCollage(rows: [1, 2]).guides(filled: 2, trim: nil, dragTarget: 1), ["rows": [1, 2], "count": 2, "trim": .null, "dragTarget": 1, "framing": .null])
+        XCTAssertEqual(StoryPhotoCollage(rows: [2]).guides(filled: 0, trim: 0, dragTarget: nil, framing: .init(zoom: 2, offset: CGPoint(x: 0.25, y: 0))),
+                       ["rows": [2], "count": 0, "trim": 0, "dragTarget": .null, "framing": [2.0, 0.25, 0.0]])
     }
 
     func testTheKeyOfALayoutListsItsRows() {
