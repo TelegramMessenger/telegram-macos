@@ -1934,6 +1934,24 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual(other.readlink(), target)
             self.assertEqual(source.read_text(), "source")
 
+    def test_windows_reuses_host_dlls_but_repairs_same_size_edits(self):
+        window, engine = self.root / "loom_gpui.dll", self.root / "engine.DLL"
+        window.write_bytes(b"window")
+        engine.write_bytes(b"data")
+        target = self.output / engine.name
+        with patch.multiple(build, SYSTEM="Windows", files=lambda *_: [window, engine], resources=lambda: []):
+            build.place_resources(None, None, self.output)
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.place_resources(None, None, self.output)
+                copy.assert_not_called()
+                self.assertEqual(build.package_files(self.output), [self.output / window.name, target])
+                before = engine.stat()
+                engine.write_bytes(b"edit")
+                os.utime(engine, ns=(before.st_atime_ns, before.st_mtime_ns))
+                build.place_resources(None, None, self.output)
+                copy.assert_called_once_with(engine, target)
+            self.assertEqual(target.read_bytes(), b"edit")
+
     def test_windows_resource_copies_keep_their_existing_behavior(self):
         current = self.checkout("checkout", "source")
         with patch.object(build, "SYSTEM", "Windows"):

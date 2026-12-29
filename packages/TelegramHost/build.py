@@ -901,6 +901,8 @@ def place(file, output):
                 stale = target / signature.name
                 if not os.path.lexists(signature) and stale.is_file() and not stale.is_symlink() and stale.resolve() == stale.absolute():
                     stale.unlink()
+    elif file.suffix.lower() == ".dll":
+        place_helper_file(file, output / file.name)
     else:
         shutil.copy2(file, output / file.name)
 
