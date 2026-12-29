@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 
 public enum AdminRight: String, CaseIterable {
@@ -50,13 +49,13 @@ public enum AdminRight: String, CaseIterable {
         names.reduce(into: []) { if let right = AdminRight(name: $1) { $0.insert(right.flag) } }
     }
 
-    public static func held(by peer: Peer) -> TelegramChatAdminRightsFlags {
+    public static func held(by peer: EnginePeer) -> TelegramChatAdminRightsFlags {
         switch peer {
-        case let channel as TelegramChannel:
+        case let .channel(channel):
             let listed = channel.adminRights?.rights ?? []
             guard channel.flags.contains(.isCreator) else { return listed }
             return allFlags.subtracting(.canBeAnonymous).union(listed.intersection(.canBeAnonymous))
-        case let group as TelegramGroup:
+        case let .legacyGroup(group):
             switch group.role {
             case .creator: return TelegramChatAdminRightsFlags.internal_groupSpecific.union(.canManageWelcomeMessages).subtracting(.canBeAnonymous)
             case let .admin(rights, _): return rights.rights
@@ -67,16 +66,16 @@ public enum AdminRight: String, CaseIterable {
         }
     }
 
-    public func isHeld(by peer: Peer) -> Bool { Self.held(by: peer).contains(flag) }
+    public func isHeld(by peer: EnginePeer) -> Bool { Self.held(by: peer).contains(flag) }
 
-    public func isAllowed(in peer: Peer) -> Bool {
+    public func isAllowed(in peer: EnginePeer) -> Bool {
         switch (peer, self) {
-        case let (channel as TelegramChannel, .pinMessages): return channel.hasPermission(.pinMessages)
-        case let (channel as TelegramChannel, .changeInfo): return channel.hasPermission(.changeInfo)
-        case let (channel as TelegramChannel, .inviteUsers): return channel.hasPermission(.inviteMembers)
-        case let (group as TelegramGroup, .pinMessages): return !group.hasBannedPermission(.banPinMessages)
-        case let (group as TelegramGroup, .changeInfo): return !group.hasBannedPermission(.banChangeInfo)
-        case let (group as TelegramGroup, .inviteUsers): return !group.hasBannedPermission(.banAddMembers)
+        case let (.channel(channel), .pinMessages): return channel.hasPermission(.pinMessages)
+        case let (.channel(channel), .changeInfo): return channel.hasPermission(.changeInfo)
+        case let (.channel(channel), .inviteUsers): return channel.hasPermission(.inviteMembers)
+        case let (.legacyGroup(group), .pinMessages): return !group.hasBannedPermission(.banPinMessages)
+        case let (.legacyGroup(group), .changeInfo): return !group.hasBannedPermission(.banChangeInfo)
+        case let (.legacyGroup(group), .inviteUsers): return !group.hasBannedPermission(.banAddMembers)
         default: return isHeld(by: peer)
         }
     }

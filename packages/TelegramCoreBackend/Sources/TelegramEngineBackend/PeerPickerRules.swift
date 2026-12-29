@@ -75,7 +75,7 @@ private struct PickerPeerKind {
         if let group = peer as? TelegramGroup, case .creator = group.role { return true }
         return channel?.flags.contains(.isCreator) == true
     }
-    var canInviteUsers: Bool { AdminRight.inviteUsers.isAllowed(in: peer) }
+    var canInviteUsers: Bool { AdminRight.inviteUsers.isAllowed(in: EnginePeer(peer)) }
     var worksWithGroups: Bool { (peer as? TelegramUser)?.botInfo.map { $0.flags.contains(.worksWithGroups) } ?? true }
 }
 
@@ -186,7 +186,7 @@ package enum PeerPickerRules {
         }
         func matchesRights(_ required: TelegramChatAdminRights?) -> Bool {
             guard let required else { return true }
-            return required.rights.isSubset(of: AdminRight.held(by: peer))
+            return required.rights.isSubset(of: AdminRight.held(by: EnginePeer(peer)))
         }
         switch request {
         case .createBot: return false
