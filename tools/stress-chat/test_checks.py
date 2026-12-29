@@ -10,10 +10,10 @@ def node(name, y, height, path, text="", kind="zstack", **attrs):
     return dict(id=name, path=path, frame=[0, y, 300, height], text=text, kind=kind, **attrs)
 
 
-def history(*extra, offset=0, field=108, flights=None, message="plain"):
+def history(*extra, offset=0, field=108, flights=None, message="plain", previous="Probe 130"):
     items = [
         node("m4", 0, 50, "@0.1"),
-        node("", 8, 15, "@0.1.1", "Probe 130", "text"),
+        node("", 8, 15, "@0.1.1", previous, "text"),
         node("m5", 50, 50, "@0.2"),
         node("", 65, 15, "@0.2.1", message, "text"),
         node("composer.bounds", field, 40, "@1"),
@@ -110,6 +110,48 @@ class CheckTests(unittest.TestCase):
             for p in (history(message=checks.LAST), after("stale")):
                 with self.subTest(targets=targets, page=p.summary()), self.assertRaisesRegex(live.Failure, "last row"):
                     checks.verify_deletion(p, targets, {130, 131}, tail)
+
+    def check_forward(self, driver, *destinations):
+        d = driver(None, None)
+        d.page = history(message=checks.LAST)
+        d.pointer = Mock()
+        d.wait = Mock()
+        if d.native:
+            d.dev = Mock()
+        frames = [] if d.native else [history(node("menu.8", 0, 28, "@2", "Select", "button"))]
+        frames.extend([history(node("count", 0, 28, "@2", "1 message selected"),
+                               node("k8.forward", 0, 28, "@3", "Forward", "button")),
+                       history(node("peer:7770001", 0, 28, "@2")), history(node(checks.SAVED, 0, 28, "@2"))])
+        frames.extend(destinations)
+        d.tree = Mock(side_effect=[p.meta for p in frames + [frames[-1]] * 2])
+        with patch.object(live, "time") as clock:
+            clock.monotonic.side_effect = range(20)
+            checks.forward(d)
+        self.assertEqual(d.tree.call_count, len(frames))
+
+    def test_forward_waits_for_the_sender_on_the_saved_probe(self):
+        def saved(*extra, author="Station 1", previous="Yesterday", visible=True, title="Saved Messages"):
+            return history(node("title|title", 0, 30, "@2", title),
+                           node("senderName-5", 51, 14, "@0.2.2", author, "text", visible=visible),
+                           *extra, message=checks.LAST, previous=previous)
+
+        other = node("senderName-4", 1, 14, "@0.1.2", "Station 1", "text")
+        for driver in (live.Desktop, live.Mac):
+            with self.subTest(driver=driver):
+                self.check_forward(driver, saved())
+                self.check_forward(driver, saved(previous="Probe 130"), saved())
+                self.check_forward(driver, saved(visible=False), saved())
+                self.check_forward(driver, saved(previous=checks.LAST), saved())
+            for reason, bad in [
+                ("typed copy", saved(other, visible=False)),
+                ("wrong sender", saved(other, author="Station 2")),
+                ("stale history", saved(previous="Probe 130")),
+                ("wrong chat", saved(title="Stress Lab")),
+                ("duplicate", saved(previous=checks.LAST)),
+                ("later row", saved(node("m6", 100, 50, "@0.3"), node("", 108, 15, "@0.3.1", "other", "text"))),
+            ]:
+                with self.subTest(driver=driver, reason=reason), self.assertRaises(live.Failure):
+                    self.check_forward(driver, bad)
 
     def test_toolbar_action_excludes_menu_and_alert_text(self):
         p = history(node("k8.delete", 10, 25, "@2", "Delete", "button"),
