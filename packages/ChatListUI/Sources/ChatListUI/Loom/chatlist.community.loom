@@ -72,6 +72,7 @@ func peerSearchID(item) = "peer-\(item.id)"
 func messageSearchID(item) = "message-\(item.id)-\(item.namespace)-\(item.message)"
 func senderLabel(chat) = chat.senderIsMe == true ? l10n("ChatList.You") : (chat.sender ?? "")
 func peerMatches() = names.matching(matches.peers, "title", query)
+func narrowed() = messageSource != "all" && (query != "" || filter != "chats")
 func foundIds() = map(peerMatches(), item => peerSearchID(item)) + map(matches.messages, item => messageSearchID(item))
 
 on change(name) {
@@ -399,7 +400,7 @@ VStack(spacing: 0) {
         }
     }
     ZStack(alignment: .bottom) {
-        if searching && count(foundIds()) == 0 {
+        if searching && count(foundIds()) == 0 && !narrowed() {
             FillScreen(bottom: 0) {
                 if matches.loading { LoadingState() } else { SearchEmpty(query: query).id("search-empty") }
             }.fillHeight()
@@ -411,7 +412,7 @@ VStack(spacing: 0) {
                         if count(peerMatches()) > 0 {
                             for item in peerMatches() key peerSearchID(item) { MarkedResult(item: item, id: peerSearchID(item)) }
                         }
-                        if count(matches.messages) > 0 {
+                        if count(matches.messages) > 0 || narrowed() {
                             if tagged && (filter == "publicPosts" || filter == "myMessages") {
                                 LinkRow(title: l10n("Search.Separator.ShowAsMessages"), id: "show-tagged-messages")
                                     .onTap { emit("showTaggedMessages") }
@@ -422,6 +423,7 @@ VStack(spacing: 0) {
                             }
                             for item in matches.messages key messageSearchID(item) { MarkedResult(item: item, id: messageSearchID(item)) }
                         }
+                        if count(matches.messages) == 0 && narrowed() && !matches.loading { SearchEmpty(query: query).id("search-empty") }
                         if matches.loading { LoadingRow() }
                     } else {
                         let sections = groupBy(data.items, chat => sectionFor(chat))

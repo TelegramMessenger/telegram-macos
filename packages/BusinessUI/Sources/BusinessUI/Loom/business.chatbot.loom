@@ -25,7 +25,6 @@ state includeRows = [] from business.recipients(cfg.access == "selected" ? cfg.i
 state excludeRows = [] from business.recipients(cfg.access == "selected" ? filter(cfg.exclude, id => !contains(businessCategoryNames, id)) : cfg.exclude)
 state includePeers = [] from peers.get(chatsOf(includeRows).peers)
 state excludePeers = [] from peers.get(chatsOf(excludeRows).peers)
-state picking = nil
 state expanded = []
 state pendingRight = ""
 state changed = false
@@ -130,15 +129,9 @@ func shownIds(kind) = map(kind == "include" ? includeRows : excludeRows, "id")
 func pickOptions(kind) = businessPickOptions(kind == "include" ? ["newChats", "contacts", "nonContacts"] : cfg.access == "all" ? ["existingChats", "contacts", "nonContacts"] : [], kind == "include" ? cfg.include : cfg.exclude, shownIds(kind))
 on pick(kind) {
     let options = pickOptions(kind)
-    picking = ["kind": kind, "selected": options.selected]
-    ui.pickPeers("picked", options)
-}
-on picked(ids) {
-    if picking != nil {
-        let kind = picking.kind
-        let prev = picking.selected
-        picking = nil
-        cfg[kind] = mergePickedRecipients(kind == "include" ? cfg.include : cfg.exclude, ids, prev, pickOptions(kind).selected)
+    let ids = await ui.pickChats(options)
+    if ids != nil {
+        cfg[kind] = mergePickedRecipients(kind == "include" ? cfg.include : cfg.exclude, ids, options.selected, pickOptions(kind).selected)
         emit("edited")
     }
 }

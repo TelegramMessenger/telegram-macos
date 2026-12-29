@@ -66,11 +66,13 @@ func periodTitle(p) = findIndex(periods(), x => x == p) >= 0 ? periodTitles()[fi
 func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i])
 
 on change(name) {
+    if name == "peer" {
+        online = mode == "schedule" && peer != nil && !peer.isSelf && peer.presence?.status == "present"
+    }
     if name == "peer" && !started {
         started = true
         reminder = mode == "schedule" && peer != nil && peer.isSelf == true
         title = reminder ? "Chat.Send.SetReminder" : ""
-        online = mode == "schedule" && peer != nil && !peer.isSelf && peer.presence != nil && peer.presence.status == "present"
         let suggested = app.now() + 3600
         suggestedDay = start == nil ? app.dateMoment(suggested).start : nil
         emit("applyDay", start ?? suggested)

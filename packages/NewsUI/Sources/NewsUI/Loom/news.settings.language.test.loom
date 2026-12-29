@@ -57,6 +57,24 @@ test "the arrows mark languages one after another" {
     expect(selected == [rows()[1].code])
 }
 
+test "a new search drops the old keyboard highlight" {
+    set(selected: ["fr"], multiple: true, excluded: [], query: "an")
+    key("down")
+    key("down")
+    expect(mark.id == "lang_es")
+    set(query: "")
+    expect(mark == nil)
+    key("down")
+    expect(mark.id == "lang_en")
+    set(query: "an")
+    expect(mark == nil)
+    key("return")
+    expect(selected == ["fr", "de"])
+    set(multiple: false)
+    key("return")
+    expectCall("ui.done", args: [["de"]], count: 1)
+}
+
 test "a refused exception is unticked and said" {
     scenario("refused")
     tap("lang_es")

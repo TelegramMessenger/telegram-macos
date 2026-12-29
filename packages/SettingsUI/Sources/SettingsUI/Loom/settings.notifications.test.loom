@@ -74,6 +74,17 @@ test "bottom rows reach the same calls" {
     handle("resetConfirmed")
     expectCall("notifications.resetAll", count: 1)
 }
+test "notification reset asks again for a newly received exception" {
+    set(prefs: [...prefs, "exceptions": []])
+    handle("open", args: ["reset"])
+    set(prefs: [...prefs, "exceptions": [["id": "42", "kind": "user", "mute": "unmuted", "sound": "default", "previews": "default"]]])
+    handle("resetConfirmed")
+    expectCall("notifications.resetAll", count: 0)
+    expectCall("ui.confirm", count: 2)
+    handle("resetConfirmed")
+    expectCall("notifications.resetAll", count: 1)
+}
+
 test "badge options are inert while the badge is off" {
     scenario("denied")
     scroll(to: 5000)

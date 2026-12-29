@@ -94,3 +94,51 @@ test "Closing while composing lets the input handle Escape before confirming dis
     handle("confirmDiscard")
     expectCall("ui.publish", args: ["discard"])
 }
+
+test "Close and Send stay on screen when the formatting controls need their own row" {
+    scenario("narrow")
+    expect(element("close").frame.x >= 0)
+    expect(element("send").frame.x + element("send").frame.width <= 300)
+    expect(abs(element("close").frame.y - element("send").frame.y) <= 5)
+    expect(element("format").frame.y > element("send").frame.y + element("send").frame.height)
+    tap("send")
+    expectCall("messages.prepareDraft", args: ["sendReady"], count: 1)
+    tap("close")
+    expectCall("ui.publish", args: ["close"], count: 1)
+}
+
+test "Every formatting control stays reachable in a very narrow editor" {
+    scenario("very-narrow")
+    expect(element("format").frame.x >= 0 && element("format").frame.x + element("format").frame.width <= 160)
+    tap("format")
+    expectCall("ui.publish", args: ["format"], count: 1)
+    expect(element("list").frame.x >= 0 && element("list").frame.x + element("list").frame.width <= 160)
+    tap("list")
+    expectCall("ui.publish", args: ["list"], count: 1)
+    expect(element("quote").frame.x >= 0 && element("quote").frame.x + element("quote").frame.width <= 160)
+    tap("quote")
+    expectCall("ui.publish", args: ["quote"], count: 1)
+    expect(element("table").frame.x >= 0 && element("table").frame.x + element("table").frame.width <= 160)
+    tap("table")
+    expectCall("ui.publish", args: ["table"], count: 1)
+    expect(element("attach").frame.x >= 0 && element("attach").frame.x + element("attach").frame.width <= 160)
+    tap("attach")
+    expectCall("ui.publish", args: ["attach"], count: 1)
+    expect(element("link").frame.x >= 0 && element("link").frame.x + element("link").frame.width <= 160)
+    tap("link")
+    expectCall("ui.publish", args: ["link"], count: 1)
+    expect(element("emoji").exists)
+    expect(element("emoji").frame.x >= 0 && element("emoji").frame.x + element("emoji").frame.width <= 160)
+    tap("emoji")
+    expectCall("ui.publish", args: ["emoji"], count: 1)
+    expect(element("emoji").frame.y > element("format").frame.y)
+    expect(element("editor").frame.y > element("emoji").frame.y + element("emoji").frame.height)
+}
+
+test "The premium notice and canvas clear the last toolbar row" {
+    scenario("narrow")
+    expect(element("emoji").frame.x + element("emoji").frame.width <= 300)
+    expect(element("premiumToast").exists)
+    expect(element("premiumToast").frame.y > element("emoji").frame.y + element("emoji").frame.height)
+    expect(element("editor").frame.y >= element("premiumToast").frame.y + element("premiumToast").frame.height)
+}
