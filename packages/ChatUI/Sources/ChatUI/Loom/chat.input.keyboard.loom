@@ -6,6 +6,7 @@ meta acceptsFocus = false
 
 meta structuralAnimation = 0
 
+state stripMetrics = [:]
 state kb = ["width": 0, "scale": 2, "content": ["rows": []], "revision": ""]
 
 state motion = 0
@@ -15,4 +16,4 @@ on update(record, animation) {
     motion = animation
 }
 
-ChatInputKeyboardPart(key: "", st: ["kb": kb, "motion": motion])
+ChatInputKeyboardPart(key: "", st: ["kb": kb, "motion": motion], strip: stripMetrics)
