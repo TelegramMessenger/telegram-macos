@@ -59,7 +59,17 @@ public struct DesktopLinkHandler {
     }
 
     private func runsProgram(_ lines: [String]) -> Bool {
-        lines.contains { $0 == "Exec=\(executable)" || $0.hasPrefix("Exec=\(executable) ") || $0.hasPrefix("Exec=\"\(executable)\"") }
+        let argument = DesktopEntryText.argument(executable)
+        let commands = [
+            "Exec=\(argument)",
+            "Exec=\"\(argument)\"",
+            "Exec=env \(argument)",
+            "Exec=env \"\(argument)\"",
+            "Exec=/bin/sh \"\(argument)\"",
+        ]
+        return lines.contains { line in
+            commands.contains { line == $0 || line.hasPrefix($0 + " ") }
+        }
     }
 
     private func isOpened(_ type: String, besides own: [String]) -> Bool {
@@ -157,9 +167,13 @@ enum DesktopEntryText {
     static func executable(_ text: String, alwaysQuote: Bool = false) -> (command: String, path: String)? {
         guard let path = Self.path(text), !text.contains("=") else { return nil }
         func has(_ characters: String) -> Bool { text.rangeOfCharacter(from: CharacterSet(charactersIn: characters)) != nil }
-        let argument = escaped(text, ["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#])
+        let argument = Self.argument(text)
         let command = (has("%") ? "env " : "") + (alwaysQuote || has(" \"'\\><~|&;$*?#()`") ? "\"\(argument)\"" : argument)
         return (command, path)
+    }
+
+    static func argument(_ text: String) -> String {
+        escaped(text, ["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#, "\t": #"\\t"#])
     }
 
     private static func escaped(_ text: String, _ replacements: [Unicode.Scalar: String]) -> String {

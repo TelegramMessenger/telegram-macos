@@ -207,6 +207,14 @@ final class DesktopLinkHandlerTests: XCTestCase {
         XCTAssertTrue(try read(list).contains("\(tg)=\(id);"))
     }
 
+    func testAReservedPackagePathIsNamedInsteadOfASecondOne() throws {
+        let executable = "/opt/50% done/Telegram"
+        try install("telegram.desktop", in: "data", #"Exec=/bin/sh "/opt/50%% done/Telegram" %u"#)
+        start(executable)
+        XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=telegram.desktop;\n\n[Added Associations]\n\(tg)=telegram.desktop;\n")
+        XCTAssertFalse(files.fileExists(atPath: entry))
+    }
+
     func testNothingIsWrittenInASandbox() throws {
         var links = handler()
         links.environment["SNAP"] = "/snap/telegram/1"
