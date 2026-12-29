@@ -140,7 +140,7 @@ final class PaymentWebPage {
         guard !isFinished else { return decision(false) }
         confirmPageNavigation(of: .webPayments, to: navigation) { [weak self] isAllowed in
             guard isAllowed, let self, !isFinished else { return decision(false) }
-            guard verification, let host = navigation.url?.host, host == session.meUrlHost || isTelegramWebHost(host) else { return decision(true) }
+            guard verification, let host = navigation.url?.host, host.lowercased() == session.meUrlHost?.lowercased() || isTelegramWebHost(host) else { return decision(true) }
             let done = changed
             finish()
             decision(false)

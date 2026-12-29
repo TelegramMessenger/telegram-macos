@@ -160,6 +160,11 @@ extension ChatHistoryMediaModeTests {
         let passes = view.renderPasses
         host.surfaceLayout(frame: view.frame, insets: model.contentInsets)
         XCTAssertEqual(view.renderPasses, passes)
+        let emptyWin = UITestBootstrap.window(size: CGSize(width: 460, height: 300), deferred: false)
+        defer { emptyWin.close() }
+        let emptyHost = try historyHost(in: emptyWin, interaction: try resizeConversation(id: 773, title: "Empty").interaction)
+        emptyHost.surfaceLayout(frame: NSRect(x: 0, y: 0, width: 520, height: 300), insets: emptyHost.model.contentInsets)
+        XCTAssertFalse(emptyHost.hasPendingDrawnResizeRefresh)
     }
 
     func testMessagesThatFollowEachOtherQuicklyKeepTheHistoryAtItsEnd() throws {

@@ -131,9 +131,9 @@ private func editAvatar(context: any AccountContextProtocol, peerId: PeerId?, pa
 private func openSuggestedPhotoEditor(context: any AccountContextProtocol, image: TelegramMediaImage, finished: @escaping () -> Void) {
     let video = image.videoRepresentations.last
     let resource = video?.resource ?? image.representationForDisplayAtSize(.init(640, 640))?.resource
-    let data = resource.map { context.account.postbox.mediaBox.resourceData($0) } ?? .complete()
+    let data = resource.map { context.engine.resources.data(resource: EngineMediaResource($0)) } ?? .complete()
     let progress = LoomSpinnerBinding.current
-    let ready = data |> filter { $0.complete } |> take(1) |> deliverOnMainQueue |> afterDisposed(finished)
+    let ready = data |> filter(\.isComplete) |> take(1) |> deliverOnMainQueue |> afterDisposed(finished)
     let download = withLoomSpinner(ready, progress: progress, window: context.window, delay: LoomSpinnerBinding.control).start(next: { data in
         let ext = video == nil ? ".jpeg" : ".mp4"
         guard let path = MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: data.storagePath.nsstring.lastPathComponent + ext) else { return }

@@ -769,8 +769,16 @@ final class LinkParsingTests: XCTestCase {
             guard case let .tonsite(site) = parse("\(scheme)://mock_site.t.me/page?x=1#section") else { return XCTFail("Expected TON Site") }
             XCTAssertEqual(site, "tonsite://mock_site.t.me/page?x=1#section")
         }
-        guard case let .tonsite(value) = parse("https://alice.ton/path") else { return XCTFail("Expected tonsite") }
-        XCTAssertEqual(value, "tonsite://alice.ton/path")
+        for (input, expected) in [
+            ("https://alice.ton/path", "tonsite://alice.ton/path"),
+            ("https://alice.TON/path", "tonsite://alice.TON/path"),
+            ("HTTPS://ALICE.TON/path", "tonsite://ALICE.TON/path"),
+            ("alice.TON/path", "tonsite://alice.TON/path"),
+        ] {
+            guard case let .tonsite(value) = parse(input) else { return XCTFail("Expected tonsite: \(input)") }
+            XCTAssertEqual(value, expected, input)
+        }
+        if case .tonsite = parse("TG://TON") { return XCTFail("tg://TON is not a TON Site") }
         var options = enabled
         options.urlAuthDomains = ["t.me"]
         guard case .urlAuth = parse("https://t.me/alice", options: options) else { return XCTFail("Authentication precedes peer parsing") }

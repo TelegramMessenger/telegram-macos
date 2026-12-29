@@ -8,11 +8,10 @@ import PlatformServices
 import SceneEffects
 import TelegramContext
 import TelegramCore
-import TelegramTheme
 
 public final class PremiumFeaturePages: LoomBoundLibrary {
     private let context: any AccountContextProtocol, configuration: PremiumPromoConfiguration, size: CGSize, back: () -> Void
-    private let presentation: TelegramPresentationTheme, stickers: [TelegramMediaFile], accept: ((LoomCall) -> Void)?
+    private let stickers: [TelegramMediaFile], accept: ((LoomCall) -> Void)?
     private lazy var rain = Hosts.current.textureEffect(vertex: "matrixVertex", fragment: "matrixFragment",
         images: ["chars.png", "random.jpg"], opacity: 0.6) { width, height, scale, elapsed in
         DataRain.frame(width: width, height: height, scale: scale, elapsed: elapsed,
@@ -23,7 +22,6 @@ public final class PremiumFeaturePages: LoomBoundLibrary {
         guard let context = arguments.context, let configuration: PremiumPromoConfiguration = arguments.native("configuration"),
               let size: CGSize = arguments.native("size"), let back: () -> Void = arguments.native("back") else { return nil }
         (self.context, self.configuration, self.size, self.back) = (context, configuration, size, back)
-        presentation = arguments.native("theme") ?? theme
         stickers = arguments.native("stickers") ?? []
         accept = arguments.native("accept")
     }
@@ -31,8 +29,6 @@ public final class PremiumFeaturePages: LoomBoundLibrary {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state.merge([
             "stickerCount": .int(stickers.count), "viewportWidth": .int(Int(size.width)), "viewportHeight": .int(Int(size.height)),
-            "textInk": .string(LoomColorHex.clampedSRGB(presentation.colors.text)),
-            "iconInk": .string(LoomColorHex.clampedSRGB(presentation.colors.grayIcon))
         ]) { $1 }
         screen.libraries = LoomTelegramLibraries.requests { [back, accept] command, _, call in
             if command == "accept", let accept { return accept(call) }

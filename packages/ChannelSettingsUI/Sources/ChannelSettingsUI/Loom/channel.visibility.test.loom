@@ -136,6 +136,18 @@ test "a refused username activation puts the link back" {
     expect(count(where(items, "active", true)) == 2)
 }
 
+test "the question before a username is hidden or shown is asked in words, for a channel and for a group" {
+    handle("toggleUsername", args: ["loom", true, false])
+    expectCall("ui.confirm", args: ["toggleUsernameConfirmed", "Deactivate Username", "Do you want to hide this link from the channel info page?", "Hide"], count: 1)
+    handle("toggleUsername", args: ["old_loom", false, false])
+    expectCall("ui.confirm", args: ["toggleUsernameConfirmed", "Activate Username", "Do you want to show this link on channel info page?", "Show"], count: 1)
+    set(data: [...data, "kind": "supergroup"])
+    handle("toggleUsername", args: ["loom", true, false])
+    expectCall("ui.confirm", args: ["toggleUsernameConfirmed", "Deactivate Username", "Do you want to hide this link from the group info page?", "Hide"], count: 1)
+    handle("toggleUsername", args: ["old_loom", false, false])
+    expectCall("ui.confirm", args: ["toggleUsernameConfirmed", "Activate Username", "Do you want to show this link on the group info page?", "Show"], count: 1)
+}
+
 test "two refused switches in a row go back to the saved links, not to the first switch" {
     scenario("refusedLater")
     tap("username_loom")

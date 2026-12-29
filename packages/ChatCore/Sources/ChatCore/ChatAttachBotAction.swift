@@ -39,77 +39,74 @@ private func confirmAttachBot(_ bot: AttachMenuBot, peer: EnginePeer, context: a
     })
 }
 
+private func presentAttachBot(_ bot: AttachMenuBot?, peer: EnginePeer, context: any AccountContextProtocol, origin: AnalyticsContext,
+                              peerId: EnginePeer.Id, threadId: Int64?, replyId: EngineMessage.Id?, payload: String?, fromMenu: Bool) {
+    var opened = false
+    let open: () -> Void = {
+        guard !opened else { return }
+        opened = true
+        let tab: ChatBrowserTab = .webapp(bot: peer, peerId: peerId, buttonText: "", url: nil, payload: payload, threadId: threadId, replyTo: replyId, fromMenu: false)
+        ChatNavigationHooks.openBrowserTabObserved(context, tab, analyticsContext: origin)
+    }
+    guard let bot else {
+        open()
+        return
+    }
+    if bot.flags.contains(.showInSettingsDisclaimer) || bot.flags.contains(.notActivated) {
+        confirmAttachBot(bot, peer: peer, context: context, origin: origin, fromMenu: fromMenu, open: open)
+    } else if !fromMenu, bot.peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true {
+        context.sayIfRefused(installAttachMenuBot(context: context, peer: peer._asPeer(), analyticsContext: origin)) { if $0 { open() } }
+    } else {
+        open()
+    }
+}
+
 func chatOpenAttachBot(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64?, replyId: EngineMessage.Id?, botname: String, payload: String?, analyticsContext: AnalyticsContext) {
     let progress = LoomSpinnerBinding.current
     var origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
     if let replyId { origin = origin.restricting(peerId: replyId.peerId) }
-    let presentation = origin.beginPresentation()
-    defer { presentation.end() }
-    let username = botname.lowercased()
-    let installed = context.engine.messages.attachMenuBots() |> map { items in
-        items.first { $0.peer.addressName?.lowercased() == username }?.peer
-    } |> take(1) |> deliverOnMainQueue
-    let resolved = installed |> mapToSignal { peer -> Signal<EnginePeer?, NoError> in
-        if let peer { return .single(peer) }
-        if botname.hasPrefix(privateTelegramPeerPrefix) {
-            return resolveUsername(username: botname, context: context) |> take(1) |> map { $0.map(EnginePeer.init) }
+    origin.withChatPresentation {
+        let username = botname.lowercased()
+        let installed = context.engine.messages.attachMenuBots() |> map { items in
+            items.first { $0.peer.addressName?.lowercased() == username }?.peer
+        } |> take(1) |> deliverOnMainQueue
+        let resolved = installed |> mapToSignal { peer -> Signal<EnginePeer?, NoError> in
+            if let peer { return .single(peer) }
+            if botname.hasPrefix(privateTelegramPeerPrefix) {
+                return resolveUsername(username: botname, context: context) |> take(1) |> map { $0.map(EnginePeer.init) }
+            }
+            return namedPeer(botname, context: context) |> deliverOnMainQueue |> take(1)
         }
-        return namedPeer(botname, context: context) |> deliverOnMainQueue |> take(1)
+        func canOpen(_ peer: EnginePeer) -> Bool {
+            if case let .user(user) = peer, user.botInfo != nil { return true }
+            return peer.isVerified
+        }
+        let lookup = resolved |> deliverOnMainQueue |> mapToSignal { peer -> Signal<(EnginePeer?, AttachMenuBot?), NoError> in
+            guard let peer, canOpen(peer) else { return .single((peer, nil)) }
+            let signal = context.engine.messages.getAttachMenuBot(botId: peer.id, cached: true) |> take(1)
+                |> map { (Optional(peer), Optional($0)) }
+                |> `catch` { _ -> Signal<(EnginePeer?, AttachMenuBot?), NoError> in .single((peer, nil)) }
+            return origin.restricting(peerId: peer.id).preservingPresentation(signal)
+        }
+        let work = origin.preservingPresentation(withLoomSpinner(lookup, progress: progress, window: context.window)).start(next: { peer, attach in
+            guard let peer else {
+                LoomAppUI.info(ChatPresentationDocument.actions.text("attachMissing", ["bot": .string(botname)]), for: context.window)
+                return
+            }
+            guard canOpen(peer) else { return }
+            let botOrigin = origin.restricting(peerId: peer.id)
+            botOrigin.withChatPresentation {
+                presentAttachBot(attach, peer: peer, context: context, origin: botOrigin, peerId: peerId, threadId: threadId, replyId: replyId, payload: payload, fromMenu: false)
+            }
+        })
+        progress?.bind(work)
     }
-    func canOpen(_ peer: EnginePeer) -> Bool {
-        if case let .user(user) = peer, user.botInfo != nil { return true }
-        return peer.isVerified
-    }
-    let lookup = resolved |> deliverOnMainQueue |> mapToSignal { peer -> Signal<(EnginePeer?, AttachMenuBot?), NoError> in
-        guard let peer, canOpen(peer) else { return .single((peer, nil)) }
-        let botOrigin = origin.restricting(peerId: peer.id)
-        let signal = context.engine.messages.getAttachMenuBot(botId: peer.id, cached: true) |> take(1)
-            |> map { (Optional(peer), Optional($0)) }
-            |> `catch` { _ -> Signal<(EnginePeer?, AttachMenuBot?), NoError> in .single((peer, nil)) }
-        return botOrigin.preservingPresentation(signal)
-    }
-    var opened = false
-    let work = origin.preservingPresentation(withLoomSpinner(lookup, progress: progress, window: context.window)).start(next: { peer, attach in
-        guard let peer else {
-            LoomAppUI.info(ChatPresentationDocument.actions.text("attachMissing", ["bot": .string(botname)]), for: context.window)
-            return
-        }
-        let botOrigin = origin.restricting(peerId: peer.id)
-        let delivery = botOrigin.beginPresentation()
-        defer { delivery.end() }
-        let open: () -> Void = {
-            guard !opened else { return }
-            opened = true
-            let tab: ChatBrowserTab = .webapp(bot: peer, peerId: peerId, buttonText: "", url: nil, payload: payload, threadId: threadId, replyTo: replyId, fromMenu: false)
-            ChatNavigationHooks.openBrowserTabObserved(context, tab, analyticsContext: botOrigin)
-        }
-        guard canOpen(peer) else { return }
-        guard let attach else { open(); return }
-        if attach.flags.contains(.showInSettingsDisclaimer) || attach.flags.contains(.notActivated) {
-            confirmAttachBot(attach, peer: peer, context: context, origin: botOrigin, fromMenu: false, open: open)
-        } else if attach.peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true {
-            context.sayIfRefused(installAttachMenuBot(context: context, peer: peer._asPeer(), analyticsContext: botOrigin)) { if $0 { open() } }
-        } else {
-            open()
-        }
-    })
-    progress?.bind(work)
 }
 
 public func chatOpenAttachMenuBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64?, replyId: EngineMessage.Id?, analyticsContext: AnalyticsContext) {
     var origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext).restricting(peerId: bot.peer.id)
     if let replyId { origin = origin.restricting(peerId: replyId.peerId) }
-    let presentation = origin.beginPresentation()
-    defer { presentation.end() }
-    var opened = false
-    let open: () -> Void = {
-        guard !opened else { return }
-        opened = true
-        ChatNavigationHooks.openBrowserTabObserved(context, .webapp(bot: bot.peer, peerId: peerId, buttonText: "", url: nil, payload: nil, threadId: threadId, replyTo: replyId, fromMenu: false), analyticsContext: origin)
-    }
-    if bot.flags.contains(.showInSettingsDisclaimer) || bot.flags.contains(.notActivated) {
-        confirmAttachBot(bot, peer: bot.peer, context: context, origin: origin, fromMenu: true, open: open)
-    } else {
-        open()
+    origin.withChatPresentation {
+        presentAttachBot(bot, peer: bot.peer, context: context, origin: origin, peerId: peerId, threadId: threadId, replyId: replyId, payload: nil, fromMenu: true)
     }
 }

@@ -105,7 +105,15 @@ on willAppear() {
 }
 func usageIcon(id) = (theme.monochrome == true ? "gray:" : "") + (id == "storage" ? "icon.dataStorageUsage" : "icon.dataNetworkUsage")
 
+state resetChoices = nil
+func downloadChoices() = [data.autoDownload, data.photo, data.video, data.file, savedSources]
 on resetConfirmed() {
+    let requested = resetChoices
+    resetChoices = nil
+    if requested != nil && requested != downloadChoices() {
+        emit("open", "reset")
+        return
+    }
     savedSources = [:]
     pendingSources = [:]
     store.remove("savedSources")
@@ -121,7 +129,10 @@ on open(id) {
     } else if id == "photo" || id == "video" || id == "file" {
         if data.autoDownload { ui.open("settings.auto_download", ["category": id, "heading": id == "photo" ? "DataAndStorage.AutomaticDownload.Photo" : id == "video" ? "DataAndStorage.AutomaticDownload.Video" : "DataAndStorage.AutomaticDownload.Files"], "push") }
     } else if id == "reset" {
-        if data.resetEnabled { ui.confirm("resetConfirmed", nil, l10n("DataAndStorage.Confirm.ResetSettings"), l10n("Modal.OK")) }
+        if data.resetEnabled {
+            resetChoices = downloadChoices()
+            ui.confirm("resetConfirmed", nil, l10n("DataAndStorage.Confirm.ResetSettings"), l10n("Modal.OK"))
+        }
     } else if id == "storage" {
         ui.open("storage.usage", [:], "push")
     } else if id == "network" {

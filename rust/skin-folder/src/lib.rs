@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod components;
+pub mod contracts;
 mod json;
 mod prelude;
 mod write;

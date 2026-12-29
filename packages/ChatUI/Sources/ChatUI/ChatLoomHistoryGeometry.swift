@@ -12,11 +12,6 @@ struct ChatLoomHistoryRows {
 
     var count: Int { offsets.count }
 
-    var total: CGFloat {
-        guard let offset = offsets.last, let height = heights.last else { return 0 }
-        return offset + height
-    }
-
     func loomRow(newest index: Int) -> Int { count - 1 - index }
 
     func newestIndex(loomRow row: Int) -> Int { count - 1 - row }
@@ -35,10 +30,6 @@ struct ChatLoomHistoryRows {
 
     func height(newest index: Int) -> CGFloat {
         heights[loomRow(newest: index)]
-    }
-
-    var bottom: CGFloat {
-        listTop + total - scrollOffset
     }
 
     func newestRange(intersecting band: ClosedRange<CGFloat>) -> NSRange {

@@ -30,6 +30,25 @@ test "Escape closes the picker before it can deselect the entity" {
     expectCall("ui.publish", args: [["prepareCancel", "cancelReady"]], count: 0)
 }
 
+test "Return closes the color panel, not the drawing, and Delete keeps what is selected behind it" {
+    set(data: ["colorPickerOpen": true, "selectedKind": "text", "hasSelectedEntity": true])
+    handle("returnKey")
+    expectCall("ui.publish", args: [["commitDone", "doneFinished"]], count: 0)
+    expectCall("ui.publish", args: [["hideColorPicker"]], count: 1)
+    handle("windowShortcut", args: ["delete"])
+    handle("windowShortcut", args: ["E"])
+    expectCall("ui.publish", args: [["deleteSelected"]], count: 0)
+    expectCall("ui.pass", args: [], count: 2)
+    set(data: ["eyedropperOpen": true, "selectedKind": "text", "hasSelectedEntity": true])
+    handle("returnKey")
+    expectCall("ui.publish", args: [["hideEyedropper"]], count: 1)
+    set(data: ["selectedKind": "text", "hasSelectedEntity": true])
+    handle("returnKey")
+    expectCall("ui.publish", args: [["commitDone", "doneFinished"]], count: 1)
+    handle("windowShortcut", args: ["delete"])
+    expectCall("ui.publish", args: [["deleteSelected"]], count: 1)
+}
+
 test "The default brush uses the spectrum and opens shapes" {
     set(data: ["selectedKind": "none", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FF453A", "currentColorAlpha": 1])
     expect(!element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)

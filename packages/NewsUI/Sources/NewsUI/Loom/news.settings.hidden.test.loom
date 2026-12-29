@@ -24,6 +24,17 @@ test "a search among hidden channels never says that none are hidden" {
     expect(!element("searchEmpty").exists && element("hiddenEmpty").text == "You haven't hidden any channels.")
 }
 
+test "A failed next page keeps the channels and the retry offset" {
+    set(nextOffset: "n1", loading: false, items: [["peerId": 10, "title": "Alpha"]])
+    handle("open", args: ["more"])
+    set(page: ["attempt": request.attempt, "items": [], "nextOffset": nil, "failed": true])
+    handle("change", args: ["page"])
+    expect(nextOffset == "n1" && !loading && count(items) == 1)
+    expectCall("ui.info", count: 1)
+    handle("open", args: ["more"])
+    expect(loading && request.offset == "n1")
+}
+
 test "a refused unhide keeps the channel and says so" {
     scenario("unhideRefused")
     tap("unhide_10")

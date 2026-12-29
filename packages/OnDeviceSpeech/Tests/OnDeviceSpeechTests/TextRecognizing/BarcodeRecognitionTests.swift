@@ -44,7 +44,7 @@ func recognizeSync(_ image: CGImage, timeout: TimeInterval = 30) -> TextRecogniz
     _ = RecognitionServiceBootstrap.installed
     let done = DispatchSemaphore(value: 0)
     var finished: TextRecognizing.Result?
-    let disposable = TextRecognizing.recognize(image, postbox: nil, stableId: nil).start(next: { result in
+    let disposable = TextRecognizing.recognize(image, engine: nil, stableId: nil).start(next: { result in
         if case .finish = result {
             finished = result
         }

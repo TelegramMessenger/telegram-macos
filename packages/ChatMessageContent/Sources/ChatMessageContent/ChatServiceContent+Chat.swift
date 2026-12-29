@@ -145,16 +145,10 @@ extension ChatServiceContent {
             ]) {
                 appendLinkingAuthor(text, color: grayTextColor, font: font)
             }
-        case let .copyProtectionToggle(_, newValue), let .copyProtectionRequest(_, _, newValue):
-            var facts: [String: Value] = ["author": author, "byAccount": byAccount, "disabled": .bool(newValue)]
-            if case let .copyProtectionRequest(hasExpired, _, _) = action {
-                let period = context.appConfiguration.getGeneralValue("no_forwards_request_expire_period", orElse: 86400)
-                facts["expired"] = .bool(hasExpired)
-                facts["period"] = .int(Int(period))
-                facts["timestamp"] = .int(Int(message.timestamp))
-                facts["now"] = .int(Int(context.timestamp))
-            }
-            guard let plan = ChatServicePresentation.record("copyProtection", facts), let text = plan["text"]?.asString else { return }
+        case .copyProtectionToggle, .copyProtectionRequest:
+            guard let plan = ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == context.peerId, context: context),
+                  let text = plan["text"]?.asString else { return }
+            if case let .bool(disables)? = plan["request"] { sharingRequest = disables }
             composer.append(string: text, color: grayTextColor, font: font)
             if let authorId, let name = plan["name"]?.asString { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }
         default:

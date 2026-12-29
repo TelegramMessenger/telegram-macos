@@ -311,7 +311,7 @@
       {"name": "setNightHours","parameters": ["from","to"],"kind": "action","access": "app","summary": "Schedule automatic night mode with hours 0 through 23. Pass nil for an unchanged end of an existing hour schedule.", "appData":"setNightHours", "parameterTypes":["int?","int?"], "validation":"setNightHours"},
       {"name": "setNightMode","parameters": ["mode"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Choose disabled, system or sunrise.","appData": "setNightMode","rules": {"mode": ["disabled","system","sunrise"]}},
       {"name": "nightThemes","kind": "source","access": "app","summary": "Device palettes, account themes, selected night theme and native thumbnail availability.", "appData":"nightThemes","route": "scoped"},
-      {"name": "nightSchedule","kind": "source","access": "app","summary": "Live automatic night settings, including system mode, local hours or solar coordinates and sun times.", "appData":"nightSchedule"},
+      {"name": "nightSchedule","kind": "source","access": "app","summary": "Live automatic night settings, including system mode, local hours or solar coordinates and sun times.", "appData":"nightSchedule","route": "scoped"},
       {"name": "applyThemePreview","kind": "action","parameters": ["bubbled"],"parameterTypes": ["bool"],"access": "app","summary": "Install the loaded cloud theme with the selected chat mode.", "appData":"applyThemePreview"},
       {"name": "themePreview","kind": "source","access": "app","summary": "Subscribe to the current theme draft, including its loading status, wallpaper and preview resources.", "appData":"themePreview","route":"scoped"},
       {"name": "savePrivacyRule","parameters": ["selection"],"kind": "action","access": "app","summary": "Saves the screen when it leaves: selection is a record setting, p2p, discovery, hideReadTime, gifts and showGiftButton. Sends only what changed (the rule with its exceptions, phone discovery, the global privacy settings) and shows the change in privacyState at once.", "appData":"savePrivacyRule", "parameterTypes":["record"], "validation":"savePrivacyRule"},
@@ -1222,8 +1222,7 @@
     "binding": "PremiumUI.PremiumPrivacy",
     "summary": "Last Seen and read time privacy changes from the Premium privacy upsell.",
     "functions": [
-      {"name": "update","parameters": ["readTime","peerId"],"parameterTypes": ["bool","string"],"kind": "async","access": "app","returnType": "bool?","summary": "Shares the user's read time when readTime is true. Otherwise shows Last Seen to everybody but the people under Never Share With, from which peerId is removed. Resolves once the server has it: true if peerId was on that list, nil if the change was not saved."},
-      {"name": "subscribe","kind": "action","access": "app","summary": "Opens the Premium boarding screen from the Last Seen upsell with features expanded."}
+      {"name": "update","parameters": ["readTime","peerId"],"parameterTypes": ["bool","string"],"kind": "async","access": "app","returnType": "bool?","summary": "Shares the user's read time when readTime is true. Otherwise shows Last Seen to everybody but the people under Never Share With, from which peerId is removed. Resolves once the server has it: true if peerId was on that list, nil if the change was not saved."}
     ]
   },
   {

@@ -1,7 +1,6 @@
 import PlatformServices; import Foundation
 import FoundationUtils
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramContext
@@ -21,20 +20,20 @@ struct ChatListSearchInput: Equatable {
 }
 
 struct ChatListSearchMessageRef {
-    let message: Message
-    let readState: CombinedPeerReadState?
+    let message: EngineRawMessage
+    let readState: EnginePeerReadCounters?
     let threadInfo: MessageHistoryThreadData?
 }
 
 struct ChatListSearchPayload {
     var raw: Value
-    var allPeers: [Peer] = []
-    var peersById: [Int64: Peer] = [:]
-    var renderedPeersById: [Int64: RenderedPeer] = [:]
+    var allPeers: [EngineRawPeer] = []
+    var peersById: [Int64: EngineRawPeer] = [:]
+    var renderedPeersById: [Int64: EngineRenderedPeer] = [:]
     var messagesByKey: [String: ChatListSearchMessageRef] = [:]
     var adsById: [String: AdPeer] = [:]
     var topicsByKey: [String: EngineChatList.Item] = [:]
-    var topPeers: (selfPeer: Peer, peers: [Peer], unread: [PeerId: UnreadSearchBadge], online: [PeerId: Bool])? = nil
+    var topPeers: (selfPeer: EngineRawPeer, peers: [EngineRawPeer], unread: [EnginePeer.Id: UnreadSearchBadge], online: [EnginePeer.Id: Bool])? = nil
     var storyState: StoryListContext.State? = nil
     var cachedHashtag: CachedSearchMessages? = nil
     var postState: TelegramGlobalPostSearchState? = nil
@@ -53,7 +52,7 @@ struct ChatListSearchEvaluated {
 }
 
 enum ChatListSearchRaw {
-    static func messageKey(_ id: MessageId) -> String {
+    static func messageKey(_ id: EngineMessage.Id) -> String {
         "message.\(id.peerId.toInt64()).\(id.namespace).\(id.id)"
     }
 
@@ -62,7 +61,7 @@ enum ChatListSearchRaw {
         return "\(index)"
     }
 
-    static func messageSignature(readState: CombinedPeerReadState?, threadInfo: MessageHistoryThreadData?) -> Int {
+    static func messageSignature(readState: EnginePeerReadCounters?, threadInfo: MessageHistoryThreadData?) -> Int {
         var hasher = Hasher()
         hasher.combine(readState?.isUnread)
         hasher.combine(readState?.count)
@@ -77,12 +76,12 @@ enum ChatListSearchRaw {
     private static let messageShape = LoomShape.of(sorted: ["hasThreadInfo", "id", "peerId", "sig", "version"])
 
     static func peer(
-        _ peer: Peer,
-        peerId: PeerId? = nil,
-        titlePeer: Peer? = nil,
+        _ peer: EngineRawPeer,
+        peerId: EnginePeer.Id? = nil,
+        titlePeer: EngineRawPeer? = nil,
         isSecret: Bool = false,
         unread: UnreadSearchBadge = .none,
-        storyStats: PeerStoryStats? = nil,
+        storyStats: EnginePeerStoryStats? = nil,
         subscribers: Int? = nil,
         online: Bool = false,
         includeCompactTitle: Bool = false,
@@ -174,7 +173,7 @@ enum ChatListSearchRaw {
         return .record(LoomRecord(fields))
     }
 
-    static func message(_ message: Message, key: String? = nil, hasThreadInfo: Bool, readState: CombinedPeerReadState?, threadInfo: MessageHistoryThreadData?) -> Value {
+    static func message(_ message: EngineRawMessage, key: String? = nil, hasThreadInfo: Bool, readState: EnginePeerReadCounters?, threadInfo: MessageHistoryThreadData?) -> Value {
         .record(LoomRecord(shape: messageShape, values: [
             hasThreadInfo ? .bool(true) : .null,
             .string(key ?? messageKey(message.id)),
@@ -445,11 +444,11 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
-    func peerForKey(_ key: String) -> Peer? {
+    func peerForKey(_ key: String) -> EngineRawPeer? {
         guard let payload = currentPayload, let peerId = placements[key]?.peerId else { return nil }
         if let rendered = payload.renderedPeersById[peerId] {
             guard rendered.chatOrMonoforumMainPeer != nil else { return nil }
-            return rendered.peer
+            return rendered.peer?._asPeer()
         }
         return payload.peersById[peerId]
     }
@@ -616,7 +615,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             _ = shownPage.swap(nil)
             currentPayload = nil
             placements.removeAll()
-            avatars.replacePeers([Peer]())
+            avatars.replacePeers([EngineRawPeer]())
             selectable.removeAll()
             clearSelection()
             screen?.loomView?.publish("results", .list([]))
@@ -645,7 +644,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
-    func storyIndex(peerId: PeerId, key: String, token: Int, unavailable: @escaping () -> Void) -> StoryInitialIndex {
+    func storyIndex(peerId: EnginePeer.Id, key: String, token: Int, unavailable: @escaping () -> Void) -> StoryInitialIndex {
         let valid = activation(key, token: token)
         let view = screen?.loomView
         return StoryInitialIndex(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self, weak view] requestedPeer, _, _ in
@@ -838,7 +837,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
-    static func messageRecord(_ item: ChatListMessageRowItem, key: String, token: Int, accountPeerId: PeerId) -> Value {
+    static func messageRecord(_ item: ChatListMessageRowItem, key: String, token: Int, accountPeerId: EnginePeer.Id) -> Value {
         guard let captions = item.searchCaptions else { return .null }
         let title = captions.title ?? ""
         let date = captions.date ?? ""

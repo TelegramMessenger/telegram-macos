@@ -38,7 +38,7 @@ func startingSource(c) {
 func selectedSource(c, chosen) = hasSource(c, chosen) ? chosen : sourcesListed(c) ? first(allSources(c)).id : nil
 func sourceSelection(c, id) {
     let camera = any(c.cameras, s => s.id == id)
-    return id == nil ? nil : ["id": id, "kind": camera ? "camera" : "screen", "available": camera ? c.cameraAccess : c.sharingAccess]
+    return !hasSource(c, id) ? nil : ["id": id, "kind": camera ? "camera" : "screen", "available": camera ? c.cameraAccess : c.sharingAccess]
 }
 
 func chooseSource(id) {
@@ -62,9 +62,8 @@ on change(slot) {
 
 func refreshSelection() {
     if captureSources.ready && defaults != nil {
-        let start = savedConsidered ? chosenSource : startingSource(captureSources)
         if sourcesListed(captureSources) { savedConsidered = true }
-        chooseSource(selectedSource(captureSources, start))
+        chooseSource(chosenSource ?? selectedSource(captureSources, startingSource(captureSources)))
     }
 }
 

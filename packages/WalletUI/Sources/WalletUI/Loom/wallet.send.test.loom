@@ -192,6 +192,26 @@ test "edits are ignored while staking is busy" {
     expectCall("payments.setTransferAmount", count: 0)
 }
 
+test "a transfer on its way keeps the amount, the currency and the comment it was sent with" {
+    scenario("peer")
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], data: [...data, "isSending": true])
+    handle("change", args: ["data"])
+    handle("amountKey", args: [["kind": "focus", "focused": true]])
+    handle("amountKey", args: [["kind": "insert", "text": "5"]])
+    handle("amountKey", args: [["kind": "command", "name": "deleteBackward", "shift": false]])
+    handle("amountKey", args: [["kind": "set", "text": "7"]])
+    expect(amountText == "12.5" && mode == "gram" && amountFocused)
+    expect(element("rate_pill").disabled && element("comment_bubble").disabled)
+    handle("rightButton")
+    expectCall("ui.menu", args: ["moreAction", [["id": "deposit", "title": "Deposit funds", "icon": "menu_plus"]], "", ["glassAnchor": "modal.right"]])
+    expectCall("payments.setTransferAmount", count: 0)
+    set(data: [...data, "isSending": false])
+    handle("change", args: ["data"])
+    handle("amountKey", args: [["kind": "insert", "text": "5"]])
+    expect(amountText == "12.55")
+    expect(!element("rate_pill").disabled && !element("comment_bubble").disabled)
+}
+
 test "a clamped amount replaces the text, shakes and is not reported back" {
     set(amountText: "1234", amountSel: [2, 2], amountAnchor: 2)
     set(mode: "gram")

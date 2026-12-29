@@ -9,8 +9,28 @@
       "reason": "turns call planes into Loom pictures; the Mac makes Metal textures of them, and the frame rules are shared in CallVideoCore"
     },
     {
+      "path": "packages/ChatModeTypes/Sources/ChatModeTypes/Portable/PortableTextLine.swift",
+      "reason": "reads measures from Loom's shaped line as MacTextLine does from CoreText; the span rule is shared in PlatformServices"
+    },
+    {
       "path": "packages/DocumentXPC/Sources/DocumentXPC/Portable/DocumentPixels.swift",
       "reason": "carries pixels inside the message; the Mac passes IOSurfaces between processes"
+    },
+    {
+      "path": "packages/InstantPageRendering/Sources/InstantPageRendering/Portable/InstantPageLines.swift",
+      "reason": "reads runs and glyph boxes from Loom's shaped line as MacTextLine does from CoreText"
+    },
+    {
+      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSamplePlayback.swift",
+      "reason": "feeds decoded samples to Loom's video layer; the counterpart of MacSamplePlayback, with the rules shared in PlatformServices"
+    },
+    {
+      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSampleVideoLayer.swift",
+      "reason": "queues and shows decoded frames; on the Mac the system's sample buffer layer does that"
+    },
+    {
+      "path": "packages/SettingsUI/Sources/SettingsRules/Portable/EngineProxyCheck.swift",
+      "reason": "asks the engine's Rust library why a proxy fails; the engine of the Mac app has no such call"
     },
     {
       "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/LockdownPainter.swift",

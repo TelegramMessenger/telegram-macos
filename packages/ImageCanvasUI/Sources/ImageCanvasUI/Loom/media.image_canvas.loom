@@ -342,7 +342,7 @@ on windowShortcut(name) {
         emit("redo")
     } else if name == "paste" {
         emit("pasteImage")
-    } else if data.isEditingText || (name == "delete" && !hasSelectedEntity()) || (name != "delete" && shortcutTool(name) == nil) {
+    } else if data.isEditingText || colorPanelOpen() || (name == "delete" && !hasSelectedEntity()) || (name != "delete" && shortcutTool(name) == nil) {
         ui.pass()
     } else if name == "delete" {
         emit("deleteSelected")
@@ -553,8 +553,12 @@ on doneFinished(ok) {
     }
 }
 
+func colorPanelOpen() = data.colorPickerOpen || data.eyedropperOpen
+
 on returnKey() {
-    if !data.isEditingText {
+    if colorPanelOpen() {
+        emit("close")
+    } else if !data.isEditingText {
         emit("done")
     }
 }

@@ -38,11 +38,6 @@ private struct StoredHistory {
         threads.filter { location.threadId == nil || $0.value == location.threadId }.keys.sorted()
     }
 
-    func topic(_ id: Int64) -> ChatLocation {
-        .thread(ChatReplyThreadMessage(peerId: peer, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil,
-                                       maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: .init(), initialAnchor: .automatic, isNotAvailable: false))
-    }
-
     func window(_ input: ChatHistoryLocationInput) -> ChatHistoryWindow {
         let read = readIds[input.chatLocation.threadId ?? 0]
         let anchor: Int32
@@ -366,12 +361,12 @@ final class ChatHistoryMachineTests: ChatUITestCase {
         for id in stored.threads.keys { stored.threads[id] = Int64(id % 2 + 1) }
         stored.readIds = [1: 280, 2: 291]
         let driver = HistoryDriver(stored)
-        driver.open(at: stored.topic(1))
+        driver.open(at: makeChatTestTopic(stored.peer, 1))
         driver.settle()
         XCTAssertEqual(driver.frames.last?.readIndex, stored.index(280))
         driver.jump(.message(stored.index(20).id))
         driver.change { $0.threads[301] = 2 }
-        driver.open(at: stored.topic(2))
+        driver.open(at: makeChatTestTopic(stored.peer, 2))
         XCTAssertEqual(driver.effects.suffix(4).dropLast(), [.cancelPreload, .leaveMessage, .leaveTopic])
         XCTAssertEqual(driver.machine.unread, .awaiting)
         driver.machine.set(\.threadRead, stored.index(250).id)
@@ -548,7 +543,7 @@ final class ChatHistoryMachineTests: ChatUITestCase {
                 case 5: driver.change { $0.threads[Int32.random(in: 1 ... 600, using: &random)] = nil }
                 case 6: driver.change(.FillHole) { $0.holes = [] }
                 case 7 where Int.random(in: 0 ..< 4, using: &random) == 0:
-                    driver.open(at: Bool.random(using: &random) ? stored.topic(Int64.random(in: 1 ... 3, using: &random)) : nil)
+                    driver.open(at: Bool.random(using: &random) ? makeChatTestTopic(stored.peer, Int64.random(in: 1 ... 3, using: &random)) : nil)
                 case 8, 9, 10: driver.deliver()
                 default: driver.present()
                 }

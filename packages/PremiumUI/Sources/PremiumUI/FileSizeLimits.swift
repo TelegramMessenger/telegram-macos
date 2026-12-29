@@ -1,5 +1,4 @@
 import InputDataUI
-import Foundation
 import TelegramContext
 
 func showFileLimit(context: any AccountContextProtocol, fileSize: Int64?) {

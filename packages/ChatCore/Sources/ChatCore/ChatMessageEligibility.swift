@@ -11,18 +11,16 @@ public enum ChatMessageEligibility {
            let action = message.associatedMessages[attribute.messageId]?.media.first as? TelegramMediaAction, case .topicCreated = action.action {
             return true
         }
-        return message.media.first is TelegramMediaGiveawayResults
-    }
-
-    static func effectiveCommentMessage(_ entry: ChatHistoryEntry) -> EngineMessage? {
-        switch entry {
-        case let .MessageEntry(message, _, _, _, _, _, _):
-            return EngineMessage(message)
-        case let .groupedPhotos(entries, groupInfo: _):
-            return entries.first?.message.map(EngineMessage.init)
-        default:
-            return nil
+        if !attribute.isQuote, attribute.quote == nil, attribute.innerSubject == nil,
+           let topic = message.threadId, topic > 1,
+           attribute.messageId.peerId == message.id.peerId,
+           attribute.messageId.namespace == Namespaces.Message.Cloud,
+           Int64(attribute.messageId.id) == topic,
+           let user = message.peers[message.id.peerId] as? TelegramUser,
+           let botInfo = user.botInfo, botInfo.flags.contains(.hasForum) {
+            return true
         }
+        return message.media.first is TelegramMediaGiveawayResults
     }
 
     public static func hasChannelCommentButton(for message: EngineMessage?, discussionGroupId: CachedChannelData.LinkedDiscussionPeerId) -> Bool {

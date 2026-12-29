@@ -131,6 +131,23 @@ test "Closing the list of people and the people who never see stories leave the 
     expect(state("pending") == "" && state("privacy").selected == "everyone" && state("audiences").selected == [])
 }
 
+test "The switches and albums of a story that is being posted stay as they are posted" {
+    scenario("choosing")
+    set(albums: ["peer": "me", "items": [["id": "7", "title": "Trips"]]])
+    handle("send")
+    expectCall("stories.post", count: 1)
+    tap("screenshots")
+    tap("album.7")
+    tap("pin")
+    expect(state("privacy").screenshots && state("privacy").pin && state("pickedAlbums") == [])
+    expectCall("stories.savePostPreferences", count: 0)
+    handle("submitted", args: ["weekly"])
+    tap("screenshots")
+    tap("album.7")
+    expect(!state("privacy").screenshots && state("pickedAlbums") == ["7"])
+    expectCall("stories.savePostPreferences", count: 1)
+}
+
 test "Close friends are the audience once they are saved" {
     scenario("choosing")
     handle("editAudience", args: ["friends"])
@@ -192,6 +209,23 @@ test "An audience that was not touched here closes the window without a word" {
     expectCall("ui.done", args: [false], count: 1)
     expectCall("ui.toast", count: 0)
     expectCall("ui.info", count: 0)
+}
+
+test "A new audience of a posted story asks before the window closes without saving it" {
+    scenario("choosing")
+    set(mode: "settings", ready: false, saved: ["preferences": [:], "storyAudience": ["base": "everyone", "peers": []]])
+    handle("change", args: ["saved"])
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("selectAudience", args: ["contacts"])
+    expectCall("ui.unsaved", args: [true], count: 1)
+    handle("selectAudience", args: ["everyone"])
+    expect(!choiceChanged())
+    handle("editAudience", args: ["everyone"])
+    handle("peoplePicked", args: [["alice"]])
+    expect(choiceChanged())
+    handle("send")
+    handle("submitted", args: ["changed", ["base": "contacts", "peers": ["bob"]]])
+    expect(!choiceChanged())
 }
 
 test "An audience changed on another device is shown instead of the own one, and the window stays" {

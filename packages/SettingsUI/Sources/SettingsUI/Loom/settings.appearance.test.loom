@@ -293,6 +293,17 @@ test "user skin actions work on the clicked card and deletion requires confirmat
     expectCall("app.manageSkin", args: ["delete", "paper", ""], count: 0)
 }
 
+test "reset asks again for a replacement theme" {
+    scenario("single")
+    handle("moreMenu", args: ["reset"])
+    set(data: [...data, "activeCloud": "other", "activeSlug": "Other"])
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 0)
+    expectCall("ui.confirm", count: 2)
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 1)
+}
+
 test "confirming deletes only the selected menu target" {
     scenario("skinImported")
     handle("menu", args: ["skin.paper"])

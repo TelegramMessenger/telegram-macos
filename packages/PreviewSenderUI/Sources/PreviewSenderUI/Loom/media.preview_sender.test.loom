@@ -187,6 +187,14 @@ test "a drag that cannot add media shows no overlay and adds nothing" {
     expect(state("dropCount") == nil)
 }
 
+test "attachment drop keeps file order during an active drag" {
+    handle("dropped", args: [["/tmp/z.jpg", "/tmp/a.jpg"]])
+    expectCall("app.addDroppedFiles", count: 0)
+    set(dropCount: 2)
+    handle("dropped", args: [["/tmp/z.jpg", "/tmp/a.jpg"]])
+    expectCall("app.addDroppedFiles", args: [["/tmp/z.jpg", "/tmp/a.jpg"]], count: 1)
+}
+
 test "the native caption placeholder follows the visible row arrangement" {
     expect(captionPlaceholder([]) == "Add a comment...")
     expect(captionPlaceholder([["album": false, "canHaveCaption": false]]) == "Add a comment...")

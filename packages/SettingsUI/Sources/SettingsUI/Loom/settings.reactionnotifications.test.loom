@@ -37,6 +37,14 @@ test "turning message reactions back on restores the last audience" {
     expectCall("notifications.setReactions", args: ["contacts"], count: 1)
 }
 
+test "an open audience menu cannot turn reactions back on" {
+    scenario("everyone")
+    handle("select", args: ["from"])
+    set(settings: [...settings, "messages": "nobody"])
+    handle("from", args: ["contacts"])
+    expectCall("notifications.setReactions", count: 0)
+}
+
 test "the audience menu checks only the selected option" {
     scenario("everyone")
     expect(first(fromMenu()).checked == true && last(fromMenu()).checked == false)

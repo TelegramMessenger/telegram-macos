@@ -86,6 +86,7 @@ state data = [
 state artwork = nil from app.playbackState("collectible")
 state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state commentInput = ""
+state sending = false
 state openedComment = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state commentExpanded = false
@@ -186,6 +187,7 @@ func longCommentLayout(comment, incoming, scale) = comment == nil ? nil : [
 ]
 func showsCommentInput(d) = d.isPreview && !isTerminal(d)
 func hasDraft() = showsCommentInput(data) && data.previewOperation != "submitting" && openedComment != nil && commentInput != openedComment
+func isSending() = data.previewOperation == "submitting" || (sending && data.previewOperation == "preparing")
 func lockEnabled(d) = (d.previewOperation == "ready" || d.previewOperation == "preparing") && !d.isAuthorizingComment
 func commentLockFrames(encrypted, animate) {
     let end = encrypted ? 29 : 10
@@ -340,6 +342,7 @@ on appear() {
 
 on input(id, text) {
     if id == "comment_input" {
+        sending = false
         let filtered = transferComment(text)
         if filtered != text {
             commentInput = filtered
@@ -388,6 +391,7 @@ on headerMenu(id) {
 
 on primary() {
     if showsCommentInput(data) {
+        sending = true
         payments.confirmTransfer()
     } else {
         ui.done(true)
@@ -461,13 +465,14 @@ component CommentBubble(c, incoming) {
 }
 
 component PreviewCommentInput() {
-    let lock = lockEnabled(data)
+    let lock = lockEnabled(data) && !isSending()
     WalletCommentBox {
         HStack(spacing: 0) {
             Spacer().frame(width: 14)
             PlainTextInput(text: $commentInput, placeholder: l10n("Wallet.TransactionController.CommentPlaceholder"))
                 .rich(["transforms": false])
                 .id("comment_input")
+                .disabled(isSending())
                 .fillWidth()
                 .onChange { emit("input", "comment_input", commentInput) }
                 .onTap { emit("submit", "comment_input") }
@@ -480,7 +485,7 @@ component PreviewCommentInput() {
              .id("encrypt_comment")
              .disabled(!lock)
              .accessibility(l10n(data.encryptComment ? "Wallet.TransactionController.CommentEncryptedPrivacy" : "Wallet.TransactionController.CommentPublicPrivacy"), role: "button", value: data.encryptComment ? "1" : "0")
-             .onTap { if lock { payments.toggleEncryption() } }
+             .onTap { if lock { sending = false; payments.toggleEncryption() } }
              .margin(top: 4, trailing: 10)
         }
     }

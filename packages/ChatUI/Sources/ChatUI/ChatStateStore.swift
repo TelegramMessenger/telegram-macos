@@ -97,7 +97,7 @@ struct ChatControllerState {
     private(set) var headerVersion = 0
     private(set) var historyPeer: ChatHistoryPeer?
     var ads = ChatAds() {
-        didSet { if ads.feed.fixed?._asMessage() !== oldValue.feed.fixed?._asMessage() { header.ad = ads.feed.fixed?._asMessage() } }
+        didSet { if ads.feed.fixed?._asMessage() !== oldValue.feed.fixed?._asMessage() { header.ad = ads.feed.fixed } }
     }
     var emoticon: ChatTheme?
     var awaited: Set<AnyKeyPath> = [], followsEverySource = false

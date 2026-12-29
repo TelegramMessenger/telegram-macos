@@ -268,7 +268,7 @@ final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
         if config.mode == .autoplay, shouldUseChunkedVideoPlayer(file: config.reference.media) {
             player = ChatVideoChunkedAutoplayPlayer(account: config.account, fileReference: config.reference, volume: 0.0, surface: surface)
         } else {
-            player = MediaPlayer(postbox: config.account.postbox, userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
+            player = MediaPlayer(engine: TelegramEngine(account: config.account), userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
                                  reference: config.reference.resourceReference(config.reference.media.resource), streamable: config.file.isStreamable,
                                  video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
         }

@@ -53,7 +53,7 @@ final class ChatCompactPollSolutionTests: ChatUITestCase {
         var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, backdrop: backdrop,
                                          content: CGRect(x: 11, y: 8, width: card.contentSize.width, height: card.contentSize.height), stamp: .zero,
                                          time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
-        return (card, try XCTUnwrap(ChatLoomDrawnPoll.draw(card.drawn(presentation: theme), chrome: &chrome, listScale: 2)))
+        return (card, try XCTUnwrap(ChatLoomDrawnPoll.draw(card, presentation: theme, chrome: &chrome, listScale: 2)))
     }
 
     private func anchors(_ bubble: ChatLoomTextBubble) -> [String: CGRect] {

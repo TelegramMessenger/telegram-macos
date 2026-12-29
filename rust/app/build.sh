@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+unset CDPATH
 
 APP="$(cd "$(dirname "$0")" && pwd)"
 TARGETS="${CARGO_TARGET_DIR:-$APP/../target}"
@@ -75,7 +76,14 @@ print(archive)
         mkdir -p "$output_dir"
         bash "$APP/../../core-xprojects/keep-c-functions.sh" "$archive" "${libraries[0]}" '^(loom|telegram)_'
         ;;
-    *) link_with_msvc; build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$output_dir/loom_bridge.lib" ;;
+    *)
+        link_with_msvc
+        target="$(cargo -vV | sed -n 's/^host: \([[:alnum:]_.-]*\)[[:space:]]*$/\1/p')"
+        [ -n "$target" ] || fail "Could not determine the native target from cargo -vV"
+        build staticlib --target "$target"
+        libraries=("$TARGETS/$target/release/telegram_rust.lib")
+        output="$output_dir/loom_bridge.lib"
+        ;;
 esac
 
 mkdir -p "$output_dir"

@@ -99,7 +99,7 @@ on communityMenu(action) {
     if action == "edit" && isAdmin() { navigate.editCommunity() }
     if action == "add" { emit("addChat") }
     if action == "one" {
-        chats.collapseCommunity(false)
+        chats.collapseCommunity(data.collapsed != true)
         ui.done()
     }
 }
