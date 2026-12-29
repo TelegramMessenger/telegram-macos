@@ -171,6 +171,12 @@ final class PlatformDirectoryObservationTests: FolderTestCase {
     #endif
 
     #if os(Linux) || os(Windows)
+    func testAFileWrittenInPlaceIsReportedWhenAskedFor() throws {
+        let file = folder.appendingPathComponent("file"), observation = try observe(includingItself: false, includingFileWrites: true)
+        for byte in [1, 2, 3] as [UInt8] { XCTAssertEqual(try reports { try Data([byte]).write(to: file) }.last, false) }
+        withExtendedLifetime(observation) {}
+    }
+
     func testEveryDescriptorIsClosed() throws {
         #if os(Windows)
         let spare = 20
@@ -198,8 +204,8 @@ final class PlatformDirectoryObservationTests: FolderTestCase {
     }
     #endif
 
-    private func observe(includingItself: Bool) throws -> PlatformObservation {
-        try XCTUnwrap(files.observeDirectory(folder.path, includingItself: includingItself, queue: queue) { [weak self, queue] isGone in
+    private func observe(includingItself: Bool, includingFileWrites: Bool = false) throws -> PlatformObservation {
+        try XCTUnwrap(files.observeDirectory(folder.path, includingItself: includingItself, includingFileWrites: includingFileWrites, queue: queue) { [weak self, queue] isGone in
             dispatchPrecondition(condition: .onQueue(queue))
             self?.reports.append(isGone)
         })

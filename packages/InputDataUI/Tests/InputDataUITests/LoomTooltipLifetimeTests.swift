@@ -28,8 +28,7 @@ final class LoomTooltipLifetimeTests: XCTestCase {
     }
 
     private func waitForDismissal() {
-        let deadline = Date().addingTimeInterval(5)
-        while !tooltips.isEmpty && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        wait { tooltips.isEmpty }
         XCTAssertEqual(tooltips.count, 0)
     }
 

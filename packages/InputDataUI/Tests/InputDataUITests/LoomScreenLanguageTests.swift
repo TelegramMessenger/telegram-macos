@@ -31,8 +31,7 @@ final class LoomScreenLanguageTests: XCTestCase {
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
         let page = try XCTUnwrap(screen.loomView)
         func shows(_ texts: [String], line: UInt = #line) {
-            let end = Date(timeIntervalSinceNow: 10)
-            while page.runtime.root.children.map(\.style.text) != texts, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+            wait { page.runtime.root.children.map(\.style.text) == texts }
             XCTAssertEqual(page.runtime.root.children.map(\.style.text), texts, line: line)
         }
         for (settings, texts) in [(Self.settings("ru", ["Настройки", "чата", "чаты"]), ["Настройки", "чата"]), (Self.settings("ar", ["الإعدادات", "قليل", "آخر"]), ["الإعدادات", "قليل"]),

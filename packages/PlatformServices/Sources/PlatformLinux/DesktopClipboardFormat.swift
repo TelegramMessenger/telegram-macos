@@ -4,11 +4,6 @@ import PlatformServices; import TelegramRust
 public struct DesktopClipboardContent: Equatable {
     public let format: String
     public let data: Data
-
-    public init(format: String, data: Data) {
-        self.format = format
-        self.data = data
-    }
 }
 
 struct DesktopClipboardLinks: Equatable {

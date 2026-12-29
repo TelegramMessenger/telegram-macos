@@ -19,20 +19,15 @@ struct WindowsToastArguments {
     let group: String
     let tag: String
     let action: WindowsToastAction
+    var text: String { "\(group).\(tag).\(action.rawValue)" }
+}
 
-    init(group: String, tag: String, action: WindowsToastAction) {
-        self.group = group
-        self.tag = tag
-        self.action = action
-    }
-
+extension WindowsToastArguments {
     init?(_ text: String) {
         let parts = text.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 3, let action = WindowsToastAction(rawValue: parts[2]) else { return nil }
         self.init(group: parts[0], tag: parts[1], action: action)
     }
-
-    var text: String { "\(group).\(tag).\(action.rawValue)" }
 }
 
 public struct WindowsToast: Equatable {

@@ -19,6 +19,17 @@ public final class LoomUIEnvironment {
     public private(set) var themeBuilds = 0
     public let resolver: LoomScreenResolver
     private static let overrideLibraries = LoomTelegramLibraries.registry()
+    private static let watchesOverrides: Void = {
+        LoomOverrideWatcher.observeDirectory = { path, queue, changed in
+            let files = Platform.current.regularFiles
+            guard !files.isLink(path) else { return nil }
+            let number = { (try? FileManager.default.attributesOfItem(atPath: path))?[.systemFileNumber] as? NSNumber }
+            let first = number()
+            return files.observeDirectory(path, includingItself: true, includingFileWrites: true, queue: queue) { isGone in
+                changed(isGone || number() != first)
+            }?.cancel
+        }
+    }()
     public init(overrides: URL? = nil, signer: LoomOverrideSigner? = nil, requireSignatures: Bool = false, overrideTrust: LoomTrust = .user, themeKey: (() -> AnyHashable)? = nil, retheme: ((inout LoomUIContext) -> Void)? = nil, _ make: @escaping () -> LoomUIContext) {
         self.make = make
         self.themeKey = themeKey
@@ -33,8 +44,8 @@ public final class LoomUIEnvironment {
             let watcher = LoomOverrideWatcher.shared(overrides)
             resolver.cache = watcher.cache
             resolver.userPrelude = watcher.userPrelude
-            let warm = resolver
-            watcher.start { warm.warm(id: $0) }
+            _ = LoomUIEnvironment.watchesOverrides
+            watcher.start { [resolver] in resolver.warm(id: $0) }
         }
         self.resolver = resolver
     }
