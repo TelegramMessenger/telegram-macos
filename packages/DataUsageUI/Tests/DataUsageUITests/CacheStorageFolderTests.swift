@@ -75,13 +75,14 @@ final class CacheStorageFolderTests: XCTestCase {
 
     func testAnAutoplaySettingIsKeptWithTheOthers() throws {
         let entries = try entries(ApplicationSpecificPreferencesKeys.autoplayMedia) { engine in [updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.gifs, false) }, updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.videos, false) }] }
-        XCTAssertEqual(entries.last, EnginePreferencesEntry(AutoplayMediaPreferences.defaultSettings.with(\.gifs, false).with(\.videos, false)))
+        XCTAssertEqual(try XCTUnwrap(entries.last), EnginePreferencesEntry(AutoplayMediaPreferences.defaultSettings.with(\.gifs, false).with(\.videos, false)))
     }
 
     func testADownloadSettingStartsWithItsDefaultAndIsKeptWithTheOthers() throws {
         let entries = try entries(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings) { engine in [updateMediaDownloadSettingsInteractively(engine: engine, { $0 }), updateMediaDownloadSettingsInteractively(engine: engine, { $0.with(\.automaticDownload, false) }), updateMediaDownloadSettingsInteractively(engine: engine, { $0.with(\.downloadFolder, "/Files") }), updateAutoplayMediaSettingsInteractively(engine: engine) { $0.with(\.gifs, false) }] }
         let first = AutomaticMediaDownloadSettings.defaultSettings.with(\.automaticDownload, false), second = first.with(\.downloadFolder, "/Files")
         XCTAssertEqual(entries, [nil, EnginePreferencesEntry(AutomaticMediaDownloadSettings.defaultSettings), EnginePreferencesEntry(first), EnginePreferencesEntry(second), EnginePreferencesEntry(second)])
+        XCTAssertNotEqual(try XCTUnwrap(entries.last), EnginePreferencesEntry(AutomaticMediaDownloadSettings.defaultSettings.with(\.downloadFolder, "/Files")))
     }
 
     func testTheMediaFoldersFollowTheSettingWhileTheAppRuns() throws {

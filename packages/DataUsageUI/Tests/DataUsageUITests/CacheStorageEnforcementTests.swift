@@ -39,20 +39,10 @@ final class CacheStorageEnforcementTests: XCTestCase {
     func testRescansTickOnTheInterval() {
         let ticks = expectation(description: "two rescans after the first value")
         var values: [Int] = []
-        let lock = NSLock()
-        let disposable = CacheStorageEnforcement.rescans(every: 0.05, queue: Queue()).start(next: { value in
-            lock.lock()
-            values.append(value)
-            let count = values.count
-            lock.unlock()
-            if count == 3 {
-                ticks.fulfill()
-            }
-        })
+        let rescans = CacheStorageEnforcement.rescans(every: 0.05, queue: Queue()) |> take(3) |> deliverOnMainQueue
+        let disposable = rescans.start(next: { values.append($0) }, completed: { ticks.fulfill() })
         wait(for: [ticks], timeout: 5)
         disposable.dispose()
-        lock.lock()
-        XCTAssertEqual(Array(values.prefix(3)), [0, 1, 2])
-        lock.unlock()
+        XCTAssertEqual(values, [0, 1, 2])
     }
 }
