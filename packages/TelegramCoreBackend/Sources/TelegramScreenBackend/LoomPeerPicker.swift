@@ -54,6 +54,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     let presentation: TelegramPresentationTheme?
     let avatars: any LoomPeerAvatarSource
     private let queryPromise = ValuePromise<String>("", ignoreRepeated: true)
+    private let recentLimit = ValuePromise<Int>(100, ignoreRepeated: true)
     private let cachedPeers = Atomic<[PeerId: Peer]>(value: [:])
     private var actions: [String: () -> Void] = [:]
     private var peerAction: ((PeerId, Int) -> Void)?
@@ -179,6 +180,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     private func handle(_ command: String, args: [Value], call: LoomCall) {
         switch command {
         case "search": queryPromise.set(args.first?.text ?? "")
+        case "loadMore": recentLimit.set(args.first?.asInt ?? 100)
         case "inviteToBot":
             guard args.count == 3, let bot = Int64(args[1].text), let recipients = Self.peerIds(from: args[2]) else { return }
             let reply = { (code: String) in call.send(args[0].text, [.string(code), args[2]]) }
@@ -208,11 +210,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func remember(_ peers: [Peer]) {
-        cachedPeers.modify { current in
-            var next = current
-            for p in peers { next[p.id] = p }
-            return next
-        }
+        _ = cachedPeers.modify { $0.merging(peers.map { ($0.id, $0) }) { $1 } }
         avatars.update(peers)
     }
 
@@ -296,6 +294,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
 
     private func makeItems(query: Signal<String, NoError>) -> Signal<([PickerItem], Bool, String), NoError> {
         let account = context.account, engine = context.engine
+        let limits = recentLimit.get()
         func chatPeers(_ query: String, settings: PeerPickerSettings = [], filter: ChatListFilterPredicate? = nil) -> Signal<[Peer], NoError> {
             switch settings.chatSource(for: query) {
             case let .search(text):
@@ -304,7 +303,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
                 return engine.messages.getAllLocalChannels(count: count) |> mapToSignal(engine.data.loomReadStoredPeers)
                     |> map { $0.map { $0._asPeer() } }
             case let .recent(count):
-                return account.viewTracker.tailChatListView(groupId: .root, filterPredicate: filter, count: count) |> map { value in
+                return limits |> mapToSignal { account.viewTracker.tailChatListView(groupId: .root, filterPredicate: filter, count: max(count, $0)) } |> map { value in
                     value.0.entries.reversed().compactMap { if case let .MessageEntry(d) = $0 { return d.renderedPeer.chatMainPeer }; return nil }
                 }
             }
