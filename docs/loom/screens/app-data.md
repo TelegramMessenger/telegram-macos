@@ -303,7 +303,7 @@ A document reads and writes only these keys. Every other key reads as nil and re
 | `input.send_with` | `enter` or `cmd_enter` | |
 | `app.folder_tabs` | `default`, `text`, `both` or `icons` | Folder tab appearance |
 | `app.force_touch` | `react`, `reply`, `edit`, `forward` or `preview_media` | |
-| `app.autostart` | bool | Whether the system starts Telegram at login (Linux: the entry in `~/.config/autostart`). It reads the entry itself, so an entry removed by hand reads as off; false where the platform has no step |
+| `app.autostart` | bool | Whether the system starts Telegram at login (Linux: the entry in `~/.config/autostart`; Windows: the value `org.telegram.Autostart` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). It reads the entry itself, so an entry removed by hand or switched off in the system's own list reads as off; false where the platform has no step |
 | `app.close_action` | `tray`, `minimize` or `quit` | What the close button of the main window does (`PlatformCloseAction`); `tray` is the default and quits while there is no tray icon |
 
 A value of the wrong type, out of range, off the step or outside the choices is refused, and nothing changes. A write to a `power.*` key refreshes the theme, as the old Power Saving page did.

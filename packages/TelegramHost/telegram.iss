@@ -2,6 +2,8 @@
 #define Links "org.telegram.LinkHandler"
 #define Data "Telegram Desktop Loom"
 #define SetupKey "Software\Telegram Desktop Loom\Setup"
+#define Autostart "org.telegram.Autostart"
+#define Startup "Software\Microsoft\Windows\CurrentVersion"
 
 [Setup]
 AppId={{E33FB9D9-1BD1-41DA-84A1-2FBBD8555101}
@@ -106,12 +108,17 @@ begin
     Result := FmtMessage(CustomMessage('OtherFiles'), [ExpandConstant('{app}')]);
 end;
 
-function OpensThisCopy(Name: String): Boolean;
+function StartsThisCopy(Key, Name: String): Boolean;
 var
   Command: String;
 begin
-  Result := RegQueryStringValue(HKCU, 'Software\Classes\' + Name + '\shell\open\command', '', Command)
+  Result := RegQueryStringValue(HKCU, Key, Name, Command)
     and (Pos(Lowercase('"' + ExpandConstant('{app}\{#Program}') + '"'), Lowercase(Command)) = 1);
+end;
+
+function OpensThisCopy(Name: String): Boolean;
+begin
+  Result := StartsThisCopy('Software\Classes\' + Name + '\shell\open\command', '');
 end;
 
 function SendsToThisCopy(Shortcut: String): Boolean;
@@ -500,6 +507,10 @@ begin
   Folder := ExpandConstant('{usersendto}\Telegram.lnk');
   if SendsToThisCopy(Folder) then
     DeleteFile(Folder);
+  if StartsThisCopy('{#Startup}\Run', '{#Autostart}') then begin
+    RegDeleteValue(HKCU, '{#Startup}\Run', '{#Autostart}');
+    RegDeleteValue(HKCU, '{#Startup}\Explorer\StartupApproved\Run', '{#Autostart}');
+  end;
   if OpensThisCopy('tg') then
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\tg');
   if OpensThisCopy('{#Links}.tg') then begin
