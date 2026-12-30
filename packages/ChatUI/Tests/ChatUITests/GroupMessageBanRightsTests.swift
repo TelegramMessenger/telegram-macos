@@ -4,19 +4,21 @@ import XCTest
 
 final class GroupMessageBanRightsTests: XCTestCase {
     func testOnlyAdministratorsWhoMayNotBeEditedAreProtected() {
-        let creator = RenderedChannelParticipant(participant: .creator(id: user(1).id, adminInfo: nil, rank: nil), peer: .user(user(1)))
-        let list = [creator, member(2, editable: false), member(3, editable: true), member(4, editable: nil)]
-        XCTAssertEqual(GroupMessageSelection.protectedAdmins(list), Set([1, 2].map { user($0).id }))
+        let list = [.creator(id: user(1), adminInfo: nil, rank: nil), member(2, editable: false), member(3, editable: true), member(4)]
+        XCTAssertEqual(GroupMessageSelection.protectedAdmins(list), [user(1), user(2)])
     }
 
-    private func user(_ id: Int64) -> TelegramUser {
-        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(id)), accessHash: nil, firstName: "U", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil,
-                     restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-                     subscriberCount: nil, verificationIconFileId: nil)
+    func testTheWindowGetsTheRestrictionsOfEachMember() {
+        XCTAssertEqual(GroupMessageSelection.bans([member(2, banned: .init(flags: [.banSendPhotos], untilDate: 1)), member(3)]), ["2": 524288])
     }
 
-    private func member(_ id: Int64, editable: Bool?) -> RenderedChannelParticipant {
-        let info = editable.map { ChannelParticipantAdminInfo(rights: .init(rights: []), promotedBy: user(9).id, canBeEditedByAccountPeer: $0) }
-        return RenderedChannelParticipant(participant: .member(id: user(id).id, invitedAt: 0, adminInfo: info, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .user(user(id)))
+    private func user(_ id: Int64) -> EnginePeer.Id {
+        EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(id))
+    }
+
+    private func member(_ id: Int64, editable: Bool? = nil, banned: TelegramChatBannedRights? = nil) -> ChannelParticipant {
+        let admin = editable.map { ChannelParticipantAdminInfo(rights: .init(rights: []), promotedBy: user(9), canBeEditedByAccountPeer: $0) }
+        let ban = banned.map { ChannelParticipantBannedInfo(rights: $0, restrictedBy: user(9), timestamp: 0, isMember: true) }
+        return .member(id: user(id), invitedAt: 0, adminInfo: admin, banInfo: ban, rank: nil, subscriptionUntilDate: nil)
     }
 }
