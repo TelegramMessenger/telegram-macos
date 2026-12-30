@@ -34,7 +34,7 @@ package enum LoomPluginDocumentRules {
             throw LoomPluginError.denied(diagnostic)
         }
         let grant = manifest.requestedGrants
-        if LoomPluginReview.usesModelAssets(doc), !grant.contains(LoomPluginManifest.modelAssetsPermission) {
+        if doc.usesModelAssets, !grant.contains(LoomPluginManifest.modelAssetsPermission) {
             throw LoomPluginError.denied("Declare assets.3d to use Model")
         }
         if LoomPluginReview.usesAudio(doc), !grant.contains(LoomPluginManifest.audioPermission) {
