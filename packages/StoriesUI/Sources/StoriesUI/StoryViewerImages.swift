@@ -46,6 +46,7 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
     private let peerId: EnginePeer.Id, story: EngineStoryItem, isChannel: Bool, lookup = MetaDisposable()
     private var lists: StoryViewerLists<EngineStoryViewListContext>, active: EngineStoryViewListContext?, lastPage: EngineStoryViewListContext.State?
     private var peers = Set<EnginePeer.Id>(), refreshed = Set<EnginePeer.Id>()
+    private var chosen: EnginePeer.Id?
 
     init(context: any AccountContextProtocol, list: EngineStoryViewListContext, peerId: EnginePeer.Id, isChannel: Bool, story: EngineStoryItem, presentation: TelegramPresentationTheme, analyticsContext: AnalyticsContext) {
         (self.context, self.presentation) = (context, presentation)
@@ -97,6 +98,8 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
             StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, initialId: initial, analyticsContext: analytics)
         case "openPremium":
             context.showPremium(.story_viewers, features: true, theme: presentation, analyticsContext: analytics)
+        case "chooseViewer":
+            chosen = rows[id]?.peer.id
         default: break
         }
     }
@@ -152,9 +155,10 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
             refresh(peers.intersection(visible()))
             active?.loadMore()
         case let .updateViewer(peer, action):
-            guard let id = Int64(peer).map(EnginePeer.Id.init), peers.contains(id) else { return }
-            lookup.set((context.engine.data.get(PeerItem.Peer(id: id), PeerItem.IsContact(id: id), PeerItem.IsBlocked(id: id), PeerItem.IsBlockedFromStories(id: id)) |> deliverOnMainQueue).start(next: { [weak self] peer, isContact, blocked, hidden in
-                guard let self, peers.contains(id), let peer, case let .known(isBlocked) = blocked, case let .known(isHidden) = hidden else { return }
+            defer { chosen = nil }
+            guard let id = Int64(peer).map(EnginePeer.Id.init), chosen == id || peers.contains(id) else { return }
+            lookup.set((context.engine.data.get(PeerItem.Peer(id: id), PeerItem.IsContact(id: id), PeerItem.IsBlocked(id: id), PeerItem.IsBlockedFromStories(id: id)) |> deliverOnMainQueue).start(next: { [weak self, picked = chosen] peer, isContact, blocked, hidden in
+                guard let self, picked == id || peers.contains(id), let peer, case let .known(isBlocked) = blocked, case let .known(isHidden) = hidden else { return }
                 let stories = (context as? any LoomAppDataAccountProviding)?.storiesBlockedPeersContext, window = call.window(in: context), request: Signal<Bool, NoError>
                 switch action {
                 case "show" where isHidden: request = context.setBlocked(id, false, in: stories, window: window)

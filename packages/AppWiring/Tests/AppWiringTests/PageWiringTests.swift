@@ -4,11 +4,9 @@ import ChatCore
 import ChatListUI
 import ChatModeTypes
 import ColorPalette
-import Colors
 import EntertainmentUI
 import FeatureNavigation
 @testable import FeatureScreensUI
-import Foundation
 import GroupCallScreenUI
 import HiddenChats
 import InlineStickerLayer
@@ -23,7 +21,6 @@ import LoomCompiler
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import LottiePlayer
 import NetworkPrimitives
 import PlatformServices
 import PollResultsUI
@@ -36,11 +33,8 @@ import TelegramContext
 import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMedia
-import TelegramMediaResources
-import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
-import ThemeSettings
 import XCTest
 
 final class PageWiringTests: WiringTestCase {
@@ -139,16 +133,9 @@ final class PageWiringTests: WiringTestCase {
         }
     }
 
-    private func setPremium(_ on: Bool, _ context: WiredAccount) {
-        _ = context.engine.messages.debugApplySampleUpdates { $0.updatePeersInternal([wiringUser(OfflineAccount.ownId, "Owner", "One", flags: on ? .isPremium : [])]) { _, new in new } }.start()
-    }
-
     func testWithoutPremiumTheContactsSwitchLeavesMessagesAlone() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server)
-        defer {
-            LockdownPreviousPrivacy.clear(account: context.peerId)
-            context.cleanup()
-        }
+        defer { LockdownPreviousPrivacy.clear(account: context.peerId) }
         let page = LockdownPage(LoomScreenArguments(account: context)), read = try XCTUnwrap(LoomReadRequest(.lockdownPrivacy, [true]))
         var shown = Value.null, replies = 0
         func record(_ open: Bool, needPremium: Bool) -> Value { ["voiceCallsEveryone": .bool(open), "groupInvitationsEveryone": .bool(open), "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": .bool(needPremium)] }
@@ -166,7 +153,7 @@ final class PageWiringTests: WiringTestCase {
         answerPrivacy(server, [.privacyValueAllowContacts])
         answerPrivacy(server, [.privacyValueAllowContacts], after: "The settings are read again")
         waitUntil("It's finished") { replies == 1 && shown == record(false, needPremium: true) }
-        setPremium(true, context)
+        _ = context.engine.messages.debugApplySampleUpdates { $0.updatePeersInternal([wiringUser(OfflineAccount.ownId, "Owner", "One", flags: .isPremium)]) { _, new in new } }.start()
         waitUntil("Now messages can be limited, too") { shown == record(false, needPremium: false) }
         try set(false)
         answerPrivacy(server, [.privacyValueDisallowAll])
@@ -176,10 +163,7 @@ final class PageWiringTests: WiringTestCase {
 
     func testTheContactsSwitchOfLockdownModeAsksFirstAndFinishesInTurn() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server), nobody: [Api.PrivacyRule] = [.privacyValueDisallowAll]
-        defer {
-            LockdownPreviousPrivacy.clear(account: context.peerId)
-            context.cleanup()
-        }
+        defer { LockdownPreviousPrivacy.clear(account: context.peerId) }
         var allowed = AppConfiguration.defaultValue
         allowed.data = .dictionary(["new_noncontact_peers_require_premium_without_ownpremium": .bool(true)])
         _ = context.engine.messages.debugApplySampleUpdates { [allowed] in $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: EnginePreferencesEntry(allowed)) }.start()
@@ -392,8 +376,6 @@ final class PageWiringTests: WiringTestCase {
 
     func testARefusedPublicLinkOpensThePageWhereItIsChosen() throws {
         watch("channel.visibility")
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
         var said = 0
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in
             said += 1
@@ -418,8 +400,6 @@ final class PageWiringTests: WiringTestCase {
         let context = try account(), group = EnginePeer.Id(5), limited = TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)
         watch("invite.privacyLimited", asModal: true)
         let bot: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(1), .bot(EnginePeer.Id(11))), ignored: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(2), .botDoesntSupportGroups)
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
         var said: [String] = []
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
         XCTAssertNil(context.openPrivacyLimited(group, []))
@@ -532,7 +512,6 @@ final class PageWiringTests: WiringTestCase {
     private struct SavedSongs: Codable { let files: [TelegramMediaFile], count: Int32 }
 
     func testAPollAChecklistSongsAndAStakeAskForTheirPriceWhileTheirWindowStays() throws {
-        AppHooks.install { nil }
         let context = try account(), group = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), chat = ChatInteraction(chatLocation: .peer(group), context: context), key = EngineDataBuffer(length: 8)
         let songs = (1 ... 2).map { TelegramMediaFile(fileId: EngineMedia.Id(namespace: 1, id: $0), partialReference: nil, resource: LocalFileMediaResource(fileId: $0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 1, attributes: [], alternativeRepresentations: []) }
         key.setInt64(0, value: context.peerId.toInt64())
@@ -599,7 +578,6 @@ final class PageWiringTests: WiringTestCase {
     func testAGroupIsGivenOnlyAPackOfTheKindItsPageIsFor() throws {
         let kinds = [(Namespaces.ItemCollection.CloudStickerPacks, "stickers"), (Namespaces.ItemCollection.CloudMaskPacks, "masks"), (Namespaces.ItemCollection.CloudEmojiPacks, "emoji")]
         let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server = PendingPageServer("channels.setStickers"), context = try channelAccount(id, server: server)
-        defer { context.cleanup() }
         _ = context.engine.messages.debugApplySampleUpdates { [file = makeMediaFile(id: 7, resource: LocalFileMediaResource(fileId: 7))] transaction in
             for (namespace, name) in kinds {
                 let pack = EngineItemCollectionId(namespace: namespace, id: Int64(namespace) + 10)
@@ -1005,7 +983,6 @@ private final class StubBundleResources: LocalBundleRemoteSource {
 
 private final class RecordingLottieBridge: LottieRendererBridge {
     var hasTerminalFailure: Bool { false }
-    var terminalFailureCheck: () -> Bool { { false } }
     private(set) var renderedFrames: [Int32] = []
     private(set) var coloredKeyPaths: [String] = []
     private(set) var colors: [PlatformColor] = []

@@ -15,6 +15,7 @@ import ui
 import counts from "telegram:counts"
 import dates from "telegram:dates"
 import names from "telegram:names"
+import removals from "telegram:removals"
 import searchField from "telegram:searchfield"
 
 state width = 350
@@ -26,6 +27,7 @@ state query = ""
 state page = nil from stories.viewers(mode == 1 ? "contacts" : "everyone", sort, viewerQuery())
 state baseTotal = nil
 state opening = ""
+state asking = false
 state mark = nil
 
 func calendarDay(seconds) = formatDate(seconds, ["pattern": "yyyyMMdd"])
@@ -48,14 +50,17 @@ func emptyText() = mode == 1 ? l10n("StoryViewers.NoContacts") : story.channel ?
 func premiumText() = l10n("StoryViewers.Premium.Unlock")
 func showFooter() = mode == 0 && query == "" && !story.channel && page.total == page.loaded && (story.views == nil || seen() != page.total)
 func viewerActions(ring, repost) = ring ? (repost ? [l10n("VoiceOver.Common.Story"), l10n("VoiceOver.Common.Repost")] : [l10n("VoiceOver.Common.Story")]) : (repost ? [l10n("VoiceOver.Common.Repost")] : [])
-func menuItem(peerId, action, title, icon, destructive) = ["id": ["peerId": peerId, "action": action], "title": title, "icon": icon, "destructive": destructive]
+func menuItem(row, action, title, icon, destructive) = ["id": ["peerId": row.peerId, "action": action, "name": row.name], "title": title, "icon": icon, "destructive": destructive]
 func viewerMenu(row) = [
-    menuItem(row.peerId, row.menu.hidesStories ? "show" : "hide", l10n(row.menu.hidesStories ? "StoryView.ContextMenu.ShowMyStories" : "StoryView.ContextMenu.HideMyStories", row.shortName), "menu_stories", false),
+    menuItem(row, row.menu.hidesStories ? "show" : "hide", l10n(row.menu.hidesStories ? "StoryView.ContextMenu.ShowMyStories" : "StoryView.ContextMenu.HideMyStories", row.shortName), "menu_stories", false),
     ["separator": true],
-    row.menu.contact ? menuItem(row.peerId, "delete", l10n("StoryView.ContextMenu.DeleteContact"), "menu_delete", true) :
-        (row.menu.blocked ? menuItem(row.peerId, "unblock", l10n("StoryView.ContextMenu.Unblock"), "menu_unblock", false) :
-            menuItem(row.peerId, "block", l10n("StoryView.ContextMenu.Block"), "menu_delete", true))
+    row.menu.contact ? menuItem(row, "delete", l10n("StoryView.ContextMenu.DeleteContact"), "menu_delete", true) :
+        (row.menu.blocked ? menuItem(row, "unblock", l10n("StoryView.ContextMenu.Unblock"), "menu_unblock", false) :
+            menuItem(row, "block", l10n("StoryView.ContextMenu.Block"), "menu_delete", true))
 ]
+
+func viewerQuestion(action, name) = [...(action == "block" ? removals.question(l10n("PeerInfo.Block.Header"), l10n("PeerInfo.Block.Text", name), l10n("PeerInfo.Block.OK")) :
+    removals.question(name, l10n("PeerInfo.Confirm.DeleteContact"), l10n("Modal.Delete"))), "plain": true]
 
 func filtersLocally() = story.channel && (baseTotal ?? (page != nil ? page.total : total())) > 100
 func viewerQuery() = filtersLocally() ? "" : query
@@ -102,7 +107,19 @@ on openStory(id) {
     opening = id
     ui.publish(["openStory", id])
 }
-on viewerMenuPicked(choice) { stories.updateViewer(choice.peerId, choice.action) }
+on viewerMenuPicked(choice) {
+    if choice.action == "delete" || choice.action == "block" {
+        if asking { return }
+        asking = true
+        let answer = await ui.ask(viewerQuestion(choice.action, choice.name))
+        asking = false
+        if !answer.ok {
+            ui.publish(["chooseViewer", ""])
+            return
+        }
+    }
+    stories.updateViewer(choice.peerId, choice.action)
+}
 on viewerUpdated(action, name) {
     if action == "show" { ui.toast(l10n("StoryView.Tooltip.ShowMyStories", name)) }
     if action == "hide" { ui.toast(l10n("StoryView.Tooltip.HideMyStories", name)) }
@@ -204,7 +221,10 @@ component ViewerRow(row) {
     }.frame(height: 52).fillWidth().id(row.id).pressOpacity(1)
         .onTap { ui.done(row.peerId) }
         .onMenu {
-            if row.menu != nil { ui.menu("viewerMenuPicked", viewerMenu(row)) }
+            if row.menu != nil {
+                ui.publish(["chooseViewer", row.id])
+                ui.menu("viewerMenuPicked", viewerMenu(row))
+            }
         }
         .accessibility(row.name, role: "button", value: viewDate(row.timestamp) + (row.builtinReaction && row.reaction != "" ? "\n" + row.reaction : ""))
         .accessibilityAction(viewerActions(ring, repost)) {
