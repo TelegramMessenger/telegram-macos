@@ -77,7 +77,6 @@ impl<'a> Bitmap<'a> {
         }
         let declared = word(32)?;
         let indexed = bits <= 8;
-        // Sparse 1-bit input must not make decoding more expensive than a full 32-bit DIB at the byte limit.
         if indexed
             && (!matches!(header, 40 | 108 | 124) || source_width * source_height > MAXIMUM_PASTED_BITMAP_BYTES / 4)
         {

@@ -12,7 +12,7 @@ fn dib(header: usize, width: i32, height: i32, bits: u16, used: u32, table: &[[u
     bytes[14..16].copy_from_slice(&bits.to_le_bytes());
     bytes[32..36].copy_from_slice(&used.to_le_bytes());
     for &[r, g, b, _] in table {
-        bytes.extend_from_slice(&[b, g, r, 123]); // RGBQUAD's fourth byte is reserved, not alpha.
+        bytes.extend_from_slice(&[b, g, r, 123]);
     }
     bytes.extend_from_slice(rows);
     bytes
@@ -77,7 +77,6 @@ fn no_partial_picture_for_incomplete_palettes_rows_or_invalid_indices() {
 
 #[test]
 fn packed_source_is_bounded_even_when_the_destination_is_small() {
-    // At one bit per pixel, a few MiB can describe hundreds of millions of input pixels.
     let rows = vec![0u8; 1024 * 4097];
     let accepted = dib(40, 8192, 4096, 1, 0, &[RED, BLUE], &rows[..1024 * 4096]);
     assert!(Bitmap::new(&accepted, 1).is_some());
