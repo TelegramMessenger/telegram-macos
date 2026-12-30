@@ -199,7 +199,8 @@ on globalSearch(text, peer, public) {
 }
 
 on searchFilter(id) {
-    if filter != id || messageSource != "all" { mark = nil }
+    if filter == id { return }
+    mark = nil
     filter = id
     messageSource = "all"
     page = 0
