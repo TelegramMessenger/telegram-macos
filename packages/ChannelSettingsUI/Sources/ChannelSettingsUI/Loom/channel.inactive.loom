@@ -21,6 +21,7 @@ import ui
 
 state attempt = 0
 state started = 0
+state picks = 0
 state reason = "Join.ChannelsTooMuch"
 state channels = nil from peers.inactiveChannels()
 state limits = nil from account.limits()
@@ -111,6 +112,7 @@ on change(name) {
 on pick(row) {
     let id = substring(row, count(peerPrefix))
     if !submitted && startsWith(row, peerPrefix) && any(data.channels, channel => channel.id == id) {
+        picks += 1
         selected = contains(selected, id) ? filter(selected, item => item != id) : selected + [id]
         button = primaryButton()
     }
@@ -131,6 +133,7 @@ on primary() {
         attempt += 1
         let mine = attempt
         started = mine
+        let picked = picks
         var limit = nil
         try {
             let confirmed = await ui.confirmDestructive(l10n("InactiveChannels.Title"), join(selectedTitles(), "\n"), l10n("InactiveChannels.OK"))
@@ -143,7 +146,7 @@ on primary() {
                 }
                 await peers.leaveChannels(ids)
                 limit.cancel()
-                if started == mine { ui.done() }
+                if started == mine && picks == picked { ui.done() }
             } else {
                 setPhase(false, false)
             }

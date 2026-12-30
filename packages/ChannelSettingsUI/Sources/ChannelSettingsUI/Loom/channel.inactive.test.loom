@@ -204,3 +204,15 @@ test "a late success of an older request does not close the page over a newer on
     expectCall("ui.done", count: 0)
     expect(leaving)
 }
+
+test "a choice changed after the timeout is kept when the old answer arrives" {
+    scenario("silentLeave")
+    handle("primary")
+    advance(30000)
+    handle("pick", args: ["_id_peer_103"])
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(contains(selected, "103"))
+    handle("primary")
+    expectCall("peers.leaveChannels", count: 2)
+}

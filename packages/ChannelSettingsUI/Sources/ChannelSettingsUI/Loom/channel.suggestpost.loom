@@ -60,7 +60,7 @@ on change(name) {
     if loaded() { ready = true }
 }
 func setCharge(amount) {
-    let restored = data?.directMessages == true && amount == (monoforum?.paidMessageStars ?? 0)
+    let restored = started == 0 && data?.directMessages == true && amount == (monoforum?.paidMessageStars ?? 0)
     editedStars = restored ? nil : amount
     if restored { customPrice = nil }
 }
@@ -110,6 +110,7 @@ on done() {
         attempt += 1
         let mine = attempt
         started = mine
+        let sent = [editedEnabled, editedStars]
         let limit = after(saveReplyTimeout / 1000) {
             attempt += 1
             bar = ["loading": false]
@@ -118,7 +119,7 @@ on done() {
         try {
             await chats.setDirectMessages(peerId, enabled(), stars())
             limit.cancel()
-            if started == mine { ui.done() }
+            if started == mine && [editedEnabled, editedStars] == sent { ui.done() }
         } catch _ {
             limit.cancel()
             if mine == attempt {
@@ -131,7 +132,7 @@ on done() {
 
 on toggle(id) {
     editedEnabled = !enabled()
-    restoredSwitch = editedEnabled == (data?.directMessages == true)
+    restoredSwitch = started == 0 && editedEnabled == (data?.directMessages == true)
 }
 
 component ChannelChargeSlider() {

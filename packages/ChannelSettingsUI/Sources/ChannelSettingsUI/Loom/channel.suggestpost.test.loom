@@ -215,3 +215,27 @@ test "a late success of an older request does not close the page over a newer on
     expectCall("ui.done", count: 0)
     expect(bar.loading)
 }
+
+test "a choice changed after the timeout is kept when the old answer arrives" {
+    scenario("silent")
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(30000)
+    handle("update", args: ["price", 0.5])
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(stars() == 5000)
+    handle("done")
+    expectCall("chats.setDirectMessages", count: 2)
+}
+
+test "a switch turned back after the timeout stays back when the first save lands" {
+    scenario("silent")
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(30000)
+    handle("toggle", args: ["enabled"])
+    set(data: ["directMessages": false])
+    handle("change", args: ["data"])
+    expect(enabled() && hasDraft())
+}
