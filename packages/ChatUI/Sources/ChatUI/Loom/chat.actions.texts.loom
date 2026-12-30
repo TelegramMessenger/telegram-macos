@@ -1,12 +1,17 @@
 import dates from "telegram:dates"
-import amounts from "telegram:amounts"
 meta background = "clear"
 meta acceptsFocus = false
 
 state spec = nil
 
+func starsShare(f) {
+    let share = f.stars * parseDouble(replace(f.percent, "%", "")) / 100
+    let whole = ceil(share)
+    return replace(l10nPlural("Star.List.Item.Count", whole), str(whole), formatUnits(replace(fixed(share, 2), ".", ""), 2, 2))
+}
+
 func suggestedAmount(f) = f.currency == "ton" ? f.ton + " TON"
-    : f.currency == "stars" ? amounts.starsLabel(f.stars)
+    : f.currency == "stars" ? starsShare(f)
     : l10n("Chat.Service.SuggestPost.Header.Price.Free")
 
 func suggestPublish(f) {
