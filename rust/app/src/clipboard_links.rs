@@ -10,7 +10,7 @@ pub fn read(format: u64, input: &[u8]) -> LoomBridgeAnswer {
         read_links(input, format == 1, |link| {
             let (kind, text) = match link {
                 Link::File(path, directory) => (u8::from(directory), path),
-                Link::Web { original, .. } => (2, original),
+                Link::Web { ref url, .. } => (2, url.as_str()),
             };
             output.push(kind);
             output.extend_from_slice(text.as_bytes());

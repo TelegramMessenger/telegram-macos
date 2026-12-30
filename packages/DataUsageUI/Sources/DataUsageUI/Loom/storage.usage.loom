@@ -344,8 +344,8 @@ ZStack(alignment: .bottom) {
                                 }
                                 Surface(role: .accentGlass, shape: .capsule) {
                                     HStack(spacing: 4) {
-                                        Label(text: clearTitle(total), role: .title, tone: .onAccent).lineLimit(1)
-                                        if total > 0 { Label(text: sizeText(total), role: .listMedium, tone: .onAccent).opacity(0.6).lineLimit(1).contentTransition("textMorph") }
+                                        Label(text: clearTitle(total), role: .title, tone: .onAccent).id("clear.title").lineLimit(1)
+                                        if total > 0 { Label(text: sizeText(total), role: .listMedium, tone: .onAccent).id("clear.size").opacity(0.6).lineLimit(1).contentTransition("textMorph") }
                                     }.justify(.center).pixelCenter().frame(height: 40).fillWidth().opacity(total > 0 ? 1 : 0.5)
                                 }.fillWidth().pressScale(1.03).disabled(total == 0)
                                     .onTap { if total > 0 { emit("clearAll") } }

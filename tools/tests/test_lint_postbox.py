@@ -3,7 +3,10 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +17,41 @@ loader.exec_module(lint)
 
 
 class PostboxTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "требуется ограничение размера файла Linux")
+    def test_partial_baseline_write_preserves_previous_limits(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            tools = root / "tools"
+            tools.mkdir()
+            for name in ("lint-postbox", "checkout_links.py", "swift_masking.py"):
+                shutil.copyfile(Path(lint.__file__).parent / name, tools / name)
+            expected = {}
+            for index in range(24):
+                unit = f"packages/PostboxAudit{index:02}"
+                file = root / unit / "Sources/Demo.swift"
+                file.parent.mkdir(parents=True)
+                file.write_text("import Postbox\n", encoding="utf-8")
+                expected[unit] = 1
+            baseline = tools / "lint-postbox.baseline.json"
+            baseline.write_text(json.dumps({unit: 2 for unit in expected}, indent=1) + "\n", encoding="utf-8")
+            baseline.chmod(0o640)
+            previous = baseline.read_bytes()
+            files_before = set(tools.iterdir())
+            command = [sys.executable, "-B", str(tools / "lint-postbox"), "--update-baseline"]
+            result = subprocess.run(
+                ["bash", "-c", 'ulimit -f 1 && exec "$@"', "bash", *command],
+                cwd=root, env={**os.environ, "POSIXLY_CORRECT": "1"}, capture_output=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(baseline.read_bytes(), previous)
+            self.assertIn(b"cannot update", result.stderr)
+            self.assertEqual(set(tools.iterdir()), files_before)
+
+            subprocess.run(command, cwd=root, capture_output=True, check=True)
+            self.assertEqual(json.loads(baseline.read_text()), expected)
+            self.assertEqual(baseline.stat().st_mode & 0o777, 0o640)
+
     def test_only_real_imports_reach_the_unit_counts(self):
         imports = [
             "\ufeffimport Postbox",

@@ -24,7 +24,7 @@ public final class DesktopPasteboard: PlatformPasteboard {
 
         var isEmpty: Bool { data.isEmpty && files.isEmpty }
         var links: DesktopClipboardLinks {
-            DesktopClipboardLinks(files: files, web: data[.url].flatMap { String(data: $0, encoding: .utf8) }.flatMap(URL.init(string:)).map { [$0] } ?? [])
+            DesktopClipboardLinks(files: files, web: data[.url].flatMap { String(data: $0, encoding: .utf8) }.flatMap(URL.init(string:)).map { [$0.absoluteString] } ?? [])
         }
         var contents: [DesktopClipboardContent] {
             links.contents + declared.filter { $0 != .url }.flatMap { type in
@@ -160,17 +160,17 @@ public final class DesktopPasteboard: PlatformPasteboard {
 
     public func copyImage(_ image: PlatformImage) -> Bool { write(fileURLs: [], images: [image]) }
 
-    public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool { prepareWrite(fileURLs: fileURLs, images: images)() }
+    public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {
+        let publish = prepareWrite(fileURLs: fileURLs, images: images)
+        return publish()
+    }
 
     public func prepareWrite(fileURLs: [URL], images: [PlatformImage]) -> () -> Bool {
         let files = fileURLs.filter(\.isFileURL)
         var copied = Copied(declared: files.isEmpty ? [] : [.fileURL], files: files)
         if let png = images.first.flatMap(encodePNG) { copied.set(png, for: .png) }
         guard !copied.isEmpty else { return { false } }
-        return { [copied] in
-            _ = self.replace(copied)
-            return true
-        }
+        return { [copied] in _ = self.replace(copied); return true }
     }
 
     private func replace(_ copied: Copied) -> Int {
@@ -241,8 +241,8 @@ public final class DesktopPasteboard: PlatformPasteboard {
         let (owner, turn) = lock.withLock { (self.owner, count) }
         if type == .url || type == .fileURL {
             guard let links = links(for: owner, turn: turn) else { return nil }
-            if let url = type == .url ? links.web.first : links.files.first {
-                return link(url.absoluteString)
+            if let url = type == .url ? links.web.first : links.files.first?.absoluteString {
+                return link(url)
             }
         }
         switch owner {

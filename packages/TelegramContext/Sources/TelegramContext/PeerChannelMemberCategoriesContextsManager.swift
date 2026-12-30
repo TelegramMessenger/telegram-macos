@@ -51,13 +51,8 @@ enum SmallChannelPresence {
 }
 
 private struct PeerParticipantKey: Hashable {
-    let peerId: Int64
-    let participantId: Int64
-
-    init(peerId: EnginePeer.Id, participantId: EnginePeer.Id) {
-        self.peerId = peerId.toInt64()
-        self.participantId = participantId.toInt64()
-    }
+    let peerId: EnginePeer.Id
+    let participantId: EnginePeer.Id
 }
 
 final class PeerChannelMemberCategoriesContextsManagerImpl {
@@ -126,9 +121,7 @@ final class PeerChannelMemberCategoriesContextsManagerImpl {
     }
 
     func loadMore(peerId: EnginePeer.Id, control: PeerChannelMemberCategoryControl) {
-        if let context = self.contexts[peerId] {
-            context.loadMore(control)
-        }
+        contexts[peerId]?.loadMore(control)
     }
 }
 
@@ -140,9 +133,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
     public init(_ engine: TelegramEngine, account: Account) {
         self.engine = engine
         self.account = account
-        self.impl = QueueLocalObject(queue: Queue.mainQueue(), generate: {
-            return PeerChannelMemberCategoriesContextsManagerImpl()
-        })
+        self.impl = QueueLocalObject(queue: Queue.mainQueue(), generate: PeerChannelMemberCategoriesContextsManagerImpl.init)
     }
 
     public func loadMore(peerId: EnginePeer.Id, control: PeerChannelMemberCategoryControl?) {
@@ -178,10 +169,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
 
     
     public func fetchParticipant(peerId: EnginePeer.Id, participantId: EnginePeer.Id) -> Signal<RenderedChannelParticipant?, NoError> {
-        let cached: RenderedChannelParticipant? = self.impl.syncWith { impl in
-            return impl[peerId, participantId]
-        }
-        if let cached = cached {
+        if let cached = impl.syncWith({ $0[peerId, participantId] }) {
             return .single(cached)
         }
         let engine = self.engine
@@ -216,13 +204,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
     }
     
     public func recent(peerId: EnginePeer.Id, searchQuery: String? = nil, requestUpdate: Bool = true, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
-        let key: PeerChannelMemberContextKey
-        if let searchQuery = searchQuery {
-            key = .recentSearch(searchQuery)
-        } else {
-            key = .recent
-        }
-        return self.getContext(peerId: peerId, key: key, requestUpdate: requestUpdate, updated: updated)
+        getContext(peerId: peerId, key: searchQuery.map(PeerChannelMemberContextKey.recentSearch) ?? .recent, requestUpdate: requestUpdate, updated: updated)
     }
     
     public func recentOnline(peerId: EnginePeer.Id) -> Signal<Int32, NoError> {
@@ -232,14 +214,11 @@ public final class PeerChannelMemberCategoriesContextsManager {
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
-            let disposable = strongSelf.impl.syncWith({ impl -> Disposable in
-                return impl.recentOnline(engine: strongSelf.engine, peerId: peerId, updated: { value in
-                    subscriber.putNext(value)
-                })
-            })
-            return disposable
+            return strongSelf.impl.syncWith {
+                $0.recentOnline(engine: strongSelf.engine, peerId: peerId, updated: subscriber.putNext)
             }
-            |> runOn(Queue.mainQueue())
+        }
+        |> runOn(Queue.mainQueue())
     }
 
     
@@ -330,36 +309,31 @@ public final class PeerChannelMemberCategoriesContextsManager {
     }
 
     public func addMember(peerId: EnginePeer.Id, memberId: EnginePeer.Id) -> Signal<Void, NoError> {
-        let added = engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
-            |> map(Optional.init)
-            |> `catch` { _ -> Signal<(ChannelParticipant?, RenderedChannelParticipant)?, NoError> in .single(nil) }
-        return replay(added, peerId: peerId) { $0.map { [($0.0, $0.1, nil)] } ?? [] }
-            |> mapToSignal { _ in .complete() }
+        addMemberResults(peerId: peerId, memberIds: [memberId]) |> mapToSignal { _ in .complete() }
     }
 
-    public func addMembersAllowPartial(peerId: EnginePeer.Id, memberIds: [EnginePeer.Id]) -> Signal<[(EnginePeer.Id, AddChannelMemberError)], NoError> {
-        let signals: [Signal<((ChannelParticipant?, RenderedChannelParticipant)?, EnginePeer.Id, AddChannelMemberError?), NoError>] = memberIds.map { memberId in
+    private typealias Addition = (participant: (ChannelParticipant?, RenderedChannelParticipant)?, id: EnginePeer.Id, error: AddChannelMemberError?)
+    private func addMemberResults(peerId: EnginePeer.Id, memberIds: [EnginePeer.Id]) -> Signal<[Addition], NoError> {
+        let signals: [Signal<Addition, NoError>] = memberIds.map { memberId in
             engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
                 |> map { ($0, memberId, nil) }
                 |> `catch` { .single((nil, memberId, $0)) }
         }
         return combineLatest(signals) |> deliverOnMainQueue |> beforeNext { [weak self] results in
-            self?.impl.with { $0.replayAdded(peerId: peerId, results.map { $0.0 }) }
-        } |> map { results in
+            self?.impl.with { $0.replayAdded(peerId: peerId, results.map(\.participant)) }
+        }
+    }
+
+    public func addMembersAllowPartial(peerId: EnginePeer.Id, memberIds: [EnginePeer.Id]) -> Signal<[(EnginePeer.Id, AddChannelMemberError)], NoError> {
+        addMemberResults(peerId: peerId, memberIds: memberIds) |> map { results in
             results.compactMap { _, memberId, error in error.map { (memberId, $0) } }
         }
     }
 
     public func addMembers(peerId: EnginePeer.Id, memberIds: [EnginePeer.Id]) -> Signal<[EnginePeer.Id], AddChannelMemberError> {
-        let signals: [Signal<(ChannelParticipant?, RenderedChannelParticipant)?, AddChannelMemberError>] = memberIds.map { memberId in
-            engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
-                |> map(Optional.init)
-                |> `catch` { memberIds.count == 1 ? .fail($0) : .single(nil) }
-        }
-        return combineLatest(signals) |> deliverOnMainQueue |> beforeNext { [weak self] results in
-            self?.impl.with { $0.replayAdded(peerId: peerId, results) }
-        } |> map { values in
-            values.compactMap { $0?.1.peer.id }
+        addMemberResults(peerId: peerId, memberIds: memberIds) |> castError(AddChannelMemberError.self) |> mapToSignal { results in
+            if results.count == 1, let error = results.first?.error { return .fail(error) }
+            return .single(results.compactMap { $0.participant?.1.peer.id })
         }
     }
 }

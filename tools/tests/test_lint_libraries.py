@@ -164,6 +164,41 @@ from unittest.mock import patch
 
 
 class LintLibrariesRegressionTests(unittest.TestCase):
+    def test_directory_at_library_path_preserves_baseline_and_allowlist(self):
+        repo = Repo(self)
+        repo.library(lint.CAP + 1)
+        repo.baseline(lint.CAP + 1)
+        repo.write(lint.ALLOWLIST, {"allow": [{"path": LIBRARY, "reason": "Existing library"}]})
+        repo.commit()
+        baseline = repo.root / lint.BASELINE
+        allowlist = repo.root / lint.ALLOWLIST
+        original = (baseline.read_bytes(), allowlist.read_bytes())
+        path = repo.root / LIBRARY
+        path.unlink()
+        path.mkdir()
+        command = [sys.executable, "-B", str(TOOLS / "lint-libraries"),
+                   "--root", str(repo.root), "--base", "HEAD", "--update-baseline"]
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"{LIBRARY} is not a regular Swift file", result.stdout)
+        self.assertEqual((baseline.read_bytes(), allowlist.read_bytes()), original)
+
+        path.rmdir()
+        path.symlink_to("Components.swift")
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"{LIBRARY} points to a missing Swift file", result.stdout)
+        self.assertEqual((baseline.read_bytes(), allowlist.read_bytes()), original)
+
+        path.with_name("Components.swift").write_text("let value = 1\n", encoding="utf-8")
+        subprocess.run(command, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(baseline.read_text()), {"files": {LIBRARY: {"lines": 1}}})
+
+        path.unlink()
+        subprocess.run(command, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(baseline.read_text()), {"files": {}})
+        self.assertEqual(json.loads(allowlist.read_text()), {"allow": []})
+
     def test_sparse_checkout_is_not_a_library_deletion(self):
         repo = Repo(self)
         first = "packages/A/Sources/ALoomLibrary.swift"

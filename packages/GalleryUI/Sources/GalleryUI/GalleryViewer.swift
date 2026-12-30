@@ -644,6 +644,14 @@ public class GalleryViewer {
         _ = state.restoringSelection.swap(false)
         ready.set(.single(true))
     }
+    private func reportPhotoAction(_ item: MGalleryItem?) -> (() -> Void)? {
+        guard case let .profile(peerId) = type, peerId != context.peerId, peerId != servicePeerId,
+              case let .photo(_, _, photo, _, peer, _, _, _, _)? = item?.entry, !photo.representations.contains(where: \.isPersonal),
+              let photoId = peer.largeProfileImage?.profilePhotoId, photoId == photo.representations.last?.profilePhotoId ?? photo.imageId.id,
+              !peer.groupAccess.canEditGroupInfo else { return nil }
+        return { [context, weak self] in AppActions.perform(.featureReportPhoto, context, (peerId, photoId, { self?.window })) }
+    }
+
     private func attachedStickersAction(_ item: MGalleryItem?) -> (() -> Void)? {
         guard let item, item.entry.message?.adAttribute == nil else { return nil }
         let reference: AnyMediaReference
@@ -695,6 +703,8 @@ public class GalleryViewer {
 
         actions["attachedStickers"] = attachedStickersAction(selected)
         facts["attachedStickers"] = .bool(actions["attachedStickers"] != nil)
+        actions["report"] = reportPhotoAction(selected)
+        facts["report"] = .bool(actions["report"] != nil)
 
         if !isProtected, let video = selected as? MGalleryVideoItem, let message, let quality = video.videoQualityState() {
             var downloads: [Value] = []
@@ -833,8 +843,7 @@ public class GalleryViewer {
         deletedPhotos.insert(item.stableId)
         if arrangePhotos() { close() }
         pager.selectedIndex.set(index)
-        let ids = [photo.representations.last, context.myPeer?.largeProfileImage].map { ($0?.resource as? CloudPeerPhotoSizeMediaResource)?.photoId }
-        let isMain = (ids[0] ?? photo.imageId.id) == ids[1]
+        let isMain = (photo.representations.last?.profilePhotoId ?? photo.imageId.id) == context.myPeer?.largeProfileImage?.profilePhotoId
         let profile = context.engine.accountData
         let request = !isMain && photo.imageId == photos.fallbackId
             ? profile.removeFallbackPhoto(reference: reference)
@@ -849,6 +858,7 @@ public class GalleryViewer {
             let window = self.window
             let protected = isItemProtected(item)
             actions["attachedStickers"] = attachedStickersAction(item)
+            actions["report"] = reportPhotoAction(item)
             let selectedText = pager.selectedText
             if !protected {
                 actions["save"] = { [weak self] in self?.saveAs() }

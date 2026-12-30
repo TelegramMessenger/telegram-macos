@@ -3202,9 +3202,9 @@ component StickerSectionHeader(section, height, sectionTitle, width, packPending
 component PinnedBotAdText(p, ns, panelBotAdTextY) {
     Group {
         if p.drawn == true {
-            Text(spans: p.text).font(.body).frame(maxWidth: max(p.textWidth, p.textConstrainedWidth)).margin(leading: 20, top: panelBotAdTextY).disabled(true)
+            Text(spans: p.text).font(.body).frame(maxWidth: max(p.textWidth, p.textConstrainedWidth)).margin(leading: 20, top: panelBotAdTextY).disabled(true).accessibility(role: "none")
         } else {
-            Media("ad:text").frame(width: p.textWidth, height: p.textHeight).margin(leading: 20, top: panelBotAdTextY)
+            Media("ad:text").frame(width: p.textWidth, height: p.textHeight).margin(leading: 20, top: panelBotAdTextY).accessibility(role: "none")
         }
     }
 }

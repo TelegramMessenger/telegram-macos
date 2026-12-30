@@ -10,8 +10,10 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -93,6 +95,15 @@ def lowered(found, recorded):
     return {name: min(len(found[name]), count) for name, count in sorted(recorded.items()) if found.get(name)}
 
 
+def write_baseline(path, updated):
+    target = path.resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix=".lint-postbox-", dir=target.parent) as scratch:
+        replacement = Path(scratch) / target.name
+        replacement.write_text(json.dumps(updated, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        shutil.copymode(target, replacement)
+        replacement.replace(target)
+
+
 def main(arguments=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("unit", nargs="?")
@@ -125,7 +136,11 @@ def main(arguments=None, root=ROOT):
     elif options.update_baseline:
         updated = lowered(found, recorded) | {name: recorded[name] for name in keep if name in recorded}
         if updated != recorded or not keep:
-            baseline.write_text(json.dumps(dict(sorted(updated.items())), indent=1) + "\n")
+            try:
+                write_baseline(baseline, updated)
+            except OSError as error:
+                print(f"error: cannot update {baseline} ({error})", file=sys.stderr)
+                return 1
         recorded = updated
     more = grown(found, recorded)
     for name, (now, before) in sorted(more.items()):

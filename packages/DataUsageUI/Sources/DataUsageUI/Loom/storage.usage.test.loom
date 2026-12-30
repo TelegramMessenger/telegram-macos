@@ -28,13 +28,17 @@ test "only the page of the whole storage offers to clear the entire cache" {
     set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
         ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]
     ]])
+    expect(element("clear.title").text == "Clear Entire Cache")
+    expect(element("clear.size").text == sizeText(800000000))
     expect(contains(element("clear").text, "Clear Entire Cache"))
     handle("clearAll")
-    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), "Clear Entire Cache"], count: 1)
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Entire Cache"], count: 1)
     set(data: [...data, "peer": "1", "title": "Weekend Plans", "allTotal": 1600000000])
+    expect(element("clear.title").text == "Clear Selected")
+    expect(element("clear.size").text == sizeText(800000000))
     expect(contains(element("clear").text, "Clear Selected"))
     handle("clearAll")
-    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), "Clear Selected"], count: 1)
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Selected"], count: 1)
     handle("clearAllConfirmed")
     expectCall("storageUsageScreen.clearAll", args: [["photos", "videos"], true], count: 1)
 }

@@ -247,3 +247,11 @@ test "spaces around a caption are not sent with the music" {
     handle("submitMusic", args: [false])
     expectCall("ui.publish", args: [["tracks": ["one"], "caption": "mix", "silent": false]], count: 1)
 }
+
+test "the cover of a track says Play or Pause and which track" {
+    scenario("browse")
+    expect(element("saved_0_1_1_preview").exists && element("shared_0_11_7_preview").exists)
+    expect(previewName(browse.saved[0], false) == "Play, Harbor Lights")
+    expect(previewName(browse.shared[0], true) == "Pause, Velvet Static")
+    expect(previewName(browse.shared[1], false) == "Play, field_recording_04.wav")
+}

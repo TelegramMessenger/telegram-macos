@@ -35,6 +35,21 @@ test "a second emoji follows the first one until the message changes" {
     expectCall("emojiPanel.insertEmoji", count: 2)
 }
 
+test "an edit on the Stickers tab leaves Down and Return with the message" {
+    set(data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀"]]]])
+    handle("hostWillAppear")
+    key("down")
+    key("return")
+    handle("willDisappear")
+    handle("willAppear")
+    handle("messageInput", args: ["😀x", false])
+    key("down")
+    expect(cursor == nil)
+    key("return")
+    expectCall("ui.pass", count: 2)
+    expectCall("emojiPanel.insertEmoji", count: 1)
+}
+
 test "the chat composer keeps its caret keys while the emoji panel is open" {
     set(data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃"]]]])
     handle("hostWillAppear")

@@ -149,3 +149,13 @@ test "a report comment of only spaces and empty lines is not an unsaved change" 
     set(comment: " Spam ")
     expect(hasDraft())
 }
+
+test "each reason for a photo opens its comment and nothing is sent yet" {
+    scenario("photo")
+    handle("appear")
+    expect(title == "Report Photo")
+    expect(count(options()) == 9)
+    tap("option.5")
+    expectCall("ui.push", args: ["report.complicated", ["nested": true, "title": "Copyright", "heading": "Copyright", "info": nil, "page": ["kind": "comment", "title": "Copyright", "id": "copyright", "optional": true]], "finish"], count: 1)
+    expectCall("ui.request", count: 0)
+}

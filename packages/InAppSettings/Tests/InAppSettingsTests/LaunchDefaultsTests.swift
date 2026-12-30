@@ -34,10 +34,10 @@ final class LaunchDefaultsTests: IsolatedSettingsTestCase {
 
     func testLeftColumnRestoresOnlyUsableRoundedWidths() {
         let key = "kLeftColumnWidth"
-        XCTAssertEqual(DeviceSettings.leftColumnWidth, 300)
+        XCTAssertNil(DeviceSettings.leftColumnWidth)
         for value in [Double.nan, Double.infinity, -Double.infinity, Double.greatestFiniteMagnitude, -1.0, 0.0, 0.4, Int.max, "444"] as [Any] {
             DeviceSettings.store = SettingsTable(SettingsMigration.device([key: value]))
-            XCTAssertEqual(DeviceSettings.leftColumnWidth, 300)
+            XCTAssertNil(DeviceSettings.leftColumnWidth)
         }
         DeviceSettings.store = SettingsTable(SettingsMigration.device([key: 326.5]))
         XCTAssertEqual(DeviceSettings.leftColumnWidth, 327)

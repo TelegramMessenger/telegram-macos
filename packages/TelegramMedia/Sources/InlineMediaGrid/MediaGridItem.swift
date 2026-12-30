@@ -27,17 +27,11 @@ public struct MediaGridItem {
     }
 
     public var imageMedia: ImageMediaReference? {
-        if let media = self.message.media.first as? TelegramMediaImage {
-            return .message(message: MessageReference(message), media: media)
-        }
-        return nil
+        return (message.media.first as? TelegramMediaImage).map(makeImageReference)
     }
 
     public var fileMedia: FileMediaReference? {
-        if let media = self.message.media.first as? TelegramMediaFile {
-            return .message(message: MessageReference(message), media: media)
-        }
-        return nil
+        return (message.media.first as? TelegramMediaFile).map { .message(message: MessageReference(message), media: $0) }
     }
 
     public func makeImageReference(_ image: TelegramMediaImage) -> ImageMediaReference {
