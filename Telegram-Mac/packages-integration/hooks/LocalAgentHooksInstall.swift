@@ -316,7 +316,7 @@ private func localAgentConfirm(_ context: any AccountContextProtocol, confirmati
         var data = ModalAlertData(title: confirmation.title, info: info, ok: confirmation.actionTitle, mode: .confirm(text: L.alert.cancel, isThird: false))
         if confirmation.reset != nil { data.richInfo = localAgentResetInfo(info) }
         if let always = confirmation.always { data.options = [ModalAlertData.Option(string: always.label, isSelected: false)] }
-        let window = LoomModalView.windowRedirect?(context.window.native()) as? HandlerWindow ?? context.window
+        let window = LoomDocumentModal.windowRedirect?(context.window) ?? context.window
         if confirmation.draft != nil { window.makeKeyAndOrderFront(nil) }
         return showDismissableModalAlert(for: window, data: data, completion: { result in
             decide(true, confirmation.always != nil && result.selected[0] == true)

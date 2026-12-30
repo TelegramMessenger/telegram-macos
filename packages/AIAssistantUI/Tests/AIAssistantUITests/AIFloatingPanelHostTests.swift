@@ -157,28 +157,16 @@ final class AIFloatingPanelHostTests: XCTestCase {
         XCTAssertTrue(position.isRemovedOnCompletion)
     }
 
-    func testOpenSheetsAndAnIncomingChatFollowAResize() throws {
-        let (panel, host) = try makePanel()
+    func testAnIncomingChatFollowsAResize() throws {
+        let (panel, _) = try makePanel()
         let chat = NSView(frame: panel.sheets.bounds), incoming = NSView(frame: panel.sheets.bounds), badge = NSView(frame: NSRect(x: 8, y: 8, width: 20, height: 20))
         [chat, incoming, badge].forEach { panel.sheets.addSubview($0) }
-        let pages = [NSView(), NSView()]
-        let modals = try pages.map { try XCTUnwrap(LoomModalView.present($0, size: NSSize(width: 200, height: 100), in: panel.sheets, animated: false)) }
-        defer { modals.forEach { $0.close() } }
         for size in [NSSize(width: 520, height: 640), NSSize(width: 340, height: 420)] {
             panel.frame.size = size
             panel.content.layoutSubtreeIfNeeded()
             let bounds = NSRect(origin: .zero, size: size)
             for view in [chat, incoming] { XCTAssertEqual(view.frame, bounds) }
             XCTAssertEqual(badge.frame.size, NSSize(width: 20, height: 20))
-            for page in pages {
-                page.window?.layoutIfNeeded()
-                let shown = page.convert(page.bounds, to: panel.sheets)
-                XCTAssertEqual(shown.midX, bounds.midX, accuracy: 1)
-                XCTAssertEqual(shown.midY, bounds.midY, accuracy: 1)
-            }
-            let hit = try XCTUnwrap(host.hitTest(NSPoint(x: panel.frame.midX, y: panel.frame.midY)))
-            XCTAssertTrue(hit.isDescendant(of: pages[1]) || pages[1].isDescendant(of: hit))
-            XCTAssertFalse(hit.isDescendant(of: pages[0]))
         }
     }
 

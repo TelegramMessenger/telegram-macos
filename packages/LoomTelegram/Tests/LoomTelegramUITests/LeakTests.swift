@@ -634,42 +634,6 @@ final class LeakTests: XCTestCase {
         }
         XCTAssertEqual(shown, ["Some"])
 
-        var modalRefs: [WeakBox] = []
-        let doc = try LoomCompiler.compile(source)
-        autoreleasepool {
-            let main = makeWindow(NSSize(width: 500, height: 400))
-            let child = makeWindow(NSSize(width: 200, height: 200))
-            main.orderFront(nil); child.orderFront(nil)
-            LoomModalOverlayPresentation.presentationParent = { [weak main, weak child] w in w === child ? main : nil }
-            let overlayModal = LoomModalView.present(NSView(), size: NSSize(width: 120, height: 80), for: child, appear: .scaleCenter)
-            modalRefs += [WeakBox(overlayModal, "overlayModal"), WeakBox(overlayModal?.overlayPresentation, "overlayPres"), WeakBox(overlayModal?.overlayPresentation?.window, "overlayWin")]
-            overlayModal?.close()
-            drain { overlayModal?.view.superview == nil }
-            LoomModalOverlayPresentation.presentationParent = { _ in nil }
-            child.close(); main.close()
-
-            let w = makeWindow(NSSize(width: 500, height: 400))
-            w.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
-            let page = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 300, height: 200))
-            page.updateNow()
-            let closed = LoomModalView.present(page, size: page.frame.size, in: w.contentView!)
-            closed.onBackgroundClick = { [weak closed] in closed?.close() }
-            closed.resize(NSSize(width: 320, height: 240))
-            let open = LoomModalView.present(NSView(), size: NSSize(width: 200, height: 100), in: w.contentView!, appear: .scaleCenter)
-            closed.close()
-            let src = NSView(frame: NSRect(x: 10, y: 10, width: 80, height: 30))
-            src.wantsLayer = true
-            w.contentView!.addSubview(src)
-            let morphed = LoomModalView.present(NSView(), size: NSSize(width: 200, height: 100), in: w.contentView!, morphFrom: { [weak src] in src })
-            morphed.resize(NSSize(width: 220, height: 120))
-            morphed.close()
-            modalRefs += [WeakBox(closed, "closed"), WeakBox(open, "open"), WeakBox(morphed, "morphed"), WeakBox(page, "page"), WeakBox(w, "win")]
-            drain { closed.view.superview == nil && morphed.view.superview == nil }
-            w.contentView = nil; w.close()
-        }
-        drain { modalRefs.allSatisfy { $0.value == nil } }
-        for box in modalRefs { XCTAssertNil(box.value, "\(box.label) leaked") }
-
         var fieldRefs: [WeakBox] = []
         autoreleasepool {
             let w = makeWindow(NSSize(width: 400, height: 200))

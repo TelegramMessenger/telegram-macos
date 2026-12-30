@@ -116,7 +116,7 @@ public extension LoomScreens {
     static func present(_ content: LoomPresentable?, for window: PlatformWindow, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, replacesSameClass: Bool? = nil, ordersFront: Bool? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) -> Bool {
         guard let controller = content as? ModalPresentable, let requested = window as? HandlerWindow else { return false }
         assert(controller.modal == nil)
-        let redirectedWindow = LoomModalView.windowRedirect?(requested.native()) as? HandlerWindow ?? requested
+        let redirectedWindow = LoomDocumentModal.windowRedirect?(requested) ?? requested
         let overlayPresentation = Hosts.current.modalOverlay(for: redirectedWindow)
         let window = overlayPresentation?.overlay ?? redirectedWindow
         if let page = (controller as? LoomScreenModal)?.screen, let id = page.screenId,
@@ -318,7 +318,7 @@ public extension LoomPresentable {
     }
 }
 
-public typealias ModalAnimationType = LoomModalView.Appear
+public typealias ModalAnimationType = LoomModalAppear
 public typealias ModalAnimationCloseBehaviour = LoomDocumentModal.Dismissal
 public typealias ModalMorphRegion = LoomDocumentModal.Region
 
@@ -646,6 +646,8 @@ extension LoomNavigationHost: ModalPresentable {
 }
 
 extension LoomDocumentModal {
+    public static var windowRedirect: ((HandlerWindow) -> HandlerWindow)?
+    public static var parentViewRedirect: ((HandlerWindow) -> LoomPlatformView?)?
     public convenience init(controller: ModalPresentable, for window: HandlerWindow, animated: Bool = true, isOverlay: Bool, animationType: ModalAnimationType, source: LoomModalSource = .automatic, morphRegion: (() -> ModalMorphRegion?)? = nil) {
         _ = LoomModals.installEngineHost
         var region = morphRegion
@@ -670,7 +672,7 @@ extension LoomDocumentModal {
         record.press = Platform.current.input.pressEvent(in: window, at: window.pointerLocation)?.locationInWindow
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak record] in record?.press = nil }
         interactions?.changed = { [weak controller] in controller?.modal?.updateChrome() }
-        self.init(content: controller, window: window.native(), animated: animated, isOverlay: isOverlay, appear: animationType, parentView: LoomModalView.parentViewRedirect?(window.native()),
+        self.init(content: controller, window: window.native(), animated: animated, isOverlay: isOverlay, appear: animationType, parentView: Self.parentViewRedirect?(window),
                   morphSource: morphSource, morphSnapshot: snapshot.map { ($0.image, $0.screenRect) }, morphRegion: region, hostState: record)
         window.onCloseModals(LoomModals.closeAll(in:))
     }
@@ -718,7 +720,7 @@ extension LoomDocumentModal {
 
 extension LoomModals {
     static let installEngineHost: Void = {
-        var host = LoomDocumentModal.Host()
+        var host = LoomDocumentModal.host
         host.bind = { window, owner, bindings, content in
             guard let window = window as? HandlerWindow else { return }
             let priority = (content as? LoomScreenModal)?.responderPriority ?? .modal

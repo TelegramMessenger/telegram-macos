@@ -100,9 +100,9 @@ enum LoomAlertsBackend {
 
     static func presentToast(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? {
         guard let window = window as? HandlerWindow else { return nil }
-        let target = LoomModalView.windowRedirect?(window.native()) as? HandlerWindow ?? window
+        let target = LoomDocumentModal.windowRedirect?(window) ?? window
         let sizeInWindow = LoomSkinHost.token("toastMeasureInWindow", screen: "alerts.toast") == 1
-        let maxSize = sizeInWindow ? target.frame.size : (LoomModalView.parentViewRedirect?(target.native())?.frame.size ?? target.frame.size)
+        let maxSize = sizeInWindow ? target.frame.size : (LoomDocumentModal.parentViewRedirect?(target)?.frame.size ?? target.frame.size)
         var state: [String: Value] = [
             "timing": LoomSkinHost.toast(screen: "alerts.toast").record, "kind": .string("text"), "text": .string(request.text),
             "title": .string(request.title ?? ""), "button": .string(request.button ?? ""), "seconds": .double(request.seconds ?? 0),

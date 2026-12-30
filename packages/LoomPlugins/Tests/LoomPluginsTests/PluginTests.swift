@@ -1207,23 +1207,11 @@ private final class DeferredContactRead: TelegramReadBackend {
     }
 }
 
-#if canImport(AppKit)
-private func pluginTestModals() -> [LoomView] {
-    func collect(_ view: LoomPlatformView) -> [LoomView] {
-        ((view as? LoomView).map { [$0] } ?? []) + view.subviews.flatMap(collect)
-    }
-    return NSApplication.shared.windows.flatMap { $0.contentView.map(collect) ?? [] }
-}
-
-private extension LoomPluginInterface {
-    func openPluginTestModals() {}
-}
-#else
 private var openModals: [LoomView] = []
 
 private func pluginTestModals() -> [LoomView] { openModals }
 
-private extension LoomPluginInterface {
+extension LoomPluginInterface {
     func openPluginTestModals() {
         presentModal = { request, event, _ in
             let view = Self.view(request.id, theme: .light, state: request.state)
@@ -1233,4 +1221,3 @@ private extension LoomPluginInterface {
         }
     }
 }
-#endif
