@@ -49,7 +49,6 @@ state data = [
     "username": "",
     "screenHeight": 740,
     "baseColor": "#1c1d1e",
-    "isLight": false,
     "ink": "#050506",
     "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863],
     "panelIsDark": false,
@@ -62,18 +61,14 @@ state data = [
     "usernameW": 0,
     "usernameH": 0,
     "usernameSlot": 0,
-    "fillColors": [],
     "hasPaidPrice": false,
     "codeRemoveFee": false,
     "codeExpires": false,
     "lookKind": "color",
-    "selectedThemeId": "",
     "paletteKind": "",
     "paletteId": nil,
     "backdropId": nil,
-    "hasThemeId": false,
     "giftId": "",
-    "themes": [],
     "palettes": [],
     "giftsLoaded": false,
     "gifts": []
@@ -81,7 +76,6 @@ state data = [
 
 state pill = [
     "kind": 0,
-    "isLight": false,
     "title": [],
     "titleW": 0,
     "titleH": 0,
@@ -92,8 +86,7 @@ state pill = [
     "detailY": 0,
     "scale": 2,
     "price": nil,
-    "remainingSeconds": 0,
-    "fade": 0.2
+    "remainingSeconds": 0
 ]
 state fee = nil from app.cardBadge()
 
@@ -101,7 +94,6 @@ state premium = false from account.isPremium()
 state artworkKind = "color"
 state profileColor = nil
 state backdrop = nil
-state wallpaperId = nil
 state symbols = []
 state selectedGift = nil
 state pinnedGift = nil
@@ -160,7 +152,6 @@ func applyArtwork(animated) {
             if hasSymbols || artworkKind != "color" || backdrop != theme.backdropId {
                 profileColor = nil
                 backdrop = theme.backdropId
-                wallpaperId = nil
                 artworkKind = hasSymbols ? "emoji" : "color"
                 if hasSymbols { symbols = slice(theme.emoji, 0, 6) }
             }
@@ -168,7 +159,6 @@ func applyArtwork(animated) {
             artworkKind = "color"
             profileColor = nil
             backdrop = nil
-            wallpaperId = nil
         }
         appliedStyle = theme
     }
@@ -190,7 +180,7 @@ func applyArtwork(animated) {
         }
     }
     peers.stageShareStyle([
-        "kind": artworkKind, "colorId": profileColor, "backdropId": backdrop, "themeId": wallpaperId,
+        "kind": artworkKind, "colorId": profileColor, "backdropId": backdrop,
         "giftId": selectedGift, "gifts": ids, "emoji": symbols, "placeholder": !pickedSymbol && isPlaceholder(symbols),
         "loaded": hasGifts, "ready": revealed, "animated": animated && !restoring, "removeFee": removeFee, "expires": expires
     ])
@@ -221,12 +211,8 @@ on chooseArtwork(kind, id) {
     if kind == "gift" {
         selectedGift = id ?? selectedGift ?? first(data.gifts)?.id
         if selectedGift != nil { artworkKind = "gift" }
-    } else if kind == "theme" {
-        wallpaperId = id
-        artworkKind = "color"
     } else if kind == "palette" {
         backdrop = id
-        wallpaperId = nil
         artworkKind = "color"
     } else {
         artworkKind = kind
@@ -268,8 +254,6 @@ func panelText() = data.panelIsDark ? "#e9e9e9" : "#000000"
 func panelSecondary() = data.panelIsDark ? "#8699a3" : "#999999"
 func panelAccent() = data.panelIsDark ? "#0088ff" : "#2481cc"
 func panelPillColor() = data.panelIsDark ? "#e9e9e91f" : "#00000014"
-func toastTint() = data.isLight ? "#000000" : data.ink
-func fillKey() = join(data.fillColors, ",")
 
 func cardHeight() = data.username != "" ? 319 : 300
 on windowSize(width, height) {
@@ -293,11 +277,9 @@ func paletteKey(kind, id) = id == nil ? "" : (kind == "b" || kind == "c") ? "\(k
 func currentPaletteId() = paletteKey(data.paletteKind, data.paletteId)
 func currentBackdropKey() = paletteKey("b", data.backdropId)
 func shownTab() = sheetOpen ? activeTab : ""
-func activeThemeId() = data.lookKind == "color" ? data.selectedThemeId : ""
-func activePaletteId() = activeThemeId() != "" ? ""
-    : data.lookKind == "color" ? currentPaletteId()
+func activePaletteId() = data.lookKind == "color" ? currentPaletteId()
     : (shownTab() == "color" && data.backdropId != nil && count(filter(data.palettes, p => p.id == data.backdropId)) > 0) ? currentBackdropKey()
-    : (shownTab() == "color" && !data.hasThemeId) ? currentPaletteId()
+    : shownTab() == "color" ? currentPaletteId()
     : ""
 func activeGiftId() = (data.lookKind == "gift" || shownTab() == "gift") ? data.giftId : ""
 
@@ -309,8 +291,6 @@ func pillStarX() = pillSlashed() ? pillStartX() : pillStartX() + pill.titleW + 3
 func pillTitleX() = pillSlashed() ? pillStartX() + 15 : pillStartX()
 func pillDotX() = pillSlashed() ? pillStartX() + 15 + pill.titleW + 5 : 0
 func pillDetailX() = pillSlashed() ? pillStartX() + 15 + pill.titleW + 13 : pillStartX() + pill.titleW + 18
-func pillGlyphColor() = pill.isLight ? "#1a1a1a" : "#f5f5f5"
-func pillDotColor() = pill.isLight ? "#1a1a1a80" : "#f5f5f580"
 
 func baseLink() = address != "" ? "https://t.me/" + address : phone != nil ? "https://t.me/+" + phone : channelNumber != nil ? "https://t.me/c/" + channelNumber : ""
 func activeLink() = contactOnly ? expiring : data.codeExpires && expiring != nil ? expiring : permanent
@@ -402,17 +382,17 @@ on change(slot) {
         let title = free ? l10n("QrStudio.Controller.PillFree") : trim(first(parts))
         let detail = !free ? trim(join(slice(parts, 1, count(parts)), "")) : (fee.expires
             ? l10n("QrStudio.Controller.PillExpiresIn", format.duration(seconds)) : l10n("QrStudio.Controller.PillPermanent"))
-        let ink = fee.isLight ? "#1a1a1a" : "#f5f5f5"
+        let ink = "#f5f5f5"
         let lead = [["text": title, "size": 12, "weight": free ? "medium" : "regular", "kern": -0.24, "color": ink]]
         let tail = [["text": detail, "size": 12, "digits": free, "kern": -0.24, "color": ink]]
         let a = text.measure(lead, 12)
         let b = text.measure(tail, 12)
         let density = max(1, fee.scale)
         pill = [
-            "kind": kind, "isLight": fee.isLight, "price": fee.price, "remainingSeconds": seconds,
+            "kind": kind, "price": fee.price, "remainingSeconds": seconds,
             "title": lead, "titleW": a[0], "titleH": a[1], "titleY": floor((24 - a[1]) * density / 2) / density,
             "detail": tail, "detailW": b[0], "detailH": b[1], "detailY": floor((24 - b[1]) * density / 2) / density,
-            "scale": density, "fade": kind == pill.kind && pill.isLight != fee.isLight ? 0.35 : 0.2
+            "scale": density
         ]
     }
 }
@@ -596,40 +576,30 @@ on toastAction(action) {
 
 on loadMore(id) { gifts.loadInventory() }
 
-func swatchRingColor(colors, isTheme) = count(colors) == 0 ? "#808080" : (isTheme ? colors[count(colors) - 1] : (count(colors) > 4 ? colors[4] : colors[0]))
+func swatchRingColor(colors) = count(colors) == 0 ? "#808080" : count(colors) > 4 ? colors[4] : colors[0]
 
-component SwatchCell(item, isTheme, selected) {
-    let key = isTheme ? item.id : paletteKey("b", item.id)
+component SwatchCell(item, selected) {
+    let key = paletteKey("b", item.id)
     ZStack {
         ZStack {
-            if !isTheme {
-                Picture(name: "qrStudio:palette:\(key)").frame(width: 48, height: 48)
-            } else if count(item.colors) >= 2 {
-                QrStudioGradientDisc(colors: item.colors, size: 48)
-            } else {
-                ColorFill(color: count(item.colors) == 0 ? "#D9D9D9" : item.colors[0], shape: .capsule).frame(width: 48, height: 48)
-            }
+            Picture(name: "qrStudio:palette:\(key)").frame(width: 48, height: 48)
         }.frame(width: 48, height: 48)
             .scale(selected ? 0.833 : 1)
             .animation(duration: 0.2, curve: "easeInOut")
             .accessibility(role: "none")
         if selected {
-            QrStudioSelectionRing(size: 48, radius: 24, curve: "circular", ink: swatchRingColor(item.colors, isTheme))
-                .id(isTheme ? "theme-ring-\(key)" : "palette-ring-\(key)")
+            QrStudioSelectionRing(size: 48, radius: 24, curve: "circular", ink: swatchRingColor(item.colors))
+                .id("palette-ring-\(key)")
         }
     }
         .pixelCenter()
         .frame(width: 58, height: 58)
         .pressScale(1.03)
-        .id(isTheme ? "theme-\(key)" : "palette-\(key)")
-        .accessibility(isTheme ? key : l10n("VoiceOver.Common.Color"), role: "radioButton", value: selected)
+        .id("palette-\(key)")
+        .accessibility(l10n("VoiceOver.Common.Color"), role: "radioButton", value: selected)
         .onTap {
             kindTimer.cancel()
-            if isTheme {
-                emit("chooseArtwork", "theme", key)
-            } else {
-                emit("chooseArtwork", "palette", item.id)
-            }
+            emit("chooseArtwork", "palette", item.id)
         }
 }
 
@@ -664,10 +634,10 @@ component CodePill() {
     let slashed = pillSlashed()
     let smooth = pill.scale == 1
     ZStack(alignment: .topLeading) {
-        QrCodePillGlass(light: pill.isLight)
+        QrCodePillGlass(light: false)
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                InkPath(path: slashed ? slashedStarPath : starPath, ink: pillGlyphColor())
+                InkPath(path: slashed ? slashedStarPath : starPath, ink: "#f5f5f5")
                     .fillRule("evenOdd")
                     .frame(width: 12, height: 12)
                     .offset(x: pillStarX(), y: 6)
@@ -682,7 +652,7 @@ component CodePill() {
                     .id("pill-title")
                     .accessibility(role: "none")
                 if slashed {
-                    ColorFill(color: pillDotColor(), shape: .capsule)
+                    ColorFill(color: "#f5f5f580", shape: .capsule)
                         .frame(width: 3, height: 3)
                         .offset(x: pillDotX(), y: 10.5)
                         .animation(spring: 0.5, bounce: 0)
@@ -698,14 +668,14 @@ component CodePill() {
                     .accessibility(role: "none")
             }
                 .frame(width: 400, height: 24)
-                .id("pill-label-\(pill.kind)-\(pill.isLight)")
+                .id("pill-label-\(pill.kind)")
                 .accessibility(role: "none")
         }
             .frame(width: 400, height: 24)
             .contentTransition("fade")
-            .animation(duration: pill.fade, curve: "easeInOut")
+            .animation(duration: 0.2, curve: "easeInOut")
         ZStack {
-            QrFeeInk(label: pill, star: slashed ? slashedStarPath : starPath, ink: pill.isLight ? "#ffffff" : data.ink,
+            QrFeeInk(label: pill, star: slashed ? slashedStarPath : starPath, ink: data.ink,
                 titleX: pillTitleX(), starX: pillStarX(), dotX: pillDotX(), detailX: pillDetailX())
                 .frame(width: w, height: 24).id("pill-burn-ink")
         }.frame(width: w, height: 24).opacity(0).accessibility(role: "none")
@@ -765,19 +735,6 @@ component CardUsername(identity) {
             .frame(width: data.usernameW, height: data.usernameH)
             .offset(x: data.usernameX, y: data.usernameY)
             .accessibility(role: "none")
-        if fillKey() != "" {
-            QrStudioGradientText(
-                colors: data.fillColors,
-                height: cardH,
-                spans: data.usernameSpans,
-                smooth: smooth,
-                x: data.usernameX,
-                y: data.usernameY,
-                width: data.usernameW,
-                textHeight: data.usernameH
-            )
-                .accessibility(role: "none")
-        }
     }
         .frame(width: 300, height: cardH)
         .id(identity)
@@ -787,7 +744,7 @@ component CardUsername(identity) {
 component QrCard() {
     let cardH = cardHeight()
     ZStack(alignment: .topLeading) {
-        QrStudioCardPlate(height: cardH, glow: data.isLight ? 0.12 : 0, animated: data.cardAnimates)
+        QrStudioCardPlate(height: cardH, glow: 0, animated: data.cardAnimates)
             .accessibility(role: "none")
         Media("qrStudio.code")
             .frame(width: 200, height: 200)
@@ -798,7 +755,7 @@ component QrCard() {
             .accessibility(role: "none").id("code.logo-dip")
         if data.username != "" {
             ZStack(alignment: .topLeading) {
-                CardUsername(identity: "card-username-\(data.usernameSlot)-\(fillKey())")
+                CardUsername(identity: "card-username-\(data.usernameSlot)")
             }
                 .frame(width: 300, height: cardH)
                 .contentTransition(data.cardAnimates ? "fadeWithDefaultTiming" : "")
@@ -906,7 +863,6 @@ QrStudioCanvas(color: data.baseColor) {
         }
 
         if data.canEdit && sheetOpen {
-            let selTheme = activeThemeId()
             let selPalette = activePaletteId()
             let selGift = activeGiftId()
             QrStudioSheetPanel(tint: panelTint(), dark: data.panelIsDark) {
@@ -939,27 +895,10 @@ QrStudioCanvas(color: data.baseColor) {
                     }
 
                 if activeTab == "color" {
-                    let themeRows = chunk(data.themes, 6)
                     let paletteRows = chunk(data.palettes, 6)
                     ScrollView {
                         VStack(spacing: 0, alignment: .center) {
                             Spacer().frame(height: 16)
-                            if count(themeRows) > 0 {
-                                VStack(spacing: 8) {
-                                    for row, ri in themeRows key first(row).id ?? ri {
-                                        HStack(spacing: 6) {
-                                            for item in slice(row, 0, 6) key item.id {
-                                                SwatchCell(item: item, isTheme: true, selected: item.id == selTheme)
-                                            }
-                                        }
-                                            .justify(.start)
-                                            .fillWidth()
-                                    }
-                                }
-                                    .padding(h: 10)
-                                    .fillWidth()
-                                Spacer().frame(height: 18)
-                            }
                             if count(paletteRows) > 0 {
                                 TintedLabel(text: capitals(l10n("QrStudio.ColorsTabView.Title"), appLocale.language), font: 13, ink: panelSecondary(), weight: "semibold")
                                     .lineLimit(1)
@@ -971,7 +910,7 @@ QrStudioCanvas(color: data.baseColor) {
                                     for row, ri in paletteRows key first(row).id ?? ri {
                                         HStack(spacing: 6) {
                                             for item in slice(row, 0, 6) key item.id {
-                                                SwatchCell(item: item, isTheme: false, selected: paletteKey("b", item.id) == selPalette)
+                                                SwatchCell(item: item, selected: paletteKey("b", item.id) == selPalette)
                                             }
                                         }
                                             .justify(.start)
@@ -1096,7 +1035,7 @@ QrStudioCanvas(color: data.baseColor) {
 
         if toast != nil {
             let canSubscribe = toast.kind == "premiumEmoji"
-            QrStudioToastPill(tint: toastTint()) {
+            QrStudioToastPill(tint: data.ink) {
                 Icon(name: "theme:\(toastIcon(toast.kind)):white", size: 30)
                     .id("toast-icon")
                 TintedLabel(text: toastText(toast.kind), font: 14, ink: "#ffffff")
