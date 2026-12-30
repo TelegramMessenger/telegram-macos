@@ -58,7 +58,20 @@ def regressions(issues, allowed):
 
 
 def baseline():
-    return json.loads(BASELINE.read_text(encoding="utf-8"))
+    name = f"tools/loom/{BASELINE.name}"
+    try:
+        limits = json.loads(BASELINE.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ValueError(f"{name}: {error.strerror}") from error
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{name}: not UTF-8 text") from error
+    except ValueError as error:
+        raise ValueError(f"{name}: not JSON: {error}") from error
+    if not isinstance(limits, dict) or not all(
+        isinstance(allowed, dict) and all(type(count) is int for count in allowed.values()) for allowed in limits.values()
+    ):
+        raise ValueError(f"{name}: expected an object of finding counts for each shot")
+    return limits
 
 
 def loom_binary():
