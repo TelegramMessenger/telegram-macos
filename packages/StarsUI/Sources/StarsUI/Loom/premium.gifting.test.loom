@@ -15,6 +15,11 @@ test "a paid gift turns the pill into Close" {
     expect(state("button").title == "Premium.Gift.Sent.Close")
 }
 
+test "gift names distinguish the two Sams" {
+    set(catalog: [...catalog, "recipients": [["id": "1", "user": ["firstName": "Sam", "lastName": "Wu"]], ["id": "2", "user": ["firstName": "Sam", "lastName": "Ng"]]]])
+    expect(names() == "Sam Wu, Sam Ng")
+}
+
 test "Escape closes an opened feature before the window" {
     set(openedPerk: "stories")
     key("escape")
