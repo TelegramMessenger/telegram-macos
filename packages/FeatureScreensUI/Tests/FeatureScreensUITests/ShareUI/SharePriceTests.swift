@@ -294,8 +294,8 @@ final class SharePriceTests: OfflinePageTestCase {
             let picker = ChatSelection(context, filter) { ids, _ in XCTAssertEqual(ids, [groups[2].id]); return .complete() }
             XCTAssertEqual(try submit(picker, to: [groups[2].id]), ["status": "done", "toast": .string(picker.successText)])
         }
-        let m1 = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "m", attributes: [], media: [], peers: EngineSimpleDictionary([user.id: user]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        let story = TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 1), isMention: false), gid = Value.string(String(groups[0].id.toInt64()))
+        func message(_ id: Int32, album: Int64? = nil) -> EngineRawMessage { EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: album, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "m", attributes: [], media: [], peers: EngineSimpleDictionary([user.id: user]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]) }
+        let m1 = message(1), story = TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 1), isMention: false), gid = Value.string(String(groups[0].id.toInt64()))
         let blocked: Value = ["status": "blocked", "failedIds": .list([gid]), "target": "comment", "targetId": gid, "waitSeconds": .null]
         for (share, text) in [
             (ForwardMessagesObject(context, messages: [m1]), "hi"),
@@ -305,7 +305,7 @@ final class SharePriceTests: OfflinePageTestCase {
             (ShareImageObject(context, image: Data([1]), link: "https://t.me/+x"), "hi"),
             (ShareImageObject(context, png: nil, caption: "", preview: nil, selected: nil), String(repeating: "a", count: 4097)),
         ] as [(ShareObject, String)] { XCTAssertEqual(try submit(share, to: [groups[0].id], comment: text), blocked) }
-        if case let .record(r)? = try submit(ForwardMessagesObject(context, messages: [m1, m1]), to: [groups[0].id]) { XCTAssertNotEqual(r["status"], "blocked") } else { XCTFail() }
+        for (messages, mode, to, stops) in [([m1, message(2)], "silent", 1, true), ([m1, message(2)], "normal", 2, true), ([m1, message(2, album: 5), message(3, album: 5)], "silent", 1, true), ([message(2, album: 5), message(3, album: 5)], "silent", 1, false), ([m1, message(2)], "normal", 1, false), ([m1, message(2)], "schedule", 1, false)] { if case let .record(r)? = try submit(ForwardMessagesObject(context, messages: messages), to: groups.prefix(to).map(\.id), mode: mode) { XCTAssertEqual(r["status"] == "blocked", stops, mode) } else { XCTFail() } }
         let link = ShareLinkObject(context, link: "https://example.com", text: "hi"), textOnly = ShareImageObject(context, png: nil, caption: "hi", preview: nil, selected: nil)
         XCTAssertEqual(try submit(link, to: [groups[0].id], comment: "hi"), ["status": "done", "toast": .string(link.successText)])
         XCTAssertEqual(try submit(link, to: [groups[0].id], comment: "hi"), ["status": "blocked", "failedIds": .list([gid]), "target": "token", "targetId": gid, "waitSeconds": .null])

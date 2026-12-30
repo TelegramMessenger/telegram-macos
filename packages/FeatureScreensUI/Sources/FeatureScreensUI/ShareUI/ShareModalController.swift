@@ -177,7 +177,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             var threadIds: [EnginePeer.Id: Int64] = [:]
             for (peer, thread) in threads { if let peer = Int64(peer), let thread = Int64(thread.text) { threadIds[EnginePeer.Id(peer)] = thread } }
             pendingAction.set((combineLatest(queue: .mainQueue(), restrictions(ids), balance, selects ? .single([:]) : paidMessageStars(ids)) |> take(1)).start(next: { [weak self] rest, balance, paid in
-                let blocked = selects ? nil : Self.slowModeFailure(rest.0, unsentIds: rest.1, hasComment: !comment.isEmpty && (self?.outgoingMessageCount(comment: state) ?? 2) > 1, timestamp: now)
+                let blocked = selects ? nil : Self.slowModeFailure(rest.0, unsentIds: rest.1, hasComment: !comment.isEmpty && (self?.outgoingMessageCount(comment: state) ?? 2) > 1, several: (mode == "silent" || mode == "normal" && ids.count > 1) && Set(((self?.share as? ForwardMessagesObject)?.messages ?? []).map { $0.groupingKey.map(AnyHashable.init) ?? AnyHashable($0.id) }).count > 1, timestamp: now)
                 self?.submit(ids, threadIds: threadIds, comment: state, mode: mode, scheduleTimestamp: schedule ?? 0, activation: activation, prices: paid, blocked: blocked, channels: rest.0.map(\.0), balance: balance) { call.send(event, [$0]) }
             }))
         default: return false
