@@ -11,7 +11,11 @@ final class InstantPageFind {
     private var search: LoomLazyTextSearch?
     private var query = ""
     private var generation = 0
-    private var selected: Int?
+    private var selected: LoomLazyTextMatch?
+    /// The count and the index that the page shows. The search can count more than that after it built a row.
+    private var shownCount = 0, shownIndex: Int?
+    /// The direction of the step that the page is about to select.
+    var stepsBackwards: Bool?
     private var reveals = false
     private var retainedLocation: LoomTextFindLocation?
 
@@ -43,11 +47,12 @@ final class InstantPageFind {
     }
 
     func select(_ index: Int) {
-        guard let search, search.status == .complete, search.matches.indices.contains(index) else { return }
-        selected = index
-        retainedLocation = search.location(of: search.matches[index])
+        guard let search, search.status == .complete else { return }
         reveals = true
-        let rendered = search.reveal(search.matches[index])
+        guard let match = target(index, in: search) else { reveals = false; return }
+        selected = match
+        retainedLocation = search.location(of: match)
+        let rendered = search.reveal(match)
         reveals = false
         if rendered == nil, search.isCurrent {
             search.cancel()
@@ -55,7 +60,28 @@ final class InstantPageFind {
             onResult?(["status": "incomplete", "count": 0])
         } else {
             refresh()
+            report(index, match, search)
         }
+    }
+
+    /// A step to the next or the previous match goes through the search, which builds the rows it would pass.
+    private func target(_ index: Int, in search: LoomLazyTextSearch) -> LoomLazyTextMatch? {
+        let backwards = stepsBackwards
+        stepsBackwards = nil
+        if let selected {
+            if let backwards { return search.match(after: selected, forward: !backwards) }
+            if index == shownIndex { return selected }
+        }
+        let matches = search.matches
+        return matches.indices.contains(index) ? matches[index] : nil
+    }
+
+    private func report(_ index: Int, _ match: LoomLazyTextMatch, _ search: LoomLazyTextSearch) {
+        let matches = search.matches
+        guard search.status == .complete, let at = matches.firstIndex(of: match) else { return }
+        let isChanged = matches.count != shownCount || at != index
+        (shownCount, shownIndex) = (matches.count, at)
+        if isChanged { onResult?(["status": "complete", "count": .int(matches.count), "kept": .int(at)]) }
     }
 
     private func reset() {
@@ -63,6 +89,7 @@ final class InstantPageFind {
         search?.cancel()
         search = nil
         selected = nil
+        (shownCount, shownIndex, stepsBackwards) = (0, nil, nil)
         view?.onRenderedTextInvalidated = nil
         view?.clearFindHighlights()
     }
@@ -72,6 +99,7 @@ final class InstantPageFind {
         search?.cancel()
         search = nil
         selected = nil
+        (shownCount, shownIndex, stepsBackwards) = (0, nil, nil)
         view?.clearFindHighlights()
         guard !query.isEmpty else { return }
         onResult?(["status": "searching", "count": 0])
@@ -98,8 +126,10 @@ final class InstantPageFind {
         case .searching:
             DispatchQueue.main.async { [weak self] in self?.advance(generation) }
         case .complete:
-            let kept = retainedLocation.flatMap { search.match(at: $0) }.flatMap { search.matches.firstIndex(of: $0) }
-            onResult?(["status": "complete", "count": .int(search.matches.count), "kept": kept.map { .int($0) } ?? .null])
+            let kept = retainedLocation.flatMap { search.match(at: $0) }, matches = search.matches
+            let index = kept.flatMap { matches.firstIndex(of: $0) }
+            (selected, shownCount, shownIndex) = (kept, matches.count, index)
+            onResult?(["status": "complete", "count": .int(matches.count), "kept": index.map { .int($0) } ?? .null])
         case .invalidated:
             restart()
         case .cancelled, .incomplete:
@@ -113,7 +143,7 @@ final class InstantPageFind {
         guard search.isCurrent else { return restart() }
         guard search.status == .complete else { return }
         let snapshot = view.renderedTextSnapshot()
-        let selectedMatch = selected.flatMap { search.renderedMatch(search.matches[$0], in: snapshot) }
+        let selectedMatch = selected.flatMap { search.renderedMatch($0, in: snapshot) }
         guard search.status != .invalidated else { return restart() }
         _ = view.setFindHighlights(snapshot.matches(query), selected: selectedMatch, color: theme.colors.accent.withAlphaComponent(0.18).cgColor, selectedColor: theme.colors.accent.withAlphaComponent(0.4).cgColor)
     }

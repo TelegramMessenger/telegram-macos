@@ -187,6 +187,7 @@ on findMove(backwards) {
             findMoves = findMoves + [backwards]
         } else if findHasMatches() {
             findIndex = findMoved(findIndex, backwards, found.count)
+            ui.publish(["findDirection", backwards])
             ui.publish(["findSelect", findIndex])
         }
     }

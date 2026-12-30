@@ -113,6 +113,7 @@ test "find selects the first match and wraps both ways" {
     handle("findResult", args: [["status": "complete", "count": 3, "kept": nil]])
     expectCall("ui.publish", args: [["findSelect", 0]], count: 1)
     handle("findMove", args: [true])
+    expectCall("ui.publish", args: [["findDirection", true]], count: 1)
     expectCall("ui.publish", args: [["findSelect", 2]], count: 1)
     handle("findMove", args: [false])
     expectCall("ui.publish", args: [["findSelect", 0]], count: 2)
