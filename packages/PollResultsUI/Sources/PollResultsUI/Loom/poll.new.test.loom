@@ -862,3 +862,10 @@ test "spaces around the description and the explanation of a quiz are not sent" 
     handle("fieldInput", args: ["explanation", " It scatters ", []])
     expect(pollDraft().explanation == "It scatters")
 }
+
+test "a question and a description of only spaces are not an unsaved change" {
+    set(question: "   ", description: " \n ")
+    expect(!hasDraft())
+    set(question: " Why? ")
+    expect(hasDraft())
+}
