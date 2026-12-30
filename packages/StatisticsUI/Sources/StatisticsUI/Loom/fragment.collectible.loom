@@ -43,7 +43,10 @@ func iconSpans(span) = reduce(split(span.text, "🤡"), [], (spans, part, i) => 
     + (part == "" ? [] : [[...span, "text": part]]))
 func infoSpans(t) = reduce(markdown.spans(t, ["bold": ["weight": "medium"], "link": ["size": 14, "weight": "medium"]]), [],
     (spans, span) => spans + (span.link == nil ? iconSpans(span) : [[...span, "link": "copy"]]))
-func prettyAmount(amount, currency) = amounts.fourPlaces(format.currency(amount, currency))
+func prettyAmount(amount, currency) {
+    let value = format.currency(amount, currency, true)
+    return upper(currency ?? "") == "TON" ? amounts.fourPlaces(value) : value
+}
 func subjectText(item) = item.kind == "phoneNumber" ? app.formatPhone(item.subject) : item.subject
 func titleSubject(item) = item.kind == "username" ? "@" + item.subject : subjectText(item)
 func peerTitle(peer) = people.readyTitle(peer)
