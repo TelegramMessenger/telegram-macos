@@ -20,7 +20,6 @@ import XCTest
 
 extension ChatHistoryMediaModeTests {
     func makeLoomContext() throws -> LoomMediaTestContext {
-        UITestBootstrap.install()
         let account = try sharedCardAccount()
         return LoomMediaTestContext(account: account.account, accountManager: account.accountManager)
     }
@@ -149,7 +148,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testCancelMemberTokenAndHeaderStackKeyStability() throws {
-        UITestBootstrap.install()
         let search = ChatSearchView(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
         var requests: [String] = []
         search.searchInteractions = SearchInteractions({ _, _ in }, { requests.append($0.request) })
