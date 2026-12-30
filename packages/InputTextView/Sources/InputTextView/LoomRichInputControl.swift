@@ -106,6 +106,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     private var showsCounter = false
     private var selectsOnShake = true
     private var placeholder: String?
+    private var spokenName = ""
     private struct Palette: Equatable {
         var text: LoomColor?
         var card: LoomColor?
@@ -532,15 +533,13 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             placeholder = nil
         }
         let placeholderMaxLines = Int32(clamping: field["placeholderLines"]?.asInt ?? 1)
-        if textView.placeholderMaxLines != placeholderMaxLines {
-            textView.placeholderMaxLines = placeholderMaxLines
-            placeholder = nil
-        }
+        if textView.placeholderMaxLines != placeholderMaxLines { (textView.placeholderMaxLines, placeholder) = (placeholderMaxLines, nil) }
         let emojiTint = palette.emoji.map { PlatformColor($0) } ?? theme.colors.grayIcon
         updateEmoji(field["emojiPicker"]?.isTruthy == true, paletteChanged: paletteChanged, tint: emojiTint)
-        if placeholder != style.placeholder {
-            placeholder = style.placeholder
+        if placeholder != style.placeholder || spokenName != style.accessibilityLabel {
+            (placeholder, spokenName) = (style.placeholder, style.accessibilityLabel)
             textView.placeholder = style.placeholder
+            if !spokenName.isEmpty { textView.setEditorAccessibilityLabel(spokenName) }
         }
         let entities = options["entities"] ?? .list([])
         isSecret = !style.secretField.isEmpty
