@@ -30,10 +30,10 @@ final class InstantPageCollapsedQuoteTests: XCTestCase {
         }
 
         XCTAssertEqual(kept(body.cost - 1), [], "An unanimated group must wait for the preceding body")
-        XCTAssertLessThan(map.revealedItemsMaxY(revealedCount: 0, layout: layout, draftCursors: before), layout.items[1].frame.minY)
+        XCTAssertLessThan(map.revealBounds(revealedCount: 0, layout: layout, draftCursors: before).itemsMaxY, layout.items[1].frame.minY)
 
         XCTAssertEqual(kept(body.cost), [0, 1], "All children should appear whole at the group boundary")
-        XCTAssertEqual(map.revealedItemsMaxY(revealedCount: 0, layout: layout, draftCursors: atBoundary), layout.items[2].frame.maxY)
+        XCTAssertEqual(map.revealBounds(revealedCount: 0, layout: layout, draftCursors: atBoundary).itemsMaxY, layout.items[2].frame.maxY)
     }
 
     private func details(in layout: InstantPageV2Layout) -> [InstantPageV2DetailsItem] {

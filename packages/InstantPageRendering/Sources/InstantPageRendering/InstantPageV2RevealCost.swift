@@ -6,6 +6,7 @@ public struct InstantPageV2RevealCostMap {
     fileprivate let topLevelEntries: [Entry]
     public let draftSegments: [DraftSegment]
     private let itemSegments: [Int]
+    private let handles = TextRevealHandles()
 
     public enum DraftSegmentKey: Hashable {
         case group(id: String, occurrence: Int)
@@ -27,37 +28,17 @@ public struct InstantPageV2RevealCostMap {
         self.draftSegments = draftSegments
         self.itemSegments = itemSegments
     }
-
-    private func firstUnfinishedDraftSegment(_ draftCursors: [DraftSegmentKey: Int]) -> Int {
-        return self.draftSegments.firstIndex {
-            !$0.noAnimate && draftCursors[$0.key, default: 0] < $0.cost
-        } ?? self.draftSegments.count
-    }
-
-    private func itemCursor(at index: Int, revealedCount: Int, draftCursors: [DraftSegmentKey: Int], firstUnfinishedSegment: Int) -> Int? {
-        guard index < self.itemSegments.count else {
-            return revealedCount
-        }
-        let segmentIndex = self.itemSegments[index]
-        let segment = self.draftSegments[segmentIndex]
-        if segment.noAnimate {
-            return segmentIndex < firstUnfinishedSegment ? Int.max : nil
-        }
-        return segment.start + min(segment.cost, draftCursors[segment.key, default: 0])
-    }
 }
 
-private final class TextRevealHandle {
+private final class TextRevealHandles {
     private let lock = NSLock()
-    private let textItem: InstantPageTextItem
-    private var id: UInt64?
+    private var ids: [Int: UInt64] = [:]
 
-    init(_ textItem: InstantPageTextItem) { self.textItem = textItem }
-    deinit { if let id { _ = loom_bridge_free(id) } }
+    deinit { for id in ids.values { _ = loom_bridge_free(id) } }
 
-    func handle() -> UInt64? {
+    func handle(_ index: Int, _ textItem: InstantPageTextItem) -> UInt64? {
         lock.lock(); defer { lock.unlock() }
-        if let id { return id }
+        if let id = ids[index] { return id }
         var words: [UInt64] = [UInt64(textItem.lines.count)]
         for line in textItem.lines {
             words += [Double(line.frame.minX).bitPattern, Double(line.frame.maxY).bitPattern, Double(textItem.visualLineFrame(line).maxX).bitPattern]
@@ -70,22 +51,16 @@ private final class TextRevealHandle {
                 words += [UInt64(bitPattern: Int64(-1) - Int64(max(0, line.range.length))), Double(line.frame.width).bitPattern]
             }
         }
-        id = telegram_text_reveal_open(0, words, words.count * 8).object
+        let id = telegram_text_reveal_open(0, words, words.count * 8).object
+        ids[index] = id
         return id
-    }
-
-    func reveal(_ budget: Int) -> CGSize {
-        guard let id = handle() else { return .zero }
-        var out = [UInt64](repeating: 0, count: 3)
-        guard telegram_text_reveal_run(id, [Int64(budget)], 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return .zero }
-        return CGSize(width: Double(bitPattern: out[1]), height: Double(bitPattern: out[2]))
     }
 }
 
 extension InstantPageV2RevealCostMap {
     fileprivate struct Entry {
         enum Kind {
-            case text(TextRevealHandle), nonText, codeBlock
+            case text(InstantPageTextItem), nonText, codeBlock
             case details(body: InstantPageV2RevealCostMap?)
             case table(rows: [TableRow])
         }
@@ -100,7 +75,6 @@ extension InstantPageV2RevealCostMap {
         let maxY: CGFloat
     }
 }
-
 
 private func textInkWidth(_ textItem: InstantPageTextItem) -> Int {
     var total: CGFloat = 0.0
@@ -164,98 +138,6 @@ extension InstantPageV2Layout {
     }
 }
 
-extension InstantPageV2RevealCostMap {
-    public func revealedContentSize(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int] = [:]) -> CGSize {
-        let bounds = self.revealedBounds(revealedCount: revealedCount, layout: layout, draftCursors: draftCursors)
-        guard bounds.maxY > 0.0 else { return .zero }
-        let closingPad = max(0.0, layout.contentSize.height - (layout.items.map(\.frame.maxY).max() ?? 0.0))
-        return CGSize(width: min(layout.contentSize.width, max(0.0, bounds.maxX)), height: bounds.maxY + closingPad)
-    }
-
-    public func revealedItemsMaxY(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int] = [:]) -> CGFloat {
-        max(0.0, self.revealedBounds(revealedCount: revealedCount, layout: layout, draftCursors: draftCursors).maxY)
-    }
-
-    private func revealedBounds(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int]) -> CGRect {
-        let firstUnfinished = self.firstUnfinishedDraftSegment(draftCursors)
-        return computeRevealedBounds(items: layout.items, entries: self.topLevelEntries) {
-            self.itemCursor(at: $0, revealedCount: revealedCount, draftCursors: draftCursors, firstUnfinishedSegment: firstUnfinished)
-        }
-    }
-}
-
-private func computeRevealedBounds(items: [InstantPageV2LaidOutItem], entries: [InstantPageV2RevealCostMap.Entry], cursor: (Int) -> Int?) -> CGRect {
-    var bounds: CGRect?
-    for i in 0 ..< min(items.count, entries.count) {
-        guard let count = cursor(i), let extent = revealedExtent(entry: entries[i], item: items[i], revealedCount: count) else { continue }
-        bounds = bounds?.union(extent) ?? extent
-    }
-    return bounds ?? .zero
-}
-
-private func revealedExtent(entry: InstantPageV2RevealCostMap.Entry, item: InstantPageV2LaidOutItem, revealedCount: Int) -> CGRect? {
-    if revealedCount == Int.max { return item.frame }
-    if case let .text(textItem) = item, textItem.isThinking {
-        if case .text = entry.kind {
-            return revealedCount >= entry.start ? item.frame : nil
-        }
-        return item.frame
-    }
-    let (start, end) = (entry.start, entry.end)
-    switch entry.kind {
-    case let .text(handle):
-        if revealedCount <= start { return nil }
-        if revealedCount >= end { return item.frame }
-        if case .text = item {
-            return CGRect(origin: item.frame.origin, size: handle.reveal(revealedCount - start))
-        }
-        return item.frame
-    case .nonText:
-        if revealedCount < end { return nil }
-        return item.frame
-    case .codeBlock:
-        if revealedCount < start { return nil }
-        return item.frame
-    case let .details(body):
-        if revealedCount <= start { return nil }
-        if case let .details(detailsItem) = item {
-            var bounds = CGRect(
-                x: detailsItem.frame.minX,
-                y: detailsItem.frame.minY,
-                width: detailsItem.frame.width,
-                height: detailsItem.titleFrame.maxY
-            )
-            if let body, let innerLayout = detailsItem.innerLayout, detailsItem.isExpanded {
-                let bodyBounds = computeRevealedBounds(
-                    items: innerLayout.items,
-                    entries: body.topLevelEntries
-                ) { _ in revealedCount }
-                if !bodyBounds.isEmpty {
-                    bounds = bounds.union(bodyBounds.offsetBy(
-                        dx: detailsItem.frame.minX,
-                        dy: detailsItem.frame.minY + detailsItem.titleFrame.maxY
-                    ))
-                }
-            }
-            return bounds
-        }
-        return item.frame
-    case let .table(rows):
-        if revealedCount <= start { return nil }
-        if revealedCount >= end { return item.frame }
-        if case let .table(table) = item {
-            let gridOffsetY = table.titleFrame?.height ?? 0.0
-            var height = gridOffsetY
-            for row in rows {
-                guard revealedCount >= row.startCount else { break }
-                height = max(height, gridOffsetY + row.maxY)
-            }
-            return CGRect(x: table.frame.minX, y: table.frame.minY, width: table.frame.width, height: height)
-        }
-        return item.frame
-    }
-}
-
 private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int) -> [InstantPageV2RevealCostMap.Entry] {
     var entries: [InstantPageV2RevealCostMap.Entry] = []
     entries.reserveCapacity(items.count)
@@ -267,7 +149,7 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
             if !text.isThinking {
                 cursor += textInkWidth(text.textItem)
             }
-            kind = .text(TextRevealHandle(text.textItem))
+            kind = .text(text.textItem)
         case let .codeBlock(block):
             cursor += textInkWidth(block.textItem)
             kind = .codeBlock
@@ -283,11 +165,9 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
             }
             kind = .details(body: body)
         case let .table(table):
-
             if let titleLayout = table.titleSubLayout {
                 _ = computeEntries(items: titleLayout.items, cursor: &cursor)
             }
-
             let groupedByY = Dictionary(grouping: table.cells, by: { $0.frame.minY })
             let sortedRowYs = groupedByY.keys.sorted()
 
@@ -319,39 +199,49 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
     return entries
 }
 
-
 public struct InstantPageV2RevealPlan {
+    public let size: CGSize
+    public let itemsMaxY: CGFloat
     public let delay: Double?
     public let kept: [Int]?
     public let animations: [Int: [(time: Double, count: Int)]]
 }
 
 extension InstantPageV2RevealCostMap {
-    private func appendRevealItems(_ layout: InstantPageV2Layout, to words: inout [UInt64], minimum: (DraftSegmentKey?) -> Int) -> Bool {
+    private func appendRevealItems(_ layout: InstantPageV2Layout, to words: inout [UInt64], range: (DraftSegmentKey?) -> ClosedRange<Int>) -> Bool {
         guard layout.items.count == topLevelEntries.count else { return false }
         words.append(UInt64(topLevelEntries.count))
-        let main = draftSegments.isEmpty ? minimum(nil) : 0
-        let cursors = draftSegments.map { $0.noAnimate ? Int.max : $0.start + min($0.cost, max(0, minimum($0.key))) }
-        for (i, item) in layout.items.enumerated() {
-            let lower = itemSegments.indices.contains(i) ? cursors[itemSegments[i]] : main
-            let entry = topLevelEntries[i], frame = item.frame
-            words += [UInt64(entry.start), UInt64(entry.end), Double(frame.minX).bitPattern, Double(frame.minY).bitPattern,
-                      Double(frame.width).bitPattern, Double(frame.height).bitPattern]
+        let main = draftSegments.isEmpty ? range(nil) : 0...0
+        let cursors = draftSegments.map { group -> ClosedRange<Int> in
+            if group.noAnimate { return Int.max...Int.max }
+            let counts = range(group.key)
+            func cursor(_ count: Int) -> Int { group.start + min(group.cost, max(0, count)) }
+            return cursor(counts.lowerBound)...cursor(counts.upperBound)
+        }
+        for i in layout.items.indices {
+            let item = layout.items[i], entry = topLevelEntries[i], frame = item.frame
+            let limits = itemSegments.indices.contains(i) ? cursors[itemSegments[i]] : main
+            words.append(UInt64(entry.start))
+            words.append(UInt64(entry.end))
+            words.append(Double(frame.minX).bitPattern)
+            words.append(Double(frame.minY).bitPattern)
+            words.append(Double(frame.width).bitPattern)
+            words.append(Double(frame.height).bitPattern)
             switch (entry.kind, item) {
             case (.nonText, _): words.append(0)
             case (.codeBlock, _): words.append(2)
-            case let (.text(handle), .text(block)):
+            case let (.text(textItem), .text(block)):
                 if block.isThinking { words.append(1); continue }
-                if entry.end <= lower { words += [3, 0]; continue }
-                guard let id = handle.handle() else { return false }
-                words += [6, id]
+                if entry.end <= limits.lowerBound || entry.start >= limits.upperBound { words.append(3); words.append(0); continue }
+                guard let id = handles.handle(i, textItem) else { return false }
+                words.append(6); words.append(id)
             case let (.table(rows), .table(table)):
                 words += [4, Double(table.titleFrame?.height ?? 0).bitPattern, UInt64(rows.count)]
                 for row in rows { words += [UInt64(row.startCount), Double(row.maxY).bitPattern] }
             case let (.details(body), .details(block)):
                 words += [5, Double(block.titleFrame.maxY).bitPattern]
                 if let body, let inner = block.innerLayout, block.isExpanded {
-                    guard body.appendRevealItems(inner, to: &words, minimum: { _ in lower }) else { return false }
+                    guard body.appendRevealItems(inner, to: &words, range: { _ in limits }) else { return false }
                 } else {
                     words.append(0)
                 }
@@ -361,13 +251,29 @@ extension InstantPageV2RevealCostMap {
         return true
     }
 
+    public func revealBounds(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int] = [:]) -> (size: CGSize, itemsMaxY: CGFloat) {
+        var segments: [DraftSegmentKey: [(time: Double, count: Int)]] = [:]
+        for group in draftSegments { segments[group.key] = [(0, draftCursors[group.key, default: 0])] }
+        guard let plan = revealPlan(layout: layout, main: [(0, revealedCount)], segments: segments, pieces: []) else {
+            return (layout.contentSize, layout.items.map(\.frame.maxY).max() ?? 0)
+        }
+        return (plan.size, plan.itemsMaxY)
+    }
+
     public func revealPlan(layout: InstantPageV2Layout, main: [(time: Double, count: Int)],
                            segments: [DraftSegmentKey: [(time: Double, count: Int)]],
                            pieces: [(top: Int?, kind: UInt8)]) -> InstantPageV2RevealPlan? {
         var words = [Double(layout.contentSize.width).bitPattern, Double(layout.contentSize.height).bitPattern]
         words.reserveCapacity(12 * layout.items.count + pieces.count + 64)
-        guard appendRevealItems(layout, to: &words, minimum: { key in
-            (key.flatMap { segments[$0] } ?? main).lazy.map(\.count).min() ?? 0
+        guard appendRevealItems(layout, to: &words, range: { key in
+            let samples = key.map { segments[$0] ?? [] } ?? main
+            guard let first = samples.first else { return 0...0 }
+            var low = first.count, high = first.count
+            for sample in samples.dropFirst() {
+                low = min(low, sample.count)
+                high = max(high, sample.count)
+            }
+            return low...high
         }) else { return nil }
         words.append(UInt64(draftSegments.count))
         func append(_ samples: [(time: Double, count: Int)]) {
@@ -394,9 +300,11 @@ extension InstantPageV2RevealCostMap {
             defer { offset += 8 }
             return (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[offset + $1]) << (8 * $1) }
         }
-        guard let first = next() else { return nil }
+        guard let first = next(), let width = next(), let height = next(), let bottom = next() else { return nil }
+        let size = CGSize(width: Double(bitPattern: width), height: Double(bitPattern: height))
+        let itemsMaxY = CGFloat(Double(bitPattern: bottom))
         let delay = first == 0 ? nil : Double(bitPattern: first)
-        if bytes.count == 8 && !pieces.isEmpty { return InstantPageV2RevealPlan(delay: delay, kept: nil, animations: [:]) }
+        if bytes.count == offset && !pieces.isEmpty { return InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: nil, animations: [:]) }
         var kept: [Int] = [], animations: [Int: [(time: Double, count: Int)]] = [:]
         kept.reserveCapacity(pieces.count)
         for index in pieces.indices {
@@ -413,6 +321,6 @@ extension InstantPageV2RevealCostMap {
             }
             animations[index] = track
         }
-        return offset == bytes.count ? InstantPageV2RevealPlan(delay: delay, kept: kept, animations: animations) : nil
+        return offset == bytes.count ? InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: kept, animations: animations) : nil
     }
 }

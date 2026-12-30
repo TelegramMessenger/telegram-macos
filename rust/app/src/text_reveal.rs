@@ -1,12 +1,8 @@
-use loom_bridge::{LoomBridgeAnswer, border, find, keep};
-use telegram_text_reveal::{Character, Content, Line, reveal as compute_reveal};
+use loom_bridge::{LoomBridgeAnswer, border, keep};
+use telegram_text_reveal::{Character, Content, Line};
 
 border! {
     answer telegram_text_reveal_open = open;
-}
-
-border! {
-    fill telegram_text_reveal_run = run;
 }
 
 enum OwnedContent {
@@ -35,8 +31,12 @@ impl OwnedLines {
                 bottom: line.bottom,
                 visual_right: line.visual_right,
                 content: match line.content {
-                    OwnedContent::Characters(start, end) => Content::Characters(&self.chars[start..end]),
-                    OwnedContent::Unmeasured { length, width } => Content::Unmeasured { length, width },
+                    OwnedContent::Characters(start, end) => {
+                        Content::Characters(&self.chars[start..end])
+                    }
+                    OwnedContent::Unmeasured { length, width } => {
+                        Content::Unmeasured { length, width }
+                    }
                 },
             })
             .collect()
@@ -111,36 +111,6 @@ pub fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     )
 }
 
-pub fn run(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let (budget_chunks, []) = input.as_chunks::<8>() else {
-        return false;
-    };
-    let Some(needed) = budget_chunks.len().checked_mul(24) else {
-        return false;
-    };
-    if output.len() != needed {
-        return false;
-    }
-    let Some(owned) = find::<OwnedLines>(id) else {
-        return false;
-    };
-    let mut budgets = Vec::with_capacity(budget_chunks.len());
-    for &chunk in budget_chunks {
-        budgets.push(i64::from_ne_bytes(chunk));
-    }
-    let lines = owned.lines();
-    let results = compute_reveal(&lines, &budgets);
-    for (dst, item) in output.chunks_exact_mut(24).zip(results) {
-        let Ok(count) = u64::try_from(item.count) else {
-            return false;
-        };
-        dst[0..8].copy_from_slice(&count.to_ne_bytes());
-        dst[8..16].copy_from_slice(&item.width.to_bits().to_ne_bytes());
-        dst[16..24].copy_from_slice(&item.height.to_bits().to_ne_bytes());
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,19 +143,13 @@ mod tests {
         ];
         let raw: Vec<u8> = words.iter().flat_map(|w| w.to_ne_bytes()).collect();
         let id = answer_id(open(0, &raw)).unwrap();
-        let budgets: Vec<u8> = [0i64, 15, 55].iter().flat_map(|b| b.to_ne_bytes()).collect();
-        let mut out = [0u8; 72];
-        assert!(run(id, &budgets, &mut out));
-        let got: Vec<u64> = out.chunks_exact(8).map(|c| u64::from_ne_bytes(c.try_into().unwrap())).collect();
-        assert_eq!(got[0], 0);
-        assert_eq!(got[3], 1);
-        assert_eq!(f64::from_bits(got[4]), 10.0);
-        assert_eq!(f64::from_bits(got[5]), 20.0);
-        assert_eq!(got[6], 4);
-        assert_eq!(f64::from_bits(got[7]), 30.0);
-        assert_eq!(f64::from_bits(got[8]), 40.0);
-        assert!(!run(id, &budgets[..4], &mut out));
-        assert!(!run(id, &budgets, &mut out[..24]));
+        let owned = loom_bridge::find::<OwnedLines>(id).unwrap();
+        let got = telegram_text_reveal::reveal(&owned.lines(), &[0, 15, 55]);
+        assert_eq!(got.len(), 3);
+        assert_eq!(got[0].count, 0);
+        assert_eq!((got[1].count, got[1].width, got[1].height), (1, 10., 20.));
+        assert_eq!((got[2].count, got[2].width, got[2].height), (4, 30., 40.));
+        assert!(answer_id(open(0, &raw[..4])).is_none());
         assert!(answer_id(open(0, &raw[..raw.len() - 8])).is_none());
     }
 }

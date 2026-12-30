@@ -74,7 +74,15 @@ pub struct Animation {
 }
 
 #[derive(Debug, PartialEq)]
+pub struct Bounds {
+    pub width: f64,
+    pub height: f64,
+    pub items_max_y: f64,
+}
+
+#[derive(Debug, PartialEq)]
 pub struct Plan {
+    pub bounds: Bounds,
     pub kept: Vec<usize>,
     pub animations: Vec<Animation>,
     pub delay: Option<f64>,
@@ -83,7 +91,7 @@ pub struct Plan {
 #[derive(Debug, PartialEq)]
 pub enum Decision {
     Show(Plan),
-    Refresh { delay: Option<f64> },
+    Refresh { delay: Option<f64>, bounds: Bounds },
 }
 
 #[derive(Clone)]
@@ -239,6 +247,7 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
     let paragraph =
         tracks.first().zip(items.get(prefix)).map_or_else(Vec::new, |(track, item)| track.paragraph(item, &times));
     let mut first_size = None;
+    let mut first_bottom = 0.0;
     let mut delay = None;
     for (index, time) in times.into_iter().enumerate() {
         let mut waiting = false;
@@ -266,12 +275,21 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
             Some(r) if r.bottom() > 0.0 => (size.0.min(r.right().max(0.0)), r.bottom() + pad),
             _ => (0.0, 0.0),
         };
+        if index == 0 {
+            first_bottom = bounds.map_or(0.0, |r| r.bottom().max(0.0));
+        }
         if current != *first_size.get_or_insert(current) {
             delay.get_or_insert(time);
         }
     }
-    let mut result =
-        Plan { kept: Vec::new(), animations: Vec::new(), delay: delay.or_else(|| (last > 0.0).then_some(last)) };
+    let (width, height) = first_size.ok_or(Refusal::NoSamples)?;
+    let bounds = Bounds { width, height, items_max_y: first_bottom };
+    let mut result = Plan {
+        bounds,
+        kept: Vec::new(),
+        animations: Vec::new(),
+        delay: delay.or_else(|| (last > 0.0).then_some(last)),
+    };
     for (index, piece) in pieces.iter().enumerate() {
         if let Piece::Text(i) | Piece::Element(i) | Piece::Group(i) = *piece
             && let Some(h) = i.checked_sub(prefix).and_then(|j| history.get_mut(j))
@@ -281,14 +299,14 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
             }
             if !h.all_full {
                 if !matches!(items[i].kind, Kind::Text(_) | Kind::Thinking) {
-                    return Ok(Decision::Refresh { delay: result.delay });
+                    return Ok(Decision::Refresh { delay: result.delay, bounds: result.bounds });
                 }
                 match piece {
                     Piece::Text(_) if !h.frames.is_empty() => {
                         result.animations.push(Animation { piece: index, frames: std::mem::take(&mut h.frames) })
                     }
                     Piece::Element(_) if !h.ever_hidden => (),
-                    _ => return Ok(Decision::Refresh { delay: result.delay }),
+                    _ => return Ok(Decision::Refresh { delay: result.delay, bounds: result.bounds }),
                 }
             }
         }

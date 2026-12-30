@@ -48,6 +48,7 @@ fn completed_items_keep_their_order_across_a_partial_paragraph() {
     ];
     let pieces = [Piece::Text(3), Piece::Text(2), Piece::Unmapped, Piece::Element(1), Piece::Group(0)];
     let Decision::Show(result) = plan(&items, (10., 80.), Streams::Main(&samples), &pieces).unwrap() else { panic!() };
+    assert_eq!(result.bounds, Bounds { width: 10., height: 60., items_max_y: 60. });
     assert_eq!(result.kept, [1, 2, 3, 4]);
     assert_eq!(result.delay, Some(0.5));
     assert_eq!(
@@ -82,6 +83,7 @@ fn a_fixed_group_waits_for_the_previous_stream() {
     let Decision::Show(result) = plan(&items, (10., 10.), Streams::Draft(&tracks), &[Piece::Group(1)]).unwrap() else {
         panic!()
     };
+    assert_eq!(result.bounds, Bounds { width: 0., height: 0., items_max_y: 0. });
     assert!(result.kept.is_empty());
     assert_eq!(result.delay, Some(0.5));
 }
@@ -101,7 +103,7 @@ fn refresh_without_frames_keeps_the_size_change_time() {
     let samples = [Sample { time: 0., count: 2 }, Sample { time: 1., count: 10 }];
     assert_eq!(
         plan(&[item], (10., 10.), Streams::Main(&samples), &[Piece::Group(0)]),
-        Ok(Decision::Refresh { delay: Some(1.) })
+        Ok(Decision::Refresh { delay: Some(1.), bounds: Bounds { width: 10., height: 10., items_max_y: 10. } })
     );
 }
 
@@ -151,4 +153,41 @@ fn the_growing_paragraph_reuses_lines_until_the_first_full_frame() {
             ]
         }]
     );
+}
+
+#[test]
+fn nested_table_refresh_keeps_the_first_bottom_separate_from_padding() {
+    let rows = [Row { start: 2, bottom: 8. }, Row { start: 7, bottom: 19. }];
+    let frame = Rect { x: 4., y: 5., width: 26., height: 48. };
+    let child = [Item {
+        start: 2,
+        end: 12,
+        frame: Rect { x: 1., y: 3., width: 25., height: 30. },
+        kind: Kind::Table { title_height: 2., rows: &rows },
+    }];
+    let items = [Item { start: 0, end: 12, frame, kind: Kind::Details { title_height: 6., body: &child } }];
+    let samples = [Sample { time: 0., count: 1 }, Sample { time: 0., count: 3 }, Sample { time: 0.4, count: 7 }];
+    assert_eq!(
+        plan(&items, (29., 60.), Streams::Main(&samples), &[Piece::Group(0)]),
+        Ok(Decision::Refresh { delay: Some(0.4), bounds: Bounds { width: 29., height: 31., items_max_y: 24. } })
+    );
+}
+
+#[test]
+fn finished_draft_releases_the_fixed_footer_in_the_first_frame() {
+    let items = [0, 10].map(|start| Item {
+        start,
+        end: start + 10,
+        frame: Rect { x: 0., y: start as f64, width: 12., height: 10. },
+        kind: Kind::Other,
+    });
+    let samples = [Sample { time: 0., count: 10 }];
+    let groups =
+        [Segment { end: 1, no_animate: false, samples: &samples }, Segment { end: 2, no_animate: true, samples: &[] }];
+    let Decision::Show(p) = plan(&items, (20., 25.), Streams::Draft(&groups), &[Piece::Group(1)]).unwrap() else {
+        panic!()
+    };
+    assert_eq!(p.bounds, Bounds { width: 12., height: 25., items_max_y: 20. });
+    assert_eq!(p.kept, [0]);
+    assert_eq!(p.delay, None);
 }

@@ -1,7 +1,9 @@
 use crate::text_reveal::OwnedLines;
 use loom_bridge::{LoomBridgeAnswer, bytes, find};
 use std::sync::Arc;
-use telegram_reveal_plan::{Decision, Item, Kind, Piece, Rect, Row, Sample, Segment, Streams, plan};
+use telegram_reveal_plan::{
+    Decision, Item, Kind, Piece, Rect, Row, Sample, Segment, Streams, plan,
+};
 use telegram_text_reveal::{Character, Content, Line};
 
 struct Reader<'a>(&'a [u8]);
@@ -255,11 +257,23 @@ fn compute(input: &[u8]) -> Option<Vec<u8>> {
             _ => return None,
         });
     }
-    let result = match plan(&items, size, streams, &pieces).ok()? {
-        Decision::Show(p) => p,
-        Decision::Refresh { delay } => return Some(delay.unwrap_or_default().to_le_bytes().to_vec()),
+    let decision = plan(&items, size, streams, &pieces).ok()?;
+    let (delay, bounds) = match &decision {
+        Decision::Show(p) => (p.delay, &p.bounds),
+        Decision::Refresh { delay, bounds } => (*delay, bounds),
     };
-    let mut out = result.delay.unwrap_or_default().to_le_bytes().to_vec();
+    let mut out = Vec::with_capacity(32 + n * 8);
+    for value in [
+        delay.unwrap_or_default(),
+        bounds.width,
+        bounds.height,
+        bounds.items_max_y,
+    ] {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    let Decision::Show(result) = decision else {
+        return Some(out);
+    };
     let mut kept = result.kept.into_iter().peekable();
     let mut animations = result.animations.into_iter().peekable();
     for piece in 0..n {
@@ -327,7 +341,18 @@ mod tests {
     fn one_animated_paragraph_and_an_anchor() {
         let half = 0.5f64.to_bits();
         let input = bytes(&paragraph());
-        let expected = bytes(&[half, 2, 0, 3, half, i32::MAX as u64, 0]);
+        let expected = bytes(&[
+            half,
+            3f64.to_bits(),
+            20f64.to_bits(),
+            20f64.to_bits(),
+            2,
+            0,
+            3,
+            half,
+            i32::MAX as u64,
+            0,
+        ]);
         assert_eq!(compute(&input), Some(expected));
         for n in 0..input.len() {
             assert!(compute(&input[..n]).is_none());
@@ -335,6 +360,23 @@ mod tests {
         let mut extra = input;
         extra.push(0);
         assert!(compute(&extra).is_none());
+    }
+
+    #[test]
+    fn refresh_carries_the_first_size_and_unpadded_bottom() {
+        let mut words = paragraph();
+        words[1] = 27f64.to_bits();
+        let group = words.len() - 2;
+        words[group] = 3;
+        assert_eq!(
+            compute(&bytes(&words)),
+            Some(bytes(&[
+                0.5f64.to_bits(),
+                3f64.to_bits(),
+                27f64.to_bits(),
+                20f64.to_bits()
+            ]))
+        );
     }
 
     #[test]
@@ -397,7 +439,18 @@ mod tests {
         ]);
         assert_eq!(
             compute(&input),
-            Some(bytes(&[time, 2, 0, 1, time, i32::MAX as u64, u64::MAX]))
+            Some(bytes(&[
+                time,
+                5f64.to_bits(),
+                w,
+                w,
+                2,
+                0,
+                1,
+                time,
+                i32::MAX as u64,
+                u64::MAX
+            ]))
         );
     }
 
@@ -409,10 +462,39 @@ mod tests {
         let text_words: Vec<u64> = vec![1, 0, h, w, (-1i64 - 10) as u64, w];
         let text_raw: Vec<u8> = text_words.iter().flat_map(|x| x.to_ne_bytes()).collect();
         let open_text = format!("{:?}", crate::text_reveal::open(0, &text_raw));
-        let handle_id: u64 = open_text.split(['{', ':', ',']).nth(2).unwrap().trim().parse().unwrap();
-        let cached_input = bytes(&[w, h, 1, 0, 10, 0, 0, w, h, 6, handle_id, 0, 2, 0, 3, half, 10, 2, 1, 0]);
+        let handle_id: u64 = open_text
+            .split(['{', ':', ','])
+            .nth(2)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let cached_input = bytes(&[
+            w, h, 1, 0, 10, 0, 0, w, h, 6, handle_id, 0, 2, 0, 3, half, 10, 2, 1, 0,
+        ]);
         assert_eq!(compute(&cached_input), compute(&bytes(&paragraph())));
-        let bad_input = bytes(&[w, h, 1, 0, 10, 0, 0, w, h, 6, u64::MAX, 0, 2, 0, 3, half, 10, 2, 1, 0]);
+        let bad_input = bytes(&[
+            w,
+            h,
+            1,
+            0,
+            10,
+            0,
+            0,
+            w,
+            h,
+            6,
+            u64::MAX,
+            0,
+            2,
+            0,
+            3,
+            half,
+            10,
+            2,
+            1,
+            0,
+        ]);
         assert!(compute(&bad_input).is_none());
     }
 }

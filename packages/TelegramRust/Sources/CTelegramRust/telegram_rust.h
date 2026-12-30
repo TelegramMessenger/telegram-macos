@@ -455,7 +455,6 @@ TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_scroll);
 TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_suspend);
 TELEGRAM_RUST_RAW_FILL(telegram_news_changes);
 TELEGRAM_RUST_RAW_ANSWER(telegram_text_reveal_open);
-TELEGRAM_RUST_RAW_FILL(telegram_text_reveal_run);
 TELEGRAM_RUST_RAW_ANSWER(telegram_reveal_plan);
 TELEGRAM_RUST_ANSWER(telegram_chart_columns_read);
 TELEGRAM_RUST_FILL(telegram_gift_background_render);
