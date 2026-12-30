@@ -707,13 +707,11 @@ FormPage(sections: [
                 }
             }
             Footer(
-                text: count(options) < 2
-                    ? l10n("NewPoll.OptionsDescriptionMinimum_other", 2)
-                    : (count(options) >= optionsLimit()
-                        ? l10n("NewPoll.OptionsDescriptionLimitReached")
-                        : l10n("NewPoll.OptionsDescription_other", optionsLimit() - count(options))),
+                text: count(options) >= optionsLimit()
+                    ? l10n("NewPoll.OptionsDescriptionLimitReached")
+                    : l10n("NewPoll.OptionsDescription_other", optionsLimit() - count(options)),
                 bold: false
-            )
+            ).id("optionsHint")
         } else {
             Card(trailing: 0) {
                 PollInputRow(
