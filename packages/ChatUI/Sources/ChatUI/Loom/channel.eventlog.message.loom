@@ -172,6 +172,9 @@ func serviceEnabled(e, kind, expanded, account) = kind == "deleted" ? expanded :
     : kind == "callEnd" ? e.author.id == account : kind == "pinned" ? e.hasMessage
     : kind == "nameColor" || kind == "profileColor" ? e.prevColor != e.color : contains(["about", "link"], kind) ? e.value != "" : e.enabled
 
+func reactionSpan(id) = startsWith(id, "custom:") ? ["text": "🤡", "emoji": substring(id, 7)]
+    : plainSpan(id == "stars" ? "⭐️" : id)
+
 func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets(events))
     : kind == "callMuted" || kind == "callVolume" ? [peerSpan(e.member, false)]
     : kind == "linkActivated" ? linkSpans(missingLinks(e.links, e.prevLinks))
@@ -180,7 +183,7 @@ func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets
     : kind == "subscription" ? (e.until == nil ? [] : [plainSpan(formatDate(e.until, "shortDateTime"))])
     : kind == "linked" || kind == "unlinked" ? [peerSpan(e.updated ?? e.previous, false)]
     : kind == "callEnd" || kind == "historyTTL" || kind == "slowMode" ? [plainSpan(timer.timerPeriod(e.seconds))]
-    : kind == "reactions" ? reduce(e.reactions, [], (a, reaction, i) => a + (i > 0 ? [plainSpan(", ")] : []) + [reaction])
+    : kind == "reactions" ? reduce(e.reactions, [], (a, reaction, i) => a + (i > 0 ? [plainSpan(", ")] : []) + [reactionSpan(reaction)])
     : [plainSpan(contains(["deleteInvite", "editInvite", "revokeInvite", "joinInvite", "approved"], kind) ? replace(e.value, "https://", "") : kind == "topicUnpinned" ? e.old : e.value)]
 
 func summarySpans(events, group, expanded, account, id) {

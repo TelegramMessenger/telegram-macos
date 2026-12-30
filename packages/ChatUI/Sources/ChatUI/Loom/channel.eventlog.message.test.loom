@@ -99,8 +99,8 @@ test "a new volume names the person and the volume, a renewed subscription its e
 }
 
 test "custom emoji among the allowed reactions are drawn, and copied by name" {
-    expect(summarySpans([["kind": "reactions", "actor": ["id": "5", "title": "Ana"], "reactions": [["text": "👍"], ["text": "🤡", "emoji": "7"], ["text": "🤡", "emoji": "8"]]]], true, false, "99", "1") ==
-        [["text": "Ana", "link": "peer:5"], ["text": " updated the list of allowed reactions to: "], ["text": "👍"], ["text": ", "], ["text": "🤡", "emoji": "7"], ["text": ", "], ["text": "🤡", "emoji": "8"]])
+    expect(summarySpans([["kind": "reactions", "actor": ["id": "5", "title": "Ana"], "reactions": ["👍", "custom:7", "custom:8", "stars"]]], true, false, "99", "1") ==
+        [["text": "Ana", "link": "peer:5"], ["text": " updated the list of allowed reactions to: "], ["text": "👍"], ["text": ", "], ["text": "🤡", "emoji": "7"], ["text": ", "], ["text": "🤡", "emoji": "8"], ["text": ", "], ["text": "⭐️"]])
     expect(plainText([["text": "👍"], ["text": ", "], ["text": "🤡", "emoji": "7"]]) == "👍, Custom Emoji")
 }
 
