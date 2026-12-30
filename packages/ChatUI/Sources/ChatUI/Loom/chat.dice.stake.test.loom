@@ -275,3 +275,11 @@ test "the balance shows its amount on the second line" {
 test "the returns of a stake have the decimal mark of the region" {
     expect(diceReturnLabel(1300) == "x" + formatUnits(13, 1) && diceReturnLabel(20000) == "x20")
 }
+
+test "a stake keeps the decimal mark of another keyboard" {
+    set(funds: ["available": true, "balance": 90000000000], game: ["parameters": []], configuredMin: 100000000, configuredMax: 50000000000)
+    type("stake", "٢")
+    type("stake", "٫")
+    type("stake", "٥")
+    expect(state("stake") == "2.5" && amount() == 2500000000)
+}

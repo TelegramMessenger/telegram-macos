@@ -198,3 +198,13 @@ test "selling compares the edited price and currency with the opening listing" {
     handle("toggle", args: ["onlyTon"])
     expect(!hasDraft())
 }
+
+test "a price in grams keeps the decimal mark of another keyboard and the groups of a copied one" {
+    set(sale: ["tonOnly": false, "prices": nil], currency: "ton", amountText: "")
+    type("amount", "٢")
+    type("amount", "٫")
+    type("amount", "٥")
+    expect(state("amountText") == "2.5")
+    handle("input", args: ["amount", "1,250.75"])
+    expect(state("amountText") == "1250.75")
+}
