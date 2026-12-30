@@ -178,7 +178,7 @@ final class AudioPluginTests: XCTestCase {
         }
     }
 
-    private let payload = Data(Array("TGA1".utf8) + [1, 0, 1, 0, 0xc0, 0x5d, 0, 0, 0x60, 9, 0, 0] + Array(repeating: [0xcd, 0xcc, 0x4c, 0x3e] as [UInt8], count: 2400).joined())
+    private let payload = Data(Array("TGA1".utf8) + [1, 0, 1, 0, 0xc0, 0x5d, 0, 0, 0x60, 9, 0, 0] + (0..<2400).flatMap { _ in [0xcd, 0xcc, 0x4c, 0x3e] as [UInt8] })
 
     func testUntrustedDocumentsAreLimited() throws {
         let source = try fixture("audio-limits")
