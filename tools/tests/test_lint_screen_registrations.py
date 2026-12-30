@@ -101,6 +101,16 @@ class ScreenRegistryLintTests(unittest.TestCase):
                 self.assertTrue(output.startswith("error: " + lint.CATALOG), output)
                 self.assertIn(reason, output)
 
+    def test_a_binding_that_is_not_a_class_name_is_reported_without_a_traceback(self):
+        for binding in (["ToyUI.ToySession"], {"class": "ToyUI.ToySession"}, 7, True):
+            with self.subTest(binding=binding):
+                self.catalog([{"name": "ui"}, {"name": "toy", "binding": binding}])
+                status, output = self.run_lint("--ci")
+                self.assertEqual(status, 1)
+                self.assertEqual(output, "error: %s entry 2: binding must be a class name\n" % lint.CATALOG)
+        self.catalog([{"name": "toy", "binding": None}, {"name": "ui", "binding": ""}])
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
     def test_a_root_that_is_not_a_checkout_is_reported_without_a_traceback(self):
         status, output = self.run_lint("--root", str(self.root / "missing"), "--ci")
         self.assertEqual(status, 1)
