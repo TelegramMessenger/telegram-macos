@@ -44,6 +44,18 @@ final class MenuPresenterTests: XCTestCase {
         LoomMenuPresenter(entries: entries, style: .init(backdrop: .veil, dark: false, fill: .white), makeContent: makeContent)
     }
 
+    func open(_ menu: LoomMenuPresenter, in window: TestWindow, from view: TestHostView) throws -> LoomMenuPresenter.Level {
+        menu.show(event: click(window), from: view)
+        let level = try XCTUnwrap(menu.levels.first)
+        level.content.updateNow()
+        return level
+    }
+
+    func hover(_ menu: LoomMenuPresenter, _ level: LoomMenuPresenter.Level, _ row: Int?) {
+        menu.hover(level, row)
+        level.content.updateNow()
+    }
+
     func testPurifyDropsEdgeAndDoubleSeparators() {
         let items = [separator, entry("A"), separator, separator, entry("B"), separator]
         XCTAssertEqual(LoomMenuEntry.purify(items).map { $0.separator ? "-" : $0.title }, ["A", "-", "B"])
@@ -76,8 +88,7 @@ final class MenuPresenterTests: XCTestCase {
         var closed = 0
         menu.onPick = { picked.append($0) }
         menu.onClose = { closed += 1 }
-        menu.show(event: click(window), from: view)
-        let level = try XCTUnwrap(menu.levels.first)
+        let level = try open(menu, in: window, from: view)
         let content = level.content
         let row = try XCTUnwrap(content.element(id: "menu.1"))
         let rect = content.rect(of: row)
@@ -100,8 +111,7 @@ final class MenuPresenterTests: XCTestCase {
         menu.usesWindowKeyboardRouting = true
         var picked: [[Int]] = []
         menu.onPick = { picked.append($0) }
-        menu.show(event: click(window), from: view)
-        let level = try XCTUnwrap(menu.levels.first)
+        let level = try open(menu, in: window, from: view)
         XCTAssertNotNil(menu.handle(key(125, window: window)))
         XCTAssertNotNil(menu.handle(key(53, "\u{1b}", window: otherWindow)))
         XCTAssertNil(level.selected)
@@ -158,8 +168,7 @@ final class MenuPresenterTests: XCTestCase {
         let menu = presenter([entry("Reply"), separator, entry("Forward"), entry("Save", key: "⌘S")])
         var picked: [[Int]] = []
         menu.onPick = { picked.append($0) }
-        menu.show(event: click(window), from: view)
-        let level = try XCTUnwrap(menu.levels.first)
+        let level = try open(menu, in: window, from: view)
         XCTAssertNil(menu.handle(key(125, window: window)))
         XCTAssertEqual(level.selected, 0)
         XCTAssertEqual(level.content.runtime.value(of: "selected"), .int(0))
@@ -206,8 +215,7 @@ final class MenuPresenterTests: XCTestCase {
         let menu = presenter([entry("Reply"), entry("More", submenu: [entry("One"), entry("Two")])])
         var picked: [[Int]] = []
         menu.onPick = { picked.append($0) }
-        menu.show(event: click(window), from: view)
-        let root = try XCTUnwrap(menu.levels.first)
+        let root = try open(menu, in: window, from: view)
         _ = menu.handle(key(125, window: window))
         _ = menu.handle(key(125, window: window))
         _ = menu.handle(key(36, "\r", window: window))
@@ -219,7 +227,16 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(picked, [[1, 1]])
     }
 
-    static let iconDocument: Document = try! Document(data: LoomCompiler.compile("state items = []\nstate selected = -1\nstate hovered = -1\nMenu(items: items, selected: selected, hovered: hovered)", prelude: LoomPrelude.telegram).encoded())
+    static let iconDocument = try! menuDocument()
+
+    static func menuDocument(component: String? = nil) throws -> Document {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let file = root.appendingPathComponent("InputDataUI/Sources/InputDataUI/Loom/ui.menu.loom")
+        let skin = try component.map { try String(contentsOf: root.deletingLastPathComponent().appendingPathComponent($0), encoding: .utf8) }
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram).appending(skin ?? "")
+        return try Document(data: LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), prelude: prelude, modules: LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent()), sourceID: file.path).encoded())
+    }
 
     func testNameMarkKeepsItsWidthAndTwoPointGapInTheSingleLineMenu() throws {
         let mark: Value = .record(["source": .string("peerStatus:42"), "width": .double(36), "height": .double(16), "label": .string("Scam")])
@@ -241,29 +258,16 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(markFrame.midY, view.rect(of: row).midY, accuracy: 0.5)
     }
 
-    final class IconControl: TestControl {
-        let view = TestHostView(frame: .zero)
-        var sources: [String] = []
-        var tint: ColorRef?, disabled = false
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-            sources.append(element.style.image)
-            tint = element.style.foreground
-            disabled = element.style.disabled
-        }
-    }
-
-    func iconEntry(_ title: String, lottie: String = "", enabled: Bool = true) -> LoomMenuEntry {
-        LoomMenuEntry(title: title, enabled: enabled, data: .record(LoomRecord(["title": .string(title), "lottie": .string(lottie), "enabled": .bool(enabled)])))
-    }
-
-    func iconPresenter(_ entries: [LoomMenuEntry], controls: @escaping (IconControl) -> Void) -> LoomMenuPresenter {
+    func iconPresenter(_ entries: [LoomMenuEntry]) -> LoomMenuPresenter {
         LoomMenuPresenter(entries: entries, style: .init(backdrop: .veil, dark: false, fill: .white)) { items in
-            LoomView(document: MenuPresenterTests.iconDocument, initialState: ["items": items], media: { _, _ in
-                let control = IconControl()
-                controls(control)
-                return control
-            }, trust: .app)
+            LoomView(document: MenuPresenterTests.iconDocument, initialState: ["items": items], trust: .app)
         }
+    }
+
+    private func icon(_ content: LoomView, _ row: Int) throws -> Element {
+        let icons = content.elements(in: "menu.\(row)", where: { $0.kind == .media })
+        XCTAssertEqual(icons.count, 1)
+        return try XCTUnwrap(icons.first)
     }
 
     func menuText(_ content: LoomView, _ row: Int) throws -> Element {
@@ -275,33 +279,51 @@ final class MenuPresenterTests: XCTestCase {
 
     func testLottieIconsTakeTheirBlocksIconSpaceAndPlayWhenHovered() throws {
         let (window, view) = host()
-        var controls: [IconControl] = []
-        let menu = iconPresenter([iconEntry("Copy", lottie: "menu_copy"), iconEntry("Plain"), separator, iconEntry("No icons"), separator, iconEntry("Other"), iconEntry("Off", lottie: "menu_delete", enabled: false)]) { controls.append($0) }
-        menu.show(event: click(window), from: view)
-        let level = try XCTUnwrap(menu.levels.first)
-        level.content.updateNow()
-        XCTAssertEqual(controls.count, 2)
-        let copy = try XCTUnwrap(controls.first { $0.sources.contains { $0.hasPrefix("lottie:menu_copy") } })
-        let delete = try XCTUnwrap(controls.first { $0.sources.contains { $0.hasPrefix("lottie:menu_delete") } })
-        XCTAssertFalse(copy.disabled)
-        XCTAssertTrue(delete.disabled)
-        XCTAssertEqual(copy.sources.last, "lottie:menu_copy:menu")
-        XCTAssertEqual(copy.tint, ColorRef(string: "text@0.85"))
-        XCTAssertEqual(delete.tint, ColorRef(string: "secondary@0.75"))
+        let menu = iconPresenter([entry("Copy", lottie: "menu_copy"), entry("Plain"), separator, entry("No icons"), separator, entry("Other"), entry("Off", enabled: false, lottie: "menu_delete")])
+        menu.rootSource = view
+        let level = try open(menu, in: window, from: view)
+        let copy = try icon(level.content, 0)
+        let delete = try icon(level.content, 6)
+        XCTAssertFalse(copy.style.disabled)
+        XCTAssertTrue(delete.style.disabled)
+        XCTAssertEqual(copy.style.image, "frames:menu.menu_copy:once:end=first:tint:rate=60:play=0")
+        XCTAssertEqual(copy.style.foreground, ColorRef(string: "text@0.85"))
+        XCTAssertEqual(delete.style.foreground, ColorRef(string: "secondary@0.75"))
         XCTAssertEqual(try textX(level.content, 1), try textX(level.content, 0))
         XCTAssertEqual(try textX(level.content, 5), try textX(level.content, 0))
         XCTAssertEqual(try textX(level.content, 0) - textX(level.content, 3), 24)
-        level.content.runtime.set("hovered", .int(6))
-        level.content.updateNow()
-        XCTAssertEqual(delete.sources.last, "lottie:menu_delete:menu")
-        level.content.runtime.set("hovered", .int(0))
-        level.content.updateNow()
+        hover(menu, level, 6)
+        XCTAssertEqual(try icon(level.content, 6).style.image, "frames:menu.menu_delete:once:end=first:tint:rate=60:play=0")
+        hover(menu, level, 0)
         XCTAssertEqual(level.content.runtime.value(of: "hovered"), .int(0))
-        XCTAssertEqual(copy.sources.last, "lottie:menu_copy:menu:hot")
-        level.content.runtime.set("hovered", .int(-1))
+        XCTAssertEqual(try icon(level.content, 0).style.image, "frames:menu.menu_copy:once:end=first:tint:rate=60:play=1")
+        menu.update(source: view, entries: [entry("Copy", lottie: "menu_copy"), separator, entry("Alice Smith")])
         level.content.updateNow()
-        XCTAssertEqual(copy.sources.last, "lottie:menu_copy:menu")
+        XCTAssertEqual(try menuText(level.content, 2).style.text, "Alice Smith")
+        hover(menu, level, nil)
+        let playing = try icon(level.content, 0)
+        XCTAssertEqual(playing.style.image, "frames:menu.menu_copy:once:end=first:tint:rate=60:play=1")
+        hover(menu, level, 0)
+        XCTAssertEqual(try icon(level.content, 0).style.image, playing.style.image)
+        hover(menu, level, nil)
+        level.content.runtime.perform(action: try XCTUnwrap(playing.style.onChange), on: playing, arguments: [LoomMediaPlaybackEvent.ended(frame: 11)])
+        level.content.updateNow()
+        hover(menu, level, 0)
+        XCTAssertEqual(try icon(level.content, 0).style.image, "frames:menu.menu_copy:once:end=first:tint:rate=60:play=2")
         menu.close()
+    }
+
+    func testCopyOfTheDesktopSkinIsStaticAndStartsNoPlay() throws {
+        let items: Value = .list([entry("Copy", lottie: "menu_copy").data, entry("Voice", lottie: "menu_voice").data])
+        let view = LoomView(document: try Self.menuDocument(component: "skins/tdesktop/components/MenuRowFrame.loom"), initialState: ["items": items], frame: CGRect(x: 0, y: 0, width: 240, height: 80), trust: .app)
+        view.updateNow()
+        XCTAssertTrue(view.elements(in: "menu.0", where: { $0.kind == .media }).isEmpty)
+        for row in [0, 1] {
+            view.runtime.set("hovered", .int(row))
+            view.updateNow()
+            XCTAssertEqual(view.runtime.value(of: "playing"), .record(row == 0 ? [:] : ["1": true]))
+        }
+        XCTAssertEqual(try icon(view, 1).style.image, "frames:menu.menu_voice:once:end=first:tint:rate=60:play=1")
     }
 
     func hoverEntry(_ title: String, hovers: Bool = true, enabled: Bool = true) -> LoomMenuEntry {
@@ -310,17 +332,31 @@ final class MenuPresenterTests: XCTestCase {
         return e
     }
 
+    func testAMenuKeepsTheSkinTemplateAndDestructiveTintInLiteMode() throws {
+        let (window, view) = host()
+        let delete = LoomMenuEntry(title: "Delete", data: .record(["title": "Delete", "lottie": "menu_delete", "destructive": true]))
+        let menu = iconPresenter([entry("Copy", lottie: "menu_copy"), delete])
+        let level = try open(menu, in: window, from: view)
+        defer { menu.close() }
+        level.content.runtime.set("menuIcons", .record(["templates": ["menu_copy"], "still": true]))
+        level.content.updateNow()
+        hover(menu, level, 0)
+        XCTAssertTrue(level.content.elements(in: "menu.0", where: { $0.kind == .media }).isEmpty)
+        XCTAssertEqual(level.content.elements(in: "menu.0", where: { $0.style.image == "menu_copy" }).count, 1)
+        hover(menu, level, 1)
+        let icon = try icon(level.content, 1)
+        XCTAssertEqual(icon.style.image, "frames:menu.menu_delete:once:end=first:tint:rate=60:play=0")
+        XCTAssertEqual(icon.style.foreground, ColorRef(string: "red"))
+    }
+
     func testTextOnlyHoverKeepsOneRowAndOneIcon() throws {
         let (window, view) = host()
         let item = LoomMenuEntry(title: "Live Captions", data: .record(["title": "Live Captions", "hoverText": "Enabled", "lottie": "menu_voice"]))
-        var controls: [IconControl] = []
-        let menu = iconPresenter([item]) { controls.append($0) }
-        menu.show(event: click(window), from: view)
+        let menu = iconPresenter([item])
+        let level = try open(menu, in: window, from: view)
         defer { menu.close() }
-        let level = try XCTUnwrap(menu.levels.first)
         for hovered in [false, true, false] {
-            level.content.runtime.set("hovered", .int(hovered ? 0 : -1))
-            level.content.updateNow()
+            hover(menu, level, hovered ? 0 : nil)
             let row = try XCTUnwrap(level.content.element(id: "menu.0"))
             XCTAssertEqual(level.content.rect(of: row).height, 28)
             var labels: [String: CGFloat] = [:]
@@ -330,7 +366,7 @@ final class MenuPresenterTests: XCTestCase {
             }
             XCTAssertEqual(labels["Live Captions"], hovered ? 0 : 1)
             XCTAssertEqual(labels["Enabled"], hovered ? 1 : 0)
-            XCTAssertEqual(controls.count, 1)
+            XCTAssertTrue(try icon(level.content, 0).style.image.hasPrefix("frames:menu.menu_voice:"))
         }
     }
 
@@ -353,8 +389,7 @@ final class MenuPresenterTests: XCTestCase {
         let menu = presenter([entry("Mute"), entry("Sound", submenu: [hoverEntry("Default"), hoverEntry("None"), hoverEntry("Off", enabled: false), entry("Plain")])])
         var hovered: [([Int], String)] = []
         menu.onHover = { hovered.append(($0, $1.title)) }
-        menu.show(event: click(window), from: view)
-        let root = try XCTUnwrap(menu.levels.first)
+        let root = try open(menu, in: window, from: view)
         menu.presentSubmenu(from: root, row: 1)
         let sub = try XCTUnwrap(menu.levels.last)
         menu.arm(sub, 0)
@@ -401,8 +436,7 @@ final class MenuPresenterTests: XCTestCase {
     func testHoverIsNotArmedWithoutAHandlerAndPicksDisarm() throws {
         let (window, view) = host()
         let menu = presenter([hoverEntry("Default"), hoverEntry("None")])
-        menu.show(event: click(window), from: view)
-        let level = try XCTUnwrap(menu.levels.first)
+        let level = try open(menu, in: window, from: view)
         menu.arm(level, 0)
         XCTAssertNil(level.hoverTimer)
         var hovered = 0
@@ -410,8 +444,7 @@ final class MenuPresenterTests: XCTestCase {
         let other = presenter([hoverEntry("Default"), hoverEntry("None")])
         other.onHover = { _, _ in hovered += 1 }
         other.onPick = { picked.append($0) }
-        other.show(event: click(window), from: view)
-        let otherLevel = try XCTUnwrap(other.levels.first)
+        let otherLevel = try open(other, in: window, from: view)
         other.arm(otherLevel, 1)
         let timer = try XCTUnwrap(otherLevel.hoverTimer)
         XCTAssertTrue(timer.isValid)
@@ -428,9 +461,7 @@ final class MenuPresenterTests: XCTestCase {
         let spans: Value = .list([.record(LoomRecord(["text": .string("🎉"), "emoji": .string("42")])), .record(LoomRecord(["text": .string(" Work"), "color": .string("#112233ff")]))])
         let rich = LoomMenuEntry(title: "🎉 Work", data: .record(LoomRecord(["title": .string("🎉 Work"), "spans": spans, "checked": .bool(true)])))
         let menu = presenter([rich, entry("Plain")])
-        menu.show(event: click(window), from: view)
-        let level = try XCTUnwrap(menu.levels.first)
-        level.content.updateNow()
+        let level = try open(menu, in: window, from: view)
         XCTAssertEqual(try menuText(level.content, 0).style.spans, spans)
         XCTAssertEqual(try menuText(level.content, 1).style.spans, .null)
         XCTAssertEqual(LoomMenuNavigation.search(level.entries, query: "wo"), 0)
@@ -443,9 +474,7 @@ final class MenuPresenterTests: XCTestCase {
         let info = "The language you speak while dictating. Automatic uses this chat's language and your system languages."
         let wrapped = [Value.null, [["text": .string(info), "weight": "bold"]]].map { LoomMenuEntry(title: info, enabled: false, data: .record(["title": .string(info), "enabled": .bool(false), "wrap": .int(240), "spans": $0])) }
         let menu = presenter(wrapped + [entry("Automatic")])
-        menu.show(event: click(window), from: view)
-        let level = try XCTUnwrap(menu.levels.first)
-        level.content.updateNow()
+        let level = try open(menu, in: window, from: view)
         let heights = try (0...2).map { level.content.rect(of: try XCTUnwrap(level.content.element(id: "menu.\($0)"))).height }
         XCTAssertGreaterThan(min(heights[0], heights[1]), 28 * 2)
         XCTAssertEqual(heights[2], 28)

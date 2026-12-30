@@ -82,6 +82,7 @@ public enum StoryVolumeLoomMenu {
         let view = LoomView(document: document, context: context, initialState: [
             "volume": .double(Double(value)),
             "volumeLabel": .string(L.voiceOver.commonVolume),
+            "menuIcons": LoomMenuDocument.iconSettings,
         ], media: media, trust: .app)
         view.onEmit = receiver(changeEvent, keep: keep, change: change)
         return view

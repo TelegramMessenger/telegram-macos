@@ -53,3 +53,136 @@ test "an actionable parent still picks once" {
     expectEvent("menuPick", args: [0], count: 1)
     expectEvent("menuOpen", count: 0)
 }
+
+test "Only the entered icon plays, and leaving does not cut it short" {
+    set(items: [["title": "Voice", "lottie": "menu_voice"], ["title": "Again", "lottie": "menu_voice"], ["title": "Off", "lottie": "menu_monogram", "enabled": false]])
+    expect(menuIconSource(items[0].lottie, menuIconPlayback("0", plays, menuIcons).play) == "frames:menu.menu_voice:once:end=first:tint:rate=60:play=0")
+    set(hovered: 0)
+    expect(menuIconPlayback("0", plays, menuIcons).play == 1 && menuIconPlayback("1", plays, menuIcons).play == 0)
+    set(hovered: -1)
+    expect(menuIconPlayback("0", plays, menuIcons).play == 1)
+    set(hovered: 0)
+    expect(menuIconPlayback("0", plays, menuIcons).play == 1)
+    handle("menuIconEnded", args: ["0", 1])
+    set(hovered: 2)
+    expect(menuIconPlayback("2", plays, menuIcons).play == 0)
+    set(hovered: 0)
+    expect(menuIconPlayback("0", plays, menuIcons).play == 2)
+    handle("menuIconEnded", args: ["0", 1])
+    expect(state("playing")["0"] == true)
+}
+
+test "Lite mode leaves a menu, a receipt and a slider on frame zero" {
+    set(menuIcons: ["still": true], items: [["title": "Voice", "lottie": "menu_voice"], ["title": "Reader", "hoverLottie": "menu_seen", "hoverText": "Today"], ["row": "slider", "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 1, "value": 0.6]]])
+    set(hovered: 0)
+    set(hovered: 1)
+    set(hovered: 2)
+    expect(menuIconPlayback("0", plays, menuIcons).play == 0)
+    expect(menuIconPlayback("1", plays, menuIcons).play == 0)
+    expect(menuIconPlayback("2", plays, menuIcons).play == 0)
+    expect(state("playing") == [:])
+}
+
+test "New items do not inherit an older menu animation" {
+    set(items: [["title": "Voice", "lottie": "menu_voice"]])
+    set(hovered: 0)
+    expect(menuIconPlayback("0", plays, menuIcons).play == 1)
+    set(items: [["title": "Letters", "lottie": "menu_monogram"]])
+    expect(menuIconPlayback("0", plays, menuIcons).play == 0)
+}
+
+test "Resolving a phone number leaves its first icon playing while the last row changes" {
+    set(items: [["title": "Voice", "lottie": "menu_voice"], ["separator": true], ["title": "Loading...", "enabled": false]])
+    set(hovered: 0)
+    expect(state("playing")["0"] == true)
+    set(items: [["title": "Voice", "lottie": "menu_voice"], ["separator": true], ["title": "Alice Smith", "image": "peer:7"]])
+    expect(menuIconSource(items[0].lottie, menuIconPlayback("0", plays, menuIcons).play) == "frames:menu.menu_voice:once:end=first:tint:rate=60:play=1")
+    expect(state("playing")["0"] == true)
+    set(hovered: -1)
+    set(hovered: 0)
+    expect(state("plays")["0"] == 1)
+}
+
+test "A late completion cannot rearm its replacement" {
+    set(items: [["title": "Voice", "lottie": "menu_voice"]])
+    set(hovered: 0)
+    set(hovered: -1)
+    set(items: [["title": "Letters", "lottie": "menu_monogram"]])
+    set(hovered: 0)
+    handle("menuIconEnded", args: ["0", 1])
+    expect(state("playing")["0"] == true)
+    expect(state("plays")["0"] == 2)
+    set(hovered: -1)
+    set(hovered: 0)
+    expect(state("plays")["0"] == 2)
+    handle("menuIconEnded", args: ["0", 2])
+    expect(state("playing")["0"] == false)
+    set(hovered: -1)
+    set(hovered: 0)
+    expect(state("plays")["0"] == 3)
+}
+
+test "Removing a row forgets only its icon even if it returns at the same index" {
+    set(items: [["title": "Voice", "lottie": "menu_voice"], ["title": "Letters", "lottie": "menu_monogram"]])
+    set(hovered: 0)
+    set(hovered: 1)
+    set(hovered: -1)
+    set(items: [["title": "Voice", "lottie": "menu_voice"]])
+    expect(state("plays")["0"] == 1 && state("playing")["0"] == true)
+    expect(state("plays")["1"] == nil && state("playing")["1"] == nil)
+    set(items: [["title": "Voice", "lottie": "menu_voice"], ["title": "Letters", "lottie": "menu_monogram"]])
+    expect(menuIconPlayback("1", plays, menuIcons).play == 0)
+    set(hovered: 1)
+    handle("menuIconEnded", args: ["1", 2])
+    expect(state("playing")["1"] == true)
+}
+
+test "A static skin icon is not played, and animated icons wait for the next entry" {
+    set(menuIcons: ["still": false, "templates": ["menu_voice"]], items: [["title": "Voice", "lottie": "menu_voice"], ["title": "Letters", "lottie": "menu_monogram"]])
+    set(hovered: 0)
+    expect(state("plays") == [:] && state("playing") == [:])
+    set(hovered: -1)
+    set(menuIcons: ["still": false, "templates": []])
+    expect(menuIconPlayback("0", plays, menuIcons).play == 0)
+    expect(state("playing") == [:])
+    set(hovered: 0)
+    expect(menuIconPlayback("0", plays, menuIcons).play == 1)
+}
+
+test "New icon settings drop a play that has not ended" {
+    set(items: [["title": "Voice", "lottie": "menu_voice"]])
+    set(hovered: 0)
+    set(hovered: -1)
+    expect(state("playing")["0"] == true)
+    set(menuIcons: ["still": false, "templates": ["menu_voice"]])
+    expect(state("plays") == [:] && state("playing") == [:])
+    set(menuIcons: ["still": false, "templates": []])
+    expect(menuIconPlayback("0", plays, menuIcons).play == 0)
+    set(hovered: 0)
+    expect(menuIconPlayback("0", plays, menuIcons).play == 2)
+    handle("menuIconEnded", args: ["0", 1])
+    expect(state("playing")["0"] == true)
+}
+
+test "A slider plays only when the speaker it shows can end" {
+    set(menuIcons: ["still": false, "templates": ["menu_speaker_muted"]], items: [["row": "slider", "pick": 0, "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 1, "value": 0]]])
+    set(hovered: 0)
+    expect(state("plays") == [:])
+    set(hovered: -1)
+    set(items: [["row": "slider", "pick": 0, "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 1, "value": 0.6]]])
+    set(hovered: 0)
+    expect(menuIconPlayback("0", plays, menuIcons).play == 1)
+}
+
+test "A row that swaps its icon for a drawing drops the play and can play again" {
+    set(hovered: -1, items: [["title": "Voice", "lottie": "menu_voice"]])
+    set(hovered: 0)
+    expect(state("playing")["0"] == true)
+    set(items: [["title": "Voice", "lottie": "menu_voice", "drawable": ["image": "icon.menuSelected", "width": 18, "height": 18]]])
+    expect(state("plays")["0"] == nil && state("playing")["0"] == nil)
+    set(items: [["title": "Voice", "lottie": "menu_voice"]])
+    expect(state("plays")["0"] == nil)
+    set(hovered: -1)
+    set(hovered: 0)
+    expect(state("playing")["0"] == true)
+}

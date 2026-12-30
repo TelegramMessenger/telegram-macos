@@ -28,25 +28,17 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
     public var nativeHost: LoomHost { view }
     private var hasOpacityKeyframes = false
 
-    public let followsAncestorMotion: Bool
-    public var followsAncestorOpacity: Bool { followsAncestorMotion || hasOpacityKeyframes }
+    public var followsAncestorOpacity: Bool { hasOpacityKeyframes }
     public var onPlaybackEvent: ((Value) -> Void)? {
         didSet { (content as? LoomInlineLottieMedia)?.onPlaybackEvent = onPlaybackEvent }
     }
 
-    fileprivate init(_ content: LoomMediaContent, followsAncestorMotion: Bool = false) {
+    fileprivate init(_ content: LoomMediaContent) {
         self.content = content
-        self.followsAncestorMotion = followsAncestorMotion
     }
 
     public static func menuFactory(_ context: (any AppAccountContext)?) -> LoomNativeControlFactory {
-        { element, _ in menu(element.style.image) ?? context.flatMap { make(element, context: $0) } }
-    }
-
-    public static func menu(_ source: String) -> LoomMediaControl? {
-        let parts = source.split(separator: ":")
-        guard parts.count > 2, parts[0] == "lottie", parts[2] == "menu", let sticker = LocalAnimatedSticker(rawValue: String(parts[1])) else { return nil }
-        return LoomMediaControl(LoomMenuLottieMedia(sticker), followsAncestorMotion: parts.dropFirst(3).contains("receipt"))
+        { element, _ in context.flatMap { make(element, context: $0) } }
     }
 
     public static func make(_ element: any LoomMediaSlot, context: any AppAccountContext) -> LoomNativeControl? {
@@ -86,25 +78,9 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
         if let lottie = content as? LoomInlineLottieMedia, let source = LoomMediaSource(element.image) { lottie.updateData(source) }
         content.update(size: element.frame.size, tint: tint)
         (content as? LoomEmojiMedia)?.hot = element.image.hasSuffix(":hot")
-        if let menu = content as? LoomMenuLottieMedia { menu.update(hot: element.image.hasSuffix(":hot")) }
         hasOpacityKeyframes = element.animatesOpacity
         if view.alphaValue != element.opacity { view.alphaValue = element.opacity }
     }
-}
-
-private final class LoomMenuLottieMedia: LoomMediaContent {
-    private let icon: MenuIconPlayer
-    private var color: PlatformColor { tint ?? theme.colors.text }
-
-    init(_ sticker: LocalAnimatedSticker) {
-        icon = MenuIconPlayer(sticker, frames: LoomMediaControl.menuIcons, playsOnHover: { !isLite(.menu_animations) })
-        super.init(context: nil)
-        slot.view.layer?.addSublayer(icon.layer)
-    }
-
-    override func load(_ size: CGSize) { icon.load(color, scale: System.backingScale.animationScale) }
-
-    func update(hot: Bool) { icon.update(hot: hot, color: color, scale: System.backingScale.animationScale) }
 }
 
 private class LoomMediaContent {

@@ -3163,10 +3163,10 @@
     },
     "StoryVolumeTrack": {
       "family": "stories", "version": 1, "protected": false,
-      "summary": "The story viewer's volume control: the speaker (hovered plays its hover animation), the muted speaker at zero, the stepped track and the thumb at volume from 0 to 1. The caller handles the pointer.",
-      "parameters": ["volume", "hovered = false"],
-      "events": {}, "ids": ["track", "thumb"], "roles": [], "sizes": {},
-      "sample": "volume: 0.6, hovered: false"
+      "summary": "The story viewer's volume control: the speaker (playback supplies a play number and skin templates, or hovered starts it), the muted speaker at zero, the stepped track and the thumb at volume from 0 to 1. The caller handles the pointer.",
+      "parameters": ["volume", "hovered = false", "playback = nil"],
+      "events": {"menuIconEnded": [2]}, "ids": ["track", "thumb"], "roles": [], "sizes": {},
+      "sample": "volume: 0.6, playback: [\"row\": \"speaker\", \"play\": 1]"
     },
     "MediaCaptionQuote": {
       "family": "media", "version": 1, "protected": false,
@@ -10064,10 +10064,10 @@
     },
     "AvatarEditorChoice": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The animated glyph and title of an avatar editing mode.",
-      "parameters": ["image", "title", "selected"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "image: \"lottie:star_currency_new:still\", title: \"Emoji\", selected: true"
+      "summary": "The glyph and title of an avatar editing mode. With playback, image is a menu icon name.",
+      "parameters": ["image", "title", "selected", "playback = nil"],
+      "events": {"menuIconEnded": [2]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"menu_smile\", title: \"Emoji\", selected: true, playback: [\"row\": \"e\", \"play\": 1]"
     },
     "AvatarBackground": {
       "family": "media", "version": 1, "protected": false,
