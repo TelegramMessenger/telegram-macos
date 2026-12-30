@@ -157,3 +157,16 @@ test "the speed menu marks the speed of the agent" {
     scenario("agent")
     expect(count(where(speedMenu(), "checked", true)) == 1 && where(speedMenu(), "checked", true)[0].id == "fast")
 }
+
+test "the speed menu marks Deep on a flat profile" {
+    scenario("routines")
+    expect(count(where(speedMenu(), "checked", true)) == 1 && where(speedMenu(), "checked", true)[0].id == "deep")
+}
+
+test "the speed menu falls back to Auto for unknown and missing speeds" {
+    scenario("blank-instructions")
+    set(data: [...data, "speed": "unknown"])
+    expect(count(where(speedMenu(), "checked", true)) == 1 && where(speedMenu(), "checked", true)[0].id == "auto")
+    set(data: [...data, "speed": nil])
+    expect(count(where(speedMenu(), "checked", true)) == 1 && where(speedMenu(), "checked", true)[0].id == "auto")
+}
