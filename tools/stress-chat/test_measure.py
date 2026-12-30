@@ -66,6 +66,26 @@ class MeasurementTests(unittest.TestCase):
             "bounds": [left, 20, 600, 400, width, height], "loom": {"renders": i}, "rows": [[1, 1]]
         }] for i in range(3)]}
 
+    def test_measurement_rejects_non_increasing_or_non_finite_ticks(self):
+        for times in ((0.0, 0.03, 0.01), (0.0, 0.03, 0.03),
+                      (0.0, float("nan"), 0.01), (0.0, float("inf"), 0.01),
+                      (0.0, "0.03", 0.01), (0.0, True, 1.01)):
+            with self.subTest(times=times):
+                group = self.window_group()
+                for sample, value in zip(group["samples"], times):
+                    sample[0] = value
+                for stale in (False, True):
+                    with self.subTest(stale=stale):
+                        group["samples"][1][6] = int(stale)
+                        with self.assertRaisesRegex(ValueError, "timestamp"):
+                            measure.summarize([group])
+
+    def test_independent_gestures_may_restart_their_clocks(self):
+        first = self.window_group(step=0.01)
+        second = self.window_group(step=0.02)
+        numbers = measure.summarize([first, second])
+        self.assertEqual((numbers["intervals"], numbers["p95_ms"]), (4, 20))
+
     def test_compare_window_size(self):
         old = measure.summarize([self.window_group()])
         moved = measure.summarize([self.window_group(left=25, step=0.01)])
