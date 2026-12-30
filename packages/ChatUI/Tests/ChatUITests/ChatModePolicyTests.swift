@@ -8,7 +8,8 @@ extension ChatHistoryMediaModeTests {
         final class Picker: LoomController, WindowPanes {
             let offersEmoji = true
             var showsEmoji = true { didSet { moved?(showsEmoji) } }
-            var searching = true, moved: ((Bool) -> Void)?
+            var searching = true
+            var moved: ((Bool) -> Void)?
             func focusEmoji(_ visible: Bool, animated: Bool) { showsEmoji = visible }
             func setTopics(owner: LoomScreenHost, page: LoomScreenHost?, open: Bool) {}
             override func escapeKeyAction() -> KeyHandlerResult {
@@ -22,7 +23,7 @@ extension ChatHistoryMediaModeTests {
         context.bindings = AccountContextBindings(rootNavigation: context.bindings.rootNavigation, entertainment: { picker })
         context.bindings.panes = picker
         chat.chatInteraction.update { $0.withToggledSidebarShown(true) }
-        picker.moved = { shown in chat.chatInteraction.update { $0.withToggledSidebarShown(shown) } }
+        picker.moved = { [weak chat] shown in chat?.chatInteraction.update { $0.withToggledSidebarShown(shown) } }
         func smile() throws -> Value? { try LoomRecordFields(chat.genericView.inputView.document.planningRuntime.value(of: "fieldSlots"))["selectEntertainment"] }
         XCTAssertEqual(chat.chatEscapeKeyAction(), .invoked)
         XCTAssertFalse(picker.searching)

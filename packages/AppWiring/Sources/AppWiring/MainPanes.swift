@@ -346,7 +346,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         split.state.legacy != .single && split.state.legacy != .minimisize && split.canShowTrailing(width: EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: 380)
     }
     public var offersEmoji: Bool { chat?.canShowEntertainmentSidebar == true && fitsEmoji }
-    public var showsEmoji: Bool { infoPane == nil && selected is EntertainmentSidebarPane }
+    public var showsEmoji: Bool { !hasDock() && infoPane == nil && selected is EntertainmentSidebarPane }
 
     private var selected: LoomSplitPane? {
         let topics = topicsOpen && topicsOwner === pages.controller && hasSelectedChat ? topics : nil
