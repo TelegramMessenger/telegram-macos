@@ -307,11 +307,11 @@ component BalanceCard() {
             if hasActions {
                 HStack(spacing: 10) {
                     if showTopUp {
-                        TextButton(title: topUpTitle, size: 13, weight: "medium", color: "accentText", background: "accent", radius: 20, height: 40, scale: 1.03)
+                        ActionButton(title: topUpTitle, height: 40, variant: "filled")
                             .grow().onTap { emit("buyMore") }.id("balance-action")
                     }
                     if data.canWithdraw {
-                        TextButton(title: withdrawTitle, size: 13, weight: "medium", color: "accentText", background: "accent", radius: 20, height: 40, scale: 1.03)
+                        ActionButton(title: withdrawTitle, height: 40, variant: "filled")
                             .grow().onTap { emit("statsOrWithdraw") }.id("balance-withdraw")
                     }
                 }.padding(leading: 20, trailing: 20, top: 10, bottom: isStars ? 0 : 20).fillWidth()

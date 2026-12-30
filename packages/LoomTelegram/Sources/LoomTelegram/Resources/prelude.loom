@@ -307,7 +307,7 @@ component KitBoundCheck(title, value, option, id) {
 }
 type InfoOption { image: string, title: string, text: string?, id: string?, links: bool?, selectable: bool? }
 type InfoPill { id: string, title: string, color: string?, tint: string?, label: string?, loading: bool? }
-type InfoBlock { kind: string, id: string?, hidden: bool?, gap: number?, source: string?, size: number?, weight: string?, height: number?, circle: string?, badge: number?, tint: string?, title: string?, text: string?, font: string?, color: string?, markdown: any?, split: string?, inset: number?, top: number?, bottom: number?, options: [InfoOption]?, spacing: number?, trailing: number?, radius: number?, label: string?, mediaId: string?, buttons: [InfoPill]?, stack: bool?, align: string?, section: PageSection?, selectable: bool?, loading: bool? }
+type InfoBlock { kind: string, id: string?, hidden: bool?, gap: number?, source: string?, size: number?, weight: string?, height: number?, circle: string?, badge: number?, tint: string?, title: string?, text: string?, font: string?, color: string?, markdown: any?, split: string?, inset: number?, top: number?, bottom: number?, options: [InfoOption]?, spacing: number?, trailing: number?, variant: string?, label: string?, mediaId: string?, buttons: [InfoPill]?, stack: bool?, align: string?, section: PageSection?, selectable: bool?, loading: bool? }
 component InfoSheet(blocks: [InfoBlock], card = false, bottom = 20, ready = true, clear = false, close = "", closeInset = 10) {
     let sheetColor = card ? "card" : "background"
     if clear {
@@ -368,7 +368,7 @@ component InfoBlockView(b: InfoBlock) {
         } else if b.kind == "box" {
             InfoBox(title: b.title ?? "", text: b.text ?? "", inset: b.inset ?? infoInset, id: b.id)
         } else if b.kind == "button" {
-            InfoButton(title: b.title ?? "", radius: b.radius ?? 20, inset: b.inset ?? infoInset, id: b.id ?? "button", loading: b.loading == true)
+            InfoButton(title: b.title ?? "", variant: b.variant ?? "filled", inset: b.inset ?? infoInset, id: b.id ?? "button", loading: b.loading == true)
         } else if b.kind == "message" {
             if b.markdown != nil || b.selectable != nil { InfoRichMessage(text: b.text ?? "", color: b.color ?? "text", font: b.font ?? "body", markdown: b.markdown ?? false, selectable: b.selectable ?? false, align: b.align ?? "floor", inset: b.inset ?? infoInset, top: b.top ?? 0, bottom: b.bottom ?? 0, id: b.id) } else { InfoMessage(text: b.text ?? "", color: b.color ?? "text", font: b.font ?? "body", size: b.size ?? 0, weight: b.weight ?? "medium", align: b.align ?? "floor", inset: b.inset ?? infoInset, top: b.top ?? 0, bottom: b.bottom ?? 0, id: b.id) }
         } else if b.kind == "buttons" {
@@ -467,8 +467,8 @@ component InfoBox(title, text, inset = infoInset, id = nil) {
         Text(text).font(.body).color(.text).markdown().onLink { emit("link", url) }.textAlign(.center).padding(bottom: 1)
     }.padding(h: infoInset, v: 10).fillWidth().background(.background).cornerRadius(10, curve: "continuous").margin(h: inset).pixelCenter("round").id(id)
 }
-component InfoButton(title, radius = 20, inset = infoInset, id = "button", loading = false) {
-    TextButton(title: title, weight: "medium", color: "accentText", background: "accent", radius: radius, height: 40, scale: 1.03, loading: loading).pixelCenter("round").fillWidth().margin(h: inset).id(id).onTap { emit("button", id) }
+component InfoButton(title, variant = "filled", inset = infoInset, id = "button", loading = false) {
+    ActionButton(title: title, loading: loading, variant: variant).pixelCenter("round").margin(h: inset).id(id).onTap { emit("button", id) }
 }
 component InfoGlassPill(title, inset = infoInset, top = 10, bottom = 10, id = "button") {
     TextButton(title: title, size: 13, weight: "medium", color: "accentText", height: 40, scale: 1.03).fillWidth().glass(radius: 20, tint: .accent, interactive: true).id(id).onTap { emit("button", id) }.margin(h: inset, top: top, bottom: bottom)
@@ -3593,6 +3593,8 @@ component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth 
         TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1).opacity(enabled ? 1 : 0.5) }
             .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
             .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous")
+    } else if variant == "filled" || variant == "filledRect" {
+        TextButton(title: title, size: 13, weight: "medium", color: "accentText", background: "accent", radius: variant == "filled" ? 20 : 10, height: 40, scale: 1.03, enabled: enabled, loading: loading).fillWidth()
     } else if variant == "glass" || variant == "glassFilled" {
         TextButton(title: title, weight: "medium", color: ink, height: 36, padH: 20, scale: 1.03)
             .glass(radius: 999, tint: variant == "glassFilled" ? "accent" : nil, interactive: true)
