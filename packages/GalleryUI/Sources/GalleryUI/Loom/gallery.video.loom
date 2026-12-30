@@ -383,13 +383,14 @@ func adNow() = data.adPausedAt == nil ? data.adClock : data.adPausedAt
 func adSeconds() = adNow() <= 0 ? data.adMinDuration : max(0, data.adDeadline - adNow())
 func adRemaining() = floor(min(data.adMinDuration * 0.99, adSeconds()))
 func adCountdownActive() = hasAd() && adSeconds() > 0
-func sponsorSubItems() = [
-    ["id": "sponsorInfo", "title": data.ad.sponsorInfo, "wrap": 300]
-] + ((data.ad.additionalInfo ?? "") != "" ? [
-    ["separator": true],
-    ["id": "additionalInfo", "title": data.ad.additionalInfo, "wrap": 300]
-] : [])
-func adMenuItems() = ((data.ad.sponsorInfo ?? "") != "" ? [
+func sponsorSubItems() {
+    let sponsor = (data.ad.sponsorInfo ?? "") != ""
+    let extra = (data.ad.additionalInfo ?? "") != ""
+    return (sponsor ? [["id": "sponsorInfo", "title": data.ad.sponsorInfo, "wrap": 300]] : [])
+        + (sponsor && extra ? [["separator": true]] : [])
+        + (extra ? [["id": "additionalInfo", "title": data.ad.additionalInfo, "wrap": 300]] : [])
+}
+func adMenuItems() = (count(sponsorSubItems()) > 0 ? [
     ["title": l10n("Search.Ad.SponsorInfo"), "icon": "menu_show_info", "items": sponsorSubItems()]
 ] : []) + [
     ["id": "about", "title": l10n("ChatMessage.Sponsored.About"), "icon": "menu_show_info"],

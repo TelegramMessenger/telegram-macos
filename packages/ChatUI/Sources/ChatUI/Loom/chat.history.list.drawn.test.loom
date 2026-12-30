@@ -466,3 +466,9 @@ test "Similar channels open one by one, close from the corner and offer Premium 
     tap("similar.close.7")
     expectEvent("similarChannels", args: [7, "toggle"])
 }
+
+test "A click beside the picture of a file, on its name, asks what the picture asks" {
+    scenario("file")
+    tap("document.7")
+    expectEvent("chatAudio", args: [7, "thumb"], count: 1)
+}

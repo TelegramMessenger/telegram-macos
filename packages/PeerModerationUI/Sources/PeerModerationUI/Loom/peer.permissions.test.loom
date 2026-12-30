@@ -503,3 +503,9 @@ test "saving group permissions and slow mode recovers at the save deadline" {
     expectCall("ui.info", count: 1)
     expectCall("navigate.back", count: 1)
 }
+
+test "the switch of a permission says its name, and Send Media how many kinds are allowed" {
+    expect(element("perm.4.switch").exists && element("perm.32768.switch").exists)
+    expect(permissionSwitchName("Send Media", "10/10") == "Send Media, 10/10")
+    expect(permissionSwitchName("Add Members", "") == "Add Members")
+}

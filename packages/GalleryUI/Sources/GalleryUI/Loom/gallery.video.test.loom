@@ -433,6 +433,12 @@ test "the background of a small film leaves the press to a system that carries t
     expect(element("pipDragBackground").disabled && !element("pipClose").disabled && !element("pipExpand").disabled)
 }
 
+test "Additional ad details can stand alone" {
+    scenario("sponsor")
+    set(data: [...data, "ad": [...data.ad, "sponsorInfo": nil, "additionalInfo": "Lab LLC"]])
+    expect(adMenuItems()[0].items == [["id": "additionalInfo", "title": "Lab LLC", "wrap": 300]])
+}
+
 test "scrub preview fits the source and swaps axes on quarter turns" {
     set(data: ["previewFrame": ["sequence": 0, "width": 100, "height": 56]])
     expect(element("previewCard").frame.width == 100 && element("previewCard").frame.height == 56)

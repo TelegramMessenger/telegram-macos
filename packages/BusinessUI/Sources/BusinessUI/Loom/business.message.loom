@@ -34,7 +34,9 @@ state saving = nil
 state unsaved = false from ui.unsaved(changed)
 
 func away() = kind == "away"
-func dateLabel(timestamp) = timestamp == nil ? "" : dates.mediumDate(timestamp, floor(app.now()), locale == nil ? nil : locale.dates)
+func dateLabel(timestamp) = timestamp == nil ? ""
+    : dates.dayDiff(dateParts(timestamp), dateParts(floor(app.now()))) < -1 ? dates.fullDate(timestamp)
+    : dates.mediumDate(timestamp, floor(app.now()), locale == nil ? nil : locale.dates)
 func messageKey() = away() ? "Business.AwayMessage" : "Business.GreetingMessage"
 func activeIds(settings) = (settings.recipientMode == "selected" ? settings.include : settings.exclude) ?? []
 func shortcut() = deletedShortcut != nil && data.shortcut.id == deletedShortcut ? nil : data.shortcut

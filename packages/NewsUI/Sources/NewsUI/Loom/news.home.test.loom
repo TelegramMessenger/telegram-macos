@@ -374,6 +374,18 @@ test "Added treats exactly an hour as past Now and groups by local midnight" {
     expect(listHeight == 324)
 }
 
+test "Added moves a channel out of Now when the clock advances" {
+    set(width: 330, height: 800, page: 1, now: 180000, data: ["hasReader": true, "now": 180000, "tz": 0], rows1: [
+        ["key": 1, "kind": "post", "identity": "recent", "avatar": "peer:10", "date": 176401],
+        ["key": 2, "kind": "post", "identity": "old", "avatar": "peer:20", "date": 172000]
+    ])
+    handle("opened")
+    expect(channelList[0].key == "h_now")
+    set(now: 180001)
+    handle("change", args: ["now"])
+    expect(channelList[0].key == "h_today" && channelList[1].key == "r_recent")
+}
+
 test "keeps the menu for a sidebar post with a copyable but unshareable link" {
     scenario("postMenu")
     handle("newsMenu", args: [74])

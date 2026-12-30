@@ -149,7 +149,7 @@ func roundedCards() = fills == nil || fills[0] != fills[1]
 
 func starsText(stars) {
     let units = parseInt(stars.units)
-    return units > 0 ? amounts.stars(units, stars.nanos) : ""
+    return units > 0 || (units == 0 && (stars.nanos ?? 0) > 0) ? amounts.stars(units, stars.nanos) : ""
 }
 
 func currentAccountId() = data.accountPicker?.currentId ?? data.currentAccount.id

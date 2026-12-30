@@ -144,3 +144,14 @@ test "delete all requires downloaded models and unknown languages or variants ar
     handle("toggle", args: ["unknown"])
     expectCall("transcription.setLiveText", count: 0)
 }
+
+test "the size under a language says what a press does and for which language" {
+    expect(element("status.de").exists && element("status.uz").exists && element("status.en").exists)
+    expect(statusControl(rowForLanguage("de")).label == replace("Pause, German, 13.0 MB / 32.6 MB", ".", substring(formatUnits(15, 1), 1, 2)))
+    expect(statusControl(rowForLanguage("uz")).label == replace("Download, Uzbek (Latin), 26.8 MB", ".", substring(formatUnits(15, 1), 1, 2)))
+    expect(statusControl(rowForLanguage("en")).label == replace("English, 32.6 MB", ".", substring(formatUnits(15, 1), 1, 2)))
+    expect(statusControl(rowForLanguage("es")).label == replace("Update, Spanish, 28.6 MB", ".", substring(formatUnits(15, 1), 1, 2)))
+    expect(statusControl(rowForLanguage("es")).interactive)
+    expect(!statusControl(rowForLanguage("en")).interactive)
+    expect(!statusControl(["language": "fr", "name": "French", "variants": [], "bytes": 30000000, "state": "paused", "progress": 0.25, "downloadGivenUp": true]).interactive)
+}

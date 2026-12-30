@@ -234,6 +234,8 @@ component GlobalUsageHeader(header, text, progress, width) {
     }.pixelCenter("round").padding(h: 30).fillWidth().accessibility(header, role: "group", value: join(map(subtitle, span => span.text), ""))
 }
 
+func categoryCheckName(k, size) = "\(title(k)), \(sizeText(size))"
+
 component CategoryRow(k, sub, chevron, revealed, size, total, on) {
     let height = compactStorage ? 44 : 42
     let percentage = on && total > 0 ? round(100 * size / total) : 0
@@ -242,6 +244,7 @@ component CategoryRow(k, sub, chevron, revealed, size, total, on) {
         VStack(spacing: 0) { Spacer(); RowSeparator(inset: sub ? 32 : 0) }.frame(height: height).fillWidth()
         HStack(spacing: 0) {
             Checkbox(selected: on, selectedImage: "icon.storageUsage.check." + k).padding(leading: sub ? 32 : 0).onTap { emit("toggleCategory", k) }.focusable(chevron)
+                .accessibility(categoryCheckName(k, size), role: "checkBox", value: on).id("category." + k + ".check")
             if compactStorage {
                 Label(text: title(k), role: .primary).lineLimit(1).padding(leading: 14)
                 if percentage > 0 {
