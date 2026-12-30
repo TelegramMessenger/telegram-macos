@@ -112,6 +112,8 @@ test "a website tab is marked with the first letter of the site, not of www" {
     expect(siteInitial("www.bbc.com", false) == "B")
     expect(siteInitial("WWW.Example.org", false) == "E")
     expect(siteInitial("www.com", false) == "W")
+    expect(siteInitial("www.com.", false) == "W")
+    expect(siteInitial("www.bbc.com.", false) == "B")
     expect(siteInitial("wwwhat.dev", false) == "W")
 }
 
