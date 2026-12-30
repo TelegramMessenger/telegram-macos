@@ -4,7 +4,7 @@ meta closeButton = true
 meta width = 360
 meta analytics = "wallet.connected_apps"
 meta ready = "data"
-meta closable = "idle"
+meta closable = "closable"
 meta headerContentInset = 56
 requires account
 
@@ -13,18 +13,27 @@ import walletTheme
 import ui
 import app
 import payments
+import "telegram:refusals"
 
 state data = ["ready": false, "items": []] from payments.walletApps()
 state idle = true
+state closable = true
+state limit = nil
 state closing = false
 
 func activeApps() = filter(data.items, item => item.connected != false)
 
+func leave(notice) {
+    if !closing {
+        closing = true
+        ui.done(notice)
+    }
+}
+
 func reconcile(notice) {
     if !idle || closing || !data.ready { return }
     if count(activeApps()) == 0 {
-        closing = true
-        ui.done(notice)
+        leave(notice)
     } else if notice != nil {
         ui.toast(notice, "")
     }
@@ -32,16 +41,21 @@ func reconcile(notice) {
 
 on appear() { reconcile(nil) }
 on change(name) { if name == "data" { reconcile(nil) } }
-on closeButton() { if idle { ui.done() } }
+on close() { leave(nil) }
+on closeButton() { if closable { leave(nil) } }
 on selected(item) {
     if idle && !closing {
         idle = false
+        closable = false
         app.presentModal("wallet.connectedApp", ["app": item], "", "infoClosed")
     }
 }
-on infoClosed(notice) { idle = true; reconcile(notice) }
+on infoClosed(notice) { idle = true; closable = true; reconcile(notice) }
 on disconnected(ok) {
+    if closing { return }
+    limit.cancel()
     idle = true
+    closable = true
     if ok { reconcile(l10n("Wallet.ConnectedAppsController.AllAppsDisconnected")) }
     else {
         let answer = await ui.ask(["title": "Telegram", "text": l10n("Wallet.ConnectedAppsController.DisconnectAllFailed"), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
@@ -50,7 +64,12 @@ on disconnected(ok) {
 
 func confirmDisconnectAll() {
     let answer = await ui.ask(["title": l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmTitle"), "text": l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmInfo"), "ok": l10n("Wallet.ConnectedAppsController.DisconnectAll"), "cancel": l10n("Wallet.ConnectedAppsController.Cancel"), "palette": "wallet"])
-    if answer.ok && idle && count(activeApps()) > 0 { idle = false; payments.disconnectWallet() }
+    if answer.ok && idle && !closing && count(activeApps()) > 0 {
+        idle = false
+        closable = false
+        limit = after(saveReplyTimeout / 1000) { closable = true }
+        payments.disconnectWallet()
+    }
 }
 
 component AppRow(app) {
@@ -80,7 +99,7 @@ FormPage(sections: [["id": "apps", "header": l10n("Wallet.ConnectedAppsControlle
                     RowTitle(text: l10n("Wallet.ConnectedAppsController.DisconnectAllApps"), color: "red")
                     Spacer()
                 }.onTap {
-                    if idle { confirmDisconnectAll() }
+                    if idle && !closing { confirmDisconnectAll() }
                 }
                 RowSeparator(inset: 40)
             }

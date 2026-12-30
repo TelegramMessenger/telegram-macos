@@ -3,7 +3,7 @@ meta presentation = "modal"
 meta button = "Wallet.ConnectedAppsController.Disconnect"
 meta buttonStyle = "destructive"
 meta buttonState = "button"
-meta closable = "idle"
+meta closable = "closable"
 meta width = 360
 meta modalBackground = "card"
 meta returnKey = "primary"
@@ -16,30 +16,47 @@ import walletTheme
 import ui
 import payments
 import navigate
+import "telegram:refusals"
 
 state app = ["id": "", "name": "", "domain": "", "url": "", "icon": ""]
 state apps = ["ready": false, "items": []] from payments.walletApps()
 state idle = true
+state closable = true
+state limit = nil
+state closing = false
 state button = ["title": "Wallet.ConnectedAppsController.Disconnect", "enabled": true, "destructive": true]
 
 func buttonFor(busy) = ["title": busy ? "Wallet.ConnectedAppsController.Disconnecting" : "Wallet.ConnectedAppsController.Disconnect", "enabled": !busy, "destructive": true]
 
 func isConnected() = any(apps.items, item => item.id == app.id && item.connected != false)
 
+func leave(notice) {
+    if !closing {
+        closing = true
+        ui.done(notice)
+    }
+}
+
+on close() { leave(nil) }
 on change(name) {
-    if name == "apps" && apps.ready && idle && !isConnected() { ui.done() }
+    if name == "apps" && apps.ready && idle && !isConnected() { leave(nil) }
 }
 on primary() {
-    if idle {
+    if idle && !closing {
         idle = false
+        closable = false
+        limit = after(saveReplyTimeout / 1000) { closable = true }
         button = buttonFor(true)
         payments.disconnectWallet(app.id)
     }
 }
 on disconnected(ok) {
+    if closing { return }
+    limit.cancel()
     idle = true
+    closable = true
     button = buttonFor(false)
-    if ok { ui.done(l10n("Wallet.ConnectedAppsController.AppDisconnected", app.name)) }
+    if ok { leave(l10n("Wallet.ConnectedAppsController.AppDisconnected", app.name)) }
     else {
         let answer = await ui.ask(["title": "Telegram", "text": l10n("Wallet.ConnectedAppsController.DisconnectFailed"), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
     }
