@@ -38,3 +38,55 @@ test "a failed reassign reports an error" {
     expectCall("ui.done", count: 0)
     expect(state("canReassign") == true)
 }
+
+test "reassigning one boost uses singular phrasing" {
+    tap("boost.1")
+    handle("primary")
+    expectCall("ui.toast", args: ["1 boost is reassigned from 1 other channel."])
+}
+
+test "reassigning boosts from two channels reports both counts" {
+    set(mine: ["ready": true, "slots": [
+        ["slot": 1, "peerId": "201", "avatar": "peer:201", "title": "Cats", "expires": 1799740800],
+        ["slot": 4, "peerId": "202", "avatar": "peer:202", "title": "Dogs", "expires": 1805587200]
+    ]])
+    handle("change", args: ["mine"])
+    tap("boost.1")
+    tap("boost.4")
+    handle("primary")
+    expectCall("ui.toast", args: ["2 boosts are reassigned from 2 other channels."])
+}
+
+test "reassigning keeps its toast counts if boosts refresh before the call finishes" {
+    scenario("slow")
+    tap("boost.1")
+    tap("boost.4")
+    handle("primary")
+    expect(submitting && !canReassign)
+    set(mine: ["ready": true, "slots": [
+        ["slot": 1, "peerId": "100", "avatar": "peer:100", "title": "Daily_News", "expires": 1799740800],
+        ["slot": 4, "peerId": "100", "avatar": "peer:100", "title": "Daily_News", "expires": 1805587200]
+    ]])
+    handle("change", args: ["mine"])
+    advance(100)
+    expectCall("ui.toast", args: ["2 boosts are reassigned from 1 other channel."])
+    expectCall("ui.done", count: 1)
+}
+
+test "a rejected reassign reports an error and unlocks the button" {
+    scenario("rejected")
+    tap("boost.1")
+    handle("primary")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(!submitting && canReassign)
+}
+
+test "a cancelled reassign unlocks the button without an error" {
+    scenario("cancelled")
+    tap("boost.1")
+    handle("primary")
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(!submitting && canReassign)
+}
