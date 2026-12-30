@@ -31,7 +31,7 @@ func buildPeerPhotoGalleryEntries(
 
     let representations = updatedImage?.representations ?? [peer.smallProfileImage, peer.largeProfileImage].compactMap { $0 }
     let match = updatedImage.flatMap { image in photos.lastIndex { $0.image.id == image.id } }
-    let headerId = representations.lazy.compactMap { ($0.resource as? CloudPeerPhotoSizeMediaResource)?.photoId }.first
+    let headerId = representations.lazy.compactMap(\.profilePhotoId).first
     let shown = opened == 0 ? headerId : opened
     let place = match ?? photos.firstIndex { $0.image.imageId.id == shown }
     let currentIndex = place ?? (origin != nil || (opened ?? 0) == 0 ? 0 : photos.count)

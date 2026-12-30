@@ -29,7 +29,7 @@ public extension AppAction {
     static var featureShowPremiumLimit: AppAction<(PremiumLimitKind, AnalyticsContext?), Void> { .init("feature.showPremiumLimit") }
     static var featureShowInactiveChannels: AppAction<(InactiveChannelsReason, AnalyticsContext?), Void> { .init("feature.showInactiveChannels") }
     static var featureReportContent: AppAction<(ReportContentSubject, String), Void> { .init("feature.reportContent") }
-    static var featureReportPhoto: AppAction<(EnginePeer.Id, () -> PlatformWindow?), Void> { .init("feature.reportPhoto") }
+    static var featureReportPhoto: AppAction<(EnginePeer.Id, Int64, () -> PlatformWindow?), Void> { .init("feature.reportPhoto") }
     static var featureReportAd: AppAction<(() -> PlatformWindow?, Data, () -> Void), Signal<Never, NoError>> { .init("feature.reportAd") }
     static var featureOpenInstantView: AppAction<(String, TelegramMediaWebpage, String?), Void> { .init("feature.openInstantView") }
     static var settingsDictatorOpen: AppAction<Void, Void> { .init("settings.dictatorOpen") }

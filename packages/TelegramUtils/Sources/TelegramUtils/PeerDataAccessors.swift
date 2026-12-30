@@ -21,6 +21,10 @@ public extension EngineCachedPeerData {
     var fallbackPhoto: TelegramMediaImage? { (self as? CachedUserData)?.fallbackPhoto.knownImage }
 }
 
+public extension TelegramMediaImageRepresentation {
+    var profilePhotoId: Int64? { (resource as? CloudPeerPhotoSizeMediaResource)?.photoId }
+}
+
 public extension EngineRawPeer {
     var username: String? { addressName }
 }

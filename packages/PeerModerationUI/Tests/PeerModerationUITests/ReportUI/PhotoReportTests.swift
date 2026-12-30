@@ -1,33 +1,37 @@
+import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import PeerModerationUI
 
 final class PhotoReportTests: XCTestCase {
-    func testEachReasonAsksForACommentAndIsSentOnce() throws {
-        let reasons: [ReportReason] = [.spam, .fake, .violence, .childAbuse, .porno, .copyright, .illegalDrugs, .personalDetails, .custom]
-        var sent: [(reason: ReportReason, comment: String)] = []
-        let report = photoReport { reason, comment in
-            sent.append((reason, comment))
+    private var sent: [String] = []
+    private var changes = 0
+
+    private func pages(_ option: Value, current: Int64?) -> [ComplicatedReport?]? {
+        (sent, changes) = ([], 0)
+        let report = photoReport(7, current: .single(current), send: { reason, comment in
+            self.sent.append("\(reason) \(comment)")
             return .complete()
-        }
-        guard case let .list(choices) = report.first.subject else { return XCTFail("the reasons come first") }
-        XCTAssertEqual(choices.count, reasons.count)
+        }, changed: { self.changes += 1 })
+        var pages: [ComplicatedReport?] = []
+        guard let answer = report(option) else { return nil }
+        _ = answer.start(next: { pages.append($0) })
+        return pages
+    }
 
-        for (choice, reason) in zip(choices, reasons) {
-            sent = []
-            var pages: [ComplicatedReport?] = []
-            _ = report.next(choice).start(next: { pages.append($0) })
-            guard case let .comment(optional, id)? = pages.first??.subject else { return XCTFail("a comment follows") }
-            XCTAssertTrue(optional)
-            XCTAssertEqual(pages.first??.title, choice.string)
-            XCTAssertTrue(sent.isEmpty)
+    func testTheCurrentPhotoIsReportedWithItsReasonAndComment() {
+        XCTAssertEqual(pages(["id": "drugs", "text": "stolen"], current: 7), [nil])
+        XCTAssertEqual(sent, ["illegalDrugs stolen"])
+        XCTAssertEqual(changes, 0)
+        XCTAssertNil(pages(["id": "unknown", "text": ""], current: 7))
+    }
 
-            _ = report.next(.init(string: "stolen picture", id: id)).start(next: { pages.append($0) })
-            XCTAssertEqual(sent.map(\.reason), [reason])
-            XCTAssertEqual(sent.map(\.comment), ["stolen picture"])
-            XCTAssertEqual(pages.count, 2)
-            XCTAssertNil(try XCTUnwrap(pages.last), "the page closes")
+    func testAPhotoThatChangedMeanwhileIsNotReported() {
+        for current in [8, nil] as [Int64?] {
+            XCTAssertEqual(pages(["id": "spam", "text": ""], current: current), [nil])
+            XCTAssertEqual(sent, [])
+            XCTAssertEqual(changes, 1)
         }
     }
 }

@@ -42,22 +42,29 @@ func complicatedReportPage(_ request: Signal<ReportContentResult, ReportContentE
     }
 }
 
-func reportPhoto(context: any AccountContextProtocol, peerId: EnginePeer.Id, window: @escaping () -> PlatformWindow?) {
-    let report = photoReport { context.engine.peers.reportPeerPhoto(peerId: peerId, reason: $0, message: $1) |> deliverOnMainQueue |> afterCompleted {
-        LoomAppUI.toast(L.chatMessage.sponsoredReportSuccess, for: window() ?? context.hostWindow)
-    } }
-    showComplicatedReport(context: context, title: L.report.complicatedPhotoReason, info: nil, header: L.report.complicatedPhotoTitle, data: report.first, report: report.next, window: window())
+func reportPhoto(context: any AccountContextProtocol, peerId: EnginePeer.Id, photoId: Int64, window: @escaping () -> PlatformWindow?) {
+    let current = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> map { $0?._asPeer().largeProfileImage?.profilePhotoId }
+    let report = photoReport(photoId, current: current, send: { context.engine.peers.reportPeerPhoto(peerId: peerId, reason: $0, message: $1) }) {
+        LoomAppUI.info(L.report.complicatedPhotoChanged, for: window() ?? context.hostWindow)
+    }
+    _ = LoomScreens.present("report.complicated", context: context, state: ["page": .record(["kind": .string("photo")])], native: ["report": report], window: window())
 }
 
-func photoReport(_ request: @escaping (ReportReason, String) -> Signal<Void, NoError>) -> (first: ComplicatedReport, next: (ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>) {
-    let reasons: [(ReportReason, String)] = [
-        (.spam, L.reportReason.spam), (.fake, L.reportReason.fake), (.violence, L.reportReason.violence), (.childAbuse, L.reportReason.childAbuse), (.porno, L.reportReason.porno),
-        (.copyright, L.reportReason.copyright), (.illegalDrugs, L.reportReason.drugs), (.personalDetails, L.reportReason.personalDetails), (.custom, L.reportReason.other),
+func photoReport(_ photoId: Int64, current: Signal<Int64?, NoError>, send: @escaping (ReportReason, String) -> Signal<Void, NoError>, changed: @escaping () -> Void) -> ReportAnswer {
+    let reasons: [String: ReportReason] = [
+        "spam": .spam, "fake": .fake, "violence": .violence, "childAbuse": .childAbuse, "porno": .porno,
+        "copyright": .copyright, "drugs": .illegalDrugs, "personalDetails": .personalDetails, "other": .custom,
     ]
-    return (.init(subject: .list(reasons.enumerated().map { .init(string: $1.1, id: Data([UInt8($0)])) }), title: L.report.complicatedPhotoReason), { choice in
-        guard choice.id.count > 1 else { return .single(.init(subject: .comment(optional: true, id: choice.id + [1]), title: choice.string)) }
-        return request(reasons[Int(choice.id[0])].0, choice.string) |> map { _ in nil } |> then(.single(nil))
-    })
+    return { option in
+        guard let option = option.asRecord, let reason = option["id"]?.asString.flatMap({ reasons[$0] }), let comment = option["text"]?.asString else { return nil }
+        return current |> deliverOnMainQueue |> mapToSignal { current -> Signal<Void, NoError> in
+            guard current == photoId else {
+                changed()
+                return .complete()
+            }
+            return send(reason, comment)
+        } |> map { _ in nil } |> then(.single(nil))
+    }
 }
 
 enum AdReportEnd {

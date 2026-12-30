@@ -9,7 +9,7 @@ public enum ReportAppActions {
         AppActions.register(.featureReportContent) { context, input in
             reportComplicated(context: context, subject: input.0, title: input.1)
         }
-        AppActions.register(.featureReportPhoto) { reportPhoto(context: $0, peerId: $1.0, window: $1.1) }
+        AppActions.register(.featureReportPhoto) { reportPhoto(context: $0, peerId: $1.0, photoId: $1.1, window: $1.2) }
         AppActions.register(.featureReportAd) { reportAd(context: $0, window: $1.0, opaqueId: $1.1, accepted: $1.2) }
     }
 }
