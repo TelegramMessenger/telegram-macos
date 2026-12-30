@@ -26,7 +26,8 @@ private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Dat
     let businessZone = FoundationTimeZone.zone(identifier: hours.timezoneId) ?? deviceZone
     let now = profileBusinessWeekNow(zone: businessZone, date: date)
     let localOffset = profileTimezoneOffsetMinutes(businessZone: businessZone, deviceZone: deviceZone, date: date)
-    guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.business-hours", environment: LoomStrings.shared) else { return [:] }
+    guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.business-hours",
+                                                          environment: LoomStrings.shared) else { return [:] }
     let intervals = hours.weeklyTimeIntervals.map { Value.record(["start": .int($0.startMinute), "end": .int($0.endMinute)]) }
     guard case let .record(plan)? = runtime.run("schedule", [.record([
         "today": .int(now.dayIndex), "weekMinute": .int(now.weekMinute), "intervals": .list(intervals),
@@ -49,18 +50,16 @@ final class PeerInfoLocationRowItem: PeerInfoButtonRowItem {
     let context: any AccountContextProtocol
     let location: TelegramBusinessLocation
     let title: String
-    let arguments: TransformImageArguments?
+    static let imageSize = NSMakeSize(50, 50)
     let media: TelegramMediaImage?
     let resource: MapSnapshotMediaResource?
     init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, location: TelegramBusinessLocation, viewType: PeerInfoViewType, open:@escaping()->Void) {
         self.context = context
         self.location = location
         self.title = L.peerInfo.businessLocation.localizedLowercase
-        let imageSize = NSMakeSize(50, 50)
         resource = location.coordinates.map { MapSnapshotMediaResource(latitude: $0.latitude, longitude: $0.longitude, width: 640, height: 240, zoom: 15) }
-        arguments = resource.map { _ in TransformImageArguments(corners: LoomImageOptions(radius: 8), imageSize: imageSize, boundingSize: imageSize) }
         media = resource.map { resource in
-            let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(imageSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+            let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(PeerInfoLocationRowItem.imageSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
             return TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id((resource.latitude * resource.longitude).hashValue)), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
         super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), action: open)
@@ -85,8 +84,9 @@ final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
-        defer { measure(appearance) }
-        return super.makeSize(width, oldWidth: oldWidth)
+        let result = super.makeSize(width, oldWidth: oldWidth)
+        measure(appearance)
+        return result
     }
 
     func measure(_ ink: PeerInfoCardAppearance?) {

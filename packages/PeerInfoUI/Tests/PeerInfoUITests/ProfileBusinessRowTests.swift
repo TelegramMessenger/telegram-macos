@@ -7,10 +7,10 @@ import XCTest
 final class ProfileBusinessRowTests: PeerInfoInstalledTestCase {
     func testSundayOpeningAcrossNewYorkClockChanges() throws {
         let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
-        var cursor = Date(timeIntervalSince1970: 220_924_800) // 1977–2026
+        var cursor = Date(timeIntervalSince1970: 220_924_800)
         for _ in 0..<100 {
             let change = try XCTUnwrap(zone.nextDaylightSavingTimeTransition(after: cursor))
-            let saturday = change.addingTimeInterval(-6 * 3600) // 20:00 before the 02:00 change
+            let saturday = change.addingTimeInterval(-6 * 3600)
             let hours = zone.isDaylightSavingTime(for: saturday) ? 14 : 12
             XCTAssertEqual(businessOpening(from: saturday, afterMinutes: 780, in: zone), saturday.addingTimeInterval(Double(hours * 3600)))
             let ordinary = saturday.addingTimeInterval(-7 * 86400)
