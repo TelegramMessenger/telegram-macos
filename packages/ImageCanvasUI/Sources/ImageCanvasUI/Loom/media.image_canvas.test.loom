@@ -950,12 +950,12 @@ test "the shapes menu lists the five shapes with their icons and adds the picked
 }
 
 test "the fonts menu opens from the font button and lists every font in white" {
-    set(data: ["selectedKind": "text", "selectedText": ["style": "filled", "alignment": "center", "fontId": 0, "fonts": [0, 1, 2, 3, 4, 5, 6, 7]]])
+    set(data: ["selectedKind": "text", "selectedText": ["style": "filled", "alignment": "center", "fontId": 5, "fonts": [0, 1, 2, 3, 4, 5, 6, 7]]])
     handle("openFontsMenu")
     expectCall("ui.publish", args: [["menu", "fontsMenu", "text-font"]], count: 1)
     handle("fontsMenu")
-    expect(fontMenuItem(["Typewriter", ""], 1) == ["title": "Typewriter", "id": 1, "spans": [["text": "Typewriter", "color": "#ffffff"]]])
-    expect(fontMenuItem(["Georgia", "bold"], 5) == ["title": "Georgia", "id": 5, "spans": [["text": "Georgia", "color": "#ffffff", "weight": "bold"]]])
+    expect(fontMenuItem(["Typewriter", ""], 1) == ["title": "Typewriter", "id": 1, "checked": false, "spans": [["text": "Typewriter", "color": "#ffffff"]]])
+    expect(fontMenuItem(["Georgia", "bold"], 5) == ["title": "Georgia", "id": 5, "checked": true, "spans": [["text": "Georgia", "color": "#ffffff", "weight": "bold"]]])
     expectCall("ui.menu", count: 1)
     handle("fontPicked", args: [3])
     expectCall("ui.publish", args: [["setTextFont", 3]], count: 1)
