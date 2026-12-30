@@ -102,9 +102,9 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let sourceText = "Text(\"Exported\")"
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let queue = DispatchQueue(label: "loom.embedded.export-test")
-        let previousQueue = LoomScreenController.exportQueueForTesting
-        LoomScreenController.exportQueueForTesting = queue
-        defer { LoomScreenController.exportQueueForTesting = previousQueue }
+        let previousQueue = LoomScreenSource.exportQueueForTesting
+        LoomScreenSource.exportQueueForTesting = queue
+        defer { LoomScreenSource.exportQueueForTesting = previousQueue }
         let environment = makeEnvironment(overrides: root)
         let source = LoomScreenSource.screen(id: id, bundled: sourceText)
         _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame))
@@ -197,6 +197,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             XCTAssertEqual(screen?.trust, resolver.documentTrust)
             XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
             XCTAssertEqual(watcher.subscriberCount, 1)
+            wait { FileManager.default.fileExists(atPath: root.appendingPathComponent("\(id).default.loom").path) }
             let exported = try String(contentsOf: root.appendingPathComponent("\(id).default.loom"), encoding: .utf8)
             XCTAssertEqual(exported, bundledSource)
             screen?.view.runtime.set("selection", .int(42))
