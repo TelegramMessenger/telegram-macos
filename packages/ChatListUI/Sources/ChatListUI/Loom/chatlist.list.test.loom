@@ -1147,6 +1147,7 @@ test "the answer to a refused login leaves the wait for an accepted one alone" {
     tap("login-revoke")
     advance(30000)
     tap("login-accept")
+    expectCall("session.review", count: 2)
     advance(15000)
     expect(reviewing)
     expectCall("ui.modal", count: 1)
