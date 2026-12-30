@@ -16,13 +16,11 @@ final class ChatInputPlannerEnvironment: LoomEnvironment, LoomTextFontProvider {
     func localized(_ key: String) -> String { translate(key: key, []) }
 
     func formatted(_ key: String, _ args: [Value]) -> String? {
-        translate(key: key, args.map { value -> CVarArg in
-            if case let .int(number) = value { return number }
-            return value.text
-        })
+        translate(key: key, args.map { value -> CVarArg in if case let .int(number) = value { number } else { value.text } })
     }
 
-    func loomTextFont(style: String, weight: String?, size: CGFloat?) -> LoomFont? { theme?.font(FontSpec(style: style, size: size, weight: weight)) }
+    func loomTextFont(style: String, weight: String?, size: CGFloat?) -> LoomFont? { loomTextFont(FontSpec(style: style, size: size, weight: weight)) }
+    func loomTextFont(_ spec: FontSpec) -> LoomFont? { theme?.font(spec) }
 }
 
 public enum ChatInputPartUpdateTiming { case layout, immediate, coalesced }
