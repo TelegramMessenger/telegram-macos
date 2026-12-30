@@ -30,6 +30,7 @@ state viewport = nil
 state window = nil
 state menuRow = ""
 state menuLink = ""
+state menuText = ""
 
 func listSelecting() = data.selected != nil || data.selecting == true
 func listSelected(row) = data.selected != nil ? data.selected[row.id] == true : row.selected == true
@@ -59,6 +60,8 @@ on loadMore(id) {
 
 on audioNotQueued(id) { ui.publish(["action": "startAudio", "id": id]) }
 on rowMenu(action) {
+    if action == "copyLink" { ui.copy(menuLink) }
+    if action == "copyText" { ui.copy(menuText) }
     if mediaMessageCommand(action, false) || action == "select" || action == "save" || action == "finder" {
         ui.publish(["action": "messageAction", "id": menuRow, "choice": action])
     }
@@ -136,6 +139,18 @@ func menuItems(row) {
         removable ? ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true] : nil
     ], item => item != nil)
 }
+
+func textMenuItems(row) {
+    let address = first(row.links)?.url
+    let copies = row.copyProtected ? [] : filter([
+        address != nil ? ["title": l10n("Text.Context.Copy.Link"), "id": "copyLink", "icon": "menu_copy"] : nil,
+        ["title": l10n("Text.CopyText"), "id": "copyText", "icon": "menu_copy"],
+        ["separator": true]
+    ], item => item != nil)
+    return copies + menuItems(row)
+}
+
+func shownText(row) = row.directory ? row.snippet : join(filter([row.title, row.subtitle], part => part != nil && part != ""), "\n")
 
 func linkInitial(initial) = initial == nil || initial == "" ? "L" : upper(initial)
 
@@ -309,10 +324,14 @@ component MediaText(row) {
             let spans = row.directory ? [] : row.spans ?? previewSpans(row, linkInk())
             if leadsToMessage(row) && !row.directory { TintedRichLabel(spans: spans, font: 13, ink: textInk()).lineLimit(3) } else if row.directory {
                 if row.headline != "" { TintedLabel(text: row.headline, font: 14, ink: "text", weight: "semibold").lineLimit(1).frame(height: 19) }
-                if row.snippet != "" { TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!listSelecting() && !row.copyProtected).id("snippet_" + row.id) }
-            } else if count(spans) > 0 && row.copyProtected {
-                LinkPreviewText(row: row, spans: spans).onMenu { menuRow = row.id; ui.menu("rowMenu", menuItems(row)) }
-            } else if count(spans) > 0 { LinkPreviewText(row: row, spans: spans) }
+                if row.snippet != "" {
+                    TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!listSelecting() && !row.copyProtected).id("snippet_" + row.id)
+                        .onMenu { menuRow = row.id; menuLink = first(row.links)?.url ?? ""; menuText = shownText(row); ui.menu("rowMenu", textMenuItems(row)) }
+                }
+            } else if count(spans) > 0 {
+                LinkPreviewText(row: row, spans: spans).id("preview_" + row.id)
+                    .onMenu { menuRow = row.id; menuLink = first(row.links)?.url ?? ""; menuText = shownText(row); ui.menu("rowMenu", textMenuItems(row)) }
+            }
             ZStack(alignment: .topLeading) {
                 if row.instant { PeerMediaInstantViewIcon(ink: secondaryInk(), tinted: listTinted()).margin(top: 6).id("instant_" + row.id) }
                 VStack(spacing: 0, alignment: .leading) {
