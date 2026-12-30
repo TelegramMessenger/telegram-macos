@@ -21,6 +21,7 @@ mod navigation;
 mod pages;
 pub mod placement;
 pub mod row_geometry;
+pub mod row_plan;
 pub mod rows;
 pub mod scroll_target;
 pub mod snapshot;

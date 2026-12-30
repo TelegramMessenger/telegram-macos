@@ -1,4 +1,3 @@
-import Foundation
 import ChatHistoryPosition
 
 struct LocationInverse: Hashable {

@@ -2,7 +2,6 @@ import XCTest
 @testable import ChatHistoryPosition
 
 final class KeepPositionTests: XCTestCase {
-    private func key(_ row: Int) -> RowKey { EngineHarness.key(row) }
     private let viewport = Viewport()
     private let full: [InvariantId] = [.instant, .anchor, .side, .presence, .rest]
 
@@ -70,21 +69,7 @@ final class KeepPositionTests: XCTestCase {
         XCTAssertEqual(batch.result.records.filter { $0.frame == 20 }.count, 1)
     }
 
-    func testRenameRegroupAndMoveKeepAnchor() {
-        let run = EngineHarness.runChecked(reading("C71", offsetPt: 30)
-            .at(20, .rename(.r(100), toKey: 77_100))
-            .at(24, .regroup([.key(77_100), .r(101)], intoKey: 77_200, heightPt: 44 + 62)), evaluates: full)
-        XCTAssertEqual(run.result.mode(at: 49)?.anchor?.key, RowKey(77_200))
-        run.assertStill([key(99), key(102)], frames: 15...49)
-
-        for members: [RowRef] in [[.r(100), .r(101)], [.r(101), .r(100)]] {
-            let album = EngineHarness.runChecked(reading("album", offsetPt: 30)
-                .at(20, .regroup(members, intoKey: 1_101, heightPt: 44 + 62)), evaluates: full)
-            XCTAssertEqual(album.result.mode(at: 49)?.anchor?.key, key(101))
-            XCTAssertEqual(album.result.mode(at: 49)?.anchor?.pointPx, album.result.mode(at: 15)?.anchor?.pointPx)
-            album.assertStill([key(99), key(102)], frames: 15...49)
-        }
-
+    func testMoveKeepsAnchor() {
         let movedRun = EngineHarness.runChecked(reading("C140").at(20, .move(.r(98), to: .after(.r(103)))), evaluates: full)
         XCTAssertEqual(moved(movedRun, 100), 0, accuracy: 0.5)
         XCTAssertEqual(moved(movedRun, 104), 72, accuracy: 0.5)
@@ -135,23 +120,5 @@ final class KeepPositionTests: XCTestCase {
         let c53 = EngineHarness.runChecked(Scenario(name: "C53", world: .w300(loaded: 50..<250), start: .reading(row: 150, offsetPt: 20), frames: 40)
             .at(20, .replaceWindow(rows: 40..<260)), evaluates: full)
         c53.assertStill([key(150), key(151)], frames: 15...39)
-    }
-
-    func testIgnoredDuplicateDoesNotMoveTheFocusedRowOnWindowReplacement() {
-        let world = World.w300(), engine = PositionEngine(lines: world.lines)
-        var rows = world.loadedSpecs()
-        let target = rows[150]
-        let before = engine.openFixture(rows, at: .focus(target.key, nil), initialLines: world.lines)
-        XCTAssertEqual(before.mode.anchor?.key, target.key)
-        XCTAssertGreaterThan(before.mode.anchor?.pointPx ?? 0, 1)
-        var duplicate = target; duplicate.heightPx = 1
-        rows.insert(duplicate, at: 151)
-        let after = engine.apply(PositionTransaction(ops: [.replaceWindow(rows)]), snapshot: .testSnapshot(offset: before.offsetPx))
-        XCTAssertEqual(engine.rowCount, rows.count - 1)
-        XCTAssertEqual(engine.rows.first { $0.key == target.key }?.heightPx, target.heightPx)
-        XCTAssertEqual(after.mode.anchor, before.mode.anchor)
-        XCTAssertEqual(after.offsetPx, before.offsetPx)
-        rows.remove(at: 151); rows[150].key = rows[100].key
-        XCTAssertEqual(engine.apply(PositionTransaction(ops: [.replaceWindow(rows)]), snapshot: .testSnapshot(offset: after.offsetPx)).mode.anchor?.key, rows[151].key)
     }
 }

@@ -2,7 +2,6 @@ import XCTest
 import ChatHistoryPosition
 
 final class OpeningTests: XCTestCase {
-    private func key(_ row: Int) -> RowKey { EngineHarness.key(row) }
     private let viewport = Viewport()
 
     func testNewestAndShortOpenings() {
@@ -19,7 +18,7 @@ final class OpeningTests: XCTestCase {
 
         let world = World.w300(), engine = PositionEngine(lines: world.lines)
         let opened = engine.openFixture(world.loadedSpecs(), initialLines: world.lines)
-        let loading = engine.apply(PositionTransaction(ops: [.replaceWindow([])], cause: .loading), snapshot: .testSnapshot(offset: opened.offsetPx))
+        let loading = engine.apply(FixtureTransaction(ops: [.replaceWindow([])], cause: .loading), snapshot: .testSnapshot(offset: opened.offsetPx))
         XCTAssertEqual(loading.offsetPx, opened.offsetPx)
         XCTAssertEqual(engine.rowCount, 300)
         XCTAssertEqual(loading.mode.kind, .pinned)
@@ -76,7 +75,7 @@ final class OpeningTests: XCTestCase {
         let row = c6.result.row(key(150), at: 0)!
         XCTAssertEqual(row.presentedTopPt + row.presentedHeightPt / 2, mid, accuracy: 0.5)
         XCTAssertEqual(c6.result.highlightStarts.map(\.frame), [-1])
-        XCTAssertEqual(c6.result.highlightStarts.first?.key, key(150))
+        XCTAssertEqual(c6.result.highlightStarts.first?.start.key, key(150))
 
         let c6Clamp = EngineHarness.runChecked(Scenario(name: "C6 clamp", start: .open(.focus(row: 298, rect: nil)), frames: 30).at(5, .incoming(heightPt: 80)))
         XCTAssertEqual(c6Clamp.result.mode(at: 29)?.kind, .held)
