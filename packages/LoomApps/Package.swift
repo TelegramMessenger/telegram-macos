@@ -26,7 +26,7 @@ let package = Package(
             name: "LoomAppsCore",
             dependencies: [
                 .product(name: "TelegramRust", package: "TelegramRust"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomStore", package: "LoomStore"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
             ]),
@@ -63,7 +63,7 @@ let package = Package(
                 "LoomAppsCore",
                 "LoomAppsBridge",
                 "LoomAppsHost",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),

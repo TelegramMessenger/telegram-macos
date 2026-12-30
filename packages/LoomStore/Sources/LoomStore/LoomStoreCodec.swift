@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public enum LoomStoreCodec {
     public static let maxDepth = 16

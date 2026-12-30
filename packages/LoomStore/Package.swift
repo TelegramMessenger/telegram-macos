@@ -22,7 +22,7 @@ let package = Package(
             name: "LoomStore",
             dependencies: [
                 .product(name: "ContentDigest", package: "BoundedInflate"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -32,7 +32,7 @@ let package = Package(
             name: "LoomStoreTests",
             dependencies: [
                 "LoomStore",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCompiler", package: "Loom"),
             ],
