@@ -32,3 +32,20 @@ test "The archive selection has no pin button" {
     expect(element("archive").exists)
     expect(element("delete").exists)
 }
+
+test "pinning ignores archived or busy state and delete confirmation fires once" {
+    set(data: [...data, "pinnedIds": [], "pinLimit": 3], panel: [...panel, "selection": [1], "archived": true], mutation: nil)
+    handle("pinSelection")
+    set(panel: [...panel, "archived": false], mutation: ["action": "archive", "story": nil])
+    handle("pinSelection")
+    handle("deleteReady", args: [[1], "tok"])
+    expectCall("stories.mediaSetPinned", count: 0)
+    expectCall("ui.confirm", count: 0)
+    set(mutation: nil)
+    handle("deleteReady", args: [[], "tok"])
+    expectCall("ui.confirm", count: 0)
+    handle("deleteReady", args: [[1], "tok"])
+    handle("deleteConfirmed")
+    handle("deleteConfirmed")
+    expectCall("stories.mediaDeleteStories", args: [[1], "tok"], count: 1)
+}

@@ -5,3 +5,10 @@ test "the standalone toolbar reserves the more slot and finishes a selection" {
     tap("done")
     expectCall("ui.publish", args: [["action": "toggleSelection"]], count: 1)
 }
+
+test "more menu actions respect archive and empty-list availability" {
+    set(data: ["selecting": false, "archived": true, "itemCount": 0])
+    handle("more", args: ["archive"])
+    handle("more", args: ["select"])
+    expectCall("ui.publish", count: 0)
+}
