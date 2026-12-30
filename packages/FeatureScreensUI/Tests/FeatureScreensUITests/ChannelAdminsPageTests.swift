@@ -65,7 +65,10 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
             let page = try XCTUnwrap(ChannelAdminPage(LoomScreenArguments(account: context, native: ["peerId": chat.id, "adminId": member.id, "initialParticipant": seen])))
             let answered = expectation(description: item.name), ids = [chat.id, member.id].map { Value.string(String($0.toInt64())) }
             XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.channelAdminUpdate, ids + [.list(item.chosen), item.title, false])), LoomCall(token: .init { result in
-                if case let .failure(error) = result { XCTAssertEqual(error.value, item.now == nil ? "notMember" : "", item.name) } else { XCTAssertNotNil(item.now, item.name) }
+                XCTAssertEqual(try? result.get(), item.now == nil ? nil : Value.null, item.name)
+                if case let .failure(error) = result {
+                    XCTAssertEqual(error.value, "notMember", item.name)
+                }
                 answered.fulfill()
             }) { _, _ in }, appData))
             wait(for: [answered], timeout: 15)
