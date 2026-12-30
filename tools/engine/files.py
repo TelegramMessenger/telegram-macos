@@ -131,14 +131,15 @@ def mirror(source, target, kept=()):
         if new_is_dir:
             mirror(new, old, kept)
         elif info is None or info.st_size != new.stat().st_size or old.read_bytes() != new.read_bytes():
-            if info is not None and info.st_nlink > 1:
-                with tempfile.TemporaryDirectory(dir=old.parent) as scratch:
-                    pending = Path(scratch) / old.name
-                    shutil.copyfile(new, pending)
+            with tempfile.TemporaryDirectory(dir=old.parent) as scratch:
+                pending = Path(scratch) / old.name
+                shutil.copyfile(new, pending)
+                if info is not None:
                     shutil.copymode(old, pending)
-                    pending.replace(old)
-            else:
-                shutil.copyfile(new, old)
+                else:
+                    shutil.copymode(new, pending)
+                pending.replace(old)
+
 
 
 def listed(folder, *, onerror=None):
