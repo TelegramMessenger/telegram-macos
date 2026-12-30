@@ -120,7 +120,8 @@ component StoryResultsFooter(height, loading, message, action) {
     }
 }
 
-func venueDistance(venue, coordinate) = venue.meters != nil ? l10n("LocationPreview.DistanceAway", app.formatDistance(venue.meters)) : "\(coordinate.latitude), \(coordinate.longitude)"
+func rounded(degrees) = round(degrees * 100000) / 100000
+func venueDistance(venue, coordinate) = venue.meters != nil ? l10n("LocationPreview.DistanceAway", app.formatDistance(venue.meters)) : "\(rounded(coordinate.latitude)), \(rounded(coordinate.longitude))"
 
 FillScreen(bottom: 0, surface: "card") {
     if coordinate != nil {

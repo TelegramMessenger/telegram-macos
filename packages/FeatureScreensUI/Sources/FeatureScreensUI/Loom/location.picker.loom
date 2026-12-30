@@ -70,7 +70,7 @@ func locateState() = (locateHidden ?? !initialStoryPick()) ? "hidden" : (expande
 
 func myTitle() = destination == "chat" ? l10n("Location.Send.MyLocation") : (destination == "business" ? l10n("Location.Set.Location") : l10n("Location.SelectMyLocation"))
 func thisTitle() = destination == "chat" ? l10n("Location.Send.ThisLocation") : (destination == "business" ? l10n("Location.Set.Location") : l10n("Location.SelectThisLocation"))
-func accuracyText() = venueLocation() == nil ? l10n("Location.Send.Locating") : l10n("Location.Send.AccurateTo", app.formatDistance(venueLocation().accuracy))
+func accuracyText() = selectedLocation() == nil ? l10n("Location.Send.Locating") : l10n("Location.Send.AccurateTo", app.formatDistance(selectedLocation().accuracy))
 func joinAddress(parts) = join(filter(parts, part => part != nil), ", ")
 func addressText() {
     let full = joinAddress([address.street, address.city, address.country])
