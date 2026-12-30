@@ -32,7 +32,7 @@ func compactName(peer) = (peer.firstName ?? "") != "" ? peer.firstName
     : (peer.lastName ?? "") != "" ? peer.lastName
     : (peer.phone ?? "") != "" ? peer.phone
     : peer.deleted ? l10n("Peer.DeletedUser") : (peer.title ?? " ")
-func entry(peer, index) = ["id": peer.id, "index": index, "title": compactName(peer), "saved": peer.isSelf, "avatar": peer.isSelf ? savedImage : peer.avatar]
+func entry(peer, index) = ["id": peer.id, "index": index, "title": (peer.title ?? "") != "" && any(recent, other => other.id != peer.id && !other.isSelf && compactName(other) == compactName(peer)) ? peer.title : compactName(peer), "saved": peer.isSelf, "avatar": peer.isSelf ? savedImage : peer.avatar]
 func peerTitle(item) = item.saved ? l10n("Peer.SavedMessages") : item.title
 func total() = count(peers.items)
 func rows() = total() > 4 ? [0, 1] : [0]
