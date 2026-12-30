@@ -5,6 +5,7 @@ import rules from "./entertainment.panel.rules.loom"
 
 requires account
 meta background = "clear"
+meta keepsTimers = true
 meta acceptsFocus = false
 meta autoFocus = false
 meta ready = "pageReady"
@@ -18,6 +19,132 @@ state premium = nil
 state page = 0
 state swipe = nil
 state picked = false
+state shownTab = nil
+state appearances = ["disappeared", "disappeared", "disappeared"]
+state shownInWindow = false
+state attachedTabs = []
+state settleToken = 0
+state settlePending = false
+
+func currentTab() = shownTab ?? page
+func validTab(index) = index >= 0 && index < count(data.tabs)
+func isShown(state) = state == "appearing" || state == "appeared"
+func appearanceSteps(current, target) =
+    target == "appearing" ? (isShown(current) ? [] : ["willAppear"]) :
+    target == "appeared" ? (current == "appeared" ? [] : isShown(current) ? ["didAppear"] : ["willAppear", "didAppear"]) :
+    target == "disappearing" ? (isShown(current) ? ["willDisappear"] : []) :
+    current == "disappeared" ? [] : isShown(current) ? ["willDisappear", "didDisappear"] : ["didDisappear"]
+
+func tabAppearance(index, target, animated) {
+    if validTab(index) {
+        let steps = appearanceSteps(appearances[index], target)
+        if count(steps) > 0 {
+            appearances[index] = target
+            for step in steps { emit("appearance", step, index, animated) }
+        }
+    }
+}
+
+func detachTab(index) {
+    attachedTabs = filter(attachedTabs, tab => tab != index)
+    tabAppearance(index, "disappearing", true)
+    tabAppearance(index, "disappeared", true)
+}
+
+func detachOtherTabs() {
+    for index in sortBy(attachedTabs, tab => tab) {
+        if index != currentTab() { detachTab(index) }
+    }
+}
+
+func finishTransition() {
+    detachOtherTabs()
+    attachedTabs = []
+    if shownInWindow { tabAppearance(currentTab(), "appeared", true) }
+}
+
+func cancelSettle() {
+    settleToken += 1
+    settlePending = false
+}
+
+func finishInterruptedTransition() {
+    if settlePending {
+        cancelSettle()
+        finishTransition()
+    }
+}
+
+func finishSettle(token) {
+    if token == settleToken && settlePending {
+        settlePending = false
+        finishTransition()
+    }
+}
+
+func scheduleSettle() {
+    settleToken += 1
+    settlePending = true
+    let token = settleToken
+    after(0.4) { finishSettle(token) }
+}
+
+func commitTab(index) {
+    if validTab(index) && index != currentTab() {
+        finishInterruptedTransition()
+        let previous = currentTab()
+        tabAppearance(previous, "disappearing", true)
+        shownTab = index
+        if !contains(attachedTabs, previous) { attachedTabs += [previous] }
+        tabAppearance(index, "appearing", true)
+        scheduleSettle()
+    }
+}
+
+on tabsAttach() {
+    shownTab = page
+    tabAppearance(page, "appearing", true)
+}
+on tabsWillAppear(animated) { tabAppearance(currentTab(), "appearing", animated) }
+
+on tabsDidAppear(animated) {
+    shownInWindow = true
+    tabAppearance(currentTab(), "appeared", animated)
+}
+
+on tabsWillDisappear(animated) {
+    cancelSettle()
+    shownInWindow = false
+    detachOtherTabs()
+    tabAppearance(currentTab(), "disappearing", animated)
+}
+
+on tabsDidDisappear(animated) { tabAppearance(currentTab(), "disappeared", animated) }
+
+on tabPrepare(index) {
+    if index != currentTab() { tabAppearance(index, "appearing", true) }
+}
+
+on tabCancel(index) {
+    if index != currentTab() && !contains(attachedTabs, index) { tabAppearance(index, "disappeared", false) }
+}
+
+on tabTrack(position) {
+    if position != currentTab() {
+        finishInterruptedTransition()
+        let neighbor = currentTab() + (position > currentTab() ? 1 : -1)
+        if validTab(neighbor) && !contains(attachedTabs, neighbor) {
+            attachedTabs += [neighbor]
+            tabAppearance(neighbor, "appearing", true)
+        }
+    }
+}
+
+on tabCommit(index) { commitTab(index) }
+
+on tabsSettled() {
+    if count(attachedTabs) > 0 || settlePending { scheduleSettle() }
+}
 
 on nextTab(back) {
     if count(data.tabs) > 1 {
@@ -50,6 +177,7 @@ on change(name) {
 }
 
 on pick(index) {
+    shownTab = currentTab()
     page = index
     swipe = index
     emit("selected", index)

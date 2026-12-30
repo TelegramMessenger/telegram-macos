@@ -22,9 +22,3 @@ public extension AppAction {
     static var entertainmentMakeChatInteraction: AppAction<EnginePeer.Id, any ChatInteractionProtocol> { .init("entertainment.makeChatInteraction") }
     static var entertainmentMakeStickerImage: AppAction<(PlatformWindow, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Void> { .init("entertainment.makeStickerImage") }
 }
-
-enum EntertainmentAppActions {
-    static func makeStickerImageObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
-        AppActions.perform(.entertainmentMakeStickerImage, context, (window, analyticsContext, journey, doneMenu, completion))
-    }
-}

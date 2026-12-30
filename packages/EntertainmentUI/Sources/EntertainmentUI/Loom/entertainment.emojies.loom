@@ -4,6 +4,7 @@ meta barHeight = 0
 meta assistantTitle = "Entertainment.Switch.Emoji"
 meta typeFocus = "searchField"
 meta background = "clear"
+meta keepsTimers = true
 meta acceptsFocus = false
 meta widthState = "width"
 meta heightState = "height"
@@ -221,8 +222,55 @@ func animatedSelectionMatch(item, items) {
 }
 func animatedSelection(item, isCollectibles, items) = isCollectibles || item.placeholder || count(items) == 0 ? ["selected": "", "order": nil] : animatedSelectionMatch(item, items)
 
+state shown = false
+state dataReleased = false
+state releaseJob = nil
+state appearJob = nil
+state carryJob = nil
+state rebuilding = false
+state preparing = false
+
+func dropDataLater() {
+    releaseJob.cancel()
+    if !hosted && !dataReleased { releaseJob = after(8) { dropData() } }
+}
+
+func dropData() {
+    if !shown && !hosted && !dataReleased {
+        dataReleased = true
+        rebuilding = false
+        preparing = false
+        emojiPanel.mediaVisibility("release")
+    }
+}
+
+func rebuildData() {
+    if dataReleased {
+        dataReleased = false
+        rebuilding = true
+        emojiPanel.mediaVisibility("rebuild")
+    }
+}
+
+func rebuilt() {
+    if rebuilding && data.ready {
+        rebuilding = false
+        if preparing {
+            preparing = false
+            if !shown && !dataReleased {
+                emojiPanel.mediaVisibility("offstage")
+                dropDataLater()
+            }
+        }
+    }
+}
+
 on willAppear() {
     emojiPanel.mediaVisibility("willAppear")
+    shown = true
+    releaseJob.cancel()
+    rebuildData()
+    if searchRequest() != "" && !searchTimedOut { restartSearchDeadline() }
     if returnPack != "" {
         returning = true
         if data.ready { returnToPack() }
@@ -234,10 +282,16 @@ on willDisappear() {
     inserted = false
     hoveredCell = ""
     emojiPanel.mediaVisibility("willDisappear")
+    searchGeneration += 1
+    appearJob.cancel()
+    carryJob.cancel()
+    shown = false
+    dropDataLater()
 }
 on hostWillAppear() {
     hosted = true
     emojiPanel.mediaVisibility("hostWillAppear")
+    releaseJob.cancel()
 }
 on hostWillDisappear() {
     hosted = false
@@ -245,24 +299,32 @@ on hostWillDisappear() {
     cursor = nil
     hoveredCell = ""
     emojiPanel.mediaVisibility("hostWillDisappear")
+    if !shown { dropDataLater() }
 }
-on prepare() { emojiPanel.mediaVisibility("prepare") }
+on prepare() {
+    if !shown && dataReleased {
+        preparing = true
+        rebuildData()
+        dropDataLater()
+    }
+}
 
 on playAppearance(carried, animateNew) {
     carriedReactions = carried ?? [:]
     if animateNew ?? true {
         let at = emojiPanel.mediaTime()
         appearAt = at
-        after(0.8) { if appearAt == at { appearAt = 0 } }
+        appearJob = after(0.8) { if appearAt == at { appearAt = 0 } }
     }
     if carried != nil {
-        after(0.8) { carriedReactions = [:] }
+        carryJob = after(0.8) { carriedReactions = [:] }
     }
 }
 
 on change(name) {
     if contains(["data", "width", "found", "keywords"], name) { cursor = nil; hoveredCell = "" }
     if name == "data" {
+        rebuilt()
         if data.ready { ready = true }
         reconcileTab()
         if pendingPack != "" && any(installedTabs(), tab => tab.id == pendingPack) {

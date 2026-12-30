@@ -153,7 +153,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private let isGlass: Bool
     private let glassSurface: Bool
     private let bottomInset: CGFloat
-    private let dataLifecycle: EmojiesDataLifecycle
+    private var releaseData: (() -> Void)?, rebuildData: (() -> Void)?, awaitsRebuild = false
     private let collectionsCache = Atomic(value: [EngineItemCollectionId: PickerEmojiData.CachedPack]())
     private var statusTask: MetaDisposable?
     private weak var searchResults: EmojiSearchContext?
@@ -250,7 +250,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         self.isGlass = options.glass || options.glassSurface
         self.glassSurface = options.glassSurface
         self.bottomInset = options.bottomInset
-        self.dataLifecycle = EmojiesDataLifecycle(timeout: 8)
         self.selectionPromise = ValuePromise(panel.selectedItems, ignoreRepeated: true)
         self.host = Host(isDark: (options.presentation ?? theme).colors.isDark)
         self.hostPromise = ValuePromise(host, ignoreRepeated: true)
@@ -267,7 +266,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         publishDisposable.dispose()
         selectionDisposable.dispose()
         themeDisposable.dispose()
-        dataLifecycle.invalidate()
     }
 
     private func panelChanged(_ change: EmojiesPanel.Change) {
@@ -302,8 +300,18 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         case "hostWillDisappear": isHostVisible = false
         default: break
         }
-        dataLifecycle.visibility(event, onStage: onStage.set)
-        if event == "willAppear" { dataLifecycle.whenRebuilt { [linkedPack] in _ = linkedPack.swap(false) } }
+        switch event {
+        case "willAppear", "willDisappear": onStage.set(isAppearing)
+        case "offstage": onStage.set(false)
+        case "release":
+            awaitsRebuild = true
+            releaseData?()
+        case "rebuild":
+            onStage.set(true)
+            rebuildData?()
+        default: break
+        }
+        if event == "willAppear", !awaitsRebuild { _ = linkedPack.swap(false) }
         if isAppearing, isHostVisible || !defersFullSetUntilShown { didShow.set(true) }
     }
 
@@ -730,10 +738,15 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             if loadsReactionPacksFirst, frame.ready {
                 reactionPackPreviewPublished.set(true)
             }
-            dataLifecycle.didApplyTransition()
+            if awaitsRebuild, frame.ready {
+                awaitsRebuild = false
+                _ = linkedPack.swap(false)
+            }
         })
         publishDisposable.set(disposable)
         return { [weak self] in
+            self?.releaseData = nil
+            self?.rebuildData = nil
             self?.publishDisposable.set(nil)
             self?.dataDisposable.set(nil)
             self?.themeDisposable.set(nil)
@@ -902,12 +915,12 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
                 packs = .single((view: EmojiesInstalledView(packs: [], lists: ([:], [:], [])), featured: [], isPreview: false))
             } else if let previewLimit = loading.reactionPreviewLimit {
                 let complete = reactionPackPreviewPublished.get() |> filter { $0 } |> take(1) |> mapToSignal { _ in
-                    EmojiesDataLifecycle.installedBeforeFeatured(local, featured: engine.account.viewTracker.featuredEmojiPacks(), emptyFeatured: [], onStage: onStage.get())
+                    PanelCatalogLoading.installedBeforeFeatured(local, featured: engine.account.viewTracker.featuredEmojiPacks(), emptyFeatured: [], onStage: onStage.get())
                         |> map { (view: $0.0, featured: $0.1, isPreview: false) }
                 }
                 packs = installed(previewLimit) |> take(1) |> map { (view: $0, featured: [], isPreview: true) } |> then(complete)
             } else {
-                let featured = EmojiesDataLifecycle.whileOnStage(onStage.get(), full: engine.account.viewTracker.featuredEmojiPacks(), loading: loading, queue: prepareQueue,
+                let featured = PanelCatalogLoading.whileOnStage(onStage.get(), full: engine.account.viewTracker.featuredEmojiPacks(), loading: loading, queue: prepareQueue,
                                                                  needsFullAtOnce: { linkedPack.with { $0 } })
                 packs = combineLatest(local, featured) |> map { (view: $0.0, featured: $0.1, isPreview: false) }
             }
@@ -924,15 +937,14 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             })
         }
 
-        dataLifecycle.attach(release: { [weak self] in
+        releaseData = { [weak self] in
             self?.didShow.set(false)
             self?.dataDisposable.set(nil)
             reactionPackPreviewPublished.set(false)
             self?.dropLookups()
             self?.frames.set(.single(EmojiesFrame()))
-        }, rebuild: { [weak self] in
-            self?.dataDisposable.set(makeData())
-        })
+        }
+        rebuildData = { [weak self] in self?.dataDisposable.set(makeData()) }
         dataDisposable.set(makeData())
     }
 

@@ -14,21 +14,6 @@ extension StickerViewport {
     convenience init() { self.init(document: Self.document) }
 }
 
-extension EntertainmentSectionsLifecycle {
-    private static let document = pickerDocument("pager.lifecycle")
-
-    convenience init(controllers: [LoomScreenController], selected: Int) {
-        self.init(document: Self.document, count: controllers.count, selected: selected) { callback, index, animated in
-            switch callback {
-            case .willAppear: controllers[index].viewWillAppear(animated)
-            case .didAppear: controllers[index].viewDidAppear(animated)
-            case .willDisappear: controllers[index].viewWillDisappear(animated)
-            case .didDisappear: controllers[index].viewDidDisappear(animated)
-            }
-        }
-    }
-}
-
 extension PanelCatalogLoading {
     private static let document = pickerDocument("picker.loading")
 
@@ -52,16 +37,7 @@ extension PanelCatalogLoading.Mode {
     }
 }
 
-extension EmojiesDataLifecycle {
-    private static let document: Document = {
-        guard let document = pickerDocument("picker.data-lifecycle") else {
-            preconditionFailure("Missing bundled picker data lifecycle")
-        }
-        return document
-    }()
-
-    convenience init(timeout: Double? = nil) { self.init(document: Self.document, timeout: timeout) }
-
+extension PanelCatalogLoading {
     static func whileOnStage<T>(_ onStage: Signal<Bool, NoError>, full: Signal<[T], NoError>, loading: PanelCatalogLoading.Plan, queue: Queue, needsFullAtOnce: @escaping () -> Bool) -> Signal<[T], NoError> {
         let warm = Atomic(value: false)
         return onStage |> mapToSignal { onStage -> Signal<[T], NoError> in

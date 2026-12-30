@@ -64,19 +64,59 @@ test "sending a GIF preserves both send flags and closes only on success" {
     expectEvent("closePicker", count: 1)
 }
 
-test "panel visibility and preparation reach the GIF source lifecycle" {
+test "GIFs are released once, five minutes after the tab and its panel are hidden" {
     handle("hostWillAppear")
     handle("willAppear")
-    expect(visible)
     handle("willDisappear")
-    expect(!visible)
+    advance(600000)
+    expectEvent("release", count: 0)
     handle("hostWillDisappear")
+    advance(299999)
+    expectEvent("release", count: 0)
+    advance(1)
+    expectEvent("release", count: 1)
+    handle("hostWillDisappear")
+    advance(300000)
+    expectEvent("release", count: 1)
+}
+
+test "showing the GIF tab or its panel keeps the data" {
+    handle("willAppear")
+    handle("willDisappear")
+    handle("hostWillDisappear")
+    advance(200000)
+    handle("willAppear")
+    advance(300000)
+    handle("willDisappear")
+    handle("hostWillDisappear")
+    advance(200000)
+    handle("hostWillAppear")
+    advance(300000)
+    expectEvent("release", count: 0)
+}
+
+test "released GIFs are asked for again when the tab is shown" {
+    handle("willAppear")
+    handle("willDisappear")
+    advance(300000)
+    expectEvent("release", count: 1)
+    handle("willAppear")
+    expectEvent("rebuild", count: 1)
+    handle("willAppear")
+    expectEvent("rebuild", count: 1)
+}
+
+test "opening a chat rebuilds released GIFs offscreen and lets them go again" {
     handle("prepare")
-    expectEvent("visibility", args: ["hostWillAppear"])
-    expectEvent("visibility", args: ["willAppear"])
-    expectEvent("visibility", args: ["willDisappear"])
-    expectEvent("visibility", args: ["hostWillDisappear"])
-    expectEvent("visibility", args: ["prepare"])
+    expectEvent("rebuild", count: 0)
+    handle("willAppear")
+    handle("willDisappear")
+    advance(300000)
+    handle("prepare")
+    expectEvent("rebuild", count: 1)
+    expect(!shown && !dataReleased)
+    advance(300000)
+    expectEvent("release", count: 2)
 }
 
 test "grid packs valid GIFs into 3-column rows matching inline grid geometry" {
