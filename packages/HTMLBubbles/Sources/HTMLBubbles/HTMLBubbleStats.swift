@@ -1,7 +1,6 @@
 import Foundation
 import LoomApp
 import PlatformServices
-import WidgetSandbox
 
 final class HTMLBubbleStatsOverlay {
     static var isEnabled: Bool {
