@@ -2182,19 +2182,28 @@
          memcpy(self.memory, buffer.memory, buffer.length)
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
-@@ -10,6 +10,11 @@
+@@ -6,10 +6,20 @@
+ private let globalDefaultQueue = Queue(queue: DispatchQueue.global(qos: .default), specialIsMainQueue: false)
+ private let globalBackgroundQueue = Queue(queue: DispatchQueue.global(qos: .background), specialIsMainQueue: false)
+ 
++private final class Turns {
++    var round = 0
++    var asked: [(round: Int, endsRound: Bool, start: () -> Void)] = []
++}
++
+ public final class Queue {
      private let nativeQueue: DispatchQueue
      private let specific = NSObject()
      private let specialIsMainQueue: Bool
 +    private let waitingFirst = Atomic<[(id: NSObject, isReady: () -> Bool, start: () -> Void)]>(value: [])
 +    private var askedByFirst: [() -> Void]?
 +    private var servesFirst = false
-+    private var isInTurn = false
-+    private var turnsOnTheirWay = 0
++    private let turns = Atomic(value: Turns())
++    private var roundOfCall: Int?
      
      public var queue: DispatchQueue {
          get {
-@@ -49,7 +54,7 @@
+@@ -49,7 +59,7 @@
      
      public func isCurrent() -> Bool {
          if self.specialIsMainQueue {
@@ -2203,7 +2212,7 @@
                  return true
              }
              return DispatchQueue.getSpecific(key: QueueSpecificKey) === self.specific
-@@ -81,6 +86,73 @@
+@@ -81,6 +91,91 @@
          self.nativeQueue.async(group: nil, qos: qos, flags: [.enforceQoS], execute: f)
      }
      
@@ -2230,27 +2239,45 @@
 +            self.askedByFirst?.append(f)
 +            return
 +        }
-+        let put: () -> Void = {
-+            let turn: () -> Void = {
-+                self.serveFirst()
-+                self.isInTurn = true
-+                f()
-+                self.isInTurn = false
-+            }
-+            if userInteractive {
-+                self.justDispatchWithQoS(qos: .userInteractive, turn)
-+            } else {
-+                self.justDispatch(turn)
++        let endsRound = self.isCurrent() && self.servesFirst
++        let calledIn = self.isCurrent() ? self.roundOfCall : nil
++        if calledIn != nil {
++            self.roundOfCall = nil
++        }
++        self.turns.with { turns in
++            let round = calledIn ?? turns.round
++            let earlier = turns.asked.lastIndex { $0.round < round || ($0.round == round && !$0.endsRound) }
++            turns.asked.insert((round, endsRound, f), at: (earlier ?? -1) + 1)
++            if endsRound {
++                turns.round += 1
 +            }
 +        }
-+        if self.isCurrent() && (self.servesFirst || (self.isInTurn && self.turnsOnTheirWay > 0)) {
-+            self.turnsOnTheirWay += 1
-+            self.justDispatch {
-+                self.turnsOnTheirWay -= 1
-+                put()
-+            }
++        let turn: () -> Void = {
++            self.serveFirst()
++            self.turns.with { $0.asked.removeFirst() }.start()
++        }
++        if userInteractive {
++            self.justDispatchWithQoS(qos: .userInteractive, turn)
 +        } else {
-+            put()
++            self.justDispatch(turn)
++        }
++    }
++    
++    public func call(_ f: @escaping () -> Void) {
++        if self.isCurrent() {
++            f()
++            return
++        }
++        let round = self.turns.with { $0.round }
++        self.justDispatch {
++            let isEarlier = self.turns.with { $0.round != round }
++            if isEarlier {
++                self.roundOfCall = round
++            }
++            f()
++            if isEarlier {
++                self.roundOfCall = nil
++            }
 +        }
 +    }
 +    
@@ -2277,6 +2304,17 @@
      public func after(_ delay: Double, _ f: @escaping() -> Void) {
          let time: DispatchTime = DispatchTime.now() + delay
          self.nativeQueue.asyncAfter(deadline: time, execute: f)
+--- a/Sources/SwiftSignalKit/QueueLocalObject.swift
++++ b/Sources/SwiftSignalKit/QueueLocalObject.swift
+@@ -26,7 +26,7 @@
+     }
+     
+     public func with(_ f: @escaping (T) -> Void) {
+-        self.queue.async {
++        self.queue.call {
+             if let valueRef = self.valueRef {
+                 let value = valueRef.takeUnretainedValue()
+                 f(value)
 --- a/Sources/SwiftSignalKit/ThreadPool.swift
 +++ b/Sources/SwiftSignalKit/ThreadPool.swift
 @@ -58,29 +58,20 @@

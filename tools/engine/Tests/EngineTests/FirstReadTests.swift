@@ -178,25 +178,32 @@ final class FirstReadTests: FolderTests {
     }
 
     func testWritesKeepTheOrderInWhichTheyWereAskedFor() {
-        let queue = Queue(), done = expectation(description: "the writes")
-        done.expectedFulfillmentCount = 4
-        func write(_ name: String) {
-            queue.dispatchTurn(userInteractive: false) {
-                self.note(name)
-                done.fulfill()
+        for hasTurns in [true, false] {
+            let queue = Queue(), done = expectation(description: "the writes")
+            let order = (hasTurns ? ["before the read"] : []) + ["by the read", "by the read next"] + (hasTurns ? ["after the read"] : []) + ["by a callback"]
+            done.expectedFulfillmentCount = order.count
+            _ = seen.swap([])
+            func write(_ name: String) {
+                queue.dispatchTurn(userInteractive: false) {
+                    self.note(name)
+                    done.fulfill()
+                }
             }
-        }
-        queue.justDispatch { self.held.wait() }
-        queue.justDispatch { write("asked before the read") }
-        queue.dispatchTurn(userInteractive: false) { write("asked after the read") }
-        _ = queue.startFirst(when: { true }) {
-            write("asked by the read")
-            write("asked by the read next")
-        }
-        held.signal()
+            queue.justDispatch { self.held.wait() }
+            if hasTurns {
+                queue.justDispatch { write("before the read") }
+                queue.dispatchTurn(userInteractive: false) { write("after the read") }
+            }
+            _ = queue.startFirst(when: { true }) {
+                write("by the read")
+                write("by the read next")
+            }
+            queue.justDispatch { write("by a callback") }
+            held.signal()
 
-        wait(for: [done], timeout: 30)
-        XCTAssertEqual(seen.with { $0 }, ["asked before the read", "asked by the read", "asked by the read next", "asked after the read"])
+            wait(for: [done], timeout: 30)
+            XCTAssertEqual(seen.with { $0 }, order)
+        }
     }
 
     func testTheLaterDraftAndTheLaterVisibilityStay() throws {
