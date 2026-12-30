@@ -41,11 +41,8 @@ final class GalleryVideoPlayback {
         return nil
     }
     private var snapshot: [String: Value]
-    private var adMaxTimer: SwiftSignalKit.Timer?
-    private var adClockTimer: SwiftSignalKit.Timer?
     private var adMessage: EngineRawMessage?
     private var adArguments: SVideoAdsArguments?
-    private var adMenuClock = GallerySponsorMenuClock()
     var captionInset: (() -> CGFloat)?
     private var captionFile: FileMediaReference?
     private var captions: VideoCaptionSession?
@@ -57,7 +54,6 @@ final class GalleryVideoPlayback {
     }
     private var lastControlsPanelRect: (rect: NSRect, viewport: NSSize)?
     private let adReport = MetaDisposable()
-    private var adMenuToken: UUID?
 
     weak var loomView: LoomView?
     weak var mediaPlayer: (any UniversalVideoContentView)?
@@ -77,11 +73,7 @@ final class GalleryVideoPlayback {
         ]
     }
 
-    deinit {
-        adMaxTimer?.invalidate()
-        adClockTimer?.invalidate()
-        adReport.dispose()
-    }
+    deinit { adReport.dispose() }
 
     func attach(_ view: LoomView?) {
         loomView = view
@@ -158,8 +150,6 @@ final class GalleryVideoPlayback {
         case "controlsIdle": interactions?.controlsIdle()
         case "hideCursor": interactions?.hideCursor()
         case "hidePreview": hidePreview()
-        case "adMenuShown":
-            if args.first?.isTruthy == true { adMenuDidOpen() } else { adMenuDidClose() }
         case "invokeAd":
             guard let message = adMessage else { return }
             adArguments?.invoke(message)
@@ -272,49 +262,28 @@ final class GalleryVideoPlayback {
     }
 
     func setAd(message: EngineRawMessage?, arguments: SVideoAdsArguments?) {
-        adMaxTimer?.invalidate()
-        adMaxTimer = nil
         adReport.set(nil)
         adMessage = message
         adArguments = arguments
         guard let message else {
-            adMenuClock.replaceAd(deadline: nil)
-            publishAdClock(at: Date().timeIntervalSince1970, changes: [
-                "ad": .null,
-                "adPausedAt": .null,
-            ])
+            _ = loomView?.handle("adChanged", [.null])
             return
         }
         if let author = message.author {
             avatars.update([author])
         }
-        let minDuration = Double(message.adAttribute?.minDisplayDuration ?? 15)
-        let now = Date().timeIntervalSince1970
-        let deadline = now + minDuration
-        adMenuClock.replaceAd(deadline: deadline)
-        publishAdClock(at: now, changes: [
-            "ad": .record([
-                "generation": .int(adMenuClock.adId),
-                "id": message.adAttribute.map { .string($0.opaqueId.base64EncodedString()) } ?? .null,
-                "authorId": message.author.map { .int(Int($0.id.toInt64())) } ?? .null,
-                "title": message.author.map { .string($0.displayTitle) } ?? .null,
-                "text": .string(message.text),
-                "entities": LoomInputRichText.displayRecords(message.entities),
-                "sponsorInfo": message.adAttribute?.sponsorInfo.map(Value.string) ?? .null,
-                "additionalInfo": message.adAttribute?.additionalInfo.map(Value.string) ?? .null,
-            ]),
-            "adDeadline": .double(deadline),
-            "adPausedAt": .null,
-            "adMinDuration": .double(minDuration),
-            "isPremium": .bool(context.isPremium),
-            "premiumIsBlocked": .bool(context.premiumIsBlocked),
-        ])
+        let ad = message.adAttribute
+        set(["isPremium": .bool(context.isPremium), "premiumIsBlocked": .bool(context.premiumIsBlocked)])
+        _ = loomView?.handle("adChanged", [.record([
+            "id": ad.map { .string($0.opaqueId.base64EncodedString()) } ?? .null,
+            "authorId": message.author.map { .int(Int($0.id.toInt64())) } ?? .null,
+            "title": message.author.map { .string($0.displayTitle) } ?? .null,
+            "text": .string(message.text),
+            "entities": LoomInputRichText.displayRecords(message.entities),
+            "sponsorInfo": ad?.sponsorInfo.map(Value.string) ?? .null,
+            "additionalInfo": ad?.additionalInfo.map(Value.string) ?? .null,
+        ]), .double(Date().timeIntervalSince1970), .int(Int(ad?.minDisplayDuration ?? 15)), .int(Int(ad?.maxDisplayDuration ?? 30))])
         arguments?.markAsSeen(message)
-        let maxDuration = Double(message.adAttribute?.maxDisplayDuration ?? 30)
-        adMaxTimer = SwiftSignalKit.Timer(timeout: maxDuration, repeat: false, completion: { [weak arguments] in
-            arguments?.removeAd(message, false, false)
-        }, queue: .mainQueue())
-        adMaxTimer?.start()
     }
 
     func send(_ event: String, _ argument: Value = .null) {
@@ -395,44 +364,6 @@ final class GalleryVideoPlayback {
             return .record(["available": .list(state.available.map(Value.int)), "preferred": preferred])
         } ?? .null
         return .record(["rate": .double(DeviceSettings.playingVideoRate), "quality": quality, "captionsOffered": .bool(captionDuration != nil), "captionsEnabled": .bool(captions != nil)])
-    }
-
-    private func adMenuDidOpen() {
-        let adId = adMenuClock.adId
-        guard adMenuClock.isCurrentAd(adId) else { return }
-        let token = UUID()
-        adMenuToken = token
-        let now = Date().timeIntervalSince1970
-        adMenuClock.open(token, adId: adId, at: now)
-        publishAdClock(at: now, changes: ["adPausedAt": adMenuClock.pausedAt.map { .double($0) } ?? .null])
-    }
-
-    private func adMenuDidClose() {
-        guard let token = adMenuToken else { return }
-        adMenuToken = nil
-        let now = Date().timeIntervalSince1970
-        guard adMenuClock.close(token, at: now), let deadline = adMenuClock.deadline else { return }
-        publishAdClock(at: now, changes: [
-            "adDeadline": .double(deadline),
-            "adPausedAt": .null,
-        ])
-    }
-
-    private func publishAdClock(at now: Double, changes: [String: Value] = [:]) {
-        adClockTimer?.invalidate()
-        adClockTimer = nil
-        let minDuration = changes["adMinDuration"]?.asDouble ?? snapshot["adMinDuration"]?.asDouble ?? 15
-        if let delay = adMenuClock.nextUpdateDelay(at: now, minDuration: minDuration) {
-            let timeout = max(0, now + delay - Date().timeIntervalSince1970)
-            adClockTimer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: { [weak self] timer in
-                guard let self, self.adClockTimer === timer else { return }
-                self.publishAdClock(at: Date().timeIntervalSince1970)
-            }, queue: .mainQueue())
-            adClockTimer?.start()
-        }
-        var changes = changes
-        changes["adClock"] = .double(now)
-        set(changes)
     }
 
     private func currentWindow() -> PlatformWindow? { windowProvider?() ?? loomView?.hostWindow }

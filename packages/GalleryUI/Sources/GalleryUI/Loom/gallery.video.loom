@@ -3,6 +3,7 @@ import ui
 import motion
 import store
 import text
+import time
 import entities from "telegram:entities"
 import "./gallery.geometry.loom"
 
@@ -55,6 +56,10 @@ state controlsHidden = true
 state idleTimer = nil
 state optionsMenuOpened = false
 state adMenuOpened = false
+state adGeneration = 0
+state adOrigin = 0
+state adTimer = nil
+state adLimit = nil
 
 func pointerHidesControls(pointer) {
     let outside = !pointer.insideVideo && !pointer.insideControls && !pointer.rootHidden
@@ -212,14 +217,56 @@ on adMenu() {
     }
 }
 
+func adTime() = adOrigin + time.media()
+func adTickDelay(now) {
+    let remaining = data.adDeadline - now
+    let shown = floor(min(remaining, data.adMinDuration * 0.99))
+    return data.ad == nil || data.adPausedAt != nil || data.adMinDuration <= 0 || remaining <= 0 ? nil
+        : shown == 0 ? remaining : remaining - shown + 0.001
+}
+
+on adTick(now) {
+    adTimer.cancel()
+    data = [...data, "adClock": now]
+    let delay = adTickDelay(now)
+    if delay != nil { adTimer = after(delay) { emit("adTick", adTime()) } }
+}
+
+on adChanged(ad, now, shortest, longest) {
+    adLimit.cancel()
+    adTimer.cancel()
+    adGeneration = adGeneration + 1
+    data = [...data, "ad": ad == nil ? nil : [...ad, "generation": adGeneration], "adPausedAt": nil]
+    if ad != nil {
+        adOrigin = now - time.media()
+        data = [...data, "adDeadline": now + shortest, "adMinDuration": shortest]
+        emit("adTick", now)
+        adLimit = after(longest) { ui.publish(["nextAd"]) }
+    }
+}
+
 on adMenuOpen() {
     adMenuOpened = true
-    ui.publish(["adMenuShown", true])
+    emit("adHeld", adTime())
 }
 
 on adMenuClose() {
     adMenuOpened = false
-    ui.publish(["adMenuShown", false])
+    emit("adReleased", adTime())
+}
+
+on adHeld(now) {
+    if hasAd() && data.adPausedAt == nil && data.adDeadline > now {
+        data = [...data, "adPausedAt": now]
+        emit("adTick", now)
+    }
+}
+
+on adReleased(now) {
+    if hasAd() && data.adPausedAt != nil {
+        data = [...data, "adDeadline": data.adDeadline + max(0, now - data.adPausedAt), "adPausedAt": nil]
+        emit("adTick", now)
+    }
 }
 
 on optionsMenu(options) {

@@ -296,7 +296,7 @@ test "reduced motion shows and hides the controls without a fade" {
     expect(element("controlsPanel").exists)
 }
 
-test "the ad pill opens the sponsored menu, which reports when it opens and closes" {
+test "the ad pill opens the sponsored menu" {
     scenario("error")
     tap("adPill")
     expectCall("ui.publish", args: [["menu", "adMenu", "adPill"]])
@@ -307,10 +307,91 @@ test "the ad pill opens the sponsored menu, which reports when it opens and clos
         ["separator": true],
         ["id": "remove", "title": "Remove Ad", "icon": "menu_clear_history"],
     ], "", ["open": "adMenuOpen", "close": "adMenuClose"]])
+}
+
+test "closing the ad menu gives back the time held at opening" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    expect(state("data").adDeadline == 115 && state("data").ad.generation == 1)
+    handle("adHeld", args: [105])
+    handle("adHeld", args: [106])
+    expect(state("data").adPausedAt == 105)
+    handle("adReleased", args: [120])
+    expect(state("data").adDeadline == 130 && state("data").adPausedAt == nil)
+    handle("adReleased", args: [121])
+    expect(state("data").adDeadline == 130)
+}
+
+test "the menu of an ad that was replaced leaves the time of the new one alone" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adHeld", args: [105])
+    handle("adChanged", args: [["title": "Lab 2"], 110, 15, 60])
+    expect(state("data").adPausedAt == nil && state("data").ad.generation == 2)
+    handle("adReleased", args: [111])
+    expect(state("data").adDeadline == 125)
+    handle("adHeld", args: [112])
+    expect(state("data").adPausedAt == 112)
+    handle("adReleased", args: [116])
+    expect(state("data").adDeadline == 129)
+}
+
+test "the ad clock wakes only for the next number and stands still under the menu" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    expect(abs(adTickDelay(100) - 1.001) < 0.0001)
+    expect(abs(adTickDelay(104.75) - 0.251) < 0.0001)
+    expect(abs(adTickDelay(114.75) - 0.25) < 0.0001)
+    expect(adTickDelay(115) == nil)
+    handle("adHeld", args: [104.75])
+    expect(adTickDelay(120) == nil)
+    advance(10000)
+    expect(state("data").adClock == 104.75)
+    handle("adReleased", args: [120])
+    expect(abs(adTickDelay(120) - 0.251) < 0.0001)
+    advance(250)
+    expect(state("data").adClock == 120)
+    advance(1)
+    expect(state("data").adClock != 120)
+    handle("adChanged", args: [nil])
+    expect(adTickDelay(121) == nil)
+}
+
+test "a menu over an ad that ran out or was removed starts nothing again" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adTick", args: [115])
+    expect(!adCountdownActive())
+    handle("adHeld", args: [115])
+    expect(state("data").adPausedAt == nil)
+    handle("adReleased", args: [121])
+    advance(6000)
+    expect(state("data").adDeadline == 115 && state("data").adClock == 115)
+
+    handle("adChanged", args: [["title": "Lab"], 120, 15, 60])
+    handle("adHeld", args: [125])
+    handle("adChanged", args: [nil])
+    handle("adReleased", args: [140])
+    advance(15000)
+    expect(!hasAd() && state("data").adPausedAt == nil && state("data").adClock == 125)
+}
+
+test "the ad menu holds the clock from opening to closing" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
     handle("adMenuOpen")
-    expectCall("ui.publish", args: [["adMenuShown", true]])
+    expect(state("adMenuOpened") && state("data").adPausedAt >= 100)
     handle("adMenuClose")
-    expectCall("ui.publish", args: [["adMenuShown", false]])
+    expect(!state("adMenuOpened") && state("data").adPausedAt == nil && state("data").adDeadline >= 115)
+}
+
+test "an ad gives way after its longest time, counted from the last one shown" {
+    handle("adChanged", args: [["title": "Lab"], 100, 10, 20])
+    advance(15000)
+    handle("adChanged", args: [["title": "Lab 2"], 115, 10, 20])
+    advance(19999)
+    expectCall("ui.publish", args: [["nextAd"]], count: 0)
+    advance(1)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+    handle("adChanged", args: [["title": "Lab 3"], 135, 10, 20])
+    handle("adChanged", args: [nil])
+    advance(30000)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
 }
 
 test "sponsor info opens a wrapped submenu that copies it" {
