@@ -3,6 +3,7 @@ import Foundation
 import LoomCore
 import LoomUI
 import LottiePlayer
+import OnDeviceSpeech
 import PlatformServices
 import SwiftSignalKit
 import TelegramTheme
