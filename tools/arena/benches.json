@@ -1,7 +1,6 @@
 {
  "repository": "TelegramMessenger/telegram-macos",
  "build": {"package": "packages/LoomTelegramCLI", "scratch": "packages/LoomTelegram/.build/arena", "product": "loomc-telegram", "environment": {"LOOM_DEVELOPER_CLI": "1"}},
- "gpuiBundle": "packages/Loom/Devkit/gpui/target/LoomGPUI.bundle",
  "fixed": ["tools/arena", ":(glob)packages/*/Sources/*/Loom/**/*.mock.json", ":(glob)packages/*/Sources/*/Loom/**/*.mock.loom"],
  "paths": ["packages/Loom", "packages/LoomTelegram/"],
  "benches": {
