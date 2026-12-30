@@ -351,3 +351,12 @@ test "a boost status that gets no answer is limited by its own 30 seconds only" 
     expect(pending == "")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
 }
+
+test "the sender menu keeps the full names of two channels with a long common name" {
+    set(mode: "create", ready: true, privacy: ["selected": "everyone", "sendAs": "east", "screenshots": true, "pin": true], account: ["self": "me", "senders": [
+        ["id": "me", "title": "Personal account", "avatar": "me", "kind": "user"],
+        ["id": "east", "title": "International Office East", "avatar": "east", "kind": "channel"],
+        ["id": "west", "title": "International Office West", "avatar": "west", "kind": "channel"]]])
+    expect(senderMenu()[1].title == "International Office East" && senderMenu()[3].title == "International Office West")
+    expect(senderMenu()[2].title == "Personal account")
+}
