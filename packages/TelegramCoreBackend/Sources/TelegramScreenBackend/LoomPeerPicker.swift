@@ -7,7 +7,6 @@ import FoundationUtils
 import LoomTelegram; import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

@@ -2,10 +2,8 @@ import LoomUI
 import PlatformServices
 import InputDataUI
 import AppAnalytics
-import Foundation
 import SwiftSignalKit
 import TelegramCore
-import TelegramUtils
 
 func presentStarGiftTransferFailure(_ error: TransferStarGiftError, window: PlatformWindow) {
     switch error {

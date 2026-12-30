@@ -75,7 +75,7 @@ final class PaymentWebLockdownTests: XCTestCase {
     }
 
     func testAPageThatDoesNotOpenSaysWhy() {
-        let previous = Platform.current, webViews = HeadlessWebViews(), form = Element(node: 0, kind: .media, scope: .empty)
+        let previous = Platform.current, webViews = HeadlessWebViews(), form = Element(node: 0, kind: .media)
         defer { Platform.install(previous) }
         Platform.install(Platform.headless(webViews: webViews))
         (form.storedStyle.image, webViews.opensLockedDownPages) = ("paymentWeb:page", false)

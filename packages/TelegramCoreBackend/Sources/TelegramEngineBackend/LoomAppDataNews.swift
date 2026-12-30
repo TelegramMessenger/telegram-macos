@@ -1,9 +1,6 @@
-import Foundation
-import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
-import TelegramCore
 
 extension LoomAppDataAccountBackend {
     func newsSettingsRead(_ requestRead: LoomReadRequest) -> AppDataSignal? {

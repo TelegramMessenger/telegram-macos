@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 import LockdownMode
-import TelegramContext
 import TelegramLinks
 import InAppSettings
 import LockdownDialogs

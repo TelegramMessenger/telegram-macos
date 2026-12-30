@@ -1,10 +1,7 @@
 import ChatInputText
-import ChatModeTypes
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 
@@ -55,7 +52,7 @@ extension GiftOrder {
             let text = message ?? ""
             call.send("auctionBidOpened", [.bool(bid(hide, text, ChatTextRecords.messageEntities(text, entities.map(Value.list)), call))])
         case let .giftAuthor(anchor):
-            giftAuthor(gift?.releasedBy, context) { [weak self] peer, about in self?.author(peer, about, anchor, call) }
+            showGiftAuthorMenu(gift?.releasedBy, context, call: call, anchor: anchor) { [weak self] in self?.openAuthor($0, call) }
         default: return false
         }
         return true

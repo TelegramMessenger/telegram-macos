@@ -1,12 +1,10 @@
 import InputDataUI
 import LoomCore
-import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramUtils
 
 extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
 
@@ -56,7 +54,6 @@ extension LoomAppDataAccountHooks {
             guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }
             LoomScreens.present(modal, for: call.hostWindow ?? context.hostWindow)
         }
-        restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
         requestPassword = { [weak context] title, desc, call, check in
             guard let context else { return }
             LoomScreens.present("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(desc)], native: ["check": { check($0) |> mapError { switch $0 { case .wrong: "wrong" case .generic: "" case let .custom(m): m } } } as (String) -> Signal<Never, String>], window: call.hostWindow ?? context.hostWindow)
