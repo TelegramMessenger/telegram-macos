@@ -254,7 +254,7 @@ test "the push-to-talk shortcut joins the modifier, the keys in capitals and the
     expect(element("shortcut").exists)
     expect(shortcutText(["system": "⌘", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": [3]]) == keyLabel("⌘K + MOUSE3"))
     expect(shortcutText(["modifier": nil, "keys": [["code": 0, "character": "a"], ["code": 11, "character": "b"]], "mouse": []]) == "A + B")
-    expect(shortcutText(["modifier": ["code": 58, "option": true], "keys": [], "mouse": [3, 4]]) == keyLabel("⌥ + MOUSE3 +  + MOUSE4"))
+    expect(shortcutText(["modifier": ["code": 58, "option": true], "keys": [], "mouse": [3, 4]]) == keyLabel("⌥ + MOUSE3 + MOUSE4"))
     expect(shortcutText(["modifier": nil, "keys": [], "mouse": [5]]) == "MOUSE5")
     expect(shortcutText(["system": "Super", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": []]) == "Super+K")
     expect(shortcutText(["system": "Win", "modifier": ["code": 55, "control": true, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": []]) == "Win+" + keyLabel("⌃K"))
@@ -282,7 +282,7 @@ test "a recorded shortcut is saved with the text the old Swift code stored" {
     handle("shortcutRecorded", args: [["system": "⌘", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": [3]]])
     expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌘K + MOUSE3")]], count: 1)
     handle("shortcutRecorded", args: [["modifier": ["code": 58, "option": true], "keys": [], "mouse": [3, 4]]])
-    expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌥ + MOUSE3 +  + MOUSE4")]], count: 1)
+    expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌥ + MOUSE3 + MOUSE4")]], count: 1)
     handle("shortcutRecorded", args: [["modifier": nil, "keys": [["code": 0, "character": "a"], ["code": 11, "character": "b"]], "mouse": []]])
     expectCall("ui.publish", args: [["saveShortcut", "A + B"]], count: 1)
 }

@@ -262,7 +262,7 @@ on shortcutRecorded(names) {
 }
 
 func shortcutMouse(text, mouse, index) = index >= count(mouse) ? text
-    : shortcutMouse((text == "" ? "" : text + " + ") + "MOUSE" + str(mouse[index]) + (index < count(mouse) - 1 ? " + " : ""), mouse, index + 1)
+    : shortcutMouse((text == "" ? "" : text + " + ") + "MOUSE" + str(mouse[index]), mouse, index + 1)
 let keyGlyphs = [
     "36": "↩", "48": "⇥", "49": "⎵", "51": "⌫", "53": "⎋", "117": "⌦",
     "57": "⇪", "60": "⇧", "61": "⌥", "62": "⌃", "63": "fn",
