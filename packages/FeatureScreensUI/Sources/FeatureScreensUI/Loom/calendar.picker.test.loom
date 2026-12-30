@@ -270,3 +270,12 @@ test "the week starts on the day of the region" {
     expect(pickerWeekdays(monthGrid(2026, 2).symbols)[0] == "MON")
     expect(element("day.2").frame.y > element("day.1").frame.y)
 }
+
+test "the year menu marks the year on screen, also a date without a year" {
+    set(month: 1738368000, displayYear: 2025, displayMonth: 2, now: 1770897600, lowYear: 2024, canBeNoYear: true)
+    tap("year")
+    expectCall("ui.menu", args: ["yearPicked", [["title": "—", "id": 4, "checked": false], ["title": "2026", "id": 2026, "checked": false], ["title": "2025", "id": 2025, "checked": true], ["title": "2024", "id": 2024, "checked": false]]], count: 1)
+    set(displayYear: 1)
+    tap("year")
+    expectCall("ui.menu", args: ["yearPicked", [["title": "—", "id": 4, "checked": true], ["title": "2026", "id": 2026, "checked": false], ["title": "2025", "id": 2025, "checked": false], ["title": "2024", "id": 2024, "checked": false]]], count: 1)
+}
