@@ -19,7 +19,7 @@ let sampleUpdates = [
 state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "freshLogin": false, "debugWebApp": false, "downloads": nil, "simulateSpeedLimit": false, "showPeerId": false, "showRedraws": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
 
 component DevSwitch(title, on, id) {
-    PressRow { HStack(spacing: 0) { Label(text: title, role: .row).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
+    PressRow { HStack(spacing: 0) { Label(text: title, role: .row).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on).accessibility(title, role: "switch", value: on).id(id + ".switch") }
         .padding(h: rowInset).frame(height: listRowHeight).fillWidth() }.fillWidth().onTap { emit("toggle", id) }.id(id)
 }
 
