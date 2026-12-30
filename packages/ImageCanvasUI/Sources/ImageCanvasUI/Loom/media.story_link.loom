@@ -23,6 +23,7 @@ state below = false
 state large = true
 state valid = false
 state opened = nil
+state answered = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func url() = messages.linkAddress(address)
@@ -69,7 +70,10 @@ on toggle(id) {
 
 on primary() {
     if valid {
-        ui.done(link())
+        if !answered {
+            answered = true
+            ui.done(link())
+        }
     } else {
         ui.shake("address")
     }
