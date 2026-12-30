@@ -124,6 +124,7 @@ ZStack(alignment: .topTrailing) {
         }
     }
     .fillWidth().fillHeight()
+    .pixelCenter("round")
     ZStack(alignment: .bottomLeading) {
         ZStack {
             if live {

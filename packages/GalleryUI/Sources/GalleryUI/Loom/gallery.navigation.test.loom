@@ -134,7 +134,7 @@ test "a tap on the button of an ad reaches the host until the button leaves" {
 test "the badges stand where the pager puts them" {
     handle("overlays", args: [["controls": 160, "publicPhoto": "peer:1", "sponsored": "Open Channel", "media": ["x": 29, "y": 95, "w": 863, "h": 485]]])
     expect(element("publicPhotoBadge").frame.height == 30 && element("publicPhotoBadge").frame.y + element("publicPhotoBadge").frame.height == element("navigation").frame.height - 170)
-    expect(abs(element("publicPhotoBadge").frame.x + element("publicPhotoBadge").frame.width / 2 - element("navigation").frame.width / 2) <= 1)
+    expect(element("publicPhotoBadge").frame.x == round((element("navigation").frame.width - element("publicPhotoBadge").frame.width) / 2))
     expect(element("sponsoredButton").frame.width == 300 && element("sponsoredButton").frame.height == 40 && element("sponsoredButton").frame.y + element("sponsoredButton").frame.height == element("navigation").frame.height - 30)
     expect(abs(element("sponsoredButton").frame.x + element("sponsoredButton").frame.width / 2 - element("navigation").frame.width / 2) <= 1)
     expect(element("livePhotoBadge").frame.x == 45 && element("livePhotoBadge").frame.height == 30 && element("livePhotoBadge").frame.y + element("livePhotoBadge").frame.height == element("navigation").frame.height - 540)
@@ -142,6 +142,12 @@ test "the badges stand where the pager puts them" {
     expectEvent("publicPhoto", count: 1)
     tap("livePhotoBadge")
     expectEvent("livePhoto", count: 1)
+}
+
+test "the public photo badge rounds its place in a window of an odd width" {
+    scenario("odd")
+    handle("overlays", args: [["controls": 160, "publicPhoto": "peer:1"]])
+    expect(element("publicPhotoBadge").frame.x == round((element("navigation").frame.width - element("publicPhotoBadge").frame.width) / 2))
 }
 
 test "the live badge stands ten points under the top of the photo" {
