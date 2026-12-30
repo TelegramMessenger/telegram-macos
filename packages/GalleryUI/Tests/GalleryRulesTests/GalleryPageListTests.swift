@@ -69,7 +69,10 @@ final class GalleryPageListTests: XCTestCase {
 
     func testAnIndexWithoutAPageOpensTheNearestOne() {
         let article = ["photo1", "audio1", "photo2", "audio2"]
-        for (index, picture) in [(1, "photo2"), (3, "photo2"), (9, "photo2"), (-1, "photo1")] { XCTAssertEqual(opened(article, at: index).selected, picture) }
+        XCTAssertEqual(opened(article, at: 1).selected, "photo2")
+        XCTAssertEqual(opened(article, at: 3).selected, "photo2")
+        XCTAssertEqual(opened(article, at: 9).selected, "photo2")
+        XCTAssertEqual(opened(article, at: -1).selected, "photo1")
         XCTAssertNil(opened(["audio1"], at: 0).selected)
     }
 

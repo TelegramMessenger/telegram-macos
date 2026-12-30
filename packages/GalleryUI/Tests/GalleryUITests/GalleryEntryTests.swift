@@ -51,14 +51,17 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testAttachedStickerSetsOpenTogetherInServerOrder() {
-        let first = StickerPackReference.id(id: 7, accessHash: 1), second = StickerPackReference.id(id: 3, accessHash: 2)
+        let first = StickerPackReference.id(id: 7, accessHash: 1)
+        let second = StickerPackReference.id(id: 3, accessHash: 2)
         XCTAssertNil(galleryStickerPacks([]))
         XCTAssertEqual(galleryStickerPacks([first]), [.stickers(first)])
         XCTAssertEqual(galleryStickerPacks([first, second]), [.stickers(first), .stickers(second)])
     }
 
     func testEntryComparisonKeepsTheExistingIdentityAndOrderingRules() {
-        let first = message(1), second = message(2), media = GalleryEntry.media(image(1), 3, first)
+        let first = message(1)
+        let second = message(2)
+        let media = GalleryEntry.media(image(1), 3, first)
         XCTAssertEqual(media, .media(image(1), 3, second))
         XCTAssertNotEqual(media, .media(image(2), 3, first))
         XCTAssertLessThan(media, .media(image(1), 4, first))
@@ -92,7 +95,10 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testEmbeddedImageReferencesPreferTheParentOnlyForNonCloudPages() {
-        let photo = image(1), parent = message(1), cloud = instant(3), local = instant(3, namespace: Namespaces.Media.LocalWebpage)
+        let photo = image(1)
+        let parent = message(1)
+        let cloud = instant(3)
+        let local = instant(3, namespace: Namespaces.Media.LocalWebpage)
         XCTAssertEqual(GalleryEntry.media(photo, 3, parent).reference(for: photo).abstract, .message(message: MessageReference(parent), media: photo))
         XCTAssertEqual(GalleryEntry.instantMedia(cloud, parent).reference(for: photo).abstract, .webPage(webPage: WebpageReference(cloud.webpage), media: photo))
         XCTAssertEqual(GalleryEntry.instantMedia(local, parent).reference(for: photo).abstract, .message(message: MessageReference(parent), media: photo))
@@ -100,7 +106,9 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testEntryAndPreviewExposeMediaIndependentlyOfTheirContainer() {
-        let photo = image(1), attached = GalleryEntry.media(photo, 3, message(1)), embedded = GalleryEntry.instantMedia(instant(3), nil)
+        let photo = image(1)
+        let attached = GalleryEntry.media(photo, 3, message(1))
+        let embedded = GalleryEntry.instantMedia(instant(3), nil)
         for entry in [attached, embedded] {
             XCTAssertEqual(entry.mediaId, photo.id)
             XCTAssertNil(entry.file)
@@ -133,9 +141,12 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testOnlyTheOriginalPreviewReusesRecognitionGeometry() {
-        let id = EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 7), preview = LoomImage(size: CGSize(width: 13, height: 17))
+        let id = EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 7)
+        let preview = LoomImage(size: CGSize(width: 13, height: 17))
         XCTAssertEqual(GPreviewValue.image(preview, nil).recognitionCacheId(for: id), id)
-        for turn in [GalleryTurn.right, .down, .left] { XCTAssertNil(GPreviewValue.image(preview, turn).recognitionCacheId(for: id)) }
+        XCTAssertNil(GPreviewValue.image(preview, .right).recognitionCacheId(for: id))
+        XCTAssertNil(GPreviewValue.image(preview, .down).recognitionCacheId(for: id))
+        XCTAssertNil(GPreviewValue.image(preview, .left).recognitionCacheId(for: id))
     }
 
     func testPortraitAndLandscapeVideosOfferTheirQualitiesForDownload() {

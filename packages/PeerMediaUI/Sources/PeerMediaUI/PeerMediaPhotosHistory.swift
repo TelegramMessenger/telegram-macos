@@ -39,7 +39,8 @@ private enum PeerMediaPhotoExports {
 
     static func target(_ message: EngineRawMessage, quality: Int?) -> Self? {
         guard let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile else {
-            return (message.media.first { $0 is TelegramMediaImage } as? TelegramMediaImage).map(Self.image)
+            let image = message.media.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage
+            return image.map(Self.image)
         }
         guard let quality, isHLSVideo(file: file),
               let set = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) else {
@@ -132,7 +133,7 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
                 saveAs(file, context: context, message: message)
             case let .download(file):
                 call.waiveTimeout()
-                downloadToShow(file, from: message, context: context, in: { [context] in context.hostWindow }) { _, isLocal, _ in
+                downloadToShow(file, from: message, context: context, in: { [context] in context.hostWindow }, ended: { call.reply("") }) { _, isLocal, _ in
                     call.reply(.string(isLocal ? "downloaded" : "downloading"))
                 }
                 return true

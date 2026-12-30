@@ -18,7 +18,13 @@ public extension AutomaticMediaDownloadSettings {
         
         
         func ability(_ category: AutomaticMediaDownloadCategoryPeers, _ peer: EngineRawPeer) -> Bool {
-            peer.isGroup || peer.isSupergroup ? category.groupChats : peer.isChannel ? category.channels : category.privateChats
+            if peer.isGroup || peer.isSupergroup {
+                return category.groupChats
+            } else if peer.isChannel {
+                return category.channels
+            } else {
+                return category.privateChats
+            }
         }
         
         func checkFile(_ media: TelegramMediaFile, _ peer: EngineRawPeer, _ categories: AutomaticMediaDownloadCategories) -> Bool {
