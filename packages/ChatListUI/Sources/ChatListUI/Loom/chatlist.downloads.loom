@@ -118,7 +118,9 @@ ScrollView {
             SurfaceBand(height: 20) {
                 Label(text: l10n("DownloadsManager.Recently"), role: .callout, tone: .secondary).lineLimit(1)
                 Spacer()
-                Label(text: l10n("DownloadsManager.Recently.Clear"), role: .callout, tone: .secondary).accessibility(role: "").onTap { downloads.clearRecent() }
+                if (data.query ?? "") == "" {
+                    Label(text: l10n("DownloadsManager.Recently.Clear"), role: .callout, tone: .secondary).accessibility(role: "").onTap { downloads.clearRecent() }
+                }
             }.id("recentHeader")
         }
         for f in recent key f.id { FileRow(f: f, captionTop: captionTop) }

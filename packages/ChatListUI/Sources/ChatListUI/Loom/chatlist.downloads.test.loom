@@ -61,6 +61,11 @@ test "one unknown file shows the localized fallback and its zero-byte caption" {
     expectCall("downloads.control", args: ["r42_0_24"], count: 0)
 }
 
+test "filtered recent downloads cannot clear the whole history" {
+    set(data: ["ready": true, "active": [], "recent": [data.recent[2]], "query": "report"])
+    expect(element("recentHeader").exists && !contains(lower(element("recentHeader").text), "clear"))
+}
+
 test "rows preserve each source's order and captions" {
     expect(element("d42_0_70").text == "Report.pdf 1 KB • " + fileDate(1699963200))
     expect(element("d42_0_51").text == "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf 1.10 KB • " + fileDate(1699963200))
