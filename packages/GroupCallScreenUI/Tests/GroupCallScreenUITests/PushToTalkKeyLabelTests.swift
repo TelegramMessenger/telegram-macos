@@ -1,6 +1,7 @@
 import InAppSettings
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import PlatformServices
 import Strings
 import SwiftSignalKit
@@ -32,6 +33,36 @@ final class PushToTalkKeyLabelTests: XCTestCase {
         ]
         XCTAssertEqual(shown.map(\.label), expected)
         XCTAssertEqual(shown.map(\.spoken), expected)
+    }
+
+    func testEveryOtherKeyIsNamedByTheLayout() throws {
+        let known: Set<Int> = [
+            36, 48, 49, 51, 53, 117, 57, 60, 61, 62, 63, 72, 73, 74,
+            122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90,
+            115, 119, 116, 121, 123, 124, 125, 126, 55, 56, 58, 59,
+        ]
+        XCTAssertEqual(known.count, 46)
+        for start in stride(from: 0, through: Int(UInt16.max), by: 256) {
+            let codes = (start ..< start + 256).filter { !known.contains($0) }.map { UInt16($0) }
+            let value = PushToTalkValue(keyCodes: codes, otherMouse: [], modifierFlags: [], string: "")
+            let names = PushToTalkShortcut(value) { "key\($0)" }
+            let expected = codes.map { "KEY\($0)" }.joined(separator: " + ")
+            XCTAssertEqual(try text(names: names.loomValue).label, expected)
+        }
+    }
+
+    func testOnlyShortcutFlagsReachTheLabel() throws {
+        let flags = [control, option, shift, command]
+        let unrelated = ~flags.reduce(0, |)
+        for mask in 0 ..< 16 {
+            let selected = flags.indices.map { mask & (1 << $0) != 0 }
+            let held = flags.indices.filter { selected[$0] }.reduce(UInt(0)) { $0 | flags[$1] }
+            for bits in [held, held | unrelated] {
+                let value = PushToTalkValue(keyCodes: [], otherMouse: [], modifierFlags: [.init(keyCode: 55, flag: bits)], string: "")
+                let key = try XCTUnwrap(PushToTalkShortcut(value) { _ in nil }.modifier)
+                XCTAssertEqual([key.control, key.option, key.shift, key.command], selected)
+            }
+        }
     }
 
     func testTheWindowLeavesOnlyTheChosenKeyToTheCall() {
@@ -82,6 +113,10 @@ final class PushToTalkKeyLabelTests: XCTestCase {
         NotificationCenter.default.post(name: Platform.current.input.keyboardSelectionDidChange, object: nil)
         wait(for: [named], timeout: 10)
 
+        return try text(names: names)
+    }
+
+    private func text(names: Value) throws -> (label: String, spoken: String) {
         let document = try LoomScreenSource.bundled(id: "calls.groupsettings", bundle: .module).bundledDocument()
         let call: Value = .record(["ready": .bool(true), "canManage": .bool(true), "title": "", "isStream": .bool(false), "mode": "pushToTalk", "shortcut": names, "permission": .bool(true),
                                    "noise": .bool(false), "timeOffset": .int(0), "peers": .list([])])

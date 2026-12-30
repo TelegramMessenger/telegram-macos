@@ -5,6 +5,7 @@ import InAppSettings
 import InputDataUI
 import Foundation
 import LoomCore
+import LoomTelegram
 import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit
@@ -191,21 +192,30 @@ private let systemKeyName = "Win"
 private let systemKeyName = "Super"
 #endif
 
-private func pushToTalkKeyNames(_ value: PushToTalkValue) -> Value {
-    func key(_ code: UInt16, flags: UInt = 0) -> Value {
-        .record([
-            "code": .int(Int(code)),
-            "character": Platform.current.input.latinCharacter(forKeyCode: code).map(Value.string) ?? .null,
-            "control": .bool(flags & 1 << 18 != 0),
-            "option": .bool(flags & 1 << 19 != 0),
-            "shift": .bool(flags & 1 << 17 != 0),
-            "command": .bool(flags & 1 << 20 != 0),
-        ])
+struct PushToTalkShortcut: LoomEncodableRecord {
+    struct Key: Encodable {
+        let code: UInt16
+        let character: String?
+        let control, option, shift, command: Bool
     }
-    return .record([
-        "system": .string(systemKeyName),
-        "modifier": value.modifierFlags.max { $0.flag < $1.flag }.map { key($0.keyCode, flags: $0.flag) } ?? .null,
-        "keys": .list(value.keyCodes.map { key($0) }),
-        "mouse": .list(value.otherMouse.map { .int($0) }),
-    ])
+
+    let system = systemKeyName
+    let modifier: Key?
+    let keys: [Key]
+    let mouse: [Int]
+
+    init(_ value: PushToTalkValue, character: (UInt16) -> String? = Platform.current.input.latinCharacter(forKeyCode:)) {
+        func key(_ code: UInt16, flags: PlatformModifierFlags = []) -> Key {
+            Key(code: code, character: character(code),
+                control: flags.contains(.control), option: flags.contains(.option),
+                shift: flags.contains(.shift), command: flags.contains(.command))
+        }
+        modifier = value.modifierFlags.max { $0.flag < $1.flag }.map { key($0.keyCode, flags: .init(rawValue: $0.flag)) }
+        keys = value.keyCodes.map { key($0) }
+        mouse = value.otherMouse
+    }
+}
+
+private func pushToTalkKeyNames(_ value: PushToTalkValue) -> Value {
+    PushToTalkShortcut(value).loomValue
 }
